@@ -27,8 +27,7 @@ import {
 
 // `lazurio organization role` (#866): the live role from the core that scopes
 // content install, the root as the Folder or GitHub has it, the Organization
-// Owners (the Organization Admins until the role in Lazurio Auth is
-// deployed), and GitHub not answering is never a role. The role values are
+// Owners (independent of Admin appointments), and GitHub not answering is never a role. The role values are
 // the identifiers of root decision 0234.
 
 type Answers = Readonly<{
@@ -112,7 +111,7 @@ const resolved = async () =>
     repository: "Acme/Acme_GEN3",
   });
 
-test("an active Organization Owner is the Organization Admin, with the root and the Organization Admins", async () => {
+test("an active Organization Owner is reported as owner, without asserting an Admin appointment", async () => {
   expect(
     await readOrganizationRole({
       organization: "Acme",
@@ -125,11 +124,12 @@ test("an active Organization Owner is the Organization Admin, with the root and 
     kind: "organization-role",
     organization: "Acme",
     login: "ada",
-    role: "organization-admin",
+    role: "organization-owner",
     verified: true,
     rootRepository: "Acme/Acme_GEN3",
-    admins: ["ada", "bob"],
+    owners: ["ada", "bob"],
     source: "github",
+    adminStatus: "unverified",
   });
 });
 
@@ -214,7 +214,7 @@ test("write on a private root is the Module Maintainer where it cannot have bran
   });
 });
 
-test("GitHub not answering is no role: not verified, with the reason, and no Organization Admins when it lists none", async () => {
+test("GitHub not answering is no role: not verified, with the reason, and no Owners when it lists none", async () => {
   const answer = await readOrganizationRole({
     organization: "Acme",
     github: fakeGitHub({
@@ -226,7 +226,7 @@ test("GitHub not answering is no role: not verified, with the reason, and no Org
   });
   expect(answer).toMatchObject({ role: null, verified: false, login: "ada" });
   expect(answer.detail).toContain("GitHub did not answer");
-  expect("admins" in answer).toBe(false);
+  expect(answer).not.toHaveProperty("owners");
   for (const viewer of ["signed-out", "unavailable"] as const)
     expect(
       await readOrganizationRole({
@@ -242,7 +242,7 @@ test("GitHub not answering is no role: not verified, with the reason, and no Org
     });
 });
 
-test("an Organization Owner stays the Organization Admin when the root is not found, and the answer says why", async () => {
+test("an Organization Owner stays an Owner when the root is not found, and the answer says why", async () => {
   const answer = await readOrganizationRole({
     organization: "Acme",
     github: fakeGitHub({
@@ -258,13 +258,13 @@ test("an Organization Owner stays the Organization Admin when the root is not fo
       }),
   });
   expect(answer).toMatchObject({
-    role: "organization-admin",
+    role: "organization-owner",
     verified: true,
     rootRepository: null,
     detail:
       "no repository of Acme this account can read declares itself the root",
   });
-  expect("admins" in answer).toBe(false);
+  expect(answer).not.toHaveProperty("owners");
 });
 
 test("without the membership no role is confirmed, not even a Module Contributor or Module Maintainer from the root", async () => {
@@ -331,7 +331,7 @@ test("a 404 membership counts as no membership only when the listing of membersh
   expect(
     (await roleOf([{ organization: "acme", state: "active", role: "admin" }]))
       .role,
-  ).toBe("organization-admin");
+  ).toBe("organization-owner");
 });
 
 test("a root the Folder holds of another owner names no role here", async () => {
@@ -392,7 +392,7 @@ test("a root the Folder holds of another owner names no role here", async () => 
   ).toBe("Acme/Acme_GEN3");
 });
 
-test("an empty listing of the Organization Owners is left out, never an empty list of Organization Admins", async () => {
+test("an empty listing of the Organization Owners is left out, never an empty list of Organization Owners", async () => {
   const answer = await readOrganizationRole({
     organization: "Acme",
     github: fakeGitHub({
@@ -401,8 +401,8 @@ test("an empty listing of the Organization Owners is left out, never an empty li
     }),
     root: resolved,
   });
-  expect(answer.role).toBe("organization-admin");
-  expect("admins" in answer).toBe(false);
+  expect(answer.role).toBe("organization-owner");
+  expect(answer).not.toHaveProperty("owners");
 });
 
 const context = {
@@ -443,9 +443,9 @@ test("the command finds the root the Folder holds, prints JSON, and exits 0 veri
   );
   expect(owner.code).toBe(0);
   expect(JSON.parse(owner.text)).toMatchObject({
-    role: "organization-admin",
+    role: "organization-owner",
     rootRepository: "Acme/Acme_GEN3",
-    admins: ["ada", "bob"],
+    owners: ["ada", "bob"],
   });
   expect(inspected).toEqual(["/srv/Lazurio/organizations/Acme_GEN3"]);
   const human = await run(
@@ -453,9 +453,10 @@ test("the command finds the root the Folder holds, prints JSON, and exits 0 veri
     { membership: { kind: "member", state: "active", role: "admin" } },
   );
   expect(human.text.split("\n")).toEqual([
-    "Acme: organization-admin (GitHub, as ada)",
+    "Acme: organization-owner (GitHub, as ada)",
     "  root: Acme/Acme_GEN3",
-    "  Organization Admins: ada, bob",
+    "  Organization Owners: ada, bob",
+    "  Organization Admin: not verified by GitHub",
   ]);
   const unknown = await run(
     ["organization", "role", "Acme", "--folder", "/srv/Lazurio"],
@@ -463,7 +464,7 @@ test("the command finds the root the Folder holds, prints JSON, and exits 0 veri
   );
   expect(unknown.code).toBe(1);
   expect(unknown.text).toContain("Acme: role not verified");
-  expect(unknown.text).toContain("proceed as for an Organization Member");
+  expect(unknown.text).toContain("Organization Admin: not verified by GitHub");
 });
 
 test("the command does not take a Folder-held root of another owner: Acme's checkout of Other/root with write is no Module Contributor", async () => {
@@ -536,7 +537,7 @@ afterEach(async () => {
 });
 
 posixTest(
-  "through gh, an Organization Owner whose membership answers 404 to this sign-in is no confirmed non-Admin of the Organization",
+  "through gh, an Organization Owner whose membership answers 404 to this sign-in is no confirmed non-Owner of the Organization",
   async () => {
     parent = await realpath(
       await mkdtemp(join(tmpdir(), "organization-role-")),
@@ -575,7 +576,7 @@ esac
       role: null,
       verified: false,
       rootRepository: "Acme/Acme_GEN3",
-      admins: ["ada"],
+      owners: ["ada"],
     });
     expect(answer.detail).toContain("this sign-in may not see it");
   },
@@ -685,3 +686,26 @@ esac
     );
   },
 );
+
+test("no GitHub answer certifies or rules out a Lazurio Admin appointment", async () => {
+  for (const membership of [
+    { kind: "member", state: "active", role: "admin" },
+    { kind: "member", state: "active", role: "member" },
+    { kind: "member", state: "pending", role: "admin" },
+    { kind: "none" },
+    { kind: "unavailable" },
+  ] as const) {
+    const answer = await readOrganizationRole({
+      organization: "Acme",
+      github: fakeGitHub({ membership, owners: ["ada"] }),
+      root: resolved,
+    });
+    expect(answer.adminStatus).toBe("unverified");
+    expect(answer).not.toHaveProperty("admins");
+    expect(answer.role === "organization-owner").toBe(
+      membership.kind === "member" &&
+        membership.role === "admin" &&
+        membership.state === "active",
+    );
+  }
+});

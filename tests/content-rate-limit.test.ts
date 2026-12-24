@@ -127,10 +127,10 @@ test("a role verdict rests on GitHub's silence alone only when nothing known dec
   });
   expect(mixed.kind).toBe("unverified");
   expect("unanswered" in mixed).toBe(false);
-  // The Organization Admin's form: only the membership decides.
+  // The Organization Owner's form: only the membership decides.
   expect(
     verifyOrganizationRole({
-      requested: "organization-admin",
+      requested: "organization-owner",
       membership: { kind: "unavailable" },
       rootPermission: "admin",
     }),

@@ -304,8 +304,8 @@ function newModule(preset: PresetName): readonly Text[] {
     ...(organizations
       ? [
           t(
-            "- `organization-owner-required`, `team-environment`: modul Organizace zakládá jen Admin Organizace, dnes aktivní Vlastník Organizace na GitHubu, nikdy Týmové Prostředí. Neobcházej to: dokonči s uživatelem popis, nech si ho potvrdit a připrav žádost Adminovi Organizace skillem `admin-request`.",
-            "- `organization-owner-required`, `team-environment`: only the Organization Admin creates its module, today an active Organization Owner on GitHub, never a Team Environment. Do not work around it: finish the description with the user, have it confirmed and prepare a request to the Organization Admin with the skill `admin-request`.",
+            "- `organization-owner-required`, `team-environment`: technickou podmínku příkazu neobcházej. Zastav zakládání a připrav žádost podle postupu pro modul Organizace.",
+            "- `organization-owner-required`, `team-environment`: do not bypass the command's technical gate. Stop creation and prepare a request as described for an Organization's module.",
           ),
           t(
             "- `teams-required`, `team-not-on-github`, `unknown_team`: modul Organizace potřebuje aspoň jeden Team z `lazurio.organization.json`, který je i na GitHubu; zeptej se uživatele na jiný, nový Team zakládá Admin.",
@@ -440,8 +440,8 @@ const personalModulePlan: readonly Text[] = [
 // Organization root, with the same dry run and confirmed plan.
 const organizationModuleRoute: readonly Text[] = [
   t(
-    "**Modul Organizace.** Založíš ho stejně jako osobní modul, jen s Organizací a jejími Teamy. Zakládá ho Admin Organizace, dnes aktivní Vlastník Organizace na GitHubu podle živé odpovědi GitHubu (jak roli ověřit, říká `manual/mechanisms.md`), nikdy Týmové Prostředí; jinak běh odmítne s `organization-owner-required` nebo `team-environment`. Roli ověř hned, jak víš, že modul patří do Organizace. Uživatel bez ní ani Týmové Prostředí modul nezaloží: rozhovor dokonči, nech si potvrdit shrnutí jako popis modulu a Teamy, které ho mají dostat, a připrav žádost Adminovi Organizace skillem `admin-request`. Další body platí pro Admina Organizace.",
-    "**An Organization's module.** You found it as a personal module, only with the Organization and its Teams. The Organization Admin creates it, today an active Organization Owner on GitHub by GitHub's live answer (`manual/mechanisms.md` says how to check the role), never a Team Environment; otherwise the run refuses with `organization-owner-required` or `team-environment`. Check the role as soon as you know the module goes into an Organization. A user without it and a Team Environment create no module: finish the interview, have the summary confirmed as the module's description together with the Teams that should get it, and prepare a request to the Organization Admin with the skill `admin-request`. The points below are for the Organization Admin.",
+    "**Modul Organizace.** Nejdřív ověř jmenování Adminem Organizace podle `manual/mechanisms.md`. Příkaz navíc vyžaduje aktivního Vlastníka Organizace na GitHubu a odmítá Týmové Prostředí. Vlastnictví nedokládá jmenování Adminem. Pokud jmenování nelze ověřit nebo některá podmínka chybí, modul nezakládej. Nech si potvrdit popis a Teamy a připrav žádost přes `admin-request`. Dokud neověříš příjemce, nech ji bez adresáta. Dál pokračuj jen při splnění všech podmínek.",
+    "**An Organization's module.** First verify the Organization Admin appointment as described in `manual/mechanisms.md`. The command also requires an active GitHub Organization Owner and rejects a Team Environment. Ownership does not prove an Admin appointment. If the appointment cannot be verified or any condition is unmet, do not create the module. Confirm the description and Teams with the user and prepare a request with `admin-request`. Leave it unaddressed until the recipient is verified. Continue only when all conditions are met.",
   ),
   t(
     '1. Vytvoř task worktree rootu Organizace v jeho `.worktrees/root/`: `git -C organizations/<org> worktree add -b <branch> "$PWD/organizations/<org>/.worktrees/root/<task>" main`.',

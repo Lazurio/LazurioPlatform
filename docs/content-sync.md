@@ -611,7 +611,7 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
 
    | Role | Identifier | GitHub confirms it by |
    | --- | --- | --- |
-   | Organization Admin | `organization-admin` | an active Organization Owner membership (`GET /user/memberships/orgs/<org>`, GitHub's organization role `admin`, as `organization-owner.ts` reads it); in GEN4 the Organization Admin is a role of Lazurio that Lazurio Auth holds (decision 0245); until it is deployed, an active Organization Owner membership stands only for this installation scope and for the Admin's administrative acts (the approval of devices, the AI source, the answers to requests and the roles of applications) and never for access to Environments (decision 0234) |
+   | Organization Owner | `organization-owner` | active GitHub Organization ownership (membership role `admin`). This installation scope grants no administrative standing or Environment entry. |
    | Module Maintainer | `module-maintainer` | `maintain` on the root repository (the grant `module-maintainer.ts` reads), or `write` on it where it cannot have branch rules |
    | Module Contributor | `module-contributor` | `write` on it where it can have branch rules, or where GitHub does not say (the resident's `builder` gate reads WRITE) |
    | Module Reader | `module-reader` | `read` or `triage` on it together with an active membership (any role, not pending) |
@@ -630,8 +630,8 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    A public root answers `read` to every account, so the permission alone names no one
    of the Organization, and an outside collaborator who only reads is not a Module
    Reader. The CLI matches the resident and adds the Module Reader:
-   `lazurio organization install <login>` is the Organization Admin's installation (the
-   full one) and runs only for a verified Organization Admin;
+   `lazurio organization install <login>` is the Organization Owner's installation (the
+   full one) and runs only for a verified Organization Owner;
    `lazurio organization install <login> --role module-contributor|module-maintainer|module-reader`
    is the role-scoped one (anyone may choose a narrower role GitHub confirms);
    `--role admin` and `--role organization-admin` do not exist. The former values
@@ -641,17 +641,20 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    `lazurio: --role builder is deprecated; use --role module-contributor (decision 0234)`,
    so that `--json` output on stdout stays the result only. Any other value is a usage
    error. The resident CLI knows no `--role reader`. The Launchpad picks the form from
-   the live role, in the order Organization Admin, Module Maintainer, Module Contributor,
+   the live role, in the order Organization Owner, Module Maintainer, Module Contributor,
    Module Reader. A role GitHub does not confirm, the bare form for anyone but a
-   verified Organization Admin (its failure names the `--role` forms), or a live
+   verified Organization Owner (its failure names the `--role` forms), or a live
    resolution that finds none of the four fails closed with `role-unverified`. The
    confirmed role is the item's `role` in the result and appears in the `access` step's
    detail (`as <login> (module-contributor, restricted slots excluded)`);
    `lazurio organization role <Organization>` prints the same identifiers from the same
-   core, and under the JSON key `admins` the active Organization Owners as GitHub lists
-   them: until the Organization Admin role in Lazurio Auth is deployed, the Admin's
-   administrative acts fall to them and a request for the Admin reaches them, and the
-   list says nothing about who may enter an Environment (decisions 0234 and 0245). The role decides scope only, never access, and nothing is
+   core. For GitHub-backed results, use `organization-owner` in place of
+   `organization-admin` and `owners` in place of `admins`. The latter lists visible
+   active GitHub Owners excluding bots and is omitted when unavailable or empty.
+   `verified` concerns the GitHub result only. `adminStatus: "unverified"` means
+   the command cannot determine an appointment, even for an Owner. Never use
+   these fields to authorize administrative actions (0245, 0254).
+   The role decides scope only, never access, and nothing is
    recorded. A Module Reader's clones are ordinary clones: they are read-only because GitHub
    refuses the account's pushes, and nothing in installation, the product update or
    the doctor asks for write on a repository (pulling a clean checkout with
@@ -682,8 +685,8 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    slot alone. A shared Module is never prepared. A present checkout is reported as for any child (`present`, or
    `blocked` for another repository) and never changed. `infra` and a database slot
    declared otherwise are left out (`excluded`). The role scope comes first: a restricted
-   (Organization Admin only, `default_access` `restricted` or `private`) slot and every
-   slot below it are in scope only for a verified Organization Admin; for a Module
+   (Organization Owner only, `default_access` `restricted` or `private`) slot and every
+   slot below it are in scope only for a verified Organization Owner; for a Module
    Maintainer, Module Contributor or Module Reader they are
    `excluded_by_role_scope` without any provider operation. A slot whose access
    declaration (its own or one above it) is malformed (`classifySlotAccess` →
@@ -722,7 +725,7 @@ differences only (`scope.github` `anonymous` in `src/content/model.ts`):
   declaration read. The role is the Module Reader's (`module-reader`; restricted slots
   and what is below them `excluded_by_role_scope`); only `module-reader` (or its
   deprecated alias `reader`) may be asked for, any other role fails closed
-  (`role-unverified`), the CLI's bare Organization Admin form included. The root is the
+  (`role-unverified`), the CLI's bare Organization Owner form included. The root is the
   one the Folder holds, the named `--root`, or the name candidates `<login>/<login>_GEN4`
   and then `<login>/<login>_GEN3` (LZD-0041 G1): the GEN4 candidate is cloned first, and
   when its clone fails or does not declare itself the root, the GEN3 candidate is cloned

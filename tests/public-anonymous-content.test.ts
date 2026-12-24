@@ -532,7 +532,7 @@ posixTest(
     world = await createWorld();
     await lowercaseOrganization(world, "beta");
     for (const role of [
-      "organization-admin",
+      "organization-owner",
       "module-maintainer",
       "module-contributor",
     ] as const) {
@@ -554,7 +554,7 @@ posixTest(
       );
       expect(summary(steps)).toEqual(["access:failed:role-unverified"]);
       expect(result.kind === "content-install" && result.failure?.detail).toBe(
-        `the role ${role} in beta could not be verified: this public Environment has no GitHub identity and installs only as a Module Reader${role === "organization-admin" ? "; name it with --role module-reader" : ""}`,
+        `the role ${role} in beta could not be verified: this public Environment has no GitHub identity and installs only as a Module Reader${role === "organization-owner" ? "; name it with --role module-reader" : ""}`,
       );
       expect(await readdir(join(folder, "organizations"))).toEqual([]);
       expect(host.clones).toEqual([]);

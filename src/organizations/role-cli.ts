@@ -19,35 +19,24 @@ import { type CliContext, operatorFolder } from "../update/cli";
 import { type Catalog, readFolderCatalog } from "./catalog";
 import { shown } from "./cli";
 
-/** `lazurio organization role <Organization>` (#866): the live role of the
- * account gh is signed in with, from the same core that scopes `lazurio
- * content install` (`verifyOrganizationRole`, the root as
- * `resolveOrganizationRootRepository` finds it), and the Organization
- * Admins, for the agent that must know whether its user is the Organization
- * Admin before it does or prepares what only the Organization Admin does
- * (root decisions 0228, 0230). The role values are the identifiers of root
- * decision 0234. GitHub is the source until Lazurio Auth holds the
- * Organization Admin role (0228); the output keeps its shape when the source
- * changes. */
+/** GitHub can verify ownership and repository permissions. An Admin
+ * appointment is independent and requires the Organization's authority. */
 export const roleHelp = `organization role <Organization> [--folder <absolute Folder>] [--json]
-  The role GitHub confirms now in the Organization named by its GitHub login
-  for the account gh is signed in with here (root decision 0234):
-  organization-admin (today an active Organization Owner: until the
-  Organization Admin role in Lazurio Auth is deployed, only the Admin's
-  administrative acts fall to that Owner, never access to an Environment,
-  decision 0245), or the Module role on the Organization's root repository
-  as root decision 0232 maps its permission: module-maintainer (maintain,
+  GitHub role of the signed-in account (decision 0234):
+  organization-owner for an active GitHub Organization Owner, or the Module
+  role on the root repository by permission (decision 0232):
+  module-maintainer (maintain,
   or write where the root cannot have branch rules), module-contributor
   (write where it can, or where GitHub does not say) or module-reader (an
   active member of the Organization who reads it). A Module's own
-  repository may give the account another Module role. Then the active
-  Organization Owners as GitHub lists them, to whom those acts fall,
-  without bot accounts. The root is
+  repository may give the account another Module role. The owners list contains active
+  GitHub Organization Owners visible to this account, without bots.
+  GitHub cannot verify an Organization Admin appointment (0245, 0254).
+  adminStatus stays unverified even for an Owner. The root is
   the one the Folder holds, otherwise the one GitHub declares, as for content
   install; the Folder is --folder, otherwise the supervised unit's or the
   declared operator's, and without one only GitHub is asked. A role GitHub
-  does not confirm is printed as not verified with the reason, and an agent
-  then proceeds as for an Organization Member. Reads only. Exit status: 0 verified, 1 not
+  does not confirm is printed as not verified with the reason. Do not infer access from an unknown role. Reads only. Exit status: 0 verified, 1 not
   verified, 2 usage.`;
 
 export class RoleUsageError extends Error {}
@@ -65,10 +54,11 @@ export type OrganizationRoleAnswer = Readonly<{
   source: "github";
   /** `<owner>/<name>` of the root repository, when it was found. */
   rootRepository: string | null;
-  /** The Organization Admins: the active Organization Owners as GitHub
+  adminStatus: "unverified";
+  /** The active Organization Owners as GitHub
    * lists them to this account, without bots; absent when GitHub did not
    * list any. */
-  admins?: readonly string[];
+  owners?: readonly string[];
   /** Why the role is not verified, or what was not found on the way. */
   detail?: string;
 }>;
@@ -138,13 +128,17 @@ export async function readOrganizationRole(
 ): Promise<OrganizationRoleAnswer> {
   const { organization, github } = input;
   const answer = (
-    fields: Omit<OrganizationRoleAnswer, "kind" | "organization" | "source">,
+    fields: Omit<
+      OrganizationRoleAnswer,
+      "kind" | "organization" | "source" | "adminStatus"
+    >,
   ): OrganizationRoleAnswer =>
     Object.freeze({
       kind: "organization-role",
       organization,
       ...fields,
       source: "github",
+      adminStatus: "unverified",
     });
   const viewer = await github.viewer();
   if (viewer.kind !== "signed-in")
@@ -214,11 +208,9 @@ export async function readOrganizationRole(
     verified: role.kind === "verified",
     rootRepository,
     // An empty listing is what GitHub shows an account that may not see the
-    // Organization Owners, never a definitive "no Organization Admins": the
+    // Organization Owners, never a definitive "no Organization Owners": the
     // key is left out.
-    ...(owners === "unavailable" || owners.length === 0
-      ? {}
-      : { admins: owners }),
+    ...(owners === "unavailable" || owners.length === 0 ? {} : { owners }),
     ...(detail === undefined ? {} : { detail }),
   });
 }
@@ -290,10 +282,11 @@ export async function runOrganizationRoleCommand(
   const lines = [
     result.verified
       ? `${organization}: ${result.role} (GitHub, as ${result.login})`
-      : `${organization}: role not verified${detail === undefined ? "" : ` (${detail})`}; proceed as for an Organization Member`,
+      : `${organization}: role not verified${detail === undefined ? "" : ` (${detail})`}`,
     ...(result.verified && detail !== undefined ? [`  ${detail}`] : []),
     `  root: ${result.rootRepository ?? "not found"}`,
-    `  Organization Admins: ${result.admins === undefined ? "GitHub did not list them" : result.admins.length === 0 ? "none listed" : result.admins.join(", ")}`,
+    `  Organization Owners: ${result.owners?.join(", ") ?? "GitHub did not list them"}`,
+    "  Organization Admin: not verified by GitHub",
   ];
   return {
     code: result.verified ? 0 : 1,

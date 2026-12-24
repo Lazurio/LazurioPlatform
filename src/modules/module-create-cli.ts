@@ -65,8 +65,9 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   repository <GitHub login>/<module> of the Organization, Write for each Team
   of --teams (required; Teams of lazurio.organization.json that exist on
   GitHub: unknown_team, team-not-on-github, team-binding-mismatch), checked out
-  in the Organization root's workspace/<module>. Only an active Owner of the
-  Organization creates one (organization-owner-required), never a Team
+  in the Organization root's workspace/<module>. Verify the Organization Admin
+  appointment separately before proceeding. The command also requires a GitHub
+  Organization Owner (organization-owner-required) and rejects a Team
   Environment (team-environment; a Folder whose preset cannot be read is
   folder-unavailable); the Organization root resolves cleanly
   (organization_not_found, organization_manifest_not_mutation_safe) and its

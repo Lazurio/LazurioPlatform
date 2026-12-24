@@ -4,12 +4,12 @@
 // (`R:lazurio/organization-install-lib.mjs`, `installRestrictedSlotPolicy`),
 // plus the Module Reader of Matěj's direction of 2026-10-05 (decision F9,
 // addendum 2026-10-05), which the resident does not know. The values are the
-// identifiers of root decision 0234 (`organization-admin`,
+// identifiers of root decision 0234 (`organization-owner`,
 // `module-maintainer`, `module-contributor`, `module-reader`); the
 // resident's `builder` and `steward` and this CLI's former `reader` are
 // accepted only as deprecated aliases of `--role` (`src/content/cli.ts`):
-// - a verified Organization Admin gets the full installation, restricted
-//   (Organization Admin only) slots included;
+// - a verified Organization Owner gets the full installation, restricted
+//   (Organization Owner only) slots included;
 // - a Module Maintainer, Module Contributor or Module Reader gets everything
 //   else: restricted slots and every slot below one are excluded before any
 //   provider operation (`excluded_by_role_scope`). These are the Module role
@@ -27,7 +27,7 @@
 // anything here.
 
 export const organizationRoles = [
-  "organization-admin",
+  "organization-owner",
   "module-maintainer",
   "module-contributor",
   "module-reader",
@@ -64,7 +64,7 @@ export type RoleVerification =
       kind: "verified";
       role: OrganizationRole;
       /** Restricted slots: in scope only for a verified Organization
-       * Admin. */
+       * Owner. */
       restricted: "include" | "exclude";
     }>
   | Readonly<{
@@ -121,17 +121,16 @@ const verified = (role: OrganizationRole): RoleVerification =>
   Object.freeze({
     kind: "verified",
     role,
-    restricted: role === "organization-admin" ? "include" : "exclude",
+    restricted: role === "organization-owner" ? "include" : "exclude",
   });
 
 /** The role GitHub confirms now. `requested` is the role the caller asks
- * for — `organization-admin` for the CLI's bare `organization install
- * <login>` (the resident's Admin installation), `module-contributor`,
+ * for — `organization-owner` for the CLI's bare `organization install
+ * <login>` (the full installation), `module-contributor`,
  * `module-maintainer` or `module-reader` for its `--role` — or null to
  * resolve it live (the Launchpad picks the form from the live role, in the
- * order Organization Admin, Module Maintainer, Module Contributor, Module
- * Reader): the Organization Admin by an active Organization Owner membership
- * (until the role in Lazurio Auth is deployed, root decision 0228); the
+ * order Organization Owner, Module Maintainer, Module Contributor, Module
+ * Reader): the Organization Owner by active GitHub ownership; the
  * Module role on the root repository by its permission as root decision
  * 0232 maps it (`moduleRole`: `maintain` the Module Maintainer, `write` the
  * Module Contributor, or the Module Maintainer where the root cannot have
@@ -158,11 +157,11 @@ export function verifyOrganizationRole(
 ): RoleVerification {
   const { requested, membership, rootPermission } = input;
   const branchRules = input.rootBranchRules ?? "unknown";
-  const admin = isOwner(membership);
+  const owner = isOwner(membership);
   const live = moduleRole(rootPermission, branchRules);
-  if (requested === "organization-admin")
-    return admin
-      ? verified("organization-admin")
+  if (requested === "organization-owner")
+    return owner
+      ? verified("organization-owner")
       : {
           kind: "unverified",
           detail:
@@ -213,7 +212,14 @@ export function verifyOrganizationRole(
             ? { unanswered: true as const }
             : {}),
         };
-  if (admin) return verified("organization-admin");
+  // Only an absent request opts into live discovery. Old clients may still
+  // send the former Admin identifier at runtime.
+  if (requested !== null)
+    return {
+      kind: "unverified",
+      detail: "unsupported GitHub installation role",
+    };
+  if (owner) return verified("organization-owner");
   if (live !== null) return verified(live);
   if (isActiveMember(membership) && atLeast(rootPermission, "read"))
     return verified("module-reader");
@@ -236,7 +242,7 @@ export function verifyOrganizationRole(
 /** How a declared slot's access is classified, as the resident's
  * `classifyOrganizationSlotAccess` (`R:lazurio/core/organization-slot-scope-lib.mjs`):
  * `restricted` for `default_access` `restricted` or `private` (Organization
- * Admin only),
+ * Owner only),
  * `unknown` for any other undeclared mode or a malformed `required_roles`,
  * `ordinary` otherwise. */
 export function classifySlotAccess(
@@ -293,7 +299,7 @@ export async function rootBranchRules(
  * Organization Owner membership or `write` (or more) on the conventional root
  * `<login>/<login>_GEN3`. GitHub's live answer only; nothing is recorded,
  * and it decides only which way the Launchpad points (Chat, or the sentence
- * that the Organization Admin prepares it), never access. Anything GitHub does not
+ * that the Organization Owner prepares it), never access. Anything GitHub does not
  * confirm is no. */
 export function canPrepareRoot(
   membership: MembershipAnswer,

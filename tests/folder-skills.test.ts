@@ -440,6 +440,8 @@ test("the skill new-module explains a module in the shared words on every preset
             "decisions 0186, 0232",
             "`admin-request`",
             "`manual/mechanisms.md`",
+            "Vlastnictví nedokládá jmenování Adminem",
+            "Pokud jmenování nelze ověřit nebo některá podmínka chybí, modul nezakládej",
             "obvykle do hodiny po merge slotu",
             "agent ho nepřečte; jméno z manifestu Organizace vidět může",
           ]
@@ -449,6 +451,8 @@ test("the skill new-module explains a module in the shared words on every preset
             "decisions 0186, 0232",
             "`admin-request`",
             "`manual/mechanisms.md`",
+            "Ownership does not prove an Admin appointment",
+            "If the appointment cannot be verified or any condition is unmet, do not create the module",
             "within an hour of the slot's merge",
             "the agent cannot read it; its name may still show in the Organization's manifest",
           ])
@@ -456,6 +460,11 @@ test("the skill new-module explains a module in the shared words on every preset
           phrase,
           organizations,
         ]);
+      expect(text).not.toContain(
+        cs
+          ? "dnes aktivní Vlastník Organizace"
+          : "today an active Organization Owner",
+      );
       expect(text).not.toContain(
         cs ? "ať ho založí Owner" : "suggest an Owner creates it",
       );

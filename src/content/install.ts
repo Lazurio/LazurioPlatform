@@ -97,7 +97,7 @@ export type InstallRequest = Readonly<{
    * pinned to independently recorded IDs for installation or recovery. */
   roots?: Readonly<Record<string, NamedRoot>> | undefined;
   /** The role the caller asks for in an Organization, by lowercase GitHub
-   * login: `organization-admin` for the CLI's bare form,
+   * login: `organization-owner` for the CLI's bare form,
    * `module-contributor`, `module-maintainer` or `module-reader` for its
    * `--role`; absent (the Launchpad), the role is resolved live. Either way
    * GitHub must confirm it. */
@@ -605,8 +605,8 @@ const record = (value: unknown): Readonly<Record<string, unknown>> =>
 // the same install. `infra` and a database slot declared
 // otherwise are left out. The role scope comes first, as the resident applies it
 // (`R:lazurio/runtime/lazurio-update-lib.mjs`, restricted slot policy): a
-// restricted (Organization Admin only) slot and every slot below one are in
-// scope only for a verified Organization Admin, and are otherwise
+// restricted (Organization Owner only) slot and every slot below one are in
+// scope only for a verified Organization Owner, and are otherwise
 // `excluded_by_role_scope`; a slot whose
 // access declaration (its own or one above it) is malformed is never
 // materialized, for any role. Neither asks GitHub anything.
@@ -817,7 +817,7 @@ async function anonymousAccess(
     return steps.fail(
       "access",
       "role-unverified",
-      `the role ${requested} in ${login} could not be verified: this public Environment has no GitHub identity and installs only as a Module Reader${requested === "organization-admin" ? "; name it with --role module-reader" : ""}`,
+      `the role ${requested} in ${login} could not be verified: this public Environment has no GitHub identity and installs only as a Module Reader${requested === "organization-owner" ? "; name it with --role module-reader" : ""}`,
     );
   const root = context.roots[login.toLowerCase()];
   if (typeof root === "object")
@@ -949,7 +949,7 @@ async function accountAccess(
   }
   // The person's live role decides the scope; nothing starts without one.
   // A Module Maintainer or Module Contributor is confirmed by the root's
-  // permission alone; an Organization Admin, a Module Reader and a live
+  // permission alone; an Organization Owner, a Module Reader and a live
   // resolution also need the membership.
   const requested = context.roles[login.toLowerCase()] ?? null;
   const asked =
@@ -963,14 +963,14 @@ async function accountAccess(
     rootPermission,
     rootBranchRules: branchRules,
   });
-  // Only the CLI's bare form asks for `organization-admin`; its agent learns
+  // Only the CLI's bare form asks for `organization-owner`; its agent learns
   // there that the narrower roles are named with --role (the Launchpad's
   // prompt for Chat names the bare command).
   if (role.kind === "unverified")
     return steps.fail(
       "access",
       "role-unverified",
-      `${requested === null ? "no Organization role" : `the role ${requested}`} of ${viewer.login} in ${login} could not be verified: ${role.detail}${requested === "organization-admin" ? "; without --role this is the Organization Admin's installation: name the role GitHub confirms with --role module-maintainer, --role module-contributor or --role module-reader" : ""}`,
+      `${requested === null ? "no Organization role" : `the role ${requested}`} of ${viewer.login} in ${login} could not be verified: ${role.detail}${requested === "organization-owner" ? "; without --role this is the Organization Owner's installation: name the role GitHub confirms with --role module-maintainer, --role module-contributor or --role module-reader" : ""}`,
       // The limit's only where the verdict rests on GitHub not answering
       // alone, never beside a defect known without it (no write
       // permission), and only when the limit refused that very request.
