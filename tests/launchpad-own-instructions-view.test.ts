@@ -6,6 +6,11 @@ import {
   maxOwnInstructionsBytes,
   ownInstructionsNotice,
 } from "../src/folder/own-instructions";
+import {
+  messageApprovalOutcome,
+  messageApprovalPanel,
+  parseMessageApproval,
+} from "../src/launchpad/message-approval-panel";
 import { messages } from "../src/launchpad/messages";
 import { ownInstructionsPanel } from "../src/launchpad/own-instructions-panel";
 import {
@@ -1360,4 +1365,155 @@ test("the refusals of a role's text are said in one clear sentence", () => {
   expect(said("role-instructions-too-large", en).notice).toBe(
     "The shared instructions and those for one role may take 4096 bytes together. Shorten one of the two texts; an accented letter takes two bytes.",
   );
+});
+
+// The switch „Schvalovat před odesláním“ (message-approval-panel.ts).
+test("the switch is drawn where the Environment has own instructions, on unless the consent is saved, and an answer that is no saved change says so", () => {
+  const profile = { allowed: true, messageApproval: true };
+  expect(parseMessageApproval(profile)).toBe(true);
+  expect(parseMessageApproval({ ...profile, messageApproval: false })).toBe(
+    false,
+  );
+  // None, and an answer that does not say it: no switch, never "off".
+  for (const value of [
+    undefined,
+    null,
+    { allowed: true },
+    { allowed: false, messageApproval: false },
+    { allowed: true, messageApproval: "false" },
+  ])
+    expect(parseMessageApproval(value)).toBeNull();
+  for (const copy of [cs, en]) {
+    const said = (ok: boolean, value: unknown) =>
+      messageApprovalOutcome(ok, value, copy);
+    expect(said(true, { kind: "updated", revision: 2 })).toEqual({
+      saved: true,
+      notice: copy.approvalSaved,
+    });
+    for (const [value, notice] of [
+      [{ kind: "blocked", reason: "stale-revision" }, copy.approvalFailed],
+      [
+        { kind: "blocked", reason: "own-instructions-unavailable" },
+        copy.ownUnavailable,
+      ],
+      [
+        { kind: "blocked", reason: "voice-context-too-large" },
+        copy.approvalContextLarge,
+      ],
+      [null, copy.approvalFailed],
+    ] as const)
+      expect(said(false, value)).toEqual({ saved: false, notice });
+  }
+});
+
+test("a press of the switch saves at once at the read revision, shows what is saved afterwards, and a refused change leaves it where it was", async () => {
+  const host = new PageNode("section");
+  globalThis.document = {
+    createElement: (tag: string) => new PageNode(tag),
+  } as unknown as Document;
+  const posted: Posted[] = [];
+  let saved = { revision: 4, messageApproval: true };
+  let refuses = false;
+  let lost: "request" | "answer" | null = null;
+  let unreadable = false;
+  const panel = messageApprovalPanel({
+    host: () => host as unknown as HTMLElement,
+    post: async (path, body) => {
+      posted.push({ path, body });
+      if (refuses)
+        return { ok: false, value: { kind: "blocked", reason: "folder-busy" } };
+      if (lost === "request") throw new Error("offline");
+      saved = {
+        revision: saved.revision + 1,
+        messageApproval: (body as { required: boolean }).required,
+      };
+      if (lost === "answer") throw new Error("offline");
+      return { ok: true, value: { kind: "updated", revision: saved.revision } };
+    },
+    copy: () => cs,
+    changed: async () => {
+      if (unreadable) throw new Error("offline");
+      read();
+    },
+  });
+  const read = () =>
+    panel.load({
+      revision: saved.revision,
+      ownInstructions: {
+        allowed: true,
+        messageApproval: saved.messageApproval,
+      },
+    });
+  read();
+  const toggle = [...host.walk()].find(
+    (node) => node.attributes.get("role") === "switch",
+  );
+  if (!toggle) throw new Error("no switch");
+  const says = (words: string) =>
+    [...host.walk()].some((node) => node.textContent === words);
+  expect(toggle.attributes.get("aria-checked")).toBe("true");
+  expect(says(cs.approvalOn)).toBe(true);
+  toggle.click();
+  // A second press while it saves asks for nothing more.
+  toggle.click();
+  await settled();
+  expect(posted).toEqual([
+    {
+      path: "/api/message-approval/update",
+      body: { expectedRevision: 4, required: false },
+    },
+  ]);
+  expect(toggle.attributes.get("aria-checked")).toBe("false");
+  expect(says(cs.approvalOff)).toBe(true);
+  expect(says(cs.approvalSaved)).toBe(true);
+  refuses = true;
+  toggle.click();
+  await settled();
+  expect(posted[1]?.body).toEqual({ expectedRevision: 5, required: true });
+  expect(toggle.attributes.get("aria-checked")).toBe("false");
+  expect(says(cs.approvalFailed)).toBe(true);
+  // No answer to the change: what the next reading says is what is shown.
+  refuses = false;
+  for (const [kept, notice] of [
+    [true, cs.approvalSaved],
+    [false, cs.approvalFailed],
+  ] as const) {
+    const was = saved.messageApproval;
+    lost = kept ? "answer" : "request";
+    toggle.click();
+    await settled();
+    expect(saved.messageApproval).toBe(kept ? !was : was);
+    expect(toggle.attributes.get("aria-checked")).toBe(
+      String(saved.messageApproval),
+    );
+    expect(says(notice)).toBe(true);
+  }
+  // The network is gone: nothing is called saved and nothing the saved state,
+  // also where the change itself was answered.
+  for (const gone of ["answer", null] as const) {
+    lost = gone;
+    unreadable = true;
+    toggle.click();
+    await settled();
+    expect(says(cs.approvalUnknown)).toBe(true);
+    expect(says(cs.approvalSaved)).toBe(false);
+    expect(says(cs.approvalFailed)).toBe(false);
+    unreadable = false;
+    read();
+  }
+  // Turned off, but the instructions are too long for it to hold.
+  panel.load({
+    revision: 5,
+    ownInstructions: {
+      allowed: true,
+      messageApproval: false,
+      messageApprovalHeld: true,
+    },
+  });
+  expect(toggle.attributes.get("aria-checked")).toBe("false");
+  expect(says(cs.approvalHeld)).toBe(true);
+  expect(says(cs.approvalOff)).toBe(false);
+  // Where the Environment stops having own instructions, it leaves the page.
+  panel.load({ revision: 6, ownInstructions: { allowed: false } });
+  expect(host.children).toHaveLength(0);
 });

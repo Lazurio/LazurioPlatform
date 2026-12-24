@@ -197,6 +197,13 @@ Chat threads"). Each saves its own text through the same route, which then names
 role (`for`), and its counter counts that text together with the shared one, because
 the two share the bound of 4,096 bytes.
 
+Between the voice and the own instructions stands one switch, „Schvalovat před
+odesláním“ ("Approve before sending"; root decision 0233,
+the addendum of 2026-12-24 on the approval of messages).
+It is on unless the person turned it off, saves at once through `POST
+/api/message-approval/update` and shows what is saved. No voice and no line of the
+own instructions takes its place.
+
 Voice presets or Marketplace templates are a possible later source of editor
 text, not a selected distribution mechanism yet. A future selection should fill
 the same editable draft and use the same Save and recovery path. It must not

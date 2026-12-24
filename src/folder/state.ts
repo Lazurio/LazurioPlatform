@@ -89,6 +89,10 @@ export const instructionManifestSchema = 9;
 // (Lazurio/LazurioPlatform#1710) holds the texts for one role only, Lazurio
 // Chat's threads or Buddy, each with its own undone lines; absent until the
 // person saves one, so a Folder without them keeps the bytes it always had.
+// `messagesWithoutApproval` (root decision 0233's addendum of 2026-12-24) is
+// the person's standing consent that agents send messages to people without
+// asking: `true`, or absent for approval, the default. Kept on every preset;
+// it renders only where a person has own instructions.
 export type FolderPreferences = Readonly<{
   schemaVersion: 2 | 3;
   agentVoice?: AgentVoice;
@@ -103,6 +107,7 @@ export type FolderPreferences = Readonly<{
   toolNotes?: ToolNotes;
   organizationSettings?: OrganizationSettingsValues;
   chatgptAppsAllowed?: true;
+  messagesWithoutApproval?: true;
 }>;
 
 /** Whether the person allowed the apps of their ChatGPT account here
@@ -283,6 +288,8 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
   const withChatgpt = ownDataValue(input, "chatgptAppsAllowed") !== undefined;
   const withUndone = ownDataValue(input, "undoneOwnInstructions") !== undefined;
   const withRoles = ownDataValue(input, "roleInstructions") !== undefined;
+  const withConsent =
+    ownDataValue(input, "messagesWithoutApproval") !== undefined;
   const value = stateFields(input, [
     "schemaVersion",
     "revision",
@@ -297,6 +304,7 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     ...(withChatgpt ? ["chatgptAppsAllowed"] : []),
     ...(withUndone ? ["undoneOwnInstructions"] : []),
     ...(withRoles ? ["roleInstructions"] : []),
+    ...(withConsent ? ["messagesWithoutApproval"] : []),
   ]);
   if (
     (value.schemaVersion !== 2 && value.schemaVersion !== 3) ||
@@ -348,6 +356,11 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     (value.chatgptAppsAllowed !== true || organizationGoverns(preset.name))
   )
     throw new Error("Invalid ChatGPT apps preference");
+  // One representation of the consent; any other value is no consent.
+  if (withConsent && value.messagesWithoutApproval !== true)
+    throw new FolderStateUnreadable("invalid", {
+      field: "messagesWithoutApproval",
+    });
   return Object.freeze({
     schemaVersion: value.schemaVersion,
     ...(withVoice ? { agentVoice: parseAgentVoice(value.agentVoice) } : {}),
@@ -371,6 +384,7 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     ...(notes === undefined ? {} : { toolNotes: notes }),
     ...(settings === undefined ? {} : { organizationSettings: settings }),
     ...(withChatgpt ? { chatgptAppsAllowed: true as const } : {}),
+    ...(withConsent ? { messagesWithoutApproval: true as const } : {}),
   });
 }
 

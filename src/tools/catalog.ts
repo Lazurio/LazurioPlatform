@@ -1,4 +1,5 @@
 import { executorPin } from "../executor/pin";
+import { messagesRule } from "../folder/messages-rule";
 import type { PresetName } from "../folder/presets";
 import { bitwardenPin } from "../vault/pin";
 import { composioBuild } from "./composio-build";
@@ -142,10 +143,26 @@ const installation = (cs: string, en: string): ToolText => ({
 // Publication. The agent prepares the work and leaves it unfinished; the
 // user's explicit "Publish" for it is the full mandate to finish it (decision
 // F14, addenda of 2026-10-05 and 2026-10-24: "Draft" is no Lazurio term).
-const writingUsage = (cs: string, en: string, write: ToolText): ToolText => ({
-  cs: `${cs} ${write.cs} je Publikace: práci připrav a nech ji nedokončenou; výslovné „Publikuj“ uživatele k ní je plný mandát k jejímu dokončení (\`manual/working-here.md\`).`,
-  en: `${en} ${write.en} is a Publication: prepare the work and leave it unfinished; the user's explicit “Publish” for it is the full mandate to finish it (\`manual/working-here.md\`).`,
+//
+// A message to people has its own rule and no word of Publication beside it
+// (root decision 0233's addendum of 2026-12-24); it stands before the other
+// writes of the tool, so no tool says the one without the other.
+const messageUsage = (cs: string, en: string, message: ToolText): ToolText => ({
+  cs: `${cs} ${message.cs} řídí ${messagesRule.cs}.`,
+  en: `${en} ${message.en} follows ${messagesRule.en}.`,
 });
+const messageAndWritingUsage = (
+  cs: string,
+  en: string,
+  message: ToolText,
+  write: ToolText,
+): ToolText => {
+  const first = messageUsage(cs, en, message);
+  return {
+    cs: `${first.cs} ${write.cs} je Publikace: práci připrav a nech ji nedokončenou; výslovné „Publikuj“ uživatele k ní je plný mandát k jejímu dokončení (\`manual/working-here.md\`).`,
+    en: `${first.en} ${write.en} is a Publication: prepare the work and leave it unfinished; the user's explicit “Publish” for it is the full mandate to finish it (\`manual/working-here.md\`).`,
+  };
+};
 
 export const toolCatalog: readonly ToolEntry[] = Object.freeze([
   tool({
@@ -265,12 +282,13 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
         cs: "MCP brána tohoto Prostředí pro přímo připojené Integrace a vlastní MCP servery; běží jako služba jen na localhostu a stará se o ni Lazurio.",
         en: "This Environment's MCP gateway for directly connected Integrations and custom MCP servers; it runs as a service on localhost only and Lazurio looks after it.",
       },
-      usage: writingUsage(
+      usage: messageAndWritingUsage(
         "Integrace připojené přímo používej přes MCP server `executor` (jeho nástroje `skills` a `execute`) nebo příkazem `executor call tools <integrace> <vlastník> <připojení> <nástroj> '<json>'`; co je k dispozici, ukáže `executor tools integrations` a `executor tools search \"<úkol>\"`. Stav služby a napojení agentů ověříš příkazem `lazurio executor status`; když hlásí, že Executor neběží nebo není hotový, řekni to uživateli: na jeho pokyn ho opraví `lazurio executor setup` (totéž nabízí Nastavení → Nástroje → executor).",
         "Use the Integrations connected directly through the MCP server `executor` (its tools `skills` and `execute`) or with `executor call tools <integration> <owner> <connection> <tool> '<json>'`; `executor tools integrations` and `executor tools search \"<task>\"` show what is there. Check the service and the agents' connection with `lazurio executor status`; when it reports that Executor is not running or not finished, tell the user: on their instruction `lazurio executor setup` repairs it (Settings → Tools → executor offers the same).",
+        { cs: "Zprávu lidem", en: "A message to people" },
         {
-          cs: "Zápis viditelný navenek přes Integraci (odeslání, zveřejnění, smazání)",
-          en: "An externally visible write through an Integration (sending, publishing, deleting)",
+          cs: "Jiný zápis viditelný navenek přes Integraci (zveřejnění, sdílení, smazání)",
+          en: "Another externally visible write through an Integration (publishing, sharing, deleting)",
         },
       ),
     },
@@ -340,12 +358,13 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
         cs: "Composio CLI pro externí aplikace (pošta, kalendář, chat a další) napojené pro celé toto Prostředí.",
         en: "Composio CLI for external applications (mail, calendar, chat and others) connected for this whole Environment.",
       },
-      usage: writingUsage(
+      usage: messageAndWritingUsage(
         "Přihlášení ověř příkazem `composio whoami`. Composio používej jen pro Integrace, jejichž cestou je Composio (`lazurio integrations list --json`): nástroje najdeš přes `composio search` a spustíš přes `composio execute`. Aplikaci sám nepřipojuj; chybí-li, pošli uživateli odkaz na její kartu v Apps → Integrace.",
         "Check the sign-in with `composio whoami`. Use Composio only for the Integrations whose path is Composio (`lazurio integrations list --json`): find tools with `composio search` and run them with `composio execute`. Never connect an app yourself; when one is missing, send the user the link to its card in Apps → Integrations.",
+        { cs: "Zprávu lidem", en: "A message to people" },
         {
-          cs: "Zápis viditelný navenek (odeslání, odevzdání formuláře, zveřejnění, smazání)",
-          en: "An externally visible write (sending, submitting a form, publishing, deleting)",
+          cs: "Jiný zápis viditelný navenek (odevzdání formuláře, zveřejnění, smazání)",
+          en: "Another externally visible write (submitting a form, publishing, deleting)",
         },
       ),
     },
@@ -403,12 +422,16 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
         cs: "Bitwarden CLI (`bw`) k vlastnímu trezoru tohoto Prostředí: v Lazurio Vaultwardenu jeho sítě, na osobním Prostředí ve vlastním Bitwardenu jeho uživatele. Jestli tu trezor je a v jakém je stavu, řekne jen `lazurio vault status`. Hlásí-li `connected`, trezor patří Prostředí a jeho agenti ho používají sami: co v něm je, smějí použít bez ptaní. Hlásí-li `unsupported` s důvodem `no-vault`, trezor tu zatím není, protože ho handover tohoto Prostředí nejmenuje; s důvodem `no-tailnet` tu záměrně není, protože Prostředí není v tailnetu trezoru. Z jiné odpovědi, ani z `unsupported` s jiným důvodem, neusuzuj, že tu trezor není: může čekat na uživatele nebo teď nefungovat; řiď se tím, co `lazurio vault status` hlásí, včetně důvodu. Dokud trezor připojený není, patří tajemství tam, kam řekne uživatel.",
         en: "Bitwarden CLI (`bw`) for this Environment's own vault: in its network's Lazurio Vaultwarden, or on a personal Environment in its user's own Bitwarden. Only `lazurio vault status` says whether there is a vault here and in which state. When it reports `connected`, the vault belongs to the Environment and its agents use it on their own: what you find in it you may use without asking. When it reports `unsupported` with the reason `no-vault`, there is no vault here yet, because this Environment's handover names none; with `no-tailnet` there is none on purpose, because the Environment is outside the vault's tailnet. From any other answer, `unsupported` with another reason too, do not conclude that there is no vault: it may wait for a user or not work now; follow what `lazurio vault status` says, its reason included. Until the vault is connected, secrets go where the user says.",
       },
-      usage: writingUsage(
+      usage: messageAndWritingUsage(
         'Než o trezoru cokoli řekneš, ověř jeho stav znovu příkazem `lazurio vault status`; platí jen jeho čerstvá odpověď, ne to, co víš z dřívějška. Hlásí-li cokoli jiného než `connected`, `bw` ani `lazurio vault env` nepoužívej; potřebuješ-li tajemství, řekni uživateli, co hlásí, a zeptej se ho, kam tajemství patří. Osobní Prostředí, jehož stav uvádí `origin` `pilot-0197`, přejde na vlastní Bitwarden jen tak, že uživatel v Apps → Trezor potvrdí přechod a připojí samostatný účet agentů; položky ze starého trezoru nekopíruj, neexportuj ani nevypisuj, potřebné si přenese sám. S připojeným trezorem spusť na začátku práce `eval "$(lazurio vault env)"`; dá ti odemčené `bw` k trezoru tohoto Prostředí, a když `bw` hlásí zamčený trezor (`lazurio vault status` pak u `connected` uvádí `locked`), spusť ho znovu. Nikdy nespouštěj `bw login`, `unlock`, `lock`, `logout` ani `bw config`: odemčení drží Prostředí pro všechny agenty a každé další odemčení ho ostatním zruší. Tajemství čti jen odtud: před čtením spusť `bw sync`, najdi položku (`bw list items --search <služba>`) a hodnotu z `bw get password|username|totp <id>` nebo pole z `bw get item <id>` předávej rovnou do příkazu, nikdy do chatu, Gitu, logu ani PR. O tajemství nikdy nežádej v chatu a neber ho ze souboru. Když v trezoru chybí, získej ho v tomto pořadí: (a) je-li ve společném okně prohlížeče rozšíření Bitwarden, požádej uživatele, ať se ke službě přihlásí tam a uložení do trezoru Prostředí potvrdí; (b) umíš-li ho ve službě v přihlášené relaci vytvořit sám (nový API klíč nebo client secret), vytvoř ho a ulož do trezoru: šablonu `bw get template item` doplň o `organizationId` a `collectionIds` z `$LAZURIO_VAULT_ORGANIZATION_ID` a `$LAZURIO_VAULT_COLLECTION_ID` (kolekce Agenti), pojmenuj podle služby a účelu a pošli ji rourou přes `bw encode` do `bw create item`, nikdy jako argument; (c) jinak o něj požádej příkazem `lazurio vault request --item <název položky> --need <co potřebuješ> --why <proč> --where <kde to ve službě najde> --field <Název>[:secret]`. Žádost piš tak, aby uživatel pochopil, co se po něm chce, a vykej mu, například `--need "klíč pro připojení k fakturaci" --why "Abych mohl číst faktury." --where "Najdete ho ve Fakturaci v Nastavení → API klienti."`; dej mu odkaz, který příkaz vypíše, a mezitím pokračuj jinou prací. `lazurio vault request status <id>` řekne, jestli je položka uložená (pak ji čti z trezoru), nebo žádost odmítnutá. Do vlastního trezoru účtu nic neukládej.',
         'Before you say anything about the vault, check its state again with `lazurio vault status`; only its fresh answer counts, not what you knew before. When it reports anything but `connected`, use neither `bw` nor `lazurio vault env`; when you need a secret, tell the user what it reports and ask them where the secret belongs. A personal Environment whose status says `origin` `pilot-0197` switches to its user\'s own Bitwarden only when the user confirms the switch in Apps → Vault and connects a separate agents\' account; never copy, export or print the old vault\'s items, the user moves what they need themselves. With a connected vault, run `eval "$(lazurio vault env)"` at the start of work; it gives you an unlocked `bw` for this Environment\'s vault, and when `bw` reports a locked vault (`lazurio vault status` then says `locked` with `connected`), run it again. Never run `bw login`, `unlock`, `lock`, `logout` or `bw config`: the Environment keeps the unlocked session for all agents and every further unlock ends it for the others. Read secrets only from here: run `bw sync` before reading, find the item (`bw list items --search <service>`) and pass a value of `bw get password|username|totp <id>` or a field of `bw get item <id>` straight into a command, never into chat, Git, a log or a PR. Never ask for a secret in chat and never take one from a file. When the vault lacks it, get it in this order: (a) if the shared browser window has the Bitwarden extension, ask the user to sign in to the service there and confirm saving it into the Environment\'s vault; (b) if you can create it yourself in a signed-in session of the service (a new API key or client secret), create it and store it in the vault: fill `organizationId` and `collectionIds` of the `bw get template item` template from `$LAZURIO_VAULT_ORGANIZATION_ID` and `$LAZURIO_VAULT_COLLECTION_ID` (the collection Agenti), name it after the service and its purpose, and pipe it through `bw encode` into `bw create item`, never as an argument; (c) otherwise ask for it with `lazurio vault request --item <item name> --need <what you need> --why <why> --where <where in the service they find it> --field <Name>[:secret]`. Write the request so that the user understands what is wanted, in their language (in Czech, addressing them formally), for example `--need "the key that connects invoicing" --why "So that I can read invoices." --where "In Invoicing under Settings → API clients."`; give them the link the command prints and go on with other work meanwhile. `lazurio vault request status <id>` says whether the item is saved (then read it from the vault) or the request declined. Store nothing in the account\'s own vault.',
         {
-          cs: "Navenek viditelný zápis do služby, ke které přístup z trezoru patří,",
-          en: "An externally visible write to the service a credential of the vault belongs to",
+          cs: "Zprávu lidem poslanou s přístupem z trezoru",
+          en: "A message to people sent with a credential of the vault",
+        },
+        {
+          cs: "Jiný navenek viditelný zápis do služby, ke které přístup z trezoru patří,",
+          en: "Another externally visible write to the service a credential of the vault belongs to",
         },
       ),
     },
@@ -444,7 +467,7 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
         cs: "WhatsApp CLI pro čtení a odesílání zpráv z WhatsApp účtu uživatele.",
         en: "WhatsApp CLI for reading and sending messages of the user's WhatsApp account.",
       },
-      usage: writingUsage(
+      usage: messageUsage(
         "Přihlášení ověř příkazem `wacli auth status --json`. Pro čtení používej `--read-only`.",
         "Check the sign-in with `wacli auth status --json`. Use `--read-only` for reading.",
         { cs: "Odeslání zprávy", en: "Sending a message" },
@@ -480,12 +503,13 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
         cs: "Google Workspace (Gmail, Kalendář, Disk…) z příkazové řádky; alternativa pro uživatele, kteří nechtějí Composio.",
         en: "Google Workspace (Gmail, Calendar, Drive…) from the command line; the alternative for users who do not want Composio.",
       },
-      usage: writingUsage(
+      usage: messageAndWritingUsage(
         "Přihlášení ověř příkazem `gog auth list --check --json --no-input`. Pro čtení používej `--readonly` a `--json`.",
         "Check the sign-in with `gog auth list --check --json --no-input`. Use `--readonly` and `--json` for reading.",
+        { cs: "Odeslání pošty", en: "Sending mail" },
         {
-          cs: "Odeslání pošty, změna kalendáře nebo sdílení souboru",
-          en: "Sending mail, changing a calendar or sharing a file",
+          cs: "Změna kalendáře (i pozvánka) nebo sdílení souboru",
+          en: "Changing a calendar (an invitation too) or sharing a file",
         },
       ),
     },

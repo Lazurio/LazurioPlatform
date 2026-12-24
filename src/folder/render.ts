@@ -30,6 +30,11 @@ import { manualEntries } from "./outputs";
 import {
   type InstructionRole,
   instructionRoles,
+  messagesApproval,
+  messagesApprovalAlways,
+  messagesByMandate,
+  messagesConsent,
+  messagesMandate,
   ownInstructionsAllowed,
   ownInstructionsSection,
   parseOwnInstructions,
@@ -110,6 +115,9 @@ export function isOlderTemplateRevision(
 // instructions renders it (`ownInstructionsSection`). `roleInstructions`
 // (#1710) are the texts for one role: `chat` renders in the Folder's
 // AGENTS.md, `buddy` in that of Buddy's folder, never the other way.
+// `messagesWithoutApproval` is the person's standing consent to messages to
+// people, `true` or absent, rendered where they have own instructions
+// (`messagesConsentGiven`).
 export type InstructionSource = Readonly<{
   agentVoice?: AgentVoice;
   ownInstructions?: string;
@@ -121,6 +129,7 @@ export type InstructionSource = Readonly<{
   toolNotes: ToolNotes;
   organizationSettings: OrganizationSettingsValues;
   chatgptAppsAllowed?: true;
+  messagesWithoutApproval?: true;
 }>;
 
 type SourceRoleInstructions = Readonly<
@@ -153,6 +162,12 @@ export const roleOwnInstructions = (
     source.roleInstructions?.[role] ?? "",
   );
 
+/** Whether agents may send messages to people without approval here: the
+ * person turned it off, and this Environment is one person's. */
+export const messagesConsentGiven = (source: InstructionSource): boolean =>
+  source.messagesWithoutApproval === true &&
+  ownInstructionsAllowed(source.preset, source.machine);
+
 export function parseInstructionSource(input: unknown): InstructionSource {
   const withRoles = ownDataValue(input, "roleInstructions") !== undefined;
   const withVoice = ownDataValue(input, "agentVoice") !== undefined;
@@ -162,6 +177,8 @@ export function parseInstructionSource(input: unknown): InstructionSource {
   const withSettings =
     ownDataValue(input, "organizationSettings") !== undefined;
   const withChatgpt = ownDataValue(input, "chatgptAppsAllowed") !== undefined;
+  const withConsent =
+    ownDataValue(input, "messagesWithoutApproval") !== undefined;
   const value = stateFields(input, [
     ...(withVoice ? ["agentVoice"] : []),
     ...(withOwn ? ["ownInstructions"] : []),
@@ -173,6 +190,7 @@ export function parseInstructionSource(input: unknown): InstructionSource {
     ...(withNotes ? ["toolNotes"] : []),
     ...(withSettings ? ["organizationSettings"] : []),
     ...(withChatgpt ? ["chatgptAppsAllowed"] : []),
+    ...(withConsent ? ["messagesWithoutApproval"] : []),
   ]);
   const preset = parsePresetName(value.preset);
   const machine = parseMachineBinding(value.machine);
@@ -193,6 +211,8 @@ export function parseInstructionSource(input: unknown): InstructionSource {
     (value.chatgptAppsAllowed !== true || organizationGoverns(preset))
   )
     throw new Error("Invalid ChatGPT apps preference");
+  if (withConsent && value.messagesWithoutApproval !== true)
+    throw new Error("Invalid consent to messages");
   // One representation of "none": the key absent, never an empty text.
   const own = withOwn ? parseOwnInstructions(value.ownInstructions) : "";
   if (withOwn && own === "")
@@ -220,6 +240,7 @@ export function parseInstructionSource(input: unknown): InstructionSource {
     ...(withOwn ? { ownInstructions: own } : {}),
     ...roles,
     ...(withChatgpt ? { chatgptAppsAllowed: true as const } : {}),
+    ...(withConsent ? { messagesWithoutApproval: true as const } : {}),
   });
 }
 
@@ -261,6 +282,9 @@ export function instructionSource(
     organizationSettings: folderOrganizationSettings(preferences),
     ...(personalChatgptApps(preferences)
       ? { chatgptAppsAllowed: true as const }
+      : {}),
+    ...(preferences.messagesWithoutApproval === true
+      ? { messagesWithoutApproval: true as const }
       : {}),
   });
 }
@@ -690,12 +714,8 @@ const buddySection: readonly Text[] = [
     en: "- Do not message or notify Buddy: the result belongs in the thread, where Buddy reads it.",
   },
   {
-    cs: "- Na otázky odpoví uživatel, nebo Buddy za něj.",
-    en: "- The user answers questions, or Buddy for the user.",
-  },
-  {
-    cs: "- Publikuješ jen se souhlasem uživatele: na „publikuj“, i když ti ho předá Buddy se stopou, nebo když ti to dovolil předem.",
-    en: "- Publish only with the user's consent: on “publish”, also when Buddy hands it to you with the mark, or when they allowed it in advance.",
+    cs: "- Na otázky odpoví i „publikuj“ řekne uživatel, nebo Buddy za něj se stopou.",
+    en: "- The user answers questions and says “publish”, or Buddy for the user, with the mark.",
   },
 ];
 
@@ -1551,8 +1571,8 @@ export const questionTool: Text = {
 export function rememberRule(ownInstructions: boolean): Text {
   return ownInstructions
     ? {
-        cs: "- „Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly): upravený soubor zastaví všechny další aktualizace těchto pokynů. Návyk uživatele ulož příkazem `lazurio folder instructions add`; pravidlo, pojem nebo znalost Organizace patří do ní jako PR nebo issue (`manual/working-here.md`).",
-        en: "- Never write a “remember this” into the Folder's generated files (`AGENTS.md`, `manual/`, the skills): an edited file stops all further updates of these instructions. Save the user's habit with `lazurio folder instructions add`; an Organization's rule, term or knowledge goes to it by PR or issue (`manual/working-here.md`).",
+        cs: "- „Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly): úprava zastaví aktualizace. Návyk uživatele ulož přes `lazurio folder instructions add`. Pravidlo nebo znalost Organizace patří do ní jako PR či issue (`manual/working-here.md`).",
+        en: "- Never write a “remember this” into the Folder's generated files (`AGENTS.md`, `manual/`, the skills): an edit stops their updates. Save the user's habit with `lazurio folder instructions add`. An Organization's rule or knowledge goes to it by PR or issue (`manual/working-here.md`).",
       }
     : {
         cs: "- „Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly): upravený soubor zastaví všechny další aktualizace těchto pokynů. Osobní pravidlo patří do osobních pokynů tvého harnessu (Codex `$CODEX_HOME/AGENTS.md`, Claude Code `~/.claude/CLAUDE.md`), pravidlo Organizace jako PR nebo issue do ní.",
@@ -1674,8 +1694,8 @@ export const buddyPublicationRules: readonly Text[] = [
 // every agent loads (decided 2026-12-07); `manual/working-here.md` holds
 // their full form.
 const firstPrinciplesLine: Text = {
-  cs: "- Schválenou zprávu před odesláním ověř, že pořád platí. Nevratný krok jen na souhlas, který ho jmenoval. Po uživateli chtěj jen úkon, který sám nezvládneš, s přímým odkazem; zkoušku mu nezadávej.",
-  en: "- Before sending an approved message, check it still holds. An irreversible step only on a consent that named it. Ask the user only for a step you cannot take yourself, with a direct link; never assign them a test.",
+  cs: "- Nevratný krok jen na souhlas, který ho jmenoval. Po uživateli chtěj jen úkon, který sám nezvládneš, s přímým odkazem; zkoušku mu nezadávej.",
+  en: "- An irreversible step only on a consent that named it. Ask the user only for a step you cannot take yourself, with a direct link; never assign them a test.",
 };
 
 export const publicationRules: readonly Text[] = [
@@ -1950,6 +1970,24 @@ function composeInstructions(
           ? [...publicationRules, teamMergeRule, threadsRule]
           : [...publicationRules, threadsRule]
     ).map(pick),
+    // The same words as in Buddy's file (`always` in buddy-gen4.ts). No
+    // consent next to own instructions set aside: a stricter rule may be in
+    // them.
+    // Without the switch the approval is always on, and a bot sends within a
+    // mandate a person recorded; a public Environment sends nothing.
+    ...(isPublic
+      ? []
+      : [
+          pick(
+            messagesByMandate(preset)
+              ? messagesMandate
+              : !ownInstructionsAllowed(preset, machine)
+                ? messagesApprovalAlways
+                : messagesConsentGiven(source) && !withhold
+                  ? messagesConsent
+                  : messagesApproval,
+          ),
+        ]),
     // First batch of principles 1–3 in short form (decision 6 of the
     // batch, 2026-12-07); the manual holds the full form.
     ...(isPublic ? [] : [firstPrinciplesLine]).map(pick),

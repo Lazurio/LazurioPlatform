@@ -34,6 +34,24 @@ const en = {
   // The person's own instructions for agents (root decision 0233), below
   // the voice. The sizes are UTF-8 bytes; the tokens in braces are filled
   // by own-instructions-view.ts.
+  // The approval of messages to people (root decision 0233's addendum of
+  // 2026-12-24), drawn by message-approval-panel.ts above the instructions.
+  approvalTitle: "Messages to people",
+  approvalLabel: "Approve before sending",
+  approvalOn:
+    "On: before an agent sends a message to someone for you, it shows you the wording and waits for your approval.",
+  approvalOff:
+    "Off: agents may send messages to people without asking. It allows no merge, form, payment or access, and an Organization's stricter rule wins.",
+  approvalBuddy: "The same goes for Buddy.",
+  approvalSaved: "Saved. It holds for new agent conversations.",
+  approvalHeld:
+    "Off, but it does not hold yet: the combined agent instructions are too long, so agents still wait for your approval. Shorten your own instructions, the voice or your tool notes.",
+  approvalFailed:
+    "The change was not saved. The switch shows what is saved; try it again.",
+  approvalUnknown:
+    "It could not be checked what is saved, so the switch may show an old state. Reload the page.",
+  approvalContextLarge:
+    "Not saved: the combined agent instructions would be too long. Shorten your own instructions, the voice or your tool notes and try again.",
   ownTitle: "Own instructions for agents",
   ownHint:
     "Tell agents how to work with you: how to answer, what to ask about, what to always do. This grants nothing; where they conflict, Lazurio's and the Organization's rules win.",
@@ -2579,6 +2597,22 @@ const cs: Record<MessageKey, string> = {
   voiceStale:
     "Nastavení se mezitím změnilo. Rozepsaný text zůstává. Načtěte aktuální nastavení, zkontrolujte text a uložte ho znovu.",
   voiceRefresh: "Načíst aktuální nastavení",
+  approvalTitle: "Zprávy lidem",
+  approvalLabel: "Schvalovat před odesláním",
+  approvalOn:
+    "Zapnuto: než agent za vás někomu odešle zprávu, ukáže vám její znění a počká na vaše schválení.",
+  approvalOff:
+    "Vypnuto: agenti smějí posílat zprávy lidem bez ptaní. Merge, formuláře, platby ani přístupy tím nepovolujete a přísnější pravidlo Organizace má přednost.",
+  approvalBuddy: "Totéž platí pro Buddyho.",
+  approvalSaved: "Uloženo. Platí pro nové konverzace agentů.",
+  approvalHeld:
+    "Vypnuto, ale zatím to neplatí: celé instrukce pro agenty jsou příliš dlouhé, takže agenti na vaše schválení dál čekají. Zkraťte vlastní pokyny, tón nebo poznámky k nástrojům.",
+  approvalFailed:
+    "Změna se neuložila. Přepínač ukazuje, co je uložené; zkuste to znovu.",
+  approvalUnknown:
+    "Nepodařilo se ověřit, co je uložené, přepínač proto může ukazovat starý stav. Načtěte stránku znovu.",
+  approvalContextLarge:
+    "Neuloženo: celé instrukce pro agenty by byly příliš dlouhé. Zkraťte vlastní pokyny, tón nebo poznámky k nástrojům a zkuste to znovu.",
   ownTitle: "Vlastní pokyny pro agenty",
   ownHint:
     "Řekněte agentům, jak s vámi mají pracovat: jak odpovídat, na co se ptát, co dělat vždy. Nic tím neudělujete; při střetu platí pravidla Lazuria a Organizace.",

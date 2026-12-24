@@ -222,6 +222,25 @@ export async function updateOwnInstructions(
   );
 }
 
+// Records whether agents ask the person before they send a message to people
+// (root decision 0233's addendum of 2026-12-24) and re-renders the generated
+// Folder and Buddy's: the same planner, transaction, archive and recovery
+// (`profile-resume`) as a profile change. Settings alone calls it: turning
+// the approval off is the person's standing consent, and `lazurio folder
+// instructions message-approval` only reads it.
+export async function updateMessageApproval(
+  folder: string,
+  expectedRevision: number,
+  required: boolean,
+  checkpoint: (step: UpdateStep) => Promise<void> = async () => {},
+) {
+  return changeFolder(
+    folder,
+    { kind: "message-approval", expectedRevision, required },
+    checkpoint,
+  );
+}
+
 async function changeFolder(
   folder: string,
   request: FolderChangeRequest,

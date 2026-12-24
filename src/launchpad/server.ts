@@ -102,6 +102,7 @@ import {
 } from "../folder/state";
 import { ownDataValue } from "../folder/state-fields";
 import {
+  updateMessageApproval,
   updateOwnInstructions,
   updateProfile,
   updateTools,
@@ -753,7 +754,12 @@ function shownOwnInstructions(
 ) {
   const recorded = ownInstructionsOf(preferences);
   if (recorded.allowed) return recorded;
-  const { undone: _undone, roles: _roles, ...rest } = recorded;
+  const {
+    undone: _undone,
+    roles: _roles,
+    messageApproval: _approval,
+    ...rest
+  } = recorded;
   return { ...rest, text: "", bytes: 0 };
 }
 
@@ -4014,6 +4020,24 @@ export async function startLaunchpad(
             text: value.text,
             ...(withRole ? { for: value.for } : {}),
           });
+          return response(result, result.kind === "blocked" ? 409 : 200);
+        }
+        if (url.pathname === "/api/message-approval/update") {
+          // The approval of messages to people (root decision 0233's addendum
+          // of 2026-12-24): `required` false is the person's standing consent,
+          // given only here. A public Environment has none: absent.
+          const value = stateFields(input, ["expectedRevision", "required"]);
+          if (publicEnvironment) return response({ error: "not-found" }, 404);
+          const expectedRevision = revisionOf(value.expectedRevision);
+          if (expectedRevision === null)
+            return response({ error: "invalid-revision" }, 400);
+          if (typeof value.required !== "boolean")
+            return response({ error: "invalid-message-approval" }, 400);
+          const result = await updateMessageApproval(
+            folder,
+            expectedRevision,
+            value.required,
+          );
           return response(result, result.kind === "blocked" ? 409 : 200);
         }
         if (!["/api/preview", "/api/update"].includes(url.pathname))

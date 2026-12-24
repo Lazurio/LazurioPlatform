@@ -8,6 +8,7 @@ import {
 } from "../src/folder/initialize-folder";
 import {
   maxOwnInstructionsBytes,
+  messagesConsent,
   ownInstructionsSection,
   sectionBytes,
 } from "../src/folder/own-instructions";
@@ -118,7 +119,10 @@ const none = {
   bytes: 0,
   maxBytes: maxOwnInstructionsBytes,
   rolesAllowed: false,
+  messageApproval: true,
 };
+/** Where the Environment has none, the profile says nothing of the approval. */
+const { messageApproval: _approval, ...withoutApproval } = none;
 
 test("on the person's own computer the profile carries the own instructions, a save renders them and a removal takes the section away, and nothing else of the Folder changes", async () => {
   const app = await localSession();
@@ -187,6 +191,91 @@ test("on the person's own computer the profile carries the own instructions, a s
         "Odpovídej stručně.",
         "Říkej mi Matěji; začni výsledkem. 🙂",
       ],
+    });
+  } finally {
+    await app.close();
+  }
+}, 30_000);
+
+// The switch „Schvalovat před odesláním“ (root decision 0233's addendum of
+// 2026-12-24): on where nothing was saved, off is the standing consent, and
+// this route alone changes it.
+test("the approval of messages to people is on from the start, Settings turn it off and on again, and nothing else of the Folder changes", async () => {
+  const app = await localSession();
+  try {
+    const first = await profileOf(app.call);
+    expect(first.ownInstructions).toMatchObject({ messageApproval: true });
+    const agents = await app.agents();
+    const before = await app.preferences();
+    const change = async (body: Record<string, unknown>) => {
+      const answer = await app.call("/api/message-approval/update", body);
+      return [answer.status, await answer.json()];
+    };
+    const { revision } = first;
+    // Nothing but the two values, and no other way to say them.
+    for (const body of [
+      { expectedRevision: revision },
+      { expectedRevision: revision, required: "false" },
+      { expectedRevision: revision, required: null },
+      { expectedRevision: revision, required: false, text: "x" },
+      { required: false },
+    ])
+      expect((await change(body))[0]).toBe(400);
+    for (const path of ["/api/update", "/api/own-instructions/update"])
+      expect(
+        (
+          await app.call(path, {
+            expectedRevision: revision,
+            ...(path === "/api/update"
+              ? { profile: first.profile }
+              : { text: null }),
+            messagesWithoutApproval: true,
+          })
+        ).status,
+      ).toBe(400);
+    expect(await app.preferences()).toEqual(before);
+    expect(
+      await change({ expectedRevision: revision, required: true }),
+    ).toEqual([200, { kind: "unchanged" }]);
+    expect(
+      await change({ expectedRevision: revision, required: false }),
+    ).toEqual([200, { kind: "updated", revision: revision + 1 }]);
+    expect((await profileOf(app.call)).ownInstructions).toEqual({
+      ...none,
+      messageApproval: false,
+    });
+    expect(await app.agents()).toContain(messagesConsent.cs);
+    // Another tab still holds the old revision.
+    expect(
+      await change({ expectedRevision: revision, required: true }),
+    ).toEqual([409, { kind: "blocked", reason: "stale-revision" }]);
+    // A change of the language and the voice keeps the person's choice.
+    const second = await profileOf(app.call);
+    expect(
+      (
+        await app.call("/api/update", {
+          expectedRevision: second.revision,
+          profile: { ...second.profile, locale: "en" },
+        })
+      ).status,
+    ).toBe(200);
+    expect(await app.agents()).toContain(messagesConsent.en);
+    const third = await profileOf(app.call);
+    expect(
+      (
+        await app.call("/api/update", {
+          expectedRevision: third.revision,
+          profile: first.profile,
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      await change({ expectedRevision: revision + 3, required: true }),
+    ).toEqual([200, { kind: "updated", revision: revision + 4 }]);
+    expect(await app.agents()).toBe(agents);
+    expect(await app.preferences()).toEqual({
+      ...before,
+      revision: revision + 4,
     });
   } finally {
     await app.close();
@@ -407,7 +496,7 @@ for (const [name, preset, machine] of [
       try {
         const first = await profileOf(app.call);
         expect(first.ownInstructions).toEqual({
-          ...none,
+          ...withoutApproval,
           allowed: false,
           ofOrganization: false,
         });
@@ -417,6 +506,14 @@ for (const [name, preset, machine] of [
           text: "Odpovídej stručně.",
         });
         expect([refused.status, await refused.json()]).toEqual([
+          409,
+          { kind: "blocked", reason: "own-instructions-unavailable" },
+        ]);
+        const consent = await app.call("/api/message-approval/update", {
+          expectedRevision: first.revision,
+          required: false,
+        });
+        expect([consent.status, await consent.json()]).toEqual([
           409,
           { kind: "blocked", reason: "own-instructions-unavailable" },
         ]);
@@ -519,6 +616,14 @@ posixTest(
         expect(await readFile(join(folder, "AGENTS.md"), "utf8")).not.toContain(
           secret,
         );
+        const consent = await post("/api/message-approval/update", {
+          expectedRevision: shown.revision,
+          required: false,
+        });
+        expect([consent.status, await consent.json()]).toEqual([
+          404,
+          { error: "not-found" },
+        ]);
         for (const text of ["Odpovídej stručně.", null]) {
           const refused = await post("/api/own-instructions/update", {
             expectedRevision: shown.revision,

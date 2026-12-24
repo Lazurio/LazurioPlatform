@@ -342,6 +342,56 @@ export async function planOwnInstructionsChange(
   );
 }
 
+// Whether agents ask the person before they send a message to people (root
+// decision 0233's addendum of 2026-12-24), at the expected revision,
+// everything else carried forward. `false` is the standing consent, which
+// only the person gives, in Settings: no command calls this. Refused where a
+// person has no own instructions; the same choice is `unchanged`.
+export async function planMessageApprovalChange(
+  currentPreferencesInput: unknown,
+  currentManifestInput: unknown,
+  expectedRevision: number,
+  required: unknown,
+  inspect: (path: OutputPath) => Promise<ObservedFile>,
+) {
+  const current = parseFolderPreferences(currentPreferencesInput);
+  if (typeof required !== "boolean")
+    throw new Error("Invalid approval of messages");
+  return planFolderChange(
+    current,
+    currentManifestInput,
+    expectedRevision,
+    {
+      messagesWithoutApproval: !required,
+      preset: current.preset.name,
+      profile: current.profile,
+      machine: current.machine,
+      tools: enabledTools(current),
+      notes: toolNotes(current),
+      organizationSettings: folderOrganizationSettings(current),
+      chatgptAppsAllowed: personalChatgptApps(current),
+    },
+    inspect,
+  );
+}
+
+/** The one person a Machine's Folder works for, by an id that a rename does
+ * not change; null where the handover names none. */
+function personOf(machine: MachineBinding | null): string | null {
+  const owner = machine?.owner;
+  if (owner === undefined) return null;
+  if (owner.kind === "principal") return `github:${owner.githubId}`;
+  if (owner.kind === "account") return `account:${owner.subject}`;
+  const { assignment } = owner;
+  if (assignment === undefined) return null;
+  if ("account" in assignment) return `account:${assignment.account.subject}`;
+  return "githubId" in assignment ? `github:${assignment.githubId}` : null;
+}
+const samePerson = (
+  next: MachineBinding | null,
+  current: MachineBinding | null,
+) => personOf(next) === personOf(current);
+
 // What an edit of the own instructions changes: the shared text, or one
 // role's.
 function ownInstructionsChange(
@@ -421,6 +471,11 @@ export type FolderChange = Readonly<{
   /** The person's choice of their ChatGPT account's apps; kept only on a
    * preset no Organization governs. */
   chatgptAppsAllowed: boolean;
+  /** The person's standing consent to messages to people without approval
+   * (root decision 0233's addendum of 2026-12-24): undefined keeps the
+   * record. It is one person's, so a refresh that assigns the Environment to
+   * somebody else ends it. */
+  messagesWithoutApproval?: boolean;
   /** Only from a refresh: the live handover's `owner.organization_key`. With
    * it, a binding whose identity differs from the recorded one only by the
    * Owner Organization, now named by exactly this key in lower case, is the
@@ -601,6 +656,22 @@ export async function planFolderChange(
   const chatgptApps =
     change.chatgptAppsAllowed === true && !organizationGoverns(preset.name);
 
+  // Consent to messages is given only where a person has own instructions,
+  // and it is that person's: it never passes to the next one.
+  const recordedConsent = current.messagesWithoutApproval === true;
+  const consent =
+    (change.messagesWithoutApproval ?? recordedConsent) &&
+    samePerson(machine, current.machine);
+  if (
+    consent &&
+    !recordedConsent &&
+    !ownInstructionsAllowed(preset.name, machine)
+  )
+    return { kind: "blocked", reason: "own-instructions-unavailable" } as const;
+  const consentField = consent
+    ? { messagesWithoutApproval: true as const }
+    : {};
+
   // The recorded digests must be what the current composition renders; a
   // manifest that claims other bytes is incomplete state, not drift. Only this
   // template revision can be rendered again, so an upgrade skips the check.
@@ -625,6 +696,7 @@ export async function planFolderChange(
       toolNotes: notes,
       organizationSettings: settings,
       ...(chatgptApps ? { chatgptAppsAllowed: true as const } : {}),
+      ...consentField,
     },
     manifest.outputs,
     inspect,
@@ -637,6 +709,9 @@ export async function planFolderChange(
   // place. A change the person makes to that text is refused instead, so they
   // see it at once; any other change (a refresh from the handover, a template
   // upgrade, tools, settings) goes through and reports the text set aside.
+  // The consent to messages is refused the same way when it is given: next to
+  // a text set aside it would be saved and hold nowhere. Taking it back never
+  // is.
   const personTextWithheld = renderInstructionsResult({
     ...(nextVoice === undefined ? {} : { agentVoice: nextVoice }),
     ...(nextInstructions === "" ? {} : { ownInstructions: nextInstructions }),
@@ -648,10 +723,12 @@ export async function planFolderChange(
     toolNotes: notes,
     organizationSettings: settings,
     ...(chatgptApps ? { chatgptAppsAllowed: true as const } : {}),
+    ...consentField,
   }).personTextWithheld;
   if (
     personTextWithheld &&
-    (JSON.stringify(nextVoice) !== JSON.stringify(current.agentVoice) ||
+    ((consent && !recordedConsent) ||
+      JSON.stringify(nextVoice) !== JSON.stringify(current.agentVoice) ||
       nextInstructions !== current.customInstructions ||
       roleText(nextRoles, "chat") !==
         roleText(current.roleInstructions, "chat"))
@@ -687,7 +764,8 @@ export async function planFolderChange(
     JSON.stringify(notes) === JSON.stringify(toolNotes(current)) &&
     JSON.stringify(settings) ===
       JSON.stringify(folderOrganizationSettings(current)) &&
-    chatgptApps === personalChatgptApps(current);
+    chatgptApps === personalChatgptApps(current) &&
+    consent === recordedConsent;
   // And so is the handover digest: the binding names the handover the Folder
   // was last checked against, and doctor's `machine-binding` compares it with
   // the live one (`handover-changed`, whose next step is this refresh). A
@@ -702,6 +780,7 @@ export async function planFolderChange(
     agentVoice: _previousVoice,
     undoneOwnInstructions: currentUndone,
     roleInstructions: _previousRoles,
+    messagesWithoutApproval: _previousConsent,
     ...currentFields
   } = current;
   // What left the own instructions is kept so that an agent does not save it
@@ -732,6 +811,7 @@ export async function planFolderChange(
               ? {}
               : { undoneOwnInstructions: nextUndone }),
             ...(nextRoles === undefined ? {} : { roleInstructions: nextRoles }),
+            ...consentField,
           },
           tools,
           notes,

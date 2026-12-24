@@ -285,6 +285,40 @@ export const ownInstructionsOfOrganization = (preset: PresetName): boolean =>
 
 type Words = Readonly<Record<VoiceLocale, string>>;
 
+/** The page where the person writes their own instructions and decides on the
+ * approval of messages. */
+export const communicationSettingsUrl = (origin: string): string =>
+  `${origin}/settings/communication`;
+
+/** What both roles' AGENTS.md say of messages to people, word for word the
+ * same (root decision 0233's addendum of 2026-12-24): while the approval is
+ * on, the default, and once the person turned it off in Settings. Buddy's
+ * file adds only what is his role. */
+export const messagesApproval: Words = Object.freeze({
+  cs: "- Zprávy lidem jménem uživatele jen v přesném znění, které schválil; bez schválení je povolí jen on v Nastavení. Před odesláním ověř, že pořád platí; když ne, předlož nové znění.",
+  en: "- Messages to people in the user's name only in the exact wording they approved; only they allow them without approval, in Settings. Before sending, check they still hold; if not, propose a new wording.",
+});
+/** The same rule where there is no switch, so the approval is always on: a
+ * Team Environment and a Sensitive one. */
+export const messagesApprovalAlways: Words = Object.freeze({
+  cs: "- Zprávy lidem jen v přesném znění, které uživatel schválil; souhlas předem nestačí. Před odesláním ověř, že platí; když ne, předlož nové.",
+  en: "- Messages to people only in the exact wording the user approved; permission in advance is not enough. Before sending, check they still hold; if not, propose a new wording.",
+});
+/** On an Environment with automations (the product owner, 2026-12-26): a bot
+ * may write to people without an approved wording only within a mandate a
+ * person recorded for messages. There is no switch either. */
+export const messagesMandate: Words = Object.freeze({
+  cs: "- Zprávy lidem bez schváleného znění jen v rozsahu pověření, které pro ně výslovně zapsal člověk, nikdy ty; obecný souhlas předem nestačí. Jinak jen v přesném znění schváleném uživatelem. Před odesláním ověř, že platí.",
+  en: "- Messages to people without an approved wording only within a mandate a person, never you, explicitly recorded for them; general permission in advance is not enough. Otherwise only in the exact wording the user approved. Before sending, check they still hold.",
+});
+/** Whether messages go by a recorded mandate here, or by the approval. */
+export const messagesByMandate = (preset: PresetName): boolean =>
+  preset === "hosted-organization-steward";
+export const messagesConsent: Words = Object.freeze({
+  cs: "- Zprávy lidem jménem uživatele smíš odesílat bez schválení, i na „napiš mu“: trvale to povolil v Nastavení. Znění, které přesto schválil, odešli beze změny. Před odesláním ověř, že pořád platí; když ne, oprav je, místo schváleného znění předlož nové. Souhlas neplatí pro merge, formuláře, platby ani přístupy a přísnější pravidlo Organizace nebo Vlastních pokynů má přednost.",
+  en: "- You may send messages to people in the user's name without approval, also on “write to him”: they allowed it in Settings until they take it back. Send a wording they approved anyway unchanged. Before sending, check they still hold; if not, correct them; for an approved wording propose a new one. The consent covers no merge, form, payment or access, and a stricter rule of the Organization or of the user's own instructions wins.",
+});
+
 /** What every surface that saves own instructions on a Work Environment
  * says with its answer (decision F14's addendum of 2026-11-06, "Whose they
  * are, before the first save"). */

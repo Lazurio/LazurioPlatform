@@ -824,6 +824,8 @@ button:focus-visible, .button:focus-visible, select:focus-visible, input:focus-v
 .switch::after { content: ""; width: 16px; height: 16px; border-radius: 999px; background: var(--lz-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: transform 0.15s; }
 .switch[aria-checked="true"] { background: var(--lz-accent-button); }
 .switch[aria-checked="true"]::after { transform: translateX(14px); }
+/* A finger's room around the one switch that stands alone in its row. */
+#message-approval-switch::before { content: ""; position: absolute; inset: -12px -5px; }
 .switch:hover { background: var(--line-strong); }
 .switch[aria-checked="true"]:hover { background: var(--lz-accent-button-hover); }
 select, input, textarea { border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--card); color: var(--fg); font: 13px/1.4 var(--font-sans); }

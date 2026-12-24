@@ -965,9 +965,9 @@ Lazurio's side by itself.
   tenant's admin consents to. The document never carries the operations that
   send at once (`sendMail`, a message's `reply`, `replyAll`, `forward`), and a
   draft's `…/messages/{message-id}/send` only where `send_mail` is on, so an
-  agent can send only a draft that lies in the person's mailbox. When it sends,
-  and that the text is the one the person approved (a changed draft needs a new
-  consent), is the Publication rule. The trimmed document checks only the
+  agent can send only a draft that lies in the person's mailbox. When it may
+  send, and that a text the person approved goes out unchanged, is the rule
+  „Zprávy lidem“ of `manual/working-here.md` (decision F14, 2026-12-24). The trimmed document checks only the
   operation, not the draft's text, and is not a barrier against an agent that
   reads the connection's token. Microsoft's delegated scopes are
   additive: once the tenant consented to `Mail.Send`, tokens carry it whether

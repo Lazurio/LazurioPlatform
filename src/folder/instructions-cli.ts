@@ -63,10 +63,16 @@ folder instructions clear [--for chat|buddy] [--folder <absolute Folder>] [--exp
   of a change says that the instructions belong to the Organization with the
   Environment and that its Admins may read them ("notice" in --json): say it
   to the user before the first saved line.
+folder instructions message-approval [on|off] [--folder <absolute Folder>] [--json]
+  Whether agents show the user a message to people and wait for approval
+  before they send it: on, unless the user turned it off in Settings. Read
+  only: with on or off nothing changes and the answer is the address of
+  Settings (settings-only), where the user decides it themselves. Turned off
+  is a standing consent to messages alone, and AGENTS.md says it.
   Exit status: 0 read, saved or unchanged, 2 blocked or usage, 1 failure.`;
 
 const usage =
-  "Usage: folder instructions show [--for chat|buddy] [--folder <Folder>] [--json] | folder instructions add <line> [--for chat|buddy] [--on-users-word] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions set (--file <path> [--exact] | --text <text>) [--for chat|buddy] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions clear [--for chat|buddy] [--folder <Folder>] [--expected-revision <n>] [--json]";
+  "Usage: folder instructions show [--for chat|buddy] [--folder <Folder>] [--json] | folder instructions add <line> [--for chat|buddy] [--on-users-word] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions set (--file <path> [--exact] | --text <text>) [--for chat|buddy] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions clear [--for chat|buddy] [--folder <Folder>] [--expected-revision <n>] [--json] | folder instructions message-approval [on|off] [--folder <Folder>] [--json]";
 
 export type FolderInstructionsOutput = Readonly<{
   code: number;
@@ -154,6 +160,26 @@ const blocked: Readonly<Record<string, Words>> = {
   },
 };
 
+// The approval of messages to people, as `message-approval` and `show` say it.
+const approvalStates: Readonly<Record<"on" | "off" | "held", Words>> = {
+  on: {
+    cs: "Schvalování zpráv lidem je zapnuté: agent uživateli ukáže přesné znění a odešle ho až po schválení.",
+    en: "The approval of messages to people is on: an agent shows the user the exact wording and sends it only once approved.",
+  },
+  off: {
+    cs: "Schvalování zpráv lidem uživatel v Nastavení vypnul: agenti je smějí odesílat bez schválení. Na nic jiného to souhlas není.",
+    en: "The user turned the approval of messages to people off in Settings: agents may send them without approval. It is consent to nothing else.",
+  },
+  held: {
+    cs: "Uživatel schvalování zpráv lidem v Nastavení vypnul, ale teď to neplatí: jeho text se nevejde do instrukcí, proto agent dál ukazuje znění a čeká na schválení. Platit to začne, až vlastní pokyny, tón nebo poznámky k nástrojům zkrátí.",
+    en: "The user turned the approval of messages to people off in Settings, but it does not hold now: their text does not fit into the instructions, so an agent still shows the wording and waits for approval. It will hold once they shorten their own instructions, the voice or the tool notes.",
+  },
+};
+const approvalInSettings: Words = {
+  cs: "Nezměněno: schvalování zpráv lidem mění jen uživatel sám v Nastavení → Komunikace agentů{link}. Pošli mu odkaz a sám ho neměň.",
+  en: "Not changed: only the user changes the approval of messages to people, in Settings → Komunikace agentů{link}. Send them the link and do not change it yourself.",
+};
+
 const fill = (text: string, values: Readonly<Record<string, unknown>>) =>
   text.replace(/\{([a-zA-Z]+)\}/g, (_, key: string) => String(values[key]));
 
@@ -218,8 +244,13 @@ export async function runFolderInstructionsCommand(
     (command !== "show" &&
       command !== "add" &&
       command !== "set" &&
-      command !== "clear") ||
-    rest.length !== (command === "add" ? 1 : 0) ||
+      command !== "clear" &&
+      command !== "message-approval") ||
+    (command === "message-approval"
+      ? rest.length > 1 ||
+        (rest[0] !== undefined && rest[0] !== "on" && rest[0] !== "off") ||
+        role !== undefined
+      : rest.length !== (command === "add" ? 1 : 0)) ||
     // Options of one command only.
     ((values.file !== undefined || values.text !== undefined) &&
       command !== "set") ||
@@ -232,6 +263,7 @@ export async function runFolderInstructionsCommand(
     (values.exact === true && values.file === undefined) ||
     (expected !== undefined &&
       (command === "show" ||
+        command === "message-approval" ||
         !/^[1-9][0-9]*$/.test(expected) ||
         !Number.isSafeInteger(Number(expected)))) ||
     (values.folder !== undefined &&
@@ -271,6 +303,40 @@ export async function runFolderInstructionsCommand(
     };
   }
   const locale: Locale = recorded.locale;
+  if (command === "message-approval") {
+    const { settingsUrl } = recorded;
+    const said = (code: number, result: object, text: string) => ({
+      code,
+      stdout: json ? JSON.stringify(result) : text,
+    });
+    if (rest[0] !== undefined)
+      return recorded.allowed
+        ? said(
+            2,
+            { kind: "blocked", reason: "settings-only", settingsUrl },
+            fill(approvalInSettings[locale], {
+              link: settingsUrl === null ? "" : ` (${settingsUrl})`,
+            }),
+          )
+        : said(
+            2,
+            { kind: "blocked", reason: "own-instructions-unavailable" },
+            none[locale],
+          );
+    const required = recorded.messageApproval;
+    const held = recorded.messageApprovalHeld === true;
+    return said(
+      0,
+      {
+        kind: "message-approval",
+        revision: recorded.revision,
+        required,
+        ...(held ? { held } : {}),
+        settingsUrl: recorded.allowed ? settingsUrl : null,
+      },
+      approvalStates[held ? "held" : required ? "on" : "off"][locale],
+    );
+  }
   // What the command speaks about: the shared text, or one role's.
   const own =
     role === undefined
@@ -313,6 +379,14 @@ export async function runFolderInstructionsCommand(
       ...totalOf(own.text),
       maxBytes: recorded.maxBytes,
       ...("undone" in own ? { undone: own.undone } : {}),
+      ...(role === undefined && recorded.allowed
+        ? {
+            messageApproval: recorded.messageApproval,
+            ...(recorded.messageApprovalHeld
+              ? { messageApprovalHeld: true }
+              : {}),
+          }
+        : {}),
       ...(role === undefined && recorded.roles !== undefined
         ? { rolesAllowed: recorded.rolesAllowed, roles: recorded.roles }
         : {}),
@@ -346,7 +420,16 @@ export async function runFolderInstructionsCommand(
             ];
           })
         : [];
-    return answer(0, result, [shown, ...others].join("\n\n"));
+    // The state of the approval, where the person decided on it.
+    const consent =
+      role === undefined && !recorded.messageApproval
+        ? [
+            approvalStates[recorded.messageApprovalHeld ? "held" : "off"][
+              locale
+            ],
+          ]
+        : [];
+    return answer(0, result, [shown, ...others, ...consent].join("\n\n"));
   }
   const refused = (
     reason: string,

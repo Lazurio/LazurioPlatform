@@ -1,14 +1,22 @@
 import type { Persona } from "../buddy/persona";
-import { ownInstructionsSection } from "./own-instructions";
+import {
+  messagesApproval,
+  messagesConsent,
+  messagesMandate,
+  ownInstructionsSection,
+} from "./own-instructions";
 import type { FolderProfile } from "./profile";
 import { questionWording } from "./question-wording";
 import {
   buddyPublicationRules,
   environmentWording,
   fullAccess,
+  type InstructionSource,
   instructionTemplateRevision,
+  messagesConsentGiven,
   parseInstructionSource,
   personalspaceRules,
+  renderInstructionsResult,
   roleOwnInstructions,
   type Text,
 } from "./render";
@@ -371,7 +379,14 @@ const takeover: readonly Text[] = [
   ),
 ];
 
-function always(profile: BuddyProfile): readonly Text[] {
+function always(
+  profile: BuddyProfile,
+  consentToMessages: boolean,
+): readonly Text[] {
+  // The same words as in the Folder's AGENTS.md, with the approval on or off
+  // (root decision 0233's addendum of 2026-12-24); what follows them here is
+  // Buddy's role: his signature and the Control Plane he asks through.
+  const messages = consentToMessages ? messagesConsent : messagesApproval;
   return [
     t("## Co platí vždy", "## What always applies"),
     ...buddyPublicationRules,
@@ -380,14 +395,15 @@ function always(profile: BuddyProfile): readonly Text[] {
       "- Nevratný krok opři jen o souhlas, který ho jmenoval; když ho otázka, na kterou uživatel odpovídal, nejmenovala, zeptej se na něj výslovně.",
       "- Rest an irreversible step only on a consent that named it; when the question the user answered did not name it, ask about it explicitly.",
     ),
+    ...(profile === "employee" ? [messagesMandate] : []),
     profile === "employee"
       ? t(
-          "- Publikuješ jen v mandátu, který ti zapsali lidé; release, změny přístupů, tajemství a platby patří lidem (rozhodnutí 0169 a 0220).",
-          "- You publish only within the mandate people recorded for you; releases, access changes, secrets and payments belong to people (decisions 0169 and 0220).",
+          "- Mimo zprávy lidem publikuješ jen v mandátu, který ti zapsali lidé; release, změny přístupů, tajemství a platby patří lidem (rozhodnutí 0169 a 0220).",
+          "- Outside messages to people, you publish only within the mandate people recorded for you; releases, access changes, secrets and payments belong to people (decisions 0169 and 0220).",
         )
       : t(
-          "- Zprávy lidem jménem uživatele jen v přesném znění, které schválil, s podpisem, jak ho chce. Před odesláním ověř, že to, o čem zpráva mluví, pořád platí; když ne, neodesílej ji a nové znění předlož v Control Plane. Člověku, který na věci nepracuje, piš o něm: co se mění, co má udělat a kam se ozvat; bez techniky a odkazů na interní místa. Zprávu za uživatele ve výchozím stavu podepiš tak, aby bylo vidět, že ji psala AI, třeba „Buddy, AI asistent <jméno uživatele>“; bez označení jen tu, u které to uživatel řekne, nebo všechny, když to má ve vlastních pokynech.",
-          "- Messages to people in the user's name only in the exact wording the user approved, signed as the user wants. Before sending, check that what the message speaks of still holds; when it does not, do not send it and put a new wording on the Control Plane. To a person who does not work on the matter, write about them: what changes, what they should do and whom to contact; no technique and no links to internal places. By default sign a message for the user so that it shows AI wrote it, such as “Buddy, AI assistant of <user's name>”; leave it out only for the message where the user says so, or for all when their own instructions say so.",
+          `${messages.cs} Zprávy podepisuj, jak uživatel chce, a nové znění předlož v Control Plane. Člověku, který na věci nepracuje, piš o něm: co se mění, co má udělat a kam se ozvat; bez techniky a odkazů na interní místa. Zprávu za uživatele ve výchozím stavu podepiš tak, aby bylo vidět, že ji psala AI, třeba „Buddy, AI asistent <jméno uživatele>“; bez označení jen tu, u které to uživatel řekne, nebo všechny, když to má ve vlastních pokynech.`,
+          `${messages.en} Sign messages as the user wants and put a new wording on the Control Plane. To a person who does not work on the matter, write about them: what changes, what they should do and whom to contact; no technique and no links to internal places. By default sign a message for the user so that it shows AI wrote it, such as “Buddy, AI assistant of <user's name>”; leave it out only for the message where the user says so, or for all when their own instructions say so.`,
         ),
     questionWording,
     // Buddy 2026-12-07: a pending question of the question tool stops the
@@ -467,6 +483,13 @@ function speech(names: Names): readonly Text[] {
  * own T3 Code or Hermes is still in the home (`buddyGen3Present`). */
 export type BuddyContext = Readonly<{ gen3?: boolean }>;
 
+/** The consent as both files say it: where the person's text no longer fits
+ * into the Folder's AGENTS.md, that file asks for approval again, because a
+ * stricter rule may be in the text set aside, and so does Buddy's. */
+const consentHolds = (source: InstructionSource): boolean =>
+  messagesConsentGiven(source) &&
+  !renderInstructionsResult(source).personTextWithheld;
+
 export function renderBuddyAgents(
   input: unknown,
   profile: BuddyProfile,
@@ -506,7 +529,7 @@ export function renderBuddyAgents(
     ...waking.map(pick),
     "",
     ...(profile === "buddy" ? [...takeover.map(pick), ""] : []),
-    ...always(profile).map(pick),
+    ...always(profile, consentHolds(source)).map(pick),
     "",
     ...(context.gen3 === true ? [...gen3Beside.map(pick), ""] : []),
     ...speech(names).map(pick),
@@ -740,8 +763,8 @@ const controlPlaneSkill: FolderSkill = {
       '- **The sentence to answer with** (for a form option its `sentence`) is exactly what the answer carries: short, unambiguous and clear without the Control Plane. Neither the form nor the page sends anything without the user\'s click on "Potvrdit"; the answer is always their turn.',
     ),
     t(
-      "- **Odpověď jen formulářem:** položky, na které uživatel odpovídá (rozhodnutí, výběr, text, vratné rozhodnutí), zveřejni jako formulář: `control_plane_publish` s `form` podle schématu jeho parametru. Uživatel je vyplní, uvidí „Co se odešle“ a jedním „Potvrdit“ je pošle jako jednu zprávu do tvého vlákna. Nástroj `answers` nepřijme a aplikace tlačítka odpovědí nemá. Stránku (`html`) používej nejvýš jako přehled bez vět k odpovědi. Nevratný krok (smazání, platba, zveřejnění, zásah na serveru, výjimka, přístup) dej jako `irreversible` s přesnou větou kroku v `action`: formulář ho ukáže odděleně a odešle samotný, s otiskem položky. Znění zprávy lidem dej jako `message` s adresátem, kanálem a celým textem: uživatel ho schválí, zamítne, nebo upraví, a odpověď nese otisk znění (`otisk …`). Souhlas platí jen pro znění s tímto otiskem. „Upravit znění“ souhlas není: nové znění zveřejni pod novým `id` a čekej na jeho schválení.",
-      '- **Answers only in the form:** publish the items the user answers (decisions, choices, text, reversible decisions) as a form: `control_plane_publish` with `form`, by the schema of that parameter. The user fills it in, sees "Co se odešle" and sends it with one "Potvrdit" as one message to your thread. The tool does not accept `answers` and the app has no answer buttons. Use the page (`html`) at most as an overview without sentences to answer with. Put an irreversible step (a deletion, a payment, a publication, a change on a server, an exception, an access) as `irreversible` with the exact sentence of the step in `action`: the form shows it apart and sends it alone, with the digest of the item. Put the wording of a message to people as `message` with the recipient, the channel and the whole text: the user approves, rejects or edits it, and the answer carries the digest of the wording (`otisk …`). The consent holds only for the wording with that digest. "Upravit znění" is no consent: publish the new wording under a new `id` and wait for its approval.',
+      "- **Odpověď jen formulářem:** položky, na které uživatel odpovídá (rozhodnutí, výběr, text, vratné rozhodnutí), zveřejni jako formulář: `control_plane_publish` s `form` podle schématu jeho parametru. Uživatel je vyplní, uvidí „Co se odešle“ a jedním „Potvrdit“ je pošle jako jednu zprávu do tvého vlákna. Nástroj `answers` nepřijme a aplikace tlačítka odpovědí nemá. Stránku (`html`) používej nejvýš jako přehled bez vět k odpovědi. Nevratný krok (smazání, platba, zveřejnění, zásah na serveru, výjimka, přístup) dej jako `irreversible` s přesnou větou kroku v `action`: formulář ho ukáže odděleně a odešle samotný, s otiskem položky. Znění zprávy lidem, které má uživatel schválit, dej jako `message` s adresátem, kanálem a celým textem: uživatel ho schválí, zamítne, nebo upraví, a odpověď nese otisk znění (`otisk …`). Souhlas platí jen pro znění s tímto otiskem. „Upravit znění“ souhlas není: nové znění zveřejni pod novým `id` a čekej na jeho schválení.",
+      '- **Answers only in the form:** publish the items the user answers (decisions, choices, text, reversible decisions) as a form: `control_plane_publish` with `form`, by the schema of that parameter. The user fills it in, sees "Co se odešle" and sends it with one "Potvrdit" as one message to your thread. The tool does not accept `answers` and the app has no answer buttons. Use the page (`html`) at most as an overview without sentences to answer with. Put an irreversible step (a deletion, a payment, a publication, a change on a server, an exception, an access) as `irreversible` with the exact sentence of the step in `action`: the form shows it apart and sends it alone, with the digest of the item. Put the wording of a message to people that the user is to approve as `message` with the recipient, the channel and the whole text: the user approves, rejects or edits it, and the answer carries the digest of the wording (`otisk …`). The consent holds only for the wording with that digest. "Upravit znění" is no consent: publish the new wording under a new `id` and wait for its approval.',
     ),
     t(
       "- **Zařazení:** položku, kterou chceš ukázat, nejdřív zapiš do oddílu `## Čeká na rozhodnutí` na stránce `buddy/priority` (tvar a `id` podle skillu `buddy-brain`, v `zařazeno` čas zařazení) a teprve potom ji ukaž. Položka formuláře má tentýž `id`.",

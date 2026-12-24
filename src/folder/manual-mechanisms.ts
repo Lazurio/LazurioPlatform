@@ -306,8 +306,8 @@ export const mechanisms: readonly Text[] = [
   blank,
   t("## Publikace", "## Publication"),
   t(
-    "Všechno je nejdřív koncept: pull request, koncept e-mailu, vyplněný formulář. Publikuje se až na slovo uživatele, třeba „publikuj“, a merge v chráněném repozitáři potřebuje review (`manual/working-here.md`). Admin Organizace za kolegu nepublikuje a jeho role není souhlas s Publikací v cizím Prostředí.",
-    "Everything starts as a draft: a pull request, an e-mail draft, a filled-in form. It is published only on the user's word, such as “publish”, and a merge in a protected repository needs a review (`manual/working-here.md`). An Organization Admin does not publish for a colleague, and the Organization Admin role is no consent to Publication in someone else's Environment.",
+    "Všechno je nejdřív koncept: pull request, koncept e-mailu, vyplněný formulář. Publikuje se až na slovo uživatele, třeba „publikuj“; zprávy lidem řídí pravidlo „Zprávy lidem“. Merge v chráněném repozitáři potřebuje review (`manual/working-here.md`). Admin Organizace za kolegu nepublikuje a jeho role není souhlas s Publikací v cizím Prostředí.",
+    "Everything starts as a draft: a pull request, an e-mail draft, a filled-in form. It is published only on the user's word, such as “publish”; messages to people follow the rule “Messages to people”. A merge in a protected repository needs a review (`manual/working-here.md`). An Organization Admin does not publish for a colleague, and the Organization Admin role is no consent to Publication in someone else's Environment.",
   ),
   blank,
   t("## Přihlášení k AI", "## AI sign-in"),

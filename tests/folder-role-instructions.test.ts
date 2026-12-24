@@ -278,6 +278,7 @@ posix(
         text: both,
         bytes: size,
         maxBytes: maxOwnInstructionsBytes,
+        messageApproval: true,
         rolesAllowed: true,
         roles: {
           chat: { text: "", bytes: 0, totalBytes: size },

@@ -152,6 +152,7 @@ export async function validatePreparation(
         chat: preferences.roleInstructions?.chat?.text ?? "",
         buddy: preferences.roleInstructions?.buddy?.text ?? "",
       },
+      messagesWithoutApproval: preferences.messagesWithoutApproval === true,
       preset: preferences.preset.name,
       profile: preferences.profile,
       machine: preferences.machine,
