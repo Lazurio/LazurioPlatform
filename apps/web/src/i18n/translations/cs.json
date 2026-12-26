@@ -1,0 +1,86 @@
+{
+  "d1e37949be64f38d": "Zavřít",
+  "3fa8f2db539948b2": "Načítám",
+  "a2574f8f3909bcee": "Stáhnout",
+  "8bbacd934c9c0f5a": "Vidíte jen začátek. Celý soubor si stáhněte.",
+  "cc928c57a2ddec1a": "Soubor je prázdný.",
+  "2ccd0b07896d31a2": "Tento soubor tu nemá náhled.",
+  "06c4da04c0e27d69": "Tato složka nebo soubor neexistuje.",
+  "7b2afeb84a3319e1": "Složku Dokumenty nejde použít: není to složka, nebo je to odkaz na domovskou složku či Lazurio Folder. Na požádání to opraví agent.",
+  "8f1f7fa05825af7f": "Složku se nepodařilo načíst.",
+  "e4c2c55f50e86723": "Otevřít Soubory",
+  "54aa046892677e0e": "Zkusit znovu",
+  "e80ac53c256085a3": "Soubory",
+  "3b89afbe41e33667": "Cesta ke složce",
+  "4dc325190ba3628c": [
+    "Zpět: ",
+    [
+      "folder"
+    ]
+  ],
+  "ac53d0dfebe7a30a": "Poslední změna",
+  "1381f649a54865d2": "Název",
+  "0aa7c505ede8ddc6": "Hledat v této složce",
+  "3da5b37c0ca3a403": "Řadit podle",
+  "559b9c2584333c37": "Zobrazení",
+  "508d233570f803e1": "Mřížka",
+  "8542eed2eb4b7c54": "Seznam",
+  "6e5a9f37b20607ca": "Složky",
+  "523822fbb49e4a72": "Typ souboru",
+  "cc61c0e08d01bcfe": "Vše",
+  "63b42fa1bdd043a9": "Stáhnout jako ZIP",
+  "6e3d04009c3db4c5": "Nahrát soubory",
+  "9ad3c73489300c49": "Žádný soubor neodpovídá hledání.",
+  "ba3207016a512c9f": "Tato složka je prázdná.",
+  "0a6af9ed5931b79b": "Zatím tu nejsou žádné soubory.",
+  "61a3d1ef248832b0": [
+    "Stáhnout ",
+    [
+      "name"
+    ]
+  ],
+  "c8d8afe679e2b442": "Pusťte soubory a nahrají se sem",
+  "091aaaaf40db14e2": [
+    "Pusťte soubory a nahrají se do složky ",
+    [
+      "folder"
+    ]
+  ],
+  "38afc4a6995ba43d": [
+    [
+      "name"
+    ],
+    ": nahráno."
+  ],
+  "3fd8a5fa50238b55": "Nahrávání",
+  "4787544a84649cb3": "Zavřít nahrávání",
+  "09bef1ee416c16b9": "Složky nahrát nejde: nahrajte soubory z nich, nebo ZIP.",
+  "522d9cf03359e241": "Čeká",
+  "fb4cd863bfeb2c3b": [
+    "Nahrávám, ",
+    [
+      "percent"
+    ],
+    " %"
+  ],
+  "5f0bbf82254d050a": "Nahráno",
+  "2710a57a541d8cc1": [
+    "Nahráno jako ",
+    [
+      "name"
+    ]
+  ],
+  "50961c67ff831d25": "Zrušeno",
+  "47edb71c742ac119": "Není dost volného místa.",
+  "a708a54699867d63": "Nahrávání se přerušilo. Zkuste to znovu.",
+  "2e56530c64eb0c9a": "Tento název tu použít nejde. Soubor přejmenujte a zkuste to znovu.",
+  "e11de9522fb67a56": "Složka už neexistuje.",
+  "7a2750d4267c96e4": "Nahrání se nezdařilo. Zkuste to znovu.",
+  "94cb05c15bd74042": [
+    "Zrušit nahrávání ",
+    [
+      "name"
+    ]
+  ],
+  "744985ab3a0d1e4e": "Zrušit"
+}

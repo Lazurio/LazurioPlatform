@@ -1,11 +1,5 @@
 import type { FilesPlace } from "../files/rules";
 import {
-  createUploads,
-  droppedFiles,
-  type Upload,
-  uploadText,
-} from "./files-uploads";
-import {
   downloadPath,
   type FilesEntry,
   type FilesState,
@@ -16,6 +10,8 @@ import {
   formatSize,
   listPath,
   placeLabel,
+  uploadOutcome,
+  uploadPath,
   zipName,
   zipPath,
 } from "./files-view";
@@ -25,14 +21,26 @@ import { fill } from "./update-view";
 
 type Copy = Readonly<Record<MessageKey, string>>;
 
+type Upload = {
+  readonly file: File;
+  readonly place: FilesPlace;
+  readonly folder: readonly string[];
+  state: "queued" | "uploading" | "done" | "failed" | "cancelled";
+  percent: number;
+  text: string;
+  request: XMLHttpRequest | null;
+  readonly row: HTMLLIElement;
+};
+
 // The Files page (decision F35): the Documents folder of this Environment,
 // and its Downloads folder (F35's addendum of 2026-12-03), one at a time.
 // Folders are routes of the page; files download. Behind a gateway a
 // download is a plain link, which the session cookie admits and the browser
 // saves itself (resumable, at any size); locally the session token cannot
 // ride on a link, so the page fetches the file with it and saves the result.
-// Uploads (files-uploads.ts) come from the file picker or a drop anywhere on
-// the page. Every value from the server is drawn with textContent.
+// Uploads go one at a time, from the file picker or a drop anywhere on the
+// page, each with its own progress, and never replace a file: the server
+// picks a free name. Every value from the server is drawn with textContent.
 export function createFilesPanel(
   options: Readonly<{
     /** A read-only GET with the page's credential. */
@@ -81,7 +89,8 @@ export function createFilesPanel(
   let loading = false;
   let reads = 0;
   let note = "";
-  const uploadRows = new Map<Upload, HTMLLIElement>();
+  const uploads: Upload[] = [];
+  let sending = false;
   let dragging = 0;
 
   const element = <K extends keyof HTMLElementTagNameMap>(
@@ -408,20 +417,26 @@ export function createFilesPanel(
   // Uploads.
   function renderUpload(upload: Upload) {
     const copy = options.copy();
-    const row = uploadRows.get(upload);
-    if (row === undefined) return;
-    row.dataset.state = upload.state;
-    const progress = row.querySelector("progress");
-    const text = row.querySelector(".files-upload-state");
-    const cancel = row.querySelector("button");
-    const waits = upload.state === "queued" || upload.state === "uploading";
+    upload.row.dataset.state = upload.state;
+    const progress = upload.row.querySelector("progress");
+    const text = upload.row.querySelector(".files-upload-state");
+    const cancel = upload.row.querySelector("button");
     if (progress) {
       progress.value = upload.state === "done" ? 100 : upload.percent;
-      progress.hidden = !waits;
+      progress.hidden =
+        upload.state !== "uploading" && upload.state !== "queued";
     }
-    if (text) text.textContent = uploadText(upload, copy);
+    if (text)
+      text.textContent =
+        upload.state === "queued"
+          ? copy.filesQueued
+          : upload.state === "uploading"
+            ? fill(copy.filesUploading, { percent: String(upload.percent) })
+            : upload.state === "cancelled"
+              ? copy.filesUploadCancelled
+              : upload.text;
     if (cancel) {
-      cancel.hidden = !waits;
+      cancel.hidden = upload.state !== "queued" && upload.state !== "uploading";
       cancel.textContent = copy.filesCancel;
       cancel.setAttribute(
         "aria-label",
@@ -430,45 +445,128 @@ export function createFilesPanel(
     }
   }
 
-  const uploads = createUploads({
-    credential: options.credential,
-    denied: options.denied,
-    copy: options.copy,
-    changed: renderUpload,
-    stored: (upload, name) => {
-      readOut(fill(options.copy().filesUploadedStatus, { name }));
-      // The folder shown gets the new file.
-      if (
-        active() &&
-        path !== null &&
-        place === upload.place &&
-        path.join("/") === upload.folder.join("/")
-      )
-        void load();
-    },
-  });
+  function send(upload: Upload): Promise<void> {
+    return new Promise((done) => {
+      const request = new XMLHttpRequest();
+      upload.request = request;
+      upload.state = "uploading";
+      renderUpload(upload);
+      request.open(
+        "POST",
+        uploadPath(upload.folder, upload.file.name, upload.place),
+      );
+      for (const [name, value] of Object.entries(options.credential()))
+        request.setRequestHeader(name, value);
+      request.setRequestHeader("Content-Type", "application/octet-stream");
+      request.upload.addEventListener("progress", (event) => {
+        if (!event.lengthComputable || event.total === 0) return;
+        upload.percent = Math.min(
+          99,
+          Math.floor((event.loaded / event.total) * 100),
+        );
+        renderUpload(upload);
+      });
+      const finish = () => {
+        upload.request = null;
+        renderUpload(upload);
+        done();
+      };
+      request.addEventListener("load", () => {
+        options.denied(request.status);
+        let value: unknown = null;
+        try {
+          value = JSON.parse(request.responseText);
+        } catch {}
+        const outcome = uploadOutcome(
+          upload.file.name,
+          request.status,
+          value,
+          options.copy(),
+        );
+        upload.state = outcome.ok ? "done" : "failed";
+        upload.text = outcome.text;
+        if (outcome.ok)
+          readOut(
+            fill(options.copy().filesUploadedStatus, { name: outcome.name }),
+          );
+        finish();
+        // The folder shown gets the new file.
+        const shown = path;
+        if (
+          outcome.ok &&
+          active() &&
+          shown !== null &&
+          place === upload.place &&
+          shown.join("/") === upload.folder.join("/")
+        )
+          void load();
+      });
+      request.addEventListener("error", () => {
+        upload.state = "failed";
+        upload.text = options.copy().filesUploadIncomplete;
+        finish();
+      });
+      request.addEventListener("abort", () => {
+        upload.state = "cancelled";
+        finish();
+      });
+      request.send(upload.file);
+    });
+  }
+
+  async function pump() {
+    if (sending) return;
+    sending = true;
+    try {
+      for (;;) {
+        const next = uploads.find((upload) => upload.state === "queued");
+        if (next === undefined) break;
+        await send(next);
+      }
+    } finally {
+      sending = false;
+    }
+  }
 
   function enqueue(files: readonly File[]) {
     if (path === null || files.length === 0) return;
-    for (const upload of uploads.add(files, place, path)) {
+    const folder = path;
+    for (const file of files) {
       const row = element("li", "row files-upload");
       const progress = element("progress");
       progress.max = 100;
       progress.value = 0;
       const cancel = element("button", "ghost");
       cancel.type = "button";
-      cancel.addEventListener("click", () => uploads.cancel(upload));
       row.append(
-        element("span", "files-upload-name", upload.file.name),
+        element("span", "files-upload-name", file.name),
         cancel,
         progress,
         element("span", "files-upload-state"),
       );
-      uploadRows.set(upload, row);
+      const upload: Upload = {
+        file,
+        place,
+        folder,
+        state: "queued",
+        percent: 0,
+        text: "",
+        request: null,
+        row,
+      };
+      cancel.addEventListener("click", () => {
+        if (upload.request !== null) upload.request.abort();
+        else if (upload.state === "queued") {
+          upload.state = "cancelled";
+          renderUpload(upload);
+        }
+      });
+      uploads.push(upload);
       uploadList.append(row);
       renderUpload(upload);
     }
     uploadsSection.hidden = false;
+    void pump();
   }
 
   uploadButton.addEventListener("click", () => input.click());
@@ -520,8 +618,18 @@ export function createFilesPanel(
     event.preventDefault();
     dragging = 0;
     drop.hidden = true;
-    const { files, folders } = droppedFiles(event);
-    if (folders) announce(options.copy().filesFoldersSkipped);
+    const files: File[] = [];
+    let folders = 0;
+    for (const item of event.dataTransfer?.items ?? []) {
+      if (item.kind !== "file") continue;
+      if (item.webkitGetAsEntry()?.isDirectory) {
+        folders += 1;
+        continue;
+      }
+      const file = item.getAsFile();
+      if (file !== null) files.push(file);
+    }
+    if (folders > 0) announce(options.copy().filesFoldersSkipped);
     enqueue(files);
   });
 
@@ -529,7 +637,7 @@ export function createFilesPanel(
     show,
     /** The language changed: everything drawn again. */
     relabel() {
-      for (const upload of uploads.all) renderUpload(upload);
+      for (const upload of uploads) renderUpload(upload);
       render();
     },
   };

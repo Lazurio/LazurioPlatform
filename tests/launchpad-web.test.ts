@@ -1,0 +1,127 @@
+import { expect, test } from "bun:test";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { initializeHandoverFolder } from "../src/folder/initialize-folder";
+import { executionOs } from "../src/folder/platform";
+import { presetProfile } from "../src/folder/presets";
+import { privatePage, shellSource } from "../src/launchpad/page";
+import { startLaunchpad } from "../src/launchpad/server";
+import { parseMachineContext } from "../src/machine/context";
+import { screenPagePaths } from "../src/shell/screen-protocol";
+import {
+  handoverEntry,
+  organizationWithEntry,
+  withChatPanel,
+} from "./fixtures/machine-bindings";
+import organization from "./fixtures/machine-context.json";
+import { freePort } from "./fixtures/ports";
+
+// The Platform's web (apps/web), which `<lazurio-screen>` frames in Chat
+// (F36's addendum of 2026-12-26): served only by a hosted Launchpad, behind
+// the gateway's admission, and only where the handover permits Chat's own
+// left panel. Everywhere else the Launchpad answers as it did before.
+
+test.skipIf(process.platform === "win32")(
+  "a hosted Launchpad serves a screen and its files only to an admitted person, and only while the handover permits Chat's left panel",
+  async () => {
+    const parent = await realpath(await mkdtemp(join(tmpdir(), "web-")));
+    const folder = join(parent, "Lazurio");
+    for (const path of ["", "organizations", "personalspace"])
+      await mkdir(join(folder, path), { mode: 0o700 });
+    const preset = "hosted-organization-personal";
+    const host = "workspace.example.lazurio.io";
+    const port = freePort();
+    await initializeHandoverFolder(folder, {
+      preset,
+      machine: organizationWithEntry(port, host),
+      profile: presetProfile(preset, executionOs(process.platform)),
+    });
+    const { team: _, ...owner } = organization.owner;
+    let permitted = true;
+    const app = await startLaunchpad(folder, undefined, undefined, undefined, {
+      fetcher: async (_url, init) =>
+        new Response(null, {
+          status:
+            new Headers(init.headers).get("cookie") ===
+            "__Secure-lazurio-workspace=valid"
+              ? 200
+              : 401,
+        }),
+      liveContext: async () => {
+        const entry = handoverEntry(host, port);
+        return parseMachineContext(
+          Buffer.from(
+            JSON.stringify({
+              ...organization,
+              owner,
+              entry: permitted ? withChatPanel(entry) : entry,
+            }),
+          ),
+        );
+      },
+    });
+    try {
+      const get = (path: string, cookie = "__Secure-lazurio-workspace=valid") =>
+        fetch(`http://127.0.0.1:${port}${path}`, {
+          headers: { host: `launchpad.${host}`, cookie },
+        });
+      const page = await get("/screen/files");
+      expect(page.status).toBe(200);
+      // The Chat alone may frame it, not the Launchpad and no other app, and
+      // it loads nothing from elsewhere.
+      const policy = page.headers.get("content-security-policy");
+      expect(policy).toContain(`frame-ancestors https://t3code.${host}`);
+      expect(policy).toContain("default-src 'self'");
+      expect(policy).not.toContain("https://launchpad.");
+      expect(page.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(page.headers.get("cache-control")).toBe("no-store");
+      const html = await page.text();
+      expect(html).toContain('<div id="root"></div>');
+      expect(html).toContain('id="lazurio-boot"');
+
+      // What the page names is there, for good and as what it is.
+      const files = [...html.matchAll(/"(\/\.lazurio\/web\/[^"]+)"/g)].map(
+        ([, path]) => path as string,
+      );
+      expect(files.map((path) => path.split(".").at(-1)).sort()).toEqual([
+        "css",
+        "js",
+      ]);
+      for (const path of files) {
+        const file = await get(path);
+        expect(file.status).toBe(200);
+        expect(file.headers.get("cache-control")).toBe(
+          "public, max-age=31536000, immutable",
+        );
+        expect(file.headers.get("content-type")).toMatch(
+          path.endsWith(".js") ? /^text\/javascript/ : /^text\/css/,
+        );
+        expect((await get(path, "none")).status).toBe(401);
+      }
+      expect((await get("/.lazurio/web/chunk-00000000.js")).status).toBe(404);
+
+      expect((await get("/screen/files", "none")).status).toBe(401);
+      permitted = false;
+      expect((await get("/screen/files")).status).toBe(404);
+      expect((await get("/")).status).toBe(200);
+    } finally {
+      await app.close();
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
+
+test.skipIf(process.platform === "win32")(
+  "the Launchpad's own page serves no screen, and the shell's script, which every app loads, carries nothing of the web",
+  async () => {
+    await privatePage(async (get) => {
+      for (const path of screenPagePaths)
+        expect((await get(path)).status).toBe(404);
+      return true;
+    });
+    for (const name of ["react", "effect/", "gt-react", "tailwind"])
+      expect(shellSource).not.toContain(name);
+  },
+);

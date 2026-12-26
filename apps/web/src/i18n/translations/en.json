@@ -1,0 +1,86 @@
+{
+  "d1e37949be64f38d": "Close",
+  "3fa8f2db539948b2": "Loading",
+  "a2574f8f3909bcee": "Download",
+  "8bbacd934c9c0f5a": "Only the beginning is shown. Download the file to see all of it.",
+  "cc928c57a2ddec1a": "The file is empty.",
+  "2ccd0b07896d31a2": "This file has no preview here.",
+  "06c4da04c0e27d69": "This folder or file does not exist.",
+  "7b2afeb84a3319e1": "The Documents folder cannot be used: it is not a folder, or it is a link to the home folder or the Lazurio Folder. An agent can fix it on request.",
+  "8f1f7fa05825af7f": "The folder could not be read.",
+  "e4c2c55f50e86723": "Open Files",
+  "54aa046892677e0e": "Try again",
+  "e80ac53c256085a3": "Files",
+  "3b89afbe41e33667": "Folder path",
+  "4dc325190ba3628c": [
+    "Back to ",
+    [
+      "folder"
+    ]
+  ],
+  "ac53d0dfebe7a30a": "Last modified",
+  "1381f649a54865d2": "Name",
+  "0aa7c505ede8ddc6": "Search this folder",
+  "3da5b37c0ca3a403": "Sort by",
+  "559b9c2584333c37": "View",
+  "508d233570f803e1": "Grid",
+  "8542eed2eb4b7c54": "List",
+  "6e5a9f37b20607ca": "Folders",
+  "523822fbb49e4a72": "File type",
+  "cc61c0e08d01bcfe": "All",
+  "63b42fa1bdd043a9": "Download as ZIP",
+  "6e3d04009c3db4c5": "Upload files",
+  "9ad3c73489300c49": "No file matches the search.",
+  "ba3207016a512c9f": "This folder is empty.",
+  "0a6af9ed5931b79b": "No files yet.",
+  "61a3d1ef248832b0": [
+    "Download ",
+    [
+      "name"
+    ]
+  ],
+  "c8d8afe679e2b442": "Drop files to upload them here",
+  "091aaaaf40db14e2": [
+    "Drop files to upload them to ",
+    [
+      "folder"
+    ]
+  ],
+  "38afc4a6995ba43d": [
+    [
+      "name"
+    ],
+    " uploaded."
+  ],
+  "3fd8a5fa50238b55": "Uploads",
+  "4787544a84649cb3": "Close the uploads",
+  "09bef1ee416c16b9": "Folders cannot be uploaded: upload the files inside, or a ZIP.",
+  "522d9cf03359e241": "Waiting",
+  "fb4cd863bfeb2c3b": [
+    "Uploading, ",
+    [
+      "percent"
+    ],
+    "%"
+  ],
+  "5f0bbf82254d050a": "Uploaded",
+  "2710a57a541d8cc1": [
+    "Uploaded as ",
+    [
+      "name"
+    ]
+  ],
+  "50961c67ff831d25": "Cancelled",
+  "47edb71c742ac119": "There is not enough free space.",
+  "a708a54699867d63": "The upload was interrupted. Try again.",
+  "2e56530c64eb0c9a": "This name cannot be used here. Rename the file and try again.",
+  "e11de9522fb67a56": "The folder no longer exists.",
+  "7a2750d4267c96e4": "The upload failed. Try again.",
+  "94cb05c15bd74042": [
+    "Cancel the upload of ",
+    [
+      "name"
+    ]
+  ],
+  "744985ab3a0d1e4e": "Cancel"
+}

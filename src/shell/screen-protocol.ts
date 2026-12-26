@@ -1,12 +1,6 @@
 import { surfaceLanguageOf } from "../browser/contract/pure";
 import { currentEnvironment, type Shell } from "./contract";
-import {
-  launchpadPageUrl,
-  type NewTabTheme,
-  newTabThemeRoles,
-  parseNewTabTheme,
-  themeValue,
-} from "./new-tab-protocol";
+import { launchpadPageUrl, themeValue } from "./new-tab-protocol";
 
 // A screen of the Platform inside an app of the Environment (F36's addendum
 // of 2026-12-26): the messages between the shell element `<lazurio-screen>`
@@ -56,6 +50,72 @@ export const screenMessage = Object.freeze({
 
 const maxPlace = 8192;
 
+/** What a screen takes over of Chat's look, by the names it has in both: the
+ * screen is drawn with the same components and stylesheet as Chat
+ * (apps/web), so Chat's colours, contrast and text size are all it needs to
+ * look like a part of it. Custom properties but the last, which is the
+ * document's own. */
+export const screenThemeRoles = [
+  "--background",
+  "--app-chrome-background",
+  "--surface-raised",
+  "--foreground",
+  "--card",
+  "--card-foreground",
+  "--popover",
+  "--popover-foreground",
+  "--primary",
+  "--primary-foreground",
+  "--secondary",
+  "--secondary-foreground",
+  "--muted",
+  "--muted-foreground",
+  "--placeholder",
+  "--secondary-label",
+  "--icon-muted",
+  "--accent",
+  "--accent-foreground",
+  "--error",
+  "--error-foreground",
+  "--error-surface",
+  "--destructive",
+  "--destructive-foreground",
+  "--border",
+  "--input",
+  "--ring",
+  "--info",
+  "--info-foreground",
+  "--success",
+  "--success-foreground",
+  "--warning",
+  "--warning-foreground",
+  "--warning-surface",
+  "--update",
+  "--update-foreground",
+  "--code-background",
+  "--code-foreground",
+  "--appearance-contrast-base",
+  "--appearance-contrast-boost",
+  "--appearance-contrast-border-boost",
+  "--appearance-contrast-target",
+  "font-size",
+] as const;
+export type ScreenTheme = Readonly<
+  Partial<Record<(typeof screenThemeRoles)[number], string>>
+>;
+
+/** The roles `read` gives a safe value for (`themeValue`: a colour, a name
+ * or a number with its unit, nothing that could load anything). A role
+ * without one keeps the screen's own. */
+function screenTheme(read: (role: string) => unknown): ScreenTheme {
+  const theme: Partial<Record<string, string>> = {};
+  for (const role of screenThemeRoles) {
+    const value = themeValue(read(role));
+    if (value !== null) theme[role] = value;
+  }
+  return theme;
+}
+
 /** A place inside a screen: text without control characters; the empty one
  * is where the screen starts. Null for anything else. */
 export function screenPlace(value: unknown): string | null {
@@ -70,7 +130,7 @@ export type ScreenHostMessage = Readonly<{
   lang: "cs" | "en";
   /** Whether the app shows itself dark. */
   dark: boolean;
-  theme: NewTabTheme;
+  theme: ScreenTheme;
 }>;
 
 export type ScreenPageMessage =
@@ -113,11 +173,11 @@ export function parseScreenHostMessage(
   if (!isRecord(value) || value.type !== screenMessage.host) return null;
   const at = screenPlace(value.at);
   const lang = surfaceLanguageOf(value.lang);
-  const theme = parseNewTabTheme(value.theme);
+  const { theme } = value;
   if (
     at === null ||
     lang === null ||
-    theme === null ||
+    !isRecord(theme) ||
     typeof value.dark !== "boolean"
   )
     return null;
@@ -126,7 +186,7 @@ export function parseScreenHostMessage(
     at,
     lang,
     dark: value.dark,
-    theme,
+    theme: screenTheme((role) => theme[role]),
   };
 }
 
@@ -176,7 +236,7 @@ export const screenFrameSource = (
 ): URL | null => launchpadPageUrl(shell, base, screenPagePath(name));
 
 /** What the element says to its page: the place, the language, whether the
- * app is dark and its colour roles as they hold on the element. */
+ * app is dark and its look as it holds on the element. */
 export function screenHostMessageOf(
   input: Readonly<{
     at: string | null;
@@ -187,17 +247,12 @@ export function screenHostMessageOf(
     role: (name: string) => string;
   }>,
 ): ScreenHostMessage {
-  const theme: Record<string, string> = {};
-  for (const role of newTabThemeRoles) {
-    const value = themeValue(input.role(role));
-    if (value !== null) theme[role] = value;
-  }
   return {
     type: screenMessage.host,
     at: screenPlace(input.at) ?? "",
     lang: surfaceLanguageOf(input.lang) ?? input.locale,
     dark: input.dark,
-    theme,
+    theme: screenTheme(input.role),
   };
 }
 

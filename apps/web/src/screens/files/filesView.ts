@@ -1,16 +1,20 @@
-import { parseRelativePath } from "../files/rules";
-import type { FilesEntry } from "./files-view";
+import { parseRelativePath } from "@lazurio/platform/files/rules";
+import type { FilesEntry } from "@lazurio/platform/launchpad/files-view";
 
-// Pure rules of the Files screen (F36's addendum of 2026-12-26); the DOM
-// lives in screen-files-page.ts, what it shares with the Launchpad's Files
-// page in files-view.ts and files-uploads.ts.
+// Pure rules of the Files screen. What the server answers and how a request
+// for it is written is the Launchpad's (src/launchpad/files-view.ts).
+
+export type Locale = "cs" | "en";
+export const localeOf = (tag: string): Locale => (tag === "cs" ? "cs" : "en");
 
 /** The folder a place names: its names joined by `/`, the empty place the
  * Documents folder. Null for one no folder can have. */
-export function screenFolder(at: string): readonly string[] | null {
+export function folderOf(at: string): readonly string[] | null {
   const parsed = parseRelativePath(at, "linux");
   return "segments" in parsed ? parsed.segments : null;
 }
+
+export const placeOf = (folder: readonly string[]): string => folder.join("/");
 
 /** A file's type as its badge says it: a short extension, else nothing. */
 export function fileType(name: string): string {
@@ -27,6 +31,7 @@ export const searchable = (text: string): string =>
     .toLowerCase();
 
 export type FilesOrder = "recent" | "name";
+export type FilesView = "grid" | "list";
 
 export type FilesShown = Readonly<{
   folders: readonly FilesEntry[];
@@ -41,7 +46,7 @@ export type FilesShown = Readonly<{
 export function filesShown(
   entries: readonly FilesEntry[],
   choice: Readonly<{ search: string; type: string; order: FilesOrder }>,
-  locale: "cs" | "en",
+  locale: Locale,
 ): FilesShown {
   const { compare } = new Intl.Collator(locale, { numeric: true });
   const byName = (a: FilesEntry, b: FilesEntry) => compare(a.name, b.name);
@@ -68,4 +73,26 @@ export function filesShown(
     types: types.length > 1 ? types : [],
     type,
   };
+}
+
+/** When something changed, as short as it stays clear: the time today,
+ * "yesterday", the day this year, the date before it. */
+export function shortTime(iso: string, locale: Locale, now: Date): string {
+  const at = new Date(iso);
+  const day = (date: Date) =>
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  const days = (day(now) - day(at)) / 86_400_000;
+  if (days === 0)
+    return new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(at);
+  if (days === 1) {
+    const text = new Intl.RelativeTimeFormat(locale, {
+      numeric: "auto",
+    }).format(-1, "day");
+    return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
+  }
+  return new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: locale === "cs" ? "numeric" : "short",
+    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
+  }).format(at);
 }

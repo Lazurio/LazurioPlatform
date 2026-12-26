@@ -4,6 +4,9 @@
   "version": "0.0.0",
   "type": "module",
   "packageManager": "bun@1.4.2",
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
     "check": "bun run check:static && bun test",
     "check:static": "bun run lint && bun run typecheck && bun run check:public && bun run build:proof && bun run smoke:proof",
@@ -12,7 +15,7 @@
     "smoke:proof": "bun run scripts/smoke-proof.ts",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
     "check:public": "bun run scripts/check-public.ts"
   },
   "devDependencies": {

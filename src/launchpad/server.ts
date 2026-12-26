@@ -308,7 +308,6 @@ import {
   type NewTabHost,
   newTabPageHeaders,
   processNewTabHost,
-  screenPageHeaders,
 } from "./new-tab-routes";
 import {
   offlineGuideHeaders,
@@ -364,6 +363,7 @@ import {
   environmentKind,
   handoverOwnerKey,
   ownedOrganizationSlug,
+  permitsChatPanel,
   presetKinds,
   readShellInputs,
   shellDocument,
@@ -381,6 +381,7 @@ import { createVaultConnectionRoutes } from "./vault-connection-routes";
 import { createVaultPageRoutes } from "./vault-page-routes";
 import { createVaultRequestRoutes } from "./vault-request-routes";
 import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
+import { screenPageHeaders, webRoutes } from "./web";
 
 // One local owner. Optional application adapters are trusted composition, never
 // HTTP input; the browser cannot supply a filesystem root or executable.
@@ -1073,7 +1074,7 @@ export async function startLaunchpad(
   // The bundled page is served by an inner listener and proxied only after
   // admission, so nothing of the Launchpad answers an unadmitted browser — not
   // even its shell.
-  const shell = trust === null ? null : await serveShell();
+  const shell = trust === null ? null : await serveShell(webRoutes);
   const token = trust === null ? randomBytes(32).toString("hex") : "";
   const mcpProbe = cachedMcpProbe();
   const applications = applicationAdapters
@@ -2296,6 +2297,16 @@ export async function startLaunchpad(
           // What a public Environment does not have answers as absent: the
           // page itself, which shows Apps or Settings in its place. Its
           // vault is read only for Trezor's own routes.
+          // A screen is there only for the Chat whose left panel the handover
+          // permits; everywhere else nothing of the new web answers.
+          if (
+            screenPagePaths.includes(url.pathname) &&
+            !permitsChatPanel(
+              startPreferences.machine,
+              await liveContext().catch(() => null),
+            )
+          )
+            return response({ error: "not-found" }, 404);
           const route = pageRoute(url.pathname);
           const absent =
             publicEnvironment &&

@@ -12,7 +12,6 @@ test("the pages' script, bundled for the browser, carries no Node stand-in of cr
     entrypoints: [
       new URL("../src/launchpad/index.html", import.meta.url).pathname,
       new URL("../src/launchpad/new-tab.html", import.meta.url).pathname,
-      new URL("../src/launchpad/screen-files.html", import.meta.url).pathname,
     ],
     target: "browser",
     minify: true,

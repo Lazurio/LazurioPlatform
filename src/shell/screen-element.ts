@@ -50,12 +50,12 @@ const css = `
 :host([hidden]) { display: none; }
 iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
 iframe[inert] { visibility: hidden; }
-.notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font: 14px/1.5 var(--lz-font-sans, system-ui, sans-serif); color: var(--lazurio-ink, CanvasText); }
+.notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font-size: 14px; line-height: 1.5; }
 .notice p { margin: 0; max-width: 44ch; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
-.actions > * { box-sizing: border-box; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--lazurio-line, currentColor); border-radius: 8px; background: transparent; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
-.actions > :hover { background: var(--lazurio-hover, transparent); }
-.actions > :focus-visible { outline: 2px solid var(--lazurio-focus, Highlight); outline-offset: 2px; }
+.actions > * { box-sizing: border-box; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--border, currentColor); border-radius: 8px; background: transparent; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
+.actions > :hover { background: var(--accent, transparent); }
+.actions > :focus-visible { outline: 2px solid var(--ring, Highlight); outline-offset: 2px; }
 @media (pointer: coarse) { .actions > * { min-height: 44px; } }
 `;
 
@@ -155,7 +155,11 @@ export function screenElement(
         lang: this.getAttribute("lang"),
         locale: seams.shell()?.locale ?? "en",
         dark: isDarkScheme(styles.colorScheme, this.scheme.matches),
-        role: (name) => styles.getPropertyValue(name),
+        // The document's text size: the page's own root takes it.
+        role: (name) =>
+          name === "font-size"
+            ? getComputedStyle(document.documentElement).fontSize
+            : styles.getPropertyValue(name),
       });
     }
 

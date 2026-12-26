@@ -6,14 +6,12 @@ import type { HTMLBundle } from "bun";
 import { shellScript } from "../shell/bundle" with { type: "macro" };
 import { shellFontPaths } from "../shell/font-files";
 import { newTabPagePath } from "../shell/new-tab-protocol";
-import { screenPagePath } from "../shell/screen-protocol";
 import { stoneFilePaths } from "../shell/stone-files";
 import { guideVideoRoutes } from "./guide-video-files";
 import { notModified } from "./http-conditions";
 import index from "./index.html";
 import newTabPage from "./new-tab.html";
 import { pagePaths } from "./routes";
-import screenFilesPage from "./screen-files.html";
 
 /** `/.lazurio/shell.js` (decision F36), built into this executable. */
 export const shellSource: string = shellScript();
@@ -157,14 +155,7 @@ export function bundledFilePaths(
   return paths;
 }
 
-/** The pages this executable bundles. */
-export const bundledPages: readonly HTMLBundle[] = [
-  index,
-  newTabPage,
-  screenFilesPage,
-];
-
-const bundledFiles = bundledFilePaths(bundledPages);
+const bundledFiles = bundledFilePaths([index, newTabPage]);
 
 /** The `Cache-Control` the gateway's path gives an asset the inner listener
  * answered (`path` with or without its query; F36's addendum of 2026-10-08,
@@ -185,26 +176,38 @@ export function assetCaching(
 // path serves it, and none of them carries or needs the credential. It needs
 // nothing of the Folder, so Recovery mode serves it too. Beside it Nová
 // karta's own page (decision F47 point 1), `/new-tab`, which the shell
-// element `<lazurio-new-tab>` frames in every app's right panel, and the
-// screens `<lazurio-screen>` frames in Chat (F36's addendum of 2026-12-26).
+// element `<lazurio-new-tab>` frames in every app's right panel.
 export const pageRoutes = {
   ...Object.fromEntries(pagePaths.map((path) => [path, index])),
   [newTabPagePath]: newTabPage,
-  [screenPagePath("files")]: screenFilesPage,
   ...shellRoutes,
   ...guideVideoRoutes,
 };
 
+/** Routes an inner listener serves beside the page's own. */
+export type PageRoutes = Readonly<
+  Record<
+    string,
+    (
+      request: Request & Readonly<{ params: Readonly<Record<string, string>> }>,
+    ) => Response | Promise<Response>
+  >
+>;
+
 // A private unix socket under a fresh private temporary directory: no ambient
 // HTTP proxy of the process environment (HTTP_PROXY, ALL_PROXY) can stand in
 // for it, and nothing else on the Machine can reach it by port.
-async function pageSocket(prefix: string, version?: string) {
+async function pageSocket(
+  prefix: string,
+  version?: string,
+  more: PageRoutes = {},
+) {
   const directory = await mkdtemp(join(tmpdir(), prefix));
   const socket = join(directory, "page.sock");
   const server = Bun.serve({
     unix: socket,
     development: false,
-    routes: pageRoutes,
+    routes: { ...pageRoutes, ...more },
     fetch: (request) =>
       version !== undefined &&
       new URL(request.url).pathname === "/health" &&
@@ -240,9 +243,10 @@ export async function privatePage<T>(
 
 /** The inner listener of a Launchpad whose page is served only after an
  * admission: the caller proxies a GET to it once the request is admitted, so
- * nothing answers an unadmitted browser — not even the shell. */
-export async function serveShell() {
-  const page = await pageSocket("lazurio-shell-");
+ * nothing answers an unadmitted browser — not even the shell. `more` is what
+ * only that Launchpad has: the screens of the Platform's web (web.ts). */
+export async function serveShell(more: PageRoutes = {}) {
+  const page = await pageSocket("lazurio-shell-", undefined, more);
   return {
     /** The page or an asset for `path` (with its query), as the browser
      * asked for it. */
