@@ -90,6 +90,10 @@ test("the manual follows the locale with the same structure in both languages an
       );
     }
     expect(cs["manual/lazurio.md"]).toContain("## Co je Lazurio");
+    for (const text of [cs["manual/lazurio.md"], en["manual/lazurio.md"]]) {
+      expect(text).toContain("CODEOWNERS");
+      expect(text).toContain("pull request");
+    }
     expect(en["manual/lazurio.md"]).toContain("## What Lazurio is");
   }
   // The Platform manual is the authority for an agent on the Machine; it never
@@ -101,6 +105,15 @@ test("the manual follows the locale with the same structure in both languages an
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
+      for (const path of [
+        "AGENTS.md",
+        "manual/working-here.md",
+        "manual/mechanisms.md",
+      ] as const) {
+        expect(outputs[path]).not.toMatch(
+          /select\(\.type != "Bot"\)|bez botů|no bots|vynech boty|exclude bots/i,
+        );
+      }
       for (const path of recordedOutputPaths(outputs))
         expect(outputs[path]).not.toMatch(/HumanAndMachines\/Lazurio/);
     }

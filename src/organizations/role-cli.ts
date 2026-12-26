@@ -30,7 +30,7 @@ export const roleHelp = `organization role <Organization> [--folder <absolute Fo
   (write where it can, or where GitHub does not say) or module-reader (an
   active member of the Organization who reads it). A Module's own
   repository may give the account another Module role. The owners list contains active
-  GitHub Organization Owners visible to this account, without bots.
+  GitHub Organization Owners visible to this account, regardless of account type.
   GitHub cannot verify an Organization Admin appointment (0245, 0254).
   adminStatus stays unverified even for an Owner. The root is
   the one the Folder holds, otherwise the one GitHub declares, as for content
@@ -56,7 +56,7 @@ export type OrganizationRoleAnswer = Readonly<{
   rootRepository: string | null;
   adminStatus: "unverified";
   /** The active Organization Owners as GitHub
-   * lists them to this account, without bots; absent when GitHub did not
+   * lists them to this account. Absent when GitHub did not
    * list any. */
   owners?: readonly string[];
   /** Why the role is not verified, or what was not found on the way. */

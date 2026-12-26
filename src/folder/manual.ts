@@ -231,6 +231,25 @@ const lazurio: readonly Text[] = [
     "- **Full access inside the Environment.** An agent works here without a sandbox and without per-command approvals; the Environment is the boundary (decision 0172). Whoever needs narrower rights gets a separate Environment. Full access is a capability, not consent: Publication, writes to connected applications, Personalspace and the separation of Organizations still apply. The user sets the harness's permissions.",
   ),
   blank,
+  t(
+    "## Spolupráce v Organizaci přes GitHub",
+    "## Working together through GitHub",
+  ),
+  t(
+    "Začni tím, co tým potřebuje změnit a kdo za výsledek odpovídá. Třeba u ceníku může obchodník popsat důvod změny v issue a nové ceny navrhnout v pull requestu. CODEOWNERS určí, koho GitHub požádá o posudek. Má-li být posudek povinný, Organizace ho vyžádá v pravidlech větve. Historie změn ukáže, kdo navrhl a schválil kterou verzi.",
+    "Start with what the team needs to change and who is responsible. For a price list, a sales representative can explain the reason in an issue and propose new prices in a pull request. CODEOWNERS routes the review request. The Organization can require that review in its branch rules. The history shows who proposed and approved each version.",
+  ),
+  blank,
+  t(
+    "Při návrhu rozhraní používej pojmy týmu. Oprávnění a stav schválení čti přímo z GitHubu pro cílovou Organizaci a repozitář. Změnu zadanou přes Lazurio potvrď až po ověření výsledku na GitHubu. Při odmítnutí vysvětli důvod. Vlastní seznam účtů ani kopii schválení jako další podmínku nezaváděj.",
+    "Design the interface in the team's language. Read permissions and approval status directly from GitHub for the target Organization and repository. Confirm a change submitted through Lazurio only after checking the result on GitHub. Explain any refusal. Never require a second account list or a duplicate approval.",
+  ),
+  blank,
+  t(
+    "Stejná role na GitHubu dává stejná práva člověku i agentovi. Ověř ji při rozhodování v příslušné Organizaci. Při zastupování dodrž pokyn a rozsah pověření. Vlastní práci neschvaluj ani přes jiný účet. Role Vlastníka sama nejmenuje Admina Organizace ani neuděluje přístup do aplikací.",
+    "A GitHub role grants the same rights to a person and an agent. Check it in the relevant Organization when deciding. When representing someone, follow their instruction within its scope. Never approve your own work through any account. Ownership alone does not appoint an Organization Admin or grant application access.",
+  ),
+  blank,
   t("## Kdo rozhoduje o přístupu", "## Who decides access"),
   // Entry only through a tailnet (decision 0246, which carries 0243;
   // Lazurio/LazurioPlatform#757 Medium), one place for the workshop names
@@ -460,8 +479,8 @@ function readOnlyProposal(preset: PresetName): readonly Text[] {
       "- **Without push,** do not try a pull request. File an issue in that repository with the proposal: what should change, why, and the proposed text or diff. Check duplicates and content as for every issue; when filing is not possible, the section on open questions above holds.",
     ),
     t(
-      '- **Zmiň ty, kdo ji smí provést,** zjištěné živě z GitHubu, nikdy z paměti ani z pevného seznamu: vlastníky, které CODEOWNERS repozitáře určuje pro dotčené cesty (GitHub použije první z `.github/CODEOWNERS`, `CODEOWNERS` a `docs/CODEOWNERS`, pro každou cestu platí poslední odpovídající řádek); když CODEOWNERS chybí nebo pro dotčené cesty neurčuje nikoho kromě botů, Vlastníky Organizace (`gh api "orgs/<org>/members?role=admin" --jq \'.[] | select(.type != "Bot") | .login\'`). Boty vynech. @zmínka stačí, issue jim nepřiřazuj. Když ani tak nikoho nezjistíš (prázdná odpověď nebo chyba), issue zapiš bez @zmínky a uživateli řekni, že na GitHubu nešlo zjistit, kdo změnu smí provést, ať odkaz na issue předá Adminovi Organizace; nikoho si nedomýšlej.',
-      "- **Mention the users who may make it,** found live on GitHub, never from memory or a fixed list: the owners the repository's CODEOWNERS names for the affected paths (GitHub uses the first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`; for each path the last matching line holds); when there is no CODEOWNERS or it names nobody but bots for the affected paths, the Organization Owners (`gh api \"orgs/<org>/members?role=admin\" --jq '.[] | select(.type != \"Bot\") | .login'`). Leave bots out. An @mention is enough; do not assign the issue. When you still find nobody (an empty answer or an error), file the issue without an @mention and tell the user that GitHub did not show who may make the change, so they pass the issue's link to an Organization Admin; never guess anyone.",
+      "- **Zmiň ty, kdo ji smí provést,** zjištěné živě z GitHubu, nikdy z paměti ani z pevného seznamu: vlastníky, které CODEOWNERS repozitáře určuje pro dotčené cesty (GitHub použije první z `.github/CODEOWNERS`, `CODEOWNERS` a `docs/CODEOWNERS`, pro každou cestu platí poslední odpovídající řádek); když CODEOWNERS chybí nebo pro dotčené cesty neurčuje nikoho, Vlastníky Organizace (`gh api --paginate \"orgs/<org>/members?role=admin\" --jq '.[].login'`). @zmínka stačí, issue jim nepřiřazuj. Když ani tak nikoho nezjistíš (prázdná odpověď nebo chyba), issue zapiš bez @zmínky a uživateli řekni, že na GitHubu nešlo zjistit, kdo změnu smí provést, ať odkaz na issue předá Adminovi Organizace; nikoho si nedomýšlej.",
+      "- **Mention the users who may make it,** found live on GitHub, never from memory or a fixed list: the owners the repository's CODEOWNERS names for the affected paths (GitHub uses the first of `.github/CODEOWNERS`, `CODEOWNERS` and `docs/CODEOWNERS`; for each path the last matching line holds); when there is no CODEOWNERS or it names nobody for the affected paths, the Organization Owners (`gh api --paginate \"orgs/<org>/members?role=admin\" --jq '.[].login'`). An @mention is enough; do not assign the issue. When you still find nobody (an empty answer or an error), file the issue without an @mention and tell the user that GitHub did not show who may make the change, so they pass the issue's link to an Organization Admin; never guess anyone.",
     ),
     t(
       "- **Nic neobcházej.** Neforkuj a nepushuj do jiného repozitáře ani pod jinou identitou.",
