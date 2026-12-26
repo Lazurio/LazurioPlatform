@@ -328,15 +328,17 @@ for (const when of ["crossed by it", "passed before"] as const)
               }),
             ),
           ).personTextWithheld;
+        // The longest voice that still fits: the consent is only a few bytes
+        // longer than the approval, so only there does it cross the limit.
         let length = maxVoiceBytes;
         if (when === "crossed by it") {
-          // Find the last byte that fits before consent, even for a short notice.
-          let low = 0;
-          while (low < length) {
-            const mid = Math.ceil((low + length) / 2);
-            if (await withheld(mid, false)) length = mid - 1;
-            else low = mid;
+          let fits = 0;
+          while (length - fits > 1) {
+            const middle = Math.floor((fits + length) / 2);
+            if (await withheld(middle, false)) length = middle;
+            else fits = middle;
           }
+          length = fits;
         }
         expect(await withheld(length, false)).toBe(when !== "crossed by it");
         expect(await withheld(length, true)).toBe(true);
