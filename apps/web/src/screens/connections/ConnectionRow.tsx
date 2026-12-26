@@ -149,10 +149,11 @@ export function EntryActions({ entry }: Readonly<{ entry: Entry }>) {
   }
 }
 
-const actions = "flex shrink-0 items-center gap-0.5";
+const actions = "flex shrink-0 items-center gap-0.5 *:max-sm:text-[0.8125rem]";
 
 /** One service of the list. On a phone the line under its name takes the
- * whole width below the actions. */
+ * width below the actions too; a sign-in to repeat goes below that line, as
+ * its two actions would leave no room for the name. */
 export function ConnectionRow({ entry }: Readonly<{ entry: Entry }>) {
   const accountWords = useAccountWords();
   const entryWords = useEntryWords();
@@ -160,6 +161,11 @@ export function ConnectionRow({ entry }: Readonly<{ entry: Entry }>) {
   const [only] = accounts;
   const single = accounts.length === 1 ? only : undefined;
   const said = accounts.length === 0 ? entryWords(entry) : null;
+  const below =
+    single !== undefined &&
+    (single.state === "expired" ||
+      single.state === "failed" ||
+      single.state === "pending");
   const line: ReactNode =
     single !== undefined ? (
       <State said={accountWords(single)} dot />
@@ -173,23 +179,35 @@ export function ConnectionRow({ entry }: Readonly<{ entry: Entry }>) {
         className={line === null ? "" : "sm:row-span-2"}
       />
       <EntryName entry={entry} />
-      <div className={cn(actions, line !== null && "sm:row-span-2")}>
+      <div
+        className={cn(
+          actions,
+          "col-start-3",
+          line !== null && "sm:row-span-2",
+          below &&
+            "max-sm:col-start-2 max-sm:col-end-4 max-sm:row-start-3 max-sm:mt-1.5",
+        )}
+      >
         <EntryActions entry={entry} />
         {single === undefined ? null : (
           <AccountActions entry={entry} account={single} />
         )}
       </div>
       {line === null ? null : (
-        <div className="col-start-2 min-w-0 max-sm:col-span-2">{line}</div>
+        <div className="col-start-2 min-w-0 max-sm:col-end-4">{line}</div>
       )}
       {accounts.length < 2 ? null : (
-        <ul className="col-span-2 col-start-2 min-w-0">
+        <ul className="col-start-2 col-end-4 min-w-0">
           {accounts.map((account) => (
             <li
               key={account.key}
-              className="flex min-w-0 items-center justify-between gap-2"
+              className="flex min-w-0 flex-wrap items-center justify-between gap-x-2"
             >
-              <State said={accountWords(account)} dot className="py-1.5" />
+              <State
+                said={accountWords(account)}
+                dot
+                className="flex-[1_1_11rem] py-1.5"
+              />
               <div className={actions}>
                 <AccountActions entry={entry} account={account} />
               </div>
@@ -203,7 +221,7 @@ export function ConnectionRow({ entry }: Readonly<{ entry: Entry }>) {
 
 /** The name; of an app also the way to its own page. */
 function EntryName({ entry }: Readonly<{ entry: Entry }>) {
-  const name = "truncate font-medium text-[0.8125rem] leading-4.5";
+  const name = "truncate font-medium text-sm leading-4.5 sm:text-[0.8125rem]";
   if (entry.kind !== "app" && entry.kind !== "application")
     return (
       <span title={entry.name} className={name}>

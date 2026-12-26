@@ -201,9 +201,14 @@ function FieldLine({
   const names = useFieldNames().short;
   const line = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    line.current
-      ?.querySelector(`[data-field="${chosen ?? "all"}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    // Only the line moves: the page stays where the person has it.
+    const field = line.current?.querySelector<HTMLElement>(
+      `[data-field="${chosen ?? "all"}"]`,
+    );
+    if (!field || !line.current) return;
+    const { left, width } = field.getBoundingClientRect();
+    const seen = line.current.getBoundingClientRect();
+    line.current.scrollLeft += left + width / 2 - seen.left - seen.width / 2;
   }, [chosen]);
   return (
     <div
@@ -211,7 +216,7 @@ function FieldLine({
       className="mb-3 overflow-x-auto overscroll-x-contain pe-11 [mask-image:linear-gradient(to_right,#000_calc(100%-2.75rem),transparent)] [scrollbar-width:none] max-sm:-mx-4 max-sm:ps-4 sm:-ms-2.5"
     >
       <ToggleGroup
-        variant="ghost"
+        variant="default"
         aria-label={gt`Field of the apps`}
         value={[chosen ?? "all"]}
         onValueChange={([value]) =>
@@ -225,7 +230,7 @@ function FieldLine({
             key={each}
             value={each}
             data-field={each}
-            className="scroll-mx-11 px-2.5 font-normal text-muted-foreground text-sm hover:text-foreground"
+            className="px-2.5 font-normal text-muted-foreground text-sm hover:text-foreground"
           >
             {each === "all" ? gt`All` : names[each]}
           </Toggle>

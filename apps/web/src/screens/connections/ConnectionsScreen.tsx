@@ -210,7 +210,7 @@ function Troubles({
       ];
   if (lines.length === 0) return null;
   return (
-    <Alert variant="warning" className="mb-6">
+    <Alert variant="warning">
       <Icon name="alert" />
       <AlertDescription className="gap-1">
         {lines.map((line) => (
