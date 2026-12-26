@@ -2,10 +2,11 @@
 // the same Bun as everything here; Tailwind is compiled as its Vite plugin
 // does it, with the same two packages, so the stylesheet T3 Code gave is the
 // one these pages get.
+import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile, optimize } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
-import type { BunPlugin } from "bun";
+import type { BuildMetafile, BunPlugin } from "bun";
 import { webFilesPath } from "../../src/launchpad/web-build";
 
 const root = import.meta.dir;
@@ -40,6 +41,45 @@ const tailwind: BunPlugin = {
   },
 };
 
+/** The licences of the packages these files carry code of, T3 Code's first:
+ * whoever gets the files gets the notices with them. Read from what was
+ * really bundled, so the list never falls behind `package.json`. */
+async function licenses({ inputs }: BuildMetafile): Promise<string> {
+  const packages = new Map<string, string>([
+    // The stylesheet's reset, which the plugin above puts in.
+    [
+      "tailwindcss",
+      resolve(Bun.resolveSync("tailwindcss/package.json", root), ".."),
+    ],
+  ]);
+  for (const input of Object.keys(inputs)) {
+    const at = input.lastIndexOf("node_modules/") + "node_modules/".length;
+    const name = /^(?:@[^/]+\/)?[^/]+/.exec(input.slice(at))?.[0];
+    if (at >= "node_modules/".length && name !== undefined)
+      packages.set(name, resolve(input.slice(0, at), name));
+  }
+  const parts = [
+    `T3 Code\n\n${await Bun.file(resolve(root, "LICENSE.t3code")).text()}`,
+  ];
+  for (const name of [...packages.keys()].sort()) {
+    const directory = packages.get(name) as string;
+    const { version, license } = await Bun.file(
+      resolve(directory, "package.json"),
+    ).json();
+    const file = (await readdir(directory)).find((entry) =>
+      /^licen[cs]e(?:\.\w+)?$/i.test(entry),
+    );
+    if (file === undefined && typeof license !== "string")
+      throw new Error(`${name} does not say its licence`);
+    const text =
+      file === undefined
+        ? ""
+        : `\n\n${await Bun.file(resolve(directory, file)).text()}`;
+    parts.push(`${name} ${version}, ${license}${text}`);
+  }
+  return `${parts.map((part) => part.trim()).join(`\n\n${"-".repeat(72)}\n\n`)}\n`;
+}
+
 export async function buildWeb(): Promise<WebBuild> {
   const result = await Bun.build({
     entrypoints: [resolve(root, "index.html")],
@@ -56,6 +96,7 @@ export async function buildWeb(): Promise<WebBuild> {
     define: { "process.env.NODE_ENV": '"production"' },
     external: ["/.lazurio/fonts/*"],
     plugins: [tailwind],
+    metafile: true,
   });
   let page: string | null = null;
   const files: Record<string, string> = {};
@@ -64,7 +105,15 @@ export async function buildWeb(): Promise<WebBuild> {
     if (name === "index.html") page = await output.text();
     else files[name] = await output.text();
   }
-  if (page === null) throw new Error("The web app did not build a page");
+  if (page === null || result.metafile === undefined)
+    throw new Error("The web app did not build a page");
+  const notices = await licenses(result.metafile);
+  const name = `licenses-${Bun.hash(notices).toString(36)}.txt`;
+  files[name] = notices;
+  page = page.replace(
+    "</head>",
+    `  <link rel="license" href="${webFilesPath}${name}" />\n  </head>`,
+  );
   return { page, files };
 }
 

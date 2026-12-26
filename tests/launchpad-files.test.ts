@@ -249,6 +249,13 @@ test.skipIf(!posix)(
         { name: "Zpráva pro klienta.docx", kind: "file", size: 10 },
       ],
     });
+    const counted = await call("/api/files/list?contents=1");
+    expect(await counted.json()).toMatchObject({
+      entries: [
+        { name: "Úkol", contents: { files: 1, folders: 1 } },
+        { name: "poslední.docx", contents: null },
+      ],
+    });
     for (const [path, status, error] of [
       [`path=${q("../outside.txt")}`, 400, "path-invalid"],
       [`path=${q("/etc")}`, 400, "path-invalid"],
@@ -260,6 +267,7 @@ test.skipIf(!posix)(
       [`path=${q("poslední.docx")}`, 409, "not-directory"],
       ["path=a&path=b", 400, "query-invalid"],
       ["folder=x", 400, "query-invalid"],
+      ["contents=2", 400, "query-invalid"],
     ] as const) {
       const refused = await call(`/api/files/list?${path}`);
       expect([path, refused.status, await refused.json()]).toEqual([

@@ -339,7 +339,12 @@ export type ListedEntry = Readonly<{
   size: number | null;
   /** ISO 8601, UTC. */
   modifiedAt: string;
+  /** What a directory holds, only where it was asked for. */
+  contents?: FolderContents | null;
 }>;
+
+/** How many visible files and folders a folder holds itself. */
+export type FolderContents = Readonly<{ files: number; folders: number }>;
 
 async function children(
   documents: Documents,
@@ -353,19 +358,54 @@ async function children(
   return found.sort(byKindAndName);
 }
 
-/** The visible entries of a directory, folders first, then by name. */
+// A folder of more names is not counted: a listing has to stay quick however
+// large the folders in it are.
+const countedNames = 1000;
+
+/** Null for a file, a folder too large to count and one that cannot be
+ * read. */
+async function contentsOf(
+  documents: Documents,
+  entry: DocumentEntry,
+): Promise<FolderContents | null> {
+  if (entry.kind !== "directory") return null;
+  try {
+    const names = await readdir(entry.real);
+    if (names.length > countedNames) return null;
+    let files = 0;
+    let folders = 0;
+    for (const name of names) {
+      const kind = (await childEntry(documents, entry, name))?.kind;
+      if (kind === "file") files += 1;
+      else if (kind === "directory") folders += 1;
+    }
+    return Object.freeze({ files, folders });
+  } catch {
+    return null;
+  }
+}
+
+/** The visible entries of a directory, folders first, then by name; with
+ * `contents` also how much each folder in it holds. */
 export async function listDocuments(
   documents: Documents,
   directory: DocumentEntry,
+  options: Readonly<{ contents?: boolean }> = {},
 ): Promise<readonly ListedEntry[]> {
-  return (await children(documents, directory)).map(({ name, entry }) =>
-    Object.freeze({
-      name,
-      kind: entry.kind,
-      size: entry.kind === "file" ? entry.size : null,
-      modifiedAt: entry.modified.toISOString(),
-    }),
-  );
+  const listed: ListedEntry[] = [];
+  for (const { name, entry } of await children(documents, directory))
+    listed.push(
+      Object.freeze({
+        name,
+        kind: entry.kind,
+        size: entry.kind === "file" ? entry.size : null,
+        modifiedAt: entry.modified.toISOString(),
+        ...(options.contents === true
+          ? { contents: await contentsOf(documents, entry) }
+          : {}),
+      }),
+    );
+  return listed;
 }
 
 export type TreeEntry =

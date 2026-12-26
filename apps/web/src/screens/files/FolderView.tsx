@@ -5,7 +5,7 @@ import {
   formatSize,
   zipPath,
 } from "@lazurio/platform/launchpad/files-view";
-import { useGT, useLocale } from "gt-react";
+import { part, plural, useGT, useLocale } from "gt-react";
 import { useId, useRef, useState } from "react";
 import { SectionLabel } from "~/components/Page";
 import { SearchField } from "~/components/SearchField";
@@ -60,6 +60,28 @@ export function FolderView({
   };
   const now = new Date();
   const list = view === "list";
+  /** What a folder holds: its files, else its folders. */
+  const holds = (contents: FilesEntry["contents"]): string => {
+    if (!contents) return "";
+    const { files, folders } = contents;
+    if (files > 0)
+      return gt`${plural(
+        { files },
+        {
+          one: part`${{ files }} file`,
+          other: part`${{ files }} files`,
+        },
+      )}`;
+    if (folders > 0)
+      return gt`${plural(
+        { folders },
+        {
+          one: part`${{ folders }} folder`,
+          other: part`${{ folders }} folders`,
+        },
+      )}`;
+    return gt`Empty`;
+  };
 
   return (
     <UploadTarget folder={folder} input={input}>
@@ -138,7 +160,12 @@ export function FolderView({
                     <FolderGlyph />
                     <EntryName
                       name={entry.name}
-                      about={shortTime(entry.modifiedAt, locale, now)}
+                      about={[
+                        holds(entry.contents),
+                        shortTime(entry.modifiedAt, locale, now),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     />
                   </PathLink>
                 </li>

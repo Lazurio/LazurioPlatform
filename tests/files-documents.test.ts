@@ -268,6 +268,38 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
+  "a listing says how much each folder holds only when asked, by the rules of its own listing",
+  async () => {
+    const { host, documents } = await home();
+    const docs = await opened(host);
+    for (const folder of ["empty", "full/inner", "large"])
+      await mkdir(join(documents, folder), { recursive: true });
+    await writeFile(join(documents, "full", "a.txt"), "a");
+    await writeFile(join(documents, "full", "b.txt"), "b");
+    await writeFile(join(documents, "full", ".hidden"), "hidden");
+    await symlink("/", join(documents, "full", "outside"));
+    await writeFile(join(documents, "file.txt"), "file");
+    for (let index = 0; index <= 1000; index += 1)
+      await writeFile(join(documents, "large", `${index}`), "");
+    const root = await entry(docs, []);
+    expect(
+      (await listDocuments(docs, root, { contents: true })).map((item) => [
+        item.name,
+        item.contents,
+      ]),
+    ).toEqual([
+      ["empty", { files: 0, folders: 0 }],
+      ["full", { files: 2, folders: 1 }],
+      // Too large to count while a person waits for the listing.
+      ["large", null],
+      ["file.txt", null],
+    ]);
+    for (const item of await listDocuments(docs, root))
+      expect(item).not.toHaveProperty("contents");
+  },
+);
+
+test.skipIf(!posix)(
   "the tree holds a folder reached by a link and by its own name, as the listing does, and a link loop ends",
   async () => {
     const { host, documents } = await home();
