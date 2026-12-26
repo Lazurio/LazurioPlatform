@@ -4,11 +4,13 @@ import { type ComponentType, useEffect, useRef } from "react";
 import { Notice } from "~/components/Notice";
 import { SettingsPageContainer } from "~/components/settings/settingsLayout";
 import { placeAtom } from "~/host/host";
+import { AgentsSection } from "./AgentsSection";
 import { EnvironmentSection } from "./EnvironmentSection";
 
 /** Lazurio's sections in Chat's one Settings dialog. The place names the
  * section; Chat draws the list of them, their heading and the way out. */
 const sections: Readonly<Record<string, ComponentType>> = {
+  agents: AgentsSection,
   environment: EnvironmentSection,
 };
 

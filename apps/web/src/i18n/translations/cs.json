@@ -85,6 +85,116 @@
     ]
   ],
   "744985ab3a0d1e4e": "Zrušit",
+  "17d67bf0c2876965": "Jak agenti pracují",
+  "9f343e33fb4b97ed": "Platí pro nové konverzace. Nemění oprávnění ani otevřená vlákna.",
+  "038ddff53474d7d3": "Společné pro celý Team",
+  "5e1d676a13abf5b4": "Jen v tomto Prostředí",
+  "4289aa2fe13992f5": "Jazyk",
+  "d5746a9862c7b6a7": "Jazyk agentů a stránek Lazuria. Každý jazyk má vlastní tón komunikace.",
+  "4e0f3ec42e504470": "Podrobnost",
+  "fe4b26f73bce13c4": "Jak podrobně agenti vysvětlují svou práci.",
+  "bcd7b741e4aa6eac": "Stručně",
+  "3955054f7804352e": "Technicky",
+  "dc7a4e66f1716fa4": "Koordinace",
+  "f1a2248d1908ce4d": "Přímá práce: agent úkol udělá sám. Koordinátor: smí část práce předat dalším agentům, výsledek ověří a práci dokončí.",
+  "63b86da779f24bc6": "Přímá práce",
+  "22e18a62399d020f": "Koordinátor",
+  "8d6e4dcee41f3f65": "Napište tón, nebo obnovte výchozí.",
+  "12baa11a26162e33": [
+    "Tón je delší než ",
+    [
+      "_gt_1"
+    ],
+    " bajtů. Zkraťte ho; písmeno s diakritikou zabere dva bajty."
+  ],
+  "6fc2cb447f681a47": "Tón je prostý text. Odstraňte řídicí znaky, třeba zkopírované z terminálu.",
+  "bb21c9cb8531fb18": "Tón komunikace",
+  "b45e7b22a1d66217": "Jak agenti píšou",
+  "bece4622d740317e": "V chatu, e-mailech, zprávách, dokumentech i instrukcích pro další agenty.",
+  "5bf2b419089ad4df": "Výchozí tón",
+  "b1e4d0983c1478dc": "Vlastní tón",
+  "2d0cd5ffd9ed3087": "Obnovit výchozí tón",
+  "2cb6b728a79b1bb6": "Zapnuto: než agent za vás někomu odešle zprávu, ukáže vám její znění a počká na vaše schválení.",
+  "bdc591356f569c03": "Vypnuto, ale zatím to neplatí: celé instrukce pro agenty jsou příliš dlouhé, takže agenti na vaše schválení dál čekají. Zkraťte vlastní pokyny, tón nebo poznámky k nástrojům.",
+  "caa647cf309655db": "Vypnuto: agenti smějí posílat zprávy lidem bez ptaní. Merge, formuláře, platby ani přístupy tím nepovolujete a přísnější pravidlo Organizace má přednost.",
+  "33eb4434a3fe2fdc": "Zprávy lidem",
+  "74908b24399b3ed6": "Schvalovat před odesláním",
+  "6b24a7fed87fd7d7": "Totéž platí pro Buddyho.",
+  "f80e67235e262e8c": "Vlastní pokyny pro agenty",
+  "fcd9400ad5f603c1": "Jen pro Buddyho",
+  "a6aedb7becdedb91": "Jen pro vlákna Lazurio Chatu",
+  "aef18e71831cb987": "Řekněte agentům, jak s vámi mají pracovat: jak odpovídat, na co se ptát, co dělat vždy. Nic tím neudělujete; při střetu platí pravidla Lazuria a Organizace.",
+  "c541513ca57336b3": "Tyto pokyny teď žádný agent nedostává, protože tu Buddy nemá vlastní složku. Můžete je odebrat.",
+  "e2e23b8f6b029e5f": "Dostane je jen Buddy, spolu se společnými pokyny výš.",
+  "3410ed4ebf4617a0": "Dostanou je jen vlákna Lazurio Chatu, spolu se společnými pokyny výš.",
+  "2f4c494ba304da9e": "Text obsahuje jen mezery. Napište pokyny, nebo je odeberte.",
+  "0a88fc3ebd9da628": [
+    "Text je delší než ",
+    [
+      "_gt_1"
+    ],
+    " bajtů. Zkraťte ho; písmeno s diakritikou zabere dva bajty."
+  ],
+  "22d436580dc811c4": [
+    "Společné pokyny a pokyny pro jednu roli smějí mít dohromady ",
+    [
+      "_gt_1"
+    ],
+    " bajtů. Zkraťte jeden z obou textů; písmeno s diakritikou zabere dva bajty."
+  ],
+  "20d8d65de350556f": "Vlastní pokyny jsou prostý text. Odstraňte řídicí znaky, třeba zkopírované z terminálu.",
+  "c70a1ac975ac0f7d": "Pro Buddyho i vlákna Lazurio Chatu",
+  "74a5a39ffea052d6": "Pro všechny agenty",
+  "92c069061f0d8aeb": [
+    [
+      "_gt_1"
+    ],
+    " z ",
+    [
+      "_gt_2"
+    ],
+    " bajtů i s druhým textem"
+  ],
+  "78bd3230f6f10666": [
+    [
+      "_gt_1"
+    ],
+    " z ",
+    [
+      "_gt_2"
+    ],
+    " bajtů"
+  ],
+  "e402ea66f7305ea5": "Vymazat pokyny",
+  "ab72d114d0d156a9": "Uložit",
+  "a96c8598ac960564": "Zrušit úpravy",
+  "b2b0196ed100a298": "Neuložené úpravy",
+  "5153af87fcad3691": "Uložený text se mezitím změnil jinde, například ho doplnil agent. Než uložíte, vyberte, které znění platí.",
+  "5d774ed9009f2f29": "Uložený text někdo odebral.",
+  "87798ebc250dc067": "Uložené znění",
+  "4226890f4fbd3fe5": "Použít uložené znění",
+  "e2ef731014fdbff3": "Ponechat můj text",
+  "7bf23d1beed0bbef": "Uloženo. Platí pro nové konverzace.",
+  "274d742982173116": "Neuloženo: nastavení se mezitím změnilo jinde a načetlo se znovu. Zkontrolujte ho a zkuste to znovu.",
+  "c372966660ddcf04": "Neuloženo: celé instrukce pro agenty by byly příliš dlouhé. Zkraťte tón, vlastní pokyny nebo poznámky k nástrojům a zkuste to znovu.",
+  "2f45a226b5264eb9": "Neuloženo: společné pokyny a pokyny pro jednu roli jsou dohromady příliš dlouhé. Zkraťte jeden z obou textů.",
+  "8553c39ec10d7c5f": "Neuloženo: toto Prostředí tyto pokyny nemá.",
+  "e9a973aa28f589bc": [
+    "Neuloženo: vlastní tón a vlastní pokyny sdílejí jeden limit ",
+    [
+      "_gt_1"
+    ],
+    " bajtů. Tón má ",
+    [
+      "_gt_2"
+    ],
+    " a pokyny ",
+    [
+      "_gt_3"
+    ],
+    ". Zkraťte jeden z nich."
+  ],
+  "9f9e6002bd1a38ca": "Změna se neuložila. Zkuste to znovu.",
   "47dd1cbe0daf011a": "Buddy je dostupný.",
   "de49932d99c089be": "Buddy teď neběží.",
   "5e9967567435cd40": "Nepodařilo se ověřit, jestli Buddy běží.",
