@@ -651,7 +651,7 @@ esac
 );
 
 posixTest(
-  "gh lists the Organization Owners without bots, and a listing it refuses or garbles is unavailable",
+  "gh lists all visible Organization Owners and rejects malformed or refused listings",
   async () => {
     parent = await realpath(
       await mkdtemp(join(tmpdir(), "organization-role-")),
@@ -665,7 +665,7 @@ posixTest(
       `#!/bin/sh
 printf '%s\\n' "$*" >> "${join(parent, "calls")}"
 case "$*" in
-  "api --paginate orgs/Acme/members?role=admin&per_page=100 --jq "*) printf 'ada\\nbob\\n' ;;
+  "api --paginate orgs/Acme/members?role=admin&per_page=100 --jq "*) printf 'ada\\nrelease[bot]\\nbob\\n' ;;
   "api --paginate orgs/Garbled/members?role=admin&per_page=100 --jq "*) printf 'ada\\n-not a login-\\n' ;;
   *) echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
 esac
@@ -676,13 +676,19 @@ esac
       { path: bin, home, platform: process.platform, run: runTool },
       { sleep: async () => {} },
     );
-    expect(await github.owners?.("Acme")).toEqual(["ada", "bob"]);
+    expect(await github.owners?.("Acme")).toEqual([
+      "ada",
+      "release[bot]",
+      "bob",
+    ]);
     expect(await github.owners?.("Garbled")).toBe("unavailable");
     expect(await github.owners?.("Missing")).toBe("unavailable");
     expect(await github.owners?.("-bad-")).toBe("unavailable");
+    expect(await github.owners?.("Acme[bot]")).toBe("unavailable");
     const calls = (await readFile(join(parent, "calls"), "utf8")).split("\n");
+    expect(calls.join("\n")).not.toContain("Acme[bot]");
     expect(calls[0]).toBe(
-      'api --paginate orgs/Acme/members?role=admin&per_page=100 --jq .[] | select(.type != "Bot") | .login',
+      "api --paginate orgs/Acme/members?role=admin&per_page=100 --jq .[] | .login",
     );
   },
 );

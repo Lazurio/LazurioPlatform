@@ -132,7 +132,7 @@ export type ContentGitHub = Readonly<{
     | "unavailable"
   >;
   /** The Organization's active Owners as GitHub lists them to this identity
-   * (`GET orgs/<org>/members?role=admin`), without bot accounts, or
+   * (`GET orgs/<org>/members?role=admin`), regardless of account type, or
    * `unavailable`. Only `lazurio organization role` reads it (#866). */
   owners?(organization: string): Promise<readonly string[] | "unavailable">;
   /** The viewer's own repositories created from `template`, as
@@ -777,11 +777,15 @@ export function ghContentGitHub(
         "--paginate",
         `orgs/${organization}/members?role=admin&per_page=100`,
         "--jq",
-        '.[] | select(.type != "Bot") | .login',
+        ".[] | .login",
       ]);
       if (answer.kind !== "ok") return "unavailable";
       const logins = answer.stdout.split("\n").filter((line) => line !== "");
-      return logins.every((login) => githubLoginPattern.test(login))
+      // Only account names can carry an App suffix. Keep Organization
+      // and repository validation unchanged.
+      return logins.every((login) =>
+        githubLoginPattern.test(login.replace(/\[bot\]$/, "")),
+      )
         ? Object.freeze(logins)
         : "unavailable";
     },

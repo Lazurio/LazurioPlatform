@@ -191,7 +191,7 @@ export type CatalogModule = Readonly<{
   absent?: true;
   /** With `absent`, when the Organization's own declaration says why it is
    * not here and no one needs to act on this Environment (issue #946):
-   * `restricted`, its slot (or one above it) is for the Organization Admin
+   * `restricted`, its slot (or one above it) is for the Organization Owner
    * only, which content installation and synchronization leave out for any
    * other role (`excluded_by_role_scope`); `no-repository`, its slot names
    * no repository, so it is materialized for no one yet. `access-unknown`

@@ -650,7 +650,7 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    `lazurio organization role <Organization>` prints the same identifiers from the same
    core. For GitHub-backed results, use `organization-owner` in place of
    `organization-admin` and `owners` in place of `admins`. The latter lists visible
-   active GitHub Owners excluding bots and is omitted when unavailable or empty.
+   active GitHub Owners regardless of account type. The field is omitted when unavailable or empty.
    `verified` concerns the GitHub result only. `adminStatus: "unverified"` means
    the command cannot determine an appointment, even for an Owner. Never use
    these fields to authorize administrative actions (0245, 0254).
