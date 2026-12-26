@@ -45,6 +45,8 @@ export const launchpadAtom = <A>(
       staleTime: "2 seconds",
       revalidateOnMount: true,
       revalidateOnFocus: true,
+      // Without a signal of its own `swr` never hears of the return.
+      focusSignal: Atom.windowFocusSignal,
     }),
     Atom.withLabel(label),
   );
