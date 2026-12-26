@@ -1337,7 +1337,7 @@ The entry firewall is bound to a guest's creation. Adding that entry to existing
 5. **Issuance limits.** The certificate authority limits new certificates for the whole registered domain, which all Organizations share. Certificates are kept across a restart and a repeated installation, and existing hosts are converted one at a time.
 6. **Order.** The first host is the development Organization's own; the others follow after its verified result, each in its Organization's ordinary reviewed way. Until a host is converted, its certificate keeps coming through its challenge zone. Retiring the existing keys and zones is a separate decision.
 
-Environments stay with DNS-01 (0235), because they are not reachable from the internet (0246).
+This amendment covers application hosts reachable from the internet on ports 80 and 443. A GEN5 application host behind a corporate VPN (0263) has no such ports, so the certificate authority cannot reach it: it keeps its DNS-01 wildcard certificate, and Lazurio Machines keeps supporting that path. Environments stay with DNS-01 too (0235), because they are not reachable from the internet (0246).
 
 ### 0240 — Devices: a computer or phone has an operating system, an owner and two capabilities; nothing connects into a personal device
 
