@@ -724,8 +724,8 @@ function ownInstructionsPassage(
       : organization
         ? t("", "")
         : t(
-            " Buddy v tomto Prostředí je zatím nedostává.",
-            " Buddy in this Environment does not get them yet.",
+            " Buddy v tomto Prostředí není.",
+            " There is no Buddy in this Environment.",
           );
   return [
     heading,

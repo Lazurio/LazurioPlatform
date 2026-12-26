@@ -17,6 +17,7 @@ import {
 } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
+import { buddyGatePath } from "../src/launchpad/buddy-gate";
 import { buddyRoutePaths } from "../src/launchpad/buddy-routes";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import { startLaunchpad } from "../src/launchpad/server";
@@ -24,6 +25,7 @@ import type { ToolRunner } from "../src/tools/status";
 import {
   organizationWithEntry,
   personalWithEntry,
+  withoutBuddyOrigin,
 } from "./fixtures/machine-bindings";
 import { freePort } from "./fixtures/ports";
 
@@ -35,7 +37,8 @@ const posix = test.skipIf(process.platform === "win32");
 type Json = Record<string, unknown>;
 
 async function hosted(
-  kind: "buddy" | "personal" | "organization" = "buddy",
+  /** `no-origin`: Buddy with his folder and no origin of his window. */
+  kind: "buddy" | "no-origin" | "personal" | "organization" = "buddy",
   /** What happens to the account's home and the Folder before the
    * Launchpad starts, after Buddy's last refresh was recorded. */
   before?: (home: string, folder: string) => Promise<void>,
@@ -59,15 +62,16 @@ async function hosted(
     kind === "organization"
       ? "hosted-organization-personal"
       : "hosted-personal";
+  const withFolder = () =>
+    personalWithEntry(port, false, false, join(parent, "Buddy"));
   const machine =
     kind === "organization"
       ? organizationWithEntry(port)
-      : personalWithEntry(
-          port,
-          false,
-          false,
-          kind === "buddy" && join(parent, "Buddy"),
-        );
+      : kind === "personal"
+        ? personalWithEntry(port)
+        : kind === "no-origin"
+          ? withoutBuddyOrigin(withFolder())
+          : withFolder();
   const entry = machine.entry;
   if (entry === undefined) throw new Error("The fixture has an entry");
   await initializeHandoverFolder(folder, {
@@ -265,7 +269,7 @@ posix(
 posix(
   "without Buddy's recorded origin every route answers 404 buddy-absent",
   async () => {
-    for (const kind of ["personal", "organization"] as const) {
+    for (const kind of ["no-origin", "personal", "organization"] as const) {
       const app = await hosted(kind);
       try {
         expect(await app.get(buddyRoutePaths.read)).toEqual({
@@ -279,6 +283,24 @@ posix(
       } finally {
         await app.close();
       }
+    }
+  },
+);
+
+posix(
+  "a handover with Buddy's folder and no origin of his window: the page hears of no window, and the gate answers 404",
+  async () => {
+    const app = await hosted("no-origin");
+    try {
+      const read = await app.get("/api/entry");
+      expect(read.status).toBe(200);
+      expect(Object.hasOwn(read.body.entry as Json, "buddyOrigin")).toBe(false);
+      expect(await app.get(buddyGatePath)).toEqual({
+        status: 404,
+        body: { error: "buddy-absent" },
+      });
+    } finally {
+      await app.close();
     }
   },
 );
@@ -475,6 +497,14 @@ posix(
         (await app.post(buddyRoutePaths.persona, change({ revision: null })))
           .status,
       ).toBe(409);
+      // An old revision and a refused member at once: the member is named
+      // (F65 point 6).
+      expect(
+        await app.post(
+          buddyRoutePaths.persona,
+          change({ address: "oni", revision: "0".repeat(64) }),
+        ),
+      ).toEqual({ status: 400, body: { error: "invalid-address" } });
       const refusals: [Record<string, unknown>, string][] = [
         [{ buddyName: "" }, "invalid-buddy-name"],
         [{ buddyName: "Rex<script>" }, "invalid-buddy-name"],

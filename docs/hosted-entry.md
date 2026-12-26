@@ -299,8 +299,8 @@ before changing an origin or return address.
 Buddy GEN4 when the person has confirmed the names and the shared Chat
 service is active. Buddy needs no separate sign-in. Otherwise it sends `303` to
 `<Launchpad origin>/settings/start#lazurio-start=meet-buddy` otherwise, with
-`Cache-Control: no-store`; where the entry names no Buddy, `404`. It sits behind the
-whole-Environment admission like the rest of `/.lazurio/`, and a `HEAD` reads the same. On
+`Cache-Control: no-store`; where the entry names no Buddy or no origin of his window, `404`.
+It sits behind the whole-Environment admission like the rest of `/.lazurio/`, and a `HEAD` reads the same. On
 `buddy.<login>` the gateway asks it with Caddy's `forward_auth` for a top-level navigation
 (`Sec-Fetch-Dest: document`) before the request reaches the shared Chat service, and Caddy hands its
 `303` to the browser unchanged. If Chat does not answer, the gateway redirects

@@ -309,9 +309,9 @@ const hubRouted = <T extends { entry?: object }>(binding: T): T =>
   hubArgument === undefined || binding.entry === undefined
     ? binding
     : { ...binding, entry: { ...binding.entry, browserListenPort: hubPort } };
-// Buddy's frame routed by a personal preview's entry (decision F60).
-// With `buddy-gen4` instead, the entry also records Buddy GEN4's folder
-// (plan LZD-0033), and his step shows only his names.
+// Buddy in a personal preview's entry (decisions F60 and F61). With `buddy`
+// his names wait for "Seznamte se s Buddym"; with `buddy-gen4` instead they
+// are confirmed and the shared T3 Code runs, so his bubble is open.
 const withBuddyGen4 =
   process.argv[2] === "personal" &&
   process.argv.slice(3).includes("buddy-gen4");
@@ -392,7 +392,7 @@ const host =
   mode === "personal" ? "example.lazurio.io" : "vm-01.example.lazurio.io";
 const browserOrigin = `https://browser.${host}`;
 const buddyOrigin = withBuddy ? `https://buddy.${host}` : null;
-/** A personal binding whose entry routes Buddy's frame, with `buddy`. */
+/** A personal binding whose entry names Buddy, with `buddy`. */
 const buddyRouted = <T extends { entry?: object }>(binding: T): T =>
   buddyOrigin === null || binding.entry === undefined
     ? binding
@@ -401,9 +401,8 @@ const buddyRouted = <T extends { entry?: object }>(binding: T): T =>
         entry: {
           ...binding.entry,
           buddyOrigin,
-          ...(withBuddyGen4
-            ? { buddyFolder: join(parent, "Buddy"), buddyProfile: "buddy" }
-            : {}),
+          buddyFolder: join(parent, "Buddy"),
+          buddyProfile: "buddy",
         },
       };
 const parent = await realpath(

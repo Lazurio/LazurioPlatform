@@ -254,6 +254,16 @@ export function personalWithEntry(
   // The handover names the operator's home; a test's own home stands for it.
   return { ...recorded, entry: { ...recorded.entry, buddyFolder: buddy } };
 }
+/** A handover may name Buddy with his folder and no origin of his window
+ * (F61 point 1): the binding then records the folder alone. */
+export function withoutBuddyOrigin<
+  T extends { entry?: { buddyOrigin?: string } },
+>(recorded: T): T {
+  if (recorded.entry?.buddyOrigin === undefined)
+    throw new Error("The fixture has Buddy's origin");
+  const { buddyOrigin: _origin, ...entry } = recorded.entry;
+  return { ...recorded, entry };
+}
 // The Automated Environment of decision 0169 as the binding records it: a work
 // VM of an Organization persona with one responsible operator, projected from
 // the handover's `owner.assignment` of kind `automation`.

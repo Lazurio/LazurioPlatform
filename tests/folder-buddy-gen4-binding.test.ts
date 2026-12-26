@@ -205,20 +205,20 @@ test("the manual says Buddy gets the own instructions only where the binding nam
     cs: "Buddy je dostane spolu s tónem komunikace ve vlastní složce",
     en: "Buddy gets them, with the communication voice, in the `AGENTS.md` of Buddy's own folder",
   };
-  const notYet = {
-    cs: "Buddy v tomto Prostředí je zatím nedostává",
-    en: "Buddy in this Environment does not get them yet",
+  const absent = {
+    cs: "Buddy v tomto Prostředí není.",
+    en: "There is no Buddy in this Environment.",
   };
   for (const locale of ["cs", "en"] as const) {
     const gen4 = manual("hosted-personal", converted(), locale);
     expect(gen4).toContain(gets[locale]);
-    expect(gen4).not.toContain(notYet[locale]);
+    expect(gen4).not.toContain(absent[locale]);
     const without = manual(
       "hosted-personal",
       binding({ ...personal, entry: entries.personal }),
       locale,
     );
-    expect(without).toContain(notYet[locale]);
+    expect(without).toContain(absent[locale]);
     expect(without).not.toContain(gets[locale]);
     const work = manual(
       "hosted-organization-personal",
@@ -226,7 +226,7 @@ test("the manual says Buddy gets the own instructions only where the binding nam
       locale,
     );
     expect(work).not.toContain(gets[locale]);
-    expect(work).not.toContain(notYet[locale]);
+    expect(work).not.toContain(absent[locale]);
   }
 });
 

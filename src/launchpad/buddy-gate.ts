@@ -70,7 +70,7 @@ export const buddyGatePath = "/.lazurio/buddy/gate";
  * Environment's own Launchpad with his dialog to open
  * (`#lazurio-start=meet-buddy`, F60's addendum of 2026-10-26), which the
  * gateway's `forward_auth` hands to the browser as it is. Where the entry
- * names no Buddy, `404`. Never stored by anyone. */
+ * names no Buddy or no origin of his window, `404`. Never stored by anyone. */
 export function buddyGateAnswer(
   entry: MachineEntry | null,
   open: boolean,

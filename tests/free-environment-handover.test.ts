@@ -313,6 +313,30 @@ test("a bound personal receipt makes its first assignee the owner, its account t
       }),
     ),
   ).toBe("machine-operator-mismatch");
+  // Buddy's origin takes the slug too; his folder and profile stay.
+  const buddy = {
+    generation: 4,
+    folder: "/home/example-person/Buddy",
+    profile: "buddy",
+  };
+  const withBuddy = (member: Json) =>
+    assignedMachineContext(
+      handoverOf({
+        ...personalHandover,
+        entry: { ...personalHandover.entry, buddy: member },
+      }),
+      bytes(personalReceipt()),
+    ).entry?.buddy;
+  expect(
+    withBuddy({
+      ...buddy,
+      external_origin: "https://buddy.{dns_slug}.lazurio.io",
+    }),
+  ).toEqual({
+    ...buddy,
+    external_origin: "https://buddy.example-person.lazurio.io",
+  } as never);
+  expect(withBuddy(buddy)).toEqual(buddy as never);
   // Its preset is the personal one.
   expect(derivePreset(machineBinding(context, "a".repeat(64)))).toBe(
     "hosted-personal",

@@ -250,11 +250,17 @@ posix(
       });
       // A page that read no persona, where there is one.
       expect((await save.save(values, null)).kind).toBe("blocked");
+      // A refused member is named before the revision is compared (F65 point
+      // 6), although the writer itself compares the revision first (F64).
+      expect(
+        await save.save({ ...values, address: "oni" }, "0".repeat(64)),
+      ).toEqual({ kind: "invalid", reason: "invalid-address" });
       expect(await readFile(personaPath(home), "utf8")).toBe(before);
       expect(fake.calls()).toBe(0);
       expect(journal).toEqual([
         { operation: "save", outcome: "refused", reason: "persona-changed" },
         { operation: "save", outcome: "refused", reason: "persona-changed" },
+        { operation: "save", outcome: "refused", reason: "invalid-address" },
       ]);
       save.close();
     });

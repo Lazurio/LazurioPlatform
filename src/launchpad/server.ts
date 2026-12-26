@@ -1835,6 +1835,9 @@ export async function startLaunchpad(
     (await withFolderReadLock(state, () => readFolderState(state))).preferences
       .profile.locale;
   const buddyNamed = buddyGeneration(entry ?? undefined) === 4;
+  // His window here: the entry also names its origin. Without it the
+  // Launchpad shows no Buddy, and his routes answer 404 (decision F63).
+  const buddyWindow = entry !== null && buddyWindowOrigin(entry) !== undefined;
   const buddyPersona = createPersonaSave({
     home: toolsEnvironment.home,
     folder,
@@ -1849,7 +1852,7 @@ export async function startLaunchpad(
       console.log(JSON.stringify({ scope: "buddy-persona", ...line })),
   });
   const buddy = createBuddyRoutes({
-    present: () => buddyNamed,
+    present: () => buddyWindow,
     facts: () => buddyFactsOf(entry, buddyService),
     persona: buddyPersona,
     locale: folderLocale,
@@ -4115,15 +4118,15 @@ export async function startLaunchpad(
   // The Launchpad's holds, reconciled with the hub's list from now on.
   await holder?.start();
   // Buddy's stored prompts (decision F64, addendum of 2026-10-25): where the
-  // entry names him, his persona is read now, in the background, and again
-  // every two minutes until the Launchpad stops (`personaWatchMs`), so a
+  // entry names his origin, his persona is read now, in the background, and
+  // again every two minutes until the Launchpad stops (`personaWatchMs`), so a
   // refresh owed since this Launchpad last ran, or by a change no page saw
   // (a change of his Lazurio layer included), is applied once he is idle,
   // without anyone opening a page. A Platform update restarts the Launchpad;
   // the Folder refresh that writes his new layer may come after it. Never a
   // reason for the start to wait or fail.
   buddySignal?.start();
-  const buddyAtStart = buddyNamed
+  const buddyAtStart = buddyWindow
     ? buddyPersona.start().catch(() => undefined)
     : Promise.resolve();
   // ChatGPT's apps (decision F42's addendum of 2026-10-27): where this
