@@ -1,0 +1,42 @@
+import { useAtomValue } from "@effect/atom-react";
+import { useGT } from "gt-react";
+import { type ComponentType, useEffect, useRef } from "react";
+import { Notice } from "~/components/Notice";
+import { SettingsPageContainer } from "~/components/settings/settingsLayout";
+import { placeAtom } from "~/host/host";
+import { EnvironmentSection } from "./EnvironmentSection";
+
+/** Lazurio's sections in Chat's one Settings dialog. The place names the
+ * section; Chat draws the list of them, their heading and the way out. */
+const sections: Readonly<Record<string, ComponentType>> = {
+  environment: EnvironmentSection,
+};
+
+export default function SettingsScreen() {
+  const gt = useGT();
+  const place = useAtomValue(placeAtom);
+  const page = useRef<HTMLDivElement>(null);
+  const before = useRef(place);
+
+  useEffect(() => {
+    // A link here led to another section and is gone with its own: the new
+    // section takes the focus. One chosen in Chat's list leaves it there.
+    if (before.current !== place && document.activeElement === document.body)
+      if (document.hasFocus()) page.current?.focus();
+    before.current = place;
+  }, [place]);
+
+  if (place === null) return null;
+  const Section = Object.hasOwn(sections, place) ? sections[place] : undefined;
+  return (
+    <main className="h-full">
+      <SettingsPageContainer key={place} ref={page} tabIndex={-1}>
+        {Section === undefined ? (
+          <Notice>{gt`Settings do not have this section.`}</Notice>
+        ) : (
+          <Section />
+        )}
+      </SettingsPageContainer>
+    </main>
+  );
+}

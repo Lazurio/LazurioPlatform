@@ -84,5 +84,50 @@
       "name"
     ]
   ],
-  "744985ab3a0d1e4e": "Zrušit"
+  "744985ab3a0d1e4e": "Zrušit",
+  "47dd1cbe0daf011a": "Buddy je dostupný.",
+  "de49932d99c089be": "Buddy teď neběží.",
+  "5e9967567435cd40": "Nepodařilo se ověřit, jestli Buddy běží.",
+  "e3580e1978214ca5": "Buddy tu není dostupný.",
+  "5289c9879270f96b": "Aktuální Prostředí",
+  "3b4decb7e7dc62a8": "Buddy",
+  "b9cf2b43128d19d7": "Jméno a oslovení",
+  "5d91deb6e6c5cb88": "Připraveno",
+  "c6935c7d9eec856b": "Její Aplikace teď nejdou spustit: dokumenty Organizace si odporují. Agent v Chatu to opraví.",
+  "bff2cac3aec08574": "Stahuje se…",
+  "6340943010e5f8f7": "Na řadě",
+  "58604bbc58e37009": "Příprava se zastavila.",
+  "b3214394937a345a": "Teď to připravit nejde.",
+  "41fc23844686786c": "Ještě tu není",
+  "2de51be2fc1a2fd4": "Obsah Prostředí",
+  "3f31392dae9d3d59": "Osobní prostor",
+  "fe9858bd774d0121": [
+    "Organizace ",
+    [
+      "name"
+    ]
+  ],
+  "207b6031076ef4bd": "Dokončit v Lazuriu",
+  "57dffa0baaf75188": "Agenti v aplikacích kolegů",
+  "b447d6cc43e835b5": "Zapnuto",
+  "30744965b7824336": "Vypnuto",
+  "4ebfcf22cb9a8fdc": "Stav teď nejde zjistit",
+  "9106652accb5247a": "Agenti tohoto Prostředí mohou za vás pracovat v aplikacích, které vám kolegové zpřístupnili, s vaší rolí v nich. Odeslání, schválení a každá jiná Publikace dál čekají na váš pokyn.",
+  "17baebdaf2715681": "Agenti tohoto Prostředí do aplikací kolegů nevstupují. Zapnout to můžete v Lazuriu na stránce svého Prostředí.",
+  "826587a2e7b0c796": "Lazurio teď neodpovědělo. Stav najdete vždy na stránce svého Prostředí.",
+  "e238617f23a78e81": "Změnit v Lazuriu",
+  "cda68901a82f457c": "Podpora a obnova",
+  "28003bcf5e5c52b1": "Označení Prostředí",
+  "ef09c70b2665a6ae": [
+    [
+      "name"
+    ],
+    " · uveďte ho při hlášení problému"
+  ],
+  "9f7e8b89b25a0a24": "Údaje pro podporu",
+  "4388902a8ba62a8c": "Obnova",
+  "5f93fec94d3fb435": "Nouzové rozhraní Lazuria pro případ, že Chat neběží. Zůstává v Lazuriu.",
+  "c2b87a18cae44237": "Otevřít Obnovu",
+  "77eed42f82f03137": "Nepodařilo se to načíst.",
+  "480478b091527c44": "Tuto sekci Nastavení nemá."
 }

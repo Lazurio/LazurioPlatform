@@ -84,5 +84,50 @@
       "name"
     ]
   ],
-  "744985ab3a0d1e4e": "Cancel"
+  "744985ab3a0d1e4e": "Cancel",
+  "47dd1cbe0daf011a": "Buddy is available.",
+  "de49932d99c089be": "Buddy is not running now.",
+  "5e9967567435cd40": "Whether Buddy is running could not be checked.",
+  "e3580e1978214ca5": "Buddy is not available here.",
+  "5289c9879270f96b": "Current Environment",
+  "3b4decb7e7dc62a8": "Buddy",
+  "b9cf2b43128d19d7": "Name and form of address",
+  "5d91deb6e6c5cb88": "Ready",
+  "c6935c7d9eec856b": "Its Applications cannot run now: the Organization's documents disagree. An agent in Chat can fix it.",
+  "bff2cac3aec08574": "Downloading…",
+  "6340943010e5f8f7": "Next in line",
+  "58604bbc58e37009": "The preparation stopped.",
+  "b3214394937a345a": "It cannot be prepared now.",
+  "41fc23844686786c": "Not here yet",
+  "2de51be2fc1a2fd4": "Content of the Environment",
+  "3f31392dae9d3d59": "Personal space",
+  "fe9858bd774d0121": [
+    "Organization ",
+    [
+      "name"
+    ]
+  ],
+  "207b6031076ef4bd": "Finish in Lazurio",
+  "57dffa0baaf75188": "Agents in colleagues' applications",
+  "b447d6cc43e835b5": "On",
+  "30744965b7824336": "Off",
+  "4ebfcf22cb9a8fdc": "The state is not known now",
+  "9106652accb5247a": "Agents of this Environment may work for you in applications colleagues share with you, with your role there. Sending, approving and every other Publication still wait for your word.",
+  "17baebdaf2715681": "Agents of this Environment do not enter colleagues' applications. You can turn it on in Lazurio, on the page of your Environment.",
+  "826587a2e7b0c796": "Lazurio did not answer now. The page of your Environment always says the state.",
+  "e238617f23a78e81": "Change in Lazurio",
+  "cda68901a82f457c": "Support and recovery",
+  "28003bcf5e5c52b1": "Environment's designation",
+  "ef09c70b2665a6ae": [
+    [
+      "name"
+    ],
+    " · name it when you report a problem"
+  ],
+  "9f7e8b89b25a0a24": "Details for support",
+  "4388902a8ba62a8c": "Recovery",
+  "5f93fec94d3fb435": "Lazurio's emergency page for when Chat does not run. It stays in Lazurio.",
+  "c2b87a18cae44237": "Open Recovery",
+  "77eed42f82f03137": "This could not be read.",
+  "480478b091527c44": "Settings do not have this section."
 }

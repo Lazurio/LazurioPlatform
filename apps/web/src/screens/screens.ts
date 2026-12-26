@@ -11,4 +11,8 @@ export const screens: Readonly<
   >
 > = {
   files: { load: () => import("./files/FilesScreen"), page: "/files" },
+  settings: {
+    load: () => import("./settings/SettingsScreen"),
+    page: "/settings",
+  },
 };
