@@ -4,21 +4,26 @@
   "version": "0.0.0",
   "type": "module",
   "packageManager": "bun@1.4.2",
+  "workspaces": [
+    "apps/*"
+  ],
   "scripts": {
     "check": "bun run check:static && bun test",
-    "check:static": "bun run lint && bun run typecheck && bun run check:public && bun run build:proof && bun run smoke:proof",
+    "check:static": "bun run lint && bun run typecheck && bun run check:translations && bun run check:public && bun run build:proof && bun run smoke:proof",
     "test": "bun test",
     "build:proof": "bun build proof/main.ts --compile --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/platform-proof",
     "smoke:proof": "bun run scripts/smoke-proof.ts",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
-    "typecheck": "tsc --noEmit",
-    "check:public": "bun run scripts/check-public.ts"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
+    "check:public": "bun run scripts/check-public.ts",
+    "check:translations": "bun run --cwd apps/web i18n:check"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.12",
     "@sigstore/mock": "0.13.0",
     "@types/bun": "1.4.2",
+    "@types/node": "26.5.0",
     "sigstore": "5.0.0",
     "typescript": "5.9.3"
   },

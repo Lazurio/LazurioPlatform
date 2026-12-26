@@ -1,0 +1,53 @@
+# The Platform's web
+
+The screens of the Platform that show inside Lazurio Chat. Each one replaces an old page of the Launchpad in time; until then both are there. The Launchpad serves them at `/screen/<name>`, the shell's element `<lazurio-screen>` frames them in Chat (`src/shell/screen-element.ts`), and the two talk through `src/shell/screen-protocol.ts`.
+
+They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind, Base UI, Effect atoms and `gt-react`, at the same versions, with the same components at the same relative paths. A screen therefore looks and behaves like the rest of Chat, and takes its changes with the next release of T3.
+
+## Where things are
+
+| Path | What it is |
+| --- | --- |
+| `src/components/ui`, `src/index.css` and the other files of `upstream.json` | T3 Code's own files, byte for byte (MIT, `LICENSE.t3code`). Never edited here. |
+| `src/icons` | Lazurio's icons. T3's components import `lucide-react`; an alias gives them these. |
+| `src/host` | The screen's side of the frame: the place, the language and the colours Chat says (`host.ts`), a link to another place (`PlaceLink.tsx`), reading from the Launchpad (`launchpad.ts`). |
+| `src/components` | What every screen shares: `Page` with its name and search, `Notice`, `SearchField`, `OwnTab`, `Unfinished`. |
+| `src/screens/<name>` | One screen: its component, its atoms and its pure rules with their tests. |
+| `src/i18n/translations` | The catalogs. English is the text in the source. |
+
+## Rules of a screen
+
+- **Chat owns the address, the history and the way back.** A screen shows the place in `placeAtom` and asks for another one with `PlaceLink` or `navigate`. It never touches `history` or `location`. A place is one string whose meaning only the screen knows; the empty one is where the screen starts.
+- **The Launchpad owns the data and the rules.** Read through `launchpadAtom` and `askLaunchpad`, with the parsers and pure rules of `src/launchpad/*-view.ts`. Where the API is not enough, extend it there and say why. Do not carry over how the old pages draw.
+- **A sensitive step gets a tab of its own**, never the frame: a sign-in, a consent, a key or a password, a payment, a removal that cannot be undone. `OwnTab` leads to the Launchpad's page that takes it.
+- **What is missing is seen.** A control that does nothing yet is disabled and has `Unfinished` beside it. Nothing pretends to work.
+- **Use T3's components first**, their sizes and variants as they are. Take over another one by adding it to `upstream.json` and running the script below; do not copy it by hand.
+- **Icons are Lazurio's** (`<Icon name="…" />`). Lucide only where there is none of ours.
+- **Every text goes through `gt`** and has its Czech translation. Czech speaks to the person formally and without guessing their gender.
+- A screen works at 390 px as at 1440 px, dark as light, by keyboard, with long names, empty and after a failed read. The shell's script stays free of all this: React never gets into other apps.
+
+## Add a screen
+
+1. Its name in `screenNames` (`src/shell/screen-protocol.ts`) and its title in both languages in `src/shell/screen-element.ts`.
+2. Its component as the default export of `src/screens/<name>/<Name>Screen.tsx`, and its line in `src/screens/screens.ts` with the Launchpad's own page of the same thing.
+3. Where a tool of `<lazurio-tools>` leads to it, its `screen` in `panelTools` (`src/shell/view.ts`).
+
+An app that asks for a screen this release does not have is told so by the element.
+
+## Commands
+
+```sh
+bun install
+bun apps/web/build.ts <directory>          # the built files; without a directory JSON for the executable
+bunx tsc --noEmit -p apps/web
+bun test apps/web
+cd apps/web && bunx gt generate            # new texts into the catalogs; `--check` in the checks
+```
+
+## Take the next release of T3 Code
+
+```sh
+bun apps/web/scripts/upstream.ts <checkout of T3 Code> <release> <commit>
+```
+
+It replaces the files named in `upstream.json`, records their hashes and reports adapted files that T3 changed. Raise the versions in `package.json` to those of the same release. Do it together with Chat, so that both have the same components.

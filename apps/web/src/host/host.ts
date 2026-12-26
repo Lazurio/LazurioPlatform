@@ -1,0 +1,105 @@
+import { parseShell, type Shell } from "@lazurio/platform/shell/contract";
+import {
+  acceptScreenHostMessage,
+  type ScreenHostMessage,
+  screenHostOrigins,
+  screenMessage,
+  screenThemeRoles,
+  screenVersion,
+} from "@lazurio/platform/shell/screen-protocol";
+import { Atom } from "effect/reactivity";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+
+// A screen's side of `<lazurio-screen>` (decision F36's addendum of
+// 2026-12-26), the same for every screen: it answers the element, takes
+// Chat's look and hands the screen its place. Chat keeps the address: a
+// screen asks it to go somewhere and draws a place only once Chat says it.
+
+/** The place Chat says; null before it has. */
+export const placeAtom = Atom.make<string | null>(null).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("host:place"),
+);
+
+let origins: readonly string[] = [];
+
+function post(message: Readonly<Record<string, unknown>>) {
+  for (const origin of origins) window.parent.postMessage(message, origin);
+}
+
+/** Asks Chat to show another place of this screen. */
+export function navigate(at: string): void {
+  post({ type: screenMessage.navigate, at });
+}
+
+/** What this page cannot say itself, the element says outside the frame:
+ * the session ended, or the screen did not load. */
+export function leaveToHost(): void {
+  post({ type: screenMessage.unavailable });
+}
+
+/** Chat's look: the same names mean the same in both stylesheets. */
+function wear({ dark, theme }: ScreenHostMessage) {
+  const root = document.documentElement;
+  root.classList.toggle("dark", dark);
+  for (const role of screenThemeRoles) {
+    const value = theme[role];
+    if (value === undefined) root.style.removeProperty(role);
+    else root.style.setProperty(role, value);
+  }
+}
+
+/** Starts answering the element. `shell` is the document the page was served
+ * with, null when it had to go without one; `speak` hears each language Chat
+ * says before the place is shown in it. */
+export function connectHost(
+  shell: Shell | null,
+  speak: (lang: ScreenHostMessage["lang"]) => Promise<void>,
+): void {
+  origins = screenHostOrigins(shell, location.origin);
+  const ready = () =>
+    post({ type: screenMessage.ready, version: screenVersion });
+
+  window.addEventListener("message", (event) => {
+    const message = acceptScreenHostMessage(
+      {
+        data: event.data,
+        origin: event.origin,
+        fromParent: event.source === window.parent,
+      },
+      origins,
+    );
+    if (message === null) return;
+    if (message === "hello") {
+      ready();
+      return;
+    }
+    wear(message);
+    document.documentElement.lang = message.lang;
+    void speak(message.lang).then(() =>
+      appAtomRegistry.set(placeAtom, message.at),
+    );
+  });
+  // Escape nothing here used belongs to Chat, which may show the screen in a
+  // dialog.
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing)
+      post({ type: screenMessage.close });
+  });
+
+  if (shell !== null) {
+    ready();
+    return;
+  }
+  // Without the document (a slow read as the page was served) the page asks
+  // who may place it itself.
+  void fetch("/.lazurio/shell.json", { cache: "no-store" })
+    .then(async (response) =>
+      response.ok ? parseShell(await response.json()) : null,
+    )
+    .then((read) => {
+      origins = screenHostOrigins(read, location.origin);
+      ready();
+    })
+    .catch(() => undefined);
+}

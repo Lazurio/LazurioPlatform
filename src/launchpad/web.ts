@@ -1,0 +1,64 @@
+import type { MachineEntry } from "../folder/machine-binding";
+import { screenNames, screenPagePath } from "../shell/screen-protocol";
+import type { PageRoutes } from "./page";
+import { webFilesPath } from "./web-build";
+
+// The Platform's web (apps/web): the pages `<lazurio-screen>` frames in Chat
+// (F36's addendum of 2026-12-26) and the files they load. Only a hosted
+// Launchpad serves them, through its inner listener and after the gateway's
+// admission (server.ts); the Launchpad's own page has none of it.
+
+/** The headers of a screen's page behind the gateway: only the Environment's
+ * own Chat may frame it, a list narrower than Nová karta's, and the page runs
+ * and loads nothing but the Launchpad's own. Styles may stand in the page, as
+ * its components place some there, and a picture may be one it made itself
+ * from a file's bytes (`blob:`). */
+export function screenPageHeaders(
+  entry: Pick<MachineEntry, "t3codeOrigin">,
+): Readonly<Record<string, string>> {
+  return Object.freeze({
+    "Content-Security-Policy": [
+      "default-src 'self'",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' blob: data:",
+      "object-src 'none'",
+      "base-uri 'none'",
+      "form-action 'none'",
+      `frame-ancestors ${entry.t3codeOrigin}`,
+    ].join("; "),
+    "X-Content-Type-Options": "nosniff",
+  });
+}
+
+const built = async () => (await import("./web-bundle")).web;
+
+const contentTypes: Readonly<Record<string, string>> = {
+  js: "text/javascript; charset=utf-8",
+  css: "text/css; charset=utf-8",
+};
+
+const page = async () =>
+  new Response((await built()).page, {
+    headers: { "Content-Type": "text/html; charset=utf-8" },
+  });
+
+export const webRoutes: PageRoutes = {
+  ...Object.fromEntries(
+    screenNames.map((name) => [screenPagePath(name), page]),
+  ),
+  // Each name carries a hash of the file's content, so a browser keeps it.
+  [`${webFilesPath}:file`]: async ({ params: { file = "" } }) => {
+    const { files } = await built();
+    if (!Object.hasOwn(files, file))
+      return new Response("not-found", { status: 404 });
+    return new Response(files[file], {
+      headers: {
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Content-Type":
+          contentTypes[file.slice(file.lastIndexOf(".") + 1)] ??
+          "application/octet-stream",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  },
+};

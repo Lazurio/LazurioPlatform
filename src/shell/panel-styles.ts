@@ -18,12 +18,14 @@ nav { display: grid; gap: 2px; }
 .tool { display: flex; min-width: 0; min-height: 36px; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--lz-radius-sm); font-size: 14px; line-height: 1.3; text-decoration: none; }
 .tool svg { width: 16px; height: 16px; flex: none; color: var(--shell-ink-muted); }
 .tool span { min-width: 0; overflow-wrap: anywhere; }
-.tool:active { background: var(--shell-hover); }
+.tool:active, .tool[aria-current] { background: var(--shell-hover); }
+.tool[aria-current] { font-weight: var(--lz-weight-akce); }
+.tool[aria-current] svg { color: inherit; }
 .tool:focus-visible { outline-offset: -2px; }
 :host([layout="tiles"]) nav { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
 :host([layout="tiles"]) .tool { min-height: 104px; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; border-radius: var(--lz-radius-md); background: var(--shell-raised); box-shadow: inset 0 0 0 1px var(--shell-line); font-size: 15px; font-weight: var(--lz-weight-akce); }
 :host([layout="tiles"]) .tool svg { width: 24px; height: 24px; }
-:host([layout="tiles"]) .tool:active { background: var(--shell-hover); }
+:host([layout="tiles"]) .tool:is(:active, [aria-current]) { background: var(--shell-hover); }
 @media (hover: hover) and (pointer: fine) { .tool:hover, :host([layout="tiles"]) .tool:hover { background: var(--shell-hover); } }
 @media (pointer: coarse) { .tool { min-height: 44px; } }
 `;

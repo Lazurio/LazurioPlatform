@@ -1,0 +1,52 @@
+{
+  "repository": "https://github.com/pingdotgg/t3code",
+  "release": "v0.1.17",
+  "commit": "7d83e0cad934e53da313b1e4e410695d9706669d",
+  "license": "935d8f2af0c703f9c39517ee57cc4930b19d02d533be930b63f0e82f93614b43",
+  "files": {
+    "src/components/ui/alert-dialog.tsx": "cc8bd15efbb57f8af3755405668bad8570153b4c89d0e47104c03a8420a4cffa",
+    "src/components/ui/alert.tsx": "c8b402f1b9de0d6d4f1730fcfb693e81918d41cbcda3fd8af718e42ee28fe9aa",
+    "src/components/ui/badge.tsx": "c73b0e5d1a54885d702ff193248e943a3424abd6285166d63d942c19d5dba03e",
+    "src/components/ui/button.tsx": "7a6e2f4632c8be199b5479cd82baa3e225b1abb3a45ef20d20c0128379dd225c",
+    "src/components/ui/checkbox.tsx": "b4d9fec186e7955ed09e06c6bee7a3e855e7f37acc6ff7be6aea29373aa78105",
+    "src/components/ui/closing-positioner.tsx": "dd15747bb5e8d5abd33fac0ee8aa8267a98e8bba259563c78e210f1452aa7917",
+    "src/components/ui/collapsible.tsx": "f826e8dfc5d6748951f04bf23e737e4d349e8fbdfb831ad8f07aeefbd2c3351c",
+    "src/components/ui/dialog-styles.ts": "47ab0a8403f4090ab06f23cc081135ff5a0108a17231935290bc88bf50f9323b",
+    "src/components/ui/dialog.tsx": "42ed5642d85f3ade38fd4232f88f4712aa50d021e9a85c74693fc97bfc2e65ae",
+    "src/components/ui/empty.tsx": "75749c54ab2c607076591c27247e72ca5e0a9458b04469377a28b0370033fa4a",
+    "src/components/ui/group.tsx": "2591f50c049e36f622227ef77d37cee88022996d33c3a2a4af5c73e9c973b038",
+    "src/components/ui/input-group.tsx": "1e4bdf77efde49c9eb0236290a93e8fe0fd20878d3ccda50f18bef01622c9979",
+    "src/components/ui/input.tsx": "dd533514399eb49b927a0da0fef6b0cbfb0d450a17e80fada912337b4fffb4df",
+    "src/components/ui/kbd.tsx": "a728145cf16de18313154d0136e493edfd40555d9d9ca5248136b9ef2e24f8b2",
+    "src/components/ui/label.tsx": "675c64980d79e79ea8b0424cc14a64a0be26279fe62135b1451a03224048b240",
+    "src/components/ui/menu.tsx": "189e3796b2fd7d078645546707c477812480b60597b1fdcedc92a5c235ed5e52",
+    "src/components/ui/open-popups.tsx": "fe33bd9f2b7bf40da5e76998fbdc56608291e8d48731dff84e557ec2f2a1a519",
+    "src/components/ui/popover.tsx": "e6dee8b3e6c3a42ddc9b30830cbd4cf7754e6619a065cba0468d22de55e7c18d",
+    "src/components/ui/portal-container.ts": "aec9dc333560266e3abc5ba761e733a5c393c84620400667b67d1cb0740b6f3f",
+    "src/components/ui/radio-group.tsx": "0f983a91f106605f3b7f2376b1878931f9f8487cc89482e0eceab153edfc80e1",
+    "src/components/ui/scroll-area.tsx": "f4c6c048e778fcf48d6792723cec62721209a989f9516ed4f538332f1c00ff6c",
+    "src/components/ui/select.tsx": "6b96724d61839611e69dbf19e9004b8bcc8ba7752fc6e5677526cdce4ade92b5",
+    "src/components/ui/separator.tsx": "4e6b619b9f907a16bcefde8411496cf5471c6fcb4b6e862c9525b2b49015a23a",
+    "src/components/ui/shared-tooltip.tsx": "3fb19a416d9e52a4c6da08847b7ca7ff56d8541f74fbbc5206221e97d580db93",
+    "src/components/ui/skeleton.tsx": "5d4f4aa09b19790adf451f690a6a41c29c3a209665f7367fa753c88995c837e4",
+    "src/components/ui/spinner.tsx": "3c71ba46e0bdf81b008d94a368bf795b6bbc9495ffc1255212154d34f9267824",
+    "src/components/ui/switch.tsx": "e368bebbc02bb252796616f50802bd2d2e80629bc32545f9446d53ce47d3ebc6",
+    "src/components/ui/table.tsx": "4749ee685d0f7c4865a10cfa4837c85558e3c94baaaa8d9a4416266161d87654",
+    "src/components/ui/textarea.tsx": "8237fbca703c1804b4fa1b2860d6c3b4288370655a7519a8705b96521e6f3e4e",
+    "src/components/ui/toggle-group.tsx": "2f529d27f4c90d07b8f9e4dbbc52d077bc1d18d6f9a4eb4e0a0b001994e96276",
+    "src/components/ui/toggle.tsx": "965fb63ad0b271f6cceb005beab158da69f9150382db27dbb3cd1f18761cce63",
+    "src/components/ui/tooltip.tsx": "66f3431ce5ee0f1d6cbcb84a58e60d290990e468675fa25acda1edfb506e7e6a",
+    "src/env.ts": "273fc7be51a9fbc67e4b156e490c4051ab16cc2eb09e5938ccf2c9378875614b",
+    "src/index.css": "a537aaa2f2190880ce21aff6da9341c0ca867627e38cf7e508443cb95ea08457",
+    "src/lib/safePolygon.ts": "206c2a5cc43c6a8529518bbc9d316272cce5c5615084d59b33d3fd50e6e7a139",
+    "src/lib/visibleAnimation.ts": "6d48ffad8cee4c4d43310c2fa719b413860d99c9f79c9151e56e562a303d42ae",
+    "src/lib/windowControlsOverlay.ts": "c39bf1fab4cf3b5f1de3db9534b2268a4fbe352a699fa290d16e5b105029efb1",
+    "src/rpc/atomRegistry.ts": "91b7c8d5c1fb4cc46ce0cf2f05bfa167c22800ede731a978da18247f6e789dcc"
+  },
+  "adapted": {
+    "src/lib/utils.ts": {
+      "upstream": "b30ff9cbcbe993f61dbc1022b96e26288816cbc7b7e6b17eec897fd0df7a15db",
+      "why": "Only `cn` and the two platform checks the components use; the rest of T3's file belongs to its own app."
+    }
+  }
+}

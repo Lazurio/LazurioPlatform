@@ -242,13 +242,23 @@ export function newTabFrameSource(
   shell: Shell | null,
   base: string,
 ): URL | null {
+  return launchpadPageUrl(shell, base, newTabPagePath);
+}
+
+/** A page of the current Environment's Launchpad, as an element frames it;
+ * null without a current Environment or a usable address. */
+export function launchpadPageUrl(
+  shell: Shell | null,
+  base: string,
+  path: string,
+): URL | null {
   if (shell === null) return null;
   const environment = currentEnvironment(shell);
   if (environment === null) return null;
   try {
     const apps = new URL(environment.apps.apps, base);
     if (apps.protocol !== "https:" && apps.protocol !== "http:") return null;
-    return new URL(newTabPagePath, apps);
+    return new URL(path, apps);
   } catch {
     return null;
   }

@@ -78,6 +78,8 @@ import { fillShell, type ShellCopy, shellMessages } from "./messages";
 import { newTabElement } from "./new-tab-element";
 import { registerGuide } from "./offline-guide";
 import { profileCss, toolsCss } from "./panel-styles";
+import { screenElement } from "./screen-element";
+import { parseHostScreens } from "./screen-protocol";
 import { accountSourceOf, createShellState } from "./state";
 import { columnHeadCss, railCss, railWidth } from "./styles";
 import { applyTabIcon } from "./tab-icon";
@@ -1266,7 +1268,7 @@ abstract class PanelElement extends ShellElement {
 }
 
 export class LazurioTools extends PanelElement {
-  static observedAttributes = ["layout", "lang"];
+  static observedAttributes = ["layout", "lang", "screens", "current"];
   private drawn = "";
   constructor() {
     super(toolsCss);
@@ -1275,10 +1277,19 @@ export class LazurioTools extends PanelElement {
     const shell = this.panel();
     const copy = shell === null ? null : this.copy(shell);
     const tools =
-      shell === null || copy === null ? [] : panelTools(shell, copy);
+      shell === null || copy === null
+        ? []
+        : panelTools(
+            shell,
+            copy,
+            parseHostScreens(this.getAttribute("screens")),
+          );
     // Links that did not change stay, and with them the focus.
     const next = JSON.stringify(tools);
-    if (next === this.drawn) return;
+    if (next === this.drawn) {
+      this.mark();
+      return;
+    }
     this.drawn = next;
     if (copy === null || tools.length === 0) {
       this.root.replaceChildren();
@@ -1288,10 +1299,20 @@ export class LazurioTools extends PanelElement {
     nav.setAttribute("aria-label", copy.tools);
     for (const tool of tools) {
       const link = this.link(tool.href, "tool");
+      if (tool.screen !== undefined) link.dataset.screen = tool.screen;
       link.append(icon(tool.icon), element("span", undefined, tool.label));
       nav.append(link);
     }
     this.root.replaceChildren(nav);
+    this.mark();
+  }
+  /** Marks the screen the host shows now (`current`). */
+  private mark() {
+    const current = this.getAttribute("current");
+    for (const link of this.root.querySelectorAll<HTMLElement>("[data-screen]"))
+      if (link.dataset.screen === current)
+        link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
   }
 }
 
@@ -2520,6 +2541,15 @@ export function defineShellElements(scriptUrl?: string): void {
     customElements.define(
       "lazurio-new-tab",
       newTabElement({
+        shell: personsDocument,
+        listen: (changed) => state.listen(changed),
+        request: requestDocument,
+      }),
+    );
+  if (!customElements.get("lazurio-screen"))
+    customElements.define(
+      "lazurio-screen",
+      screenElement({
         shell: personsDocument,
         listen: (changed) => state.listen(changed),
         request: requestDocument,
