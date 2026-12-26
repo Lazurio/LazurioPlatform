@@ -17,7 +17,11 @@ import {
   parseFavorites,
   toggleFavorite,
 } from "@lazurio/platform/launchpad/favorites";
-import { catalogOrganizationKey } from "@lazurio/platform/organizations/catalog-selection";
+import type { CatalogOrganization } from "@lazurio/platform/organizations/catalog";
+import {
+  catalogGroups,
+  catalogOrganizationKey,
+} from "@lazurio/platform/organizations/catalog-selection";
 import { readFrameAccount } from "@lazurio/platform/shell/account";
 import { parseShell } from "@lazurio/platform/shell/contract";
 import * as Option from "effect/Option";
@@ -147,18 +151,24 @@ export const starRefusedAtom = Atom.make(false).pipe(
   Atom.withLabel("apps:star-refused"),
 );
 
-const slugOf = (group: CatalogGroupEntry): string | null =>
-  group.sections === null ? null : group.organization.organization;
-const browserKey = (group: CatalogGroupEntry) =>
+/** The Organization whose favourites the account keeps; null for the
+ * personal space and an Organization the Folder cannot read. */
+const slugOf = (organization: CatalogOrganization): string | null =>
+  isPersonal(organization) ? null : organization.organization;
+const isPersonal = (organization: CatalogOrganization) =>
+  organization.directory === "personalspace";
+const browserKey = (organization: CatalogOrganization) =>
   favoritesKey(
-    group.sections === null
+    isPersonal(organization)
       ? "personalspace"
-      : (slugOf(group) ?? group.organization.directory),
+      : (organization.organization ?? organization.directory),
   );
 
-function browserFavorites(group: CatalogGroupEntry): readonly string[] {
+function browserFavorites(
+  organization: CatalogOrganization,
+): readonly string[] {
   try {
-    return parseFavorites(localStorage.getItem(browserKey(group)));
+    return parseFavorites(localStorage.getItem(browserKey(organization)));
   } catch {
     return [];
   }
@@ -169,24 +179,24 @@ const accountRead = () =>
 
 /** Whether it is not known yet what the group's favourites are. */
 export const starsPending = (
-  group: CatalogGroupEntry,
+  { organization }: CatalogGroupEntry,
   account: AppsSources["account"],
-) => slugOf(group) !== null && account === undefined;
+) => slugOf(organization) !== null && account === undefined;
 
 /** Stars or unstars at once; a star the account refuses is taken back. */
 export async function toggleStar(
-  group: CatalogGroupEntry,
+  { organization }: CatalogGroupEntry,
   key: string,
 ): Promise<void> {
-  const slug = slugOf(group);
+  const slug = slugOf(organization);
   if (slug !== null && !accountRead()) return;
   appAtomRegistry.set(starRefusedAtom, false);
   const favourites = appAtomRegistry.get(accountFavoritesAtom);
   if (slug === null || favourites === null) {
     try {
       localStorage.setItem(
-        browserKey(group),
-        JSON.stringify(toggleFavorite(browserFavorites(group), key)),
+        browserKey(organization),
+        JSON.stringify(toggleFavorite(browserFavorites(organization), key)),
       );
     } catch {
       appAtomRegistry.set(starRefusedAtom, true);
@@ -212,27 +222,36 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
   const known = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
     Option.getOrUndefined(AsyncResult.value(get(atom)));
   get(changesAtom);
-  const favourites = get(accountFavoritesAtom);
+  const account = known(accountAtom);
+  const kept = get(accountFavoritesAtom);
+  const favorites = new Map<CatalogOrganization, readonly string[]>();
+  const roles = new Map<CatalogOrganization, Roles>();
+  for (const organization of catalogGroups(catalog)) {
+    const slug = slugOf(organization);
+    favorites.set(
+      organization,
+      slug === null
+        ? browserFavorites(organization)
+        : account === undefined
+          ? []
+          : (kept?.list(slug) ?? browserFavorites(organization)),
+    );
+    const key = catalogOrganizationKey(catalog, organization);
+    if (
+      key !== null &&
+      !isPersonal(organization) &&
+      organization.forgeLogin !== undefined
+    )
+      roles.set(organization, known(rolesAtom(key)) ?? nobody);
+  }
   return {
     catalog,
     entry: boot?.entry ?? known(entryAtom) ?? null,
     shell: boot?.shell ?? known(shellAtom) ?? null,
-    account: known(accountAtom),
+    account,
     holder:
       catalog.personalspace === undefined ? null : (known(holderAtom) ?? null),
-    favorites: (group) => {
-      const slug = slugOf(group);
-      if (slug === null) return browserFavorites(group);
-      if (known(accountAtom) === undefined) return [];
-      return favourites?.list(slug) ?? browserFavorites(group);
-    },
-    roles: (group) => {
-      const key = catalogOrganizationKey(catalog, group.organization);
-      return key === null ||
-        group.sections === null ||
-        group.organization.forgeLogin === undefined
-        ? nobody
-        : (known(rolesAtom(key)) ?? nobody);
-    },
+    favorites: (group) => favorites.get(group.organization) ?? [],
+    roles: (group) => roles.get(group.organization) ?? nobody,
   };
 }).pipe(Atom.withLabel("apps:sources"));
