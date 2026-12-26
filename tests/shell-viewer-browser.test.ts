@@ -136,10 +136,10 @@ async function headlessChrome(executable: string) {
 // element's focus is left alone. Runs before the page's deferred module.
 const ownReturns = `
       const returns = new WeakSet();
-      const comeBack = () => {
-        const event = new Event("focus");
+      const comeBack = (name = "focus", target = window) => {
+        const event = new Event(name);
         returns.add(event);
-        dispatchEvent(event);
+        target.dispatchEvent(event);
       };
       for (const name of ["focus", "visibilitychange", "online"])
         addEventListener(name, event => {
@@ -401,6 +401,7 @@ test.skipIf(chrome === null)(
     const { server } = await served(`
       <lazurio-buddy hidden></lazurio-buddy>
       <script>
+        ${ownReturns}
         const local = ${JSON.stringify(shell)}, owner = ${JSON.stringify(account)};
         const guest = {...owner, identity:{subject:"https://auth.example/realms/example/2"}};
         let viewer = owner, targets = 0, accounts = 0;
@@ -430,14 +431,16 @@ test.skipIf(chrome === null)(
           };
           let hidden = false;
           Object.defineProperty(document, "hidden", {get: () => hidden});
+          // The browser's own focus, at the moment that used to break this test.
+          dispatchEvent(new Event("focus"));
           await capture();
           for (const next of [guest, owner, guest, null, guest]) {
             hidden = true;
-            document.dispatchEvent(new Event("visibilitychange"));
+            comeBack("visibilitychange", document);
             viewer = next;
             hidden = false;
-            document.dispatchEvent(new Event("visibilitychange"));
-            dispatchEvent(new Event("focus"));
+            comeBack("visibilitychange", document);
+            comeBack();
             await capture();
           }
           return snapshots;
