@@ -6,12 +6,14 @@ import type { HTMLBundle } from "bun";
 import { shellScript } from "../shell/bundle" with { type: "macro" };
 import { shellFontPaths } from "../shell/font-files";
 import { newTabPagePath } from "../shell/new-tab-protocol";
+import { screenPagePath } from "../shell/screen-protocol";
 import { stoneFilePaths } from "../shell/stone-files";
 import { guideVideoRoutes } from "./guide-video-files";
 import { notModified } from "./http-conditions";
 import index from "./index.html";
 import newTabPage from "./new-tab.html";
 import { pagePaths } from "./routes";
+import screenFilesPage from "./screen-files.html";
 
 /** `/.lazurio/shell.js` (decision F36), built into this executable. */
 export const shellSource: string = shellScript();
@@ -155,7 +157,14 @@ export function bundledFilePaths(
   return paths;
 }
 
-const bundledFiles = bundledFilePaths([index, newTabPage]);
+/** The pages this executable bundles. */
+export const bundledPages: readonly HTMLBundle[] = [
+  index,
+  newTabPage,
+  screenFilesPage,
+];
+
+const bundledFiles = bundledFilePaths(bundledPages);
 
 /** The `Cache-Control` the gateway's path gives an asset the inner listener
  * answered (`path` with or without its query; F36's addendum of 2026-10-08,
@@ -176,10 +185,12 @@ export function assetCaching(
 // path serves it, and none of them carries or needs the credential. It needs
 // nothing of the Folder, so Recovery mode serves it too. Beside it Nová
 // karta's own page (decision F47 point 1), `/new-tab`, which the shell
-// element `<lazurio-new-tab>` frames in every app's right panel.
+// element `<lazurio-new-tab>` frames in every app's right panel, and the
+// screens `<lazurio-screen>` frames in Chat (F36's addendum of 2026-12-26).
 export const pageRoutes = {
   ...Object.fromEntries(pagePaths.map((path) => [path, index])),
   [newTabPagePath]: newTabPage,
+  [screenPagePath("files")]: screenFilesPage,
   ...shellRoutes,
   ...guideVideoRoutes,
 };

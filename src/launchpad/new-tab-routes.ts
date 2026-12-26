@@ -188,6 +188,18 @@ export function newTabPageHeaders(
   });
 }
 
+/** The headers a screen's page (`/screen/<name>`, F36's addendum of
+ * 2026-12-26) adds behind the gateway: only the Environment's own Chat may
+ * frame it. The list is a screen's own and narrower than Nová karta's. */
+export function screenPageHeaders(
+  entry: Pick<MachineEntry, "t3codeOrigin">,
+): Readonly<Record<string, string>> {
+  return Object.freeze({
+    "Content-Security-Policy": `frame-ancestors ${entry.t3codeOrigin}`,
+    "X-Content-Type-Options": "nosniff",
+  });
+}
+
 function nameOpener(
   opener: TabOpener,
   thread: (session: string) => string | null,

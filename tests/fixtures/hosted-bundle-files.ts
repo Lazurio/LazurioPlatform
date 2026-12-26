@@ -10,9 +10,7 @@ import { join } from "node:path";
 import { initializeHandoverFolder } from "../../src/folder/initialize-folder";
 import { executionOs } from "../../src/folder/platform";
 import { presetProfile } from "../../src/folder/presets";
-import index from "../../src/launchpad/index.html";
-import newTabPage from "../../src/launchpad/new-tab.html";
-import { bundledFilePaths } from "../../src/launchpad/page";
+import { bundledFilePaths, bundledPages } from "../../src/launchpad/page";
 import { startLaunchpad } from "../../src/launchpad/server";
 import { organizationWithEntry } from "./machine-bindings";
 
@@ -75,7 +73,7 @@ try {
     headers: admitted,
   });
   await missing.arrayBuffer();
-  const listed = [index, newTabPage].flatMap((bundle) => {
+  const listed = bundledPages.flatMap((bundle) => {
     const root = bundle.index.slice(
       0,
       Math.max(bundle.index.lastIndexOf("/"), bundle.index.lastIndexOf("\\")) +
@@ -91,7 +89,7 @@ try {
       files,
       missing: caching(missing),
       listed: [...new Set(listed)].sort(),
-      hashed: [...bundledFilePaths([index, newTabPage])].sort(),
+      hashed: [...bundledFilePaths(bundledPages)].sort(),
     }),
   );
 } finally {

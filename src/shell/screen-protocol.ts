@@ -1,0 +1,231 @@
+import { surfaceLanguageOf } from "../browser/contract/pure";
+import { currentEnvironment, type Shell } from "./contract";
+import {
+  launchpadPageUrl,
+  type NewTabTheme,
+  newTabThemeRoles,
+  parseNewTabTheme,
+  themeValue,
+} from "./new-tab-protocol";
+
+// A screen of the Platform inside an app of the Environment (F36's addendum
+// of 2026-12-26): the messages between the shell element `<lazurio-screen>`
+// (screen-element.ts), which Chat places in its main area, and the
+// Launchpad's page of that screen (`/screen/<name>`), which the element
+// frames. The page keeps the data, the access checks and what it draws; the
+// app keeps the address, the history and the way back. A place inside the
+// screen is one string, `at`, whose meaning only the page knows. Pure: no
+// DOM, shared by the element, the pages and their tests.
+//
+//   element → page: {type: "lazurio-screen:hello"}
+//                   {type: "lazurio-screen:host", at, lang, dark, theme}
+//   page → element: {type: "lazurio-screen:ready", version}
+//                   {type: "lazurio-screen:navigate", at}
+//                   {type: "lazurio-screen:close"}
+//                   {type: "lazurio-screen:unavailable"}
+//
+// No message carries a session, a token, an address outside the screen or
+// anything of the app's own content.
+
+/** The screens an app may place. */
+export const screenNames = ["files"] as const;
+export type ScreenName = (typeof screenNames)[number];
+
+export const screenNameOf = (value: unknown): ScreenName | null =>
+  screenNames.find((name) => name === value) ?? null;
+
+/** Where the Launchpad serves a screen. */
+export const screenPagePath = (name: ScreenName) => `/screen/${name}`;
+export const screenPagePaths: readonly string[] =
+  screenNames.map(screenPagePath);
+
+/** The protocol's version, which the page says with `ready`. An app's tab
+ * keeps the element it loaded while the Launchpad may already serve the page
+ * of a newer release. Added members keep it; a page of another version is
+ * not shown. */
+export const screenVersion = 1;
+
+export const screenMessage = Object.freeze({
+  hello: "lazurio-screen:hello",
+  host: "lazurio-screen:host",
+  ready: "lazurio-screen:ready",
+  navigate: "lazurio-screen:navigate",
+  close: "lazurio-screen:close",
+  unavailable: "lazurio-screen:unavailable",
+});
+
+const maxPlace = 8192;
+
+/** A place inside a screen: text without control characters; the empty one
+ * is where the screen starts. Null for anything else. */
+export function screenPlace(value: unknown): string | null {
+  if (typeof value !== "string" || value.length > maxPlace) return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: refused here
+  return /[\u0000-\u001f\u007f]/.test(value) ? null : value;
+}
+
+export type ScreenHostMessage = Readonly<{
+  type: typeof screenMessage.host;
+  at: string;
+  lang: "cs" | "en";
+  /** Whether the app shows itself dark. */
+  dark: boolean;
+  theme: NewTabTheme;
+}>;
+
+export type ScreenPageMessage =
+  | Readonly<{ type: typeof screenMessage.ready; version: number }>
+  | Readonly<{ type: typeof screenMessage.navigate; at: string }>
+  | Readonly<{ type: typeof screenMessage.close }>
+  | Readonly<{ type: typeof screenMessage.unavailable }>;
+
+type Data = Readonly<Record<string, unknown>>;
+const isRecord = (value: unknown): value is Data =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A message of a screen's page, or null for anything else. */
+export function parseScreenPageMessage(
+  value: unknown,
+): ScreenPageMessage | null {
+  if (!isRecord(value)) return null;
+  switch (value.type) {
+    case screenMessage.ready:
+      return typeof value.version === "number"
+        ? { type: screenMessage.ready, version: value.version }
+        : null;
+    case screenMessage.navigate: {
+      const at = screenPlace(value.at);
+      return at === null ? null : { type: screenMessage.navigate, at };
+    }
+    case screenMessage.close:
+      return { type: screenMessage.close };
+    case screenMessage.unavailable:
+      return { type: screenMessage.unavailable };
+    default:
+      return null;
+  }
+}
+
+/** The element's message, or null for anything else. */
+export function parseScreenHostMessage(
+  value: unknown,
+): ScreenHostMessage | null {
+  if (!isRecord(value) || value.type !== screenMessage.host) return null;
+  const at = screenPlace(value.at);
+  const lang = surfaceLanguageOf(value.lang);
+  const theme = parseNewTabTheme(value.theme);
+  if (
+    at === null ||
+    lang === null ||
+    theme === null ||
+    typeof value.dark !== "boolean"
+  )
+    return null;
+  return {
+    type: screenMessage.host,
+    at,
+    lang,
+    dark: value.dark,
+    theme,
+  };
+}
+
+/** The element's side: only its own frame's window on the page's origin. */
+export function acceptScreenPageMessage(
+  event: Readonly<{ data: unknown; origin: string; fromFrame: boolean }>,
+  pageOrigin: string | null,
+): ScreenPageMessage | null {
+  if (!event.fromFrame || pageOrigin === null || event.origin !== pageOrigin)
+    return null;
+  return parseScreenPageMessage(event.data);
+}
+
+/** The page's side: only its parent on an origin that may place it. */
+export function acceptScreenHostMessage(
+  event: Readonly<{ data: unknown; origin: string; fromParent: boolean }>,
+  origins: readonly string[],
+): ScreenHostMessage | "hello" | null {
+  if (!event.fromParent || !origins.includes(event.origin)) return null;
+  if (isRecord(event.data) && event.data.type === screenMessage.hello)
+    return "hello";
+  return parseScreenHostMessage(event.data);
+}
+
+/** The origins that may place a screen: the Chat of the page's own
+ * Environment, the one the page's `frame-ancestors` names
+ * (`screenPageHeaders`). Nová karta's list is wider and covers it alone. */
+export function screenHostOrigins(
+  shell: Shell | null,
+  pageOrigin: string,
+): readonly string[] {
+  const chat = shell === null ? null : currentEnvironment(shell)?.apps.chat;
+  if (!chat) return [];
+  try {
+    return [new URL(chat, pageOrigin).origin];
+  } catch {
+    return [];
+  }
+}
+
+/** Where the element frames a screen: on the origin of the current
+ * Environment's `apps`. */
+export const screenFrameSource = (
+  shell: Shell | null,
+  base: string,
+  name: ScreenName,
+): URL | null => launchpadPageUrl(shell, base, screenPagePath(name));
+
+/** What the element says to its page: the place, the language, whether the
+ * app is dark and its colour roles as they hold on the element. */
+export function screenHostMessageOf(
+  input: Readonly<{
+    at: string | null;
+    lang: string | null;
+    /** The shell document's language, when the element has no `lang`. */
+    locale: "cs" | "en";
+    dark: boolean;
+    role: (name: string) => string;
+  }>,
+): ScreenHostMessage {
+  const theme: Record<string, string> = {};
+  for (const role of newTabThemeRoles) {
+    const value = themeValue(input.role(role));
+    if (value !== null) theme[role] = value;
+  }
+  return {
+    type: screenMessage.host,
+    at: screenPlace(input.at) ?? "",
+    lang: surfaceLanguageOf(input.lang) ?? input.locale,
+    dark: input.dark,
+    theme,
+  };
+}
+
+/** Whether a computed `color-scheme` is dark: `dark`, or both where the
+ * device is dark. */
+export const isDarkScheme = (scheme: string, deviceDark: boolean): boolean =>
+  /\bdark\b/.test(scheme) && (!/\blight\b/.test(scheme) || deviceDark);
+
+export type HostScreens = Readonly<Partial<Record<ScreenName, string>>>;
+
+/** The screens a host draws itself and their addresses on its own origin
+ * (`screens` of `<lazurio-tools>`, JSON): `{"files": "/lazurio/files"}`. An
+ * unknown name or an address that is no path of the page's origin is left
+ * out, so that tool keeps the Launchpad's address. */
+export function parseHostScreens(value: string | null): HostScreens {
+  if (value === null) return {};
+  let read: unknown;
+  try {
+    read = JSON.parse(value);
+  } catch {
+    return {};
+  }
+  if (!isRecord(read)) return {};
+  const screens: Partial<Record<ScreenName, string>> = {};
+  for (const name of screenNames) {
+    const path = read[name];
+    if (typeof path === "string" && /^\/(?![/\\])[^\s\\]*$/.test(path))
+      screens[name] = path;
+  }
+  return screens;
+}

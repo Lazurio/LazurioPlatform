@@ -10,6 +10,7 @@ import {
 } from "./contract";
 import { inKind } from "./kind-name";
 import { fillShell, type ShellCopy, shellMessages } from "./messages";
+import type { HostScreens, ScreenName } from "./screen-protocol";
 
 // Pure presentation of the shell document (decision F36, addendum of
 // 2026-10-04): the rail of spaces (your personal space, then one avatar per
@@ -1323,14 +1324,21 @@ export type PanelTool = Readonly<{
   icon: "apps" | "folder" | "integrations" | "automate";
   label: string;
   href: string;
+  /** The screen of this tool, which the host may draw itself. */
+  screen?: ScreenName;
 }>;
 
 /** The tools of the current Environment, in the order `<lazurio-tools>` draws
  * them (F36's addendum of 2026-12-23): Apps, its Files and Integrations, and
  * Automate where the Environment has it. A public Environment (`audience`)
  * offers its visitors no Integrations, as its Launchpad does not. None on a
- * page that is no Environment's. */
-export function panelTools(shell: Shell, copy: ShellCopy): PanelTool[] {
+ * page that is no Environment's. A tool whose screen the host draws itself
+ * (`screens`, F36's addendum of 2026-12-26) leads to the host's address. */
+export function panelTools(
+  shell: Shell,
+  copy: ShellCopy,
+  screens: HostScreens = {},
+): PanelTool[] {
   const environment = currentEnvironment(shell);
   if (environment === null) return [];
   const { apps, automate } = environment.apps;
@@ -1338,7 +1346,12 @@ export function panelTools(shell: Shell, copy: ShellCopy): PanelTool[] {
     apps.startsWith("/") ? `/${path}` : new URL(path, apps).href;
   return [
     { icon: "apps", label: copy.apps, href: apps },
-    { icon: "folder", label: copy.files, href: page("files") },
+    {
+      icon: "folder",
+      label: copy.files,
+      href: screens.files ?? page("files"),
+      screen: "files",
+    },
     ...(shell.audience === "public"
       ? []
       : [

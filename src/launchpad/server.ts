@@ -161,6 +161,7 @@ import {
 } from "../shell/buddy-notice";
 import type { ShellSetup } from "../shell/contract";
 import { newTabPagePath } from "../shell/new-tab-protocol";
+import { screenPagePaths } from "../shell/screen-protocol";
 import { processSshAccessHost, type SshAccessHost } from "../ssh-access/host";
 import {
   expireRoutes,
@@ -307,6 +308,7 @@ import {
   type NewTabHost,
   newTabPageHeaders,
   processNewTabHost,
+  screenPageHeaders,
 } from "./new-tab-routes";
 import {
   offlineGuideHeaders,
@@ -2017,7 +2019,8 @@ export async function startLaunchpad(
   // caching at all (#532); another asset the inner listener's (the fonts and
   // the stones immutable, the shell's script revalidated by its ETag); one
   // without its own is not stored, and neither is a missing asset. A page
-  // may add headers of its own: only Nová karta's does (`newTabPageHeaders`).
+  // may add headers of its own: only Nová karta's
+  // (`newTabPageHeaders`) and a screen's (`screenPageHeaders`) do.
   async function fromShell(
     request: Request,
     path: string,
@@ -2042,12 +2045,15 @@ export async function startLaunchpad(
       // settings are asked now too, never twice within a short while. The
       // Launchpad's own page reads the tools with their sign-ins on its load:
       // they are read now, while its files load (tools-reading.ts), but on a
-      // public Environment, which has none (Nová karta reads none either).
+      // public Environment, which has none (Nová karta and a screen of
+      // Files read none either).
       void setup.peek();
       void settings?.nudge();
+      const { pathname } = new URL(request.url);
       if (
         !publicEnvironment &&
-        new URL(request.url).pathname !== newTabPagePath
+        pathname !== newTabPagePath &&
+        !screenPagePaths.includes(pathname)
       )
         toolsReading.warm();
       return boot === null ? answer : withBoot(answer, boot);
@@ -2301,10 +2307,14 @@ export async function startLaunchpad(
             `${url.pathname}${url.search}`,
             (page) => (page.ok && absent ? 404 : page.status),
             // Nová karta is framed only by the Environment's own apps (F47
-            // point 1).
-            url.pathname === newTabPagePath && entry !== null
-              ? newTabPageHeaders(entry)
-              : {},
+            // point 1), a screen only by its Chat.
+            entry === null
+              ? {}
+              : url.pathname === newTabPagePath
+                ? newTabPageHeaders(entry)
+                : screenPagePaths.includes(url.pathname)
+                  ? screenPageHeaders(entry)
+                  : {},
           );
         }
       } else if (!admitLocal(request, origin, token))

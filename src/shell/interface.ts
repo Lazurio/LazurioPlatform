@@ -61,6 +61,12 @@
 // `<lazurio-tools>` and `<lazurio-profile>` with their attributes, their
 // `layouts`, the profile's `methods` and the export `subscribePanel`. They
 // are off until the Environment's document permits them (`chatPanel`).
+// F36's addendum of 2026-12-26 added, in version 1, a screen of the Platform
+// inside Chat: the element `<lazurio-screen>` with its attributes and its
+// event `lazurio-screen`, and on `<lazurio-tools>` the attributes `screens`
+// and `current`. Which screens there are only grows; what a place inside one
+// means and the messages with its page (screen-protocol.ts, versioned on
+// its own) are not promised.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -98,8 +104,15 @@ export const shellElementInterface = Object.freeze({
     // 2026-10-12): its id (absent: the page's own) and the language.
     "lazurio-environment": Object.freeze(["environment", "lang", "space"]),
     // Chat's own panel (F36's addendum of 2026-12-23).
-    "lazurio-tools": Object.freeze(["layout", "lang"]),
+    // `screens` names the screens the host draws itself and their addresses
+    // on its own origin, as JSON (`{"files": "/lazurio/files"}`): such a tool
+    // is a link there. `current` is the screen the host shows now.
+    "lazurio-tools": Object.freeze(["layout", "lang", "screens", "current"]),
     "lazurio-profile": Object.freeze(["layout", "lang"]),
+    // One screen of the Platform in the host's main area (F36's addendum of
+    // 2026-12-26): its name (`files`), the place inside it, kept by the host
+    // in its own address (absent: where the screen starts), and the language.
+    "lazurio-screen": Object.freeze(["screen", "at", "lang"]),
   }),
   /** Values of `layout`, the first where it is absent or another: the tools
    * as rows of a wide panel or tiles of a phone's page; the profile as a row
@@ -126,13 +139,18 @@ export const shellElementInterface = Object.freeze({
    * Environment theme the script declared (`detail`: `{id, revision, dark}`
    * of the theme now declared, or null for none). `lazurio-guide`, on
    * `<lazurio-buddy>`, says an explanation started, was done or was closed
-   * (`detail`: `{type: "started" | "done" | "closed", explainer}`). */
+   * (`detail`: `{type: "started" | "done" | "closed", explainer}`).
+   * `lazurio-screen`, on `<lazurio-screen>`, asks the host to go to another
+   * place of the screen, which it then sets as `at`, or to leave it, which
+   * Escape inside the screen asks (`detail`: `{kind: "navigate", at}` or
+   * `{kind: "close"}`). */
   events: Object.freeze([
     "lazurio-navigate",
     "lazurio-app",
     "lazurio-new-tab",
     "lazurio-theme",
     "lazurio-guide",
+    "lazurio-screen",
   ]),
   /** Attributes a host sets on its document (`<html>`) and their values:
    * `host` says the page provides that document itself (`provideShell`,

@@ -270,7 +270,7 @@ test("frame-ancestors of /new-tab: the entry's app origins as present, each once
 });
 
 test.skipIf(process.platform === "win32")(
-  "hosted, /new-tab may be framed only by the Environment's own apps, and no other page changes its headers",
+  "hosted, /new-tab may be framed only by the Environment's own apps, a screen only by its Chat, and no other page changes its headers",
   async () => {
     const parent = await realpath(
       await mkdtemp(join(tmpdir(), "launchpad-new-tab-page-")),
@@ -352,6 +352,17 @@ test.skipIf(process.platform === "win32")(
       const html = await page.text();
       expect(html).toContain('<main class="nt" id="new-tab">');
       expect(html).toContain('id="lazurio-boot"');
+      // A screen of the Platform inside Chat (F36's addendum of 2026-12-26):
+      // the Chat alone, not the Launchpad and not the other apps.
+      const screen = await fetch(`${base}/screen/files`, { headers: valid });
+      expect(screen.status).toBe(200);
+      expect(screen.headers.get("content-security-policy")).toBe(
+        `frame-ancestors https://t3code.${host}`,
+      );
+      expect(screen.headers.get("x-content-type-options")).toBe("nosniff");
+      const screenHtml = await screen.text();
+      expect(screenHtml).toContain('<main class="screen" id="files">');
+      expect(screenHtml).toContain('id="lazurio-boot"');
       // Every other page as before: no frame-ancestors.
       for (const path of ["/", "/settings/tools", "/integrations"]) {
         const other = await fetch(`${base}${path}`, { headers: valid });
@@ -360,10 +371,11 @@ test.skipIf(process.platform === "win32")(
         await other.text();
       }
       // Behind the same admission as every page.
-      expect(
-        (await fetch(`${base}/new-tab`, { headers: { host: valid.host } }))
-          .status,
-      ).toBe(401);
+      for (const path of ["/new-tab", "/screen/files"])
+        expect(
+          (await fetch(`${base}${path}`, { headers: { host: valid.host } }))
+            .status,
+        ).toBe(401);
     } finally {
       await app.close();
       await rm(parent, { recursive: true, force: true });
