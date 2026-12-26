@@ -32,6 +32,7 @@ import {
   readRuntimeSecrets,
 } from "./runtime-secrets";
 import { requiredSlotOrigins } from "./sibling-origins";
+import type { StagingDataRepository } from "./staging-data";
 
 type Adapters = Parameters<typeof createApplicationLifecycle>[0];
 
@@ -90,6 +91,13 @@ export function localApplicationAdapters(input: {
   // throws `RequiredSlotRefused` otherwise. None: nothing is provided (a
   // composition without GitHub).
   provideData?: (moduleDirectory: string) => Promise<void>;
+  // The Environment's own branch of the module's data, checked again at the
+  // launch itself, for a module prepared for STAGING (`lazurio module
+  // staging-data prepare`); null for any other, and a throw
+  // (`RequiredSlotRefused`) refuses the launch. None: no module is.
+  stagingData?: (
+    moduleDirectory: string,
+  ) => Promise<StagingDataRepository | null>;
   // The Platform's static server of built apps (decision F58): its script
   // and an empty Bun configuration, written beside the build cache. None:
   // no app starts built here.
@@ -262,6 +270,9 @@ export function localApplicationAdapters(input: {
         plan.defaultApp && input.externalOrigin
           ? await input.externalOrigin(plan.runtime.module)
           : null;
+      // A module prepared for STAGING runs over its verified branch only.
+      const dataRepository =
+        (await input.stagingData?.(module.moduleDirectory)) ?? null;
       // Read last, at every start: a value changed in the vault reaches the
       // app at its next start. Only the app's own process gets them.
       const secrets = await readRuntimeSecrets(secretInput(plan));
@@ -302,6 +313,7 @@ export function localApplicationAdapters(input: {
           secrets: secrets.variables,
           organizationFiles,
           production,
+          dataRepository,
         }),
         ...(secrets.notProvided.length > 0
           ? { secretsNotProvided: secrets.notProvided }
