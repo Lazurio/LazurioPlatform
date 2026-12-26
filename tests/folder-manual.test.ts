@@ -90,6 +90,10 @@ test("the manual follows the locale with the same structure in both languages an
       );
     }
     expect(cs["manual/lazurio.md"]).toContain("## Co je Lazurio");
+    for (const text of [cs["manual/lazurio.md"], en["manual/lazurio.md"]]) {
+      expect(text).toContain("CODEOWNERS");
+      expect(text).toContain("pull request");
+    }
     expect(en["manual/lazurio.md"]).toContain("## What Lazurio is");
   }
   // The Platform manual is the authority for an agent on the Machine; it never

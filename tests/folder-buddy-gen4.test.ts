@@ -87,6 +87,12 @@ test("Buddy's profile takes over from coordinating threads; the employee's acts 
   for (const locale of locales) {
     const buddy = renderBuddyAgents(source(locale), "buddy", persona);
     const employee = renderBuddyAgents(source(locale), "employee", persona);
+    for (const text of [buddy, employee])
+      expect(text).toContain(
+        locale === "cs"
+          ? "živá práva účtu bez ohledu na typ"
+          : "live grants for every account type",
+      );
     expect(buddy).toContain("0089");
     expect(buddy).toMatch(/## (Převzetí|Taking over)/);
     expect(employee).toContain("0220");

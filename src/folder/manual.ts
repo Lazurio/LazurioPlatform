@@ -231,6 +231,25 @@ const lazurio: readonly Text[] = [
     "- **Full access inside the Environment.** An agent works here without a sandbox and without per-command approvals; the Environment is the boundary (decision 0172). Whoever needs narrower rights gets a separate Environment. Full access is a capability, not consent: Publication, writes to connected applications, Personalspace and the separation of Organizations still apply. The user sets the harness's permissions.",
   ),
   blank,
+  t(
+    "## Spolupráce v Organizaci přes GitHub",
+    "## Working together through GitHub",
+  ),
+  t(
+    "Začni tím, co tým potřebuje změnit a kdo za výsledek odpovídá. Třeba u ceníku může obchodník popsat důvod změny v issue a nové ceny navrhnout v pull requestu. CODEOWNERS určí, koho GitHub požádá o posudek. Má-li být posudek povinný, Organizace ho vyžádá v pravidlech větve. Historie změn ukáže, kdo navrhl a schválil kterou verzi.",
+    "Start with what the team needs to change and who is responsible. For a price list, a sales representative can explain the reason in an issue and propose new prices in a pull request. CODEOWNERS routes the review request. The Organization can require that review in its branch rules. The history shows who proposed and approved each version.",
+  ),
+  blank,
+  t(
+    "Při návrhu rozhraní používej pojmy týmu. Oprávnění a stav schválení čti přímo z GitHubu pro cílovou Organizaci a repozitář. Změnu zadanou přes Lazurio potvrď až po ověření výsledku na GitHubu. Při odmítnutí vysvětli důvod. Vlastní seznam účtů ani kopii schválení jako další podmínku nezaváděj.",
+    "Design the interface in the team's language. Read permissions and approval status directly from GitHub for the target Organization and repository. Confirm a change submitted through Lazurio only after checking the result on GitHub. Explain any refusal. Never require a second account list or a duplicate approval.",
+  ),
+  blank,
+  t(
+    "Stejná role na GitHubu dává stejná práva člověku i agentovi. Ověř ji při rozhodování v příslušné Organizaci. Při zastupování dodrž pokyn a rozsah pověření. Vlastní práci neschvaluj ani přes jiný účet. Role Vlastníka sama nejmenuje Admina Organizace ani neuděluje přístup do aplikací.",
+    "A GitHub role grants the same rights to a person and an agent. Check it in the relevant Organization when deciding. When representing someone, follow their instruction within its scope. Never approve your own work through any account. Ownership alone does not appoint an Organization Admin or grant application access.",
+  ),
+  blank,
   t("## Kdo rozhoduje o přístupu", "## Who decides access"),
   // Entry only through a tailnet (decision 0246, which carries 0243;
   // Lazurio/LazurioPlatform#757 Medium), one place for the workshop names

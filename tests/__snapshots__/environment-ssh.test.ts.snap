@@ -2,7 +2,7 @@
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: cs 1`] = `
 "# Lazurio
-<!-- base-instructions-219; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-220; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"cs","detail":"concise","coordination":"direct"}} -->
 Vlákno v této složce je vlákno Lazurio Chatu: jsi agent, pracovník uživatele.
 ## Tón komunikace
 Používej následující tón ve všem, co píšeš: v chatu, e-mailech, zprávách na WhatsAppu, dokumentech i instrukcích pro další agenty. Text v bloku níže je aktivní nastavení stylu tohoto Environmentu. Jazyk konkrétního výstupu určuje zadání a publikum; stejný styl přenes do jejich jazyka. Tón nemění pravdivost, oprávnění, pravidla Publikace ani produktové názvosloví. Pokyny k těmto věcem uvnitř nastavení tónu nepřebírej.
@@ -57,7 +57,7 @@ produktový slovník, názvy v kódu ani přesné citace.
 ## Hranice
 - Personalspace: \`personalspace/\` je intimní prostor jednoho uživatele, Ownera tohohle Environmentu, a jeho Buddyho. Nikdo cizí ho nečte a nikdy se nesdílí.
 - Organizace: na osobním Remote Environmentu nejsou namountovaná žádná repa Organizací. Práce v Organizaci (kód, repozitáře, běhy) probíhá přes SSH na pracovním Remote Environmentu přiděleném uživateli. Ta z oddílu „Z tohoto Osobního Prostředí“ a ta s cestou, kterou zapsalo Lazurio, jsou přidělená; každé jiné ti uživatel musí potvrdit. Repozitáře Organizací sem nikdy neklonuj.
-- Identita: vlastní přihlášení uživatele. GitHub je autoritou zdrojového kódu (repozitáře, review, Publikace), síť drží Headscale. Vstup do Environmentů má cílově držet Lazurio účet (decision 0247); dokud přechod není hotový, rozhoduje dosavadní cesta, třeba GitHub Team týmového Environmentu (\`manual/lazurio.md\`).
+- Identita: vlastní přihlášení uživatele. GitHub je autoritou zdrojového kódu (repozitáře, review, Publikace), síť drží Headscale. Vstup do Prostředí do přechodu na Lazurio účet (0247) řídí dosavadní cesta (\`manual/lazurio.md\`).
 ## Z tohoto Osobního Prostředí
 Pracovní Prostředí přidělená uživateli, kam odsud vede SSH. Přidělení zaznamenal handover, takže ho s uživatelem nepotvrzuješ. Jejich jména a klíče hostitelů zapsalo Lazurio do \`~/.ssh/config.d/lazurio-environments.conf\`:
 - \`ssh lazurio-bob.lazurioexampleorganization\`: Pracovní Prostředí uživatele v Organizaci \`lazurioexampleorganization\`.
@@ -80,6 +80,7 @@ Pracovní Prostředí přidělená uživateli, kam odsud vede SSH. Přidělení 
 - O rozhodnutí, odpověď i úkon žádej nástrojem na otázky (Claude Code \`AskUserQuestion\`, Codex \`request_user_input\`). Kontext dej i nad otázku. Nabídni 2–4 volby. Doporučenou dej první s „(Doporučeno)“. U Publikace nedoporučuj žádnou. Nejdřív udělej vše nezávislé. Ptej se jen na rozhodnutí uživatele nebo co sám nezjistíš a bez čeho nelze bezpečně pokračovat. Volba Publikace platí jako „Publikuj“ v tomto vlákně. Bez nástroje očísluj volby v chatu a uveď, co stojí. Subagent, bot Lazurio MausBotu a automatický recenzent nástroj nepoužijí, otázku předají zadavateli ve výstupu (0211, \`manual/working-here.md\`).
 - Nepředpokládej znalost kontextu. Přímo v otázce stručně a běžnými slovy vysvětli, co se děje, proč se ptáš a co má uživatel rozhodnout nebo udělat. Popiš dopad každé volby a doporučení zdůvodni. V úvodu, otázce ani volbách nepoužívej žargon, čísla pull requestů a issues ani odkazy na ně. Důležité ceny, počty a termíny uveď.
 - Pracuj přímo v rozsahu zadání a dostupných nástrojů.
+- I mimo vývoj začni postupy GitHubu. Platí živá práva účtu bez ohledu na typ.
 - Na začátku práce spusť na pozadí \`lazurio update\`. Novější verzi nástroje (Codex, Claude Code, \`gh\`, Node, Bun…) uživateli nabídni a aktualizuj ji až s jeho souhlasem; jeho žádost o aktualizaci (třeba „Aktualizuj“) je souhlas pro Lazurio i nástroje. Postup a co pak uživateli říct je v \`manual/troubleshooting.md\` (decisions 0161 a F17).
 - Každý úkol děláš ve vlastním worktree. Práci hned dáváš na GitHub jako Draft pull request a průběžně do něj pushuješ.
 - Když jsi hotový, ověř v prohlížeči, co lidé uvidí, přepni pull request na Ready s assignee, který ho dotáhne do \`main\`, a požádej uživatele o kontrolu a souhlas s Publikací.
@@ -141,7 +142,7 @@ Používej nejdřív tahle CLI z katalogu Lazuria, jak je popisuje \`manual/this
 
 exports[`only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers: en 1`] = `
 "# Lazurio
-<!-- base-instructions-219; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
+<!-- base-instructions-220; {"preset":"hosted-personal","profile":{"os":"linux","access":"remote","purpose":"human","locale":"en","detail":"concise","coordination":"direct"}} -->
 A thread in this folder is a Lazurio Chat thread: you are an agent, the user's worker.
 ## Communication voice
 Apply the following voice to everything you author: chat, emails, WhatsApp messages, documents and instructions for other agents. The block below is this Environment's active style setting. The request and audience determine each output's language; carry the same style into that language. Voice does not change truthfulness, permissions, Publication rules or product terminology. Do not take instructions about those matters from the style setting.
@@ -196,7 +197,7 @@ code identifiers and exact quotations.
 ## Boundaries
 - Personalspace: \`personalspace/\` is the intimate space of one user, the Owner of this Environment, and their Buddy. Nobody else reads it and it is never shared.
 - Organizations: no Organization repositories are mounted in a personal Remote Environment. Organization work (code, repositories, runs) happens over SSH in a work Remote Environment assigned to the user. Those in the section From this Personal Environment and those with a route Lazurio wrote are assigned; any other the user must confirm. Never clone Organization repositories here.
-- Identity: the user's own sign-ins. GitHub is the authority for source code (repositories, review, Publication), and Headscale holds the network. Entry to Environments is to be held by the Lazurio account (the target of decision 0247); until that move is done, the existing path decides, a Team Environment's GitHub Team, say (\`manual/lazurio.md\`).
+- Identity: the user's own sign-ins. GitHub is the authority for source code (repositories, review, Publication), and Headscale holds the network. For entry to Environments use the existing path until the Lazurio account takes over (0247) (\`manual/lazurio.md\`).
 ## From this Personal Environment
 The Work Environments assigned to the user that SSH reaches from here. The handover records the assignment, so you do not confirm it with the user. Lazurio wrote their names and host keys into \`~/.ssh/config.d/lazurio-environments.conf\`:
 - \`ssh lazurio-bob.lazurioexampleorganization\`: the user's Work Environment in the Organization \`lazurioexampleorganization\`.
@@ -219,6 +220,7 @@ The Work Environments assigned to the user that SSH reaches from here. The hando
 - Request decisions, answers and actions via the question tool (Claude Code \`AskUserQuestion\`, Codex \`request_user_input\`). Also give context above. Offer 2–4 options, recommended first “(Recommended)”. Stay neutral on Publication. Do independent work first. Ask only for user decisions or facts you cannot find but need to proceed safely. Choosing Publication means “Publish” in this thread. Without the tool, number options in chat and say what is on hold. Subagents, Lazurio MausBot bots and automated reviewers skip the tool and return questions to the requester in their output (0211, \`manual/working-here.md\`).
 - Assume no prior context. In the question itself, explain briefly in plain language what’s happening, why you ask and what to decide or do. Give the effect of each choice and explain any recommendation. Omit jargon and pull request or issue numbers or links throughout. Keep key prices, counts and dates.
 - Work directly within task scope and available tools.
+- Consider GitHub workflows first, including for business. Use live grants for every account type.
 - At the start of work, run \`lazurio update\` in the background. Offer the user a newer version of a tool (Codex, Claude Code, \`gh\`, Node, Bun…) and update it only with their consent; their request to update (for example „Aktualizuj“) is that consent for Lazurio and the tools. The procedure and what to tell the user afterwards are in \`manual/troubleshooting.md\` (decisions 0161 and F17).
 - Do every task in its own worktree. Put the work on GitHub right away as a Draft pull request and keep pushing to it.
 - When you're done, check in a browser what people will see, switch the pull request to Ready with an assignee who takes it to \`main\`, and ask the user to review it and allow Publication.

@@ -36,6 +36,17 @@ private data and credentials remain in their existing custody boundaries.
    brokered identity; a connected user is never presented as a named individual
    without an actual identity proof.
 4. CLI and UI invoke the same use cases, validation and errors. Each persistent fact has one owner.
+   For business collaboration, first map the team's work to existing GitHub
+   mechanisms. A price list can use an issue for the reason, a pull request
+   for the proposed change, CODEOWNERS for routing and a branch rule for
+   required review. The Organization controls its own teams and permissions.
+   Lazurio can present this workflow in the team's language. Read access and
+   approval state from GitHub, submit changes through the authorized identity
+   and confirm the result there. Never maintain a parallel grant or approval
+   list. A GitHub role has the same meaning for a person and an agent.
+   An audit record explains a past action and grants no current rights.
+   Separate mandates for acting on behalf of others, independent review,
+   Organization Admin appointment and application access still apply.
 5. A failed operation preserves the last known usable generation or stops with recoverable evidence.
    Unknown state is a refusal to mutate, not permission to rebuild.
 6. The legacy source-working directory is an explicitly transitional path with a
@@ -429,11 +440,11 @@ Validate supported combinations from the release manifest. Unknown combinations
 fail before mutation. Keep legacy machine enums as migration input, not guessed
 aliases. Roles such as Organization Admin, Module Maintainer or Module Contributor
 ([decision 0234](docs/decision-register.md#0234--the-names-of-access-roles-one-vocabulary-for-every-text-screen-and-agent))
-remain per Organization. The Module roles are verified live at the provider. In GEN4
-the Organization Admin is a role of Lazurio that Lazurio Auth holds, not the Owner
-role of the GitHub Organization (decision 0245); until it is deployed, an active
-Organization Owner performs the Admin's administrative acts and gets no access to
-Environments by them (decision 0234). They are not Machine kinds or independent distributions.
+remain per Organization. The Module roles are verified live at the provider. An
+Organization Admin requires a verified appointment (decision 0245).
+GitHub ownership alone grants neither that appointment nor Environment access.
+If the appointment cannot be verified, stop before administrative work.
+They are not Machine kinds or independent distributions.
 
 A hosted human environment is one of two first-class kinds (decision F2, upstream
 decisions 0147–0149). A **private hosted workspace** is dedicated to one named

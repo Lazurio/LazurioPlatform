@@ -18,6 +18,11 @@ test("all launch journeys render both languages without undefined fragments", ()
       };
       const output = renderInstructions(input);
       expect(output).not.toContain("undefined");
+      expect(output).toContain(
+        locale === "cs"
+          ? "živá práva účtu bez ohledu na typ"
+          : "live grants for every account type",
+      );
       expect(output).toEqual(renderInstructions(input));
       expect(output).toContain(
         locale === "cs"
