@@ -1345,7 +1345,12 @@ export function panelTools(
   const page = (path: string) =>
     apps.startsWith("/") ? `/${path}` : new URL(path, apps).href;
   return [
-    { icon: "apps", label: copy.apps, href: apps },
+    {
+      icon: "apps",
+      label: copy.apps,
+      href: screens.apps ?? apps,
+      screen: "apps",
+    },
     {
       icon: "folder",
       label: copy.files,
