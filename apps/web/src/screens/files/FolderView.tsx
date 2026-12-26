@@ -8,12 +8,8 @@ import {
 import { useGT, useLocale } from "gt-react";
 import { useId, useRef, useState } from "react";
 import { SectionLabel } from "~/components/Page";
+import { SearchField } from "~/components/SearchField";
 import { Button } from "~/components/ui/button";
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "~/components/ui/input-group";
 import {
   Select,
   SelectItem,
@@ -25,7 +21,7 @@ import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { FileGlyph, FileType, FolderGlyph } from "./FileGlyphs";
-import { PlaceLink } from "./FilesPath";
+import { PathLink } from "./FilesPath";
 import { orderAtom, viewAtom } from "./filesAtoms";
 import {
   type FilesOrder,
@@ -69,18 +65,12 @@ export function FolderView({
     <UploadTarget folder={folder} input={input}>
       <div className="@container flex flex-col gap-4.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <InputGroup className="min-w-0 flex-1 max-sm:basis-full">
-            <InputGroupAddon>
-              <Icon name="search" />
-            </InputGroupAddon>
-            <InputGroupInput
-              type="search"
-              value={search}
-              onValueChange={setSearch}
-              placeholder={gt`Search this folder`}
-              aria-label={gt`Search this folder`}
-            />
-          </InputGroup>
+          <SearchField
+            label={gt`Search this folder`}
+            value={search}
+            onChange={setSearch}
+            className="flex-1 max-sm:basis-full"
+          />
           <Select
             items={orders}
             value={order}
@@ -137,7 +127,7 @@ export function FolderView({
             >
               {shown.folders.map((entry) => (
                 <li key={entry.name} className="min-w-0">
-                  <PlaceLink
+                  <PathLink
                     path={[...folder, entry.name]}
                     className={cn(
                       "flex min-h-14 min-w-0 items-center gap-2.5 px-3 py-2 hover:bg-accent/50",
@@ -150,7 +140,7 @@ export function FolderView({
                       name={entry.name}
                       about={shortTime(entry.modifiedAt, locale, now)}
                     />
-                  </PlaceLink>
+                  </PathLink>
                 </li>
               ))}
             </ul>
@@ -263,7 +253,7 @@ function FileItem({
   const type = fileType(name);
   return (
     <li className="group relative min-w-0">
-      <PlaceLink
+      <PathLink
         path={path}
         className={cn(
           "min-w-0",
@@ -281,7 +271,7 @@ function FileItem({
           </span>
         )}
         <EntryName name={name} about={about} />
-      </PlaceLink>
+      </PathLink>
       <Button
         variant="ghost-muted"
         size="icon-sm"

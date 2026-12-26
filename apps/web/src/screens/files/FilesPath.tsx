@@ -1,41 +1,20 @@
 import { filesHref } from "@lazurio/platform/launchpad/files-view";
 import { useGT } from "gt-react";
-import type { ReactNode, Ref } from "react";
+import type { ComponentProps, Ref } from "react";
 import { Button } from "~/components/ui/button";
-import { navigate } from "~/host/host";
+import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { placeOf } from "./filesView";
 
-/** A link to a folder or a file: Chat goes there, and a new tab opens the
- * same path on the Launchpad's own page. */
-export function PlaceLink({
+/** A link to a folder or a file of the Documents. */
+export const PathLink = ({
   path,
-  className,
-  children,
-  label,
-}: Readonly<{
-  path: readonly string[];
-  className?: string;
-  children: ReactNode;
-  label?: string;
-}>) {
-  return (
-    <a
-      href={filesHref(path)}
-      aria-label={label}
-      className={className}
-      onClick={(event) => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-          return;
-        event.preventDefault();
-        navigate(placeOf(path));
-      }}
-    >
-      {children}
-    </a>
-  );
-}
+  ...props
+}: Omit<ComponentProps<typeof PlaceLink>, "at" | "page"> &
+  Readonly<{ path: readonly string[] }>) => (
+  <PlaceLink {...props} at={placeOf(path)} page={filesHref(path)} />
+);
 
 /** The way back up from a folder, whose name ends it, or from a file, whose
  * name stands below. */
@@ -62,18 +41,18 @@ export function FilesPath({
         variant="ghost-muted"
         size="icon-sm"
         render={
-          <PlaceLink
+          <PathLink
             path={path.slice(0, -1)}
-            label={gt`Back to ${{ folder: up[up.length - 1] ?? "" }}`}
+            aria-label={gt`Back to ${{ folder: up[up.length - 1] ?? "" }}`}
           >
             <Icon name="back" />
-          </PlaceLink>
+          </PathLink>
         }
       />
       <ol className="flex min-w-0 flex-wrap items-center text-[0.8125rem] leading-5 *:not-first:before:px-1.5 *:not-first:before:text-icon-muted *:not-first:before:content-['/']">
         {up.map((name, index) => (
           <li key={placeOf(path.slice(0, index))} className="flex min-w-0">
-            <PlaceLink
+            <PathLink
               path={path.slice(0, index)}
               className={cn(
                 link,
@@ -81,7 +60,7 @@ export function FilesPath({
               )}
             >
               {name}
-            </PlaceLink>
+            </PathLink>
           </li>
         ))}
         {currentRef === undefined ? null : (

@@ -8,30 +8,43 @@ export function Page({
   title,
   titleRef,
   above,
+  aside,
   children,
 }: Readonly<{
   title: string;
   titleRef?: Ref<HTMLHeadingElement> | undefined;
   /** The way up from a page inside the screen; its name is then smaller. */
   above?: ReactNode;
+  /** What stands beside the name: the page's search. Under it on a phone. */
+  aside?: ReactNode;
   children: ReactNode;
 }>) {
   return (
     <ScrollArea className="h-full">
       <main className="mx-auto flex min-h-full w-full max-w-257 flex-col px-4 pt-6 pb-16 sm:px-6 sm:pt-13">
         {above}
-        <h1
-          ref={titleRef}
-          tabIndex={-1}
+        <div
           className={cn(
-            "wrap-anywhere text-balance font-semibold tracking-tight outline-none",
-            above === undefined
-              ? "text-[1.625rem] leading-9 sm:text-3xl sm:leading-10"
-              : "mt-3 text-2xl leading-8",
+            "flex flex-wrap items-center justify-between gap-x-6 gap-y-3",
+            above !== undefined && "mt-3",
           )}
         >
-          {title}
-        </h1>
+          <h1
+            ref={titleRef}
+            tabIndex={-1}
+            className={cn(
+              "wrap-anywhere min-w-0 text-balance font-semibold tracking-tight outline-none",
+              above === undefined
+                ? "text-[1.625rem] leading-9 sm:text-3xl sm:leading-10"
+                : "text-2xl leading-8",
+            )}
+          >
+            {title}
+          </h1>
+          {aside === undefined ? null : (
+            <div className="w-full sm:w-70.5">{aside}</div>
+          )}
+        </div>
         {children}
       </main>
     </ScrollArea>

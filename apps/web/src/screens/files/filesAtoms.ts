@@ -4,11 +4,11 @@ import {
   filesState,
   listPath,
 } from "@lazurio/platform/launchpad/files-view";
-import { sessionRefused } from "@lazurio/platform/shell/account";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { leaveToHost, placeAtom } from "~/host/host";
+import { placeAtom } from "~/host/host";
+import { askLaunchpad, launchpadAtom } from "~/host/launchpad";
 import {
   type FilesOrder,
   type FilesView,
@@ -23,27 +23,13 @@ export type FolderRead = Readonly<{
   state: FilesState;
 }>;
 
-/** Asks the Launchpad. Where it no longer admits this person the answer
- * never comes: Chat covers the frame and starts the screen again after the
- * sign-in. */
-async function ask(path: string, init: RequestInit): Promise<Response> {
-  const response = await fetch(path, {
-    cache: "no-store",
-    redirect: "manual",
-    ...init,
-  });
-  if (!sessionRefused(response) && response.status !== 403) return response;
-  leaveToHost();
-  return new Promise(() => {});
-}
-
 async function readFolder(
   at: string,
   signal: AbortSignal,
 ): Promise<FolderRead> {
   const folder = folderOf(at);
   if (folder === null) return { at, folder: [], state: { kind: "missing" } };
-  const response = await ask(listPath(folder), { signal });
+  const response = await askLaunchpad(listPath(folder), { signal });
   return {
     at,
     folder,
@@ -51,30 +37,16 @@ async function readFolder(
   };
 }
 
-/** A folder of the Documents. Going back shows it as it was while it is read
- * again; so does coming back to the window, for an agent works here too. */
+/** A folder of the Documents. */
 export const folderAtom = Atom.family((at: string) =>
-  Atom.make(
-    Effect.tryPromise({
-      try: (signal) => readFolder(at, signal),
-      catch: (cause) => cause,
-    }).pipe(
-      Effect.orElseSucceed(
-        (): FolderRead => ({
-          at,
-          folder: folderOf(at) ?? [],
-          state: { kind: "failed" },
-        }),
-      ),
+  launchpadAtom(`files:folder:${at}`, (signal) =>
+    readFolder(at, signal).catch(
+      (): FolderRead => ({
+        at,
+        folder: folderOf(at) ?? [],
+        state: { kind: "failed" },
+      }),
     ),
-  ).pipe(
-    Atom.setIdleTTL("5 minutes"),
-    Atom.swr({
-      staleTime: "2 seconds",
-      revalidateOnMount: true,
-      revalidateOnFocus: true,
-    }),
-    Atom.withLabel(`files:folder:${at}`),
   ),
 );
 
@@ -144,7 +116,7 @@ async function readPreview(
   if (path === null) return { kind: "none" };
   const image = imageTypes.has(fileType(path.at(-1) ?? ""));
   const limit = image ? previewedImage : previewedText;
-  const response = await ask(downloadPath(path), {
+  const response = await askLaunchpad(downloadPath(path), {
     headers: { Range: `bytes=0-${limit - 1}` },
     signal,
   });

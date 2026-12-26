@@ -1,4 +1,5 @@
 import type { Shell } from "./contract";
+import { launchpadPageUrl } from "./new-tab-protocol";
 import {
   acceptScreenPageMessage,
   isDarkScheme,
@@ -27,7 +28,8 @@ import {
 // lost its session are covered by the element's own words, outside the
 // frame: the gateway's sign-in page refuses to be framed, so the frame alone
 // would stay empty. Why the page is silent is not known here, and the words
-// do not claim it.
+// do not claim it. A screen this release does not have, asked for by a newer
+// app, is said in the same place.
 
 export type ScreenElementSeams = Readonly<{
   /** The page's own `lazurio.shell.v1` document of a person, or null. */
@@ -66,6 +68,8 @@ const copies = {
       "Tuto část se nepodařilo načíst. Možná vypršelo přihlášení. Otevřete ji v nové kartě, tam se případně přihlásíte, a vraťte se sem.",
     open: "Otevřít v nové kartě",
     retry: "Zkusit znovu",
+    unknown: "Tuto část Lazurio v tomto Prostředí zatím nemá.",
+    apps: "Otevřít Lazurio",
   },
   en: {
     titles: { files: "Files" },
@@ -73,8 +77,19 @@ const copies = {
       "This part could not be loaded. Your sign-in may have ended. Open it in a new tab, sign in there if asked, and come back.",
     open: "Open in a new tab",
     retry: "Try again",
+    unknown: "Lazurio in this Environment does not have this part yet.",
+    apps: "Open Lazurio",
   },
 } as const;
+
+function newTabLink(href: string, label: string): HTMLAnchorElement {
+  const link = document.createElement("a");
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = label;
+  return link;
+}
 
 export function screenElement(
   seams: ScreenElementSeams,
@@ -96,7 +111,11 @@ export function screenElement(
     private readonly onTheme = () => this.send(false);
     // Coming back from the tab the notice opened: try again by itself.
     private readonly onVisible = () => {
-      if (document.visibilityState === "visible" && this.notice !== null)
+      if (
+        document.visibilityState === "visible" &&
+        this.notice !== null &&
+        this.frame !== null
+      )
         this.reload();
     };
 
@@ -164,13 +183,17 @@ export function screenElement(
     }
 
     private render() {
-      const name = screenNameOf(this.getAttribute("screen"));
+      const asked = this.getAttribute("screen");
+      const name = screenNameOf(asked);
+      const shell = seams.shell();
       const source =
-        name === null
-          ? null
-          : screenFrameSource(seams.shell(), location.href, name);
+        name === null ? null : screenFrameSource(shell, location.href, name);
       if (source === null || name === null) {
         this.drop();
+        const home = launchpadPageUrl(shell, location.href, "/");
+        if (asked === null || name !== null || home === null) return;
+        const copy = copies[this.message().lang];
+        this.say(copy.unknown, [newTabLink(home.href, copy.apps)]);
         return;
       }
       const title = copies[this.message().lang].titles[name];
@@ -221,31 +244,32 @@ export function screenElement(
       if (frame === null || this.source === null) return;
       clearTimeout(this.timer);
       const copy = copies[this.message().lang];
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.textContent = copy.retry;
+      retry.addEventListener("click", () => this.reload());
+      frame.inert = true;
+      this.say(copy.unavailable, [newTabLink(this.source, copy.open), retry]);
+    }
+
+    /** The element's own words in the frame's place; the first of what can be
+     * done takes the focus where the element had it. */
+    private say(words: string, actions: readonly HTMLElement[]) {
       const focused =
         this.root.activeElement !== null || document.activeElement === this;
       const notice = document.createElement("div");
       notice.className = "notice";
       notice.setAttribute("role", "alert");
       const text = document.createElement("p");
-      text.textContent = copy.unavailable;
-      const actions = document.createElement("div");
-      actions.className = "actions";
-      const open = document.createElement("a");
-      open.href = this.source;
-      open.target = "_blank";
-      open.rel = "noopener noreferrer";
-      open.textContent = copy.open;
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.textContent = copy.retry;
-      retry.addEventListener("click", () => this.reload());
-      actions.append(open, retry);
-      notice.append(text, actions);
+      text.textContent = words;
+      const row = document.createElement("div");
+      row.className = "actions";
+      row.append(...actions);
+      notice.append(text, row);
       this.notice?.remove();
       this.notice = notice;
-      frame.inert = true;
       this.root.append(notice);
-      if (focused) open.focus();
+      if (focused) actions[0]?.focus();
     }
 
     private receive(event: MessageEvent) {
