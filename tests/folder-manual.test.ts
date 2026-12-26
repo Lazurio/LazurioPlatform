@@ -105,6 +105,15 @@ test("the manual follows the locale with the same structure in both languages an
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
+      for (const path of [
+        "AGENTS.md",
+        "manual/working-here.md",
+        "manual/mechanisms.md",
+      ] as const) {
+        expect(outputs[path]).not.toMatch(
+          /select\(\.type != "Bot"\)|bez botů|no bots|vynech boty|exclude bots/i,
+        );
+      }
       for (const path of recordedOutputPaths(outputs))
         expect(outputs[path]).not.toMatch(/HumanAndMachines\/Lazurio/);
     }
