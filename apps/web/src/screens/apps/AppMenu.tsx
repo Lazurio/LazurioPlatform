@@ -38,7 +38,7 @@ export function AppMenu(props: MenuProps) {
         render={<Button variant="ghost-muted" size="icon-sm" />}
         aria-label={copy.appsMore.replace("{name}", () => tile.name)}
       >
-        <Icon name="dots" />
+        <Icon name="dots" strokeWidth={2.6} />
       </MenuTrigger>
       <MenuPopup align="end">
         <Items {...props} />

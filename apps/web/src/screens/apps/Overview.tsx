@@ -186,7 +186,7 @@ function ExtraLinks() {
   const automate =
     shell === null ? null : (currentEnvironment(shell)?.apps.automate ?? null);
   const look = cn(
-    "flex min-h-9 items-center gap-2 rounded-md px-1 text-sm hover:text-primary",
+    "flex min-h-10 items-center gap-1.5 rounded-md text-xs hover:text-primary sm:min-h-9 sm:gap-2 sm:px-1 sm:text-sm",
     focusRing,
   );
   const inside = (icon: IconName, text: string) => (
@@ -198,13 +198,13 @@ function ExtraLinks() {
   return (
     <nav
       aria-label={gt`More in Apps`}
-      className="mt-6 flex flex-wrap gap-x-6 gap-y-0.5 border-y py-2 max-sm:gap-x-4"
+      className="mt-6 flex flex-wrap gap-x-3.5 border-y py-1.5 sm:gap-x-6 sm:py-2"
     >
       <PlaceLink at="templates" page="/marketplace" className={look}>
         {inside("apps", gt`App templates`)}
       </PlaceLink>
       <PlaceLink at="skills" page="/" className={look}>
-        {inside("sparks", gt`Skills`)}
+        {inside("route", gt`Skills`)}
       </PlaceLink>
       <PlaceLink
         at="preferences"
@@ -215,7 +215,7 @@ function ExtraLinks() {
       </PlaceLink>
       {vaultListed ? (
         <PlaceLink at="vault" page="/vault" className={look}>
-          {inside("key", gt`Vault`)}
+          {inside("lock", gt`Vault`)}
         </PlaceLink>
       ) : null}
       {automate === null ? null : (
@@ -225,12 +225,7 @@ function ExtraLinks() {
           rel="noopener noreferrer"
           className={look}
         >
-          {inside("auto", gt`Automations`)}
-          <Icon
-            name="external"
-            size={14}
-            className="shrink-0 text-muted-foreground"
-          />
+          {inside("external", gt`Automations`)}
           <span className="sr-only">{gt`(opens in a new tab)`}</span>
         </a>
       )}

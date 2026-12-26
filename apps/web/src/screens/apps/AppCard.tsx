@@ -118,13 +118,13 @@ export function NewAppCard({
         rel="noopener"
         className={cn(
           cardLook,
-          "border-dashed bg-transparent transition-colors hover:border-foreground/30 hover:bg-accent/40",
+          "items-center justify-center border-foreground/20 border-dashed bg-muted/40 text-center transition-colors hover:border-foreground/40 hover:bg-accent/40",
           focusRing,
         )}
       >
         <span
           className={cn(
-            "grid shrink-0 place-items-center rounded-full border border-dashed text-muted-foreground",
+            "grid shrink-0 place-items-center rounded-full border bg-background text-muted-foreground",
             stoneSize,
           )}
         >
