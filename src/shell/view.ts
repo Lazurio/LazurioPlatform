@@ -1358,7 +1358,8 @@ export function panelTools(
           {
             icon: "integrations" as const,
             label: copy.integrations,
-            href: page("integrations"),
+            href: screens.connections ?? page("integrations"),
+            screen: "connections" as const,
           },
         ]),
     ...(automate === null
