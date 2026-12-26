@@ -348,5 +348,72 @@
   "5f93fec94d3fb435": "Lazurio's emergency page for when Chat does not run. It stays in Lazurio.",
   "c2b87a18cae44237": "Open Recovery",
   "77eed42f82f03137": "This could not be read.",
-  "480478b091527c44": "Settings do not have this section."
+  "480478b091527c44": "Settings do not have this section.",
+  "7c610a8b38673cd4": "Passwords and keys for agents",
+  "042b498c58dc4402": "Vault",
+  "9f9cbf51eed8c70f": "Passwords and keys the agents work with here.",
+  "25a0445632679593": "Complete your sign-in to the vault",
+  "706541a61980a051": "Then you can add passwords and change them.",
+  "958b3266afb45674": "Complete",
+  "f55575b069d7aeb8": "This Environment",
+  "db9dd409a7c177ee": "Here you will see what is in the vault. First it has to be decided which names of passwords and accounts may be shown outside the vault, and to whom. Until then you see them once you open the vault.",
+  "6e098f61a6c55f96": "Connect your Bitwarden",
+  "15129ddb97e2b040": "Agents use the network's old vault for now. Once you connect your Bitwarden they use the new one; what stays in the old one is yours to move.",
+  "d9e806a3d0a2cef0": "Agents then use the passwords you make available to them. They get an account of their own and do not see into yours.",
+  "54696ff0d5fe1b8e": "Connect",
+  "81c49e66cbd806ed": "Do you want to see the agents' passwords in your Bitwarden too?",
+  "ec8430692b38cb9e": "Bitwarden sends you an invitation.",
+  "06f4909e05e5f484": "Invite me",
+  "238fa53d0da2413a": "Disconnect Bitwarden",
+  "aa115990b384952f": "The vault and the passwords in Bitwarden stay.",
+  "c692c133fd042255": "Disconnect",
+  "64fbe3ce9c5230d6": "Requests of agents",
+  "128bd0c1d295c8a0": "What you fill in is saved straight to the vault. The conversation does not see it.",
+  "c04c5d5f7847bdd6": "Fill in",
+  "78105766af798525": [
+    [
+      "items",
+      "plural",
+      {
+        "one": [
+          [
+            "items"
+          ],
+          " item"
+        ],
+        "other": [
+          [
+            "items"
+          ],
+          " items"
+        ]
+      }
+    ]
+  ],
+  "2d2dce55b40f1484": "There is no vault on this computer.",
+  "b341bc3fa8136d65": "This Environment has no vault yet. An Admin of the Organization sets it up and you will then find it here.",
+  "3173fd3aa50a3bea": "This Organization is a public demonstration and real passwords do not belong in it, so it has no vault on purpose.",
+  "993aa84fb334f5ca": "Your Bitwarden is connected.",
+  "bc890f1e8c43ea3a": "Accept the invitation Bitwarden sent you by e-mail.",
+  "cee798de82b6c575": "The invitation is accepted. It is completed on your next visit.",
+  "8bf62055d0a632e8": "Your access to the vault was removed in Bitwarden.",
+  "70b1a37ff1317dfb": "Bitwarden no longer accepts the vault. Disconnect it and connect it again.",
+  "ea3d48edaf27baf3": "The account for agents is already used elsewhere. Disconnect it and connect a new one.",
+  "da064e2d6dd280f4": "The account for agents is missing here. Disconnect Bitwarden and connect it again.",
+  "8252c9962b427231": "The connection of Bitwarden cannot be read. Disconnect it and connect it again.",
+  "1f1feeaa4e850f20": "Only the agents of this Environment use this vault.",
+  "a30761262962bcae": "The vault is being created.",
+  "3f555ece6b84ccff": "The vault does not answer now.",
+  "02e7f41392ef0035": "Add an item",
+  "4aa0229d97fef38d": "Open the vault",
+  "e3f7f5dcd2a4c5fe": "Complete the sign-in",
+  "676731f49095b052": "Your sign-in does not carry your Lazurio username yet, so this Environment cannot add you to its vault. Sign in again, please.",
+  "f30b8d13ddecf2c9": "The vault is connected.",
+  "637eb8b10c1fbe73": "The vault is not set up yet.",
+  "fd2507fc367e84c6": "The network has not allowed the vault's account yet.",
+  "2efcb964b3034af6": "The vault was removed.",
+  "17683ab865ee0ae3": "Access was removed in the vault.",
+  "0b93c73aac251111": "Setting up the vault did not finish.",
+  "4c3c01c9145d0852": "It waits for your Bitwarden.",
+  "1333ba792440870c": "The vault is not available in this Environment."
 }

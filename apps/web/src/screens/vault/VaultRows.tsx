@@ -1,0 +1,107 @@
+import { vaultPath } from "@lazurio/platform/launchpad/routes";
+import type { VaultPageView } from "@lazurio/platform/launchpad/vault-page-view";
+import {
+  needTitle,
+  requestHref,
+} from "@lazurio/platform/launchpad/vault-requests-view";
+import { useGT } from "gt-react";
+import { OwnTab } from "~/components/OwnTab";
+import {
+  SettingsRow,
+  SettingsSection,
+} from "~/components/settings/settingsLayout";
+import { useReading } from "../settings/readings";
+import { requestsAtom } from "./vaultAtoms";
+
+/** The state of the vault and what the person can do with it. Everything
+ * that signs in, connects or shows a value has a tab of its own. */
+export function VaultRows({ view }: Readonly<{ view: VaultPageView }>) {
+  const gt = useGT();
+  const { note, row, hint, actions, connect, invite, disconnect } = view;
+  return (
+    <>
+      {note === null ? null : (
+        <SettingsRow title={gt`Vault`} description={note} />
+      )}
+      {row === null ? null : (
+        <SettingsRow
+          title={row.title}
+          description={row.line}
+          status={hint}
+          control={
+            actions.length === 0
+              ? undefined
+              : actions.map(({ control, label, href }) => (
+                  <OwnTab key={control} size="sm" href={href}>
+                    {label}
+                  </OwnTab>
+                ))
+          }
+        />
+      )}
+      {connect === null ? null : (
+        <SettingsRow
+          title={gt`Connect your Bitwarden`}
+          description={
+            connect.endsPilot
+              ? gt`Agents use the network's old vault for now. Once you connect your Bitwarden they use the new one; what stays in the old one is yours to move.`
+              : gt`Agents then use the passwords you make available to them. They get an account of their own and do not see into yours.`
+          }
+          control={
+            <OwnTab size="sm" href={vaultPath}>
+              {gt`Connect`}
+            </OwnTab>
+          }
+        />
+      )}
+      {invite ? (
+        <SettingsRow
+          title={gt`Do you want to see the agents' passwords in your Bitwarden too?`}
+          description={gt`Bitwarden sends you an invitation.`}
+          control={
+            <OwnTab size="sm" href={vaultPath}>
+              {gt`Invite me`}
+            </OwnTab>
+          }
+        />
+      ) : null}
+      {disconnect ? (
+        <SettingsRow
+          title={gt`Disconnect Bitwarden`}
+          description={gt`The vault and the passwords in Bitwarden stay.`}
+          control={
+            <OwnTab size="sm" variant="ghost" href={vaultPath}>
+              {gt`Disconnect`}
+            </OwnTab>
+          }
+        />
+      ) : null}
+    </>
+  );
+}
+
+/** What agents wait for; nothing where nothing waits. */
+export function VaultRequests() {
+  const gt = useGT();
+  const reading = useReading(requestsAtom);
+  if (reading.state !== "read" || reading.value.length === 0) return null;
+  return (
+    <SettingsSection
+      title={gt`Requests of agents`}
+      description={gt`What you fill in is saved straight to the vault. The conversation does not see it.`}
+    >
+      {reading.value.map((request) => (
+        <SettingsRow
+          key={request.id}
+          title={needTitle(request.need)}
+          description={request.why}
+          control={
+            <OwnTab size="sm" href={requestHref(request)}>
+              {gt`Fill in`}
+            </OwnTab>
+          }
+        />
+      ))}
+    </SettingsSection>
+  );
+}

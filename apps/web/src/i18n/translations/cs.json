@@ -372,5 +372,84 @@
   "5f93fec94d3fb435": "Nouzové rozhraní Lazuria pro případ, že Chat neběží. Zůstává v Lazuriu.",
   "c2b87a18cae44237": "Otevřít Obnovu",
   "77eed42f82f03137": "Nepodařilo se to načíst.",
-  "480478b091527c44": "Tuto sekci Nastavení nemá."
+  "480478b091527c44": "Tuto sekci Nastavení nemá.",
+  "7c610a8b38673cd4": "Hesla a klíče pro agenty",
+  "042b498c58dc4402": "Trezor",
+  "9f9cbf51eed8c70f": "Hesla a klíče, se kterými tady agenti pracují.",
+  "25a0445632679593": "Dokončete své přihlášení do Trezoru",
+  "706541a61980a051": "Pak můžete hesla přidávat a měnit.",
+  "958b3266afb45674": "Dokončit",
+  "f55575b069d7aeb8": "Toto Prostředí",
+  "db9dd409a7c177ee": "Tady uvidíte, co v Trezoru je. Nejdřív se musí rozhodnout, které názvy hesel a účtů se smějí ukázat mimo Trezor a komu. Do té doby je uvidíte po otevření Trezoru.",
+  "6e098f61a6c55f96": "Propojte svůj Bitwarden",
+  "15129ddb97e2b040": "Agenti zatím používají starý trezor sítě. Po propojení vašeho Bitwardenu budou používat ten nový; co zůstane ve starém, si přenesete sami.",
+  "d9e806a3d0a2cef0": "Agenti pak použijí hesla, která jim zpřístupníte. Dostanou vlastní účet a do toho vašeho nevidí.",
+  "54696ff0d5fe1b8e": "Propojit",
+  "81c49e66cbd806ed": "Chcete hesla agentů vidět i ve svém Bitwardenu?",
+  "ec8430692b38cb9e": "Bitwarden vám pošle pozvánku.",
+  "06f4909e05e5f484": "Pozvat mě",
+  "238fa53d0da2413a": "Odpojit Bitwarden",
+  "aa115990b384952f": "Trezor i hesla v Bitwardenu zůstanou.",
+  "c692c133fd042255": "Odpojit",
+  "64fbe3ce9c5230d6": "Žádosti agentů",
+  "128bd0c1d295c8a0": "Co vyplníte, uloží se rovnou do Trezoru. Konverzace to neuvidí.",
+  "c04c5d5f7847bdd6": "Vyplnit",
+  "78105766af798525": [
+    [
+      "items",
+      "plural",
+      {
+        "one": [
+          [
+            "items"
+          ],
+          " položka"
+        ],
+        "few": [
+          [
+            "items"
+          ],
+          " položky"
+        ],
+        "many": [
+          [
+            "items"
+          ],
+          " položky"
+        ],
+        "other": [
+          [
+            "items"
+          ],
+          " položek"
+        ]
+      }
+    ]
+  ],
+  "2d2dce55b40f1484": "Na tomto počítači Trezor není.",
+  "b341bc3fa8136d65": "Toto Prostředí zatím Trezor nemá. Nastaví ho Admin Organizace a pak ho najdete tady.",
+  "3173fd3aa50a3bea": "Tato Organizace je veřejná ukázka a skutečná hesla do ní nepatří, proto v ní Trezor záměrně není.",
+  "993aa84fb334f5ca": "Váš Bitwarden je připojený.",
+  "bc890f1e8c43ea3a": "Přijměte pozvánku, kterou vám Bitwarden poslal e-mailem.",
+  "cee798de82b6c575": "Pozvánka je přijatá, dokončí se při vaší příští návštěvě.",
+  "8bf62055d0a632e8": "Přístup do Trezoru vám byl v Bitwardenu odebrán.",
+  "70b1a37ff1317dfb": "Bitwarden už Trezor nepřijímá, odpojte ho a připojte znovu.",
+  "ea3d48edaf27baf3": "Účet pro agenty se už používá jinde, odpojte ho a připojte nový.",
+  "da064e2d6dd280f4": "Účet pro agenty tu chybí, odpojte Bitwarden a připojte ho znovu.",
+  "8252c9962b427231": "Připojení Bitwardenu nejde přečíst, odpojte ho a připojte znovu.",
+  "1f1feeaa4e850f20": "Tento Trezor používají jen agenti tohoto Prostředí.",
+  "a30761262962bcae": "Trezor se zakládá.",
+  "3f555ece6b84ccff": "Trezor teď neodpovídá.",
+  "02e7f41392ef0035": "Přidat položku",
+  "4aa0229d97fef38d": "Otevřít Trezor",
+  "e3f7f5dcd2a4c5fe": "Dokončit přihlášení",
+  "676731f49095b052": "Vaše přihlášení zatím neobsahuje uživatelské jméno v Lazuriu, proto vás toto Prostředí nemůže přidat do svého Trezoru. Přihlaste se prosím znovu.",
+  "f30b8d13ddecf2c9": "Trezor je připojený.",
+  "637eb8b10c1fbe73": "Trezor zatím není nastavený.",
+  "fd2507fc367e84c6": "Síť zatím účet Trezoru nepovolila.",
+  "2efcb964b3034af6": "Trezor byl odebrán.",
+  "17683ab865ee0ae3": "Přístup byl v Trezoru odebrán.",
+  "0b93c73aac251111": "Nastavení Trezoru se nedokončilo.",
+  "4c3c01c9145d0852": "Čeká na váš Bitwarden.",
+  "1333ba792440870c": "Trezor není v tomto Prostředí k dispozici."
 }
