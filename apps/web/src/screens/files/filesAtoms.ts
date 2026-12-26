@@ -1,6 +1,7 @@
 import {
   countedListPath,
   downloadPath,
+  type FilesEntry,
   type FilesState,
   filesState,
 } from "@lazurio/platform/launchpad/files-view";
@@ -14,6 +15,7 @@ import {
   type FilesView,
   fileType,
   folderOf,
+  placeOf,
 } from "./filesView";
 
 /** A folder as it was last read. */
@@ -86,6 +88,20 @@ export const viewAtom = Atom.writable<FilesView, FilesView>(
   },
 ).pipe(Atom.keepAlive, Atom.withLabel("files:view"));
 
+/** A file as its folder lists it: null while that is read, undefined where it
+ * is not there. */
+export const listedFileAtom = Atom.family((at: string) =>
+  Atom.make((get): FilesEntry | null | undefined => {
+    const path = folderOf(at) ?? [];
+    const beside = get(folderAtom(placeOf(path.slice(0, -1))));
+    if (!AsyncResult.isSuccess(beside)) return null;
+    const { state } = beside.value;
+    return state.kind === "loaded"
+      ? state.listing.entries.find(({ name }) => name === path.at(-1))
+      : undefined;
+  }).pipe(Atom.withLabel(`files:file:${at}`)),
+);
+
 export type FilePreview =
   /** The start of a text, and whether it is all of it. */
   | Readonly<{ kind: "text"; text: string; whole: boolean }>
@@ -132,9 +148,15 @@ async function readPreview(
   return text === null ? { kind: "none" } : { kind: "text", text, whole };
 }
 
-/** What a file shows of itself. */
-export const previewAtom = Atom.family((at: string) =>
-  Atom.make((get) => {
+/** What a file shows of itself: read each time the file is opened, and again
+ * when its folder lists another version of it. Nothing of a file is kept for
+ * later, so nobody sees one without being let in to it. */
+export const previewAtom = Atom.family((at: string) => {
+  const version = Atom.map(listedFileAtom(at), (file) =>
+    file === null ? null : `${file?.modifiedAt} ${file?.size}`,
+  );
+  return Atom.make((get) => {
+    if (get(version) === null) return Effect.never;
     let url: string | null = null;
     get.addFinalizer(() => {
       if (url !== null) URL.revokeObjectURL(url);
@@ -147,5 +169,5 @@ export const previewAtom = Atom.family((at: string) =>
       },
       catch: (cause) => cause,
     }).pipe(Effect.orElseSucceed((): FilePreview => ({ kind: "none" })));
-  }).pipe(Atom.setIdleTTL("1 minute"), Atom.withLabel(`files:preview:${at}`)),
-);
+  }).pipe(Atom.withLabel(`files:preview:${at}`));
+});
