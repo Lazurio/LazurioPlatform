@@ -35,6 +35,7 @@ const built = async () => (await import("./web-bundle")).web;
 const contentTypes: Readonly<Record<string, string>> = {
   js: "text/javascript; charset=utf-8",
   css: "text/css; charset=utf-8",
+  txt: "text/plain; charset=utf-8",
 };
 
 const page = async () =>

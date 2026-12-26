@@ -87,6 +87,7 @@ test.skipIf(process.platform === "win32")(
       expect(files.map((path) => path.split(".").at(-1)).sort()).toEqual([
         "css",
         "js",
+        "txt",
       ]);
       for (const path of files) {
         const file = await get(path);
@@ -95,8 +96,17 @@ test.skipIf(process.platform === "win32")(
           "public, max-age=31536000, immutable",
         );
         expect(file.headers.get("content-type")).toMatch(
-          path.endsWith(".js") ? /^text\/javascript/ : /^text\/css/,
+          path.endsWith(".js")
+            ? /^text\/javascript/
+            : path.endsWith(".css")
+              ? /^text\/css/
+              : /^text\/plain/,
         );
+        // The licences of what those files carry code of.
+        if (path.endsWith(".txt"))
+          expect(await file.text()).toMatch(
+            /^T3 Code\n[\s\S]*\neffect [\s\S]*\nreact [\s\S]*\ntailwindcss /,
+          );
         expect((await get(path, "none")).status).toBe(401);
       }
       expect((await get("/.lazurio/web/chunk-00000000.js")).status).toBe(404);
