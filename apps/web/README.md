@@ -2,6 +2,8 @@
 
 The screens of the Platform that show inside Lazurio Chat. Each one replaces an old page of the Launchpad in time; until then both are there. The Launchpad serves them at `/screen/<name>`, the shell's element `<lazurio-screen>` frames them in Chat (`src/shell/screen-element.ts`), and the two talk through `src/shell/screen-protocol.ts`.
 
+Decided in F36's addendum of 2026-12-26 (the frame) and F76 (this package), `docs/decisions.md`.
+
 They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind, Base UI, Effect atoms and `gt-react`, at the same versions, with the same components at the same relative paths. A screen therefore looks and behaves like the rest of Chat, and takes its changes with the next release of T3.
 
 ## Where things are
@@ -41,6 +43,7 @@ bun install
 bun apps/web/build.ts <directory>          # the built files; without a directory JSON for the executable
 bunx tsc --noEmit -p apps/web
 bun test apps/web
+bun test tests/shell-screen-browser.test.ts   # the frame in a real browser (LAZURIO_TEST_CHROME)
 cd apps/web && bunx gt generate            # new texts into the catalogs; `--check` in the checks
 ```
 
