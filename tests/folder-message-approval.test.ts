@@ -329,8 +329,15 @@ for (const when of ["crossed by it", "passed before"] as const)
             ),
           ).personTextWithheld;
         let length = maxVoiceBytes;
-        if (when === "crossed by it")
-          while (length > 0 && (await withheld(length, false))) length -= 50;
+        if (when === "crossed by it") {
+          // Find the last byte that fits before consent, even for a short notice.
+          let low = 0;
+          while (low < length) {
+            const mid = Math.ceil((low + length) / 2);
+            if (await withheld(mid, false)) length = mid - 1;
+            else low = mid;
+          }
+        }
         expect(await withheld(length, false)).toBe(when !== "crossed by it");
         expect(await withheld(length, true)).toBe(true);
         await record(textOf(length));
