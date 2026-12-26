@@ -322,8 +322,8 @@ test("the rule says both states, keeps an approved wording in each, and an Envir
 
 test("without the switch the approval is always on: a permission given in advance sends no wording the user did not see", () => {
   const advance = {
-    cs: /(?:Dovolení Publikace|souhlas) předem (?:schválení znění nenahrazuje|nestačí)/,
-    en: /[Pp]ermission (?:for Publication given )?in advance (?:does not replace|is not enough)/,
+    cs: /(?:Dovolení Publikace|Souhlas) předem (?:schválení znění nenahrazuje|nestačí)/,
+    en: /Permission for Publication given in advance does not replace|Advance consent isn't enough/,
   };
   const presets = new Set<string>();
   for (const composition of compositions()) {
@@ -352,9 +352,9 @@ test("with automations a mandate a person recorded for messages is enough and a 
   const sides = {
     cs: {
       core: [
-        /Zprávy lidem bez schváleného znění jen v rozsahu pověření, které pro ně výslovně zapsal člověk, nikdy ty/,
-        /obecný souhlas předem nestačí/,
-        /Jinak jen v přesném znění schváleném uživatelem/,
+        /Zprávy lidem posílej bez schválení jen v mezích pověření, které ti pro zprávy výslovně zapsal člověk\. Pověření si nikdy nezapisuj sám\./,
+        /Obecný souhlas ani „rovnou to pošli“ v zadání úlohy nestačí jako pověření/,
+        /Pokud pověření zprávu nepokrývá, pošli ji jen v přesném znění, které uživatel schválil/,
       ],
       manual: [
         /bez schválení znění odešli zprávu, jen když ti to člověk pro zprávy výslovně zapsal.* a jen v rozsahu, který zápis říká/,
@@ -365,9 +365,9 @@ test("with automations a mandate a person recorded for messages is enough and a 
     },
     en: {
       core: [
-        /Messages to people without an approved wording only within a mandate a person, never you, explicitly recorded for them/,
-        /general permission in advance is not enough/,
-        /Otherwise only in the exact wording the user approved/,
+        /Send messages to people without approval only within the scope of a mandate a person explicitly recorded for you to send messages\. Never record a mandate yourself\./,
+        /Neither general consent nor “send it now” in a task counts as a mandate/,
+        /If no mandate covers the message, send only the exact words the user approved/,
       ],
       manual: [
         /send a message without an approved wording only when a person explicitly recorded that for you and for messages.* and only within the scope the record states/,
@@ -568,4 +568,117 @@ test("no exception outlives the text it was made for", () => {
       [...cs, ...en].some(({ text }) => mark.test(text)),
       why,
     ).toBe(true);
+});
+
+// The consent given in advance and the approval of messages stood side by
+// side in AGENTS.md, and an agent took the first as leave to send: a scheduled
+// task whose text said "send it straight away" sent its message with the
+// approval on (#1715). So whatever grants something on a consent given in
+// advance keeps messages to people out of it, by the words itself or because it
+// speaks of a merge alone.
+const advanceConsent = {
+  cs: [/předem/i, /souhlas|dovol|Publikac/i],
+  en: [/\bin advance\b|\badvance consent\b/i, /consent|permission|allow/i],
+} as const;
+const keepsMessagesOut = {
+  cs: /pro zprávy lidem platí jen jejich pravidlo|kromě zpráv lidem|jin(?:ou|é) (?:předem dovolenou )?Publikac|(?:nestačí|nenahrazuje)|Co pověření není/i,
+  en: /for messages to people, use only the message rule|except for messages to people|another Publication|(?:isn't enough|does not replace)|What is no mandate/i,
+} as const;
+const mergeAlone = {
+  cs: /merg|Publikaci změn z pull requestu/i,
+  en: /merg|Publish the changes in the pull request/i,
+} as const;
+// "Beforehand" about something else than a consent.
+const noAdvanceConsent =
+  /které jsi předem otevřel|předem potvrď s uživatelem|created in advance/;
+const advanceForMessages = (locale: Locale, all: readonly Line[]) =>
+  all.filter(
+    ({ text }) =>
+      advanceConsent[locale].every((word) => word.test(text)) &&
+      !noAdvanceConsent.test(text) &&
+      !keepsMessagesOut[locale].test(text) &&
+      !mergeAlone[locale].test(text),
+  );
+
+test("a consent given in advance never reaches messages to people: the search finds the sentence of #1715 and nothing in any generated text", () => {
+  const old = {
+    cs: "- Když ti uživatel Publikaci dovolí předem, na začátku úkolu nebo pro celé vlákno, publikuješ po dokončení sám a znovu se neptáš.",
+    en: "- If the user allows Publication in advance, at the start of a task or for the whole thread, publish on your own when you're done and don't ask again.",
+  };
+  const read = { cs: new Set<string>(), en: new Set<string>() };
+  for (const locale of ["cs", "en"] as const)
+    expect(advanceForMessages(locale, lines("old", old[locale]))).toHaveLength(
+      1,
+    );
+  for (const composition of compositions())
+    for (const off of [false, true]) {
+      const { locale } = composition.profile;
+      const source = off
+        ? { ...composition, messagesWithoutApproval: true as const }
+        : composition;
+      const files: Record<string, string> = { ...renderOutputs(source) };
+      for (const [preset, profile] of [
+        ["hosted-personal", "buddy"],
+        ["hosted-organization-steward", "employee"],
+      ] as const)
+        if (composition.preset === preset)
+          for (const [path, text] of Object.entries(
+            renderBuddyFolder(source, profile),
+          ))
+            files[`buddy/${path}`] = text;
+      for (const [path, text] of Object.entries(files)) {
+        const all = lines(path, text);
+        expect(advanceForMessages(locale, all)).toEqual([]);
+        for (const line of all)
+          if (advanceConsent[locale].every((word) => word.test(line.text)))
+            read[locale].add(path);
+        // Where the advance stands in AGENTS.md, the rule it leaves messages
+        // to stands there as well, in full: an agent rarely opens the manual.
+        const advance = buddyPublicationRules[2]?.[locale] ?? "";
+        if (isCore({ file: path, text }) && text.includes(advance)) {
+          expect(advance).toMatch(keepsMessagesOut[locale]);
+          expect(
+            [
+              messagesApproval,
+              messagesApprovalAlways,
+              messagesConsent,
+              messagesMandate,
+            ].filter((rule) => text.includes(rule[locale])),
+          ).toHaveLength(1);
+        }
+      }
+    }
+  for (const locale of ["cs", "en"] as const)
+    for (const path of [
+      "AGENTS.md",
+      "buddy/AGENTS.md",
+      "manual/working-here.md",
+      ".agents/skills/new-module/SKILL.md",
+    ])
+      expect([...read[locale]]).toContain(path);
+});
+
+test("each rule that asks for an approval says on its own that a consent given in advance is not enough, also in a scheduled task, and what to do then", () => {
+  const says = {
+    cs: [
+      /nestačí/,
+      /(?:zadání|naplánované) (?:naplánované )?úlo(?:hy|ze)/,
+      /ukaž ve vlákně adresáta a přesné znění.*napiš, že čekáš na schválení/,
+    ],
+    en: [
+      /(?:isn't enough|counts as a mandate)/,
+      /in a (?:scheduled )?task|a scheduled task says/,
+      /show the recipient and exact (?:text|wording) in the thread(?:,| and) say you're waiting for approval/,
+    ],
+  };
+  for (const rule of [
+    messagesApproval,
+    messagesApprovalAlways,
+    messagesMandate,
+  ])
+    for (const locale of ["cs", "en"] as const)
+      for (const part of says[locale]) expect(rule[locale]).toMatch(part);
+  // Only the user turns it off, and the agent names where.
+  expect(messagesApproval.cs).toContain("Nastavení, kde ho smí vypnout jen");
+  expect(messagesApproval.en).toContain("Settings, where only the user can");
 });

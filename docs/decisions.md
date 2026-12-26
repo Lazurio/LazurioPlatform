@@ -1857,7 +1857,8 @@ shipped at the time.
   outside say the same. repository-db's own "draft card" stays that library's name for its card.
 - **The Publication block (the Organization Admin, 2026-10-28, in their own words; the rule was
   first set by Matěj on 2026-10-05).** `publicationRules` in `src/folder/render.ts` holds the
-  approved Czech wording and its English counterpart. In substance:
+  approved Czech wording and its English counterpart; points 3 to 6 are worded shorter since
+  2026-12-26, with the exception in point 5 (#1715). In substance:
   1. Every task is done in its own worktree. The work goes to GitHub at once as a pull request,
      as the lifecycle below says, and the agent keeps pushing to it.
   2. When done, the agent checks in a browser what people will see, marks the pull request Ready
@@ -1871,7 +1872,8 @@ shipped at the time.
      consent to send.
   5. When the user allows Publication in advance, at the start of a task or for a whole thread,
      the agent publishes by itself after finishing and does not ask again. That holds until the
-     user takes it back; the user's latest word always wins.
+     user takes it back; the user's latest word always wins. A message to a person is the
+     exception: only its own rule decides whether it goes (the approval of messages, below; #1715).
   6. When the agent does not know whether a step can be undone, it treats it as irreversible.
 - **Kept from the rule of 2026-10-27 (the Organization Admin).** Before a step of point 3 the
   agent shows in the chat what exactly it will do, to whom and where; a deletion, a deployment
@@ -2623,6 +2625,18 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
     not. Where a mandate may be recorded, turning on replies without approval in a channel's
     settings included, is this implementation's reading of the decision (0233, the addendum of
     2026-12-26).
+  - **The consent given in advance leaves messages out (2026-12-26, #1715).** `AGENTS.md` said
+    both that the agent publishes by itself under a consent given in advance and that a message
+    needs an approved wording. In trials an agent took the first as leave to send: a scheduled
+    task whose text said to send straight away sent its message with the approval on. So the
+    block on Publication now says first that only the rule on messages decides about messages,
+    and `messagesApproval`, `messagesApprovalAlways` and `messagesMandate` each say on their own
+    that neither a consent given in advance nor such words in a task are enough and what to do
+    then: show the recipient and the exact wording in the thread and say that it waits. The rule
+    has to hold from `AGENTS.md` alone, because agents rarely open the manual. To make room under
+    the 32 KiB limit the Publication block is shorter, with the same points 3 to 6 above; its
+    wording is GPT Astra's. `messagesConsent` is unchanged. The test named below also holds that
+    no generated text grants anything on a consent given in advance without leaving messages out.
   - **One rule for the other texts.** `manual/working-here.md` says in „Zprávy lidem“
     (`messagesToPeople`) what holds with the approval on and off and what is no message: a
     calendar invitation, a file share, a form, a Publication in a Module's application, work on
