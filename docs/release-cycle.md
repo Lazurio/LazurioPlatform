@@ -35,6 +35,27 @@ authorized decision — the protected tag and the required reviewer of the `rele
 environment. Releases are immutable; a final version is a new tag built from the
 qualified source, never a renamed candidate.
 
+### Independent release review (proposed, pending activation)
+
+For both candidate and final tags, keep the protected `v*` tag policy, qualification
+and canary requirements. Before activation, check the reviewers configured on
+`release` in GitHub and verify that
+self-review is blocked and that administrators cannot bypass the gate. This
+proposal grants no access. Until those checks pass, do not rely on an alternate.
+
+At decision time and before relying on approval, verify current GitHub
+Owner membership in the organization that owns this repository. Use the
+current role regardless of account type. Stop if it cannot be verified.
+Revocation invalidates unused approval.
+
+One independent Owner may authorize the exact release. Compare the original
+tag publisher, workflow initiator and any rerun initiator with the reviewer,
+including any represented accounts. Never approve your own work.
+A delegate needs the represented Owner's explicit, traceable instruction for
+this repository, tag, source commit, run and attempt. Reject stale, revoked or
+unverifiable instructions. Record the decision separately from the technical
+review. A new attempt needs a new check, even for the same tag.
+
 Artifact identity is immutable (`version + target + digest + source provenance`) and
 is embedded in the executable and stated by the attested `manifest.json`. There is
 no program rollback and no retained previous version (change of 2026-09-28 in the
