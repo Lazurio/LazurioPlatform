@@ -195,6 +195,74 @@
     ". Zkraťte jeden z nich."
   ],
   "9f9e6002bd1a38ca": "Změna se neuložila. Zkuste to znovu.",
+  "d7d6200d5783eb1a": "Chaty tohoto Prostředí ovládáte z aplikace ChatGPT.",
+  "3cfee85e688a0cfd": "Nejdřív se tu přihlaste svým účtem ChatGPT.",
+  "f9add88ad5adbbf3": "Pro Prostředí s AI Organizace telefon připravujeme.",
+  "5b9fe25418fab05e": "Týmové Prostředí párování telefonu nemá.",
+  "4678a6d44da998fb": "Codex v tomto Prostředí zatím párovat telefon neumí. Aktualizujte Codex v Nástrojích.",
+  "fb5deeadd360d0e0": "Párování teď není dostupné.",
+  "7ba91ea251618dfa": "Spárovat telefon",
+  "d2c60c72dce56502": "Přihlásit se",
+  "48a3323cb06e57cf": "Ovládat toto Prostředí",
+  "37594e7aadec2c39": "Telefon",
+  "35c604b125b7c371": "Spárovaný telefon",
+  "54afb92db717e8c4": [
+    "naposledy ",
+    [
+      "_gt_1"
+    ]
+  ],
+  "795f6b613f378165": "Odebrat",
+  "bc6d7c6f8a892c2c": "Počítač",
+  "2c319b26f2f3bef9": "Z ChatGPT Desktopu na svém počítači ovládáte toto Prostředí.",
+  "d90f7321ee3d5756": "Připojit počítač",
+  "1f5855852fe11f0e": "~/.ssh v tomto Prostředí není běžná složka, proto ji Lazurio nemění.",
+  "6ba54928970d7ea6": "~/.ssh/authorized_keys je odkaz, proto ho Lazurio nemění.",
+  "cc922d246f5351f9": "~/.ssh/authorized_keys není běžný soubor, proto ho Lazurio nemění.",
+  "4aa370973873886a": "~/.ssh/authorized_keys patří jinému účtu, proto ho Lazurio nemění.",
+  "553027fb2007efe2": "~/.ssh/authorized_keys je větší než 1 MB, proto ho Lazurio nemění.",
+  "e58c7efe5130b433": "Vaše zařízení (SSH)",
+  "f2ab236313e90fb1": "Přidat zařízení",
+  "d4f69db1afc8f796": "Tady není k dispozici",
+  "5465c615c740435f": "SSH ze zařízení je dostupné v Prostředích s Linuxem a macOS.",
+  "644cb3fde13676d0": "Zařízení se nepodařilo načíst",
+  "74cf94c675f9a821": "Zatím žádné zařízení",
+  "a04947ea7e83e53c": "Přidané zařízení se do tohoto Prostředí přihlašuje svým klíčem.",
+  "d3b0ed0b98d11174": "Řádek, kterému Lazurio nerozumí",
+  "cdcb978734449289": "Klíč bez názvu",
+  "b27ddec61110945d": "Přidáno mimo Lazurio",
+  "36297c285770c58c": [
+    "Přidáno ",
+    [
+      "_gt_1"
+    ],
+    " bez účtu Lazurio"
+  ],
+  "a0582263fb27c9cf": [
+    "Přidáno ",
+    [
+      "_gt_1"
+    ],
+    ", účet ",
+    [
+      "_gt_2"
+    ]
+  ],
+  "52cfc0044524daf4": "Počítače pro agenty",
+  "3865f110e2d5f351": "Agenti mohou pracovat v aplikacích na vašem počítači, když to na něm povolíte v Lazurio App.",
+  "27ae01270db80aba": "Žádný počítač není připojený",
+  "a12f88cbdbb4b89e": "Na schváleném počítači s macOS nebo Windows otevřete v Lazurio App část Agent Desktop a zapněte ovládání pro toto Prostředí.",
+  "923433741e1c10a2": "Připojený",
+  "52a8b68a622d5f01": "Aktualizuje se, asi za minutu bude zpět",
+  "c4955b010c0c6a0a": "Odpojený",
+  "8185c9f442ef2d49": "zatím bez činnosti",
+  "efaaca9990dcf5c0": [
+    "poslední činnost ",
+    [
+      "_gt_1"
+    ]
+  ],
+  "68a1e9ac6fbc0b95": "agenti ho zatím nemají v Executoru",
   "47dd1cbe0daf011a": "Buddy je dostupný.",
   "de49932d99c089be": "Buddy teď neběží.",
   "5e9967567435cd40": "Nepodařilo se ověřit, jestli Buddy běží.",

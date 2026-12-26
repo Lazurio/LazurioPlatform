@@ -195,6 +195,74 @@
     ". Shorten one of them."
   ],
   "9f9e6002bd1a38ca": "The change could not be saved. Try again.",
+  "d7d6200d5783eb1a": "You control this Environment's chats from the ChatGPT app.",
+  "3cfee85e688a0cfd": "First sign in here with your ChatGPT account.",
+  "f9add88ad5adbbf3": "The phone is not ready yet for Environments with the Organization's AI.",
+  "5b9fe25418fab05e": "A Team Environment has no phone pairing.",
+  "4678a6d44da998fb": "Codex in this Environment cannot pair a phone yet. Update Codex in Tools.",
+  "fb5deeadd360d0e0": "Pairing is not available now.",
+  "7ba91ea251618dfa": "Pair a phone",
+  "d2c60c72dce56502": "Sign in",
+  "48a3323cb06e57cf": "Control this Environment",
+  "37594e7aadec2c39": "Phone",
+  "35c604b125b7c371": "Paired phone",
+  "54afb92db717e8c4": [
+    "last seen ",
+    [
+      "_gt_1"
+    ]
+  ],
+  "795f6b613f378165": "Remove",
+  "bc6d7c6f8a892c2c": "Computer",
+  "2c319b26f2f3bef9": "You control this Environment from ChatGPT Desktop on your computer.",
+  "d90f7321ee3d5756": "Connect a computer",
+  "1f5855852fe11f0e": "~/.ssh in this Environment is not an ordinary folder, so Lazurio does not change it.",
+  "6ba54928970d7ea6": "~/.ssh/authorized_keys is a link, so Lazurio does not change it.",
+  "cc922d246f5351f9": "~/.ssh/authorized_keys is not an ordinary file, so Lazurio does not change it.",
+  "4aa370973873886a": "~/.ssh/authorized_keys belongs to another account, so Lazurio does not change it.",
+  "553027fb2007efe2": "~/.ssh/authorized_keys is larger than 1 MB, so Lazurio does not change it.",
+  "e58c7efe5130b433": "Your devices (SSH)",
+  "f2ab236313e90fb1": "Add a device",
+  "d4f69db1afc8f796": "Not available here",
+  "5465c615c740435f": "SSH from your devices is available in Environments with Linux and macOS.",
+  "644cb3fde13676d0": "The devices could not be read",
+  "74cf94c675f9a821": "No device yet",
+  "a04947ea7e83e53c": "A device you add signs in to this Environment with its key.",
+  "d3b0ed0b98d11174": "A line Lazurio does not understand",
+  "cdcb978734449289": "A key without a name",
+  "b27ddec61110945d": "Added outside Lazurio",
+  "36297c285770c58c": [
+    "Added ",
+    [
+      "_gt_1"
+    ],
+    " without a Lazurio account"
+  ],
+  "a0582263fb27c9cf": [
+    "Added ",
+    [
+      "_gt_1"
+    ],
+    " by ",
+    [
+      "_gt_2"
+    ]
+  ],
+  "52cfc0044524daf4": "Computers for agents",
+  "3865f110e2d5f351": "Agents can work in the apps on your computer once you allow it in the Lazurio App on that computer.",
+  "27ae01270db80aba": "No computer is connected",
+  "a12f88cbdbb4b89e": "On an approved computer with macOS or Windows open Agent Desktop in the Lazurio App and turn on control for this Environment.",
+  "923433741e1c10a2": "Connected",
+  "52a8b68a622d5f01": "Updating, back in about a minute",
+  "c4955b010c0c6a0a": "Disconnected",
+  "8185c9f442ef2d49": "no activity yet",
+  "efaaca9990dcf5c0": [
+    "last activity ",
+    [
+      "_gt_1"
+    ]
+  ],
+  "68a1e9ac6fbc0b95": "agents do not have it in Executor yet",
   "47dd1cbe0daf011a": "Buddy is available.",
   "de49932d99c089be": "Buddy is not running now.",
   "5e9967567435cd40": "Whether Buddy is running could not be checked.",
