@@ -18,6 +18,9 @@ const name = screenNames.find(
 
 async function start(screen: (typeof screens)[keyof typeof screens]) {
   const boot = parseBoot(document.getElementById(bootElementId)?.textContent);
+  // Chat hears the page is ready once there is a screen to draw: a file that
+  // does not come is then said by the element, like a page that does not.
+  const { default: Screen } = await screen.load();
   const spoken = Promise.withResolvers<void>();
   connectHost(boot?.shell ?? null, (lang) => {
     const set = setLocale(lang).then(undefined, (error) =>
@@ -26,10 +29,7 @@ async function start(screen: (typeof screens)[keyof typeof screens]) {
     void set.then(spoken.resolve);
     return set;
   });
-  const [{ default: Screen }] = await Promise.all([
-    screen.load(),
-    spoken.promise,
-  ]);
+  await spoken.promise;
   createRoot(document.getElementById("root") as HTMLElement, {
     onUncaughtError: (error) => {
       console.error(error);

@@ -20,6 +20,7 @@ import {
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
+import { DownloadLink } from "./DownloadLink";
 import { FileGlyph, FileType, FolderGlyph } from "./FileGlyphs";
 import { PathLink } from "./FilesPath";
 import { orderAtom, viewAtom } from "./filesAtoms";
@@ -29,9 +30,10 @@ import {
   filesShown,
   fileType,
   localeOf,
+  placeOf,
   shortTime,
 } from "./filesView";
-import { UploadTarget } from "./Uploads";
+import { upload } from "./uploadAtoms";
 
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -84,162 +86,170 @@ export function FolderView({
   };
 
   return (
-    <UploadTarget folder={folder} input={input}>
-      <div className="@container flex flex-col gap-4.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <SearchField
-            label={gt`Search this folder`}
-            value={search}
-            onChange={setSearch}
-            className="flex-1 max-sm:basis-full"
-          />
-          <Select
-            items={orders}
-            value={order}
-            onValueChange={(value) => setOrder(value as FilesOrder)}
+    <div className="@container flex flex-col gap-4.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <SearchField
+          label={gt`Search this folder`}
+          value={search}
+          onChange={setSearch}
+          className="flex-1 max-sm:basis-full"
+        />
+        <Select
+          items={orders}
+          value={order}
+          onValueChange={(value) => setOrder(value as FilesOrder)}
+        >
+          <SelectTrigger
+            aria-label={gt`Sort by`}
+            className="w-auto max-sm:flex-1"
           >
-            <SelectTrigger
-              aria-label={gt`Sort by`}
-              className="w-auto max-sm:flex-1"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectPopup align="end" alignItemWithTrigger={false}>
-              {Object.entries(orders).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectPopup>
-          </Select>
-          <ToggleGroup
-            aria-label={gt`View`}
-            value={[view]}
-            onValueChange={([value]) => {
-              if (value !== undefined) setView(value as FilesView);
-            }}
+            <SelectValue />
+          </SelectTrigger>
+          <SelectPopup align="end" alignItemWithTrigger={false}>
+            {Object.entries(orders).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+        <ToggleGroup
+          aria-label={gt`View`}
+          value={[view]}
+          onValueChange={([value]) => {
+            if (value !== undefined) setView(value as FilesView);
+          }}
+        >
+          <Toggle
+            value="grid"
+            aria-label={gt`Grid`}
+            className="h-8 w-9 px-0 sm:h-7 sm:w-8"
           >
-            <Toggle
-              value="grid"
-              aria-label={gt`Grid`}
-              className="h-8 w-9 px-0 sm:h-7 sm:w-8"
-            >
-              <Icon name="apps" />
-            </Toggle>
-            <Toggle
-              value="list"
-              aria-label={gt`List`}
-              className="h-8 w-9 px-0 sm:h-7 sm:w-8"
-            >
-              <Icon name="menu" />
-            </Toggle>
-          </ToggleGroup>
-        </div>
-
-        {shown.folders.length === 0 ? null : (
-          <section aria-labelledby={`${ids}folders`}>
-            <SectionLabel id={`${ids}folders`} count={shown.folders.length}>
-              {gt`Folders`}
-            </SectionLabel>
-            <ul
-              className={cn(
-                "mt-2.5 mb-1.5",
-                list ? listOf : `${gridOf} @max-[20rem]:grid-cols-1`,
-              )}
-            >
-              {shown.folders.map((entry) => (
-                <li key={entry.name} className="min-w-0">
-                  <PathLink
-                    path={[...folder, entry.name]}
-                    className={cn(
-                      "flex min-h-14 min-w-0 items-center gap-2.5 px-3 py-2 hover:bg-accent/50",
-                      focusRing,
-                      !list && "h-full rounded-lg border bg-card",
-                    )}
-                  >
-                    <FolderGlyph />
-                    <EntryName
-                      name={entry.name}
-                      about={[
-                        holds(entry.contents),
-                        shortTime(entry.modifiedAt, locale, now),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    />
-                  </PathLink>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        <section aria-labelledby={`${ids}files`}>
-          <SectionLabel id={`${ids}files`} count={shown.files.length}>
-            {gt`Files`}
-          </SectionLabel>
-          <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5">
-            {shown.types.length === 0 ? null : (
-              <ToggleGroup
-                variant="outline"
-                aria-label={gt`File type`}
-                value={[shown.type || "all"]}
-                onValueChange={([value]) =>
-                  setType(value === undefined || value === "all" ? "" : value)
-                }
-                className="flex-wrap gap-1.5 *:rounded-lg! *:border!"
-              >
-                {["all", ...shown.types].map((each) => (
-                  <Toggle
-                    key={each}
-                    value={each}
-                    className="px-2.5 text-[0.8125rem] data-pressed:border-foreground/40! sm:text-xs"
-                  >
-                    {each === "all" ? gt`All` : each}
-                  </Toggle>
-                ))}
-              </ToggleGroup>
-            )}
-            <div className="ms-auto flex flex-wrap gap-1.5 max-sm:w-full max-sm:*:flex-1">
-              <Button
-                variant="outline"
-                render={
-                  <a href={zipPath(folder)}>
-                    <Icon name="download" />
-                    {gt`Download as ZIP`}
-                  </a>
-                }
-              />
-              <Button onClick={() => input.current?.click()}>
-                <Icon name="up" />
-                {gt`Upload files`}
-              </Button>
-            </div>
-          </div>
-          {shown.files.length === 0 ? (
-            <p role="status" className="mt-4 text-muted-foreground text-sm">
-              {search.trim() !== ""
-                ? gt`No file matches the search.`
-                : folder.length > 0 && entries.length === 0
-                  ? gt`This folder is empty.`
-                  : gt`No files yet.`}
-            </p>
-          ) : (
-            <ul className={cn("mt-3", list ? listOf : `${gridOf} gap-y-5`)}>
-              {shown.files.map((entry) => (
-                <FileItem
-                  key={entry.name}
-                  path={[...folder, entry.name]}
-                  name={entry.name}
-                  about={`${formatSize(entry.size ?? 0, locale)} · ${shortTime(entry.modifiedAt, locale, now)}`}
-                  list={list}
-                />
-              ))}
-            </ul>
-          )}
-        </section>
+            <Icon name="apps" />
+          </Toggle>
+          <Toggle
+            value="list"
+            aria-label={gt`List`}
+            className="h-8 w-9 px-0 sm:h-7 sm:w-8"
+          >
+            <Icon name="menu" />
+          </Toggle>
+        </ToggleGroup>
       </div>
-    </UploadTarget>
+
+      {shown.folders.length === 0 ? null : (
+        <section aria-labelledby={`${ids}folders`}>
+          <SectionLabel id={`${ids}folders`} count={shown.folders.length}>
+            {gt`Folders`}
+          </SectionLabel>
+          <ul
+            className={cn(
+              "mt-2.5 mb-1.5",
+              list ? listOf : `${gridOf} @max-[20rem]:grid-cols-1`,
+            )}
+          >
+            {shown.folders.map((entry) => (
+              <li key={entry.name} className="min-w-0">
+                <PathLink
+                  path={[...folder, entry.name]}
+                  className={cn(
+                    "flex min-h-14 min-w-0 items-center gap-2.5 px-3 py-2 hover:bg-accent/50",
+                    focusRing,
+                    !list && "h-full rounded-lg border bg-card",
+                  )}
+                >
+                  <FolderGlyph />
+                  <EntryName
+                    name={entry.name}
+                    about={[
+                      holds(entry.contents),
+                      shortTime(entry.modifiedAt, locale, now),
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  />
+                </PathLink>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section aria-labelledby={`${ids}files`}>
+        <SectionLabel id={`${ids}files`} count={shown.files.length}>
+          {gt`Files`}
+        </SectionLabel>
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          {shown.types.length === 0 ? null : (
+            <ToggleGroup
+              variant="outline"
+              aria-label={gt`File type`}
+              value={[shown.type || "all"]}
+              onValueChange={([value]) =>
+                setType(value === undefined || value === "all" ? "" : value)
+              }
+              className="flex-wrap gap-1.5 *:rounded-lg! *:border!"
+            >
+              {["all", ...shown.types].map((each) => (
+                <Toggle
+                  key={each}
+                  value={each}
+                  className="px-2.5 text-[0.8125rem] data-pressed:border-foreground/40! sm:text-xs"
+                >
+                  {each === "all" ? gt`All` : each}
+                </Toggle>
+              ))}
+            </ToggleGroup>
+          )}
+          <div className="ms-auto flex flex-wrap gap-1.5 max-sm:w-full max-sm:*:flex-1">
+            <Button
+              variant="outline"
+              render={
+                <DownloadLink at={placeOf(folder)} href={zipPath(folder)}>
+                  <Icon name="download" />
+                  {gt`Download as ZIP`}
+                </DownloadLink>
+              }
+            />
+            <Button onClick={() => input.current?.click()}>
+              <Icon name="up" />
+              {gt`Upload files`}
+            </Button>
+            <input
+              ref={input}
+              type="file"
+              multiple
+              hidden
+              onChange={({ currentTarget }) => {
+                upload([...(currentTarget.files ?? [])], folder);
+                currentTarget.value = "";
+              }}
+            />
+          </div>
+        </div>
+        {shown.files.length === 0 ? (
+          <p role="status" className="mt-4 text-muted-foreground text-sm">
+            {search.trim() !== ""
+              ? gt`No file matches the search.`
+              : folder.length > 0 && entries.length === 0
+                ? gt`This folder is empty.`
+                : gt`No files yet.`}
+          </p>
+        ) : (
+          <ul className={cn("mt-3", list ? listOf : `${gridOf} gap-y-5`)}>
+            {shown.files.map((entry) => (
+              <FileItem
+                key={entry.name}
+                path={[...folder, entry.name]}
+                name={entry.name}
+                about={`${formatSize(entry.size ?? 0, locale)} · ${shortTime(entry.modifiedAt, locale, now)}`}
+                list={list}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }
 
@@ -307,13 +317,14 @@ function FileItem({
           list ? "top-1/2 -translate-y-1/2" : "top-1.5",
         )}
         render={
-          <a
+          <DownloadLink
+            at={placeOf(path.slice(0, -1))}
             href={downloadPath(path)}
             aria-label={gt`Download ${{ name }}`}
             title={gt`Download`}
           >
             <Icon name="download" />
-          </a>
+          </DownloadLink>
         }
       />
     </li>
