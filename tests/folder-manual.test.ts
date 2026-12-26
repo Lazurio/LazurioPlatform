@@ -2048,12 +2048,12 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
       for (const sentence of cs
         ? [
             "- **Publikace** je akt, kterým se tvoje práce stává těžko vratnou nebo viditelnou navenek: merge, odeslání, nasazení;",
-            "- Publikuješ, až když ti to uživatel dovolí, třeba slovem „publikuj“.",
+            "- Publikuj jen se souhlasem uživatele, třeba „publikuj“.",
             "e-mail uložený jako koncept",
           ]
         : [
             "- **Publication** is the act that makes your work hard to revert or visible outside: a merge, sending, deploying;",
-            "- Publish only once the user allows it, for example with the word “publish”.",
+            "- Publish only with user consent, such as “publish”.",
             "an e-mail saved as a draft",
           ])
         expect([...where, sentence, workingHere.includes(sentence)]).toEqual([
@@ -2197,14 +2197,14 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
     }
 });
 
-// Decision F14's addendum of 2026-10-28: Publication as one block in the
-// Owner's words replaces the rule and its scope line of 2026-10-27. The whole
+// Decision F14's addendum of 2026-10-28: Publication as one block, in the
+// Owner's meaning and since 2026-12-26 in shorter words, replaces the rule and its scope line of 2026-10-27. The whole
 // block is in AGENTS.md on every Environment but a public one and in the
 // manual's Publication section; Buddy, who delegates and does not code, and a
 // public Environment's manual get the bullets from the definition on. Each
 // appears once and in one piece, a Team Environment's merge line follows the
 // block, and no generated file keeps an earlier wording.
-test("Publication is one block in the Owner's words in AGENTS.md, the manual and Buddy's rules, and the earlier wordings are gone (F14 addendum of 2026-10-28)", () => {
+test("Publication is one block in AGENTS.md, the manual and Buddy's rules, and the earlier wordings are gone (F14 addendum of 2026-10-28)", () => {
   const environments = [
     ...journeys,
     {
@@ -2249,6 +2249,9 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
     "only on an explicit “Publish” (the section",
     "kterou uživatel výslovně schválil",
     "a Publication the user explicitly approved",
+    // The advance without its exception for messages to people (#1715).
+    "Když ti uživatel Publikaci dovolí předem",
+    "If the user allows Publication in advance",
   ];
   const count = (text: string, part: string) => text.split(part).length - 1;
   for (const environment of environments)
@@ -2283,18 +2286,19 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
         ),
       ]).toEqual([...where, team && !isPublic]);
       // What the block says about consent: an order to write is no consent,
-      // consent given in advance holds for a task or the whole thread until
-      // it is taken back, and the latest word counts.
+      // consent given in advance holds for a task or the thread until it is
+      // taken back, never for a message to a person (#1715), and the latest
+      // word counts.
       for (const part of locale === "cs"
         ? [
-            "„Napiš mu“ nebo „odpověz mu“ je zadání připravit koncept, ne souhlas s odesláním.",
-            "na začátku úkolu nebo pro celé vlákno, publikuješ po dokončení sám a znovu se neptáš",
-            "Platí to, dokud to neodvolá. Vždy platí jeho poslední slovo.",
+            "Na „napiš mu“ či „odpověz mu“ připrav jen koncept.",
+            "Pro zprávy lidem platí jen jejich pravidlo. Jinak se souhlasem předem pro úkol či vlákno publikuj po dokončení bez ptaní.",
+            "Trvá do odvolání. Platí poslední pokyn uživatele.",
           ]
         : [
-            "“Write to him” or “reply to him” is a request to prepare a draft, not permission to send it.",
-            "at the start of a task or for the whole thread, publish on your own when you're done and don't ask again",
-            "This holds until they take it back. Their latest word always counts.",
+            "“Write to them” or “reply to them” means draft only.",
+            "For messages to people, use only the message rule. Otherwise, with advance consent for a task or thread, publish when done without asking again.",
+            "Consent lasts until revoked. Follow the user's latest instruction.",
           ])
         expect([...where, part, consent.includes(part)]).toEqual([
           ...where,
@@ -2308,8 +2312,8 @@ test("Publication is one block in the Owner's words in AGENTS.md, the manual and
         ...where,
         outputs["manual/working-here.md"].includes(
           locale === "cs"
-            ? "Když ti uživatel Publikaci dovolil předem, na tento úkol nebo pro celé vlákno, a neodvolal ji, dvojotázku nepokládej"
-            : "When the user allowed Publication in advance, for this task or the whole thread, and has not taken it back, do not ask the pair",
+            ? "Pokud uživatel předem dovolil pro tento úkol nebo celé vlákno Publikaci změn z pull requestu a souhlas neodvolal, přeskoč dvojotázku"
+            : "If the user gave advance consent to Publish the changes in the pull request for this task or the whole thread and hasn't withdrawn it, skip the pair of questions",
         ),
       ]).toEqual([...where, !team]);
       for (const [path, text] of [...Object.entries(outputs)])

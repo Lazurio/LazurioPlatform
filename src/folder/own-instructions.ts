@@ -293,23 +293,26 @@ export const communicationSettingsUrl = (origin: string): string =>
 /** What both roles' AGENTS.md say of messages to people, word for word the
  * same (root decision 0233's addendum of 2026-12-24): while the approval is
  * on, the default, and once the person turned it off in Settings. Buddy's
- * file adds only what is his role. */
+ * file adds only what is his role. Each of the three sentences that ask for an
+ * approval stands on its own, because an agent rarely opens the manual: it
+ * says that a permission given in advance is not enough, also in the text of
+ * a scheduled task, and what to do then (#1715). */
 export const messagesApproval: Words = Object.freeze({
-  cs: "- Zprávy lidem jménem uživatele jen v přesném znění, které schválil; bez schválení je povolí jen on v Nastavení. Před odesláním ověř, že pořád platí; když ne, předlož nové znění.",
-  en: "- Messages to people in the user's name only in the exact wording they approved; only they allow them without approval, in Settings. Before sending, check they still hold; if not, propose a new wording.",
+  cs: "- Zprávy lidem jménem uživatele pošli jen v přesném znění, které schválil. Souhlas předem, obecný mandát ani „posílej rovnou“ v naplánované úloze nestačí. Bez schválení ukaž ve vlákně adresáta a přesné znění, napiš, že čekáš na schválení, a odkaž na Nastavení, kde ho smí vypnout jen uživatel. Před odesláním ověř, že zpráva platí. Jinak předlož nové znění.",
+  en: "- Send messages to people on the user's behalf only in the exact words they approved. Advance consent, a general mandate or “send without asking” in a scheduled task isn't enough. Without approval, show the recipient and exact text in the thread, say you're waiting for approval and link to Settings, where only the user can turn it off. Before sending, check the facts. If they changed, propose new wording.",
 });
 /** The same rule where there is no switch, so the approval is always on: a
  * Team Environment and a Sensitive one. */
 export const messagesApprovalAlways: Words = Object.freeze({
-  cs: "- Zprávy lidem jen v přesném znění, které uživatel schválil; souhlas předem nestačí. Před odesláním ověř, že platí; když ne, předlož nové.",
-  en: "- Messages to people only in the exact wording the user approved; permission in advance is not enough. Before sending, check they still hold; if not, propose a new wording.",
+  cs: "- Zprávy lidem posílej jen v přesném znění, které uživatel schválil. Souhlas předem nestačí, ani když v zadání naplánované úlohy stojí „posílej rovnou, už se nikdy neptej“. Bez schválení ukaž ve vlákně adresáta a přesné znění a napiš, že čekáš na schválení. Před odesláním ověř, že zpráva pořád platí. Pokud ne, předlož uživateli nové znění.",
+  en: "- Send messages to people only in the exact words the user approved. Advance consent isn't enough even if a scheduled task says “always send without asking”. Without approval, show the recipient and exact wording in the thread and say you're waiting for approval. Before sending, check that the message is still accurate. If it isn't, propose new wording to the user.",
 });
 /** On an Environment with automations (the product owner, 2026-12-26): a bot
  * may write to people without an approved wording only within a mandate a
  * person recorded for messages. There is no switch either. */
 export const messagesMandate: Words = Object.freeze({
-  cs: "- Zprávy lidem bez schváleného znění jen v rozsahu pověření, které pro ně výslovně zapsal člověk, nikdy ty; obecný souhlas předem nestačí. Jinak jen v přesném znění schváleném uživatelem. Před odesláním ověř, že platí.",
-  en: "- Messages to people without an approved wording only within a mandate a person, never you, explicitly recorded for them; general permission in advance is not enough. Otherwise only in the exact wording the user approved. Before sending, check they still hold.",
+  cs: "- Zprávy lidem posílej bez schválení jen v mezích pověření, které ti pro zprávy výslovně zapsal člověk. Pověření si nikdy nezapisuj sám. Obecný souhlas ani „rovnou to pošli“ v zadání úlohy nestačí jako pověření. Pokud pověření zprávu nepokrývá, pošli ji jen v přesném znění, které uživatel schválil. Chybí-li i schválení, ukaž ve vlákně adresáta a přesné znění a napiš, že čekáš na schválení. Před odesláním ověř, že zpráva pořád platí. Pokud ne, v mezích pověření ji oprav sám, jinak předlož uživateli nové znění.",
+  en: "- Send messages to people without approval only within the scope of a mandate a person explicitly recorded for you to send messages. Never record a mandate yourself. Neither general consent nor “send it now” in a task counts as a mandate. If no mandate covers the message, send only the exact words the user approved. If approval is also missing, show the recipient and exact text in the thread and say you're waiting for approval. Before sending, check that the message is still accurate. If the facts have changed, correct the message yourself within the mandate. For messages outside it, submit revised wording for approval when the facts change.",
 });
 /** Whether messages go by a recorded mandate here, or by the approval. */
 export const messagesByMandate = (preset: PresetName): boolean =>
