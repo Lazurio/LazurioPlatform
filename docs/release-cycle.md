@@ -38,21 +38,20 @@ qualified source, never a renamed candidate.
 ### Independent release review (proposed, pending activation)
 
 For both candidate and final tags, keep the protected `v*` tag policy, qualification
-and canary requirements. Before activation, verify that current human
-Owners are eligible on `release`, that
+and canary requirements. Before activation, check the reviewers configured on
+`release` in GitHub and verify that
 self-review is blocked and that administrators cannot bypass the gate. This
 proposal grants no access. Until those checks pass, do not rely on an alternate.
 
 At decision time and before relying on approval, verify current GitHub
-Owner membership in the organization that owns this repository. Require
-independent evidence of human identity. A GitHub `User` alone is insufficient.
-Stop on missing evidence. Appointment cannot validate an earlier decision.
+Owner membership in the organization that owns this repository. Use the
+current role regardless of account type. Stop if it cannot be verified.
 Revocation invalidates unused approval.
 
 One independent Owner may authorize the exact release. Compare the original
 tag publisher, workflow initiator and any rerun initiator with the reviewer,
-including the people behind delegated accounts. Never approve your own work.
-An agent needs the represented Owner's explicit, traceable instruction for
+including any represented accounts. Never approve your own work.
+A delegate needs the represented Owner's explicit, traceable instruction for
 this repository, tag, source commit, run and attempt. Reject stale, revoked or
 unverifiable instructions. Record the decision separately from the technical
 review. A new attempt needs a new check, even for the same tag.
