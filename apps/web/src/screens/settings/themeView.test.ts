@@ -1,0 +1,31 @@
+import { expect, test } from "bun:test";
+import { themeAnswer } from "@lazurio/platform/launchpad/theme-routes";
+import { parseThemeAnswer } from "@lazurio/platform/launchpad/theme-view";
+import { stoneColour, themeOutcome } from "./themeView";
+
+test("every theme of the Launchpad has a stone in both appearances", () => {
+  const read = parseThemeAnswer(
+    themeAnswer({ theme: "lazurio", revision: 0, setAt: null }),
+  );
+  const colours = (dark: boolean) =>
+    (read?.choices ?? []).map((theme) => stoneColour(theme, dark));
+  for (const dark of [true, false]) {
+    expect(colours(dark).length).toBeGreaterThan(1);
+    // Two alike could not be told apart.
+    expect(new Set(colours(dark)).size).toBe(colours(dark).length);
+  }
+});
+
+test("a change of the theme says who was faster", () => {
+  const refused = (status: number, reason: string) =>
+    themeOutcome({
+      ok: false,
+      status,
+      value: { kind: "blocked", reason },
+    });
+  expect(themeOutcome({ ok: true, status: 200, value: {} })).toBe("saved");
+  expect(refused(409, "theme-changed")).toBe("changed");
+  expect(refused(409, "theme-busy")).toBe("failed");
+  expect(refused(403, "public-environment")).toBe("fixed");
+  expect(themeOutcome(null)).toBe("failed");
+});

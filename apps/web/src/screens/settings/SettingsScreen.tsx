@@ -8,6 +8,7 @@ import { AgentsSection } from "./AgentsSection";
 import { DevicesSection } from "./DevicesSection";
 import { EnvironmentSection } from "./EnvironmentSection";
 import { StartSection } from "./StartSection";
+import { ThemeSection } from "./ThemeSection";
 import { VaultSection } from "./VaultSection";
 
 /** Lazurio's sections in Chat's one Settings dialog. The place names the
@@ -17,6 +18,7 @@ const sections: Readonly<Record<string, ComponentType>> = {
   devices: DevicesSection,
   environment: EnvironmentSection,
   start: StartSection,
+  theme: ThemeSection,
   vault: VaultSection,
 };
 
