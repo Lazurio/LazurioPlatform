@@ -99,6 +99,7 @@ test.skipIf(!hosted)(
         text: "",
         bytes: 0,
         maxBytes: maxOwnInstructionsBytes,
+        messageApproval: true,
         notice,
       },
     });
@@ -395,6 +396,7 @@ test("on the person's own computer the answers are in the Folder's language and 
       text: "Call me Alena.",
       bytes: 14,
       maxBytes: maxOwnInstructionsBytes,
+      messageApproval: true,
     },
   });
   expect(await f.agents()).toContain(

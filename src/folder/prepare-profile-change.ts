@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   planChatgptAppsChange,
   planFolderChange,
+  planMessageApprovalChange,
   planOrganizationSettingsChange,
   planOwnInstructionsChange,
   planProfileChange,
@@ -111,6 +112,11 @@ export type FolderChangeRequest =
       expectedRevision: number;
       /** `{ text }`: the whole next text, or null to remove them. */
       edit: unknown;
+    }>
+  | Readonly<{
+      kind: "message-approval";
+      expectedRevision: number;
+      required: unknown;
     }>;
 
 function planRequestedChange(
@@ -148,6 +154,14 @@ function planRequestedChange(
       state.manifest,
       request.expectedRevision,
       request.allowed,
+      inspect,
+    );
+  if (request.kind === "message-approval")
+    return planMessageApprovalChange(
+      state.preferences,
+      state.manifest,
+      request.expectedRevision,
+      request.required,
       inspect,
     );
   if (request.kind === "own-instructions")

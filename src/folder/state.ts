@@ -20,7 +20,9 @@ import {
 } from "./outputs";
 import {
   ownInstructionsProblem,
+  parseRoleInstructions,
   parseUndoneOwnInstructionLines,
+  type RoleInstructions,
 } from "./own-instructions";
 import {
   type PresetReference,
@@ -83,7 +85,14 @@ export const instructionManifestSchema = 9;
 // (`ownInstructionsAllowed`), so a Folder that holds a text where none is
 // allowed still reads. `undoneOwnInstructions` (Lazurio/LazurioPlatform#1477)
 // are the lines that left that text, which an agent does not save again on
-// its own; absent when there are none.
+// its own; absent when there are none. `roleInstructions`
+// (Lazurio/LazurioPlatform#1710) holds the texts for one role only, Lazurio
+// Chat's threads or Buddy, each with its own undone lines; absent until the
+// person saves one, so a Folder without them keeps the bytes it always had.
+// `messagesWithoutApproval` (root decision 0233's addendum of 2026-12-24) is
+// the person's standing consent that agents send messages to people without
+// asking: `true`, or absent for approval, the default. Kept on every preset;
+// it renders only where a person has own instructions.
 export type FolderPreferences = Readonly<{
   schemaVersion: 2 | 3;
   agentVoice?: AgentVoice;
@@ -93,10 +102,12 @@ export type FolderPreferences = Readonly<{
   profile: FolderProfile;
   customInstructions: string;
   undoneOwnInstructions?: readonly string[];
+  roleInstructions?: RoleInstructions;
   tools?: readonly string[];
   toolNotes?: ToolNotes;
   organizationSettings?: OrganizationSettingsValues;
   chatgptAppsAllowed?: true;
+  messagesWithoutApproval?: true;
 }>;
 
 /** Whether the person allowed the apps of their ChatGPT account here
@@ -276,6 +287,9 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     ownDataValue(input, "organizationSettings") !== undefined;
   const withChatgpt = ownDataValue(input, "chatgptAppsAllowed") !== undefined;
   const withUndone = ownDataValue(input, "undoneOwnInstructions") !== undefined;
+  const withRoles = ownDataValue(input, "roleInstructions") !== undefined;
+  const withConsent =
+    ownDataValue(input, "messagesWithoutApproval") !== undefined;
   const value = stateFields(input, [
     "schemaVersion",
     "revision",
@@ -289,6 +303,8 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     ...(withSettings ? ["organizationSettings"] : []),
     ...(withChatgpt ? ["chatgptAppsAllowed"] : []),
     ...(withUndone ? ["undoneOwnInstructions"] : []),
+    ...(withRoles ? ["roleInstructions"] : []),
+    ...(withConsent ? ["messagesWithoutApproval"] : []),
   ]);
   if (
     (value.schemaVersion !== 2 && value.schemaVersion !== 3) ||
@@ -303,6 +319,13 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     ownInstructionsProblem(customInstructions) !== null
   )
     throw new FolderStateUnreadable("invalid", { field: "customInstructions" });
+  let roles: RoleInstructions | undefined;
+  try {
+    if (withRoles)
+      roles = parseRoleInstructions(value.roleInstructions, customInstructions);
+  } catch {
+    throw new FolderStateUnreadable("invalid", { field: "roleInstructions" });
+  }
   const tools = withTools ? parseEnabledTools(value.tools) : undefined;
   if (tools?.length === 0)
     throw new Error("Empty enabled tools must be absent");
@@ -333,6 +356,11 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
     (value.chatgptAppsAllowed !== true || organizationGoverns(preset.name))
   )
     throw new Error("Invalid ChatGPT apps preference");
+  // One representation of the consent; any other value is no consent.
+  if (withConsent && value.messagesWithoutApproval !== true)
+    throw new FolderStateUnreadable("invalid", {
+      field: "messagesWithoutApproval",
+    });
   return Object.freeze({
     schemaVersion: value.schemaVersion,
     ...(withVoice ? { agentVoice: parseAgentVoice(value.agentVoice) } : {}),
@@ -351,10 +379,12 @@ export function parseFolderPreferences(input: unknown): FolderPreferences {
           ),
         }
       : {}),
+    ...(roles === undefined ? {} : { roleInstructions: roles }),
     ...(tools === undefined ? {} : { tools }),
     ...(notes === undefined ? {} : { toolNotes: notes }),
     ...(settings === undefined ? {} : { organizationSettings: settings }),
     ...(withChatgpt ? { chatgptAppsAllowed: true as const } : {}),
+    ...(withConsent ? { messagesWithoutApproval: true as const } : {}),
   });
 }
 

@@ -1,4 +1,7 @@
 import {
+  type InstructionRole,
+  instructionRoles,
+  joinedInstructions,
   ownInstructionsNotice,
   ownInstructionsProblem,
 } from "../folder/own-instructions";
@@ -21,18 +24,30 @@ export type OwnInstructionsView = Readonly<{
   text: string;
   bytes: number;
   maxBytes: number;
+  /** Whose text the form holds: absent, the one every agent gets; a role,
+   * the text for Buddy or for the threads of Lazurio Chat alone (#1710). */
+  role?: InstructionRole;
+  /** The texts an AGENTS.md holds beside this one, which share its bound:
+   * the shared text for a role's, both roles' texts for the shared one.
+   * Absent where there is one role only. */
+  beside?: readonly string[];
+  /** Whether there are two roles, each with an AGENTS.md of its own. False
+   * where a role's text is only a remnant that no AGENTS.md holds. */
+  rolesAllowed?: boolean;
 }>;
 
 /** The `ownInstructions` member of the profile answer, or null when it is
- * not one: the page then draws no form, as where there are none. */
+ * not one: the page then draws no form, as where there are none. With
+ * `role`, what it says of that role's text: allowed where one can be saved,
+ * and where one is still recorded, so that the person can remove it. */
 export function parseOwnInstructionsView(
   value: unknown,
+  role?: InstructionRole,
 ): OwnInstructionsView | null {
   if (typeof value !== "object" || value === null || Array.isArray(value))
     return null;
-  const { allowed, ofOrganization, text, bytes, maxBytes } = value as Readonly<
-    Record<string, unknown>
-  >;
+  const { allowed, ofOrganization, text, bytes, maxBytes, ...rest } =
+    value as Readonly<Record<string, unknown>>;
   if (
     typeof allowed !== "boolean" ||
     typeof ofOrganization !== "boolean" ||
@@ -43,13 +58,60 @@ export function parseOwnInstructionsView(
     maxBytes < 1
   )
     return null;
-  return Object.freeze({ allowed, ofOrganization, text, bytes, maxBytes });
+  const shared = { allowed, ofOrganization, text, bytes, maxBytes };
+  const roles = roleTexts(rest.roles);
+  const rolesAllowed = rest.rolesAllowed === true;
+  if (role === undefined)
+    return Object.freeze(
+      roles === null
+        ? shared
+        : {
+            ...shared,
+            beside: instructionRoles.map((name) => roles[name]),
+            rolesAllowed,
+          },
+    );
+  if (roles === null) return null;
+  const own = roles[role];
+  return Object.freeze({
+    ...shared,
+    allowed: allowed && (rolesAllowed || own !== ""),
+    text: own,
+    bytes: utf8Bytes(own),
+    role,
+    beside: [text],
+    rolesAllowed,
+  });
+}
+
+function roleTexts(value: unknown): Record<InstructionRole, string> | null {
+  if (typeof value !== "object" || value === null) return null;
+  const roles = value as Readonly<Record<string, { text?: unknown } | null>>;
+  const chat = roles.chat?.text;
+  const buddy = roles.buddy?.text;
+  return typeof chat === "string" && typeof buddy === "string"
+    ? { chat, buddy }
+    : null;
 }
 
 /** What the bound counts: UTF-8 bytes, never characters. Czech takes up to
  * two bytes a character. */
 export const utf8Bytes = (text: string): number =>
   new TextEncoder().encode(text).length;
+
+/** What the bound counts of a draft: the largest text an AGENTS.md would
+ * hold with it, together with the text beside it. */
+export const draftBytes = ({ saved, text }: OwnInstructionsDraft): number =>
+  Math.max(
+    utf8Bytes(text),
+    ...(saved.beside ?? []).map((other) =>
+      utf8Bytes(
+        saved.role === undefined
+          ? joinedInstructions(text, other)
+          : joinedInstructions(other, text),
+      ),
+    ),
+  );
 
 export type OwnInstructionsDraft = {
   /** What is saved, as the profile was last read. */
@@ -103,6 +165,9 @@ function draftProblem(draft: OwnInstructionsDraft, copy: Copy): string | null {
   const problem = ownInstructionsProblem(draft.text);
   if (problem === "too-long" || utf8Bytes(draft.text) > maxBytes)
     return fill(copy.ownTooLong, { maxBytes });
+  // An empty text is a removal, which only makes room.
+  if (draft.text !== "" && draftBytes(draft) > maxBytes)
+    return fill(copy.ownTooLongTogether, { maxBytes });
   if (problem === "not-plain-text") return copy.ownNotPlain;
   if (problem === "blank") return copy.ownBlank;
   return null;
@@ -110,8 +175,11 @@ function draftProblem(draft: OwnInstructionsDraft, copy: Copy): string | null {
 
 /** The form as it is drawn. */
 export type OwnInstructionsForm = Readonly<{
+  title: string;
+  hint: string;
   /** Whose the instructions are, on a Work Environment: there from the
-   * first drawing, before anything is saved. The core's words. */
+   * first drawing, before anything is saved. The core's words, once for the
+   * page: with the shared text, which the roles' forms stand under. */
   notice: string | null;
   /** „N z 4096 bajtů“. */
   count: string;
@@ -139,14 +207,42 @@ export function ownInstructionsForm(
   copy: Copy,
 ): OwnInstructionsForm | null {
   if (!draft.saved.allowed) return null;
-  const bytes = utf8Bytes(draft.text);
+  const { role, maxBytes } = draft.saved;
+  const bytes = draftBytes(draft);
+  const withOthers = role !== undefined || bytes > utf8Bytes(draft.text);
   const problem = draftProblem(draft, copy);
   const dirty = ownInstructionsDirty(draft);
   const conflict = draft.conflict !== null;
   return Object.freeze({
-    notice: draft.saved.ofOrganization ? ownInstructionsNotice[locale] : null,
-    count: fill(copy.ownCount, { bytes, maxBytes: draft.saved.maxBytes }),
-    over: bytes > draft.saved.maxBytes,
+    title:
+      role === undefined
+        ? copy.ownTitle
+        : role === "buddy"
+          ? copy.ownTitleBuddy
+          : copy.ownTitleChat,
+    hint:
+      role === undefined
+        ? draft.saved.rolesAllowed === true
+          ? `${copy.ownHint} ${copy.ownHintShared}`
+          : copy.ownHint
+        : draft.saved.rolesAllowed !== true
+          ? copy.ownHintNoRoles
+          : role === "buddy"
+            ? copy.ownHintBuddy
+            : copy.ownHintChat,
+    notice:
+      draft.saved.ofOrganization && role === undefined
+        ? ownInstructionsNotice[locale]
+        : null,
+    count: fill(
+      !withOthers
+        ? copy.ownCount
+        : role === undefined
+          ? copy.ownCountWithRole
+          : copy.ownCountWithShared,
+      { bytes, maxBytes },
+    ),
+    over: bytes > maxBytes,
     problem,
     conflict: conflict ? draft.saved.text : null,
     save:
@@ -189,6 +285,7 @@ export function ownInstructionsOutcome(
   removed: boolean,
   maxBytes: number,
   copy: Copy,
+  role?: InstructionRole,
 ): Readonly<{ saved: boolean; notice: string; needsRefresh: boolean }> {
   const answer =
     typeof value === "object" && value !== null
@@ -197,7 +294,13 @@ export function ownInstructionsOutcome(
   if (ok && (answer.kind === "updated" || answer.kind === "unchanged"))
     return {
       saved: true,
-      notice: removed ? copy.ownRemoved : copy.ownSaved,
+      notice: removed
+        ? copy.ownRemoved
+        : role === "buddy"
+          ? copy.ownSavedBuddy
+          : role === "chat"
+            ? copy.ownSavedChat
+            : copy.ownSaved,
       needsRefresh: false,
     };
   const refused = (notice: string, needsRefresh = false) => ({
@@ -211,6 +314,11 @@ export function ownInstructionsOutcome(
     return refused(copy.ownContextLarge);
   if (answer.reason === "own-instructions-unavailable")
     return refused(copy.ownUnavailable, true);
+  if (answer.reason === "role-instructions-unavailable")
+    return refused(copy.ownRoleUnavailable, true);
+  // The text beside this one grew elsewhere: its size is read again.
+  if (answer.reason === "role-instructions-too-large")
+    return refused(fill(copy.ownTooLongTogether, { maxBytes }), true);
   if (answer.reason === "stale-revision") return refused(copy.voiceStale, true);
   if (answer.error === "invalid-own-instructions") {
     if (answer.problem === "too-long")

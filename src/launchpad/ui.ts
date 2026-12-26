@@ -130,6 +130,7 @@ import { createMarketplacePanel } from "./marketplace-panel";
 import type { MarketplaceAnswer } from "./marketplace-refresh";
 import { createMemoryPanel } from "./memory-panel";
 import { memoryListed } from "./memory-view";
+import { messageApprovalPanel } from "./message-approval-panel";
 import { type MessageKey, messages } from "./messages";
 import { moduleCopy } from "./module-view";
 import { createNewModuleDialog } from "./new-module-dialog";
@@ -2082,7 +2083,8 @@ function relabel() {
   connections.render();
   computersPanel.render();
   theme.render();
-  ownInstructions.render();
+  messageApproval.render();
+  for (const panel of ownInstructions) panel.render();
   vaultPage.render();
   memoryPanel.render();
   if (framed) marketplace.render();
@@ -2158,7 +2160,9 @@ async function load() {
   // preset); the page's start reads it once, or carries it.
   if (!first) void readShell();
   voice.load(current);
-  ownInstructions.load(current);
+  // Before the forms, so its card stands above them.
+  messageApproval.load(current);
+  for (const panel of ownInstructions) panel.load(current);
   drawMachine();
   // One fixed option on a public Environment (the Try overlay, F55's
   // addendum of 2026-10-20).
@@ -2324,7 +2328,10 @@ const voice = voicePanel({
 });
 // The person's own instructions for agents (root decision 0233), in the
 // same section under the voice; drawn only where the Environment has them.
-const ownInstructions = ownInstructionsPanel({
+// The shared text first, then the text of each role (#1710), which is drawn
+// only where Buddy has his folder. Each form appends itself, in this order.
+// The approval of messages to people stands above them.
+const communication = {
   host: () => {
     const section = document.getElementById("section-communication");
     if (!section) throw new Error("Missing section: communication");
@@ -2337,7 +2344,14 @@ const ownInstructions = ownInstructionsPanel({
     controls.apply.disabled = true;
     await load();
   },
-});
+};
+const messageApproval = messageApprovalPanel(communication);
+const ownInstructions = ([undefined, "buddy", "chat"] as const).map((role) =>
+  ownInstructionsPanel({
+    ...(role === undefined ? {} : { role }),
+    ...communication,
+  }),
+);
 // The Environment's theme (root decision 0208): Settings → Obecné → Téma
 // Prostředí. A choice is declared in this page at once and kept in the page's
 // shell document, so the next reading of it changes nothing.

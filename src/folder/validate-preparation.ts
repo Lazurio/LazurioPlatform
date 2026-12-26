@@ -148,6 +148,11 @@ export async function validatePreparation(
     {
       agentVoice: preferences.agentVoice ?? null,
       ownInstructions: preferences.customInstructions,
+      roleInstructions: {
+        chat: preferences.roleInstructions?.chat?.text ?? "",
+        buddy: preferences.roleInstructions?.buddy?.text ?? "",
+      },
+      messagesWithoutApproval: preferences.messagesWithoutApproval === true,
       preset: preferences.preset.name,
       profile: preferences.profile,
       machine: preferences.machine,

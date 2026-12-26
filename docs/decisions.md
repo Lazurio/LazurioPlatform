@@ -1893,13 +1893,15 @@ shipped at the time.
   (`src/tools/catalog.ts`, rendered into `manual/this-machine.md` and the Launchpad's Tools
   panel) points to the same rule: Composio's externally visible write, including the submission
   of a form, a wacli message and a gogcli mail, calendar change or file share are a Publication;
-  the usage of gh and neon does not carry the rule (2026-10-05).
+  the usage of gh and neon does not carry the rule (2026-10-05). Since 2026-12-24 a message and a
+  mail follow the rule on messages instead (below).
 - **Everything that asks for consent follows the same consent (2026-10-28).** The manual's
   handoff asks the Publication pair only when the user has not allowed Publication in advance;
   otherwise the agent publishes and says so. Its merge step, the issue mandate, Microsoft 365
   mail (`send`/`sendMail`), Integrations' writes and Executor approvals take the user's consent,
-  also given in advance and not taken back. The `new-module` skill merges right away under such
-  consent and asks otherwise.
+  also given in advance and not taken back; since 2026-12-24 a message to a person follows its own
+  rule instead (the approval of messages, below). The `new-module` skill merges right away under
+  such consent and asks otherwise.
 - **Release.** A Release follows the user's explicit instruction or a standing mandate a
   decision records, as a merge does under decision 0103 (2026-11-02).
 - **The pull-request lifecycle (Matěj, 2026-09-22; refined 2026-10-24).** From the first push
@@ -2562,6 +2564,85 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
   Buddy GEN3's layer renders neither the custom voice nor the own instructions. Buddy GEN4's
   `AGENTS.md` renders both, the same section after the same voice (`src/folder/buddy-gen4.ts`;
   decision 0233's addendum of 2026-11-25).
+- **One text for both roles, and one for each (2026-12-24, #1710).** A harness gives a thread the
+  `AGENTS.md` of the folder it starts in, so that file names the role: the Folder's says that a
+  thread there is a Lazurio Chat thread, an agent, the user's worker; Buddy's says that a thread
+  there is Buddy, the user's partner. The Folder's sentence is left out on an Environment with
+  automations and on a public one for visitors, where its agents are no person's workers.
+  `customInstructions` stays the shared text of both. Beside it `preferences.json` may hold
+  `roleInstructions`, with `chat` and `buddy`, each a `text` and the lines `undone` in it.
+  - **Rendering.** The section of own instructions holds the shared text and then that of the
+    file's role, in one fence; the other role's text is in no output of that folder. In Buddy's
+    file the voice and the section moved right behind the first sentences, because Gemini reads
+    about 24 kB of the file and the section stood past that.
+  - **Bounds.** The shared text and a role's text take 4,096 bytes together, for each role, and
+    the budget shared with the custom voice counts the same joined text. A save after which a
+    role would be over is refused as `role-instructions-too-large`, whichever text changed.
+  - **Where.** Only where a person has own instructions and the entry names Buddy's folder
+    (`roleInstructionsAllowed`); elsewhere there is one role and a save is refused as
+    `role-instructions-unavailable`. A text recorded before that changed can still be removed.
+  - **Surfaces.** `lazurio folder instructions show | add | set | clear` take `--for chat|buddy`;
+    without it they speak about the shared text, as before. Settings draws two more forms under
+    the shared one, „Jen pro Buddyho“ and „Jen pro vlákna Lazurio Chatu“. An agent's `add`
+    refuses a line that left any of the texts, so an undone line does not return through another.
+  - **Stored state.** The key is absent until a first text for a role is saved, so an update
+    changes no byte of what a person saved before, and a Folder without such a text stays
+    readable by an older release as far as this key goes. An older release refuses a state that
+    holds the key as `unknown-field`, also after both texts were removed when a line
+    stays in `undone`. The product has no command that returns to an older release (F21).
+  - **Personal files of the harnesses** (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`) stay the
+    person's; Buddy's file no longer says that they are loaded beside it.
+- **The approval of messages to people (2026-12-24, #1711; root decision 0233, the addendum of that
+  day on the approval of messages).** On for every person who has the switch; they may turn it off
+  in Settings.
+  - **Stored state.** `preferences.json` holds only the consent, `messagesWithoutApproval: true`.
+    Absent is on, so an update writes nothing, and turning it on again removes the key. An older
+    release refuses a state that holds the key as `unknown-field`.
+  - **Rendering.** Both files say the same sentence: `messagesApproval` while it is on,
+    `messagesConsent` once it is off. Buddy's adds only his role: the signature and the Control
+    Plane. Where a person has no own instructions there is no switch and the approval is always on
+    (`messagesApprovalAlways`); a public Environment publishes nothing and says it in the manual
+    alone. An Environment with automations has a third wording (`messagesMandate`, below). Where the
+    person's text no longer fits and is set aside, both files ask for approval, because a stricter
+    rule may be in that text.
+  - **What changed for whom.** With the approval on, a permission given in advance no longer sends
+    a message whose wording the user has not approved. That is new for Chat threads on the person's
+    own computer, a Personal and a Work Environment, and for every agent of a Team Environment and
+    a Sensitive one. For Buddy it was so before.
+    A scheduled task a person had allowed in advance to send messages stops sending them after the
+    update, until the person turns the approval off: the manual has it prepare the wording and say
+    in its thread that it waits, never end silently (2026-12-26). It writes the same with the
+    switch, without it and, outside a recorded mandate, on an Environment with automations.
+  - **An Environment with automations: a recorded mandate (2026-12-26).** On
+    `hosted-organization-steward` a bot sends a message without an approved wording only within a
+    mandate a person explicitly recorded for messages; mandates recorded before stay valid and a
+    general permission in advance is not enough. Everything else waits for the approval of the
+    wording. A bot never records, widens or renews a mandate itself. `AGENTS.md` and the AI
+    Employee's Buddy file say it (`messagesMandate`), the manual with what a mandate is and is
+    not. Where a mandate may be recorded, turning on replies without approval in a channel's
+    settings included, is this implementation's reading of the decision (0233, the addendum of
+    2026-12-26).
+  - **One rule for the other texts.** `manual/working-here.md` says in „Zprávy lidem“
+    (`messagesToPeople`) what holds with the approval on and off and what is no message: a
+    calendar invitation, a file share, a form, a Publication in a Module's application, work on
+    GitHub. The rest of the manual, the glossary, the tools' usage, the device kit and the
+    computer's server name that rule (`src/folder/messages-rule.ts`) and say none of their own;
+    where a tool also writes otherwise, only that other write is called a Publication.
+    `tests/folder-message-consent-texts.test.ts` holds this over every rendered text with the
+    switch on and off and lists the exceptions.
+  - **The limit of `AGENTS.md`.** Where the consent would not fit, or the person's text is already
+    set aside, turning the approval off is refused with `voice-context-too-large`, because the
+    consent would be saved and hold nowhere. Turning it on is never refused by it. Where a saved
+    consent stops fitting later, it stays saved and does not hold: Settings and the command line
+    say so (`messageApprovalHeld`).
+  - **Surfaces.** The switch „Schvalovat před odesláním“ stands above the own instructions and
+    saves at once through `POST /api/message-approval/update` with `{expectedRevision,
+    required}`; a public Environment answers it as absent and one without own instructions
+    refuses it. `lazurio folder instructions message-approval` reads the state; with `on` or `off`
+    it answers `settings-only` with the address. The manual tells agents the same.
+  - **Whose it is.** A refresh whose handover names another person (by GitHub id or Lazurio
+    subject, not by login) drops the key, and so does one that first names a person by the other
+    of the two; the approval is then on until the person turns it off again.
 
 ### F14: rejected alternatives
 
@@ -2590,6 +2671,9 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
 | Edit the generated `AGENTS.md` by hand and keep the edit by a three-way merge | A second truth, with a conflict on every release (F3) |
 | The harness's personal instructions as Lazurio's advice | One harness each, outside the Folder, invisible to the Organization and Lazurio |
 | Own instructions as the last section of `AGENTS.md` | The agent meets its person last |
+| The consent to messages as a line of the own instructions | Free text would grant something, against 0233, and an agent could write it |
+| Storing the approval as a value for everyone | An update would write state for people who never chose |
+| A file of instructions per role, or a list of roles a person defines (#1710) | A second place for the same text; there are two roles, each with its folder |
 | The person's instruction winning over the Organization's rules for working habits | Leaves the line between a habit and a process to the agent |
 | Only the person sees a Work Environment's own instructions | Lazurio could not guarantee it on the Organization's computer |
 | Make room in `AGENTS.md` (#758) before the own instructions ship | About 4 KiB of rule text would have to leave `AGENTS.md` first, and the feature would wait for it |

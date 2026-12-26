@@ -83,6 +83,7 @@ import { withFolderReadLock } from "../folder/lock";
 import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
 import { deviceAgentServed } from "../folder/manual";
 import {
+  isInstructionRole,
   maxOwnInstructionsBytes,
   ownInstructionsProblem,
 } from "../folder/own-instructions";
@@ -101,6 +102,7 @@ import {
 } from "../folder/state";
 import { ownDataValue } from "../folder/state-fields";
 import {
+  updateMessageApproval,
   updateOwnInstructions,
   updateProfile,
   updateTools,
@@ -746,12 +748,19 @@ export function ensureStatus(result: ModuleAnswer | ModuleBlocked): number {
 
 // What `POST /api/profile` says of the person's own instructions: the
 // recorded state where the Environment has them, and no text where it has
-// none.
+// none: not the shared one, not a role's, nor a line that left one of them.
 function shownOwnInstructions(
   preferences: Parameters<typeof ownInstructionsOf>[0],
 ) {
   const recorded = ownInstructionsOf(preferences);
-  return recorded.allowed ? recorded : { ...recorded, text: "", bytes: 0 };
+  if (recorded.allowed) return recorded;
+  const {
+    undone: _undone,
+    roles: _roles,
+    messageApproval: _approval,
+    ...rest
+  } = recorded;
+  return { ...rest, text: "", bytes: 0 };
 }
 
 // The tools operations that change what the tools report (an installation,
@@ -3976,11 +3985,20 @@ export async function startLaunchpad(
           // changes the text and nothing else, over the same planner and
           // transaction as a profile change. A public Environment has none
           // and its visitors change none: absent, before anything is read.
-          const value = stateFields(input, ["expectedRevision", "text"]);
+          // `for` names the role whose text it is (#1710); without it, the
+          // shared text.
+          const withRole = ownDataValue(input, "for") !== undefined;
+          const value = stateFields(input, [
+            "expectedRevision",
+            "text",
+            ...(withRole ? ["for"] : []),
+          ]);
           if (publicEnvironment) return response({ error: "not-found" }, 404);
           const expectedRevision = revisionOf(value.expectedRevision);
           if (expectedRevision === null)
             return response({ error: "invalid-revision" }, 400);
+          if (withRole && !isInstructionRole(value.for))
+            return response({ error: "invalid-instruction-role" }, 400);
           // Named before the planner, which would only throw: an empty text
           // is not "none" (null is), and the rest is `ownInstructionsProblem`.
           const problem =
@@ -4000,7 +4018,26 @@ export async function startLaunchpad(
             );
           const result = await updateOwnInstructions(folder, expectedRevision, {
             text: value.text,
+            ...(withRole ? { for: value.for } : {}),
           });
+          return response(result, result.kind === "blocked" ? 409 : 200);
+        }
+        if (url.pathname === "/api/message-approval/update") {
+          // The approval of messages to people (root decision 0233's addendum
+          // of 2026-12-24): `required` false is the person's standing consent,
+          // given only here. A public Environment has none: absent.
+          const value = stateFields(input, ["expectedRevision", "required"]);
+          if (publicEnvironment) return response({ error: "not-found" }, 404);
+          const expectedRevision = revisionOf(value.expectedRevision);
+          if (expectedRevision === null)
+            return response({ error: "invalid-revision" }, 400);
+          if (typeof value.required !== "boolean")
+            return response({ error: "invalid-message-approval" }, 400);
+          const result = await updateMessageApproval(
+            folder,
+            expectedRevision,
+            value.required,
+          );
           return response(result, result.kind === "blocked" ? 409 : 200);
         }
         if (!["/api/preview", "/api/update"].includes(url.pathname))

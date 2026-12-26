@@ -24,6 +24,7 @@ import {
   readFolderTools,
 } from "../src/folder/inspect-tools-change";
 import { renderManual } from "../src/folder/manual";
+import { messagesRule } from "../src/folder/messages-rule";
 import { outputPaths } from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import { type PresetName, presetProfile } from "../src/folder/presets";
@@ -172,33 +173,76 @@ test("the catalog tiers and setup modes; the operator's other tools are not acti
   // A tool that writes outside (mail, messages, forms, connected
   // applications) points to the prepare-first rule: unfinished work, and the
   // user's explicit “Publish” for it is the full mandate to finish it
-  // (decision F14, addenda 2026-10-05 and 2026-10-24).
-  for (const [name, writesOutside] of [
-    ["gh", false],
-    ["executor", true],
-    ["composio", true],
-    ["bitwarden", true],
-    ["wacli", true],
-    ["gogcli", true],
-    ["neon", false],
+  // (decision F14, addenda 2026-10-05 and 2026-10-24). One that sends messages
+  // to people names their rule instead, and only its other writes are a
+  // Publication: never both for one message.
+  const publication = {
+    cs: " je Publikace: práci připrav a nech ji nedokončenou; výslovné „Publikuj“ uživatele k ní je plný mandát k jejímu dokončení (`manual/working-here.md`).",
+    en: " is a Publication: prepare the work and leave it unfinished; the user's explicit “Publish” for it is the full mandate to finish it (`manual/working-here.md`).",
+  };
+  for (const [name, message, write] of [
+    ["gh", null, null],
+    [
+      "executor",
+      ["Zprávu lidem", "A message to people"],
+      [
+        "Jiný zápis viditelný navenek přes Integraci (zveřejnění, sdílení, smazání)",
+        "Another externally visible write through an Integration (publishing, sharing, deleting)",
+      ],
+    ],
+    [
+      "composio",
+      ["Zprávu lidem", "A message to people"],
+      [
+        "Jiný zápis viditelný navenek (odevzdání formuláře, zveřejnění, smazání)",
+        "Another externally visible write (submitting a form, publishing, deleting)",
+      ],
+    ],
+    [
+      "bitwarden",
+      [
+        "Zprávu lidem poslanou s přístupem z trezoru",
+        "A message to people sent with a credential of the vault",
+      ],
+      [
+        "Jiný navenek viditelný zápis do služby, ke které přístup z trezoru patří,",
+        "Another externally visible write to the service a credential of the vault belongs to",
+      ],
+    ],
+    ["wacli", ["Odeslání zprávy", "Sending a message"], null],
+    [
+      "gogcli",
+      ["Odeslání pošty", "Sending mail"],
+      [
+        "Změna kalendáře (i pozvánka) nebo sdílení souboru",
+        "Changing a calendar (an invitation too) or sharing a file",
+      ],
+    ],
+    ["neon", null, null],
   ] as const)
-    for (const locale of ["cs", "en"] as const)
+    for (const [index, locale] of (["cs", "en"] as const).entries()) {
+      const usage = findTool(name)?.activation?.usage[locale] ?? "";
+      const rule =
+        message === null
+          ? ""
+          : ` ${message[index]} ${locale === "cs" ? "řídí" : "follows"} ${messagesRule[locale]}.`;
+      const other =
+        write === null ? "" : ` ${write[index]}${publication[locale]}`;
       expect([
         name,
         locale,
-        findTool(name)?.activation?.usage[locale].endsWith(
-          locale === "cs"
-            ? " je Publikace: práci připrav a nech ji nedokončenou; výslovné „Publikuj“ uživatele k ní je plný mandát k jejímu dokončení (`manual/working-here.md`)."
-            : " is a Publication: prepare the work and leave it unfinished; the user's explicit “Publish” for it is the full mandate to finish it (`manual/working-here.md`).",
-        ),
-      ]).toEqual([name, locale, writesOutside]);
+        usage.endsWith(`${rule}${other}`),
+        usage.includes(messagesRule[locale]),
+        usage.includes(publication[locale]),
+      ]).toEqual([name, locale, true, message !== null, write !== null]);
+    }
   // Composio serves only the Integrace whose path it is, and an agent never
   // connects an app: the person does, on its card (decision F42).
   expect(findTool("composio")?.activation?.usage.cs).toContain(
-    "Composio používej jen pro Integrace, jejichž cestou je Composio (`lazurio integrations list --json`): nástroje najdeš přes `composio search` a spustíš přes `composio execute`. Aplikaci sám nepřipojuj; chybí-li, pošli uživateli odkaz na její kartu v Apps → Integrace. Zápis viditelný navenek (odeslání, odevzdání formuláře, zveřejnění, smazání) je Publikace: práci připrav a nech ji nedokončenou;",
+    "Composio používej jen pro Integrace, jejichž cestou je Composio (`lazurio integrations list --json`): nástroje najdeš přes `composio search` a spustíš přes `composio execute`. Aplikaci sám nepřipojuj; chybí-li, pošli uživateli odkaz na její kartu v Apps → Integrace. Zprávu lidem řídí pravidlo „Zprávy lidem“ v `manual/working-here.md`. Jiný zápis viditelný navenek (odevzdání formuláře, zveřejnění, smazání) je Publikace: práci připrav a nech ji nedokončenou;",
   );
   expect(findTool("composio")?.activation?.usage.en).toContain(
-    "Use Composio only for the Integrations whose path is Composio (`lazurio integrations list --json`): find tools with `composio search` and run them with `composio execute`. Never connect an app yourself; when one is missing, send the user the link to its card in Apps → Integrations. An externally visible write (sending, submitting a form, publishing, deleting) is a Publication: prepare the work and leave it unfinished;",
+    "Use Composio only for the Integrations whose path is Composio (`lazurio integrations list --json`): find tools with `composio search` and run them with `composio execute`. Never connect an app yourself; when one is missing, send the user the link to its card in Apps → Integrations. A message to people follows the rule “Messages to people” in `manual/working-here.md`. Another externally visible write (submitting a form, publishing, deleting) is a Publication: prepare the work and leave it unfinished;",
   );
   for (const locale of ["cs", "en"] as const) {
     const composio = findTool("composio")?.activation;
@@ -742,7 +786,7 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-217");
+  expect(instructionTemplateRevision).toBe("base-instructions-218");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
@@ -766,7 +810,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-217");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-218");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(

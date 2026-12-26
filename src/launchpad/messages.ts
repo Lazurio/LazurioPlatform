@@ -34,17 +34,54 @@ const en = {
   // The person's own instructions for agents (root decision 0233), below
   // the voice. The sizes are UTF-8 bytes; the tokens in braces are filled
   // by own-instructions-view.ts.
+  // The approval of messages to people (root decision 0233's addendum of
+  // 2026-12-24), drawn by message-approval-panel.ts above the instructions.
+  approvalTitle: "Messages to people",
+  approvalLabel: "Approve before sending",
+  approvalOn:
+    "On: before an agent sends a message to someone for you, it shows you the wording and waits for your approval.",
+  approvalOff:
+    "Off: agents may send messages to people without asking. It allows no merge, form, payment or access, and an Organization's stricter rule wins.",
+  approvalBuddy: "The same goes for Buddy.",
+  approvalSaved: "Saved. It holds for new agent conversations.",
+  approvalHeld:
+    "Off, but it does not hold yet: the combined agent instructions are too long, so agents still wait for your approval. Shorten your own instructions, the voice or your tool notes.",
+  approvalFailed:
+    "The change was not saved. The switch shows what is saved; try it again.",
+  approvalUnknown:
+    "It could not be checked what is saved, so the switch may show an old state. Reload the page.",
+  approvalContextLarge:
+    "Not saved: the combined agent instructions would be too long. Shorten your own instructions, the voice or your tool notes and try again.",
   ownTitle: "Own instructions for agents",
   ownHint:
     "Tell agents how to work with you: how to answer, what to ask about, what to always do. This grants nothing; where they conflict, Lazurio's and the Organization's rules win.",
+  // Where Buddy has his folder (#1710): the text above is the shared one,
+  // and each role has a form of its own under it.
+  ownHintShared: "Buddy and Lazurio Chat threads both get them.",
+  ownTitleBuddy: "Only for Buddy",
+  ownHintBuddy:
+    "Only Buddy, your partner, gets these, together with the shared instructions above.",
+  ownTitleChat: "Only for Lazurio Chat threads",
+  ownHintChat:
+    "Only Lazurio Chat threads, the agents who work for you, get these, together with the shared instructions above.",
+  ownHintNoRoles:
+    "No agent gets these now, because Buddy has no folder of his own here. You can remove them.",
   ownCount: "{bytes} of {maxBytes} bytes",
+  ownCountWithRole:
+    "{bytes} of {maxBytes} bytes, counted with the longer text for one role",
+  ownCountWithShared:
+    "{bytes} of {maxBytes} bytes, counted with the shared instructions",
   ownRemove: "Remove instructions",
   ownSaved:
     "Saved. The instructions are in the AGENTS.md of {this}; new agent conversations that read it get them.",
+  ownSavedBuddy: "Saved. Buddy gets them in new conversations.",
+  ownSavedChat: "Saved. New Lazurio Chat threads get them.",
   ownRemoved:
     "The own instructions are removed. New conversations no longer get them.",
   ownTooLong:
     "The text is longer than {maxBytes} bytes. Shorten it; an accented letter takes two bytes.",
+  ownTooLongTogether:
+    "The shared instructions and those for one role may take {maxBytes} bytes together. Shorten one of the two texts; an accented letter takes two bytes.",
   ownNotPlain:
     "Own instructions are plain text. Remove the control characters (other than tab and line ends), for example ones copied from a terminal.",
   ownBlank:
@@ -55,6 +92,8 @@ const en = {
     "With this text the combined agent instructions would be too long. Shorten the instructions, the voice or your tool notes and save again.",
   ownUnavailable:
     "{This} has no own instructions. Your own computer, a Personal Environment and a Work Environment assigned to one person have them. Load current settings.",
+  ownRoleUnavailable:
+    "Instructions for one role can't be saved {in this}, because Buddy has no folder of his own here. Load current settings.",
   // The saved text changed elsewhere while a draft was open: the person
   // chooses which text holds before anything is saved.
   ownConflict:
@@ -2558,16 +2597,49 @@ const cs: Record<MessageKey, string> = {
   voiceStale:
     "Nastavení se mezitím změnilo. Rozepsaný text zůstává. Načtěte aktuální nastavení, zkontrolujte text a uložte ho znovu.",
   voiceRefresh: "Načíst aktuální nastavení",
+  approvalTitle: "Zprávy lidem",
+  approvalLabel: "Schvalovat před odesláním",
+  approvalOn:
+    "Zapnuto: než agent za vás někomu odešle zprávu, ukáže vám její znění a počká na vaše schválení.",
+  approvalOff:
+    "Vypnuto: agenti smějí posílat zprávy lidem bez ptaní. Merge, formuláře, platby ani přístupy tím nepovolujete a přísnější pravidlo Organizace má přednost.",
+  approvalBuddy: "Totéž platí pro Buddyho.",
+  approvalSaved: "Uloženo. Platí pro nové konverzace agentů.",
+  approvalHeld:
+    "Vypnuto, ale zatím to neplatí: celé instrukce pro agenty jsou příliš dlouhé, takže agenti na vaše schválení dál čekají. Zkraťte vlastní pokyny, tón nebo poznámky k nástrojům.",
+  approvalFailed:
+    "Změna se neuložila. Přepínač ukazuje, co je uložené; zkuste to znovu.",
+  approvalUnknown:
+    "Nepodařilo se ověřit, co je uložené, přepínač proto může ukazovat starý stav. Načtěte stránku znovu.",
+  approvalContextLarge:
+    "Neuloženo: celé instrukce pro agenty by byly příliš dlouhé. Zkraťte vlastní pokyny, tón nebo poznámky k nástrojům a zkuste to znovu.",
   ownTitle: "Vlastní pokyny pro agenty",
   ownHint:
     "Řekněte agentům, jak s vámi mají pracovat: jak odpovídat, na co se ptát, co dělat vždy. Nic tím neudělujete; při střetu platí pravidla Lazuria a Organizace.",
+  ownHintShared: "Dostane je Buddy i vlákna Lazurio Chatu.",
+  ownTitleBuddy: "Jen pro Buddyho",
+  ownHintBuddy:
+    "Tyto pokyny dostane jen Buddy, váš parťák, spolu se společnými pokyny výš.",
+  ownTitleChat: "Jen pro vlákna Lazurio Chatu",
+  ownHintChat:
+    "Tyto pokyny dostanou jen vlákna Lazurio Chatu, agenti, kteří pro vás pracují, spolu se společnými pokyny výš.",
+  ownHintNoRoles:
+    "Tyto pokyny teď žádný agent nedostává, protože tu Buddy nemá vlastní složku. Můžete je odebrat.",
   ownCount: "{bytes} z {maxBytes} bajtů",
+  ownCountWithRole:
+    "{bytes} z {maxBytes} bajtů, počítáno s delším textem pro jednu roli",
+  ownCountWithShared:
+    "{bytes} z {maxBytes} bajtů, počítáno se společnými pokyny",
   ownRemove: "Odebrat pokyny",
   ownSaved:
     "Uloženo. Pokyny jsou v AGENTS.md {tohoto}; dostanou je nové konverzace agentů, které ho čtou.",
+  ownSavedBuddy: "Uloženo. Buddy je dostane v nových konverzacích.",
+  ownSavedChat: "Uloženo. Dostanou je nová vlákna Lazurio Chatu.",
   ownRemoved: "Vlastní pokyny jsou odebrané. Nové konverzace je už nedostanou.",
   ownTooLong:
     "Text je delší než {maxBytes} bajtů. Zkraťte ho; písmeno s diakritikou zabere dva bajty.",
+  ownTooLongTogether:
+    "Společné pokyny a pokyny pro jednu roli smějí mít dohromady {maxBytes} bajtů. Zkraťte jeden z obou textů; písmeno s diakritikou zabere dva bajty.",
   ownNotPlain:
     "Vlastní pokyny jsou prostý text. Odstraňte řídicí znaky (kromě tabulátoru a konce řádku), třeba zkopírované z terminálu.",
   ownBlank: "Text obsahuje jen mezery. Napište pokyny, nebo je odeberte.",
@@ -2577,6 +2649,8 @@ const cs: Record<MessageKey, string> = {
     "S tímto textem by celé instrukce pro agenty byly příliš dlouhé. Zkraťte pokyny, tón nebo poznámky k nástrojům a uložte znovu.",
   ownUnavailable:
     "{Toto} vlastní pokyny nemá. Má je váš počítač, Osobní Prostředí a Pracovní Prostředí přiřazené jednomu člověku. Načtěte aktuální nastavení.",
+  ownRoleUnavailable:
+    "Pokyny jen pro jednu roli {v tomto} uložit nejde, protože tu Buddy nemá vlastní složku. Načtěte aktuální nastavení.",
   ownConflict:
     "Uložené pokyny se mezitím změnily jinde, například je doplnil agent. Než uložíte, vyberte, které znění platí.",
   ownConflictSaved: "Uložené znění",

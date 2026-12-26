@@ -38,7 +38,7 @@ export const deviceAgentHeading = t(
 );
 
 /** The kit's revision; raise it when the kit's local text changes. */
-export const deviceAgentKitRevision = 8;
+export const deviceAgentKitRevision = 9;
 
 const headingText = (locale: "cs" | "en") =>
   deviceAgentHeading[locale].replace(/^## /, "");
@@ -264,8 +264,8 @@ export const deviceAgentRules: readonly Text[] = [
     "- **PowerPoint:** work on a copy, keep the company template and save an editable PPTX. Check the changed slide in the application, move the file to the Environment (part 4), verify the digest and give the user a link from Lazurio. Delete your temporary copy only after a verified transfer. Do not tidy the user's files.",
   ),
   t(
-    "- **Outlook:** použij jeho účet a podpis a připrav jen neodeslaný koncept. Odeslání potřebuje samostatný souhlas uživatele.",
-    "- **Outlook:** use their account and signature and prepare only an unsent draft. Sending needs the user's separate consent.",
+    "- **Outlook:** použij jeho účet a podpis a připrav neodeslaný koncept. Odeslání řídí pravidlo „Zprávy lidem“ v `KOREN/manual/working-here.md`; když tam není, potřebuje samostatný souhlas uživatele.",
+    "- **Outlook:** use their account and signature and prepare an unsent draft. Sending follows the rule “Messages to people” in `KOREN/manual/working-here.md`; where it is missing, sending needs the user's separate consent.",
   ),
   blank,
   t(

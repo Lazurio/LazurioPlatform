@@ -278,7 +278,7 @@ button.menu-item { width: 100%; border: 0; background: transparent; font-weight:
 .update-slot > .update { max-width: 40rem; margin: 52px auto 0; }
 .topbar:not([hidden]) ~ .update-slot > .update { margin-top: 12px; }
 /* A finger's target, 44 px, on a touch screen and in a phone's width (as
-   #own-text above): the buttons grow; the release notes link and the × keep
+   .own-text above): the buttons grow; the release notes link and the × keep
    their look and get a 44 px tall hit area by padding that a negative margin
    takes back, so the layout does not move (QA of #1532). */
 @media (pointer: coarse), (max-width: 767px) {
@@ -382,20 +382,22 @@ main > section, .stack { display: flex; flex-direction: column; gap: 28px; min-w
 .card.voice-card { padding: 20px; display: grid; gap: 14px; }
 .voice-meta, .voice-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .voice-meta { justify-content: space-between; color: var(--muted-fg); font-size: 14px; }
-#voice-text, #own-text { width: 100%; resize: vertical; min-height: 320px; font: inherit; line-height: 1.65; padding: 14px; }
+#voice-text, .own-text { width: 100%; resize: vertical; min-height: 320px; font: inherit; line-height: 1.65; padding: 14px; }
 /* The person's own instructions (own-instructions-panel.ts) under the voice:
    the same card and actions. A field under 16 px makes a phone zoom into it
    on focus and stay there, so a touch screen and the page's phone layout
    get 16 px. */
-#own-text { min-height: 180px; }
+.own-text { min-height: 180px; }
+/* A text for one role is a supplement of the shared one above it. */
+#own-buddy-text, #own-chat-text { min-height: 112px; }
 /* The card's rule between rows is not for the lines under the field. */
-#own-form .voice-card > p { border-top: 0; }
-@media (pointer: coarse), (max-width: 767px) { #own-text { font-size: 16px; } }
+.own-form .voice-card > p { border-top: 0; }
+@media (pointer: coarse), (max-width: 767px) { .own-text { font-size: 16px; } }
 .own-count { font-variant-numeric: tabular-nums; }
 .own-count[data-over] { color: var(--destructive); }
 .own-error { color: var(--destructive); font-size: 13px; }
 .own-error:empty { display: none; }
-#own-form .callout, #own-form .row-desc, .own-error { overflow-wrap: anywhere; }
+.own-form .callout, .own-form .row-desc, .own-error { overflow-wrap: anywhere; }
 /* The text saved elsewhere next to the person's own, and the choice. Empty,
    the block is in the page for a screen reader and takes no room. */
 .own-conflict { display: grid; gap: 10px; }
@@ -822,6 +824,8 @@ button:focus-visible, .button:focus-visible, select:focus-visible, input:focus-v
 .switch::after { content: ""; width: 16px; height: 16px; border-radius: 999px; background: var(--lz-surface); box-shadow: 0 1px 2px rgb(0 0 0 / 20%); transition: transform 0.15s; }
 .switch[aria-checked="true"] { background: var(--lz-accent-button); }
 .switch[aria-checked="true"]::after { transform: translateX(14px); }
+/* A finger's room around the one switch that stands alone in its row. */
+#message-approval-switch::before { content: ""; position: absolute; inset: -12px -5px; }
 .switch:hover { background: var(--line-strong); }
 .switch[aria-checked="true"]:hover { background: var(--lz-accent-button-hover); }
 select, input, textarea { border: 1px solid var(--input); border-radius: var(--radius-control); background: var(--card); color: var(--fg); font: 13px/1.4 var(--font-sans); }
