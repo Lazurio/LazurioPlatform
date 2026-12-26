@@ -1,12 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
-import {
-  type ReactNode,
-  type RefObject,
-  useEffect,
-  useEffectEvent,
-  useState,
-} from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { SectionLabel } from "~/components/Page";
 import { Button } from "~/components/ui/button";
 import { Icon } from "~/icons/Icon";
@@ -17,7 +11,6 @@ import {
   foldersRefusedAtom,
   pending,
   type Upload,
-  upload,
   uploadDropped,
   uploadsAtom,
 } from "./uploadAtoms";
@@ -28,22 +21,20 @@ const holdsFiles = (
   dataTransfer: DataTransfer;
 } => event.dataTransfer?.types.includes("Files") ?? false;
 
-/** The whole screen as a target of a drop, and the input behind "Upload
- * files", both into `folder`. */
-export function UploadTarget({
+/** The whole screen as the target of a drop into `folder`. Without one, over
+ * a file or while the place is read, a drop is refused: the browser would
+ * open the file in the screen's place. */
+export function DropTarget({
   folder,
-  input,
-  children,
-}: Readonly<{
-  folder: readonly string[];
-  input: RefObject<HTMLInputElement | null>;
-  children: ReactNode;
-}>) {
+}: Readonly<{ folder: readonly string[] | null }>) {
   const gt = useGT();
   const [over, setOver] = useState(false);
-  const dropped = useEffectEvent((transfer: DataTransfer) =>
-    uploadDropped(transfer, folder),
-  );
+  const hovered = useEffectEvent((transfer: DataTransfer) => {
+    transfer.dropEffect = folder === null ? "none" : "copy";
+  });
+  const dropped = useEffectEvent((transfer: DataTransfer) => {
+    if (folder !== null) uploadDropped(transfer, folder);
+  });
 
   useEffect(() => {
     const { signal, abort } = abortable();
@@ -66,9 +57,7 @@ export function UploadTarget({
       depth += 1;
       setOver(true);
     });
-    listen("dragover", (transfer) => {
-      transfer.dropEffect = "copy";
-    });
+    listen("dragover", (transfer) => hovered(transfer));
     listen("dragleave", () => {
       depth = Math.max(0, depth - 1);
       if (depth === 0) setOver(false);
@@ -81,30 +70,15 @@ export function UploadTarget({
     return abort;
   }, []);
 
-  return (
-    <>
-      {children}
-      <input
-        ref={input}
-        type="file"
-        multiple
-        hidden
-        onChange={({ currentTarget }) => {
-          upload([...(currentTarget.files ?? [])], folder);
-          currentTarget.value = "";
-        }}
-      />
-      {over ? (
-        <div className="pointer-events-none fixed inset-2 z-50 grid place-items-center rounded-2xl border-2 border-primary border-dashed bg-background/85">
-          <p className="px-6 text-center font-medium">
-            {folder.length === 0
-              ? gt`Drop files to upload them here`
-              : gt`Drop files to upload them to ${{ folder: folder[folder.length - 1] ?? "" }}`}
-          </p>
-        </div>
-      ) : null}
-    </>
-  );
+  return over && folder !== null ? (
+    <div className="pointer-events-none fixed inset-2 z-50 grid place-items-center rounded-2xl border-2 border-primary border-dashed bg-background/85">
+      <p className="px-6 text-center font-medium">
+        {folder.length === 0
+          ? gt`Drop files to upload them here`
+          : gt`Drop files to upload them to ${{ folder: folder[folder.length - 1] ?? "" }}`}
+      </p>
+    </div>
+  ) : null;
 }
 
 function abortable() {

@@ -9981,13 +9981,14 @@ stand on it (Verified, below).
    and its colours under the names both have (`screenThemeRoles`), each checked before it is
    used.
 4. **Only the Environment's own Chat may place a screen.** The page's `frame-ancestors`
-   names that origin alone, and the page answers only it. The page exists only where the
-   handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere it is 404. It
-   loads nothing from other origins. The frame is sandboxed: no navigation of the app around
+   names that origin alone, and the page answers only it. The page and its files exist only
+   where the handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere they
+   are 404. It loads nothing from other origins. The frame is sandboxed: no navigation of the app around
    it, and a tab opened from it is a normal one.
-5. **Silence is said outside the frame.** A page that is not `ready` within 5 seconds, one of
-   another protocol version and one that lost its session are covered by the element's own
-   words, with the way to open the page in a tab and to try again. Coming back from that tab
+5. **Silence is said outside the frame.** A page that is not `ready` within 5 seconds of being
+   asked for, one of another protocol version and one that lost its session are covered by the
+   element's own words, with the way to open the page in a tab and to try again. A page is
+   `ready` once the code of its screen has loaded. Coming back from that tab
    tries again by itself. A screen this release does not have is said in the same place, so a
    newer Chat works over an older Platform; an older Chat over a newer Platform places no
    screens and its panel leads to the Launchpad's pages as before.

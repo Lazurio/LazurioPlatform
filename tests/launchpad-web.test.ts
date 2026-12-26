@@ -113,7 +113,8 @@ test.skipIf(process.platform === "win32")(
 
       expect((await get("/screen/files", "none")).status).toBe(401);
       permitted = false;
-      expect((await get("/screen/files")).status).toBe(404);
+      for (const path of ["/screen/files", ...files])
+        expect((await get(path)).status).toBe(404);
       expect((await get("/")).status).toBe(200);
     } finally {
       await app.close();

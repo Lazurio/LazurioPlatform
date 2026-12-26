@@ -16,6 +16,7 @@ import { connectCdp } from "../src/browser/people/cdp";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
+import { bootElementId } from "../src/launchpad/boot";
 import { startLaunchpad } from "../src/launchpad/server";
 import { parseMachineContext } from "../src/machine/context";
 import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
@@ -160,7 +161,12 @@ async function world() {
   );
   if (!made.success) throw new Error(made.stderr.toString());
 
-  const state = { signedIn: true, slow: false };
+  const state = {
+    signedIn: true,
+    slow: false,
+    /** How long the gateway holds an answer, in ms. */
+    held: (_path: string): number => 0,
+  };
   const asked: string[] = [];
   const html = (page: string) =>
     new Response(page, { headers: { "content-type": "text/html" } });
@@ -179,7 +185,9 @@ async function world() {
             headers: { "content-type": "text/javascript" },
           });
         if (!url.pathname.startsWith("/.lazurio/")) return html(chatPage);
-      } else if (!state.signedIn)
+      }
+      await Bun.sleep(state.held(url.pathname));
+      if (name !== new URL(chat).hostname && !state.signedIn)
         // The gateway's own sign-in page, which nobody may frame.
         return new Response("sign in", {
           status: 401,
@@ -229,7 +237,12 @@ async function world() {
       ...(process.platform === "linux" ? ["--no-sandbox"] : []),
       "about:blank",
     ],
-    { stdout: "ignore", stderr: "ignore" },
+    {
+      stdout: "ignore",
+      stderr: "ignore",
+      // Chrome names a saved file as the system can write it.
+      env: { ...process.env, LC_ALL: "C.UTF-8" },
+    },
   );
   const cdp = await connectCdp(await chromeDevToolsSocket(profile));
   await cdp.send("Browser.setDownloadBehavior", {
@@ -282,6 +295,11 @@ async function world() {
       return evaluate(expression, executionContextId);
     },
     open: (url: string) => send("Page.navigate", { url }),
+    /** Whether the browser may use what it loaded before. */
+    async caches(allowed: boolean) {
+      await send("Network.enable");
+      await send("Network.setCacheDisabled", { cacheDisabled: !allowed });
+    },
     async press(key: string, modifiers = 0) {
       const code = { Escape: 27, Tab: 9 }[key];
       for (const type of ["rawKeyDown", "keyUp"])
@@ -479,6 +497,72 @@ test.skipIf(!runs)(
   120_000,
 );
 
+test.skipIf(!runs)(
+  "while a folder is read, nothing acts on the one still shown",
+  async () => {
+    await it.open(`${chat}/files`);
+    await settles(place, "Soubory");
+    const before = await readdir(it.documents);
+    it.state.held = (path) => (path === "/api/files/list" ? 2_000 : 0);
+    try {
+      await click(folder);
+      await settles(() => it.page("location.search !== ''"), true);
+      const upload =
+        "[...document.querySelectorAll('button')].find((each) => each.textContent.includes('Nahrát'))";
+      await settles(
+        () => it.frame(`${upload}.closest('[inert]') !== null`),
+        true,
+      );
+      expect(await place()).toBe("Soubory");
+      expect(
+        await it.frame(`(() => {
+          const dragged = new DataTransfer();
+          dragged.items.add(new File(["x"], "omylem.txt"));
+          const over = new DragEvent("dragover", { dataTransfer: dragged, bubbles: true, cancelable: true });
+          document.body.dispatchEvent(over);
+          document.body.dispatchEvent(new DragEvent("drop", { dataTransfer: dragged, bubbles: true, cancelable: true }));
+          return over.defaultPrevented;
+        })()`),
+      ).toBe(true);
+      await settles(place, folder);
+      expect(await it.frame("document.querySelector('[inert]') === null")).toBe(
+        true,
+      );
+    } finally {
+      it.state.held = () => 0;
+    }
+    expect(await readdir(it.documents)).toEqual(before);
+    expect(await readdir(join(it.documents, folder))).not.toContain(
+      "omylem.txt",
+    );
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a download of a file that is gone leaves the screen and Chat's history as they were",
+  async () => {
+    const gone = join(it.documents, folder, "smazáno.txt");
+    await writeFile(gone, "soon gone");
+    await it.open(`${chat}/files`);
+    await settles(place, "Soubory");
+    await click(folder);
+    await settles(place, folder);
+    const steps = await it.page("history.length");
+    await rm(gone);
+    await press("document.querySelector('a[aria-label*=\"smazáno.txt\"]')");
+    // What is gone leaves the list.
+    await settles(() => it.frame(`${link("smazáno.txt")} === null`), true);
+    await Bun.sleep(500);
+    expect(await place()).toBe(folder);
+    expect(await notice()).toBeNull();
+    expect(await it.page("history.length")).toBe(steps);
+    await it.page("history.back()");
+    await settles(place, "Soubory");
+  },
+  60_000,
+);
+
 const pattern = (size: number) =>
   Buffer.from(new Uint8Array(size).map((_, index) => index % 251));
 
@@ -528,7 +612,11 @@ test.skipIf(!runs)(
     expect(
       it.asked.slice(before).filter((path) => path.includes("/api/")),
     ).toEqual([]);
-    expect(await it.frame("document.querySelector('h1')")).toBeNull();
+    // The browser's own page says it was refused.
+    expect(await it.frame("location.protocol")).toBe("chrome-error:");
+    expect(
+      await it.frame(`document.getElementById("${bootElementId}") === null`),
+    ).toBe(true);
   },
   30_000,
 );
@@ -565,6 +653,84 @@ test.skipIf(!runs)(
 
     await it.open(`${chat}/nothing-like-this`);
     await settles(notice, "Tuto část Lazurio v tomto Prostředí zatím nemá.");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a document opened before is not shown to who is no longer let in, and an opened one follows its file",
+  async () => {
+    const file = join(it.documents, folder, "poznámka.txt");
+    await writeFile(file, "the first words");
+    const words = () => it.frame("document.querySelector('pre')?.textContent");
+    const returns = () =>
+      it.frame(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+      );
+    await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
+    await click("poznámka.txt");
+    await settles(words, "the first words");
+
+    // An agent writes it anew; the person comes back to the window.
+    await writeFile(file, "other words");
+    await Bun.sleep(2_100);
+    await returns();
+    await settles(words, "other words");
+
+    await it.page("history.back()");
+    await settles(place, folder);
+    it.state.signedIn = false;
+    try {
+      await click("poznámka.txt");
+      await settles(async () => (await notice()) !== null, true);
+      expect(await words()).toBeUndefined();
+    } finally {
+      it.state.signedIn = true;
+      await rm(file);
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a page that is slow to refuse and one whose file never comes are said within five seconds",
+  async () => {
+    const said = async (within: number) => {
+      const started = Date.now();
+      await settles(async () => (await notice()) !== null, true, within);
+      return Date.now() - started;
+    };
+    it.state.signedIn = false;
+    it.state.held = (path) => (path === "/screen/files" ? 2_500 : 0);
+    try {
+      await it.open(`${chat}/files`);
+      expect(await said(8_000)).toBeLessThan(6_000);
+    } finally {
+      it.state.signedIn = true;
+      it.state.held = () => 0;
+    }
+
+    // The screen's own code, which the page asks for once it runs.
+    await it.caches(false);
+    try {
+      const before = it.asked.length;
+      await it.open(`${chat}/files`);
+      await settles(place, "Soubory");
+      const last = it.asked
+        .slice(before)
+        .findLast((path) => path.includes("/web/") && path.endsWith(".js"))
+        ?.replace(/^[^/]+/, "");
+      expect(last).toBeDefined();
+      it.state.held = (path) => (path === last ? 7_000 : 0);
+      await it.open(`${chat}/files`);
+      expect(await said(8_000)).toBeLessThan(6_000);
+      // Late is better than never.
+      await settles(async () => (await notice()) === null, true);
+      await settles(place, "Soubory");
+    } finally {
+      it.state.held = () => 0;
+      await it.caches(true);
+    }
   },
   60_000,
 );

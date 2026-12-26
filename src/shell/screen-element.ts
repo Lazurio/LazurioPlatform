@@ -38,7 +38,7 @@ export type ScreenElementSeams = Readonly<{
   request: () => void;
 }>;
 
-/** How long a loaded or loading page has to say it is ready. */
+/** How long a page has to say it is ready, from when it was asked for. */
 export const screenReadyMs = 5000;
 
 /** The frame's sandbox: the page keeps its origin, scripts and forms, saves
@@ -211,10 +211,11 @@ export function screenElement(
       frame.setAttribute("referrerpolicy", "no-referrer");
       frame.title = title;
       // Whatever the frame now shows has to say who it is: a page that
-      // replaced the screen (a refused sign-in) never answers.
+      // replaced the screen (a refused sign-in) never answers. A page that
+      // has not answered yet keeps the time it was given.
       frame.addEventListener("load", () => {
         if (this.frame !== frame || this.pageOrigin === null) return;
-        this.wait();
+        if (this.ready) this.wait();
         frame.contentWindow?.postMessage(
           { type: screenMessage.hello },
           this.pageOrigin,

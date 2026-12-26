@@ -45,6 +45,7 @@ export const launchpadAtom = <A>(
       staleTime: "2 seconds",
       revalidateOnMount: true,
       revalidateOnFocus: true,
+      focusSignal: Atom.windowFocusSignal,
     }),
     Atom.withLabel(label),
   );
