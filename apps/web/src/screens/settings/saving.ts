@@ -1,11 +1,9 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
-import * as Effect from "effect/Effect";
-import { Atom, AtomRegistry } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import { useCallback, useState } from "react";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { type Draft, type Refusal, refusal } from "./agentsView";
 import { profileAtom } from "./profileAtoms";
-import { ask } from "./readings";
+import { ask, readAgain } from "./readings";
 
 /** What the last save of a section said, and beside which control. */
 export type Said = Readonly<{ at: string; refused: Refusal | null }>;
@@ -20,12 +18,7 @@ export function useSaving() {
       setBusy(true);
       setSaid(null);
       const refused = refusal(await ask(path, { body }).catch(() => null));
-      appAtomRegistry.refresh(profileAtom);
-      await Effect.runPromiseExit(
-        AtomRegistry.getResult(appAtomRegistry, profileAtom, {
-          suspendOnWaiting: true,
-        }),
-      );
+      await readAgain(profileAtom);
       setSaid({ at, refused });
       setBusy(false);
       return refused === null;

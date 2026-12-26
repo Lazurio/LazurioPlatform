@@ -1,7 +1,9 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AsyncResult, type Atom } from "effect/reactivity";
+import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import { askLaunchpad } from "~/host/launchpad";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 
 /** One answer of the Launchpad's API. */
 export type Answer = Readonly<{ ok: boolean; status: number; value: unknown }>;
@@ -54,4 +56,15 @@ export function useReading<A>(
   return AsyncResult.isFailure(result) && !result.waiting
     ? { state: "failed", retry }
     : { state: "loading" };
+}
+
+/** Reads it anew and waits for the answer: after a save, what is shown is
+ * what is saved. A reading that fails keeps the one before. */
+export async function readAgain<A>(
+  atom: Atom.Atom<AsyncResult.AsyncResult<A, unknown>>,
+): Promise<void> {
+  appAtomRegistry.refresh(atom);
+  await Effect.runPromiseExit(
+    AtomRegistry.getResult(appAtomRegistry, atom, { suspendOnWaiting: true }),
+  );
 }

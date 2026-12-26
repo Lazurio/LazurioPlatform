@@ -7,6 +7,7 @@ import { placeAtom } from "~/host/host";
 import { AgentsSection } from "./AgentsSection";
 import { DevicesSection } from "./DevicesSection";
 import { EnvironmentSection } from "./EnvironmentSection";
+import { StartSection } from "./StartSection";
 import { VaultSection } from "./VaultSection";
 
 /** Lazurio's sections in Chat's one Settings dialog. The place names the
@@ -15,6 +16,7 @@ const sections: Readonly<Record<string, ComponentType>> = {
   agents: AgentsSection,
   devices: DevicesSection,
   environment: EnvironmentSection,
+  start: StartSection,
   vault: VaultSection,
 };
 
@@ -33,7 +35,9 @@ export default function SettingsScreen() {
   }, [place]);
 
   if (place === null) return null;
-  const Section = Object.hasOwn(sections, place) ? sections[place] : undefined;
+  // Settings open on their first section.
+  const at = place === "" ? "start" : place;
+  const Section = Object.hasOwn(sections, at) ? sections[at] : undefined;
   return (
     <main className="h-full">
       <SettingsPageContainer key={place} ref={page} tabIndex={-1}>
