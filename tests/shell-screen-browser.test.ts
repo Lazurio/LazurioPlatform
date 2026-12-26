@@ -300,15 +300,17 @@ async function world() {
       await send("Network.enable");
       await send("Network.setCacheDisabled", { cacheDisabled: !allowed });
     },
-    async press(key: string, modifiers = 0) {
+    async press(key: string, modifiers = 0, repeats = 0) {
       const code = { Escape: 27, Tab: 9 }[key];
-      for (const type of ["rawKeyDown", "keyUp"])
+      const held = Array.from({ length: repeats }, () => "rawKeyDown");
+      for (const [index, type] of ["rawKeyDown", ...held, "keyUp"].entries())
         await send("Input.dispatchKeyEvent", {
           type,
           key,
           code: key,
           windowsVirtualKeyCode: code,
           modifiers,
+          autoRepeat: type === "rawKeyDown" && index > 0,
         });
     },
     size: (width: number) =>
@@ -574,7 +576,13 @@ test.skipIf(!runs)(
     await it.page(
       "document.querySelector('lazurio-screen').shadowRoot.querySelector('iframe').focus()",
     );
-    await it.frame("document.querySelector('input[type=search]').focus()");
+    await settles(
+      () =>
+        it.frame(
+          "document.querySelector('input[type=search]')?.focus(); document.activeElement.type",
+        ),
+      "search",
+    );
     await it.press("Escape");
     await settles(() => it.page("heard.at(-1)"), { kind: "close" });
 
@@ -583,7 +591,8 @@ test.skipIf(!runs)(
     const opened = () => it.frame(`${order}.ariaExpanded`);
     await press(order);
     await settles(opened, "true");
-    await it.press("Escape");
+    // Held a little too long, it still closes only that.
+    await it.press("Escape", 0, 3);
     await settles(opened, "false");
     expect(await it.page("heard.length")).toBe(0);
 
