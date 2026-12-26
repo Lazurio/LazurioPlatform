@@ -60,6 +60,71 @@
   ],
   "ac53d0dfebe7a30a": "Poslední změna",
   "1381f649a54865d2": "Název",
+  "3d7c31730036b724": [
+    [
+      "files",
+      "plural",
+      {
+        "one": [
+          [
+            "files"
+          ],
+          " soubor"
+        ],
+        "few": [
+          [
+            "files"
+          ],
+          " soubory"
+        ],
+        "many": [
+          [
+            "files"
+          ],
+          " souboru"
+        ],
+        "other": [
+          [
+            "files"
+          ],
+          " souborů"
+        ]
+      }
+    ]
+  ],
+  "1c37b73ec268f9a2": [
+    [
+      "folders",
+      "plural",
+      {
+        "one": [
+          [
+            "folders"
+          ],
+          " složka"
+        ],
+        "few": [
+          [
+            "folders"
+          ],
+          " složky"
+        ],
+        "many": [
+          [
+            "folders"
+          ],
+          " složky"
+        ],
+        "other": [
+          [
+            "folders"
+          ],
+          " složek"
+        ]
+      }
+    ]
+  ],
+  "414e3f6e0e5b0df9": "Prázdná",
   "0aa7c505ede8ddc6": "Hledat v této složce",
   "3da5b37c0ca3a403": "Řadit podle",
   "559b9c2584333c37": "Zobrazení",

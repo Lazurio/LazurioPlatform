@@ -60,6 +60,47 @@
   ],
   "ac53d0dfebe7a30a": "Last modified",
   "1381f649a54865d2": "Name",
+  "3d7c31730036b724": [
+    [
+      "files",
+      "plural",
+      {
+        "one": [
+          [
+            "files"
+          ],
+          " file"
+        ],
+        "other": [
+          [
+            "files"
+          ],
+          " files"
+        ]
+      }
+    ]
+  ],
+  "1c37b73ec268f9a2": [
+    [
+      "folders",
+      "plural",
+      {
+        "one": [
+          [
+            "folders"
+          ],
+          " folder"
+        ],
+        "other": [
+          [
+            "folders"
+          ],
+          " folders"
+        ]
+      }
+    ]
+  ],
+  "414e3f6e0e5b0df9": "Empty",
   "0aa7c505ede8ddc6": "Search this folder",
   "3da5b37c0ca3a403": "Sort by",
   "559b9c2584333c37": "View",

@@ -1,8 +1,8 @@
 import {
+  countedListPath,
   downloadPath,
   type FilesState,
   filesState,
-  listPath,
 } from "@lazurio/platform/launchpad/files-view";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -29,7 +29,7 @@ async function readFolder(
 ): Promise<FolderRead> {
   const folder = folderOf(at);
   if (folder === null) return { at, folder: [], state: { kind: "missing" } };
-  const response = await askLaunchpad(listPath(folder), { signal });
+  const response = await askLaunchpad(countedListPath(folder), { signal });
   return {
     at,
     folder,
