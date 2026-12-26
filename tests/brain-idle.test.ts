@@ -8,21 +8,19 @@ import type { ToolRunner } from "../src/tools/status";
 
 // Whether Buddy is idle, so the brain's server may stop for a moment (a move,
 // a vault's rebuild, search by meaning switched on). Fail closed: only a
-// confirmed answer is idle. Buddy GEN3's Hermes and own T3 Code are gone
-// with him (plan LZD-0033 R9).
+// confirmed answer is idle.
 
 const work = (answer: ActiveWork) => async () => answer;
 describe("is Buddy idle", () => {
   test("a binding that names no Buddy GEN4 has no Buddy who could be busy: idle, and T3 Code is not asked", async () => {
-    for (const generation of [undefined, 3] as const)
-      expect(
-        await buddyIdle({
-          generation,
-          gen4Turn: async (): Promise<ActiveWork> => {
-            throw new Error("T3 Code is asked only for Buddy GEN4");
-          },
-        }),
-      ).toBe(true);
+    expect(
+      await buddyIdle({
+        generation: undefined,
+        gen4Turn: async (): Promise<ActiveWork> => {
+          throw new Error("T3 Code is asked only for Buddy GEN4");
+        },
+      }),
+    ).toBe(true);
   });
 
   test("a binding that cannot be read is busy", async () => {

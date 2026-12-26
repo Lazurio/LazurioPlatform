@@ -816,8 +816,8 @@ with what it found.
   repository. A failed bootstrap is `personalspace-bootstrap-failed` with the
   template's own reason: the repository stays created and cloned, nothing is
   committed, pushed or removed, and the detail names the next step (fix the cause, run
-  the same command in the checkout, then commit and push as the template's manual,
-  step 7, says).
+  the same command in the checkout, then commit and push as the template's manual
+  says).
 - **push** commits exactly the files the template's manual names, with its messages:
   `personal.gen3.json` and `modules.manifest.json` to `main` of the new Personalspace,
   and `gbrain/.gitignore` to `main` of the new gbrain repository

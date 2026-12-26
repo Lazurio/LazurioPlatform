@@ -33,12 +33,12 @@ import {
 import { startDecision } from "../src/launchpad/first-run";
 import { initializeMachineFolder } from "../src/machine/cli";
 import type { ToolRunner } from "../src/tools/status";
-import { binding, entries, withBuddy } from "./fixtures/machine-bindings";
+import { binding, entries } from "./fixtures/machine-bindings";
 import personal from "./fixtures/machine-context-personal.json";
 
-// Buddy GEN4 in the Launchpad (plan LZD-0033, R3): a converted person's
+// Buddy GEN4 in the Launchpad (plan LZD-0033, R3): the person's
 // Buddy is a thread of the shared T3 Code (Lazurio/t3code#229), so he has no
-// Hermes, no ChatGPT sign-in and no Telegram of his own. His window opens on
+// sign-in of his own. His window opens on
 // his origin once his names are confirmed and the shared T3 Code runs; it
 // pairs as the Chat; his names go to `~/Buddy`.
 
@@ -57,7 +57,6 @@ const converted = (origin = true) =>
       },
     },
   });
-const gen3 = binding({ ...personal, entry: withBuddy(entries.personal) });
 const none = binding({ ...personal, entry: entries.personal });
 
 const shared = (active: boolean): BuddyFacts => ({
@@ -65,10 +64,9 @@ const shared = (active: boolean): BuddyFacts => ({
   active,
 });
 
-test("the generation is 4 with Buddy's folder, 3 with only his origin, none without either", () => {
+test("the generation is 4 with Buddy's folder and none without him", () => {
   expect(buddyGeneration(converted().entry)).toBe(4);
   expect(buddyGeneration(converted(false).entry)).toBe(4);
-  expect(buddyGeneration(gen3.entry)).toBe(3);
   expect(buddyGeneration(none.entry)).toBeUndefined();
   expect(buddyGeneration(undefined)).toBeUndefined();
 });
@@ -89,7 +87,7 @@ test("Buddy GEN4 needs no sign-in: he works while the shared T3 Code runs, and i
   expect(buddyOpenOf(shared(true), true, false)).toBe(false);
 });
 
-test("Buddy GEN4's facts come from the shared T3 Code's unit, never from a Hermes gateway", async () => {
+test("Buddy GEN4's facts come from the shared T3 Code's unit", async () => {
   const calls: (readonly string[])[] = [];
   const run: ToolRunner = async (command) => {
     calls.push(command);
@@ -102,7 +100,7 @@ test("Buddy GEN4's facts come from the shared T3 Code's unit, never from a Herme
   expect(calls.at(-1)?.at(-1)).toBe("t3code.service");
   // An entry that names no Buddy GEN4 has no T3 Code of Buddy's to ask.
   const asked = calls.length;
-  expect(await buddyT3Active(service, gen3.entry)).toBe(false);
+  expect(await buddyT3Active(service, none.entry)).toBe(false);
   expect(calls.length).toBe(asked);
 });
 
@@ -115,7 +113,7 @@ test("the page reads Buddy GEN4 as signed in, with no sign-in of his own", () =>
     persona: null,
   });
   expect(reading?.signIn).toBe("not-needed");
-  // Buddy GEN3's sign-in states are no reading any more.
+  // Any other sign-in state is no reading.
   expect(
     parseBuddyReading({
       kind: "buddy",
@@ -127,7 +125,7 @@ test("the page reads Buddy GEN4 as signed in, with no sign-in of his own", () =>
   ).toBeNull();
 });
 
-test("Buddy GEN4's routes answer without Hermes, and Buddy GEN3's sign-in routes are gone", async () => {
+test("Buddy GEN4's routes answer, with no sign-in of his own", async () => {
   const asked = () => {
     throw new Error("not asked for Buddy GEN4");
   };
@@ -147,18 +145,11 @@ test("Buddy GEN4's routes answer without Hermes, and Buddy GEN3's sign-in routes
   expect(read.status).toBe(200);
   const body = await read.json();
   expect(body.signIn).toEqual({ state: "not-needed" });
-  for (const path of [
-    "/api/buddy/sign-in/start",
-    "/api/buddy/sign-in/poll",
-    "/api/buddy/sign-in/cancel",
-    "/api/buddy/sign-out",
-  ])
-    expect(routes.handles(path)).toBe(false);
 });
 
 const posix = test.skipIf(process.platform === "win32");
 
-posix("Buddy GEN4's names go to ~/Buddy without Hermes", async () => {
+posix("Buddy GEN4's names go to ~/Buddy", async () => {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen4-")));
   try {
     const folder = join(parent, "Lazurio");
@@ -209,7 +200,6 @@ posix("Buddy GEN4's names go to ~/Buddy without Hermes", async () => {
       tools: { home: parent, path: "", platform: process.platform, run },
       env: {},
     } as unknown as Parameters<typeof buddyPersona>[0];
-    // There is no `~/.hermes`: Buddy GEN4 needs none.
     const before = await buddyPersona(environment, { folder });
     expect(before.state).toBe("outdated");
     const applied = await buddyPersona(environment, {
@@ -337,7 +327,7 @@ posix(
         user: { nominative: "Alena", accusative: "Alenu", dative: "Aleně" },
         confirm: true,
       });
-      // A fresh converted home: no GEN3 prompt record, and nothing pending.
+      // A fresh home: nothing pending.
       const first = launchpad();
       expect((await first.read())?.pending ?? false).toBe(false);
       const saved = await first.save(names("Bertík"), null);
@@ -405,7 +395,7 @@ test("Buddy GEN4's meeting and gate stay incomplete while his confirmed names ar
   expect(namesConfirmed(persona(true, false), true)).toBe(true);
   expect(namesConfirmed(persona(false, false), true)).toBe(false);
   expect(namesConfirmed(null, true)).toBe(false);
-  // Buddy GEN3 counts the confirmation itself, as before.
+  // Without his folder the confirmation itself counts.
   expect(namesConfirmed(persona(true, true), false)).toBe(true);
   // The gate: closed while owed.
   expect(

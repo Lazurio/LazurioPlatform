@@ -30,10 +30,8 @@ import {
 
 // The brain onto the person's private vault in the Personalspace
 // (`personalspace/<login>_GEN3/gbrain`, the repository `personal.gen3.json`
-// declares as `gbrain.repository`), as Machines' `Vault` puts it there today
-// (HumanAndMachine-ai/Machines `workloads/workspace-vm/hermes-service.py`):
-// the same reading of what is there, the same decision and the same steps,
-// so a brain one of them connected is connected for the other.
+// declares as `gbrain.repository`). It reads what is there, decides one of
+// these and takes its steps; a brain already connected stays as it is.
 //   waits    nothing declared yet, no GitHub sign-in, no branch yet, or Buddy
 //            is working: the next run tries again
 //   stop     something a person decides (pages off the vault, a checkout

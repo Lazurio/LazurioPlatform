@@ -161,19 +161,20 @@ export function withChatPanel<T extends object>(
   return { ...entry, chat_panel: chatPanel };
 }
 
-// Root decision 0210 (Machines #811, v0.12.191): the entry of a personal VM
-// that declares Buddy, as Machines writes `entry.buddy`, last: his own T3
-// Code's origin on the Machine hostname `host` and its loopback port.
+// Root decision 0210, plan LZD-0033: the entry of a personal VM that declares
+// Buddy GEN4, as Machines writes `entry.buddy`, last: his folder and profile
+// and his window's origin on the Machine hostname `host`.
 export function withBuddy<T extends object>(
   entry: T,
   host = "example.lazurio.io",
-  listenPort = 3774,
 ) {
   return {
     ...entry,
     buddy: {
+      generation: 4,
+      folder: "/home/operator/Buddy",
+      profile: "buddy",
       external_origin: `https://buddy.${host}`,
-      listen_port: listenPort,
     },
   };
 }
@@ -232,21 +233,36 @@ export function organizationWithRelay(
 }
 // A personal VM of `example` with its entry on `port`, with `browser` the
 // Environment browser's view, with `signOut` the person's sign-out and with
-// `buddy` Buddy's own T3 Code (root decision 0210).
+// `buddy` Buddy GEN4 (root decision 0210), a string his folder in a test's own
+// home.
 export function personalWithEntry(
   listenPort = 20000,
   browser = false,
   signOut = false,
-  buddy = false,
+  buddy: boolean | string = false,
 ) {
   const host = "example.lazurio.io";
   const entry = handoverEntry(host, listenPort);
   const routed = browser ? withBrowser(entry, host) : entry;
   const signed = signOut ? withSignOut(routed) : routed;
-  return binding({
+  const recorded = binding({
     ...personal,
-    entry: buddy ? withBuddy(signed, host) : signed,
+    entry: buddy === false ? signed : withBuddy(signed, host),
   });
+  if (typeof buddy !== "string" || recorded.entry === undefined)
+    return recorded;
+  // The handover names the operator's home; a test's own home stands for it.
+  return { ...recorded, entry: { ...recorded.entry, buddyFolder: buddy } };
+}
+/** A handover may name Buddy with his folder and no origin of his window
+ * (F61 point 1): the binding then records the folder alone. */
+export function withoutBuddyOrigin<
+  T extends { entry?: { buddyOrigin?: string } },
+>(recorded: T): T {
+  if (recorded.entry?.buddyOrigin === undefined)
+    throw new Error("The fixture has Buddy's origin");
+  const { buddyOrigin: _origin, ...entry } = recorded.entry;
+  return { ...recorded, entry };
 }
 // The Automated Environment of decision 0169 as the binding records it: a work
 // VM of an Organization persona with one responsible operator, projected from

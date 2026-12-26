@@ -30,8 +30,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-218",
-  digest: "d7678476b27124ebda5a5e7a70227831019fd321579338a52e8a138a8a28dcef",
+  revision: "base-instructions-219",
+  digest: "4c1e9535ed7170c7c6a82d960af30aa54942b62de21c4cdcb7c0fb81f62c0242",
 } as const;
 
 function renderedDigest(): string {
@@ -41,9 +41,6 @@ function renderedDigest(): string {
     hash.update(`${index}\0`);
     for (const path of recordedOutputPaths(outputs))
       hash.update(`${path}\0${outputs[path]}\0`);
-    // Buddy GEN3's Lazurio layer, which carried the same revision (decision
-    // F14's addendum of 2026-10-21), is no longer rendered (plan LZD-0033
-    // R9, base-instructions-190).
   }
   return hash.digest("hex");
 }

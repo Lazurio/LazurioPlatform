@@ -255,8 +255,8 @@ function assignedPeersOf(
 // Machines #560). The origin of Buddy's frame (`buddyOrigin`, root decision
 // 0210, decision F60) is recorded only on a personal VM whose gateway routes
 // it, `https://buddy.<slug>.lazurio.io` of the same base host as its
-// Launchpad; the Launchpad names it in its shell document and pairs Buddy's
-// own T3 Code on it (F61's addendum of 2026-10-22). It is projected from the
+// Launchpad; the Launchpad names it in its shell document and pairs the
+// shared T3 Code on it (F61's addendum of 2026-10-22). It is projected from the
 // handover's `entry.buddy.external_origin` (Machines v0.12.191, #811), which
 // Machines write only for a Platform that reads it.
 export type MachineEntry = HostedEntry &
@@ -271,7 +271,7 @@ export type MachineEntry = HostedEntry &
     signOutPath?: string;
     audience?: EntryAudience;
     buddyOrigin?: string;
-    // Buddy GEN4 (plan LZD-0033, Machines#1398): the person is converted,
+    // Buddy GEN4 (plan LZD-0033, Machines#1398):
     // Buddy is a thread of the shared T3 Code in this folder (`<home>/Buddy`)
     // in this profile, and the Folder writes his instructions there. Both or
     // neither, from the handover's `entry.buddy.generation: 4`.
@@ -281,16 +281,20 @@ export type MachineEntry = HostedEntry &
 
 /** Which Buddy an entry names (plan LZD-0033): 4 where it records Buddy
  * GEN4's folder (`buddyFolder`, the handover's `entry.buddy.generation: 4`),
- * 3 where it records only Buddy's origin (`buddyOrigin`), and undefined where
- * it names no Buddy. The one rule every reader branches on: the gate,
+ * and undefined where it names no Buddy. The one rule every reader branches on: the gate,
  * onboarding, the persona's apply and the brain's idle check. */
 export function buddyGeneration(
-  entry: MachineEntry | undefined,
-): 3 | 4 | undefined {
-  if (entry?.buddyFolder !== undefined) return 4;
-  if (entry?.buddyOrigin !== undefined) return 3;
-  return undefined;
+  entry: Pick<MachineEntry, "buddyFolder"> | undefined,
+): 4 | undefined {
+  return entry?.buddyFolder === undefined ? undefined : 4;
 }
+
+/** The origin of Buddy's window, where the entry names Buddy and the gateway
+ * routes it; an origin recorded without Buddy names nobody. */
+export const buddyWindowOrigin = (
+  entry: Pick<MachineEntry, "buddyFolder" | "buddyOrigin"> | undefined,
+): string | undefined =>
+  buddyGeneration(entry) === 4 ? entry?.buddyOrigin : undefined;
 
 /** Buddy GEN4's folder as the binding records it: an absolute, normalized
  * path ending in `/Buddy`. The handover's schema holds it to

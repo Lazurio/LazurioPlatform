@@ -21,7 +21,6 @@ const added = keys.filter(
       "tourGearBuddyTitle",
       "tourBuddyTitle",
       "tourBuddyText",
-      "tourBuddyGen4Text",
       "guideStartBuddy",
       "guideStartAiAgents",
       "guideBuddyState",
@@ -125,14 +124,13 @@ const has = (text: string, set: ReadonlySet<string>) =>
 
 test("Lazurio's own lines say vy, never ty", () => {
   const lazurio = added.filter((key) => !notLazurio.has(key));
-  expect(lazurio.length).toBeGreaterThan(60);
+  expect(lazurio.length).toBeGreaterThan(55);
   for (const key of lazurio)
     expect({ key, ty: has(cs[key], tyWords) }).toEqual({ key, ty: false });
   // Where they speak to the person, they say vy.
   for (const key of [
     "buddySaveChanged",
     "tourBuddyText",
-    "tourBuddyGen4Text",
     "setupBuddy",
   ] as const)
     expect({ key, text: cs[key] }).toEqual({
@@ -162,9 +160,8 @@ test("Buddy's own lines follow his address: each Ty line says ty, each Vy line s
 
 test("no line names a code name, a command, a model or a reason; nobody is a pomocník", () => {
   const developer =
-    /hermes|gateway|token|oauth|codex|\bapi\b|device|session|persona|soul\b|systemd|systemctl|json|revision|\bacp\b|\bt3\b|lazurio buddy|--|gpt-|\bluna\b|\bsol\b|\bmodel/i;
+    /gateway|token|oauth|codex|\bapi\b|device|session|persona|soul\b|systemd|systemctl|json|revision|\bacp\b|\bt3\b|lazurio buddy|--|gpt-|\bluna\b|\bsol\b|\bmodel/i;
   const reasons = [
-    "hermes-outdated",
     "sign-in-running",
     "buddy-absent",
     "buddy-unavailable",

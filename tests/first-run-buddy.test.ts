@@ -224,7 +224,7 @@ test("the tour and the line in Apps lead to Buddy first; each stop at most a doz
   expect(stop).toEqual({
     target: "start-buddy",
     title: "Seznamte se s Buddym",
-    text: "Přihlaste ho a řekněte, jak vám má říkat.",
+    text: "Řekněte mu, jak vám má říkat.",
     next: null,
     later: true,
   });
@@ -255,10 +255,10 @@ test("the tour's stop at Buddy GEN4's step asks only for his names, no sign-in",
   expect(tourStop("buddy", gen4, apps, en).text).toBe(
     "Tell him what to call you.",
   );
-  // Buddy GEN3 is still asked to be signed in.
+  // The same while his reading says nothing of him.
   expect(
     tourStop("buddy", tour({ buddy: fact("unknown", false) }), apps, cs).text,
-  ).toBe("Přihlaste ho a řekněte, jak vám má říkat.");
+  ).toBe("Řekněte mu, jak vám má říkat.");
 });
 
 test("the shell's prompt counts four with Buddy: his step in its document, additive in v1", () => {
@@ -574,7 +574,7 @@ test("only a stop that leads to Buddy's step puts it off, and only once; elsewhe
     false,
   );
   expect(putsOffBuddy(tour(), "gear")).toBe(false);
-  // Buddy GEN3, whose step has a sign-in too, the same.
+  // The same while his reading says nothing of him.
   expect(putsOffBuddy(tour({ buddy: fact("unknown", false) }), "buddy")).toBe(
     true,
   );

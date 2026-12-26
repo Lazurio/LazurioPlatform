@@ -286,10 +286,8 @@ here. T3 Code's own pairing page and its sessions stay T3's.
 **Buddy GEN4 (0210).** On a Personal Environment with a recorded
 `buddyOrigin`, Buddy's window opens a separate thread in the same Chat
 service. The [pairing handler](../src/launchpad/server.ts) uses the same
-[`mintChatPairing`](../src/launchpad/chat.ts) and `~/.t3` for both origins.
-The separate runtime selected by forwarded host and scheme in
-[F61](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)
-belonged to Buddy GEN3.
+[`mintChatPairing`](../src/launchpad/chat.ts) and `~/.t3` for both origins
+([F61](decisions.md#f61--buddys-chat-is-a-thread-of-the-environments-shared-t3-code)).
 
 This browser flow is separate from [native client pairing](native-chat-pairing.md)
 and [server links](t3-links.md). See [Chat and shared views](launchpad-development.md#chat-and-shared-views)
@@ -301,8 +299,8 @@ before changing an origin or return address.
 Buddy GEN4 when the person has confirmed the names and the shared Chat
 service is active. Buddy needs no separate sign-in. Otherwise it sends `303` to
 `<Launchpad origin>/settings/start#lazurio-start=meet-buddy` otherwise, with
-`Cache-Control: no-store`; where the entry names no Buddy, `404`. It sits behind the
-whole-Environment admission like the rest of `/.lazurio/`, and a `HEAD` reads the same. On
+`Cache-Control: no-store`; where the entry names no Buddy or no origin of his window, `404`.
+It sits behind the whole-Environment admission like the rest of `/.lazurio/`, and a `HEAD` reads the same. On
 `buddy.<login>` the gateway asks it with Caddy's `forward_auth` for a top-level navigation
 (`Sec-Fetch-Dest: document`) before the request reaches the shared Chat service, and Caddy hands its
 `303` to the browser unchanged. If Chat does not answer, the gateway redirects

@@ -18,8 +18,7 @@ import { BodyTooLarge, readJsonBody } from "./json-body";
 // and, for the POST, the hosted same-origin rule (Sec-Fetch-Site and Origin,
 // hosted-trust.ts). Only where the recorded entry names Buddy's origin
 // (`buddyOrigin`, a personal VM, decision F60); elsewhere every route answers
-// 404 `buddy-absent`. Buddy GEN4 has no sign-in of his own; the sign-in
-// routes of Buddy GEN3's Hermes are gone with him (plan LZD-0033 R9).
+// 404 `buddy-absent`. Buddy GEN4 has no sign-in of his own.
 //
 //   GET  /api/buddy                 {kind: "buddy", state, reason?,
 //                                   signIn: {state}, locale}

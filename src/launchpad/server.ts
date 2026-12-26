@@ -80,7 +80,11 @@ import {
   sharedSignInsWarning,
 } from "../folder/inspect-tools-change";
 import { withFolderReadLock } from "../folder/lock";
-import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
+import {
+  buddyGeneration,
+  buddyWindowOrigin,
+  type MachineEntry,
+} from "../folder/machine-binding";
 import { deviceAgentServed } from "../folder/manual";
 import {
   isInstructionRole,
@@ -1830,7 +1834,10 @@ export async function startLaunchpad(
   const folderLocale = async () =>
     (await withFolderReadLock(state, () => readFolderState(state))).preferences
       .profile.locale;
-  const buddyFolderPersona = buddyGeneration(entry ?? undefined) === 4;
+  const buddyNamed = buddyGeneration(entry ?? undefined) === 4;
+  // His window here: the entry also names its origin. Without it the
+  // Launchpad shows no Buddy, and his routes answer 404 (decision F63).
+  const buddyWindow = entry !== null && buddyWindowOrigin(entry) !== undefined;
   const buddyPersona = createPersonaSave({
     home: toolsEnvironment.home,
     folder,
@@ -1840,12 +1847,12 @@ export async function startLaunchpad(
         { folder, apply: true },
       ),
     // Buddy GEN4: owed while ~/Buddy is not what the persona renders.
-    ...(buddyFolderPersona ? { owed: () => buddyFolderOwed(folder) } : {}),
+    ...(buddyNamed ? { owed: () => buddyFolderOwed(folder) } : {}),
     journal: (line) =>
       console.log(JSON.stringify({ scope: "buddy-persona", ...line })),
   });
   const buddy = createBuddyRoutes({
-    present: () => entry?.buddyOrigin !== undefined,
+    present: () => buddyWindow,
     facts: () => buddyFactsOf(entry, buddyService),
     persona: buddyPersona,
     locale: folderLocale,
@@ -1915,7 +1922,7 @@ export async function startLaunchpad(
       // Buddy's step where the entry names him (decision F65): whether his
       // names were confirmed, and whether the shared T3 Code that carries
       // him runs, for his bubble.
-      entry?.buddyOrigin === undefined
+      entry === null || buddyWindowOrigin(entry) === undefined
         ? undefined
         : Promise.all([
             buddyFactsOf(entry, buddyService),
@@ -1924,13 +1931,9 @@ export async function startLaunchpad(
           ]).then(([facts, persona, t3]) => ({
             fact: {
               signIn: buddyStatus(facts).signIn.state,
-              confirmed: namesStep(persona, buddyFolderPersona),
+              confirmed: namesStep(persona, buddyNamed),
             },
-            open: buddyOpenOf(
-              facts,
-              namesConfirmed(persona, buddyFolderPersona),
-              t3,
-            ),
+            open: buddyOpenOf(facts, namesConfirmed(persona, buddyNamed), t3),
           })),
     ]);
     return {
@@ -2663,7 +2666,7 @@ export async function startLaunchpad(
         if (request.method !== "GET" && request.method !== "HEAD")
           return response({ error: "method-not-allowed" }, 405);
         if (closing) return response({ error: "closing" }, 503);
-        if (entry?.buddyOrigin === undefined)
+        if (entry === null || buddyWindowOrigin(entry) === undefined)
           return buddyGateAnswer(entry, false);
         server.timeout(request, 30);
         const open = await Promise.all([
@@ -2672,7 +2675,7 @@ export async function startLaunchpad(
           buddyT3Active(buddyService, entry),
         ])
           .then(([facts, persona, t3]) =>
-            buddyOpenOf(facts, namesConfirmed(persona, buddyFolderPersona), t3),
+            buddyOpenOf(facts, namesConfirmed(persona, buddyNamed), t3),
           )
           .catch(() => false);
         return buddyGateAnswer(entry, open);
@@ -4115,18 +4118,17 @@ export async function startLaunchpad(
   // The Launchpad's holds, reconciled with the hub's list from now on.
   await holder?.start();
   // Buddy's stored prompts (decision F64, addendum of 2026-10-25): where the
-  // entry names him, his persona is read now, in the background, and again
-  // every two minutes until the Launchpad stops (`personaWatchMs`), so a
+  // entry names his origin, his persona is read now, in the background, and
+  // again every two minutes until the Launchpad stops (`personaWatchMs`), so a
   // refresh owed since this Launchpad last ran, or by a change no page saw
   // (a change of his Lazurio layer included), is applied once he is idle,
   // without anyone opening a page. A Platform update restarts the Launchpad;
   // the Folder refresh that writes his new layer may come after it. Never a
   // reason for the start to wait or fail.
   buddySignal?.start();
-  const buddyAtStart =
-    entry?.buddyOrigin === undefined
-      ? Promise.resolve()
-      : buddyPersona.start().catch(() => undefined);
+  const buddyAtStart = buddyWindow
+    ? buddyPersona.start().catch(() => undefined)
+    : Promise.resolve();
   // ChatGPT's apps (decision F42's addendum of 2026-10-27): where this
   // Launchpad sets Executor up, it keeps the operator's Codex in line with
   // what the Folder records, once now and after every change it makes.

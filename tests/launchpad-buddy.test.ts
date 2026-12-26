@@ -17,6 +17,7 @@ import {
 } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
+import { buddyGatePath } from "../src/launchpad/buddy-gate";
 import { buddyRoutePaths } from "../src/launchpad/buddy-routes";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import { startLaunchpad } from "../src/launchpad/server";
@@ -24,19 +25,20 @@ import type { ToolRunner } from "../src/tools/status";
 import {
   organizationWithEntry,
   personalWithEntry,
+  withoutBuddyOrigin,
 } from "./fixtures/machine-bindings";
 import { freePort } from "./fixtures/ports";
 
 // Decisions F63 and F65 in the Launchpad: `GET /api/buddy` and his persona on
 // a hosted Osobní Prostředí whose entry names Buddy. The POST passes only the
-// hosted same-origin rule; elsewhere every route is absent. Buddy GEN3's
-// sign-in routes and his Hermes gateway went with him (plan LZD-0033 R9).
+// hosted same-origin rule; elsewhere every route is absent.
 
 const posix = test.skipIf(process.platform === "win32");
 type Json = Record<string, unknown>;
 
 async function hosted(
-  kind: "buddy" | "personal" | "organization" = "buddy",
+  /** `no-origin`: Buddy with his folder and no origin of his window. */
+  kind: "buddy" | "no-origin" | "personal" | "organization" = "buddy",
   /** What happens to the account's home and the Folder before the
    * Launchpad starts, after Buddy's last refresh was recorded. */
   before?: (home: string, folder: string) => Promise<void>,
@@ -47,13 +49,8 @@ async function hosted(
   const parent = await realpath(
     await mkdtemp(join(tmpdir(), "launchpad-buddy-")),
   );
-  // The account's home, with the `~/.hermes` Buddy GEN3's persona files go
-  // to until they leave with him.
   const fake = { userHome: join(parent, "home") };
-  await mkdir(join(fake.userHome, ".hermes"), {
-    recursive: true,
-    mode: 0o700,
-  });
+  await mkdir(fake.userHome, { mode: 0o700 });
   const bin = join(fake.userHome, ".local", "bin");
   await mkdir(bin, { recursive: true, mode: 0o700 });
   const folder = join(parent, "Lazurio");
@@ -65,10 +62,16 @@ async function hosted(
     kind === "organization"
       ? "hosted-organization-personal"
       : "hosted-personal";
+  const withFolder = () =>
+    personalWithEntry(port, false, false, join(parent, "Buddy"));
   const machine =
     kind === "organization"
       ? organizationWithEntry(port)
-      : personalWithEntry(port, false, false, kind === "buddy");
+      : kind === "personal"
+        ? personalWithEntry(port)
+        : kind === "no-origin"
+          ? withoutBuddyOrigin(withFolder())
+          : withFolder();
   const entry = machine.entry;
   if (entry === undefined) throw new Error("The fixture has an entry");
   await initializeHandoverFolder(folder, {
@@ -139,7 +142,7 @@ async function hosted(
 }
 
 posix(
-  "GET /api/buddy: an entry that names no Buddy GEN4 claims nothing, in the Folder's locale",
+  "GET /api/buddy: not running while the shared T3 Code's unit is not, in the Folder's locale",
   async () => {
     const app = await hosted();
     try {
@@ -148,7 +151,8 @@ posix(
         body: {
           kind: "buddy",
           state: "unknown",
-          signIn: { state: "unknown" },
+          reason: "not-running",
+          signIn: { state: "not-needed" },
           locale: "cs",
           // No persona here (F65): the page offers an empty introduction.
           persona: null,
@@ -205,7 +209,7 @@ posix(
 );
 
 posix(
-  "each route takes its method, JSON of its exact fields and no query; Buddy GEN3's sign-in routes are gone",
+  "each route takes its method, JSON of its exact fields and no query",
   async () => {
     const app = await hosted();
     try {
@@ -256,17 +260,6 @@ posix(
         status: 400,
         body: { error: "invalid-query" },
       });
-      // Buddy GEN3's sign-in routes are no Buddy route any more.
-      for (const path of [
-        "/api/buddy/sign-in/start",
-        "/api/buddy/sign-in/poll",
-        "/api/buddy/sign-in/cancel",
-        "/api/buddy/sign-out",
-      ]) {
-        const answer = await app.post(path, {});
-        expect(answer.status).toBe(404);
-        expect(answer.body.error).not.toBe("buddy-absent");
-      }
     } finally {
       await app.close();
     }
@@ -276,7 +269,7 @@ posix(
 posix(
   "without Buddy's recorded origin every route answers 404 buddy-absent",
   async () => {
-    for (const kind of ["personal", "organization"] as const) {
+    for (const kind of ["no-origin", "personal", "organization"] as const) {
       const app = await hosted(kind);
       try {
         expect(await app.get(buddyRoutePaths.read)).toEqual({
@@ -290,6 +283,24 @@ posix(
       } finally {
         await app.close();
       }
+    }
+  },
+);
+
+posix(
+  "a handover with Buddy's folder and no origin of his window: the page hears of no window, and the gate answers 404",
+  async () => {
+    const app = await hosted("no-origin");
+    try {
+      const read = await app.get("/api/entry");
+      expect(read.status).toBe(200);
+      expect(Object.hasOwn(read.body.entry as Json, "buddyOrigin")).toBe(false);
+      expect(await app.get(buddyGatePath)).toEqual({
+        status: 404,
+        body: { error: "buddy-absent" },
+      });
+    } finally {
+      await app.close();
     }
   },
 );
@@ -409,8 +420,6 @@ posix(
         user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
         confirmed: true,
         revision: written,
-        // The fixture's entry names no Buddy GEN4: nothing derives from the
-        // names here, and nothing stays on its way.
         pending: false,
       };
       expect(saved).toEqual({
@@ -419,7 +428,7 @@ posix(
           kind: "persona",
           outcome: "written",
           persona: shown,
-          applied: { state: "skipped", reason: "not-gen4" },
+          applied: { state: "applied" },
         },
       });
       expect((await app.get(buddyRoutePaths.read)).body.persona).toEqual(shown);
@@ -430,14 +439,13 @@ posix(
         {
           scope: "buddy-persona",
           operation: "apply",
-          outcome: "skipped",
-          reason: "not-gen4",
+          outcome: "applied",
         },
         {
           scope: "buddy-persona",
           operation: "save",
           outcome: "written",
-          applied: "skipped",
+          applied: "applied",
         },
       ]);
       const everything = lines.lines.join("\n");
@@ -489,6 +497,14 @@ posix(
         (await app.post(buddyRoutePaths.persona, change({ revision: null })))
           .status,
       ).toBe(409);
+      // An old revision and a refused member at once: the member is named
+      // (F65 point 6).
+      expect(
+        await app.post(
+          buddyRoutePaths.persona,
+          change({ address: "oni", revision: "0".repeat(64) }),
+        ),
+      ).toEqual({ status: 400, body: { error: "invalid-address" } });
       const refusals: [Record<string, unknown>, string][] = [
         [{ buddyName: "" }, "invalid-buddy-name"],
         [{ buddyName: "Rex<script>" }, "invalid-buddy-name"],

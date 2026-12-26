@@ -1,6 +1,10 @@
 import type { BuddyFacts } from "../buddy/status";
 import { buddyStatus } from "../buddy/status";
-import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
+import {
+  buddyGeneration,
+  buddyWindowOrigin,
+  type MachineEntry,
+} from "../folder/machine-binding";
 import { buddyMeetHref } from "../shell/view";
 import { type ServiceRun, systemctl } from "../update/systemctl-user";
 import { t3codeUnit } from "./new-tab/memory";
@@ -44,7 +48,7 @@ export const buddyT3Active = async (
   systemctl(service, 10_000, "is-active", "--quiet", t3codeUnit);
 
 /** Buddy's facts: Buddy GEN4's from the shared T3 Code's unit; for any
- * other entry no claim (Buddy GEN3 is retired, plan LZD-0033 R9). */
+ * other entry no claim. */
 export async function buddyFactsOf(
   entry: MachineEntry | null,
   service: ServiceRun,
@@ -66,13 +70,13 @@ export const buddyGatePath = "/.lazurio/buddy/gate";
  * Environment's own Launchpad with his dialog to open
  * (`#lazurio-start=meet-buddy`, F60's addendum of 2026-10-26), which the
  * gateway's `forward_auth` hands to the browser as it is. Where the entry
- * names no Buddy, `404`. Never stored by anyone. */
+ * names no Buddy or no origin of his window, `404`. Never stored by anyone. */
 export function buddyGateAnswer(
   entry: MachineEntry | null,
   open: boolean,
 ): Response {
   const headers = { "Cache-Control": "no-store" };
-  if (entry?.buddyOrigin === undefined)
+  if (entry === null || buddyWindowOrigin(entry) === undefined)
     return Response.json({ error: "buddy-absent" }, { status: 404, headers });
   if (open) return new Response(null, { status: 204, headers });
   return new Response(null, {

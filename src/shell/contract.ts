@@ -291,8 +291,8 @@ export type ShellBuddySignal = Readonly<{
 export type ShellBuddy = Readonly<{
   origin: string;
   /** The sign by his avatar (plan LZD-0033), only for Buddy GEN4 on the
-   * person's own Osobní Prostředí, whose Launchpad follows it; absent for
-   * Buddy GEN3 and wherever the account names him. */
+   * person's own Osobní Prostředí, whose Launchpad follows it; absent
+   * wherever the account names him. */
   signal?: ShellBuddySignal;
 }>;
 

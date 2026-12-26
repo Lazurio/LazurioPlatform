@@ -20,6 +20,7 @@ import {
   writeBuddyGen4Locked,
 } from "../src/folder/buddy-folder";
 import { buddyFolderPaths, renderBuddyFolder } from "../src/folder/buddy-gen4";
+import { buddyLayerNotes } from "../src/folder/buddy-layer";
 import { inspectOutput } from "../src/folder/inventory";
 import {
   buddyGeneration,
@@ -54,9 +55,8 @@ import organization from "./fixtures/machine-context.json";
 import personal from "./fixtures/machine-context-personal.json";
 
 // Buddy GEN4 in the handover (plan LZD-0033, Machines#1398):
-// `entry.buddy.generation: 4` converts the person, the binding records the
-// folder and profile, and every change of the Folder writes Buddy GEN4's
-// folder `~/Buddy` instead of Buddy GEN3's layer, which stays as it was.
+// `entry.buddy.generation: 4`: the binding records the folder and profile, and
+// every change of the Folder writes his folder `~/Buddy`.
 
 const FOLDER = "/home/operator/Buddy";
 const gen4 = (profile: "buddy" | "employee" = "buddy", origin = false) => ({
@@ -86,14 +86,14 @@ test("the binding records Buddy GEN4's folder and profile, and his origin only w
     buddyProfile: "buddy",
     buddyOrigin: "https://buddy.example.lazurio.io",
   });
-  // Buddy GEN3's member is read as before and records no folder.
-  const gen3 = binding({ ...personal, entry: withBuddy(entries.personal) });
-  expect(gen3.entry?.buddyOrigin).toBe("https://buddy.example.lazurio.io");
-  expect(gen3.entry?.buddyFolder).toBeUndefined();
+  // A member of any other shape is refused with the whole handover.
+  const { generation: _, ...other } = withBuddy(entries.personal).buddy;
+  expect(() =>
+    binding({ ...personal, entry: { ...entries.personal, buddy: other } }),
+  ).toThrow();
   // One rule for every reader.
   expect(buddyGeneration(converted().entry)).toBe(4);
   expect(buddyGeneration(converted("buddy", true).entry)).toBe(4);
-  expect(buddyGeneration(gen3.entry)).toBe(3);
   expect(
     buddyGeneration(binding({ ...personal, entry: entries.personal }).entry),
   ).toBeUndefined();
@@ -188,9 +188,9 @@ test("the Folder's AGENTS.md says where Buddy GEN4 lives only for a converted pe
 });
 
 // The manual promises Buddy the own instructions only where Buddy GEN4's
-// folder renders them (root decision 0233's addendum of 2026-11-25): a person
-// not yet converted has Buddy GEN3's layer, and a Work Environment no Buddy.
-test("the manual says Buddy gets the own instructions only for a converted person, and names no Buddy on a Work Environment", () => {
+// folder renders them (root decision 0233's addendum of 2026-11-25), and a
+// Work Environment has no Buddy.
+test("the manual says Buddy gets the own instructions only where the binding names him, and names no Buddy on a Work Environment", () => {
   const manual = (
     preset: "hosted-personal" | "hosted-organization-personal",
     machine: ReturnType<typeof binding>,
@@ -205,28 +205,28 @@ test("the manual says Buddy gets the own instructions only for a converted perso
     cs: "Buddy je dostane spolu s tónem komunikace ve vlastní složce",
     en: "Buddy gets them, with the communication voice, in the `AGENTS.md` of Buddy's own folder",
   };
-  const notYet = {
-    cs: "Buddy v tomto Prostředí je zatím nedostává",
-    en: "Buddy in this Environment does not get them yet",
+  const absent = {
+    cs: "Buddy v tomto Prostředí není.",
+    en: "There is no Buddy in this Environment.",
   };
   for (const locale of ["cs", "en"] as const) {
     const gen4 = manual("hosted-personal", converted(), locale);
     expect(gen4).toContain(gets[locale]);
-    expect(gen4).not.toContain(notYet[locale]);
-    const gen3 = manual(
+    expect(gen4).not.toContain(absent[locale]);
+    const without = manual(
       "hosted-personal",
       binding({ ...personal, entry: entries.personal }),
       locale,
     );
-    expect(gen3).toContain(notYet[locale]);
-    expect(gen3).not.toContain(gets[locale]);
+    expect(without).toContain(absent[locale]);
+    expect(without).not.toContain(gets[locale]);
     const work = manual(
       "hosted-organization-personal",
       binding({ ...organization, entry: entries.organization }),
       locale,
     );
     expect(work).not.toContain(gets[locale]);
-    expect(work).not.toContain(notYet[locale]);
+    expect(work).not.toContain(absent[locale]);
   }
 });
 
@@ -291,7 +291,7 @@ const recordedBuddy = async (folder: string) =>
 const buddyLine = "`~/Buddy`";
 
 posix(
-  "a converted person's Folder: initialization writes ~/Buddy and no Buddy GEN3 layer, and a refresh after Nastavení → Buddy names the persona",
+  "a Folder with Buddy: initialization writes ~/Buddy and nothing in .agents/buddy, and a refresh after Nastavení → Buddy names the persona",
   async () => {
     const { parent, folder } = await home();
     try {
@@ -390,7 +390,7 @@ posix(
 );
 
 posix(
-  "a conversion by refresh writes ~/Buddy for the profile and leaves a Buddy GEN3 layer an older Lazurio wrote byte for byte",
+  "a conversion by refresh writes ~/Buddy for the profile and removes what an older Lazurio wrote into .agents/buddy, nothing beside it",
   async () => {
     const { parent, folder } = await home();
     try {
@@ -399,22 +399,22 @@ posix(
         (await initializeMachineFolder(folder, plain, noChoices)).code,
       ).toBe(0);
       expect(await exists(join(parent, "Buddy"))).toBe(false);
-      // Lazurio writes no layer any more; one an older Lazurio wrote stays
-      // for the conversion to remove (plan LZD-0033 R9).
-      const layer = buddyLayerPaths.map((path) => `older layer: ${path}\n`);
-      for (const [index, path] of buddyLayerPaths.entries()) {
+      for (const path of buddyLayerPaths) {
         await mkdir(dirname(join(folder, path)), { recursive: true });
-        await writeFile(join(folder, path), layer[index] ?? "");
+        await writeFile(
+          join(folder, path),
+          `<!-- base-instructions-200; ${buddyLayerNotes[0]} -->\n\n${path}\n`,
+        );
       }
+      const own = join(folder, ".agents", "buddy", "notes.md");
+      await writeFile(own, "The person's own file\n");
       expect(
         (await refreshMachineFolder(folder, convertedAt(parent, "employee")))
           .code,
       ).toBe(0);
-      expect(
-        await Promise.all(
-          buddyLayerPaths.map((path) => readFile(join(folder, path), "utf8")),
-        ),
-      ).toEqual(layer);
+      for (const path of buddyLayerPaths)
+        expect(await exists(join(folder, path))).toBe(false);
+      expect(await readFile(own, "utf8")).toBe("The person's own file\n");
       const agents = await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8");
       expect(agents).toContain("0220");
       expect(agents).not.toMatch(/## (Převzetí|Taking over)/);
@@ -853,37 +853,6 @@ posix(
         (await refreshMachineFolder(folder, convertedAt(parent))).code,
       ).toBe(0);
       expect(await exists(join(buddy, "AGENTS.md"))).toBe(true);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
-
-posix(
-  "while Buddy GEN3 is in the home, ~/Buddy/AGENTS.md says to leave him alone; once he is gone, update asks for the refresh that drops it",
-  async () => {
-    const { parent, folder } = await home();
-    try {
-      await mkdir(join(parent, ".t3-buddy"));
-      expect(
-        (await initializeMachineFolder(folder, convertedAt(parent), noChoices))
-          .code,
-      ).toBe(0);
-      const agents = () => readFile(join(parent, "Buddy", "AGENTS.md"), "utf8");
-      expect(await agents()).toContain("~/.t3-buddy");
-      expect(
-        await neededRefresh(folder, instructionTemplateRevision, folder),
-      ).toBeNull();
-      // R9 removed Buddy GEN3: the text is behind, and the refresh drops it.
-      await rm(join(parent, ".t3-buddy"), { recursive: true });
-      expect(
-        (await neededRefresh(folder, instructionTemplateRevision, folder))
-          ?.command,
-      ).toEqual(["machine", "folder-refresh"]);
-      expect(
-        (await refreshMachineFolder(folder, convertedAt(parent))).code,
-      ).toBe(0);
-      expect(await agents()).not.toContain("~/.t3-buddy");
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

@@ -9,9 +9,7 @@ import { acquireFileLock, FileLockError } from "../platform/flock";
 // (`lazurio.buddy-persona.v1`), read, checked and written here. Its checks
 // are a port of the interim installer `buddy-install.sh` 2026-10-30.5
 // (`persona_check`, `acting_name_ok` and `persona-build`). Buddy GEN4's
-// folder `~/Buddy` is what derives from it (`persona-folder.ts`). Buddy
-// GEN3's SOUL.md, his gateway's acting sender and his own T3 settings, which
-// were rendered from it too, are gone with him (plan LZD-0033 R9).
+// folder `~/Buddy` is what derives from it (`persona-folder.ts`).
 
 /** The schema of Buddy's persona. */
 export const personaSchemaVersion = "lazurio.buddy-persona.v1";

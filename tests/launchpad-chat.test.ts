@@ -157,37 +157,6 @@ const pairingCall = (
   env: { HOME: home, PATH: bin },
 });
 
-// Buddy GEN3's own T3 Code as Machines installed it (F61's addendum of
-// 2026-10-22), left behind: the unit `lazurio-t3-buddy.service` naming its
-// pinned runtime in `~/.t3-buddy/runtime/versions/<version>/t3`, which records
-// the arguments of the pairing call beside itself and answers as T3 does, or
-// as told by `mode`.
-async function buddyRuntime(home: string, mode = "ok") {
-  const versions = join(home, ".t3-buddy", "runtime", "versions");
-  const runtime = join(versions, "0.1.1-lazurio.1", "t3");
-  await mkdir(join(versions, "0.1.1-lazurio.1"), { recursive: true });
-  const outputs: Record<string, string> = {
-    ok: `echo '${pairingOutput}'`,
-    fail: `echo 'could not pair ${credential}' >&2; exit 3`,
-    unreadable: "echo 'not json'",
-  };
-  await writeFile(
-    runtime,
-    `#!/bin/sh
-printf '%s\\n' "$@" > "${runtime}.calls"
-${outputs[mode]}
-`,
-  );
-  await chmod(runtime, 0o755);
-  const units = join(home, ".config", "systemd", "user");
-  await mkdir(units, { recursive: true });
-  await writeFile(
-    join(units, "lazurio-t3-buddy.service"),
-    `[Service]\nEnvironment=T3CODE_LAZURIO_BUDDY=1\nExecStart=${runtime} serve --base-dir ${join(home, ".t3-buddy")} --host 127.0.0.1 --port 3774\n`,
-  );
-  return runtime;
-}
-
 async function hostedLaunchpad(
   options: Readonly<{
     account?: () => unknown;
@@ -229,7 +198,7 @@ async function hostedLaunchpad(
         entry: handoverEntry("workspace.example.lazurio.io", port),
       })
     : options.buddy
-      ? personalWithEntry(port, false, false, true)
+      ? personalWithEntry(port, false, false, join(parent, "Buddy"))
       : options.team
         ? binding({
             ...organization,
@@ -682,7 +651,7 @@ test.skipIf(process.platform === "win32")(
 // Buddy's origin: the gateway forwards `/.lazurio/chat/pairing` of his origin
 // here too, with the Launchpad's Host; its Caddy names the host and scheme the
 // browser addressed. Buddy GEN4's window there is the shared T3 Code, paired
-// as the Chat; Buddy GEN3's own T3 Code, which paired apart, is gone.
+// as the Chat.
 const onOrigin = (origin: string) => {
   const { host, protocol } = new URL(origin);
   return {
@@ -692,14 +661,13 @@ const onOrigin = (origin: string) => {
 };
 
 test.skipIf(process.platform === "win32")(
-  "hosted: on Buddy's recorded origin the pairing is the Chat's; his old runtime of his own T3 Code is never run",
+  "hosted: on Buddy's recorded origin the pairing is the Chat's",
   async () => {
     const hosted = await hostedLaunchpad({ username: "example", buddy: true });
     try {
       const { entry, home, bin, runs, ownFetch, selfPair } = hosted;
       expect(entry.buddyOrigin).toBe("https://buddy.example.lazurio.io");
       await fakeLauncher(bin, "ok", true);
-      const runtime = await buddyRuntime(home);
       const buddy = {
         ...ownFetch,
         ...onOrigin("https://buddy.example.lazurio.io"),
@@ -713,7 +681,6 @@ test.skipIf(process.platform === "win32")(
         capabilitiesCall(bin, home),
         pairingCall(bin, home, "operator", "Lazurio · example"),
       ]);
-      expect(await Bun.file(`${runtime}.calls`).exists()).toBe(false);
       // Buddy's origin still asks as a page's own fetch only.
       runs.length = 0;
       const navigated = await selfPair({
@@ -736,7 +703,6 @@ test.skipIf(process.platform === "win32")(
       const { home, bin, runs, ownFetch, selfPair } = hosted;
       expect(hosted.entry.buddyOrigin).toBeUndefined();
       await fakeLauncher(bin, "ok", true);
-      await buddyRuntime(home);
       const answer = await selfPair({
         ...ownFetch,
         ...onOrigin("https://buddy.workspace.example.lazurio.io"),

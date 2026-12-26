@@ -30,9 +30,8 @@ import {
 import goldens from "./fixtures/buddy-persona/goldens.json";
 
 // Buddy's persona (decision F64): one source, `persona.json`, checked and
-// written byte for byte as the interim installer does. Buddy GEN3's SOUL.md
-// and gateway drop-in, which the Platform derived from it too, are gone with
-// him (plan LZD-0033 R9); Buddy GEN4's folder is tested in
+// written byte for byte as the interim installer does. Buddy GEN4's folder is
+// tested in
 // tests/folder-buddy-gen4.test.ts and his apply in
 // tests/launchpad-buddy-gen4.test.ts.
 //
@@ -41,21 +40,13 @@ import goldens from "./fixtures/buddy-persona/goldens.json";
 // (`goldens.provenance`). `tests/fixtures/buddy-persona/generate-goldens.py`
 // checked that sha256, extracted the Python helper the installer writes at run
 // time (its heredoc `h.py`) into a temporary directory and ran the helper's
-// own commands into real files: `persona-check`, `soul-render`,
-// `acting-dropin-render` and `persona-build`, and its `sd_env` for raw values.
-// 2026-10-25.1 (sha256 f2413529…3c3e) rendered every one of these bytes the
-// same but for SOUL.md's name sentence, which 2026-10-30.5 replaces in all four
-// variants (#703); 2026-10-24.2 (sha256 fdd770f3…25ea5) rendered the same as
-// 2026-10-25.1, which adds only the refusal of lone surrogates. The installer
+// own commands: `persona-check` and `persona-build`. The installer
 // lives outside this repository (an interim draft its maintainer owns, until
 // Machines take the install over), so the provenance is its recorded sha256
 // and these committed goldens; with the installer at hand they are produced
 // again by `python3 -I tests/fixtures/buddy-persona/generate-goldens.py
-// <buddy-install.sh> tests/fixtures/buddy-persona/goldens.json`. Three files
-// the installer's own container tests compare with `cmp` (its
-// `bob-SOUL-en.md`, `bob-SOUL-en-bobr.md` and
-// `bob-lazurio-acting-sender.conf`) are among them, byte for byte. Example
-// names only.
+// <buddy-install.sh> tests/fixtures/buddy-persona/goldens.json`. Example names
+// only.
 
 const personaOf = (document: unknown): Persona => {
   const check = checkPersona(document);
@@ -68,11 +59,6 @@ test("the provenance of the goldens is the installer 2026-10-30.5, by its sha256
   expect(goldens.provenance.sha256).toBe(
     "7487e0c732a6d9fac296027d96afb591651a975b7e0189b9e0aceb6679f6c886",
   );
-  // cs and en, ty and vy, with and without a tone, Buddy named Buddy, and the
-  // quoting of ", \ and % all present.
-  const soul = goldens.render.flatMap((golden) => Object.keys(golden.soul));
-  expect(soul.filter((locale) => locale === "cs").length).toBeGreaterThan(8);
-  expect(soul.filter((locale) => locale === "en").length).toBeGreaterThan(8);
 });
 
 test("the persona's file, byte for byte as persona-build writes it: each value stripped as Python strips, a blank tone left out", () => {

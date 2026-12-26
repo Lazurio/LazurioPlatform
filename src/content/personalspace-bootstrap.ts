@@ -12,8 +12,7 @@ import { gitEnvironmentOf } from "./git";
 // after it. The template owns its identity logic: nothing here writes
 // `personal.gen3.json` or `modules.manifest.json`. The Platform runs the
 // template's `bun run bootstrap`, reads what it wrote, and commits exactly the
-// files the template's manual names (manual/bootstrap-personalspace.md, step
-// 7). The bootstrap is never run in a repository this run did not create:
+// files the template's manual names (manual/bootstrap-personalspace.md). The bootstrap is never run in a repository this run did not create:
 // that would execute code of an existing repository, and its `main` is the
 // person's Publication.
 
@@ -33,7 +32,7 @@ export const personalspaceIdentityFiles = Object.freeze([
   "modules.manifest.json",
 ]);
 
-/** The commit messages of the template's manual, step 7. */
+/** The commit messages of the template's manual. */
 export const personalspaceCommitMessage = "Nastav Personalspace GEN3";
 export const gbrainCommitMessage = "Ignoruj lokální gbrain runtime";
 

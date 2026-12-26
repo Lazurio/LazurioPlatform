@@ -1,5 +1,8 @@
 import { chatServiceBaseDir } from "../chat/service-home";
-import type { MachineEntry } from "../folder/machine-binding";
+import {
+  buddyWindowOrigin,
+  type MachineEntry,
+} from "../folder/machine-binding";
 import { t3Offers } from "../tools/ai-services";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
@@ -27,8 +30,7 @@ import { isPublicEnvironment } from "./public-environment";
 // wider default grant never reaches a browser paired here.
 //
 // Buddy GEN4's window on his own origin is the shared T3 Code (plan LZD-0033,
-// R3) and pairs as the Chat. Buddy GEN3's own T3 Code, which paired apart, is
-// gone with him (plan LZD-0033 R9).
+// R3) and pairs as the Chat.
 
 /** The public parts of the recorded entry (`GET /api/entry`): the origins the
  * page links to, so the page composes none. The admission values (auth
@@ -55,6 +57,7 @@ export type PublicEntry = Readonly<{
 
 export function publicEntry(entry: MachineEntry | null): PublicEntry | null {
   if (entry === null) return null;
+  const buddyOrigin = buddyWindowOrigin(entry);
   return Object.freeze({
     launchpadOrigin: entry.externalOrigin,
     t3codeOrigin: entry.t3codeOrigin,
@@ -66,9 +69,7 @@ export function publicEntry(entry: MachineEntry | null): PublicEntry | null {
       ? {}
       : { browserOrigin: entry.browserOrigin }),
     ...(entry.audience === undefined ? {} : { audience: entry.audience }),
-    ...(entry.buddyOrigin === undefined
-      ? {}
-      : { buddyOrigin: entry.buddyOrigin }),
+    ...(buddyOrigin === undefined ? {} : { buddyOrigin }),
   });
 }
 

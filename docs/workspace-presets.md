@@ -54,7 +54,7 @@ Folder; Platform applies none of it.
 | Preset | Machine | User here | Provider identity | Personalspace | Organization repositories |
 | --- | --- | --- | --- | --- | --- |
 | `local` | The user's own workstation, no handover | The signed-in user | Own sign-in | Present | `organizations/<org>/` |
-| `hosted-personal` | A user's ONE personal VM (`machine.kind: personal-vm`) | The Machine's Owner; a Buddy is an optional resident of the same Machine | Own sign-in | Present and intimate | None mounted |
+| `hosted-personal` | A user's ONE personal VM (`machine.kind: personal-vm`) | The Machine's Owner, with their Buddy | Own sign-in | Present and intimate | None mounted |
 | `hosted-organization-personal` | An Organization-owned work VM assigned to ONE user (`workspace-vm`) | The assigned user | Own sign-in | Never present | `organizations/<org>/` |
 | `hosted-organization-team` | An Organization-owned team VM, one OS account, several users (`workspace-vm`) | The connected Team member; the OS account is not a person | Brokered Organization identity; no personal credentials | Never present | `organizations/<org>/` |
 | `hosted-organization-steward` | The Automated Environment of the Organization's Henry (`workspace-vm`), decision 0169 | The one responsible user, an Organization Owner or Organization Admin; the bot team of the Organization's Henry works here | The persona's own GitHub user account (a bot account), signed in by that user | Never present | `organizations/<org>/` |

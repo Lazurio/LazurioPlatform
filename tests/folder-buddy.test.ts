@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { buddyLayerNotes } from "../src/folder/buddy-layer";
 import { requireFolderBoundary } from "../src/folder/handover-layout";
 import {
   buddyLayerPaths,
@@ -24,12 +25,11 @@ import {
 import { binding } from "./fixtures/machine-bindings";
 import personal from "./fixtures/machine-context-personal.json";
 
-// Buddy GEN3's Lazurio layer in `.agents/buddy/` (root decision 0210, F14's
-// addendum of 2026-10-21) is no longer written: Buddy GEN3 is gone (plan
-// LZD-0033 R9). A Folder whose binding names no Buddy GEN4 removes the files
-// Lazurio owned of it at every change, and leaves every other file there and
-// any path that is no regular file of its own. Buddy GEN4's folder is tested
-// in tests/folder-buddy-gen4.test.ts.
+// The files Lazurio up to 0.1.39 wrote into `.agents/buddy/`: every change of
+// a Folder removes those that carry Lazurio's note, and leaves every other
+// file there, a file without the note and any path that is no regular file.
+// The same where Buddy has his own folder is tested in
+// tests/folder-buddy-gen4-binding.test.ts.
 
 const machine = binding(personal);
 const noChoices = {
@@ -58,6 +58,9 @@ const exists = (path: string) =>
     () => true,
     () => false,
   );
+
+const written = (index: number) =>
+  `<!-- base-instructions-200; ${buddyLayerNotes[index % buddyLayerNotes.length]} -->\n\nAn earlier release\n`;
 
 const posix = test.skipIf(process.platform === "win32");
 
@@ -89,11 +92,10 @@ posix(
   async () => {
     const { parent, folder } = await setup();
     try {
-      for (const path of buddyLayerPaths) {
+      for (const [index, path] of buddyLayerPaths.entries()) {
         await mkdir(join(folder, path, ".."), { recursive: true });
-        await writeFile(join(folder, path), "An earlier release\n", {
-          mode: 0o600,
-        });
+        // The note as both languages of the earlier releases wrote it.
+        await writeFile(join(folder, path), written(index), { mode: 0o600 });
       }
       const own = join(folder, ".agents", "buddy", "notes.md");
       await writeFile(own, "Buddy's own file\n");
@@ -134,13 +136,33 @@ posix(
       await symlink(target, join(folder, buddyRulesPath));
       const skill = join(folder, buddySkillPath("lazurio-mausbot"));
       await mkdir(join(skill, ".."), { recursive: true });
-      await writeFile(skill, "An earlier release\n");
+      await writeFile(skill, written(0));
       expect((await refreshMachineFolder(folder, machine)).code).toBe(0);
       expect(await readFile(target, "utf8")).toBe("Outside the Folder\n");
       expect((await lstat(join(folder, buddyRulesPath))).isSymbolicLink()).toBe(
         true,
       );
       expect(await exists(skill)).toBe(false);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);
+
+posix(
+  "a file at a layer path without Lazurio's note is not Lazurio's: it is left byte for byte",
+  async () => {
+    const { parent, folder } = await setup();
+    try {
+      for (const path of buddyLayerPaths) {
+        await mkdir(join(folder, path, ".."), { recursive: true });
+        await writeFile(join(folder, path), `The person's own ${path}\n`);
+      }
+      expect((await refreshMachineFolder(folder, machine)).code).toBe(0);
+      for (const path of buddyLayerPaths)
+        expect(await readFile(join(folder, path), "utf8")).toBe(
+          `The person's own ${path}\n`,
+        );
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

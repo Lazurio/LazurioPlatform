@@ -11,6 +11,10 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
+Machines **#1899**, merge commit `74ca689840864e908f81d54191702caec254b764`
+(SHA-256 `a321c9f76607078e90c56745e7d877aa46c4b7a58525aeabbb6e3589440587c9`), which
+gives `entry.buddy` one form ([below](#the-hosted-entry-decision-f16)) and changed
+descriptions only otherwise; before that, the pin was
 Machines **#2120**, merge commit `7ab4b36e26f3e51a56d8bcff79749a3cf13beb25`
 (SHA-256 `45bf0d2a67b369c377d5fd1dfbdd210d05d4ed7c0ff544c46633bc376b539658`), which
 added only the optional `entry.chat_panel` ([below](#the-hosted-entry-decision-f16)) and
@@ -736,9 +740,7 @@ of the Launchpad's own base host, which the binding's parser checks). The shell
 document names the origin
 ([F60](decisions.md#f60--buddys-bubble-in-the-shell-his-origin-in-the-documents-the-protocol-lazuriobuddy-v1-and-lazurio-buddys-launcher-panel-and-full-screen)),
 and a pairing asked there is the Chat's, by the same rules
-([Chat entry](launchpad-development.md#chat-entry)). The schema's older form of the
-member, an origin and a `listen_port`, is still admitted until the last step of Buddy
-GEN3's removal; the binding reads only its origin. Absent, the Osobní Prostředí's own
+([Chat entry](launchpad-development.md#chat-entry)). Absent, the Osobní Prostředí's own
 documents name no Buddy.
 
 On a personal VM the Machine hostname has no Organization label
