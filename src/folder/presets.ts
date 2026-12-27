@@ -292,8 +292,11 @@ export function visitorPreset(
 }
 
 /** Whether the person's memory, the Brain, is part of this Environment
- * (plan LZD-0033 R11a): a Personal Remote Environment, never a visitor's;
- * the Folder's text and `lazurio brain` share this gate. */
+ * (plan LZD-0033 R11a): a Personal Remote Environment, never a visitor's.
+ * The Folder's text follows this gate alone. `lazurio brain` also runs where
+ * a coordinator's folder switches its own Brain on
+ * (`src/brain/coordinator.ts`); the other agents there keep the rule that
+ * gbrain waits for the user's instruction. */
 export function personalMemoryHere(
   preset: PresetName,
   machine: Parameters<typeof visitorPreset>[0],
