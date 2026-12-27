@@ -33,8 +33,12 @@ type Upload = {
   readonly row: HTMLLIElement;
 };
 
-/** A folder's list on the page: its entries, their rows, and what else a row
- * is written from; when any of that changes, the list is drawn anew. A row
+// The rows a folder shows at once when it opens: more than a screen holds.
+const firstRows = 100;
+
+/** A folder's list on the page: its entries, the rows drawn of them (all, or
+ * the first ones while the rest is to follow), and what else a row is
+ * written from; when any of that changes, the list is drawn anew. A row
  * reads whether a download is a plain link only when it is clicked, so that
  * is not here. */
 type DrawnList = {
@@ -315,6 +319,23 @@ export function createFilesPanel(
     of.entries = entries;
   }
 
+  /** Draws the rows still missing once the first ones are on the screen,
+   * all in one go: every further step would lay the whole list out again.
+   * Given up when the page or the folder was left meanwhile; the way back
+   * to the page asks again. A tab in the background paints nothing to wait
+   * for. */
+  function drawRest(of: DrawnList) {
+    if (of.rows.length === of.entries.length) return;
+    const rest = () => {
+      if (drawn !== of || !active()) return;
+      const missing = of.entries.slice(of.rows.length).map(of.row);
+      of.list.append(...missing);
+      of.rows = [...of.rows, ...missing];
+    };
+    if (document.hidden) rest();
+    else requestAnimationFrame(() => setTimeout(rest));
+  }
+
   function drawList(entries: readonly FilesEntry[], folder: readonly string[]) {
     const copy = options.copy();
     const locale = options.locale();
@@ -328,15 +349,21 @@ export function createFilesPanel(
       drawn.timeZone === timeZone
     ) {
       if (drawn.entries !== entries) updateRows(drawn, entries);
+      else drawRest(drawn);
       return;
     }
     const modified = modifiedFormat(locale);
     const row = (entry: FilesEntry) => entryRow(entry, folder, modified);
     const list = element("ul", "card files-list");
-    const rows = entries.map(row);
+    // A folder just opened shows its first rows before the rest is drawn. One
+    // drawn anew (in another language) keeps its height, and so its place.
+    const rows = (
+      drawn?.folder === key ? entries : entries.slice(0, firstRows)
+    ).map(row);
     list.append(listHead(), ...rows);
     body.replaceChildren(list);
     drawn = { list, folder: key, copy, locale, timeZone, row, entries, rows };
+    drawRest(drawn);
   }
 
   function render() {
