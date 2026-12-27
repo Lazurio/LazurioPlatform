@@ -1102,6 +1102,13 @@ a.files-name:hover { text-decoration: underline; }
 .integration-foot > .integration-action { margin-left: auto; }
 /* The Admin's step where the Dashboard link is not known: one quiet line. */
 .integration-where { flex: 1 1 0; min-width: 0; color: var(--muted-fg); font-size: 13px; }
+/* Settings → Tools. Keep secondary headings distinct from tool names.
+   Descriptions, status and recovery text retain the theme's readable ink. */
+#tools .row-ident { display: flex; align-items: flex-start; gap: 12px; min-width: 0; }
+#tools .row-ident > .integration-mark { margin-top: 1px; }
+#tools .group-head h2 { color: var(--muted-fg); font-size: 13px; font-weight: 500; }
+#tools .row-desc { font-size: 14px; font-weight: 450; }
+#tools .row-status { font-size: 13px; }
 .integration-state { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--success-fg); font-size: 13px; }
 .integration-state .icon { width: 14px; height: 14px; }
 /* Not verified now (decision F42, addendum of 2026-10-27): quiet, never the

@@ -2374,8 +2374,13 @@ status" (with them again and `fresh: true`, read anew), and shows:
   addendum (2) of 2026-10-18); the warning stays in the confirmation of an enable on a
   shared Environment;
 - three groups, **Required**, **Recommended** and **Optional**, in catalog order, each
-  a settings group of rows. A row carries on the left the tool's real name (gh,
-  composio, bitwarden, wacli, gogcli, neon: what an agent says and what is searched for), one
+  a settings group of rows. Tier names use the theme's muted ink at 13 px,
+  weight 500. Status and recovery text keep the same contrast as before.
+  The logo beside each tool uses the same `appMark` as Integrations. The
+  bundled drawings in `src/tools/icons.ts` come from simple-icons (CC0)
+  and the vendors (Composio and the OpenAI Blossom for Codex). Executor
+  has no logo, so it shows its first letter. Beside the logo are the tool's
+  real name (gh, composio, bitwarden, wacli, gogcli, neon), one
   plain sentence on what it is for (root decision 0188; `toolDescription` in
   `tools-view.ts`, a page-only text: the catalog's `activation.purpose` is rendered into
   the agents' generated files and stays as it is) and one line of its state
