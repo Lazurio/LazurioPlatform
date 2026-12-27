@@ -758,6 +758,33 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a theme whose record another tab removed comes back with the page, though the document says the same",
+  async () => {
+    await it.open(`${chat}/files`);
+    await settles(place, "Soubory");
+    const theme = () =>
+      it.page(
+        "document.documentElement.dataset.lazurioEnvironmentTheme ?? null",
+      );
+    const named = await theme();
+    expect(named).toBeString();
+    await it.page(`(() => {
+      localStorage.removeItem("lazurio.shell.theme");
+      dispatchEvent(new StorageEvent("storage", { key: "lazurio.shell.theme", newValue: null }));
+    })()`);
+    expect(await theme()).toBeNull();
+    // Coming back to the page asks again, at most once a second.
+    await Bun.sleep(1_000);
+    await it.page("document.dispatchEvent(new Event('visibilitychange'))");
+    await settles(theme, named);
+    expect(
+      await it.page("localStorage.getItem('lazurio.shell.theme')"),
+    ).toContain(String(named));
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
   "a page of another origin gets nothing of a screen",
   async () => {
     const before = it.asked.length;
