@@ -3,6 +3,7 @@ import { open, rm } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { parseUniqueJson } from "../providers/unique-json";
 import type { ToolProcessResult, ToolRunner } from "../tools/status";
+import type { ConnectBw, ConnectedBw, ConnectedRequest } from "./connected";
 import { isSession, isVaultId } from "./store";
 
 // The Bitwarden CLI of one Environment vault account (decisions F43, F53), driven
@@ -25,6 +26,10 @@ export type BwEnvironment = Readonly<{
   home: string;
   path: string | undefined;
   run: ToolRunner;
+  /** Several reads with one session from one bw process (`connected.ts`):
+   * the session, and how that bw starts. Without it every step is a bw of
+   * its own. The caller ends it with `close`. */
+  reading?: Readonly<{ session: string; connect: ConnectBw }> | undefined;
 }>;
 
 /** Why a bw step did not succeed, as a fixed code: never bw's output. */
@@ -92,6 +97,8 @@ const timeouts = {
 /** A whole item list may be large; only its length, or the items of the
  * declared names, are read. */
 const itemsMaxBytes = 64 * 1024 * 1024;
+/** Every other answer: the bound `runTool` has by default. */
+const servedMaxBytes = 256 * 1024;
 
 const ok = <T>(value: T): BwResult<T> => Object.freeze({ ok: true, value });
 const fail = <T>(reason: BwFailure): BwResult<T> =>
@@ -376,6 +383,29 @@ export function parseCreatedItem(
     : null;
 }
 
+/** A read `bw serve` answers as the command does: its request, and what of
+ * its `data` the command prints (undefined: not that answer). Never a sync
+ * or anything else that changes bw's store: the process keeps what it read
+ * for a second, so a list right after a sync in the same process can be the
+ * emptied one, reported as a success (`connected.ts`). */
+type ServedRead = ConnectedRequest &
+  Readonly<{ printed: (data: Record<string, unknown>) => unknown }>;
+
+const servedList = (object: string): ServedRead => ({
+  method: "GET",
+  path: `/list/object/${object}`,
+  printed: (data) =>
+    data.object === "list" && Array.isArray(data.data) ? data.data : undefined,
+});
+const servedStatus: ServedRead = {
+  method: "GET",
+  path: "/status",
+  printed: (data) =>
+    data.object === "template"
+      ? (record(data.template) ?? undefined)
+      : undefined,
+};
+
 export type BwCli = ReturnType<typeof bwCli>;
 
 export function bwCli(environment: BwEnvironment) {
@@ -414,6 +444,47 @@ export function bwCli(environment: BwEnvironment) {
       return "spawn-failed";
     }
   }
+  const reading = environment.reading;
+  let connected: ConnectedBw | undefined;
+  let over = reading === undefined;
+  /** Resolves once the bw that serves is gone. */
+  async function close(): Promise<void> {
+    over = true;
+    const last = connected;
+    connected = undefined;
+    await last?.close(timeouts.local);
+  }
+  /** Only a complete success of the expected shape is taken from the bw
+   * that serves. Anything else is null: that bw has ended, and the step runs
+   * as a command of its own, which then says what failed. */
+  async function readServed<T>(
+    request: ServedRead,
+    read: (stdout: string) => T | null,
+    value: string,
+    timeoutMs: number,
+    maxBytes: number,
+  ): Promise<BwResult<T> | null> {
+    if (over || reading === undefined || value !== reading.session) return null;
+    try {
+      connected ??= reading.connect(environment.binary, {
+        ...base,
+        ...session(value),
+        BITWARDENCLI_APPDATA_DIR: data,
+      });
+    } catch {
+      return null;
+    }
+    const body = await connected.ask(request, timeoutMs, maxBytes);
+    if (body === "timeout") {
+      await close();
+      return fail("timeout");
+    }
+    const answer = body === null ? null : record(jsonOf(body));
+    const content = answer?.success === true ? record(answer.data) : null;
+    const printed = content === null ? undefined : request.printed(content);
+    const result = printed === undefined ? null : read(JSON.stringify(printed));
+    return result === null ? null : ok(result);
+  }
   async function step<T>(
     args: readonly string[],
     read: (stdout: string) => T | null,
@@ -421,7 +492,20 @@ export function bwCli(environment: BwEnvironment) {
     timeoutMs?: number,
     maxBytes?: number,
     stdin?: string,
+    request?: ServedRead,
   ): Promise<BwResult<T>> {
+    if (request !== undefined && extra.BW_SESSION !== undefined) {
+      const answer = await readServed(
+        request,
+        read,
+        extra.BW_SESSION,
+        timeoutMs ?? timeouts.local,
+        maxBytes ?? servedMaxBytes,
+      );
+      if (answer !== null) return answer;
+    }
+    // Never two bw of one step after another at once.
+    await close();
     const result = await run(args, extra, timeoutMs, maxBytes, stdin);
     if (result === "spawn-failed") return fail("spawn-failed");
     if (result === "timeout" || result.exitCode !== 0)
@@ -433,8 +517,12 @@ export function bwCli(environment: BwEnvironment) {
     value === null ? {} : { BW_SESSION: value };
 
   return Object.freeze({
+    /** Ends `reading`: resolves once the bw it started is gone, and later
+     * steps are commands of their own. */
+    close,
     /** The version bw reports, run like every other step. */
     async version(): Promise<string | null> {
+      await close();
       const result = await run(["--version"]);
       if (result === "spawn-failed" || result === "timeout") return null;
       if (result.exitCode !== 0) return null;
@@ -443,7 +531,15 @@ export function bwCli(environment: BwEnvironment) {
         : null;
     },
     status(value: string | null): Promise<BwResult<BwStatus>> {
-      return step(["status", "--nointeraction"], parseBwStatus, session(value));
+      return step(
+        ["status", "--nointeraction"],
+        parseBwStatus,
+        session(value),
+        undefined,
+        undefined,
+        undefined,
+        servedStatus,
+      );
     },
     configServer(url: string): Promise<BwResult<true>> {
       return step(
@@ -503,6 +599,10 @@ export function bwCli(environment: BwEnvironment) {
         ["list", "organizations", "--nointeraction"],
         parseOrganizations,
         session(value),
+        undefined,
+        undefined,
+        undefined,
+        servedList("organizations"),
       );
     },
     collections(value: string): Promise<BwResult<BwCollection[]>> {
@@ -534,6 +634,10 @@ export function bwCli(environment: BwEnvironment) {
         session(value),
         timeouts.local,
         itemsMaxBytes,
+        undefined,
+        organizationId === undefined
+          ? undefined
+          : servedList(`items?organizationid=${organizationId}`),
       );
     },
     /** The items of one organization, or of one collection of it (a 0197

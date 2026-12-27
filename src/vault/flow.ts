@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { InstallFetch } from "../tools/install";
 import type { ToolRunner } from "../tools/status";
 import type { BwCli, BwFailure } from "./bw";
+import type { ConnectBw } from "./connected";
 import type { ConnectionCause } from "./connection";
 import type {
   VaultContext,
@@ -41,6 +42,7 @@ import {
   signedInAs,
   usableSession,
   withLock,
+  withReading,
 } from "./session";
 import {
   accountOf,
@@ -142,6 +144,9 @@ export type VaultHost = Readonly<{
   platform: string;
   arch: string;
   run: ToolRunner;
+  /** Starts a bw that answers the reads of a status (`connected.ts`); without
+   * it, or with a bw other than the one it is for, each is a bw of its own. */
+  connect?: ConnectBw | undefined;
   /** Test seams: the vault, the release download, the pin. */
   fetch?: VaultFetch | undefined;
   download?: InstallFetch | undefined;
@@ -389,8 +394,20 @@ export async function vaultStatus(host: VaultHost): Promise<VaultStatus> {
   const state = await ownState(host, context, facts, paths);
   if (state.kind === "status") return state.status;
   const { account, recorded } = state;
-  const bw = cliOf(host, paths);
   const session = await readSession(paths).catch(() => null);
+  return withReading(host, paths, session, (bw) =>
+    connectedStatus(bw, session, account, recorded, facts),
+  );
+}
+
+/** The status of a vault that is set up, as bw's local copy tells it. */
+async function connectedStatus(
+  bw: BwCli,
+  session: string | null,
+  account: ReadyAccount,
+  recorded: Recorded,
+  facts: VaultFacts,
+): Promise<VaultStatus> {
   const signedIn = await bw.status(session);
   if (signedIn.ok && !signedInAs(signedIn.value, account))
     return notSetUp(facts, "sign-in");

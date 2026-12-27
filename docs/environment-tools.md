@@ -784,6 +784,10 @@ it is the second wave (`unsupported`, `workstation`).
   read); failures are fixed codes (`locked`, `unauthenticated`,
   `unreachable`, `rate-limited`, `invalid-credentials`, `logout-required`, `timeout`,
   `spawn-failed`, `unreadable`, `failed`).
+  The three reads of `vault status` share one process on Linux, `bw serve` on an
+  inherited, already connected socket (`src/vault/connected.ts`, F43's addendum of
+  2026-12-27); whatever is not a complete success is asked again by the command
+  itself. A sync, and every read after it, is a command of its own.
 - **States** (`src/vault/flow.ts`, `kind: "vault-status"` with `vault`, `account`,
   `name`, `team` and `origin`, `own` or `pilot-0197`): `unsupported` with a reason,
   `not-set-up` (`next`: `install`, `account`, `vault` or `sign-in`), `creating` (a

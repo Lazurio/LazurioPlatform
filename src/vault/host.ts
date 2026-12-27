@@ -19,6 +19,7 @@ import {
 import { vaultToolName } from "../tools/catalog";
 import type { ToolRunner } from "../tools/status";
 import { resolveInstallBase } from "../update/base";
+import { connectBw } from "./connected";
 import { type ConnectionRecord, readConnectionRecord } from "./connection";
 import {
   connectionDirectory,
@@ -256,6 +257,8 @@ export function processVaultHost(
     platform: input.platform,
     arch: input.arch ?? process.arch,
     run: input.run,
+    // Read and measured on Linux, where every Environment with a vault is.
+    ...(input.platform === "linux" ? { connect: connectBw } : {}),
     journal: input.journal,
     async enableForAgents() {
       const folder = await input.folder();

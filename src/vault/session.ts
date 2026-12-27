@@ -7,8 +7,10 @@ import {
   type BwStatus,
   bwCli,
 } from "./bw";
+import { connectedVersion } from "./connected";
 import type { VaultHost } from "./flow";
 import { pinnedBinary, pinnedInstalled } from "./install";
+import { bitwardenPin } from "./pin";
 import type { VaultSecret } from "./status";
 import {
   lockVault,
@@ -26,14 +28,40 @@ import {
 
 export const lockMs = 10_000;
 
-export function cliOf(host: VaultHost, paths: VaultPaths): BwCli {
+export function cliOf(
+  host: VaultHost,
+  paths: VaultPaths,
+  reading?: string | null,
+): BwCli {
+  const connect = host.connect;
   return bwCli({
     binary: pinnedBinary(host.base, host.pin),
     data: paths.data,
     home: host.home,
     path: host.path,
     run: host.run,
+    ...(reading == null ||
+    connect === undefined ||
+    (host.pin ?? bitwardenPin).version !== connectedVersion
+      ? {}
+      : { reading: { session: reading, connect } }),
   });
+}
+
+/** `work` with a bw whose reads with the recorded session share one process
+ * (`connected.ts`); that process is gone when this resolves. */
+export async function withReading<T>(
+  host: VaultHost,
+  paths: VaultPaths,
+  session: string | null,
+  work: (bw: BwCli) => Promise<T>,
+): Promise<T> {
+  const bw = cliOf(host, paths, session);
+  try {
+    return await work(bw);
+  } finally {
+    await bw.close();
+  }
 }
 
 /** Whether bw's profile is signed in to exactly this account at exactly this

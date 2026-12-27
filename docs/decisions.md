@@ -14603,6 +14603,29 @@ context carries the Organization that owns the Environment (`organization`, from
 handover's `owner.organization`; null for a personal Environment), which decides
 which applications may read it.
 
+**Addendum 2026-12-27 (proposed): the status reads from one bw.** `vault status` ran
+three `bw` one after another. Each takes about a second to start and lives one to two
+seconds after its answer (the cleanup timers of its state store). That tail cannot be
+cut or overlapped: with its server configuration older than an hour and a server
+slower than 0.8 s, `bw sync` and `bw list items` of 2026.7.0 write `data.json` after
+they have answered, and a `bw` that starts meanwhile could read a half-written store
+and empty it. So the three reads go to one process instead,
+`bw serve --hostname fd+connected://3` (`src/vault/connected.ts`): requests over a
+socket pair the process inherits already connected, with no port, path or name anyone
+else could open, and the session in `BW_SESSION` as for every command. Only a
+complete success of the expected shape is taken; after anything else that process
+ends and the same step runs as the command it was, which says what failed. Lazurio
+closes the connection and waits until the process is gone before it runs another
+`bw` or answers; when Lazurio itself ends, the closed connection ends bw. Only on
+Linux and only with the pinned 2026.7.0, whose source was read and which was
+measured: a new pin repeats that or drops this.
+
+| Alternative | Verdict |
+| --- | --- |
+| Take a command's answer and not wait for its end | bw may still write its store; rejected |
+| `bw serve` on a loopback port | Any process of the host could ask it; rejected |
+| The sync and the items of a start's secrets (F46) from one process too | A sync empties bw's items first and the process may answer from that: 4 of 204 lists were empty and a success; rejected, each stays a command |
+
 ## F44 — Executor in every Remote Environment: installed, run and connected to the agents by Lazurio
 
 **Decided by Matěj 2026-10-09 (root decision 0162, addendum 2026-10-09, points 2
