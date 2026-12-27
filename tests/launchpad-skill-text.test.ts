@@ -56,10 +56,11 @@ describe("a skill's text", () => {
 
   test("says HTML as text", () => {
     const html =
-      '<script>alert(1)</script>\n\nA <b onclick="x()">word</b> <img src="https://example.com/x.png">';
+      '<script>alert(1)</script>\n\n<!-- For the agent. -->\n\nA <b onclick="x()">word</b> <img src="https://example.com/x.png">';
     const nodes = read(html);
-    expect(all(nodes).map(({ tag }) => tag)).toEqual(["p", "p"]);
+    expect(all(nodes).map(({ tag }) => tag)).toEqual(["p", "p", "p"]);
     expect(drawn(nodes)).toContain("<script>alert(1)</script>");
+    expect(drawn(nodes)).toContain("<!-- For the agent. -->");
     expect(drawn(nodes)).toContain('<b onclick="x()">word</b>');
   });
 

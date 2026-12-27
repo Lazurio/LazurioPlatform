@@ -25528,8 +25528,10 @@ screens.
    whether Lazurio writes it (`managed`). The path is compared with those the homes list and is
    never opened as it came; anything else is `404`. The `text` is a small tree the Launchpad reads
    from the Markdown with Bun's own parser (`src/launchpad/skill-text.ts`): only known tags, HTML
-   as text, a link only to `http:` or `https:`, a picture as its description. A text deeper than
-   32 levels or of more than 10 000 elements is one block, as it is written.
+   as text, a link only to `http:` or `https:`, a picture as its description. A comment is text
+   too, for an agent reads it; only the note Lazurio writes into its own skills is left out, and
+   the page says the same in words. A text deeper than 32 levels or of more than 10 000 elements
+   is one block, as it is written.
 4. **Read-only, and only for the screens.** The checkout rule of F23 (real directories and
    regular files of the account, no link followed), no git, nothing written, no absolute path in
    an answer. GitHub is asked only whose the personal space is, as `GET /api/content` asks it
