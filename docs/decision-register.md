@@ -1102,9 +1102,7 @@ The Lazurio Root (the root repository with its CLI on a person's computer) and t
 
 - **Status:** decided, not yet deployed · **Applies to:** internal (HumanAndMachine-ai) · **Decided:** 2026-10-30 (amended 2026-10-31, 2026-11-16 and 2026-12-27)
 
-**Public part (addendum of 2026-12-27).** The role previously called AI Employee is the coordinator of the Autonomous Environment where its bots run (0169, 0210). People talk to the coordinator in its Chat or through GitHub.
-
-**Interpretation of the addendum.** The coordinator runs in that Autonomous Environment and has no separate Environment of its own. This replaces the arrangement of 2026-11-16.
+**Public part (addendum of 2026-12-27).** The role previously called AI Employee is the coordinator of the Autonomous Environment where its bots run (0169, 0210). It has no separate Environment of its own, which replaces the arrangement of 2026-11-16. People talk to the coordinator in its Chat or through GitHub.
 
 ### 0221 — Guest Modules: an Organization may host another Organization's Module in its workspace
 
