@@ -61,6 +61,70 @@ import { tryBinding } from "./fixtures/try-environments";
 
 const os = executionOs(process.platform);
 
+for (const locale of ["cs", "en"] as const) {
+  test(`agents distinguish Autonomous from Work even under the old label (${locale})`, () => {
+    const cs = locale === "cs";
+    const outputs = renderOutputs({
+      preset: "hosted-organization-steward",
+      machine: bindings.automated,
+      profile: presetProfile("hosted-organization-steward", "linux", {
+        locale,
+      }),
+    });
+    const agents = outputs["AGENTS.md"];
+    expect(agents).toContain(
+      cs
+        ? "Osobní, Pracovní, Týmové a Autonomní Prostředí"
+        : "Personal, Work, Team and Autonomous Environment",
+    );
+    const manual = outputs["manual/mechanisms.md"];
+    for (const phrase of cs
+      ? [
+          "Osobní Prostředí",
+          "Pracovní Prostředí",
+          "Týmové Prostředí",
+          "Autonomní Prostředí",
+          "I v Pracovním Prostředí mohou běžet automatizace",
+          "určený Vlastník nebo Admin Organizace",
+        ]
+      : [
+          "Personal Environment",
+          "Work Environment",
+          "Team Environment",
+          "Autonomous Environment",
+          "A Work Environment can also run automations",
+          "designated Organization Owner or Organization Admin",
+        ])
+      expect(manual).toContain(phrase);
+    for (const text of [agents, manual]) {
+      expect(text).toContain(
+        cs
+          ? "Pracovní Prostředí s automatizacemi"
+          : "Work Environment with automations",
+      );
+      expect(text).not.toMatch(
+        /jen tři|znají tři druhy|only three kinds|know three kinds|plain Work Environment/,
+      );
+    }
+    const glossary = outputs["manual/glossary.md"];
+    const row = glossary
+      .split("\n")
+      .filter((line) =>
+        line.startsWith(
+          cs ? "| Autonomní Prostředí |" : "| Autonomous Environment |",
+        ),
+      );
+    expect(row).toHaveLength(1);
+    expect(row[0]).toContain("Henry");
+    expect(row[0]).toContain("hosted-organization-steward");
+    expect(outputs["manual/this-machine.md"]).toContain(
+      cs
+        ? "Autonomní Prostředí Henryho Organizace"
+        : "Autonomous Environment of the Organization's Henry",
+    );
+  });
+}
+
 // The manual follows the Folder locale under the same file names. Both
 // languages are written paragraph by paragraph side by side, so they have the
 // same lines and the same sections; only `this-machine.md`, `working-here.md`
@@ -1962,9 +2026,7 @@ test("an Organization's Environment asks who needs a secret before it names one 
 //   and Headscale the network (root decision 0192); no text says GitHub is
 //   the only access authority;
 // - "AI Kolega" and the AI seat are gone, and so is the retired name
-//   "Automated Environment": an Environment with automations is an ordinary
-//   work Environment named Henry, which the glossary says once (root decision
-//   0170, addendum of 2026-10-19);
+//   "Automated Environment" (0170, 0207).
 // - the Git and GitHub rules and the fork guidance in the manual, with one
 //   pointer in AGENTS.md wherever something can be merged or pushed;
 // - the safe habits: disk space only with certainty, a time from `date -u`,
@@ -2023,26 +2085,6 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
 
       const agents = outputs["AGENTS.md"];
       const workingHere = outputs["manual/working-here.md"];
-      // The glossary says once what a Henry Environment is.
-      const henry = outputs["manual/glossary.md"]
-        .split("\n")
-        .filter((line) =>
-          line.startsWith(
-            cs ? "| Environment Henry |" : "| Henry Environment |",
-          ),
-        );
-      expect([
-        ...where,
-        henry.length,
-        henry.every((line) =>
-          line.includes(
-            cs
-              ? "Obyčejný pracovní Environment Organizace s nastavenými automatizacemi"
-              : "An ordinary work Environment of an Organization with automations set up",
-          ),
-        ),
-        henry.every((line) => line.includes("0170")),
-      ]).toEqual([...where, 1, true, true]);
       // Publication stays exactly as defined, and the user allows it (the
       // Publication block, F14 addendum of 2026-10-28).
       for (const sentence of cs

@@ -28,12 +28,9 @@ import { ownDataValue, stateFields } from "./state-fields";
 // of decision 0169: the work VM of the Organization's Henry, with the one
 // responsible operator (an Organization Owner or Organization Admin) named exactly
 // like `operator`; the handover carries it since Machines #277. `services` is
-// the services Environment of a Proxmox server, Služby serveru (root decision
-// 0209, Machines docs/server-services.md §2): a work Environment of the
-// Organization that only its Organization Admins enter (root decision 0228)
-// and that, like `team`,
-// names nobody. Any other kind fails closed. A free work Environment's
-// operator (root decision 0216) is named by their Lazurio account
+// the binding for Server services (0209). Only Organization Admins enter
+// (0228). Like `team`, it names nobody. Any other kind fails closed.
+// A free work Environment's operator (0216) is named by their Lazurio account
 // (`MachineAccount`), which needs no GitHub account (root decision 0192).
 export type MachineAssignment =
   | Readonly<{
@@ -55,8 +52,8 @@ export function unknownAssignment(_assignment: never): never {
 /** The person an assignment names, with their immutable GitHub id: the
  * assigned operator, or the responsible operator of a Henry
  * Environment; a free work Environment's operator only by the GitHub
- * account the receipt verified for them, if any. A Team Environment and the
- * services Environment of a server name nobody, and neither does a handover
+ * account the receipt verified for them, if any. A Team Environment and
+ * Server services name nobody, and neither does a handover
  * without an assignment. */
 export function assignedPerson(
   assignment: MachineAssignment | undefined,
@@ -80,10 +77,8 @@ export function assignedPerson(
   }
 }
 
-/** Whether the binding is the services Environment of a Proxmox server,
- * Služby serveru (root decision 0209): on GitHub it is the Organization's
- * brokered identity, as a Team Environment is, and to people it is a work
- * Environment by that name (0207: no fourth kind). */
+/** The existing binding for Server services. They belong to the server
+ * and take no Environment slot (0207, 0209). */
 export const isServerServices = (
   machine: Readonly<{ owner: MachineOwner }> | null | undefined,
 ): boolean =>

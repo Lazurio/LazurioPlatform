@@ -188,8 +188,23 @@ export const mechanisms: readonly Text[] = [
   blank,
   t("## Prostředí", "## Environments"),
   t(
-    "Lidé znají tři druhy: Osobní Prostředí patří jednomu člověku a jeho Buddymu, Pracovní Prostředí vlastní Organizace a přiřadí ho člověku, Týmové Prostředí sdílí celý Team a pracuje identitou Teamu (rozhodnutí 0207). Organizace k nim může mít Prostředí s automatizacemi (Henry) a na každém serveru Služby serveru, kam smějí jen Admini Organizace (rozhodnutí 0209, zatím nenasazené). Nové Prostředí, jeho přidělení člověku, víc paměti nebo disku a jeho zrušení zařizuje Admin Organizace. Uživatel ani jeho agent na serveru nic nemění.",
-    "People know three kinds: a Personal Environment belongs to one person and their Buddy, a Work Environment is owned by the Organization and assigned to a person, a Team Environment is shared by a whole Team and works with the Team's identity (decision 0207). Beside them an Organization may have an Environment with automations (Henry) and, on each server, Server services, which only Organization Admins enter (decision 0209, not yet deployed). A new Environment, its assignment to a person, more memory or disk and its removal are the Organization Admin's. Neither the user nor their agent changes anything on the server.",
+    "Osobní Prostředí patří jednomu člověku a jeho Buddymu. Týmové Prostředí sdílí celý Team a pracuje v něm pod identitou Teamu. Pracovní Prostředí vlastní Organizace a přiděluje ho jednomu člověku. Agenti v něm jednají jeho jménem a v rozsahu jeho aktuálních práv. I v Pracovním Prostředí mohou běžet automatizace.",
+    "A Personal Environment belongs to one person and their Buddy. A whole Team shares a Team Environment and works under the Team's identity. The Organization owns a Work Environment and assigns it to one person. Agents there act on that person's behalf within their current rights. A Work Environment can also run automations.",
+  ),
+  blank,
+  t(
+    "Autonomní Prostředí vlastní Organizace a svěřuje v něm agentovi vymezený okruh práce, kterou může vykonávat i bez přítomnosti člověka. Za jeho činnost odpovídá určený Vlastník nebo Admin Organizace. Jeho osobní práva se na agenta nepřenášejí. Prostředí se jmenuje podle agenta, třeba Henryho Organizace. Rozhraní může totéž místo zatím označovat jako „Pracovní Prostředí s automatizacemi“ (rozhodnutí 0207).",
+    "The Organization owns an Autonomous Environment and entrusts an agent with a defined scope of work it can carry out even when no person is present. A designated Organization Owner or Organization Admin answers for the agent's work. Their personal rights do not transfer to the agent. The Environment takes the agent's name, for example the Organization's Henry. The interface may still label the same place “Work Environment with automations” (decision 0207).",
+  ),
+  blank,
+  t(
+    "Kdo smí do Autonomního Prostředí vstoupit, může v něm s agentem pracovat přímo a má přístup ke všem jeho chatům, nástrojům a připojeným účtům. Samotný vstup nedává právo schvalovat výjimky. Ostatní s agentem spolupracují přes GitHub. Pro identitu a vstup platí rozhodnutí 0254, body 13 a 15.",
+    "Anyone admitted to an Autonomous Environment can work with the agent directly and access all its chats, tools and connected accounts. Entry alone gives no authority to approve exceptions. Others collaborate with the agent through GitHub. For identity and entry see decision 0254, points 13 and 15.",
+  ),
+  blank,
+  t(
+    "Služby serveru jsou součástí serveru Organizace. Nejsou Prostředím a nezabírají slot. Vstupují k nim jen Admini Organizace (rozhodnutí 0209). Nové Prostředí, jeho přidělení člověku, víc paměti nebo disku a jeho zrušení zařizuje Admin Organizace. Uživatel ani jeho agent na serveru nic nemění.",
+    "Server services are part of the Organization's server. They are not an Environment and take no slot. Only Organization Admins may enter (decision 0209). The Organization Admin creates Environments, assigns them to people, adds memory or disk space and removes Environments. Neither the user nor their agent changes anything on the server.",
   ),
   blank,
   t(
