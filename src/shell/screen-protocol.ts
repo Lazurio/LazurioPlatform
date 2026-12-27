@@ -269,9 +269,10 @@ export const isDarkScheme = (scheme: string, deviceDark: boolean): boolean =>
 export type HostScreens = Readonly<Partial<Record<ScreenName, string>>>;
 
 /** The screens a host draws itself and their addresses on its own origin
- * (`screens` of `<lazurio-tools>`, JSON): `{"files": "/lazurio/files"}`. An
- * unknown name or an address that is no path of the page's origin is left
- * out, so that tool keeps the Launchpad's address. */
+ * (`screens` of `<lazurio-tools>` and `<lazurio-profile>`, JSON):
+ * `{"files": "/lazurio/files"}`. An unknown name or an address that is no
+ * path of the page's origin is left out, so its link keeps the Launchpad's
+ * address. */
 export function parseHostScreens(value: string | null): HostScreens {
   if (value === null) return {};
   let read: unknown;

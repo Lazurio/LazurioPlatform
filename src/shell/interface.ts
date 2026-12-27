@@ -64,9 +64,10 @@
 // F36's addendum of 2026-12-26 added, in version 1, a screen of the Platform
 // inside Chat: the element `<lazurio-screen>` with its attributes and its
 // event `lazurio-screen`, on `<lazurio-tools>` the attributes `screens` and
-// `current`, and on `<lazurio-profile>` the attribute `screens`. Which screens there are only grows; what a place inside one
-// means and the messages with its page (screen-protocol.ts, versioned on
-// its own) are not promised.
+// `current`, and on `<lazurio-profile>` the attribute `screens`. Which
+// screens there are only grows; what a place inside one means and the
+// messages with its page (screen-protocol.ts, versioned on its own) are not
+// promised.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
