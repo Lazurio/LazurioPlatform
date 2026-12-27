@@ -1,6 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import { memo, useEffect, useEffectEvent, useState } from "react";
 import { SectionLabel } from "~/components/Page";
 import { Button } from "~/components/ui/button";
 import { Icon } from "~/icons/Icon";
@@ -134,7 +134,11 @@ export function Uploads() {
   );
 }
 
-function UploadRow({ upload }: Readonly<{ upload: Upload }>) {
+/** Drawn again only when its own upload changes: thousands may be listed, and
+ * each of them changes a few times. */
+const UploadRow = memo(function UploadRow({
+  upload,
+}: Readonly<{ upload: Upload }>) {
   const gt = useGT();
   const { name, state } = upload;
   const percent = state.kind === "sending" ? state.percent : 0;
@@ -213,4 +217,4 @@ function UploadRow({ upload }: Readonly<{ upload: Upload }>) {
       ) : null}
     </li>
   );
-}
+});
