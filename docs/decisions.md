@@ -9979,7 +9979,7 @@ stand on it (Verified, below).
    Launchpad same-origin. No message carries a session, a token, an address outside the
    screen or anything of a conversation. Chat hands over the language, whether it is dark
    and its colours under the names both have (`screenThemeRoles`), each checked before it is
-   used. One text may go the other way, to be confirmed by an owner: where the host
+   used. One text may go the other way (approved by an owner on 2026-12-27): where the host
    declares `compose`, the screen may hand it a text of at most 16,384 characters, which
    Chat puts unsent into the field of a new conversation (`{kind: "compose", text}`); the
    person sends it.
@@ -25484,6 +25484,8 @@ changes with it, so they are written anew instead of being moved.
    listed as such. The licence is in the package (MIT, `LICENSE.t3code`).
 3. **Icons are Lazurio's own**, drawn for the target design. T3's components import
    `lucide-react`; an alias gives them Lazurio's, and Lucide's only where there is none.
+   The drawings are under MIT, for anyone to use, Lazurio Chat's repository first (an owner,
+   2026-12-27; [licensing](licensing.md)). One of them, `key`, is Lucide's.
 4. **Built by Bun into the executable**, as the shell's script is, and loaded when a screen is
    first asked for. Nothing is added to a page of today's Launchpad. The shell's script, which
    every app loads, takes on only `<lazurio-screen>` and its protocol (9 kB, 2 kB compressed)
