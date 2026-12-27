@@ -46,6 +46,7 @@
   var tries = reloads * 2;
   var failed = false;
   var looked = false;
+  var answered = false;
   var asking = null;
   var timer;
   function on(target, name, run, capture) {
@@ -75,7 +76,8 @@
     failed = true;
     end();
     show(reloads >= 3);
-    timer = setTimeout(ask, 1000 * Math.pow(2, tries++));
+    // Where the network has just answered there is nothing to wait for.
+    timer = setTimeout(ask, answered ? 0 : 1000 * Math.pow(2, tries++));
   }
   function request(stop, options) {
     var element = script();
@@ -109,7 +111,7 @@
     var look = !failed && !looked;
     (look
       ? request(mine, { method: "HEAD", credentials: "omit", cache: "no-store" })
-        .then(function () { heard(); return request(mine, { method: "HEAD", cache: "no-store" }); })
+        .then(function () { answered = true; heard(); return request(mine, { method: "HEAD", cache: "no-store" }); })
         .then(function () { looked = true; return false; })
       : request(mine, { cache: "reload" }).then(function (response) { return useful(response, heard); }))
       .catch(function () { return false; })

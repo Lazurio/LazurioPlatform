@@ -286,6 +286,16 @@ test("a slow page is never reloaded: it starts before the question is answered",
   expect(slow.reloads()).toBe(0);
 });
 
+test("a script lost right after the network answered is asked for without a wait", async () => {
+  const view = page({ answer: file() });
+  await view.pass(16_000);
+  expect(view.looks).toEqual([15_000, 15_000]);
+  await view.fire("error", { target: view.script });
+  await view.pass(0);
+  expect(view.asked).toEqual([16_000]);
+  expect(view.reloads()).toBe(1);
+});
+
 test("a wait without any answer or error is broken off and asked again", async () => {
   const view = page({ answer: () => new Promise(() => {}) });
   await view.pass(40_000);
