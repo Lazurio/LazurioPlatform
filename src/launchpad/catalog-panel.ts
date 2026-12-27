@@ -2147,6 +2147,13 @@ export function createCatalogPanel(
     reread = setTimeout(() => void refresh(), wait);
   }
 
+  // Only the last read asked for draws: one that a dropped connection held
+  // back never speaks over a newer one's answer.
+  let reads = 0;
+  // The last read never got an answer behind the catalog the page shows: it
+  // stays shown, nothing is said, and it is read again as after a failure.
+  let unanswered = false;
+
   /** Reads the catalog again (on load, on the way back to "Všechny moduly"
    * and on a language change). */
   async function refresh() {
@@ -2160,20 +2167,69 @@ export function createCatalogPanel(
       state = "loading";
       render();
     }
+    const current = ++reads;
+    const read = await readCatalog();
+    if (current !== reads) return;
+    unanswered = read === "unanswered" && catalog !== null;
+    if (unanswered) return;
+    if (read !== null && read !== "unanswered") catalog = read;
+    state = read === null || read === "unanswered" ? "failed" : "loaded";
+    render();
+    options.loaded();
+    followPersonalspace();
+  }
+
+  /** The catalog; null when the read failed, `unanswered` when its bound
+   * (request-limit.ts) ended a wait for an answer. */
+  async function readCatalog(): Promise<Catalog | null | "unanswered"> {
     try {
       const { value, ok } = await options.post("/api/catalog", {});
-      const parsed = ok ? parseCatalog(value) : null;
-      if (parsed === null) throw new Error("Catalog unavailable");
-      catalog = parsed;
-      state = "loaded";
-    } catch {
-      state = "failed";
-    } finally {
-      render();
-      options.loaded();
-      followPersonalspace();
+      return ok ? parseCatalog(value) : null;
+    } catch (error) {
+      return error instanceof DOMException && error.name === "TimeoutError"
+        ? "unanswered"
+        : null;
     }
   }
+
+  const unread = () => state === "failed" || unanswered;
+
+  /** Reads the catalog again behind a page that has not got it (#1610).
+   * Nobody asked for it, so only an answer changes the page: the sentence
+   * stays until then, an open menu is not closed (the next retry draws) and
+   * the keyboard stays where it was. */
+  async function retry() {
+    if (!unread() || openMenu !== null) return;
+    const current = ++reads;
+    const read = await readCatalog();
+    if (current !== reads || openMenu !== null) return;
+    if (read === null || read === "unanswered") return;
+    catalog = read;
+    state = "loaded";
+    unanswered = false;
+    owners.clear();
+    members.clear();
+    maintainers.clear();
+    const focused = document.activeElement;
+    const place =
+      focused instanceof HTMLElement && body.contains(focused)
+        ? focusKey(focused)
+        : null;
+    render();
+    if (place !== null && !body.contains(document.activeElement))
+      [...body.querySelectorAll<HTMLElement>("a, button")]
+        .find((item) => focusKey(item) === place)
+        ?.focus({ preventScroll: true });
+    options.loaded();
+    followPersonalspace();
+  }
+  const focusKey = (item: HTMLElement) =>
+    [
+      item.tagName,
+      item.getAttribute("href"),
+      item.getAttribute("aria-label"),
+      item.textContent,
+    ].join("\n");
 
   // The catalog the page carries (its boot document) is followed the same.
   followPersonalspace();
@@ -2186,6 +2242,9 @@ export function createCatalogPanel(
       render(route);
     },
     refresh,
+    /** Whether the last read of the catalog did not bring it. */
+    unread,
+    retry,
     refreshAccount,
     /** Opens the page of this Environment's service `id` in the right panel
      * (root decision 0209 point 6), as its tile does; a short message says

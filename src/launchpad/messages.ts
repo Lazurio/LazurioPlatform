@@ -855,7 +855,12 @@ const en = {
   catalogBreadcrumb: "Where you are in the Launchpad",
   catalogLoading: "Reading Organizations…",
   catalogLoadFailed:
-    "The Organizations could not be read. Try Refresh; if it keeps failing, run lazurio organization list in the CLI.",
+    "The Organizations could not be read. The page tries again by itself; if that does not help, run lazurio organization list in the CLI.",
+  // The page whose script did not arrive (index.html, #load-retry).
+  loadRetryWaiting:
+    "The page has not loaded yet: the connection is slow or was lost. Trying again.",
+  loadRetryStopped: "The page could not be loaded. Try again in a moment.",
+  loadRetryNow: "Try again",
   catalogEmpty: "There are no apps {in this} yet.",
   catalogNotFound:
     "This Organization or module is not in this Folder. It may have been renamed or removed; see all Organizations.",
@@ -3370,7 +3375,11 @@ const cs: Record<MessageKey, string> = {
   catalogBreadcrumb: "Kde v Lazuriu jste",
   catalogLoading: "Načítám Organizace…",
   catalogLoadFailed:
-    "Organizace nelze načíst. Zkuste Načíst znovu; když to nepomůže, spusťte v CLI lazurio organization list.",
+    "Organizace se nepodařilo načíst. Stránka to zkouší znovu sama; když to nepomůže, spusťte v CLI lazurio organization list.",
+  loadRetryWaiting:
+    "Stránka se ještě nenačetla: spojení je pomalé, nebo se přerušilo. Zkouší se to znovu.",
+  loadRetryStopped: "Stránku se nepodařilo načíst. Zkuste to za chvíli znovu.",
+  loadRetryNow: "Zkusit znovu",
   catalogEmpty: "{V tomto} zatím nejsou žádné aplikace.",
   catalogNotFound:
     "Tato Organizace nebo modul v tomto Folderu není. Možná byl přejmenován nebo odstraněn; podívejte se na všechny Organizace.",

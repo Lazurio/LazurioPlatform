@@ -66,6 +66,7 @@ import {
   parsePromptHandoff,
 } from "./chat-view";
 import { createComputersPanel } from "./computers-panel";
+import { createConnectionRecovery } from "./connection-recovery";
 import { createConnectionsPanel } from "./connections-panel";
 import { parseConnectionsOverview } from "./connections-view";
 import {
@@ -140,6 +141,7 @@ import { createHelpVideo } from "./page-help";
 import { isPublicEnvironment, publicRoute } from "./public-environment";
 import { createRecoveryPanel } from "./recovery-panel";
 import { type RecoveryMode, recoveryModeAnswer } from "./recovery-view";
+import { requestLimit } from "./request-limit";
 import {
   type PageRoute,
   routeFrame,
@@ -386,6 +388,8 @@ function drawGuide(route: PageRoute) {
 const guide = document.querySelector<HTMLAnchorElement>("#catalog-guide");
 // Whether the shell document was asked for once (read or not).
 let shellRead = false;
+// Whether its last reading got no answer of the Launchpad's (#1610).
+let shellUnanswered = false;
 // The update card, once it exists: drawn again when the Environment's kind
 // becomes known, so its words never change under a person's eyes.
 let drawUpdate: (() => void) | undefined;
@@ -421,8 +425,10 @@ async function readShell() {
     const response = await fetch("/.lazurio/shell.json", {
       headers: credential(),
       cache: "no-store",
+      signal: requestLimit("/.lazurio/shell.json"),
     });
     denied(response);
+    shellUnanswered = response.status >= 500;
     const parsed = response.ok ? parseShell(await response.json()) : null;
     if (parsed === null) return;
     // Drawn again only when it says something else.
@@ -445,7 +451,9 @@ async function readShell() {
     // Settings too.
     theme.follow(parsed.theme);
   } catch {
-    // The rail stays empty; the page itself works without it.
+    // The rail stays empty; the page itself works without it, and asks again
+    // once the Launchpad answers (`recoverReads`).
+    shellUnanswered = true;
   } finally {
     shellRead = true;
     drawUpdate?.();
@@ -2105,6 +2113,7 @@ async function post(path: string, body: unknown) {
     headers: { "Content-Type": "application/json", ...credential() },
     body: JSON.stringify(body),
     cache: "no-store",
+    signal: requestLimit(path),
   });
   denied(response);
   const value = await response.json();
@@ -2116,6 +2125,7 @@ async function get(path: string) {
   const response = await fetch(path, {
     headers: credential(),
     cache: "no-store",
+    signal: requestLimit(path),
   });
   denied(response);
   const value = await response.json();
@@ -2383,6 +2393,24 @@ function rereadShell() {
 }
 document.addEventListener("visibilitychange", rereadShell);
 window.addEventListener("focus", rereadShell);
+// What a dropped connection left unread is read again without a reload
+// (#1610): with the next answered status poll, when the browser is online
+// and when the page is shown again.
+const recoverMissing = createConnectionRecovery([
+  { missing: () => catalog.unread(), read: () => catalog.retry() },
+  { missing: () => loadFailed && !loaded, read: () => load() },
+  { missing: () => entryUnanswered, read: () => readEntry() },
+  {
+    missing: () => shellUnanswered && shellDocument === null,
+    read: () => readShell(),
+  },
+]);
+function recoverReads() {
+  if (!document.hidden && recoveryMode === null) recoverMissing();
+}
+document.addEventListener("visibilitychange", recoverReads);
+window.addEventListener("focus", recoverReads);
+window.addEventListener("online", recoverReads);
 // Another tab of this origin chose a theme (the shell followed it at once):
 // this page's document and Settings follow too.
 document.addEventListener("lazurio-theme", (event) => {
@@ -2558,16 +2586,19 @@ document.addEventListener("lazurio-app", (event) => {
 });
 // The entry, and whether Chat takes a prepared prompt by link, read side by
 // side: the second is the server's own answer, no on a workstation.
+let entryUnanswered = false;
 async function readEntry() {
   const handoff = readPromptHandoff();
   let read: PublicEntry | null;
   try {
     const { value, ok } = await get("/api/entry");
+    entryUnanswered = false;
     read = ok ? parseEntryAnswer(value) : null;
     // Known once answered: an entry, or a workstation's none. A failed or
     // unreadable answer leaves it unknown, and Trezor hidden.
     if (read !== null || (ok && isNoEntry(value))) entryKnown = true;
   } catch {
+    entryUnanswered = true;
     read = null;
   }
   // Drawn again only when it differs from what the page shows.
@@ -2786,8 +2817,11 @@ async function refreshUpdate() {
       headers: credential(),
       cache: "no-store",
       redirect: "manual",
+      signal: requestLimit("/api/update/status"),
     });
     denied(response);
+    // Any answer of the Launchpad's, a refusal too, says it is there again.
+    if (response.status !== 0 && response.status !== 401) recoverReads();
     if (!response.ok) {
       updateReadable = false;
       renderUpdate();

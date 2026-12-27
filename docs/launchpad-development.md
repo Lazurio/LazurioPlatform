@@ -507,6 +507,18 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   way to the first paint. To watch it, sample the page in every animation frame from
   the document's start (Playwright's `addInitScript`) against the preview with its
   `gh` slowed down; screenshots alone miss frames.
+- **After a dropped connection** (#1610) the page recovers without a manual reload:
+  - Its script did not arrive (an error, a proxy's or the sign-in's page instead of it,
+    a cut file, or silence for fifteen seconds): the inline script
+    `data-lazurio-load-retry` in `index.html` shows `#load-retry` and asks for the
+    script again after 1, 2, 4… up to 30 seconds, at once on `online` and when the tab
+    is shown. It reloads only on an answer a reload can use, at most three times by
+    itself, counted in `history.state` (`tests/launchpad-load-retry.test.ts`).
+  - The page runs but its own reads failed (the catalog, the profile, the entry, the
+    shell document): `connection-recovery.ts` reads what is missing again with the next
+    answered status poll (every ten seconds), on `online` and when the tab is shown.
+  - Requests have a bound (`request-limit.ts`): fifteen seconds for those reads, twelve
+    minutes for all others. A route that works longer in silence needs a longer one.
 - **The user's account** ([F36's account
   note](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),
   root decision 0185 S8, S12, S15, S18). Built, and waiting only for the account to
