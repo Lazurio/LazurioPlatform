@@ -13,6 +13,7 @@ import {
   descriptionProblem,
   offering,
   templateBrief,
+  templatesFound,
   templateWords,
 } from "./newApp";
 import { newAppAt, newAppPlace, targetOf } from "./newAppPlace";
@@ -159,5 +160,27 @@ describe("a template", () => {
     expect(taken([template("mission-control").module])).toContain(
       template("mission-control").module,
     );
+  });
+});
+
+describe("the search over the templates", () => {
+  const { offers } = builtInMarketplace;
+  const found = (search: string, locale: "cs" | "en" = "en") =>
+    templatesFound(offers, search, locale).map(({ id }) => id);
+  test("leaves all of them without a word", () => {
+    expect(found("  ")).toEqual(offers.map(({ id }) => id));
+  });
+  test("wants every word, in the name, the summary or the id", () => {
+    const { id, title } = template("mission-control");
+    expect(found(id)).toEqual([id]);
+    expect(
+      found(title.en.toUpperCase().split(" ").reverse().join(" ")),
+    ).toEqual([id]);
+    expect(found(`${id} nothing-like-it`)).toEqual([]);
+  });
+  test("reads the language of the page, without its accents", () => {
+    const { id } = template("mission-control");
+    expect(found("plany", "cs")).toContain(id);
+    expect(found("plany")).toEqual([]);
   });
 });

@@ -67,6 +67,7 @@ import {
 } from "../content/host";
 import { createOpenSync, openedModule } from "../content/open-sync";
 import { readSyncRecord, type SyncRequest, syncContent } from "../content/sync";
+import { refusedCheckouts } from "../content/sync-record";
 import type { ExecutorHost } from "../executor/flow";
 import { processExecutorHost } from "../executor/host";
 import { type DocumentsHost, processDocumentsHost } from "../files/documents";
@@ -368,6 +369,7 @@ import {
   readShellInputs,
   shellDocument,
 } from "./shell-document";
+import { createSkillsRoutes } from "./skills-routes";
 import { createSshRoutes } from "./ssh-routes";
 import {
   checkBundledPage,
@@ -1106,13 +1108,15 @@ export async function startLaunchpad(
     host: moduleHost,
     personalspace: personalspace.decide,
   });
-  // What the service manager runs: Nová karta's running Modules, and the
-  // apps the Launchpad's sweep lets sleep when nobody uses them.
-  const running = () =>
+  // What the service manager runs: Nová karta's running Modules, named by
+  // the catalog the overview read, and the apps the Launchpad's sweep lets
+  // sleep when nobody uses them, by a reading of its own.
+  const running = (named?: Catalog) =>
     runningModules({
       folder,
       host: moduleHost,
       personalspace: personalspace.peek,
+      ...(named === undefined ? {} : { readCatalog: async () => named }),
     });
   // The Folder's primary checkouts follow their published branch (decision
   // F9's amendment of 2026-10-24, root decision 0212 points 2 and 4): the installed
@@ -1140,7 +1144,7 @@ export async function startLaunchpad(
   // A static app someone opened is built again after a pull (decision F58);
   // an app nobody uses falls asleep (root decision 0195 point 23).
   modules.keepBuilt({
-    running,
+    running: () => running(),
     ...(syncCheckouts === undefined ? {} : { sync: () => syncCheckouts() }),
   });
   // The Open of one module keeps its checkout on its published branch in the
@@ -1213,7 +1217,8 @@ export async function startLaunchpad(
         });
   // The Folder's catalog, kept while nothing it depends on changed
   // (catalog-reading.ts): the page's boot document, the shell document, the
-  // catalog and Apps' questions about one Organization read it. In Služby
+  // catalog, Nová karta's overview and Apps' questions about one Organization
+  // read it; the module lifecycle never does, it reads anew. In Služby
   // serveru its Productionspace lists the handover's services (root decision
   // 0209 point 6), as `lazurio organization list` does.
   const catalog = createCatalogReading(folder, {
@@ -1869,9 +1874,10 @@ export async function startLaunchpad(
     browser,
     holder,
     host: newTabHost,
+    catalog: catalog.read,
     modules: running,
-    served: (module) =>
-      modules.served(`${module.org}/${module.module}`, module.app),
+    served: (module, named) =>
+      modules.served(`${module.org}/${module.module}`, module.app, named),
     headers,
   });
   // The Organization's settings (root decision 0194, decision F45), on an
@@ -1964,15 +1970,30 @@ export async function startLaunchpad(
   // hides it and every view names it by its slot's id (F67's addenda of
   // 2026-11-01 and 2026-11-22). The page's boot document and `/api/catalog`
   // both read it. Without a record nothing is marked.
+  const lastSync = async () =>
+    syncHost === undefined
+      ? null
+      : await readSyncRecord(syncHost.lockDirectory, folder);
   async function guardedCatalog(): Promise<Catalog> {
-    const read = await catalog.read();
-    return syncHost === undefined
-      ? read
-      : withGuestAccess(
-          read,
-          await readSyncRecord(syncHost.lockDirectory, folder),
-        );
+    return withGuestAccess(await catalog.read(), await lastSync());
   }
+
+  const skills = createSkillsRoutes({
+    folder,
+    catalog: () => catalog.read(),
+    refused: async () => refusedCheckouts(await lastSync()),
+    // It answers what the space holds, so never from a decision grown old.
+    holder: personalspace.decide,
+    headers,
+  });
+  /** Whether the screens answer here: only for the Chat whose left panel the
+   * handover, as read just now, permits. Everywhere else nothing of the new
+   * web is there. */
+  const screensHere = async () =>
+    permitsChatPanel(
+      startPreferences.machine,
+      await liveContext().catch(() => null),
+    );
 
   async function pageBoot(): Promise<LaunchpadBoot | null> {
     let late: ReturnType<typeof setTimeout> | undefined;
@@ -2298,16 +2319,10 @@ export async function startLaunchpad(
           // What a public Environment does not have answers as absent: the
           // page itself, which shows Apps or Settings in its place. Its
           // vault is read only for Trezor's own routes.
-          // A screen and its files are there only for the Chat whose left
-          // panel the handover permits; everywhere else nothing of the new
-          // web answers.
           if (
             (screenPagePaths.includes(url.pathname) ||
               url.pathname.startsWith(webFilesPath)) &&
-            !permitsChatPanel(
-              startPreferences.machine,
-              await liveContext().catch(() => null),
-            )
+            !(await screensHere())
           )
             return response({ error: "not-found" }, 404);
           const route = pageRoute(url.pathname);
@@ -2327,7 +2342,7 @@ export async function startLaunchpad(
               : url.pathname === newTabPagePath
                 ? newTabPageHeaders(entry)
                 : screenPagePaths.includes(url.pathname)
-                  ? screenPageHeaders(entry)
+                  ? screenPageHeaders(entry, url.pathname)
                   : {},
           );
         }
@@ -3181,6 +3196,16 @@ export async function startLaunchpad(
         if (closing) return response({ error: "closing" }, 503);
         try {
           return await ssh.handle(request, url);
+        } catch {
+          return response({ error: "operation-failed" }, 500);
+        }
+      }
+      if (skills.handles(url.pathname)) {
+        if (closing) return response({ error: "closing" }, 503);
+        if (!(await screensHere()))
+          return response({ error: "not-found" }, 404);
+        try {
+          return await skills.handle(request, url);
         } catch {
           return response({ error: "operation-failed" }, 500);
         }

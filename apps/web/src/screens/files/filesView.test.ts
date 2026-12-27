@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import type { FilesEntry } from "@lazurio/platform/launchpad/files-view";
-import { filesShown, fileType, folderOf, shortTime } from "./filesView";
+import {
+  filesShown,
+  fileType,
+  folderOf,
+  pathOnDisk,
+  shortTime,
+} from "./filesView";
 
 describe("the Files screen", () => {
   test("a place names a folder of the Documents, never a hidden one or one outside", () => {
@@ -11,6 +17,9 @@ describe("the Files screen", () => {
     ]);
     for (const wrong of ["..", "a/../b", "/etc", "a//b", ".ssh", "a/"])
       expect(folderOf(wrong)).toBeNull();
+    expect(pathOnDisk(["Smlouvy", "100 % hotovo.pdf"])).toBe(
+      "~/Documents/Smlouvy/100 % hotovo.pdf",
+    );
   });
 
   test("a file's type is its short extension", () => {

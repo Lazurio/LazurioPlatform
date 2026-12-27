@@ -9,6 +9,7 @@ export function Page({
   titleRef,
   above,
   aside,
+  head,
   children,
 }: Readonly<{
   title: string;
@@ -17,8 +18,25 @@ export function Page({
   above?: ReactNode;
   /** What stands beside the name: the page's search. Under it on a phone. */
   aside?: ReactNode;
+  /** What stands around the name: a picture before it, a line over or under
+   * it. */
+  head?: (name: ReactNode) => ReactNode;
   children: ReactNode;
 }>) {
+  const name = (
+    <h1
+      ref={titleRef}
+      tabIndex={-1}
+      className={cn(
+        "wrap-anywhere min-w-0 text-balance font-semibold tracking-tight outline-none",
+        above === undefined
+          ? "text-[1.625rem] leading-9 sm:text-3xl sm:leading-10"
+          : "text-2xl leading-8",
+      )}
+    >
+      {title}
+    </h1>
+  );
   return (
     <ScrollArea className="h-full">
       <main className="mx-auto flex min-h-full w-full max-w-257 flex-col px-4 pt-6 pb-16 sm:px-6 sm:pt-13">
@@ -29,18 +47,7 @@ export function Page({
             above !== undefined && "mt-3",
           )}
         >
-          <h1
-            ref={titleRef}
-            tabIndex={-1}
-            className={cn(
-              "wrap-anywhere min-w-0 text-balance font-semibold tracking-tight outline-none",
-              above === undefined
-                ? "text-[1.625rem] leading-9 sm:text-3xl sm:leading-10"
-                : "text-2xl leading-8",
-            )}
-          >
-            {title}
-          </h1>
+          {head === undefined ? name : head(name)}
           {aside === undefined ? null : (
             <div className="w-full sm:w-70.5">{aside}</div>
           )}

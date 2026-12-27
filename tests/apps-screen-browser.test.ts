@@ -11,7 +11,15 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
-import { builtInMarketplace } from "../src/launchpad/marketplace";
+import { skillBytesMax } from "../src/folder/read-skills";
+import {
+  builtInMarketplace,
+  screenshotsFor,
+  screenshotUrl,
+} from "../src/launchpad/marketplace";
+import { skillText } from "../src/launchpad/skill-text";
+import type { SkillAnswer, SkillGroup } from "../src/launchpad/skills-view";
+import { screenPageHeaders } from "../src/launchpad/web";
 import { builtWeb, webFilesPath } from "../src/launchpad/web-build";
 import type { CatalogOrganization } from "../src/organizations/catalog";
 import { accountDocument } from "./fixtures/account-document";
@@ -53,7 +61,7 @@ const host = `<!doctype html><title>Chat</title>
 <script>
   addEventListener("message", ({ data, source }) => {
     if (data.type === "lazurio-screen:ready")
-      source.postMessage({ type: "lazurio-screen:host", at: "", lang: "en", dark: false, theme: {} }, origin);
+      source.postMessage({ type: "lazurio-screen:host", at: new URLSearchParams(location.search).get("at") ?? "", lang: "en", dark: false, theme: {} }, origin);
   });
 </script>`;
 
@@ -113,6 +121,11 @@ type Answers = {
   /** GitHub's answers; null where it does not answer. */
   roles: { owner: boolean; member: boolean } | null;
   maintain: boolean | null;
+  picture: string | null;
+  /** The skills' groups; null where they cannot be read. */
+  skills: readonly SkillGroup[] | null;
+  /** What every skill says, in Markdown. */
+  skillText: string;
 };
 let answers: Answers;
 let person: Person;
@@ -125,6 +138,9 @@ beforeEach(async () => {
     reading: null,
     roles: { owner: false, member: false },
     maintain: false,
+    picture: null,
+    skills: [],
+    skillText: "## Steps\n\n1. Read <b>it</b>.",
   };
   if (runs) person = await it.person();
 });
@@ -198,6 +214,25 @@ async function answer(request: Request): Promise<Response> {
     }
     case "/api/marketplace":
       return Response.json(builtInMarketplace);
+    case "/api/skills":
+      return answers.skills === null
+        ? new Response(null, { status: 503 })
+        : Response.json({ kind: "skills", groups: answers.skills });
+    case "/api/skills/document": {
+      const path = new URL(request.url).searchParams.get("path");
+      for (const { skills, unread: _, ...home } of answers.skills ?? []) {
+        const skill = skills.find((each) => each.path === path);
+        if (skill !== undefined)
+          return Response.json({
+            kind: "skill",
+            home,
+            skill,
+            managed: home.kind === "folder",
+            text: skillText(answers.skillText, skill.name),
+          } satisfies SkillAnswer);
+      }
+      return new Response(null, { status: 404 });
+    }
     case "/api/organizations/example/owner":
       return answers.roles === null
         ? new Response(null, { status: 503 })
@@ -232,7 +267,23 @@ async function world() {
       const { pathname } = new URL(request.url);
       if (pathname === "/") return html(host);
       if (pathname === "/composing") return html(composingHost);
-      if (pathname === "/screen/apps") return html(web.page);
+      if (pathname === "/screen/apps")
+        return new Response(web.page, {
+          headers: {
+            "content-type": "text/html",
+            ...screenPageHeaders({ t3codeOrigin: origin }, pathname),
+          },
+        });
+      if (
+        pathname.startsWith("/.lazurio/stones/") ||
+        (request.url === answers.picture && !request.headers.has("referer"))
+      )
+        return new Response(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"/>',
+          {
+            headers: { "content-type": "image/svg+xml" },
+          },
+        );
       const file = pathname.startsWith(webFilesPath)
         ? web.files[pathname.slice(webFilesPath.length)]
         : undefined;
@@ -579,6 +630,80 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "template cards load only the first localised picture without a referrer and keep a usable fallback",
+  async () => {
+    const [first, second] = builtInMarketplace.offers;
+    if (!first || !second) throw new Error("Two offers needed");
+    const shot = screenshotsFor(first, "en")[0];
+    if (!shot) throw new Error("A screenshot is needed");
+    answers.picture = screenshotUrl(first, shot.path);
+    const tab = await person.tab("/composing?at=templates");
+    const card = (id: string) =>
+      `document.querySelector('a[href="/marketplace/${id}"]')`;
+    await settles(
+      () =>
+        tab.frame(
+          `[...${card(first.id)}.querySelectorAll('img[loading]')].map(img => [img.src, img.loading, img.naturalWidth])`,
+        ),
+      [[answers.picture, "lazy", 160]],
+    );
+    await settles(
+      () =>
+        tab.frame(
+          `${card(second.id)}.querySelector('img')?.naturalWidth > 0 && ${card(second.id)}.innerText.includes(${JSON.stringify(second.title.en)})`,
+        ),
+      true,
+    );
+    expect(
+      await tab.frame(
+        `${card(second.id)}.querySelector('img').src.startsWith("https://raw.githubusercontent.com/")`,
+      ),
+    ).toBe(false);
+    // The picture's window takes the same room with the picture and without.
+    for (const { id } of [first, second])
+      expect(
+        await tab.frame(
+          `(({ width, height }) => width / height)(${card(id)}.firstElementChild.getBoundingClientRect())`,
+        ),
+      ).toBeCloseTo(1.6, 2);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "the templates by keyboard: the search, a card in a tab of its own, none that matches and all of them again",
+  async () => {
+    const tab = await person.tab("/composing?at=templates");
+    const shown = () =>
+      tab.frame(
+        "[...document.querySelectorAll('a[data-template]')].map((each) => each.getAttribute('href'))",
+      );
+    const all = builtInMarketplace.offers.map(({ id }) => `/marketplace/${id}`);
+    await settles(shown, all);
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type("mission-control");
+    await settles(shown, ["/marketplace/mission-control"]);
+    await tab.key("Enter", 13, "\r");
+    expect(
+      await tab.frame(
+        "[document.activeElement.getAttribute('href'), document.activeElement.target, document.activeElement.textContent.includes('(opens in a new tab)')]",
+      ),
+    ).toEqual(["/marketplace/mission-control", "_blank", true]);
+
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type(" nothing like it");
+    await settles(
+      () => tab.frame("document.querySelector('[role=status]')?.textContent"),
+      "No matching template.",
+    );
+    await tab.key("Escape", 27);
+    await settles(shown, all);
+    expect(await tab.frame("document.querySelector('input').value")).toBe("");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
   "a new app from a template hands over what the person chose, a member's as a request",
   async () => {
     answers.roles = { owner: false, member: true };
@@ -642,4 +767,236 @@ test.skipIf(!runs)(
     );
   },
   30_000,
+);
+
+const skillsOf = (
+  home: Pick<SkillGroup, "kind" | "root" | "name" | "organization">,
+  ...names: readonly string[]
+): SkillGroup => ({
+  ...home,
+  stone: null,
+  unread: 0,
+  skills: names.map((name) => ({
+    path: `${home.root === "" ? "" : `${home.root}/`}.agents/skills/${name}/SKILL.md`,
+    name,
+    description: `What ${name} does.`,
+  })),
+});
+const someSkills = () => [
+  skillsOf(
+    {
+      kind: "organization",
+      root: "organizations/example_GEN3",
+      name: "Example Works",
+      organization: null,
+    },
+    ...["one", "two", "three", "four", "five", "six", "seven"],
+  ),
+  skillsOf(
+    {
+      kind: "module",
+      root: "organizations/example_GEN3/workspace/deals",
+      name: "Deals",
+      organization: "Example Works",
+    },
+    "check-delivery",
+  ),
+  skillsOf(
+    { kind: "folder", root: "", name: null, organization: null },
+    "ours",
+  ),
+];
+const skillNamesIn = (tab: Tab) => () =>
+  tab.frame(
+    "[...document.querySelectorAll('a[data-skill]')].map((each) => each.querySelector('span > span').textContent)",
+  );
+const focusedText = (tab: Tab) => () =>
+  tab.frame("document.activeElement.textContent");
+
+test.skipIf(!runs)(
+  "the skills by keyboard: the rest of a long group, the search, one skill and back to what was found",
+  async () => {
+    answers.skills = someSkills();
+    const tab = await person.tab("/composing?at=skills");
+    const first = ["one", "two", "three", "four", "five"];
+    await settles(skillNamesIn(tab), [...first, "check-delivery", "ours"]);
+    await tab.frame(
+      "void [...document.querySelectorAll('button')].find((each) => each.textContent.includes('Show 2 more')).focus()",
+    );
+    await tab.key("Enter", 13, "\r");
+    await settles(skillNamesIn(tab), [
+      ...first,
+      "six",
+      "seven",
+      "check-delivery",
+      "ours",
+    ]);
+    // The keyboard goes on with the first one that came.
+    expect(await focusedText(tab)()).toContain("six");
+
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type("deals delivery");
+    await settles(skillNamesIn(tab), ["check-delivery"]);
+    await tab.key("Enter", 13, "\r");
+    await tab.key("Enter", 13, "\r");
+    await settles(title(tab), "check-delivery");
+    // The name of the page the person went to has the focus.
+    await settles(focusedText(tab), "check-delivery");
+    // The Markdown is drawn, and the HTML in it is its text.
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('ol > li')].map((each) => each.textContent)",
+      ),
+    ).toEqual(["Read <b>it</b>."]);
+    await tab.page("location.reload()");
+    await settles(title(tab), "check-delivery");
+    await tab.page("history.back()");
+    await settles(title(tab), "Skills");
+    await tab.page("history.forward()");
+    await settles(title(tab), "check-delivery");
+
+    await press(tab, "Back to Skills");
+    await settles(title(tab), "Skills");
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type("nothing like it");
+    await settles(
+      () => tab.frame("document.querySelector('[role=status]')?.textContent"),
+      "No skill matches the search.",
+    );
+    await tab.key("Escape", 27);
+    await settles(skillNamesIn(tab), [...first, "check-delivery", "ours"]);
+    expect(await tab.frame("document.querySelector('input').value")).toBe("");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a skill's text has its headings under the name, links only to the web, loads nothing and never moves the page",
+  async () => {
+    answers.skills = someSkills();
+    const at = "/composing?at=skills/.agents/skills/ours/SKILL.md";
+    const wide = "x".repeat(2_000);
+    answers.skillText = `# ours\n\n## When\n\n### More\n\n[web](https://example.com/a) [file](references/a.md) [script](javascript:alert(1))\n\n![A plan](https://example.com/plan.png)\n\n- [x] checked\n- [ ] open\n\n\`\`\`\n${wide}\n\`\`\`\n\n|${"a|".repeat(30)}\n|${"-|".repeat(30)}\n|${"b|".repeat(30)}\n`;
+    const tab = await person.tab(at);
+    await settles(title(tab), "ours");
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('h1, h2, h3')].map((each) => each.tagName + ' ' + each.textContent)",
+      ),
+    ).toEqual(["H1 ours", "H2 When", "H3 More", "H2 File"]);
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('a[target]')].map((each) => [each.href, each.target, each.rel, each.textContent])",
+      ),
+    ).toEqual([
+      [
+        "https://example.com/a",
+        "_blank",
+        "noopener noreferrer",
+        "web (opens in a new tab)",
+      ],
+    ]);
+    const text = await tab.frame("document.body.textContent");
+    for (const said of ["file", "script", "A plan"])
+      expect(text).toContain(said);
+    expect(
+      await tab.frame("document.querySelectorAll('main img').length"),
+    ).toBe(0);
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('[role=checkbox]')].map((each) => [each.ariaChecked, each.ariaDisabled, each.ariaLabel])",
+      ),
+    ).toEqual([
+      ["true", "true", "Done"],
+      ["false", "true", "Not done"],
+    ]);
+    const moves = (selector: string) =>
+      tab.frame(
+        `((each) => each.scrollWidth > each.clientWidth)(document.querySelector(${JSON.stringify(selector)}))`,
+      );
+    expect(await moves("[data-slot=scroll-area-viewport]:has(> pre)")).toBe(
+      true,
+    );
+    expect(await moves("[data-slot=scroll-area-viewport]:has(> table)")).toBe(
+      true,
+    );
+    expect(await moves("[data-slot=scroll-area-viewport]:has(main)")).toBe(
+      false,
+    );
+
+    // The most a skill may hold is still a page, whatever is in it.
+    const fill = (part: string) =>
+      part.repeat(Math.floor(skillBytesMax / part.length));
+    for (const most of [fill("> "), fill("- a\n"), fill("A line. **b**\n\n")]) {
+      answers.skillText = most;
+      const full = await person.tab(at);
+      await settles(title(full), "ours");
+      expect(
+        await full.frame("document.body.textContent.length"),
+      ).toBeGreaterThan(100_000);
+      await press(full, "Back to Skills");
+      await settles(title(full), "Skills");
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a skill goes to Chat as a message that is not sent, and Lazurio's own offers no change",
+  async () => {
+    answers.skills = someSkills();
+    const path =
+      "organizations/example_GEN3/workspace/deals/.agents/skills/check-delivery/SKILL.md";
+    const tab = await person.tab(
+      `/composing?${new URLSearchParams({ at: `skills/${path}` })}`,
+    );
+    await settles(title(tab), "check-delivery");
+    await press(tab, "Use in Chat");
+    await press(tab, "Change with an agent");
+    await settles(async () => (await prepared(tab)).length, 2);
+    for (const message of (await prepared(tab)) as { text: string }[]) {
+      expect(message.text).toContain("check-delivery");
+      expect(message.text).toContain("Deals, Module of the Organization");
+      expect(message.text).toContain(path);
+    }
+    const own = await person.tab(
+      "/composing?at=skills/.agents/skills/ours/SKILL.md",
+    );
+    await settles(title(own), "ours");
+    const buttons = (tab: Tab) =>
+      tab.frame(
+        "[...document.querySelectorAll('button')].map((each) => each.textContent)",
+      );
+    expect(await buttons(own)).toEqual(["Use in Chat"]);
+    // A Chat that takes no message is offered none.
+    const older = await person.tab(`/?at=skills/${path}`);
+    await settles(title(older), "check-delivery");
+    expect(await buttons(older)).toEqual([]);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "the skills say that there are none, that they could not be read, and that one is gone",
+  async () => {
+    const said = (tab: Tab) => () =>
+      tab.frame("document.querySelector('[role=status]')?.textContent");
+    const tab = await person.tab("/composing?at=skills");
+    await settles(said(tab), "There are no skills here yet.");
+    answers.skills = null;
+    const failed = await person.tab("/composing?at=skills");
+    await settles(said(failed), "The skills could not be read.");
+    answers.skills = someSkills();
+    await press(failed, "Try again");
+    await settles(
+      async () => ((await skillNamesIn(failed)()) as string[]).length,
+      7,
+    );
+    const gone = await person.tab("/composing?at=skills/gone");
+    await settles(
+      said(gone),
+      "This skill is not here any more, or it cannot be read.",
+    );
+  },
+  60_000,
 );

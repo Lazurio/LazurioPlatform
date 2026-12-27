@@ -20,10 +20,11 @@ import { freePort } from "./fixtures/ports";
 // The Platform's web (apps/web), which `<lazurio-screen>` frames in Chat
 // (F36's addendum of 2026-12-26): served only by a hosted Launchpad, behind
 // the gateway's admission, and only where the handover permits Chat's own
-// left panel. Everywhere else the Launchpad answers as it did before.
+// left panel. Everywhere else the Launchpad answers as it did before, also to
+// what only the screens ask for.
 
 test.skipIf(process.platform === "win32")(
-  "a hosted Launchpad serves a screen and its files only to an admitted person, and only while the handover permits Chat's left panel",
+  "a hosted Launchpad serves a screen, its files and what only it asks for to an admitted person, and only while the handover permits Chat's left panel",
   async () => {
     const parent = await realpath(await mkdtemp(join(tmpdir(), "web-")));
     const folder = join(parent, "Lazurio");
@@ -70,10 +71,22 @@ test.skipIf(process.platform === "win32")(
       expect(page.status).toBe(200);
       // The Chat alone may frame it, not the Launchpad and no other app, and
       // it loads nothing from elsewhere.
-      const policy = page.headers.get("content-security-policy");
+      const policy = page.headers.get("content-security-policy") ?? "";
       expect(policy).toContain(`frame-ancestors https://t3code.${host}`);
       expect(policy).toContain("default-src 'self'");
       expect(policy).not.toContain("https://launchpad.");
+      for (const path of screenPagePaths) {
+        const headers = (await get(path)).headers;
+        expect(headers.get("content-security-policy")).toBe(
+          path === "/screen/apps"
+            ? policy.replace(
+                "img-src 'self' blob: data:",
+                "img-src 'self' blob: data: https://raw.githubusercontent.com",
+              )
+            : policy,
+        );
+      }
+      expect(policy).not.toContain("raw.githubusercontent.com");
       expect(page.headers.get("x-content-type-options")).toBe("nosniff");
       expect(page.headers.get("cache-control")).toBe("no-store");
       const html = await page.text();
@@ -111,9 +124,15 @@ test.skipIf(process.platform === "win32")(
       }
       expect((await get("/.lazurio/web/chunk-00000000.js")).status).toBe(404);
 
-      expect((await get("/screen/files", "none")).status).toBe(401);
+      // What only the screens ask for answers where they do.
+      const skills = "/api/skills";
+      const skill = `${skills}/document?path=.agents/skills/ui-craft/SKILL.md`;
+      for (const path of ["/screen/files", skills, skill]) {
+        expect((await get(path)).status).toBe(200);
+        expect((await get(path, "none")).status).toBe(401);
+      }
       permitted = false;
-      for (const path of ["/screen/files", ...files])
+      for (const path of ["/screen/files", ...files, skills, skill])
         expect((await get(path)).status).toBe(404);
       expect((await get("/")).status).toBe(200);
     } finally {
