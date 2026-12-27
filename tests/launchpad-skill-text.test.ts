@@ -112,7 +112,7 @@ describe("a skill's text", () => {
     const over = {
       quotes: fill(">"),
       lists: fill("1. "),
-      emphasis: `${"*".repeat(skillBytesMax / 2 - 1)}a${"*".repeat(skillBytesMax / 2 - 1)}`,
+      emphasis: `${"*a ".repeat(skillBytesMax / 8)}b${" a*".repeat(skillBytesMax / 8)}`,
       items: fill("- a\n"),
       cells: `|a|\n|-|\n${fill("|a|\n")}`,
     };
