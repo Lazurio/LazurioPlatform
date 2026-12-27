@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rename, symlink } from "node:fs/promises";
+import { readFile, rename, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import { refusedCheckouts, type SyncEntry } from "../src/content/sync-record";
 import { skillNames } from "../src/folder/outputs";
@@ -121,12 +121,21 @@ posixTest(
         home: { kind: "module", name: "web" },
         skill: { path, name: "Check delivery" },
         managed: false,
-        text: "# Steps\n\n1. Read it.",
+        text: [
+          { tag: "h2", children: ["Steps"] },
+          { tag: "ol", children: [{ tag: "li", children: ["Read it."] }] },
+        ],
       });
-      // What Lazurio writes says so.
-      expect((await opened(".agents/skills/ui-craft/SKILL.md")).managed).toBe(
-        true,
-      );
+      // What Lazurio writes says so, and its note for whoever opens the file
+      // is not in the text. Another comment there would be.
+      const own = ".agents/skills/ui-craft/SKILL.md";
+      const said = async () => JSON.stringify((await opened(own)).text);
+      expect((await opened(own)).managed).toBe(true);
+      expect(await readFile(join(folder, own), "utf8")).toContain("<!-- ");
+      expect(await said()).not.toContain("<!-- ");
+      const other = "<!-- base-instructions-1; Read this first. -->";
+      await skill(folder, "ui-craft", document("Edited.") + `\n${other}\n`);
+      expect(await said()).toContain(other);
       expect((await get("/api/skills", "POST")).status).toBe(405);
 
       // A Launchpad that serves no screens has no such routes.

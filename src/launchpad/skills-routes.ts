@@ -1,8 +1,10 @@
 import { join, relative, sep } from "node:path";
 import { knownSkillNames } from "../folder/outputs";
 import { readListedSkill, readSkills, type Skill } from "../folder/read-skills";
+import { withoutRevisionNote } from "../folder/skills";
 import type { Catalog } from "../organizations/catalog";
 import type { PersonalspaceHolder } from "../organizations/personalspace";
+import { skillText } from "./skill-text";
 import {
   type ListedSkill,
   type SkillAnswer,
@@ -17,9 +19,10 @@ import {
 // it serves the screens.
 //
 // - `GET /api/skills`: every group with the names and descriptions.
-// - `GET /api/skills/document?path=<file>`: one of them with its text. The
-//   path is one the list gives; it is looked for among the same homes and
-//   the same names, and never opened as it came.
+// - `GET /api/skills/document?path=<file>`: one of them with its text, read
+//   into what the page draws (skill-text.ts). The path is one the list gives;
+//   it is looked for among the same homes and the same names, and never
+//   opened as it came.
 
 const listPath = "/api/skills";
 const documentPath = "/api/skills/document";
@@ -91,14 +94,19 @@ export function createSkillsRoutes(
       if (!path.startsWith(inFolder(home, ".agents/"))) continue;
       const read = await readListedSkill(join(folder, home.root), id);
       if (read === null || inFolder(home, read.skill.path) !== path) continue;
+      const managed =
+        home.kind === "folder" &&
+        (knownSkillNames as readonly string[]).includes(id);
       return {
         kind: "skill",
         home,
         skill: listed(home, read.skill),
-        managed:
-          home.kind === "folder" &&
-          (knownSkillNames as readonly string[]).includes(id),
-        text: read.text,
+        managed,
+        // The page says in words what the note in such a file does.
+        text: skillText(
+          managed ? withoutRevisionNote(read.text) : read.text,
+          read.skill.name,
+        ),
       };
     }
     return null;

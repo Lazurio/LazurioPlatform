@@ -36,6 +36,50 @@ export type SkillsAnswer = Readonly<{
   groups: readonly SkillGroup[];
 }>;
 
+/** What a skill's text is made of (skill-text.ts); headings start at the
+ * second level, under the skill's name. */
+export type TextTag =
+  | "h1"
+  | "h2"
+  | "h3"
+  | "h4"
+  | "h5"
+  | "h6"
+  | "p"
+  | "a"
+  | "ul"
+  | "ol"
+  | "li"
+  | "blockquote"
+  | "pre"
+  | "code"
+  | "strong"
+  | "em"
+  | "del"
+  | "br"
+  | "hr"
+  | "table"
+  | "thead"
+  | "tbody"
+  | "tr"
+  | "th"
+  | "td";
+export type TextCell = "left" | "center" | "right";
+export type TextNode =
+  | string
+  | Readonly<{
+      tag: TextTag;
+      /** An address on the web, of a link. */
+      href?: string;
+      /** The first number of an ordered list, where it is not one. */
+      start?: number;
+      /** Whether an item of a task list is done. */
+      checked?: boolean;
+      /** The side a table's cell keeps to. */
+      align?: TextCell;
+      children: readonly TextNode[];
+    }>;
+
 /** The answer of `GET /api/skills/document`. */
 export type SkillAnswer = Readonly<{
   kind: "skill";
@@ -43,7 +87,7 @@ export type SkillAnswer = Readonly<{
   skill: ListedSkill;
   /** Lazurio writes this one: a change made here would be lost. */
   managed: boolean;
-  text: string;
+  text: readonly TextNode[];
 }>;
 
 /** Every place agents of this Folder work in that may have skills, as Apps
