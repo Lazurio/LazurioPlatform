@@ -132,6 +132,8 @@ class FakeBrowser {
   /** How many times `Page.getNavigationHistory` fails first, as Chrome's
    * does while a navigation swaps the page's process. */
   historyFailures = 0;
+  /** How many times `Page.startScreencast` fails first, for the same reason. */
+  screencastFailures = 0;
   /** What `Page.getNavigationHistory` answers, where a test names it. */
   history: {
     currentIndex: number;
@@ -233,6 +235,12 @@ class FakeBrowser {
     sessionId?: string,
   ): Record<string, unknown> {
     switch (method) {
+      case "Page.startScreencast":
+        if (this.screencastFailures > 0) {
+          this.screencastFailures--;
+          throw new Error("Not attached to an active page");
+        }
+        return {};
       case "Target.getTargets":
         return {
           targetInfos: [...this.targets.values()].map((target) => ({
@@ -2533,13 +2541,13 @@ async function flowViewer(
 }
 
 /** Chrome's next screencast frame of a tab. */
-function chromeFrame(browser: FakeBrowser, target: string) {
+function chromeFrame(browser: FakeBrowser, target: string, deviceWidth = 800) {
   browser.emit(
     "Page.screencastFrame",
     {
       data: jpeg.toString("base64"),
       sessionId: 1,
-      metadata: { deviceWidth: 800, deviceHeight: 600 },
+      metadata: { deviceWidth, deviceHeight: 600 },
     },
     `S-${target}`,
   );
@@ -2596,6 +2604,163 @@ test("a slow viewer has at most two frames on the way: the newest waits for its 
   await settle();
   expect(chromeAcks(browser)).toBe(2);
   hub.stop();
+});
+
+/** A slow viewer whose window filled while Chrome had three frames on the
+ * way: what the page drew after them Chrome dropped. Each frame shows
+ * another state of the page (its width). */
+async function heldPage(browser: FakeBrowser) {
+  const hub = await flowHub(browser);
+  const slow = await flowViewer(hub, id(1), true);
+  await until(() => slow.got.length === 1);
+  const starts = () => browser.called("Page.startScreencast").length;
+  await until(() => starts() === 1);
+  /** Three frames with no ack between; the viewer is left with a full
+   * window. */
+  const hold = () => {
+    for (let n = 0; n < 3; n++) chromeFrame(browser, id(1), 700 + n);
+  };
+  /** The viewer is done with all it gets, until nothing waits for it. */
+  const catchUp = async () => {
+    for (let done = 0; done !== slow.got.at(-1); ) {
+      done = slow.got.at(-1) as number;
+      await slow.ack(done);
+    }
+  };
+  hold();
+  return { hub, slow, starts, hold, catchUp };
+}
+
+test("a page that stops changing while Chrome waits for acks ends on its last state: the screencast starts again, once, and the same picture is not sent twice", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, slow, starts, catchUp } = await heldPage(browser);
+  // No refresh while Chrome waits: nobody has room for it.
+  await settle(200);
+  expect(starts()).toBe(1);
+  await catchUp();
+  expect(slow.got).toEqual([1, 2, 4]);
+  // The acks brought no frame: the page is asked for its state.
+  await until(() => starts() === 2);
+  expect(browser.called("Page.stopScreencast")).toHaveLength(1);
+  const [first, again] = browser.called("Page.startScreencast");
+  expect(again?.params).toEqual(first?.params ?? {});
+  // It is what the viewer has already: not sent, but Chrome is acked.
+  const acked = chromeAcks(browser);
+  chromeFrame(browser, id(1), 702);
+  await until(() => chromeAcks(browser) === acked + 1);
+  expect(slow.got).toEqual([1, 2, 4]);
+  // The next change is sent, whatever it shows, and asks for nothing.
+  chromeFrame(browser, id(1), 702);
+  await until(() => slow.got.at(-1) === 5);
+  await catchUp();
+  await settle(1_300);
+  expect(starts()).toBe(2);
+  hub.stop();
+});
+
+test("a refresh brings the state Chrome dropped; the next one waits for its second, and a page that goes on changing needs none", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, slow, starts, hold, catchUp } = await heldPage(browser);
+  await catchUp();
+  await until(() => starts() === 2);
+  const at = performance.now();
+  chromeFrame(browser, id(1), 799);
+  await until(() => slow.got.at(-1) === 5);
+  await catchUp();
+  // Held again at once: asked again, but not before a second went by.
+  hold();
+  await catchUp();
+  await settle(500);
+  expect(starts()).toBe(2);
+  await until(() => starts() === 3);
+  expect(performance.now() - at).toBeGreaterThan(900);
+  await settle(1_000);
+  // Every ack brings a frame before the refresh is due.
+  for (let n = 0; n < 6; n++) {
+    hold();
+    await catchUp();
+    await settle(40);
+  }
+  chromeFrame(browser, id(1), 710);
+  await catchUp();
+  await settle(200);
+  expect(starts()).toBe(3);
+  hub.stop();
+});
+
+test("a page that changes a few times a second for ever is soon not restarted; once silent, it is asked as early as at first", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, starts, hold, catchUp } = await heldPage(browser);
+  await catchUp();
+  // It paints every 250 ms, and the link holds Chrome each time.
+  const paint = async (times: number) => {
+    for (let n = 0; n < times; n++) {
+      await settle(250);
+      hold();
+      await catchUp();
+    }
+  };
+  await paint(14);
+  const learned = starts();
+  expect(learned).toBeLessThanOrEqual(3);
+  await paint(8);
+  expect(starts()).toBe(learned);
+  // It stops: its last state still comes.
+  await until(() => starts() === learned + 1);
+  chromeFrame(browser, id(1), 799);
+  await catchUp();
+  await settle(1_100);
+  hold();
+  await catchUp();
+  const at = performance.now();
+  await until(() => starts() === learned + 2);
+  expect(performance.now() - at).toBeLessThan(350);
+  hub.stop();
+}, 15_000);
+
+test("a refresh Chrome refuses is tried again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, slow, starts, catchUp } = await heldPage(browser);
+  browser.screencastFailures = 1;
+  await catchUp();
+  await until(() => starts() === 2);
+  await until(() => starts() === 3, 3_000);
+  chromeFrame(browser, id(1), 799);
+  await until(() => slow.got.at(-1) === 5);
+  await catchUp();
+  await settle(2_200);
+  expect(starts()).toBe(3);
+  hub.stop();
+});
+
+test("a resize, another quality, the last viewer leaving, a closed tab and a lost browser take over a refresh that waits", async () => {
+  // A resize or another quality starts its own screencast, whose first frame
+  // is the page's state.
+  for (const change of [
+    { t: "size", width: 900, height: 600, dpr: 1 },
+    { t: "picture", picture: "saver" },
+  ] as const) {
+    const browser = new FakeBrowser([tab(1)]);
+    const { hub, slow, starts, catchUp } = await heldPage(browser);
+    await catchUp();
+    await hub.handle(id(1), slow.viewer, change);
+    expect(starts()).toBe(2);
+    await settle(250);
+    expect(starts()).toBe(2);
+    hub.stop();
+  }
+  for (const end of ["leave", "close", "lost"] as const) {
+    const browser = new FakeBrowser([tab(1)]);
+    const { hub, slow, starts, catchUp } = await heldPage(browser);
+    await catchUp();
+    if (end === "leave") hub.detach(id(1), slow.viewer);
+    else if (end === "close")
+      browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    else hub.stop();
+    await settle(250);
+    expect(starts()).toBe(1);
+    hub.stop();
+  }
 });
 
 test("a viewer that never acknowledges holds the others for stallMs only, gets nothing past its window, and is back once it acks", async () => {

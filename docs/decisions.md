@@ -11793,6 +11793,17 @@ end.
      stalled Chrome waits, as nobody would see what it draws. A hung or sleeping page therefore
      stops the others' picture for at most 2 s. A page from before this point (open across an
      update) says no `acks` in its `hello` and is held by the 1 MiB guard alone, as before.
+   - **A page that stops still ends on its last state** *(added 2026-12-27)*. What a page draws
+     while Chrome waits for the acks of three frames, Chrome drops, and a later ack does not
+     bring it. A page that had stopped by then left the person on an old frame until it painted
+     again. When a frame came with others unacknowledged and the acks then bring no frame within
+     100 ms, the hub starts the same screencast again, whose first frame is the page as it is. A
+     picture the viewers have already is not sent. It asks at most once a second, later rather
+     than not at all, and a frame that comes first makes it needless. A page that changes a few
+     times a second for ever is not restarted: the hub waits twice the longest pause it saw
+     between the page's changes, up to 800 ms, until the page is silent that long (with 100 ms
+     alone, a page that changes five times a second lagged 0.3 s more at 1 Mbit/s). A screencast
+     Chrome refuses to start is started again within 2 s.
    - **The numbers, measured** on 2026-10-13 with the harness of #370: the real view service
      and Chrome for Testing 155, the person's Chrome reaching the view through a TCP proxy
      that carries the service-to-person direction at 125 000 B/s (1 Mbit/s) through a 64 KiB
