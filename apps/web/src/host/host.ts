@@ -81,9 +81,16 @@ export function connectHost(
     );
   });
   // Escape nothing here used belongs to Chat, which may show the screen in a
-  // dialog.
+  // dialog. Held down, it is still the one that closed something here.
   window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && !event.isComposing)
+    if (
+      event.key === "Escape" &&
+      !event.repeat &&
+      !event.defaultPrevented &&
+      !event.isComposing &&
+      // Safari ends a composition first and names the key after.
+      event.keyCode !== 229
+    )
       post({ type: screenMessage.close });
   });
 

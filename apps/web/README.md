@@ -13,7 +13,7 @@ They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind
 | `src/components/ui`, `src/index.css` and the other files of `upstream.json` | T3 Code's own files, byte for byte (MIT, `LICENSE.t3code`). Never edited here. |
 | `src/icons` | Lazurio's icons. T3's components import `lucide-react`; an alias gives them these. |
 | `src/host` | The screen's side of the frame: the place, the language and the colours Chat says (`host.ts`), a link to another place (`PlaceLink.tsx`), reading from the Launchpad (`launchpad.ts`). |
-| `src/components` | What every screen shares: `Page` with its name and search, `Notice`, `SearchField`, `OwnTab`, `Unfinished`. |
+| `src/components` | What every screen shares: `Page` with its name and search, `Notice`, `SearchField`, `Stale`, `OwnTab`, `Unfinished`. |
 | `src/screens/<name>` | One screen: its component, its atoms and its pure rules with their tests. |
 | `src/i18n/translations` | The catalogs. English is the text in the source. |
 
@@ -21,6 +21,8 @@ They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind
 
 - **Chat owns the address, the history and the way back.** A screen shows the place in `placeAtom` and asks for another one with `PlaceLink` or `navigate`. It never touches `history` or `location`. A place is one string whose meaning only the screen knows; the empty one is where the screen starts.
 - **The Launchpad owns the data and the rules.** Read through `launchpadAtom` and `askLaunchpad`, with the parsers and pure rules of `src/launchpad/*-view.ts`. Where the API is not enough, extend it there and say why. Do not carry over how the old pages draw.
+- **Nothing acts on a place it does not show.** While the place Chat already names is read, what still stands goes into `Stale`: dimmed and out of reach.
+- **The frame stays on its screen.** A download is a link with `download`, so that a refusal never shows in the frame or adds a step to Chat's history.
 - **A sensitive step gets a tab of its own**, never the frame: a sign-in, a consent, a key or a password, a payment, a removal that cannot be undone. `OwnTab` leads to the Launchpad's page that takes it.
 - **What is missing is seen.** A control that does nothing yet is disabled and has `Unfinished` beside it. Nothing pretends to work.
 - **Use T3's components first**, their sizes and variants as they are. Take over another one by adding it to `upstream.json` and running the script below; do not copy it by hand.
