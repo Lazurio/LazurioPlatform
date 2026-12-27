@@ -28,138 +28,137 @@
 })();
 </script>
 <!-- The page whose script never arrived (#1610): the connection dropped, a
-     proxy answered with its own page or the sign-in, or the file came cut.
-     The page then says so (#load-retry, in its language) and asks for the
-     script again, first after a second and then after ever longer waits up
-     to half a minute, at once when the browser is online or the tab is shown
-     again. It reloads only when an answer says a reload can help, so never
-     into the browser's own error page, and at most three times by itself.
-     The count is in the history entry, which survives a reload where
-     sessionStorage is blocked. Silence alone never reloads a slow page: after
-     fifteen seconds the same question races the page's own download, and only
-     a complete answer to it, with the page still not started, does.
-     tests/launchpad-load-retry.test.ts runs it. -->
+     proxy or the sign-in answered instead of it, or it came cut. On a page
+     that starts this waits and nothing else: `lazurio-started` (ui.ts)
+     removes its timer and its listeners. Otherwise it shows #load-retry and
+     asks for the script again, after ever longer waits up to half a minute.
+     It reloads only on an answer a reload can use, so never into the
+     browser's own error page, at most three times by itself; the count is in
+     the history entry, which a reload keeps. After fifteen silent seconds it
+     only looks first, so that the page's own request, which TCP may still
+     deliver, stays undisturbed: on a connection of its own (without cookies)
+     until anything answers, then for headers alone; a dead connection ends
+     there as an error, and ten seconds later it asks for the script. tests/launchpad-load-retry.test.ts. -->
 <script data-lazurio-load-retry>
 (function () {
-  var root = document.documentElement;
-  var most = 3;
+  var over = new AbortController();
   var reloads = (history.state && history.state.lazurioLoadRetry) || 0;
   var tries = reloads * 2;
   var failed = false;
-  var stopped = false;
+  var looked = false;
   var asking = null;
-  var timer = setTimeout(ask, 15000);
-  function started() { return root.hasAttribute("data-ready"); }
+  var timer;
+  function on(target, name, run, capture) {
+    target.addEventListener(name, run, { capture: !!capture, signal: over.signal });
+  }
+  function end() {
+    clearTimeout(timer);
+    if (asking) asking.abort();
+    asking = null;
+  }
   function script() { return document.querySelector('script[type="module"][src]'); }
-  function show() {
+  function show(stopped) {
     var box = document.getElementById("load-retry");
-    if (!box || started()) return;
-    box.hidden = false;
-    root.setAttribute("data-load-retry", "");
+    if (!box) return;
+    document.documentElement.setAttribute("data-load-retry", "");
     document.getElementById("load-retry-waiting").hidden = stopped;
     document.getElementById("load-retry-stopped").hidden = !stopped;
     document.getElementById("load-retry-now").onclick = function () {
       reloads = tries = 0;
-      stopped = false;
       failed = true;
-      show();
       again();
     };
-  }
-  // Ever longer after a refusal; soon after silence, which was a wait itself.
-  function later(silent) {
-    clearTimeout(timer);
-    timer = setTimeout(ask, silent ? 1000 : Math.min(30000, 1000 * Math.pow(2, tries++)));
-  }
-  function end() {
-    clearTimeout(timer);
-    stopped = true;
-    show();
+    box.hidden = false;
   }
   function broken() {
-    if (failed || started()) return;
+    if (failed || over.signal.aborted) return;
     failed = true;
-    if (reloads >= most) end();
-    else {
-      show();
-      if (!asking) later();
-    }
+    end();
+    show(reloads >= 3);
+    timer = setTimeout(ask, 1000 * Math.pow(2, tries++));
   }
-  // Whether a reload can help: the whole script came, or the answer is one
-  // only a new page can settle (the sign-in, a new version's file names).
-  // False while nothing answers, or a server that is only starting.
-  function answered(stop) {
+  function request(stop, options) {
+    var element = script();
+    options.redirect = "manual";
+    options.signal = stop.signal;
+    return fetch(element ? element.src : location.href, options);
+  }
+  // Whether a reload can help: the whole script came, or an answer only a new
+  // page can settle (the sign-in, a new version's file names).
+  function useful(response, heard) {
+    if (response.type === "opaqueredirect") return true;
+    if (response.status >= 500 || response.status === 429) return false;
+    if (!response.ok) return true;
+    var reader = response.body.getReader();
+    return reader.read().then(function next(part) {
+      heard();
+      return part.done || reader.read().then(next);
+    });
+  }
+  // A tab in the background asks when it is shown.
+  function ask() {
+    if (asking || over.signal.aborted || document.hidden || (failed && reloads >= 3)) return;
+    var mine = asking = new AbortController();
     var silence;
     function heard() {
       clearTimeout(silence);
-      silence = setTimeout(function () { stop.abort(); }, 10000);
+      silence = setTimeout(function () { mine.abort(); }, 10000);
     }
+    show(false);
     heard();
-    var element = script();
-    return fetch(element ? element.src : location.href, { cache: "reload", redirect: "manual", signal: stop.signal })
-      .then(function (response) {
-        if (response.type === "opaqueredirect") return true;
-        if (response.status >= 500 || response.status === 408 || response.status === 429) return false;
-        if (!response.ok) return true;
-        var reader = response.body.getReader();
-        return reader.read().then(function next(part) {
-          if (part.done) return true;
-          if (started()) stop.abort();
-          heard();
-          return reader.read().then(next);
-        });
-      })
+    var look = !failed && !looked;
+    (look
+      ? request(mine, { method: "HEAD", credentials: "omit", cache: "no-store" })
+        .then(function () { heard(); return request(mine, { method: "HEAD", cache: "no-store" }); })
+        .then(function () { looked = true; return false; })
+      : request(mine, { cache: "reload" }).then(function (response) { return useful(response, heard); }))
       .catch(function () { return false; })
-      .then(function (yes) { clearTimeout(silence); return yes; });
-  }
-  function ask() {
-    // A tab in the background asks nothing; it asks when it is shown.
-    if (asking || stopped || started() || document.hidden) return;
-    clearTimeout(timer);
-    var mine = asking = new AbortController();
-    show();
-    answered(mine).then(function (yes) {
-      if (asking !== mine) return;
-      asking = null;
-      if (started() || stopped) return;
-      if (!yes) later(mine.signal.aborted);
-      // A page that was only slow may be starting this moment.
-      else timer = setTimeout(reload, failed ? 0 : 3000);
-    });
+      .then(function (yes) {
+        clearTimeout(silence);
+        if (asking !== mine) return;
+        var silent = mine.signal.aborted;
+        asking = null;
+        // A page that was only slow may be starting this moment.
+        timer = yes
+          ? setTimeout(reload, failed ? 0 : 3000)
+          : setTimeout(ask, silent ? 1000 : look && looked ? 10000 : Math.min(30000, 1000 * Math.pow(2, tries++)));
+      });
   }
   function reload() {
-    if (started()) return;
-    if (reloads >= most) { end(); return; }
+    if (over.signal.aborted) return;
+    if (reloads >= 3) { failed = true; show(true); return; }
     history.replaceState({ lazurioLoadRetry: reloads + 1 }, "");
     location.reload();
   }
-  // The connection may be another one now: the question on its way may be
-  // waiting on the old one.
   function again() {
-    if (!failed || stopped) return;
-    if (asking) asking.abort();
-    asking = null;
-    ask();
-  }
-  // The script did not arrive (such an error does not bubble)…
-  addEventListener("error", function (event) {
-    var element = script();
-    if (!element) return;
-    if (event.target === element) broken();
-    // …or arrived cut.
-    else if (event.error instanceof SyntaxError && event.filename === element.src) broken();
-  }, true);
-  // …or the page itself arrived cut, without its last element.
-  document.addEventListener("DOMContentLoaded", function () {
-    if (!document.getElementById("buddy")) broken();
-    else if (failed) show();
-  });
-  addEventListener("online", again);
-  document.addEventListener("visibilitychange", function () {
     if (document.hidden) return;
-    if (failed) again();
-    else if (performance.now() > 15000) ask();
+    if (failed) end();
+    if (failed || performance.now() > 15000) ask();
+  }
+  on(document, "lazurio-started", function () {
+    // A page that came cut can start and still be broken.
+    if (!document.getElementById("buddy")) return;
+    over.abort();
+    end();
+    if (document.documentElement.hasAttribute("data-load-retry")) {
+      document.documentElement.removeAttribute("data-load-retry");
+      document.getElementById("load-retry").hidden = true;
+    }
   });
+  // The script did not arrive (such an error does not bubble) or came cut…
+  on(window, "error", function (event) {
+    var element = script();
+    if (element && (event.target === element || (event.error instanceof SyntaxError && event.filename === element.src))) broken();
+  }, true);
+  // …or the page itself came cut, without its last element.
+  on(document, "DOMContentLoaded", function () {
+    if (!document.getElementById("buddy")) broken();
+    else if (failed) show(reloads >= 3);
+  });
+  on(window, "online", again);
+  on(document, "visibilitychange", again);
+  // Armed last, once everything that ends it is in place.
+  timer = setTimeout(ask, 15000);
 })();
 </script>
 <link rel="icon" href="../shell/vendor/lazurio/symbol-color.svg" type="image/svg+xml">
@@ -291,7 +290,7 @@ html:not([data-ready]) body { visibility: hidden; animation: lazurio-reveal 0s 2
    what it waits for, in place of a line that says the page is reading. */
 .load-retry { position: fixed; z-index: 40; top: calc(16px + env(safe-area-inset-top)); left: 50%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; width: max-content; max-width: min(36rem, calc(100vw - 32px)); transform: translateX(-50%); }
 .load-retry > p { flex: 1 1 16rem; min-width: 0; margin: 0; }
-.load-retry[hidden], html[data-ready] .load-retry, html[data-load-retry]:not([data-ready]) #catalog-status { display: none; }
+.load-retry[hidden], html[data-load-retry] #catalog-status { display: none; }
 @keyframes lazurio-reveal { to { visibility: visible; } }
 html[data-frame="catalog"] [data-view]:not([data-view~="catalog"]),
 html[data-frame="files"] [data-view]:not([data-view~="files"]),

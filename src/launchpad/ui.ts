@@ -405,6 +405,8 @@ function markDrawn() {
   drawn = true;
   clearTimeout(drawnAtTheLatest);
   document.documentElement.dataset.ready = "";
+  // The inline script that watches for a page that never starts is done.
+  document.dispatchEvent(new Event("lazurio-started"));
 }
 function showWhenDrawn() {
   if (drawn) return;

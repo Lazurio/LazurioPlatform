@@ -509,10 +509,11 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `gh` slowed down; screenshots alone miss frames.
 - **After a dropped connection** (#1610) the page recovers without a manual reload:
   - Its script did not arrive (an error, a proxy's or the sign-in's page instead of it,
-    a cut file, or silence for fifteen seconds): the inline script
-    `data-lazurio-load-retry` in `index.html` shows `#load-retry` and asks for the
-    script again after 1, 2, 4… up to 30 seconds, at once on `online` and when the tab
-    is shown. It reloads only on an answer a reload can use, at most three times by
+    a cut file): the inline script `data-lazurio-load-retry` in `index.html` shows
+    `#load-retry` and asks for the script again after 1, 2, 4… up to 30 seconds, at once
+    on `online` and when the tab is shown. After fifteen seconds of silence it first
+    looks for any answer without disturbing the page's own request. When the page starts,
+    `ui.ts` sends `lazurio-started` and the script removes its timer and listeners. It reloads only on an answer a reload can use, at most three times by
     itself, counted in `history.state` (`tests/launchpad-load-retry.test.ts`).
   - The page runs but its own reads failed (the catalog, the profile, the entry, the
     shell document): `connection-recovery.ts` reads what is missing again with the next

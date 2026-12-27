@@ -2029,6 +2029,14 @@ export function createCatalogPanel(
 
   // --- The left column ----------------------------------------------------
 
+  const focusKey = (item: HTMLElement) =>
+    [
+      item.tagName,
+      item.getAttribute("href"),
+      item.getAttribute("aria-label"),
+      item.textContent,
+    ].join("\n");
+
   /** Draws the route now shown from the catalog last read. */
   function render(route: PageRoute = options.route()) {
     const copy = options.copy();
@@ -2116,7 +2124,18 @@ export function createCatalogPanel(
               ? guestView(catalog, scope, selection.guest)
               : appsHome(catalog, scope);
     if (!ownPage) drawHead(scope);
+    // So does any other link or button of the page, found again by what it
+    // is, also when the answer comes by itself (#1610).
+    const place =
+      document.activeElement instanceof HTMLElement &&
+      body.contains(document.activeElement)
+        ? focusKey(document.activeElement)
+        : null;
     body.replaceChildren(...shown);
+    if (place !== null)
+      [...body.querySelectorAll<HTMLElement>("a, button")]
+        .find((item) => focusKey(item) === place)
+        ?.focus({ preventScroll: true });
     if (tabFocused) focusTab();
     if (accessFocused)
       document.querySelector<HTMLElement>(".access-check")?.focus();
@@ -2196,8 +2215,8 @@ export function createCatalogPanel(
 
   /** Reads the catalog again behind a page that has not got it (#1610).
    * Nobody asked for it, so only an answer changes the page: the sentence
-   * stays until then, an open menu is not closed (the next retry draws) and
-   * the keyboard stays where it was. */
+   * stays until then and an open menu is not closed (the next retry
+   * draws). */
   async function retry() {
     if (!unread() || openMenu !== null) return;
     const current = ++reads;
@@ -2210,27 +2229,10 @@ export function createCatalogPanel(
     owners.clear();
     members.clear();
     maintainers.clear();
-    const focused = document.activeElement;
-    const place =
-      focused instanceof HTMLElement && body.contains(focused)
-        ? focusKey(focused)
-        : null;
     render();
-    if (place !== null && !body.contains(document.activeElement))
-      [...body.querySelectorAll<HTMLElement>("a, button")]
-        .find((item) => focusKey(item) === place)
-        ?.focus({ preventScroll: true });
     options.loaded();
     followPersonalspace();
   }
-  const focusKey = (item: HTMLElement) =>
-    [
-      item.tagName,
-      item.getAttribute("href"),
-      item.getAttribute("aria-label"),
-      item.textContent,
-    ].join("\n");
-
   // The catalog the page carries (its boot document) is followed the same.
   followPersonalspace();
 

@@ -23,7 +23,7 @@ const run = new Function(
   "fetch",
   "setTimeout",
   "clearTimeout",
-  "addEventListener",
+  "window",
   source,
 );
 
@@ -51,8 +51,19 @@ function page(
   let answer = options.answer;
   const timers = new Map<number, { at: number; run: () => void }>();
   const listeners = new Map<string, ((event: unknown) => void)[]>();
-  const listen = (name: string, listener: (event: unknown) => void) =>
+  const listen = (
+    name: string,
+    listener: (event: unknown) => void,
+    options?: { signal?: AbortSignal },
+  ) => {
     listeners.set(name, [...(listeners.get(name) ?? []), listener]);
+    options?.signal?.addEventListener("abort", () => {
+      listeners.set(
+        name,
+        (listeners.get(name) ?? []).filter((item) => item !== listener),
+      );
+    });
+  };
   const script = { src: "https://launchpad.example/chunk-1.js" };
   const attributes = new Set<string>();
   const elements: Record<string, Record<string, unknown>> = {
@@ -67,6 +78,7 @@ function page(
     documentElement: {
       hasAttribute: (name: string) => attributes.has(name),
       setAttribute: (name: string) => attributes.add(name),
+      removeAttribute: (name: string) => attributes.delete(name),
     },
     querySelector: () => script,
     getElementById: (id: string) => elements[id] ?? null,
@@ -74,19 +86,22 @@ function page(
   };
   const history = {
     state: (options.state ?? null) as unknown,
+    writes: 0,
     replaceState(state: unknown) {
+      this.writes += 1;
       this.state = state;
     },
   };
   const asked: number[] = [];
+  const looks: number[] = [];
   let reloads = 0;
   run(
     document,
     history,
     { href: "https://launchpad.example/", reload: () => reloads++ },
     { now: () => now },
-    (_: string, init: { signal: AbortSignal }) => {
-      asked.push(now);
+    (_: string, init: { signal: AbortSignal; method?: string }) => {
+      (init.method === "HEAD" ? looks : asked).push(now);
       return Promise.race([
         answer(),
         new Promise((_, reject) =>
@@ -100,7 +115,7 @@ function page(
       return ids;
     },
     (id: number) => timers.delete(id),
-    listen,
+    { addEventListener: listen },
   );
   const settle = () => new Promise((done) => setImmediate(done));
   return {
@@ -108,11 +123,17 @@ function page(
     document,
     history,
     asked,
+    looks,
+    timers,
+    listening: () => [...listeners.values()].flat().length,
     reloads: () => reloads,
     answer: (next: Answer) => {
       answer = next;
     },
-    start: () => attributes.add("data-ready"),
+    start: () => {
+      for (const listener of listeners.get("lazurio-started") ?? [])
+        listener({});
+    },
     shown: () => elements["load-retry"]?.hidden === false,
     stopped: () => elements["load-retry-stopped"]?.hidden === false,
     async press() {
@@ -141,6 +162,44 @@ function page(
     },
   };
 }
+
+test("a page that starts leaves nothing behind: no timer, listener, request, write or text", async () => {
+  const view = page({ answer: file() });
+  expect(view.timers.size).toBe(1);
+  await view.fire("DOMContentLoaded");
+  view.start();
+  expect(view.timers.size).toBe(0);
+  expect(view.listening()).toBe(0);
+  await view.fire("online");
+  await view.fire("visibilitychange");
+  await view.fire("error", { target: view.script });
+  await view.pass(10 * 60_000);
+  expect([...view.asked, ...view.looks]).toEqual([]);
+  expect(view.history.writes).toBe(0);
+  expect(view.reloads()).toBe(0);
+  expect(view.shown()).toBe(false);
+});
+
+test("an exception while it is set up leaves no timer that could reload a page that runs", () => {
+  const timers: unknown[] = [];
+  const armed = () =>
+    run(
+      {
+        addEventListener: () => {
+          throw new Error("refused");
+        },
+      },
+      { state: null },
+      { href: "https://launchpad.example/" },
+      { now: () => 0 },
+      () => Promise.reject(new Error("no request")),
+      (task: unknown) => timers.push(task),
+      () => {},
+      { addEventListener: () => {} },
+    );
+  expect(armed).toThrow("refused");
+  expect(timers).toEqual([]);
+});
 
 test("a script that did not arrive says so and the page reloads once it can be read", async () => {
   const view = page({ answer: file() });
@@ -205,7 +264,7 @@ test("after three reloads of its own it stops and waits for the person", async (
   // Silence after the third reload: asked, but not reloaded a fourth time.
   const silent = page({ state: { lazurioLoadRetry: 3 }, answer: file() });
   await silent.pass(10 * 60_000);
-  expect(silent.asked).toEqual([15_000]);
+  expect(silent.asked).toEqual([25_000]);
   expect(silent.reloads()).toBe(0);
   expect(silent.stopped()).toBe(true);
 });
@@ -219,8 +278,10 @@ test("a slow page is never reloaded: it starts before the question is answered",
 
   const slow = page({ answer: file() });
   await slow.pass(16_000);
-  expect(slow.asked).toEqual([15_000]);
+  expect(slow.asked).toEqual([]);
+  expect(slow.shown()).toBe(true);
   slow.start();
+  expect(slow.shown()).toBe(false);
   await slow.pass(60_000);
   expect(slow.reloads()).toBe(0);
 });
@@ -228,7 +289,9 @@ test("a slow page is never reloaded: it starts before the question is answered",
 test("a wait without any answer or error is broken off and asked again", async () => {
   const view = page({ answer: () => new Promise(() => {}) });
   await view.pass(40_000);
-  expect(view.asked).toEqual([15_000, 26_000, 37_000]);
+  // It only looks, on a connection of its own, while nothing answers.
+  expect(view.looks).toEqual([15_000, 26_000, 37_000]);
+  expect(view.asked).toEqual([]);
   expect(view.reloads()).toBe(0);
   view.answer(file());
   await view.pass(30_000);
@@ -259,6 +322,12 @@ test("a script cut on its way and a page cut on its way count too, another scrip
   await page1.fire("DOMContentLoaded");
   await page1.pass(1_000);
   expect(page1.reloads()).toBe(1);
+  // Its script may start and leave the page broken.
+  const started = page({ answer: file(), whole: false });
+  await started.fire("DOMContentLoaded");
+  started.start();
+  await started.pass(1_000);
+  expect(started.reloads()).toBe(1);
   const whole = page({ answer: file() });
   await whole.fire("DOMContentLoaded");
   expect(whole.shown()).toBe(false);
