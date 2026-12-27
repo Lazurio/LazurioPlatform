@@ -68,7 +68,11 @@
 // screens there are only grows; what a place inside one means and the
 // messages with its page (screen-protocol.ts, versioned on its own) are not
 // promised. A later addition to that addendum gave the element the attribute
-// `compose` and its event the kind `compose`.
+// `compose` and its event the kind `compose`. F60's addendum of 2026-12-27
+// added, in version 1, the property `open` of `<lazurio-buddy>` and its event
+// `lazurio-buddy`: a page with another window of its own beside Buddy's keeps
+// at most one of them open, and until then could only look for the launcher's
+// button in the shadow root, which is not promised.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -135,6 +139,18 @@ export const shellElementInterface = Object.freeze({
   methods: Object.freeze({
     "lazurio-profile": Object.freeze(["show", "showEnvironments"]),
   }),
+  /** Properties (of the element object, not of CSS) a host reads and sets.
+   * `open`, a boolean: whether Buddy's window is in view, the panel or full
+   * screen; false without Buddy and while the element is `hidden`. Set to
+   * false it closes the window and moves no focus, and what is written inside
+   * stays. Set to true it does what a click on the launcher does: his origin
+   * is asked first, so it reads true only once the window shows
+   * (`lazurio-buddy`), and without Buddy, or `hidden`, nothing happens.
+   * Setting the value it already has does nothing. An older v1 script does
+   * not have it: `"open" in element`. */
+  elementProperties: Object.freeze({
+    "lazurio-buddy": Object.freeze(["open"]),
+  }),
   /** Values of `active` on `<lazurio-column-head>`: the app the head sits
    * in, or `settings` inside the Settings its gear opens. */
   active: Object.freeze(["chat", "apps", "automate", "settings"]),
@@ -151,7 +167,9 @@ export const shellElementInterface = Object.freeze({
    * Escape inside the screen asks (`detail`: `{kind: "navigate", at}` or
    * `{kind: "close"}`), or, only with `compose`, to open a new conversation
    * with `text` ready in its field, which the person sends themselves
-   * (`{kind: "compose", text}`). */
+   * (`{kind: "compose", text}`). `lazurio-buddy`, on `<lazurio-buddy>`,
+   * follows every change of its `open`, whoever caused it (`detail`:
+   * `{open}`); the way between the panel and full screen is none. */
   events: Object.freeze([
     "lazurio-navigate",
     "lazurio-app",
@@ -159,6 +177,7 @@ export const shellElementInterface = Object.freeze({
     "lazurio-theme",
     "lazurio-guide",
     "lazurio-screen",
+    "lazurio-buddy",
   ]),
   /** Attributes a host sets on its document (`<html>`) and their values:
    * `host` says the page provides that document itself (`provideShell`,
