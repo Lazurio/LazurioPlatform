@@ -410,8 +410,11 @@ origin that does not lead exactly to `git@github.com`, or when the master cannot
 The person's own `ControlPath`, `ControlMaster` and `ForkAfterAuthentication` take precedence.
 Some settings can depend on the directory even when their text is identical. Relative
 key, agent or host file paths and helpers such as `ProxyCommand`, `ProxyJump` and
-`KnownHostsCommand` therefore keep their own connections. F70's routes between
-Environments keep refusing shared connections.
+`KnownHostsCommand` therefore keep their own connections. An external security key
+provider also keeps connections separate. Some OpenSSH builds report the default
+`$SSH_SK_PROVIDER` before expanding it. When that variable is absent from the SSH
+process environment, OpenSSH disables the provider and sharing remains possible.
+F70's routes between Environments keep refusing shared connections.
 
 **An absent repository** (*amended on 2026-11-01*, [F9's addendum](decisions.md#addendum-of-2026-11-01-a-synchronization-clones-a-declared-module-once-it-is-readable)):
 nothing at the place (for a data mount, nothing or an empty directory) is cloned by

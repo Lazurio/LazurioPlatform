@@ -87,7 +87,10 @@ const maxOutput = 64 * 1024;
 // Even identical output from ssh -G can mean different things in different
 // working directories. A helper can inspect its cwd and a relative key or
 // known-hosts file can name a different file in each checkout.
-function shareable(settings: string): boolean {
+function shareable(
+  settings: string,
+  env: Readonly<Record<string, string>>,
+): boolean {
   if (
     !/^hostname \S/m.test(settings) ||
     !/^controlmaster (?:false|no)$/m.test(settings) ||
@@ -95,10 +98,19 @@ function shareable(settings: string): boolean {
     /^forkafterauthentication yes$/m.test(settings) ||
     /^(?:proxycommand|proxyjump|knownhostscommand|localcommand|pkcs11provider) /m.test(
       settings,
-    ) ||
-    /^securitykeyprovider (?!internal$)/m.test(settings)
+    )
   )
     return false;
+  // OpenSSH builds without a built-in provider print this default in -G
+  // before expanding it. An unset SSH_SK_PROVIDER disables the provider.
+  for (const [, provider] of settings.matchAll(
+    /^securitykeyprovider (.*)$/gm,
+  )) {
+    if (provider === "internal") continue;
+    if (provider === "$SSH_SK_PROVIDER" && env.SSH_SK_PROVIDER === undefined)
+      continue;
+    return false;
+  }
   for (const [, paths] of settings.matchAll(
     /^(?:identityfile|certificatefile|identityagent|userknownhostsfile|globalknownhostsfile|revokedhostkeys) (.+)$/gm,
   )) {
@@ -162,7 +174,7 @@ export function sharedConnection(
     const ssh = await resolveOnPath("ssh", input.path, input.platform);
     if (ssh === undefined) return own;
     const settings = await configuration(ssh, checkout, timeoutMs);
-    if (settings === undefined || !shareable(settings)) return own;
+    if (settings === undefined || !shareable(settings, input.env)) return own;
     // `/tmp`, not the temporary directory: a socket's path has at most 104
     // bytes on macOS, whose TMPDIR alone takes about half. mkdtemp makes it
     // new and for this account only (0700).

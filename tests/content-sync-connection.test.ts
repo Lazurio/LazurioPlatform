@@ -448,7 +448,7 @@ posixTest(
   30_000,
 );
 
-for (const [name, configuration] of [
+for (const [name, configuration, env] of [
   [
     "a ControlPath",
     "hostname github.com\ncontrolmaster false\ncontrolpath /home/person/.ssh/cm\n",
@@ -471,6 +471,19 @@ for (const [name, configuration] of [
     "a proxy helper",
     "hostname github.com\ncontrolmaster false\nproxycommand /bin/proxy %h\n",
   ],
+  [
+    "an external security key provider",
+    "hostname github.com\ncontrolmaster false\nsecuritykeyprovider /keys/provider\n",
+  ],
+  [
+    "a custom security key provider variable",
+    "hostname github.com\ncontrolmaster false\nsecuritykeyprovider $OTHER_PROVIDER\n",
+  ],
+  [
+    "a configured SSH_SK_PROVIDER",
+    "hostname github.com\ncontrolmaster false\nsecuritykeyprovider $SSH_SK_PROVIDER\n",
+    { SSH_SK_PROVIDER: "./provider" },
+  ],
 ] as const)
   posixTest(
     `the person's own configuration with ${name} is left to them`,
@@ -478,7 +491,7 @@ for (const [name, configuration] of [
       world = await createWorld();
       const { folder } = await organization(world, 2);
       const ssh = await standIn(world, "works", configuration);
-      expect(await answers(folder, hostOf(world, ssh.path))).toEqual(
+      expect(await answers(folder, hostOf(world, ssh.path, env))).toEqual(
         current(2),
       );
       const calls = await ssh.calls();
@@ -817,6 +830,23 @@ exec '${real}' -F '${join(directory, "client.config")}' "\${arguments[@]}"
 async function keyPair(file: string) {
   await ok(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", file]);
 }
+
+opensshTest(
+  "OpenSSH can share its connection with an unset default security key provider",
+  async () => {
+    world = await createWorld();
+    const { folder } = await organization(world, 3);
+    const server = await openssh(world, (identity) => [
+      identity,
+      "SecurityKeyProvider $SSH_SK_PROVIDER",
+    ]);
+    expect(await answers(folder, hostOf(world, server.path))).toEqual(
+      current(3),
+    );
+    expect(await server.signIns()).toBe(1);
+  },
+  60_000,
+);
 
 opensshTest(
   "a real OpenSSH master carries the run in a private directory, and its loss in the middle changes no answer",
