@@ -253,6 +253,14 @@ export async function setStar(
   if (saving().size === 0) appAtomRegistry.refresh(accountAtom);
 }
 
+/** The reads of what the person may do in what the catalog lists. */
+const rights = new Set<Atom.Atom<unknown>>();
+
+/** Asks for the catalog and those rights again. */
+export function askAgain() {
+  for (const atom of [catalogAtom, ...rights]) appAtomRegistry.refresh(atom);
+}
+
 /** What the Launchpad has said so far; null before it said anything. */
 export const sourcesAtom = Atom.make((get): AppsSources | null => {
   const read = get(catalogAtom);
@@ -265,6 +273,7 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
     atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
     none: A,
   ) => {
+    rights.add(atom);
     const answer = get(atom);
     if (AsyncResult.isInitial(answer)) asking = true;
     return verified(answer, none);

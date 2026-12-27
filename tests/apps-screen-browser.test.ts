@@ -617,7 +617,11 @@ test.skipIf(!runs)(
     expect(await prepared(tab)).toEqual([]);
     expect(await tab.frame(`${field}.value`)).toBe("Trips");
     answers.roles = { owner: true, member: true };
-    await comeBack(tab);
+    await press(tab, "Try again");
+    await settles(
+      () => tab.frame("document.querySelector('button[type=submit]').disabled"),
+      false,
+    );
     await press(tab, "Continue in Chat");
     await settles(async () => (await prepared(tab)).length, 1);
   },

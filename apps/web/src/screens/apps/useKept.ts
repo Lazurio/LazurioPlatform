@@ -1,30 +1,22 @@
-import { useState } from "react";
+import { useAtomValue } from "@effect/atom-react";
+import { Atom } from "effect/reactivity";
+import { keep, kept } from "~/host/tab";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 
-const keyOf = (name: string) => `lazurio.apps.${name}`;
+const keptAtom = Atom.family((key: string) =>
+  Atom.make(kept(key) ?? "").pipe(Atom.keepAlive, Atom.withLabel(key)),
+);
 
-function read(name: string): string {
-  try {
-    return sessionStorage.getItem(keyOf(name)) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-/** What the person is writing, kept for as long as this tab: over the way
- * back, leaving and a reload. Without storage it lasts as the page does.
- * `name` stays the same while the component does. */
+/** What the person is writing, for as long as this tab is open: over the way
+ * back, leaving and a reload. */
 export function useKept(name: string) {
-  const [text, setText] = useState(() => read(name));
+  const key = `lazurio.apps.${name}`;
+  const atom = keptAtom(key);
   return [
-    text,
+    useAtomValue(atom),
     (next: string) => {
-      setText(next);
-      try {
-        if (next === "") sessionStorage.removeItem(keyOf(name));
-        else sessionStorage.setItem(keyOf(name), next);
-      } catch {
-        // Storage is blocked or full.
-      }
+      appAtomRegistry.set(atom, next);
+      keep(key, next === "" ? null : next);
     },
   ] as const;
 }

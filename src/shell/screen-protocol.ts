@@ -137,7 +137,7 @@ export function screenPlace(value: unknown): string | null {
   return /[\u0000-\u001f\u007f]/.test(value) ? null : value;
 }
 
-/** A text for a new conversation: some, of a bounded length, and of the
+/** A text for a new conversation: some, of a bounded length, and of ASCII's
  * control characters only line breaks and tabs. Null for anything else. */
 export function screenText(value: unknown): string | null {
   if (typeof value !== "string" || value === "" || value.length > maxText)

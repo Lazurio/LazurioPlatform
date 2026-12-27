@@ -25,6 +25,7 @@ import { Notice } from "~/components/Notice";
 import { OwnTab } from "~/components/OwnTab";
 import { Page } from "~/components/Page";
 import { SearchField } from "~/components/SearchField";
+import { Unkept } from "~/components/Unkept";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
 import { Radio, RadioGroup } from "~/components/ui/radio-group";
@@ -37,7 +38,7 @@ import type { IconName } from "~/icons/paths";
 import { cn } from "~/lib/utils";
 import { localeOf, searchable } from "../files/filesView";
 import type { AppsPage } from "./AppsScreen";
-import { catalogAtom, sourcesAtom } from "./appsAtoms";
+import { askAgain, catalogAtom, sourcesAtom } from "./appsAtoms";
 import { appsGroups, type Copy } from "./appsView";
 import { cardLook, focusRing } from "./look";
 import {
@@ -70,9 +71,8 @@ export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
   const place = newAppPlace(useAtomValue(placeAtom) ?? "");
   const sources = useAtomValue(sourcesAtom);
   const failed = AsyncResult.isFailure(useAtomValue(catalogAtom));
-  const retry = useAtomRefresh(catalogAtom);
   const composes = useAtomValue(composeAtom);
-  usePersonalspaceReread(sources, retry);
+  usePersonalspaceReread(sources, useAtomRefresh(catalogAtom));
   const shell = sources?.shell ?? null;
   const copy = messages(
     locale,
@@ -100,7 +100,7 @@ export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
         ) : composes ? (
           <Notice
             action={
-              <Button variant="outline" onClick={retry}>
+              <Button variant="outline" onClick={askAgain}>
                 {gt`Try again`}
               </Button>
             }
@@ -378,6 +378,11 @@ function HandOver({
           ? copy.newModuleRequestText
           : null}
       </p>
+      {verified ? null : (
+        <Button variant="outline" onClick={askAgain}>
+          {gt`Try again`}
+        </Button>
+      )}
       <Button type="submit" disabled={disabled || !verified}>
         {copy.marketHandOver}
         <Icon name="next" />
@@ -470,6 +475,7 @@ function Describe({
             </Button>
           ))}
         </fieldset>
+        {text.trim() === "" ? null : <Unkept />}
         <HandOver
           to={to}
           copy={copy}
