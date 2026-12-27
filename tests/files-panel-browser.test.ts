@@ -416,3 +416,68 @@ inBrowser("a row that stayed follows how downloads work now", async () => {
         return seen;`),
   ).toEqual([false, "fetched", true]);
 });
+
+inBrowser(
+  "a folder is read after the first upload and after the last one, not after each",
+  async () => {
+    expect(
+      await run(`
+        await page.go("/files");
+        await page.next().answer(page.entries(1));
+        await page.choose(["a.txt", "b.txt", "c.txt", "d.txt"]);
+        const read = [];
+        for (const name of ["a.txt", "b.txt", "c.txt", "d.txt"]) {
+          await page.store(name);
+          read.push(page.waiting());
+        }
+        await page.next().answer(page.entries(2));
+        const before = page.names().length;
+        await page.next().answer(page.entries(5));
+        return { read, before, after: page.names().length, waiting: page.waiting() };
+      `),
+    ).toEqual({ read: [1, 1, 1, 2], before: 1, after: 5, waiting: 0 });
+  },
+);
+
+inBrowser(
+  "a file stored just before the uploads after it fail is still read",
+  async () => {
+    expect(
+      await run(`
+        await page.go("/files");
+        await page.next().answer(page.entries(1));
+        await page.choose(["a.txt", "b.txt", "c.txt"]);
+        await page.store("a.txt");
+        await page.next().answer(page.entries(2));
+        await page.store("b.txt");
+        await page.sent("c.txt").end("error");
+        const at = performance.now();
+        while (page.waiting() === 0 && performance.now() - at < 10_000)
+          await new Promise((done) => setTimeout(done, 50));
+        await page.next().answer(page.entries(3));
+        return page.names().length;
+      `),
+    ).toBe(3);
+  },
+);
+
+inBrowser(
+  "files stored while another page is open are there on the way back",
+  async () => {
+    expect(
+      await run(`
+        await page.go("/files");
+        await page.next().answer(page.entries(1));
+        await page.choose(["a.txt"]);
+        await page.go("/");
+        await page.store("a.txt");
+        const away = page.waiting();
+        await page.go("/files");
+        await page.next().answer(page.entries(2));
+        await page.go("/");
+        await page.go("/files");
+        return { away, names: page.names().length, waiting: page.waiting() };
+      `),
+    ).toEqual({ away: 0, names: 2, waiting: 0 });
+  },
+);

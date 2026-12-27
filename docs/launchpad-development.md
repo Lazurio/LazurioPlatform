@@ -2959,7 +2959,9 @@ shown; a dropped folder is skipped and said so. One file at a time goes to
 locally, the same origin and cookie behind a gateway), each with its row: name, a
 progress bar, the state ("Waiting", "Uploading, 45%", "Uploaded", "Uploaded as
 report (2).docx", or why not) and Cancel while it waits or runs. The folder shown is read
-again after each upload into it; a finished upload is read out once in a screen-reader-only
+again after the first upload into it and after the last one, and in between one reading at a
+time, at most every two seconds (`src/launchpad/paced-reading.ts`, the same for the Files
+screen in Chat): the server reads the whole folder every time. A finished upload is read out once in a screen-reader-only
 live region. A 401 behind a gateway re-enters through the sign-in.
 
 **CLI.** `lazurio files link <path> [--folder <absolute Folder>] [--json]` prints the

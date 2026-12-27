@@ -1,5 +1,7 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
+import { placeAtom } from "~/host/host";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { folderAtom } from "./filesAtoms";
 import { cancelUpload, upload, uploadResult, uploadsAtom } from "./uploadAtoms";
 
 test("only an answer that says so means that an upload is not stored", () => {
@@ -61,6 +63,50 @@ test("only an upload that has not begun is surely not stored once it is cancelle
       { kind: "cancelled", begun: false },
     ]);
   } finally {
+    globalThis.XMLHttpRequest = real;
+  }
+});
+
+test("the folder is read after the first upload and after the last one, not after each", async () => {
+  const real = globalThis.XMLHttpRequest;
+  const sent: Stored[] = [];
+  class Stored extends EventTarget {
+    readonly upload = new EventTarget();
+    readonly status = 201;
+    readonly responseText = '{"name":"stored.txt"}';
+    open() {}
+    setRequestHeader() {}
+    send() {
+      sent.push(this);
+    }
+  }
+  globalThis.XMLHttpRequest = Stored as unknown as typeof XMLHttpRequest;
+  let lists = 0;
+  const asked = spyOn(globalThis, "fetch").mockImplementation((async () => {
+    lists += 1;
+    return Response.json({ path: "many", entries: [] });
+  }) as unknown as typeof fetch);
+  appAtomRegistry.set(placeAtom, "many");
+  const release = appAtomRegistry.mount(folderAtom("many"));
+  try {
+    await Bun.sleep(20);
+    lists = 0;
+    upload(
+      Array.from({ length: 30 }, (_, index) => new File(["a"], `${index}`)),
+      ["many"],
+    );
+    for (let request = sent.shift(); request; request = sent.shift()) {
+      request.dispatchEvent(new Event("load"));
+      await Bun.sleep(5);
+    }
+    expect(lists).toBe(2);
+    await Bun.sleep(20);
+    const read = appAtomRegistry.get(folderAtom("many"));
+    expect([read._tag, read.waiting]).toEqual(["Success", false]);
+  } finally {
+    release();
+    appAtomRegistry.set(placeAtom, null);
+    asked.mockRestore();
     globalThis.XMLHttpRequest = real;
   }
 });

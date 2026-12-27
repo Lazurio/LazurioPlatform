@@ -17,6 +17,7 @@ import {
   zipPath,
 } from "./files-view";
 import type { MessageKey } from "./messages";
+import { pacedReading } from "./paced-reading";
 import type { PageRoute } from "./routes";
 import { fill } from "./update-view";
 
@@ -108,6 +109,9 @@ export function createFilesPanel(
   let answer: Readonly<{ folder: string; state: FilesState }> | null = null;
   let loading = false;
   let reads = 0;
+  // Whether the folder got files while the page was away: the way back to it
+  // reads them.
+  let unread = false;
   let note = "";
   // The list on the page. Null while the page shows anything but a list.
   let drawn: DrawnList | null = null;
@@ -467,6 +471,7 @@ export function createFilesPanel(
     if (path === null) return;
     const folder = path;
     reads += 1;
+    unread = false;
     const read = reads;
     loading = true;
     render();
@@ -500,8 +505,8 @@ export function createFilesPanel(
       path.some((name, index) => name !== target[index]);
     place = next.place;
     path = target;
-    if (changed) {
-      note = "";
+    if (changed || unread) {
+      if (changed) note = "";
       // The first route is shown while the page's script is still running:
       // read once it has finished, as every later move does at once.
       queueMicrotask(() => void load());
@@ -509,6 +514,15 @@ export function createFilesPanel(
   }
 
   // Uploads.
+  // The folder shown gets the new files.
+  const readUploaded = pacedReading({
+    read() {
+      if (active()) void load();
+      else unread = true;
+    },
+    reading: () => loading,
+  });
+
   function renderUpload(upload: Upload) {
     const copy = options.copy();
     upload.row.dataset.state = upload.state;
@@ -538,6 +552,14 @@ export function createFilesPanel(
       );
     }
   }
+
+  const isPending = ({ state }: Upload) =>
+    state === "queued" || state === "uploading";
+  /** Whether an upload goes to the folder shown. */
+  const isShown = (upload: Upload) =>
+    path !== null &&
+    place === upload.place &&
+    path.join("/") === upload.folder.join("/");
 
   function send(upload: Upload): Promise<void> {
     return new Promise((done) => {
@@ -584,16 +606,10 @@ export function createFilesPanel(
             fill(options.copy().filesUploadedStatus, { name: outcome.name }),
           );
         finish();
-        // The folder shown gets the new file.
-        const shown = path;
-        if (
-          outcome.ok &&
-          active() &&
-          shown !== null &&
-          place === upload.place &&
-          shown.join("/") === upload.folder.join("/")
-        )
-          void load();
+        if (outcome.ok && isShown(upload))
+          readUploaded(
+            uploads.some((each) => isPending(each) && isShown(each)),
+          );
       });
       request.addEventListener("error", () => {
         upload.state = "failed";

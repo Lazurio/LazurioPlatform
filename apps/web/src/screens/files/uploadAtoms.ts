@@ -1,6 +1,7 @@
 import { filesError, uploadPath } from "@lazurio/platform/launchpad/files-view";
+import { pacedReading } from "@lazurio/platform/launchpad/paced-reading";
 import { Atom } from "effect/reactivity";
-import { leaveToHost } from "~/host/host";
+import { leaveToHost, placeAtom } from "~/host/host";
 import { keep, kept } from "~/host/tab";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { folderAtom } from "./filesAtoms";
@@ -125,6 +126,29 @@ export function uploadResult(status: number, answer: unknown): UploadState {
   }
 }
 
+/** Reads again the folders that uploads went to. */
+const readings = new Map<string, (more: boolean) => void>();
+function readAgain(folder: readonly string[]) {
+  const at = placeOf(folder);
+  let paced = readings.get(at);
+  if (paced === undefined) {
+    const read = folderAtom(at);
+    paced = pacedReading({
+      read: () => appAtomRegistry.refresh(read),
+      // Looking at a folder that is not shown would read it.
+      reading: () =>
+        appAtomRegistry.get(placeAtom) === at &&
+        appAtomRegistry.get(read).waiting,
+    });
+    readings.set(at, paced);
+  }
+  paced(
+    appAtomRegistry
+      .get(uploadsAtom)
+      .some((each) => pending(each) && placeOf(each.folder) === at),
+  );
+}
+
 function next() {
   const job = running === null ? queue.shift() : undefined;
   if (job === undefined) return;
@@ -140,7 +164,7 @@ function next() {
     // which then never gets to a timer: what had no answer stays known.
     else setTimeout(rememberUnderWay);
     // The folder says what became of an upload, whatever this one heard.
-    appAtomRegistry.refresh(folderAtom(placeOf(folder)));
+    readAgain(folder);
     next();
   };
   request.open("POST", uploadPath(folder, file.name));

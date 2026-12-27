@@ -12,6 +12,36 @@ type Reading = Readonly<{
   drop: () => Promise<void>;
 }>;
 
+/** An upload the browser sends; the test says when it ends and how. */
+class Sending extends EventTarget {
+  readonly upload = new EventTarget();
+  status = 0;
+  responseText = "";
+  name = "";
+  open(_method: string, address: string) {
+    this.name = new URL(address, "http://page").searchParams.get("name") ?? "";
+  }
+  setRequestHeader() {}
+  send() {
+    sendings.push(this);
+  }
+  abort() {
+    this.end("abort");
+  }
+  answer(status: number, value: unknown) {
+    this.status = status;
+    this.responseText = JSON.stringify(value);
+    return this.end("load");
+  }
+  end(type: "load" | "error" | "abort") {
+    sendings.splice(sendings.indexOf(this), 1);
+    this.dispatchEvent(new Event(type));
+    return settled();
+  }
+}
+const sendings: Sending[] = [];
+globalThis.XMLHttpRequest = Sending as unknown as typeof XMLHttpRequest;
+
 let locale: "cs" | "en" = "en";
 let linkDownloads = true;
 const readings: Reading[] = [];
@@ -39,6 +69,11 @@ const panel = createFilesPanel({
   locale: () => locale,
 });
 
+const sent = (name: string): Sending => {
+  const found = sendings.find((each) => each.name === name);
+  if (found === undefined) throw new Error(`${name} is not being sent`);
+  return found;
+};
 const list = () => document.querySelector("#files-body .files-list");
 const rows = () => [
   ...document.querySelectorAll<HTMLLIElement>(
@@ -65,6 +100,27 @@ const page = {
     return reading;
   },
   waiting: () => readings.length,
+  /** Chooses files to upload, as the button does. */
+  async choose(names: readonly string[], size = 1) {
+    const chosen = new DataTransfer();
+    for (const name of names)
+      chosen.items.add(new File([new Uint8Array(size)], name));
+    const input = document.querySelector<HTMLInputElement>("#files-input");
+    if (input === null) throw new Error("No input");
+    input.files = chosen.files;
+    input.dispatchEvent(new Event("change"));
+    await settled();
+  },
+  sending: () => sendings.map(({ name }) => name),
+  /** The upload of this name is stored, under this or another name. */
+  store: (name: string, as = name) => sent(name).answer(201, { name: as }),
+  sent: (name: string) => sent(name),
+  /** What the page says of each upload. */
+  uploads: () =>
+    [...document.querySelectorAll(".files-upload")].map(
+      (row) =>
+        `${row.querySelector(".files-upload-name")?.textContent}: ${row.querySelector(".files-upload-state")?.textContent}`,
+    ),
   speak(next: "cs" | "en") {
     locale = next;
     panel.relabel();
