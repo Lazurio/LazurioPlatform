@@ -449,10 +449,8 @@ function Describe({
           </p>
         </div>
         <fieldset
-          className={cn(
-            "flex flex-wrap items-center gap-2",
-            own && "invisible",
-          )}
+          hidden={own}
+          className="flex flex-wrap items-center gap-2 [&[hidden]]:hidden"
         >
           <legend className="sr-only">{copy.newModuleExamples}</legend>
           <span aria-hidden className="text-muted-foreground text-xs">
