@@ -727,7 +727,8 @@ test.skipIf(!runs)(
       await settles(place, "Soubory");
       const last = it.asked
         .slice(before)
-        .findLast((path) => path.includes("/web/") && path.endsWith(".js"))
+        .filter((path) => path.includes("/web/") && path.endsWith(".js"))
+        .at(-1)
         ?.replace(/^[^/]+/, "");
       expect(last).toBeDefined();
       it.state.held = (path) => (path === last ? 7_000 : 0);

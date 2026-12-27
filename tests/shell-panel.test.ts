@@ -116,8 +116,12 @@ test("a tool whose screen Chat draws itself leads to Chat's own address, the oth
     ["Files", "/lazurio/files"],
     ["Integrations", `${apps}integrations`],
   ]);
-  expect(tools('{"connections":"/lazurio/connections"}').slice(0, 3)).toEqual([
-    ["Apps", apps],
+  expect(
+    tools(
+      '{"apps":"/lazurio/apps","connections":"/lazurio/connections"}',
+    ).slice(0, 3),
+  ).toEqual([
+    ["Apps", "/lazurio/apps"],
     ["Files", `${apps}files`],
     ["Integrations", "/lazurio/connections"],
   ]);

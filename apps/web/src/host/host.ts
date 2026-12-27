@@ -87,7 +87,9 @@ export function connectHost(
       event.key === "Escape" &&
       !event.repeat &&
       !event.defaultPrevented &&
-      !event.isComposing
+      !event.isComposing &&
+      // Safari ends a composition first and names the key after.
+      event.keyCode !== 229
     )
       post({ type: screenMessage.close });
   });

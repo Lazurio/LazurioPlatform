@@ -63,7 +63,7 @@ iframe[inert] { visibility: hidden; }
 
 const copies = {
   cs: {
-    titles: { files: "Soubory", connections: "Napojení" },
+    titles: { files: "Soubory", apps: "Aplikace", connections: "Napojení" },
     unavailable:
       "Tuto část se nepodařilo načíst. Možná vypršelo přihlášení. Otevřete ji v nové kartě, tam se případně přihlásíte, a vraťte se sem.",
     open: "Otevřít v nové kartě",
@@ -72,7 +72,7 @@ const copies = {
     apps: "Otevřít Lazurio",
   },
   en: {
-    titles: { files: "Files", connections: "Integrations" },
+    titles: { files: "Files", apps: "Apps", connections: "Integrations" },
     unavailable:
       "This part could not be loaded. Your sign-in may have ended. Open it in a new tab, sign in there if asked, and come back.",
     open: "Open in a new tab",
