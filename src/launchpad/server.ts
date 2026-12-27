@@ -1402,6 +1402,10 @@ export async function startLaunchpad(
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    // No other origin frames what the Launchpad answers, so none can lead a
+    // click into it. The pages the Environment's other apps do frame name
+    // them instead (`newTabPageHeaders`, `screenPageHeaders`).
+    "Content-Security-Policy": "frame-ancestors 'self'",
   };
   // The Files page (decision F35): the Operator's Documents folder.
   const files = createFilesRoutes({ host: documentsHost, headers });

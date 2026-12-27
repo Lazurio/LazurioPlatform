@@ -67,6 +67,8 @@ export async function startRecoveryMode(
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    // As in normal mode: no other origin frames the page.
+    "Content-Security-Policy": "frame-ancestors 'self'",
   };
   const plain = () =>
     new Response(text, {

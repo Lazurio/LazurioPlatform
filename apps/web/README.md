@@ -25,6 +25,7 @@ They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind
 - **The Launchpad owns the data and the rules.** Read through `launchpadAtom` and `askLaunchpad`, with the parsers and pure rules of `src/launchpad/*-view.ts`. Where the API is not enough, extend it there and say why. Do not carry over how the old pages draw.
 - **The frame ends with every way to another part of Chat.** What has to wait for the person, a text they write or an upload whose answer nobody heard, stays in the tab (`~/host/tab`). What the Launchpad said never does.
 - **Nothing acts on a place it does not show.** While the place Chat already names is read, what still stands goes into `Stale`: dimmed and out of reach.
+- **A screen has no clipboard.** The frame does not allow it, and Lazurio App gives writing to Chat's own page only. Show the text so that a person can select it, or hand it over with `compose`.
 - **The frame stays on its screen.** A download is a link with `download`, so that a refusal never shows in the frame or adds a step to Chat's history.
 - **A sensitive step gets a tab of its own**, never the frame: a sign-in, a consent, a key or a password, a payment, a removal that cannot be undone. `OwnTab` leads to the Launchpad's page that takes it.
 - **What is missing is seen.** A control that does nothing yet is disabled and has `Unfinished` beside it. Nothing pretends to work.
@@ -46,7 +47,7 @@ An app that asks for a screen this release does not have is told so by the eleme
 ```sh
 bun install
 bun apps/web/build.ts <directory>          # the built files; without a directory JSON for the executable
-bunx tsc --noEmit -p apps/web
+bun run --cwd apps/web typecheck          # TypeScript 7 for the web package only
 bun test apps/web
 bun test tests/shell-screen-browser.test.ts   # the frame in a real browser (LAZURIO_TEST_CHROME)
 cd apps/web && bunx gt generate            # new texts into the catalogs; `--check` in the checks
