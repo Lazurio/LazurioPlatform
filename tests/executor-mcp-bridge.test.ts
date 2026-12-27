@@ -16,10 +16,13 @@ import {
 } from "../src/executor/mcp-files";
 import { executorPin } from "../src/executor/pin";
 import {
+  digest,
   pinnedVersion,
   play,
+  randomSession,
   scenarios,
   scriptedDaemon,
+  seeds,
   startHarness,
   token,
   writeRecord,
@@ -47,7 +50,11 @@ beforeAll(async () => {
   await writeExecutable(
     program(),
     `#!/bin/sh
-if [ "$BUN_BE_BUN" = 1 ]; then exec '${engine}' "$@"; fi
+if [ "$BUN_BE_BUN" = 1 ]; then
+  case "$*" in *" run "*) [ -z "$GONE" ] || rm "$GONE" ;; esac
+  exec '${engine}' "$@"
+fi
+[ -z "$BUN_BE_BUN" ] || echo 'still a Bun'
 printf 'program:%s:' "$*"
 cat
 `,
@@ -57,7 +64,8 @@ afterAll(() => rm(root, { recursive: true, force: true }));
 
 test("the exchanges were recorded from the version this release pins", () => {
   expect(executorPin.version).toBe(pinnedVersion);
-  expect(Object.keys(recorded)).toEqual(Object.keys(scenarios));
+  expect(Object.keys(recorded.exchanges)).toEqual(Object.keys(scenarios));
+  expect(Object.keys(recorded.random)).toEqual(seeds.map(String));
 });
 
 for (const [name, scenario] of Object.entries(scenarios))
@@ -69,12 +77,29 @@ for (const [name, scenario] of Object.entries(scenarios))
         return [launcher(), "mcp"];
       }, scenario);
       expect(seen.transcript as unknown).toEqual(
-        recorded[name as keyof typeof recorded] as unknown,
+        recorded.exchanges[name as keyof typeof recorded.exchanges] as unknown,
       );
       expect(new Set(seen.secrets)).toEqual(new Set([`Bearer ${token}`]));
       expect(seen.stderr).not.toContain(token);
     },
     30_000,
+  );
+
+for (const seed of seeds)
+  linux(
+    `as the program: random session ${seed}`,
+    async () => {
+      const seen = await play(
+        async (port) => {
+          await writeMcpFiles(pinnedVersion, program(), { port });
+          return [launcher(), "mcp"];
+        },
+        randomSession(seed),
+        true,
+      );
+      expect(digest(seen.transcript)).toBe(recorded.random[`${seed}`]);
+    },
+    60_000,
   );
 
 /** A daemon, its record and one run of the launcher. */
@@ -150,6 +175,8 @@ linux(
       for (const env of [
         { EXECUTOR_SCOPE_DIR: w.home },
         { EXECUTOR_SENTRY_DSN: "x" },
+        // The switch: a name the program does not know either.
+        { EXECUTOR_MCP_BRIDGE: "off" },
         { HTTP_PROXY: "http://127.0.0.1:9" },
         { all_proxy: "http://127.0.0.1:9" },
         { BUN_OPTIONS: "--smol" },
@@ -249,6 +276,80 @@ linux(
     }
   },
   30_000,
+);
+
+linux(
+  "a daemon that goes between the question and the start leaves the session to the program",
+  async () => {
+    const w = await world();
+    try {
+      const record = join(w.data, "server-control", "server.json");
+      expect(await w.ran(["mcp"], { GONE: record })).toBe("program");
+      expect(w.daemon.http).toEqual([{ health: true, credential: false }]);
+    } finally {
+      await w.close();
+    }
+  },
+  20_000,
+);
+
+linux(
+  "a harness that reads slowly gets every answer after stdin ended; a signal does not wait for it",
+  async () => {
+    const w = await world();
+    try {
+      for (const signal of [false, true]) {
+        const h = w.start(["mcp"]);
+        await h.ask(0, "initialize", {});
+        h.child.stdout.pause();
+        h.send({ id: 1, method: "test/large" });
+        h.send({ id: 2, method: "test/large" });
+        await Bun.sleep(1000);
+        if (signal) {
+          h.child.kill("SIGTERM");
+          // `close` waits for the pipe, `exit` for the process only.
+          const code = await new Promise((done) => h.child.once("exit", done));
+          expect(code).toBe(130);
+          h.child.stdout.destroy();
+        } else {
+          h.child.stdin.end();
+          await Bun.sleep(2500);
+          h.child.stdout.resume();
+          expect(await h.exited).toBe(0);
+          expect(h.stdout.map((message) => message.id).sort()).toEqual([
+            0, 1, 2,
+          ]);
+        }
+      }
+    } finally {
+      await w.close();
+    }
+  },
+  40_000,
+);
+
+linux(
+  "a started session outlives its files, its daemon's record and a closed stderr",
+  async () => {
+    const w = await world();
+    try {
+      const h = w.start(["mcp"]);
+      await h.ask(0, "initialize", {});
+      // As an update does: the version's directory goes, the record changes.
+      await rm(launcher());
+      await rm(join(root, "bin", "lazurio-mcp-bridge.ts"));
+      await rm(join(w.data, "server-control"), { recursive: true });
+      h.child.stderr.destroy();
+      for (let step = 0; step < 3; step++) h.raw("not json\n");
+      await h.ask(1, "test/progress");
+      await h.ask(2, "test/large");
+      h.child.stdin.end();
+      expect(await h.exited).toBe(0);
+    } finally {
+      await w.close();
+    }
+  },
+  20_000,
 );
 
 linux(

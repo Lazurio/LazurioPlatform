@@ -1035,7 +1035,8 @@ Remote Environments on Linux only; on this computer it is the second wave
   starts, it runs the program with the caller's arguments. `ps` shows
   `executor --smol … lazurio-mcp-bridge.ts run <version> 4789`. A new pin records the
   program's own exchanges again (`tests/fixtures/executor-mcp-record.ts`) before the
-  bridge is accepted for it.
+  bridge is accepted for it. `EXECUTOR_MCP_BRIDGE=off` in the command's environment
+  runs the program instead.
 - **Service** (`src/executor/service.ts`): Executor's own unit
   `sh.executor.daemon.service`, written by `executor install` (`127.0.0.1:4789`,
   data in `~/.executor`), and Lazurio's drop-in

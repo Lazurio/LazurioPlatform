@@ -14964,7 +14964,12 @@ what that command runs changes.
    with port 4789, and which answers `/api/health`. A first short process asks this and
    reads nothing of stdin; only its word `ready` starts the bridge. Everything else,
    its crash or absence included, runs the program with the caller's arguments. A
-   stopped daemon is therefore still started by the program, as before.
+   stopped daemon is therefore still started by the program, as before, also when it
+   stops between the question and the start: the bridge then starts the program before
+   it has read anything of stdin. Any `EXECUTOR_*` name the bridge does not know is
+   also the switch: `EXECUTOR_MCP_BRIDGE=off` in the environment of the command runs
+   the program, with no release. Claude Code passes its own environment on; Codex
+   needs it in the `env` of its entry, which Lazurio then leaves alone as the user's.
 3. **What the bridge does.** What the program does, step by step: the same requests
    and headers, no `DELETE` at the end, the same reconnection of the server's stream,
    the same end when a message cannot be delivered (an expired session, a restarted
@@ -14987,11 +14992,15 @@ what that command runs changes.
    says `mcp: "program"`), without touching the service, the agents or the program. An
    earlier release still reads the version from the new entry: with its own pin it
    reports `incomplete` and its setup writes the entry that runs the program; with a
-   newer pin installed it changes nothing (point 3). Where the two files cannot be
-   written, the entry runs the program.
+   newer pin installed it changes nothing (point 3), but reports `incomplete` instead
+   of `running`, because it takes the launcher for the program and the service runs the
+   program. Where the two files cannot be written, the entry runs the program. A
+   session that runs keeps running through all of this, without its files too; it ends
+   when the daemon restarts, as the program's does.
 7. **A new pin** first records what its program does in the scripted exchanges
    (`bun tests/fixtures/executor-mcp-record.ts <program>`); the test compares the
-   bridge with that record and fails while the record is of another version.
+   bridge with that record and fails while the record is of another version. CI does
+   both with the real program on x64 and arm64 when a pull request changes these files.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -15002,11 +15011,11 @@ what that command runs changes.
 | One process that asks and then becomes the program | The program's Bun has no `execve`; a parent that stays, or a call through `bun:ffi`; rejected for a second short process |
 
 Verified by tests: the bridge against the program's recorded transcripts of 18
-exchanges, both sides of each, every condition of point 2, a redirect, the process and
+exchanges and 8 random sessions (calls at once, cancelled at any moment, bytes cut
+anywhere), both sides of each, every condition of point 2, a redirect, the process and
 its end with a killed harness (`tests/executor-mcp-bridge.test.ts`); the entry's upgrade
 and its failure (`tests/executor-install.test.ts`, `tests/launchpad-executor.test.ts`,
-`tests/executor-converge.test.ts`). Not run on linux-arm64, and not with a person's
-connected Integrations.
+`tests/executor-converge.test.ts`). Not run with a person's connected Integrations.
 
 **Addendum 2026-11-18 (plan LZD-0033 R11a): the person's memory, GBrain, is a
 Lazurio tool of every Personal Environment, on Executor's model.** Matěj

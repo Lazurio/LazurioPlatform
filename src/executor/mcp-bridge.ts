@@ -18,7 +18,7 @@ import { join, resolve } from "node:path";
 // the program (`tests/fixtures/executor-mcp-record.ts`).
 //
 //   check <version> <port>   prints `ready` when the bridge may be used
-//   run <version> <port>     the bridge itself
+//   run <version> <port> <program>   the bridge itself
 
 type Json = Record<string, unknown>;
 
@@ -230,6 +230,9 @@ function eventReader(
   };
 }
 
+/** Messages the harness has not taken from stdout yet. */
+let unwritten = 0;
+
 /** The bridge; ends when stdin ends, a signal asks for it or a message could
  * not be delivered to the daemon. Resolves to the program's exit code. */
 function bridge(daemon: Daemon, port: string): Promise<number> {
@@ -277,7 +280,10 @@ function bridge(daemon: Daemon, port: string): Promise<number> {
     } as RequestInit);
 
   const toClient = (message: Json) => {
-    process.stdout.write(`${JSON.stringify(message)}\n`);
+    unwritten++;
+    process.stdout.write(`${JSON.stringify(message)}\n`, () => {
+      unwritten--;
+    });
   };
 
   type Resume = Readonly<{ lastEventId: string | undefined }>;
@@ -423,7 +429,7 @@ function bridge(daemon: Daemon, port: string): Promise<number> {
   return promise;
 }
 
-const [mode, version = "", port = ""] = process.argv.slice(2);
+const [mode, version = "", port = "", executable = ""] = process.argv.slice(2);
 const daemon = daemonOf(version, port);
 if (mode === "check") {
   const ready =
@@ -431,11 +437,25 @@ if (mode === "check") {
   if (ready) console.log("ready");
   process.exit(ready ? 0 : 1);
 }
-if (mode !== "run" || daemon === null) {
-  console.error("Executor MCP bridge: the local Executor is not ready.");
-  process.exit(1);
+if (mode !== "run") process.exit(1);
+if (daemon === null) {
+  // The daemon went or was replaced since `check`: the program knows what to
+  // do then. Nothing of stdin has been read yet.
+  const { BUN_BE_BUN: _, ...env } = process.env;
+  const program = Bun.spawn([executable, "mcp"], {
+    env,
+    stdio: ["inherit", "inherit", "inherit"],
+  });
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const)
+    process.on(signal, () => program.kill(signal));
+  process.exit(await program.exited);
 }
 process.exitCode = await bridge(daemon, port);
-// What was written to stdout goes out first; nothing keeps the process alive
-// after that, and if something does, not for longer than this.
-setTimeout(() => process.exit(), 1000).unref();
+// A signal ends it at once, whatever is unwritten.
+if (process.exitCode !== 0) process.exit();
+// What was written to stdout goes out first, however slowly the harness reads
+// it, as with the program; nothing else may keep the process alive.
+setTimeout(function leave() {
+  if (unwritten === 0) process.exit();
+  setTimeout(leave, 100);
+}, 1000).unref();

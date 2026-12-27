@@ -37,7 +37,9 @@ export const programOf = (command: string) =>
  * and only after the bridge itself said that the daemon of this version is
  * there; everything else, and any failure of that question, runs the program
  * with the caller's arguments, as the entry did before. The question reads
- * nothing of stdin, so the program finds it untouched. */
+ * nothing of stdin, so the program finds it untouched. Any `EXECUTOR_*`
+ * variable the bridge does not know also runs the program, which is how the
+ * bridge is switched off without a release (`EXECUTOR_MCP_BRIDGE=off`). */
 export function mcpLauncherText(
   version: string,
   binary: string,
@@ -50,7 +52,7 @@ export function mcpLauncherText(
     `program=${quote(binary)}`,
     'if [ "$#" -eq 1 ] && [ "$1" = mcp ] && [ -z "$BUN_OPTIONS$BUN_BE_BUN" ]; then',
     "  bridge() {",
-    `    BUN_BE_BUN=1 exec "$program" --smol --no-env-file --config=/dev/null ${quote(bridge)} "$1" ${quote(version)} ${port}`,
+    `    BUN_BE_BUN=1 exec "$program" --smol --no-env-file --config=/dev/null ${quote(bridge)} "$1" ${quote(version)} ${port} "$program"`,
     "  }",
     '  if [ "$(bridge check </dev/null 2>/dev/null)" = ready ]; then bridge run; fi',
     "fi",

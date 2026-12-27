@@ -29,12 +29,56 @@ const event = (message: unknown) =>
   `event: message\ndata: ${JSON.stringify(message)}\n\n`;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Numbers in [0, 1) that depend only on the seed (mulberry32). */
+export function dice(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let mixed = Math.imul(state ^ (state >>> 15), state | 1);
+    mixed ^= mixed + Math.imul(mixed ^ (mixed >>> 7), mixed | 61);
+    return ((mixed ^ (mixed >>> 14)) >>> 0) / 2 ** 32;
+  };
+}
+
+/** Text of about `size` characters with everything that is awkward to cut. */
+function words(seed: number, size: number): string {
+  const next = dice(seed);
+  const parts = [
+    "a",
+    "ž",
+    "🐎",
+    "\n",
+    "\r\n",
+    '"',
+    "\\",
+    "\u2028",
+    "data: ",
+    "\0",
+  ];
+  let text = "";
+  for (let at = 0; at < Math.min(size, 500); at++)
+    text += parts[Math.floor(next() * parts.length)];
+  return text.repeat(Math.max(1, Math.ceil(size / 500)));
+}
+
+/** The bytes in at most some twenty pieces, cut at random places. */
+function cut(seed: number, bytes: Uint8Array): Uint8Array[] {
+  const next = dice(seed + 1);
+  const places = Array.from({ length: Math.floor(next() * 20) }, () =>
+    Math.floor(next() * bytes.length),
+  ).sort((a, b) => a - b);
+  return [0, ...places]
+    .map((from, index) => bytes.slice(from, places[index] ?? bytes.length))
+    .filter((piece) => piece.length > 0);
+}
+
 /** The scripted daemon: what it answers depends only on the method asked. */
 export function scriptedDaemon() {
   const http: Json[] = [];
   const secrets: string[] = [];
   const standing: ReadableStreamDefaultController<Uint8Array>[] = [];
   const waiting = new Map<unknown, (message: Json) => void>();
+  const cancelled = new Set<string>();
   let sessionAlive = true;
   let health = "ok";
   let getsRefused = 0;
@@ -44,24 +88,33 @@ export function scriptedDaemon() {
       end: (error?: Error) => void,
     ) => void | Promise<void>,
     headers: Record<string, string> = {},
-  ) =>
-    new Response(
+  ) => {
+    // The command may go at any moment; what is left is then for no one.
+    let left = false;
+    return new Response(
       new ReadableStream<Uint8Array>({
         start(controller) {
           void write(
-            (text) =>
-              controller.enqueue(
-                typeof text === "string" ? encoder.encode(text) : text,
-              ),
-            (error) =>
-              error === undefined
-                ? controller.close()
-                : controller.error(error),
+            (text) => {
+              if (!left)
+                controller.enqueue(
+                  typeof text === "string" ? encoder.encode(text) : text,
+                );
+            },
+            (error) => {
+              if (left) return;
+              if (error === undefined) controller.close();
+              else controller.error(error);
+            },
           );
+        },
+        cancel() {
+          left = true;
         },
       }),
       { headers: { "content-type": "text/event-stream", ...headers } },
     );
+  };
   const server = Bun.serve({
     port: 0,
     hostname: "127.0.0.1",
@@ -238,7 +291,40 @@ export function scriptedDaemon() {
               );
               end();
             });
+            // The cancellation may overtake the call.
+            if (cancelled.has(String(id)))
+              waiting.get(`cancel-${String(id)}`)?.(message);
           });
+        case "test/cut": {
+          // The answer says what arrived, in pieces cut anywhere.
+          const { seed, size, progress, text } = message.params as {
+            seed: number;
+            size: number;
+            progress: number;
+            text: string;
+          };
+          const answer = result({
+            got: String(Bun.hash(text)),
+            text: words(seed, size),
+          });
+          return say(async (send, end) => {
+            const events = Array.from({ length: progress }, (_, step) =>
+              event({
+                jsonrpc: "2.0",
+                method: "notifications/progress",
+                params: { progressToken: id, progress: step },
+              }),
+            );
+            for (const piece of cut(
+              seed,
+              encoder.encode(`${events.join("")}${event(answer)}`),
+            )) {
+              send(piece);
+              await wait(0);
+            }
+            end();
+          });
+        }
         case "test/never":
           return say(() => undefined);
         case "test/notify":
@@ -289,6 +375,7 @@ export function scriptedDaemon() {
           sessionAlive = false;
           return Response.json(result({ expired: true }));
         case "notifications/cancelled":
+          cancelled.add(String((message.params as Json).requestId));
           waiting.get(`cancel-${String((message.params as Json).requestId)}`)?.(
             message,
           );
@@ -617,6 +704,94 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   },
 };
 
+export const seeds = [1, 2, 3, 4, 5, 6, 7, 8] as const;
+
+/** A session made up from `seed`: up to 40 calls at once, small and large,
+ * plain and streamed, some cancelled at a random moment, and the bytes of
+ * stdin cut anywhere. */
+export function randomSession(seed: number): Scenario {
+  return async (h, d) => {
+    await open(h, d);
+    const next = dice(seed);
+    const pick = (count: number) => Math.floor(next() * count);
+    const size = () =>
+      next() < 0.05
+        ? 1_000_000 + pick(2_000_000)
+        : pick(next() < 0.3 ? 200_000 : 300);
+    const calls = 5 + pick(36);
+    const lines: Json[] = [];
+    for (let id = 1; id <= calls; id++) {
+      const kind = pick(6);
+      const at = pick(lines.length + 1);
+      if (kind === 0) {
+        lines.splice(at, 0, { id, method: "test/slow" });
+        // Anywhere after it.
+        lines.splice(at + 1 + pick(lines.length - at), 0, {
+          method: "notifications/cancelled",
+          params: { requestId: id },
+        });
+      } else if (kind === 1) lines.splice(at, 0, { id, method: "test/json" });
+      else if (kind === 2) lines.splice(at, 0, { id, method: "test/error" });
+      else {
+        const own = pick(1 << 30);
+        lines.splice(at, 0, {
+          id,
+          method: "test/cut",
+          params: {
+            seed: own,
+            size: size(),
+            progress: pick(6),
+            text: words(own, size()),
+          },
+        });
+        // A cancellation that comes to nothing: the answer is on its way.
+        if (kind === 3)
+          lines.splice(at + 1 + pick(lines.length - at), 0, {
+            method: "notifications/cancelled",
+            params: { requestId: id, reason: "late" },
+          });
+      }
+    }
+    const bytes = encoder.encode(
+      lines
+        .map((line) => `${JSON.stringify({ jsonrpc: "2.0", ...line })}\n`)
+        .join(""),
+    );
+    for (const piece of cut(seed, bytes)) {
+      h.child.stdin.write(piece);
+      await wait(pick(8));
+    }
+    await h.until(
+      () =>
+        new Set(h.stdout.filter((m) => !("method" in m)).map((m) => m.id))
+          .size ===
+        calls + 1,
+      40_000,
+    );
+    close(h);
+  };
+}
+
+/** What a random session came to, without what no one promises: the order of
+ * calls among themselves. The order inside each call stays. */
+export function settled(transcript: Transcript) {
+  const calls: Record<string, unknown[]> = {};
+  for (const message of transcript.stdout as Json[]) {
+    const params = message.params as Json | undefined;
+    const call = String(message.id ?? params?.progressToken);
+    calls[call] = [...(calls[call] ?? []), message];
+  }
+  return {
+    calls,
+    http: transcript.http.map((entry) => JSON.stringify(entry)).sort(),
+    exit: transcript.exit,
+  };
+}
+export const digest = (transcript: Transcript) =>
+  new Bun.CryptoHasher("sha256")
+    .update(JSON.stringify(settled(transcript)))
+    .digest("hex");
+
 /** A long text by its length, so a transcript stays readable. */
 const shorten = (value: unknown): unknown =>
   typeof value === "string"
@@ -636,6 +811,7 @@ const shorten = (value: unknown): unknown =>
 export async function play(
   command: readonly string[] | ((port: number) => Promise<readonly string[]>),
   scenario: Scenario,
+  whole = false,
 ) {
   const home = await mkdtemp(join(tmpdir(), "executor-mcp-"));
   const daemon = scriptedDaemon();
@@ -666,7 +842,7 @@ export async function play(
       harness.child.kill("SIGKILL");
     }
     const transcript: Transcript = {
-      stdout: harness.stdout.map(shorten),
+      stdout: whole ? harness.stdout : harness.stdout.map(shorten),
       http: daemon.http,
       exit,
     };
