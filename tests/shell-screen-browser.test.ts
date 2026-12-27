@@ -205,13 +205,14 @@ async function world() {
             ? request.body.pipeThrough(
                 new TransformStream({
                   async transform(chunk, controller) {
-                    await Bun.sleep(20);
+                    if (state.slow) await Bun.sleep(20);
                     controller.enqueue(chunk);
                   },
                 }),
               )
             : request.body,
         redirect: "manual",
+        signal: request.signal,
       });
     },
   });
