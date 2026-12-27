@@ -25487,8 +25487,9 @@ changes with it, so they are written anew instead of being moved.
 3. **Icons are Lazurio's own**, drawn for the target design. T3's components import
    `lucide-react`; an alias gives them Lazurio's, and Lucide's only where there is none.
 4. **Built by Bun into the executable**, as the shell's script is, and loaded when a screen is
-   first asked for. Nothing is added to a page of today's Launchpad or to the shell's script,
-   which every app loads and which stays free of React.
+   first asked for. Nothing is added to a page of today's Launchpad. The shell's script, which
+   every app loads, takes on only `<lazurio-screen>` and its protocol (9 kB, 2 kB compressed)
+   and stays free of React.
 5. **Each screen replaces one page of the Launchpad in time.** Until then both work over the
    same API, and an Environment without Chat's own panel sees no change.
 
@@ -25517,8 +25518,13 @@ screens.
    `kind`, `root` (its directory relative to the Folder), `name`, `organization`, `stone`,
    `skills: [{ path, name, description }]` and `unread`. The homes are the catalog's, in its order
    and under the names Apps shows; a home without a skill is left out. So is a checkout GitHub
-   refused at the last synchronization, and with an Organization's root all its modules: a copy
-   that stays after an access ended says nothing here.
+   refused when the last synchronization asked for it, with unsaved work in it too, and with an
+   Organization's root all its modules: the page does not offer what the person no longer
+   reaches. It is no boundary. The files stay on this Environment's disk, where its agents read
+   them, until the synchronization removes the copy (F72). Where GitHub gave no answer nothing is
+   left out, as in Apps: before the first synchronization, and where the owner of an
+   Organization's root could not be verified, which an outage says as well as an ended
+   membership.
 2. **What is read** is `.agents/skills/<name>/SKILL.md` in each home, the source every harness's
    copy or link comes from, for the first 200 names there. The name and the description are its
    head's (YAML), said as they are. A head without a description, or one that is not YAML, is no

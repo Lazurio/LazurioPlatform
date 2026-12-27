@@ -8,7 +8,7 @@ import type {
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { part, plural, useGT } from "gt-react";
-import { type ComponentProps, type KeyboardEvent, useId, useRef } from "react";
+import { type ComponentProps, useId, useRef } from "react";
 import { flushSync } from "react-dom";
 import { Notice } from "~/components/Notice";
 import { Page, SectionLabel } from "~/components/Page";
@@ -113,16 +113,6 @@ export default function SkillsPage({ titleRef }: ComponentProps<AppsPage>) {
     (home) => `${words.name(home)} ${words.kind(home)}`,
   );
 
-  const onSearchKey = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      list.current?.querySelector<HTMLElement>("a[data-skill]")?.focus();
-    } else if (event.key === "Escape" && search !== "") {
-      // Escape the search used is not Chat's.
-      event.preventDefault();
-      setSearch("");
-    }
-  };
   const again = (
     <Button variant="outline" onClick={retry}>
       {gt`Try again`}
@@ -134,14 +124,14 @@ export default function SkillsPage({ titleRef }: ComponentProps<AppsPage>) {
       title={gt`Skills`}
       titleRef={titleRef}
       aside={
-        // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the field inside
-        <div onKeyDown={onSearchKey}>
-          <SearchField
-            label={gt`Search for a skill or a module`}
-            value={search}
-            onChange={setSearch}
-          />
-        </div>
+        <SearchField
+          label={gt`Search for a skill or a module`}
+          value={search}
+          onChange={setSearch}
+          onEnter={() =>
+            list.current?.querySelector<HTMLElement>("a[data-skill]")?.focus()
+          }
+        />
       }
     >
       <p className="mt-2 max-w-prose text-pretty text-muted-foreground text-sm">
