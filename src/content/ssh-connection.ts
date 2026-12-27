@@ -61,14 +61,16 @@ export const ownConnections = 4;
 // standard input is a pipe only the run's process holds. When that process
 // ends, however it ends, the pipe closes and the shell removes the socket's
 // directory and ends its own group: the master and what it started, nothing
-// else.
+// else. Only wait's diagnostic is silenced: if the parent died, writing
+// "Terminated" to its closed pipe can kill the shell before cleanup. ssh
+// keeps its own stderr so the parent can still read sign-in failures.
 const keeper = `directory=$1; shift
 end() { trap '' TERM INT HUP; rm -rf -- "$directory"; kill -KILL 0; }
 trap end TERM INT HUP
 exec 3<&0
 { read -r _ <&3; kill -TERM 0; } 2>/dev/null &
 "$@" </dev/null 3<&- &
-wait $!
+wait $! 2>/dev/null
 end`;
 
 /** ssh's own words for a connection or a sign-in that failed or was lost,
