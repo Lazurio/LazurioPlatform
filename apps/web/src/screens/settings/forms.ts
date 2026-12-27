@@ -12,28 +12,25 @@ import { profileAtom } from "./profileAtoms";
 import type { Profile } from "./profileView";
 import { ask, readAgain } from "./readings";
 
-// The forms of the profile, by name, wherever they are drawn: what is being
-// written, saved and was answered stays while the person looks elsewhere.
+// The forms of the profile, by name: what is being written, saved and was
+// answered stays while the person looks elsewhere.
 // The texts also outlast the frame, which ends with every way to another
 // part of Chat: they are kept for as long as the tab is open.
 
 const storageKey = "lazurio.settings.drafts";
 
-/** Null where the browser keeps nothing for this page. */
-function storedDrafts(): Record<string, Draft> | null {
+/** None where the browser keeps nothing for this page. */
+function storedDrafts(): Record<string, Draft> {
   try {
     return parseDrafts(sessionStorage.getItem(storageKey));
   } catch {
-    return null;
+    return {};
   }
 }
 
 export const formsAtom = Atom.make<Forms>(
   Object.fromEntries(
-    Object.entries(storedDrafts() ?? {}).map(([name, draft]) => [
-      name,
-      { draft },
-    ]),
+    Object.entries(storedDrafts()).map(([name, draft]) => [name, { draft }]),
   ),
 ).pipe(Atom.keepAlive, Atom.withLabel("settings:forms"));
 
@@ -42,30 +39,6 @@ export const keptAtom = Atom.make(true).pipe(
   Atom.keepAlive,
   Atom.withLabel("settings:drafts-kept"),
 );
-
-// Settings may stand over a page of Apps with the same form: what is written
-// in one frame is in the other.
-window.addEventListener("storage", (event) => {
-  if (event.key !== storageKey) return;
-  const drafts = storedDrafts();
-  if (drafts === null) return;
-  const forms = appAtomRegistry.get(formsAtom);
-  const names = [...new Set([...Object.keys(forms), ...Object.keys(drafts)])];
-  appAtomRegistry.set(
-    formsAtom,
-    Object.fromEntries(
-      names.map((name): [string, Form] => [
-        name,
-        { ...forms[name], draft: drafts[name] },
-      ]),
-    ),
-  );
-  // A draft begins over the saved text the other frame read and goes once it
-  // is saved: this frame may know an older one.
-  const begunOrGone = (name: string) =>
-    (forms[name]?.draft === undefined) !== (drafts[name] === undefined);
-  if (names.some(begunOrGone)) appAtomRegistry.refresh(profileAtom);
-});
 
 export function changeForm(name: string, next: (form: Form) => Form) {
   appAtomRegistry.update(formsAtom, (forms) => ({

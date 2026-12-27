@@ -7,6 +7,7 @@ import {
   answered,
   edited,
   parseDrafts,
+  saidOf,
   savedValue,
   written,
 } from "./formsView";
@@ -46,7 +47,7 @@ test("a draft meets the saved text by the rule of the Launchpad's own form", () 
     for (const meanwhile of texts)
       for (const text of texts)
         for (const saved of texts) {
-          // Written over `base`, while `meanwhile` was read, or not yet.
+          // Written over `base`, while `meanwhile` was read.
           const theirs = reconcileOwnInstructions(view(saved), {
             saved: view(meanwhile),
             text,
@@ -66,21 +67,6 @@ test("a draft meets the saved text by the rule of the Launchpad's own form", () 
         }
 });
 
-test("a frame that knows an older saved text leaves the draft as it is", () => {
-  // Written over "answer", which this frame has not read yet.
-  const draft = { base: "answer", text: "write" };
-  expect(written("write", draft)).toMatchObject({ text: "write" });
-  expect(written("write", { ...draft, text: "write a" })).toMatchObject({
-    text: "write a",
-    base: "answer",
-  });
-  expect(written("answer", draft)).toEqual({
-    ...draft,
-    dirty: true,
-    conflict: false,
-  });
-});
-
 test("of a text that was saved only the one that left is dropped", () => {
   const sent = { sending: "c", draft: { base: "a", text: "c" } };
   expect(answered(sent, null, undefined).draft).toBeUndefined();
@@ -95,6 +81,22 @@ test("of a text that was saved only the one that left is dropped", () => {
   expect(refused.draft).toEqual({ base: "a", text: "c" });
   expect(refused.sending).toBeUndefined();
   expect(refused.said).toEqual({ value: "c", refused: { why: "failed" } });
+});
+
+test("a save goes for done only while its value is the saved one", () => {
+  const said = { value: "c", refused: null };
+  expect(saidOf(undefined, "c")).toBeNull();
+  expect(saidOf(said, "c")).toBe("saved");
+  // Another text is saved by now, or the person writes on.
+  expect(saidOf(said, "d")).toBeNull();
+  expect(saidOf(said, null)).toBeNull();
+  // Nobody knows what came of it before it is read again.
+  const lost = { value: "c", refused: { why: "failed" } } as const;
+  expect(saidOf(lost, "c")).toBe("saved");
+  expect(saidOf(lost, null)).toEqual({ why: "failed" });
+  // The Launchpad said no; what it said holds.
+  const refused = { value: "c", refused: { why: "stale" } } as const;
+  expect(saidOf(refused, "c")).toEqual({ why: "stale" });
 });
 
 test("what the Launchpad took is the saved text until something newer is read", () => {

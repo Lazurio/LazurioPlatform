@@ -12,7 +12,6 @@ const before = names.map((name) =>
   Object.getOwnPropertyDescriptor(globalThis, name),
 );
 const kept = new Map<string, string>();
-const page = new EventTarget();
 type Answer = Readonly<{
   path: string;
   body: unknown;
@@ -25,7 +24,7 @@ let release: () => void;
 
 beforeAll(async () => {
   const stubs = {
-    window: page,
+    window: new EventTarget(),
     document: Object.assign(new EventTarget(), { visibilityState: "visible" }),
     sessionStorage: {
       getItem: (key: string) => kept.get(key) ?? null,
@@ -98,13 +97,6 @@ const read = (revision: number) =>
 const updated = () => Response.json({ kind: "updated" });
 const save = (text: string) =>
   forms.saveForm("own", text, profile(), "/api/save", { text });
-/** The other frame of this tab writes its drafts. */
-const elsewhere = (drafts: object) => {
-  kept.set("lazurio.settings.drafts", JSON.stringify(drafts));
-  page.dispatchEvent(
-    Object.assign(new Event("storage"), { key: "lazurio.settings.drafts" }),
-  );
-};
 
 test("a draft outlives the page, and goes from the browser once it is saved", async () => {
   expect(form("own:chat")?.draft).toEqual({ base: "", text: "left" });
@@ -126,8 +118,11 @@ test("a slow save goes on without its form and leaves a newer text alone", async
   // One change at a time.
   await forms.saveForm("locale", "en", profile(), "/api/save", {});
   expect(asked).toHaveLength(1);
-  // Written in another frame meanwhile.
-  elsewhere({ own: { base: "a", text: "d" } });
+  // Written meanwhile.
+  forms.changeForm("own", (now) => ({
+    ...now,
+    draft: { base: "a", text: "d" },
+  }));
   asked[0]?.say(updated());
   await tick();
   asked[1]?.say(new Response(null, { status: 500 }));
@@ -155,25 +150,6 @@ test("what was taken holds over the last reading, also one that came during the 
   await done;
   expect(form("own")?.draft).toBeUndefined();
   expect(form("own")?.taken).toEqual({ value: "c", over: profile() });
-});
-
-test("a draft another frame begins or saves has the profile read again", async () => {
-  forms.changeForm("own", () => ({}));
-  const steps: readonly (readonly [number, object])[] = [
-    [1, { own: { base: "newer", text: "n" } }],
-    // Only the text goes on.
-    [0, { own: { base: "newer", text: "ne" } }],
-    [1, {}],
-  ];
-  for (const [reads, drafts] of steps) {
-    asked = [];
-    elsewhere(drafts);
-    expect(asked.map(({ path }) => path)).toEqual(
-      Array(reads).fill("/api/profile"),
-    );
-    asked[0]?.say(read(6));
-    await tick();
-  }
 });
 
 test("a browser that keeps nothing takes nothing from the form, and that is known", () => {

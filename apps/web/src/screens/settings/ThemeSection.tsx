@@ -11,7 +11,12 @@ import { useHere } from "./environmentAtoms";
 import { ReadingRow } from "./ReadingRow";
 import { ask, readAgain, useReading } from "./readings";
 import { themeAtom } from "./themeAtoms";
-import { stoneColour, type ThemeOutcome, themeOutcome } from "./themeView";
+import {
+  stoneColour,
+  type ThemeOutcome,
+  themeOutcome,
+  themeSaid,
+} from "./themeView";
 
 /** The Environment's theme: a stone for each one it may take. The choice is
  * saved at once, at the revision that was read. */
@@ -50,15 +55,18 @@ function Stones({
   }> | null>(null);
   // What a save said holds over the reading that was the last one then: a
   // newer one says itself what the theme is.
-  const said = answer?.over === view ? answer : null;
+  const last = answer?.over === view ? answer : null;
   const words: Readonly<Record<ThemeOutcome, string>> = {
     saved: gt`Saved.`,
-    changed: gt`Not saved: the theme changed elsewhere meanwhile. The one chosen now is the current one.`,
+    changed: stale
+      ? gt`Not saved: the theme changed elsewhere meanwhile.`
+      : gt`Not saved: the theme changed elsewhere meanwhile. The one chosen now is the current one.`,
     fixed: gt`Not saved: a public Environment keeps its theme.`,
     failed: gt`The theme could not be changed. Try again.`,
   };
   // The one being saved is shown chosen; refused, the saved one again.
-  const saved = stale && said?.outcome === "saved" ? said.theme : view.theme;
+  const saved = stale && last?.outcome === "saved" ? last.theme : view.theme;
+  const said = last && themeSaid(last, saved);
   const chosen = pending ?? saved;
   const label = view.choices.find(({ id }) => id === chosen)?.label ?? chosen;
   const team = here.state === "read" && here.value.environment.kind === "team";
@@ -72,9 +80,9 @@ function Stones({
         body: { theme, revision: view.revision },
       }).catch(() => null),
     );
-    const { last } = await readAgain(themeAtom);
+    const { last: over } = await readAgain(themeAtom);
     setPending(null);
-    setAnswer({ theme, outcome, over: last });
+    setAnswer({ theme, outcome, over });
   }
 
   return (
@@ -88,9 +96,9 @@ function Stones({
           <span className="block pt-1 text-foreground">{label}</span>
           <span
             role="status"
-            className={`block not-empty:pt-1 ${said?.outcome === "saved" ? "" : "text-destructive-foreground"}`}
+            className={`block not-empty:pt-1 ${said === "saved" ? "" : "text-destructive-foreground"}`}
           >
-            {said === null ? null : words[said.outcome]}
+            {said && words[said]}
           </span>
         </>
       }

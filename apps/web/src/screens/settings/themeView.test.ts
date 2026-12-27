@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { themeAnswer } from "@lazurio/platform/launchpad/theme-routes";
 import { parseThemeAnswer } from "@lazurio/platform/launchpad/theme-view";
-import { stoneColour, themeOutcome } from "./themeView";
+import { stoneColour, themeOutcome, themeSaid } from "./themeView";
 
 test("every theme of the Launchpad has a stone in both appearances", () => {
   const read = parseThemeAnswer(
@@ -35,4 +35,17 @@ test("a change of the theme says who was faster", () => {
   expect(refused(409, "theme-busy")).toBe("failed");
   expect(refused(403, "public-environment")).toBe("fixed");
   expect(themeOutcome(null)).toBe("failed");
+});
+
+test("a theme goes for saved only while it is the one that holds", () => {
+  const said = (outcome: Parameters<typeof themeSaid>[0]["outcome"]) => [
+    themeSaid({ theme: "jade", outcome }, "jade"),
+    themeSaid({ theme: "jade", outcome }, "ruby"),
+  ];
+  // Somebody changed it right after.
+  expect(said("saved")).toEqual(["saved", null]);
+  // Only the answer was lost, or the change with it.
+  expect(said("failed")).toEqual(["saved", "failed"]);
+  expect(said("changed")).toEqual(["changed", "changed"]);
+  expect(said("fixed")).toEqual(["fixed", "fixed"]);
 });

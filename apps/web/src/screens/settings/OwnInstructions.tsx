@@ -14,8 +14,7 @@ import type { Saving } from "./saving";
 import { TextForm, useText } from "./TextForm";
 
 /** The person's own instructions for agents: the shared text and, where there
- * are two roles, one for each. Drawn in Settings and in Apps alike; nothing
- * where the Environment keeps none. */
+ * are two roles, one for each. Nothing where the Environment keeps none. */
 export function OwnInstructions({ saving }: Readonly<{ saving: Saving }>) {
   const gt = useGT();
   const locale = useLanguage();

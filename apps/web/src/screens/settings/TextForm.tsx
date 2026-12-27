@@ -4,7 +4,7 @@ import { SettingsRow } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import type { Refusal } from "./agentsView";
-import { type Draft, edited, written } from "./formsView";
+import { type Draft, edited, saidOf, written } from "./formsView";
 import type { Saving } from "./saving";
 
 /** The text saved under `at` with what the person writes over it; `read` is
@@ -214,17 +214,14 @@ function SaidWords({
   otherwise: string | null;
 }>) {
   const gt = useGT();
-  const { said } = saving.form(at);
-  if (said?.refused)
-    return (
-      <span className="text-destructive-foreground">
-        <RefusalWords refused={said.refused} />
-      </span>
-    );
-  // Only of the value that went through, as long as it is the saved one.
-  return said !== undefined && said.value === saved
-    ? gt`Saved. New conversations will use it.`
-    : otherwise;
+  const said = saidOf(saving.form(at).said, saved);
+  if (said === null) return otherwise;
+  if (said === "saved") return gt`Saved. New conversations will use it.`;
+  return (
+    <span className="text-destructive-foreground">
+      <RefusalWords refused={said} />
+    </span>
+  );
 }
 
 function RefusalWords({ refused }: Readonly<{ refused: Refusal }>) {

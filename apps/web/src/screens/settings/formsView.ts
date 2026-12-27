@@ -11,9 +11,7 @@ export type Draft = Readonly<{ base: string; text: string }>;
  * writes, in another tab or by an agent's own hand; the draft is then in
  * `conflict` and is not saved before the person chooses, so a save never
  * replaces a text they have not seen. The rule is that of the Launchpad's
- * form (`reconcileOwnInstructions`, formsView.test.ts holds them together).
- * Another frame may know an older saved text than the one that is written
- * over: it shows what it knows and changes nothing of the draft. */
+ * form (`reconcileOwnInstructions`, formsView.test.ts holds them together). */
 export type Written = Readonly<{
   text: string;
   base: string;
@@ -77,6 +75,21 @@ export function answered(
     said,
     taken: over === undefined ? undefined : { value: sending, over },
   };
+}
+
+/** What there is to say of the last save where the form shows `saved` as the
+ * saved value, or null where it shows a text that is not. A save goes for
+ * done while its value is the saved one, also where its answer was lost and
+ * only reading again told. */
+export function saidOf(
+  said: Form["said"],
+  saved: string | null,
+): Refusal | "saved" | null {
+  if (said === undefined) return null;
+  const { value, refused } = said;
+  return value === saved && (refused === null || refused.why === "failed")
+    ? "saved"
+    : refused;
 }
 
 /** The drafts a page before this one left; anything else is none. */
