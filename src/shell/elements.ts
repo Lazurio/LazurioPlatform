@@ -430,8 +430,11 @@ let requestedGeneration = 0;
 const documentReads = createDocumentReads(async () => {
   const generation = requestedGeneration;
   if (generation !== documentGeneration) return;
+  const declared = theme.current();
   const shell = parseShell(await readShellDocumentJson());
   if (generation !== documentGeneration) return;
+  // Another tab declared a theme meanwhile, and this answer may be older.
+  if (shell !== null && theme.current() !== declared) return readDocument();
   // A page without its document still reads the account, whose `401`
   // re-enters the Environment to sign in again (state.ts).
   if (shell === null) state.documentUnavailable();
