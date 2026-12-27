@@ -11,6 +11,7 @@ import {
   newModuleDescriptionLength,
 } from "@lazurio/platform/launchpad/new-module-view";
 import { fill } from "@lazurio/platform/launchpad/update-view";
+import { searchable } from "../files/filesView";
 import type { AppsGroup, Copy } from "./appsView";
 import { targetOf } from "./newAppPlace";
 
@@ -101,4 +102,18 @@ export function templateWords(
         ? fill(own ? copy.marketTakenPersonal : copy.marketTaken, values)
         : null,
   };
+}
+
+/** The templates with every word of the search in their name, their summary
+ * or their id. */
+export function templatesFound(
+  offers: readonly MarketplaceOffer[],
+  search: string,
+  locale: "cs" | "en",
+): readonly MarketplaceOffer[] {
+  const words = searchable(search).split(/\s+/).filter(Boolean);
+  return offers.filter(({ id, title, summary }) => {
+    const text = searchable(`${title[locale]} ${summary[locale]} ${id}`);
+    return words.every((word) => text.includes(word));
+  });
 }

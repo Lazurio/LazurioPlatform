@@ -1108,13 +1108,15 @@ export async function startLaunchpad(
     host: moduleHost,
     personalspace: personalspace.decide,
   });
-  // What the service manager runs: Nová karta's running Modules, and the
-  // apps the Launchpad's sweep lets sleep when nobody uses them.
-  const running = () =>
+  // What the service manager runs: Nová karta's running Modules, named by
+  // the catalog the overview read, and the apps the Launchpad's sweep lets
+  // sleep when nobody uses them, by a reading of its own.
+  const running = (named?: Catalog) =>
     runningModules({
       folder,
       host: moduleHost,
       personalspace: personalspace.peek,
+      ...(named === undefined ? {} : { readCatalog: async () => named }),
     });
   // The Folder's primary checkouts follow their published branch (decision
   // F9's amendment of 2026-10-24, root decision 0212 points 2 and 4): the installed
@@ -1142,7 +1144,7 @@ export async function startLaunchpad(
   // A static app someone opened is built again after a pull (decision F58);
   // an app nobody uses falls asleep (root decision 0195 point 23).
   modules.keepBuilt({
-    running,
+    running: () => running(),
     ...(syncCheckouts === undefined ? {} : { sync: () => syncCheckouts() }),
   });
   // The Open of one module keeps its checkout on its published branch in the
@@ -1215,7 +1217,8 @@ export async function startLaunchpad(
         });
   // The Folder's catalog, kept while nothing it depends on changed
   // (catalog-reading.ts): the page's boot document, the shell document, the
-  // catalog and Apps' questions about one Organization read it. In Služby
+  // catalog, Nová karta's overview and Apps' questions about one Organization
+  // read it; the module lifecycle never does, it reads anew. In Služby
   // serveru its Productionspace lists the handover's services (root decision
   // 0209 point 6), as `lazurio organization list` does.
   const catalog = createCatalogReading(folder, {
@@ -1871,9 +1874,10 @@ export async function startLaunchpad(
     browser,
     holder,
     host: newTabHost,
+    catalog: catalog.read,
     modules: running,
-    served: (module) =>
-      modules.served(`${module.org}/${module.module}`, module.app),
+    served: (module, named) =>
+      modules.served(`${module.org}/${module.module}`, module.app, named),
     headers,
   });
   // The Organization's settings (root decision 0194, decision F45), on an

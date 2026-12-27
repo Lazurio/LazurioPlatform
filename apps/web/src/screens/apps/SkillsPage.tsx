@@ -24,6 +24,7 @@ import { cn } from "~/lib/utils";
 import { Stone } from "./AppCard";
 import type { AppsPage } from "./AppsScreen";
 import { focusRing } from "./look";
+import { SkillText } from "./SkillText";
 import { BackLink, Subpage } from "./Subpage";
 import { skillAt, skillPlace, skillsFound, skillsShown } from "./skillsView";
 
@@ -86,12 +87,21 @@ const homeIcons = {
   folder: "house",
 } as const satisfies Partial<Record<SkillHome["kind"], IconName>>;
 
-function HomeMark({ home }: Readonly<{ home: SkillHome }>) {
+function HomeMark({
+  home,
+  large = false,
+}: Readonly<{ home: SkillHome; large?: boolean }>) {
+  const size = large ? "size-13" : "size-9";
   return home.kind === "module" ? (
-    <Stone src={home.stone} className="size-9" />
+    <Stone src={home.stone} className={size} />
   ) : (
-    <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
-      <Icon name={homeIcons[home.kind]} size={18} />
+    <span
+      className={cn(
+        "grid shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground",
+        size,
+      )}
+    >
+      <Icon name={homeIcons[home.kind]} size={large ? 26 : 18} />
     </span>
   );
 }
@@ -327,20 +337,25 @@ export function SkillPage({ titleRef }: ComponentProps<AppsPage>) {
   const show = gt`Before you save the change, show me what will be different.`;
   const wish = gt`It should do this differently:`;
   return (
-    <Page title={skill.name} {...page}>
-      <div className="max-w-3xl">
-        <div className="mt-3 flex items-center gap-3">
-          <HomeMark home={home} />
-          <p className="wrap-anywhere min-w-0 text-sm leading-5">
-            {words.name(home)}
-            <span className="block text-muted-foreground text-xs leading-4.5">
-              {words.kind(home)}
-            </span>
-          </p>
+    <Page
+      title={skill.name}
+      {...page}
+      head={(title) => (
+        <div className="flex min-w-0 max-w-3xl items-start gap-4">
+          <HomeMark home={home} large />
+          <div className="min-w-0">
+            <p className="wrap-anywhere text-muted-foreground text-xs leading-4.5">
+              {words.name(home)} · {words.kind(home)}
+            </p>
+            {title}
+            <p className="wrap-anywhere mt-1 whitespace-pre-line text-pretty text-muted-foreground text-sm leading-5.5">
+              {skill.description}
+            </p>
+          </div>
         </div>
-        <p className="wrap-anywhere mt-4 whitespace-pre-line text-pretty text-muted-foreground text-sm leading-5.5">
-          {skill.description}
-        </p>
+      )}
+    >
+      <div className="max-w-3xl">
         {composes ? (
           <div className="mt-5">
             <div className="flex flex-wrap gap-2 max-sm:*:flex-[1_1_100%]">
@@ -366,19 +381,16 @@ export function SkillPage({ titleRef }: ComponentProps<AppsPage>) {
             </p>
           </div>
         ) : null}
-        <section aria-labelledby="skill-text" className="mt-8">
-          <SectionLabel id="skill-text">{gt`How it proceeds`}</SectionLabel>
-          {text === "" ? (
-            <p className="mt-2.5 text-muted-foreground text-sm">
+        <div className="mt-8">
+          {text.length === 0 ? (
+            <p className="text-muted-foreground text-sm">
               {gt`The skill has only its description.`}
             </p>
           ) : (
-            <div className="wrap-anywhere mt-2.5 whitespace-pre-wrap rounded-2xl border bg-card px-4 py-3.5 text-sm leading-6">
-              {text}
-            </div>
+            <SkillText nodes={text} />
           )}
-        </section>
-        <section aria-labelledby="skill-file" className="mt-6">
+        </div>
+        <section aria-labelledby="skill-file" className="mt-8">
           <SectionLabel id="skill-file">{gt`File`}</SectionLabel>
           <p className="wrap-anywhere mt-2 text-muted-foreground text-sm">
             {skill.path}

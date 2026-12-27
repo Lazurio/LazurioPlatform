@@ -136,6 +136,12 @@ async function readPreview(
     headers: { Range: `bytes=0-${limit - 1}` },
     signal,
   });
+  // An empty file has no first byte to give, and says that its size is zero.
+  if (
+    response.status === 416 &&
+    response.headers.get("content-range") === "bytes */0"
+  )
+    return { kind: "text", text: "", whole: true };
   if (!response.ok) return { kind: "none" };
   // `bytes 0-9/10`: whether the part is all there is.
   const size = Number(response.headers.get("content-range")?.split("/")[1]);

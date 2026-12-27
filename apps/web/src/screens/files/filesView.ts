@@ -1,4 +1,4 @@
-import { parseRelativePath } from "@lazurio/platform/files/rules";
+import { parseRelativePath, placeFolder } from "@lazurio/platform/files/rules";
 import type { FilesEntry } from "@lazurio/platform/launchpad/files-view";
 
 // Pure rules of the Files screen. What the server answers and how a request
@@ -15,6 +15,10 @@ export function folderOf(at: string): readonly string[] | null {
 }
 
 export const placeOf = (folder: readonly string[]): string => folder.join("/");
+
+/** Where an agent of the Environment finds it: from the home of the account. */
+export const pathOnDisk = (path: readonly string[]): string =>
+  ["~", placeFolder.documents, ...path].join("/");
 
 /** A file's type as its badge says it: a short extension, else nothing. */
 export function fileType(name: string): string {

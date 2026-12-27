@@ -11,11 +11,13 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
+import { skillBytesMax } from "../src/folder/read-skills";
 import {
   builtInMarketplace,
   screenshotsFor,
   screenshotUrl,
 } from "../src/launchpad/marketplace";
+import { skillText } from "../src/launchpad/skill-text";
 import type { SkillAnswer, SkillGroup } from "../src/launchpad/skills-view";
 import { screenPageHeaders } from "../src/launchpad/web";
 import { builtWeb, webFilesPath } from "../src/launchpad/web-build";
@@ -122,6 +124,8 @@ type Answers = {
   picture: string | null;
   /** The skills' groups; null where they cannot be read. */
   skills: readonly SkillGroup[] | null;
+  /** What every skill says, in Markdown. */
+  skillText: string;
 };
 let answers: Answers;
 let person: Person;
@@ -136,6 +140,7 @@ beforeEach(async () => {
     maintain: false,
     picture: null,
     skills: [],
+    skillText: "## Steps\n\n1. Read <b>it</b>.",
   };
   if (runs) person = await it.person();
 });
@@ -223,7 +228,7 @@ async function answer(request: Request): Promise<Response> {
             home,
             skill,
             managed: home.kind === "folder",
-            text: `# ${skill.name}\n\n1. Read <b>it</b>.`,
+            text: skillText(answers.skillText, skill.name),
           } satisfies SkillAnswer);
       }
       return new Response(null, { status: 404 });
@@ -638,7 +643,7 @@ test.skipIf(!runs)(
     await settles(
       () =>
         tab.frame(
-          `[...${card(first.id)}.querySelectorAll('img')].map(img => [img.src, img.loading, img.naturalWidth])`,
+          `[...${card(first.id)}.querySelectorAll('img[loading]')].map(img => [img.src, img.loading, img.naturalWidth])`,
         ),
       [[answers.picture, "lazy", 160]],
     );
@@ -654,6 +659,46 @@ test.skipIf(!runs)(
         `${card(second.id)}.querySelector('img').src.startsWith("https://raw.githubusercontent.com/")`,
       ),
     ).toBe(false);
+    // The picture's window takes the same room with the picture and without.
+    for (const { id } of [first, second])
+      expect(
+        await tab.frame(
+          `(({ width, height }) => width / height)(${card(id)}.firstElementChild.getBoundingClientRect())`,
+        ),
+      ).toBeCloseTo(1.6, 2);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "the templates by keyboard: the search, a card in a tab of its own, none that matches and all of them again",
+  async () => {
+    const tab = await person.tab("/composing?at=templates");
+    const shown = () =>
+      tab.frame(
+        "[...document.querySelectorAll('a[data-template]')].map((each) => each.getAttribute('href'))",
+      );
+    const all = builtInMarketplace.offers.map(({ id }) => `/marketplace/${id}`);
+    await settles(shown, all);
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type("mission-control");
+    await settles(shown, ["/marketplace/mission-control"]);
+    await tab.key("Enter", 13, "\r");
+    expect(
+      await tab.frame(
+        "[document.activeElement.getAttribute('href'), document.activeElement.target, document.activeElement.textContent.includes('(opens in a new tab)')]",
+      ),
+    ).toEqual(["/marketplace/mission-control", "_blank", true]);
+
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type(" nothing like it");
+    await settles(
+      () => tab.frame("document.querySelector('[role=status]')?.textContent"),
+      "No matching template.",
+    );
+    await tab.key("Escape", 27);
+    await settles(shown, all);
+    expect(await tab.frame("document.querySelector('input').value")).toBe("");
   },
   60_000,
 );
@@ -797,10 +842,12 @@ test.skipIf(!runs)(
     await settles(title(tab), "check-delivery");
     // The name of the page the person went to has the focus.
     await settles(focusedText(tab), "check-delivery");
-    // The text is text: nothing in it is drawn.
-    expect(await tab.frame("document.body.textContent")).toContain(
-      "1. Read <b>it</b>.",
-    );
+    // The Markdown is drawn, and the HTML in it is its text.
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('ol > li')].map((each) => each.textContent)",
+      ),
+    ).toEqual(["Read <b>it</b>."]);
     await tab.page("location.reload()");
     await settles(title(tab), "check-delivery");
     await tab.page("history.back()");
@@ -819,6 +866,77 @@ test.skipIf(!runs)(
     await tab.key("Escape", 27);
     await settles(skillNamesIn(tab), [...first, "check-delivery", "ours"]);
     expect(await tab.frame("document.querySelector('input').value")).toBe("");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a skill's text has its headings under the name, links only to the web, loads nothing and never moves the page",
+  async () => {
+    answers.skills = someSkills();
+    const at = "/composing?at=skills/.agents/skills/ours/SKILL.md";
+    const wide = "x".repeat(2_000);
+    answers.skillText = `# ours\n\n## When\n\n### More\n\n[web](https://example.com/a) [file](references/a.md) [script](javascript:alert(1))\n\n![A plan](https://example.com/plan.png)\n\n- [x] checked\n- [ ] open\n\n\`\`\`\n${wide}\n\`\`\`\n\n|${"a|".repeat(30)}\n|${"-|".repeat(30)}\n|${"b|".repeat(30)}\n`;
+    const tab = await person.tab(at);
+    await settles(title(tab), "ours");
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('h1, h2, h3')].map((each) => each.tagName + ' ' + each.textContent)",
+      ),
+    ).toEqual(["H1 ours", "H2 When", "H3 More", "H2 File"]);
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('a[target]')].map((each) => [each.href, each.target, each.rel, each.textContent])",
+      ),
+    ).toEqual([
+      [
+        "https://example.com/a",
+        "_blank",
+        "noopener noreferrer",
+        "web (opens in a new tab)",
+      ],
+    ]);
+    const text = await tab.frame("document.body.textContent");
+    for (const said of ["file", "script", "A plan"])
+      expect(text).toContain(said);
+    expect(
+      await tab.frame("document.querySelectorAll('main img').length"),
+    ).toBe(0);
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('[role=checkbox]')].map((each) => [each.ariaChecked, each.ariaDisabled, each.ariaLabel])",
+      ),
+    ).toEqual([
+      ["true", "true", "Done"],
+      ["false", "true", "Not done"],
+    ]);
+    const moves = (selector: string) =>
+      tab.frame(
+        `((each) => each.scrollWidth > each.clientWidth)(document.querySelector(${JSON.stringify(selector)}))`,
+      );
+    expect(await moves("[data-slot=scroll-area-viewport]:has(> pre)")).toBe(
+      true,
+    );
+    expect(await moves("[data-slot=scroll-area-viewport]:has(> table)")).toBe(
+      true,
+    );
+    expect(await moves("[data-slot=scroll-area-viewport]:has(main)")).toBe(
+      false,
+    );
+
+    // The most a skill may hold is still a page, whatever is in it.
+    const fill = (part: string) =>
+      part.repeat(Math.floor(skillBytesMax / part.length));
+    for (const most of [fill("> "), fill("- a\n"), fill("A line. **b**\n\n")]) {
+      answers.skillText = most;
+      const full = await person.tab(at);
+      await settles(title(full), "ours");
+      expect(
+        await full.frame("document.body.textContent.length"),
+      ).toBeGreaterThan(100_000);
+      await press(full, "Back to Skills");
+      await settles(title(full), "Skills");
+    }
   },
   60_000,
 );
