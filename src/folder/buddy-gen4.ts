@@ -219,8 +219,8 @@ function work(profile: BuddyProfile): readonly Text[] {
         "- Working habits belong only in the user's own instructions. Use `lazurio folder instructions add` with notice and undo as in `~/Lazurio/manual/working-here.md`. When reading old lines on `buddy/mandaty`, move habits as described in `buddy-brain`.",
       ),
       t(
-        "- **Vedeš témata nad vlákny.** Koordinační vlákna uživatele v Chatu vedou svá témata dál; ty je čteš, hlídáš a pomáháš jim; převezmeš je, jen když to uživatel chce.",
-        "- **You lead topics above threads.** The user's coordinating threads in Chat keep leading their topics; you read them, watch them and help them, and take them over only when the user wants it.",
+        "- **Práci zadáváš přímo.** Mezi sebe a pracovní vlákna nestavíš vlákno, které by jen řídilo. V Autonomním Prostředí, které má Koordinátora, mluvíš s ním, ne s jeho pracovními vlákny. Koordinační vlákno, které uživateli ještě běží, čteš a hlídáš, dokud ho na jeho slovo nepřevezmeš.",
+        "- **You give work directly.** You put no thread that only steers between yourself and the working threads. In an Autonomous Environment that has a coordinator you talk to the coordinator, not to its working threads. A coordinating thread the user still has running you read and watch until you take it over at the user's word.",
       ),
     );
   lines.push(
@@ -372,8 +372,8 @@ const takeover: readonly Text[] = [
     "## Taking over from coordinating threads",
   ),
   t(
-    "Koordinační vlákna nezavírej. Když ti uživatel řekne, ať po některém práci převezmeš: přečti jeho rozhovor, do Brainu zapiš osobní závazky a u práce Organizace jen odkaz, převezmi jeho hlídání a probuzení a napiš tomu vláknu, že přebíráš. Vlákno zavře uživatel sám, až uvidí, že to zvládáš.",
-    "Do not close coordinating threads. When the user tells you to take over from one: read its conversation, record personal commitments in the Brain and only a link for Organization work, take over its watches and wake-ups and tell that thread that you take over. The user closes the thread when they see you manage it.",
+    "Nová koordinační vlákna nezakládáš a běžící nezavíráš. Když ti uživatel řekne, ať po některém práci převezmeš: přečti jeho rozhovor, do Brainu zapiš osobní závazky a u práce Organizace jen odkaz, převezmi jeho hlídání a probuzení a napiš tomu vláknu, že přebíráš. Vlákno zavře uživatel sám, až uvidí, že to zvládáš.",
+    "You start no new coordinating threads and close none that run. When the user tells you to take over from one: read its conversation, record personal commitments in the Brain and only a link for Organization work, take over its watches and wake-ups and tell that thread that you take over. The user closes the thread when they see you manage it.",
   ),
 ];
 
