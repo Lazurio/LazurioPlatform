@@ -426,6 +426,7 @@ const routes = createNewTabRoutes({
   browser: { origin: viewOrigin, listenPort: hub.port ?? 0 },
   holder,
   host,
+  catalog: async () => ({ kind: "catalog", organizations: [] }),
   modules: async () => running,
   headers,
 });
@@ -566,6 +567,7 @@ const withoutBrowser = createNewTabRoutes({
   browser: undefined,
   holder: null,
   host,
+  catalog: async () => ({ kind: "catalog", organizations: [] }),
   modules: async () => running,
   headers,
 });
