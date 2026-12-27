@@ -11,7 +11,12 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
-import { builtInMarketplace } from "../src/launchpad/marketplace";
+import {
+  builtInMarketplace,
+  screenshotsFor,
+  screenshotUrl,
+} from "../src/launchpad/marketplace";
+import { screenPageHeaders } from "../src/launchpad/web";
 import { builtWeb, webFilesPath } from "../src/launchpad/web-build";
 import type { CatalogOrganization } from "../src/organizations/catalog";
 import { accountDocument } from "./fixtures/account-document";
@@ -113,6 +118,7 @@ type Answers = {
   /** GitHub's answers; null where it does not answer. */
   roles: { owner: boolean; member: boolean } | null;
   maintain: boolean | null;
+  picture: string | null;
 };
 let answers: Answers;
 let person: Person;
@@ -125,6 +131,7 @@ beforeEach(async () => {
     reading: null,
     roles: { owner: false, member: false },
     maintain: false,
+    picture: null,
   };
   if (runs) person = await it.person();
 });
@@ -232,7 +239,23 @@ async function world() {
       const { pathname } = new URL(request.url);
       if (pathname === "/") return html(host);
       if (pathname === "/composing") return html(composingHost);
-      if (pathname === "/screen/apps") return html(web.page);
+      if (pathname === "/screen/apps")
+        return new Response(web.page, {
+          headers: {
+            "content-type": "text/html",
+            ...screenPageHeaders({ t3codeOrigin: origin }, pathname),
+          },
+        });
+      if (
+        pathname.startsWith("/.lazurio/stones/") ||
+        (request.url === answers.picture && !request.headers.has("referer"))
+      )
+        return new Response(
+          '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"/>',
+          {
+            headers: { "content-type": "image/svg+xml" },
+          },
+        );
       const file = pathname.startsWith(webFilesPath)
         ? web.files[pathname.slice(webFilesPath.length)]
         : undefined;
@@ -574,6 +597,40 @@ test.skipIf(!runs)(
         "document.documentElement.scrollWidth <= window.innerWidth",
       ),
     ).toBe(true);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "template cards load only the first localised picture without a referrer and keep a usable fallback",
+  async () => {
+    const [first, second] = builtInMarketplace.offers;
+    if (!first || !second) throw new Error("Two offers needed");
+    const shot = screenshotsFor(first, "en")[0];
+    if (!shot) throw new Error("A screenshot is needed");
+    answers.picture = screenshotUrl(first, shot.path);
+    const tab = await person.tab("/composing?at=templates");
+    const card = (id: string) =>
+      `document.querySelector('a[href="/marketplace/${id}"]')`;
+    await settles(
+      () =>
+        tab.frame(
+          `[...${card(first.id)}.querySelectorAll('img')].map(img => [img.src, img.loading, img.naturalWidth])`,
+        ),
+      [[answers.picture, "lazy", 160]],
+    );
+    await settles(
+      () =>
+        tab.frame(
+          `${card(second.id)}.querySelector('img')?.naturalWidth > 0 && ${card(second.id)}.innerText.includes(${JSON.stringify(second.title.en)})`,
+        ),
+      true,
+    );
+    expect(
+      await tab.frame(
+        `${card(second.id)}.querySelector('img').src.startsWith("https://raw.githubusercontent.com/")`,
+      ),
+    ).toBe(false);
   },
   60_000,
 );

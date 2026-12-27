@@ -12,15 +12,19 @@ import { webFilesPath } from "./web-build";
  * own Chat may frame it, a list narrower than Nová karta's, and the page runs
  * and loads nothing but the Launchpad's own. Styles may stand in the page, as
  * its components place some there, and a picture may be one it made itself
- * from a file's bytes (`blob:`). */
+ * from a file's bytes (`blob:`). Apps alone also shows the pictures of
+ * templates, from where the Marketplace takes them (marketplace.ts). */
 export function screenPageHeaders(
   entry: Pick<MachineEntry, "t3codeOrigin">,
+  pathname: string,
 ): Readonly<Record<string, string>> {
   return Object.freeze({
     "Content-Security-Policy": [
       "default-src 'self'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' blob: data:",
+      pathname === screenPagePath("apps")
+        ? "img-src 'self' blob: data: https://raw.githubusercontent.com"
+        : "img-src 'self' blob: data:",
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'none'",
