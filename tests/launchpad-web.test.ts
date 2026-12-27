@@ -70,10 +70,22 @@ test.skipIf(process.platform === "win32")(
       expect(page.status).toBe(200);
       // The Chat alone may frame it, not the Launchpad and no other app, and
       // it loads nothing from elsewhere.
-      const policy = page.headers.get("content-security-policy");
+      const policy = page.headers.get("content-security-policy") ?? "";
       expect(policy).toContain(`frame-ancestors https://t3code.${host}`);
       expect(policy).toContain("default-src 'self'");
       expect(policy).not.toContain("https://launchpad.");
+      for (const path of screenPagePaths) {
+        const headers = (await get(path)).headers;
+        expect(headers.get("content-security-policy")).toBe(
+          path === "/screen/apps"
+            ? policy.replace(
+                "img-src 'self' blob: data:",
+                "img-src 'self' blob: data: https://raw.githubusercontent.com",
+              )
+            : policy,
+        );
+      }
+      expect(policy).not.toContain("raw.githubusercontent.com");
       expect(page.headers.get("x-content-type-options")).toBe("nosniff");
       expect(page.headers.get("cache-control")).toBe("no-store");
       const html = await page.text();
