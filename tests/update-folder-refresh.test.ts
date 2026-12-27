@@ -193,6 +193,7 @@ test.skipIf(process.platform === "win32")(
       code: 0,
       stdout: [
         "Updated from 1.0.0 to 1.1.0. A running Launchpad finishes the update when it restarts.",
+        "Release notes: https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0 Read them, and those of any release skipped since 1.0.0. Tell the user briefly what changed for them and what the notes ask them to check.",
         "Refreshed the Folder's generated files (AGENTS.md, manual/, the skills) for this version.",
       ].join("\n"),
     });
