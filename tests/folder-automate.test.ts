@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { messagesRule } from "../src/folder/messages-rule";
 import { manifestOutputPaths, outputPaths } from "../src/folder/outputs";
 import { presetProfile } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
@@ -49,6 +50,12 @@ test("automate waits for consent before a trial run and keeps a webhook's secret
   if (!journey) throw new Error("No journey");
   for (const locale of ["cs", "en"] as const) {
     const text = rendered(journey, locale)[codex];
+    // Neither scheduling nor starting a trial replaces the current
+    // Environment's rule for sending messages.
+    for (const step of ["1.", "4."]) {
+      const line = text.split("\n").find((row) => row.startsWith(step));
+      expect(line).toContain(messagesRule[locale]);
+    }
     // Every command first as a dry run; an irreversible task starts paused.
     for (const phrase of [
       "--dry-run",
