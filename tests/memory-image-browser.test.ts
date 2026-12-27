@@ -51,12 +51,19 @@ beforeAll(async () => {
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
-    fetch: (request) =>
-      new URL(request.url).pathname === "/page.js"
-        ? new Response(script, {
-            headers: { "content-type": "text/javascript" },
-          })
-        : new Response(markup, { headers: { "content-type": "text/html" } }),
+    fetch: (request) => {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/page.js")
+        return new Response(script, {
+          headers: { "content-type": "text/javascript" },
+        });
+      // The design system's colours, which the build links into the page.
+      if (pathname === "/shell/vendor/lazurio/tokens.css")
+        return new Response(
+          Bun.file(join(import.meta.dir, "..", "src", pathname)),
+        );
+      return new Response(markup, { headers: { "content-type": "text/html" } });
+    },
   });
   const profile = await realpath(
     await mkdtemp(join(tmpdir(), "memory-chrome-")),
@@ -135,18 +142,20 @@ type Saved = { name: string; bytes: number[] } | null;
 const folders = ["people", "companies", "ideas", "notes"];
 /** Twelve made-up memories, all linked to the first; `word` is in every
  * title, address and nowhere else. */
-const memory = (word: string, links = 11) =>
-  JSON.stringify({
+const memory = (word: string, links = 11, only?: string) => {
+  const folder = (index: number) => only ?? folders[index % 4];
+  return JSON.stringify({
     nodes: Array.from({ length: 12 }, (_, index) => ({
-      id: `${folders[index % 4]}/${word}-${index}`,
+      id: `${folder(index)}/${word}-${index}`,
       title: `${word} ${"i".repeat(index)}`,
       type: "note",
     })),
     links: Array.from({ length: links }, (_, index) => ({
-      source: `${folders[0]}/${word}-0`,
-      target: `${folders[(index + 1) % 4]}/${word}-${index + 1}`,
+      source: `${folder(0)}/${word}-0`,
+      target: `${folder(index + 1)}/${word}-${index + 1}`,
     })),
   });
+};
 const digest = (saved: Saved) =>
   new Bun.CryptoHasher("sha256")
     .update(new Uint8Array(saved?.bytes ?? []))
@@ -158,9 +167,9 @@ const chunks = (bytes: readonly number[]) => {
     types.push(png.toString("latin1", at + 4, at + 8));
   return types;
 };
-const saveOf = async (word: string, before = "") =>
+const saveOf = async (word: string, before = "", folder?: string) =>
   (await run(`
-    await page.show(${memory(word)});
+    await page.show(${memory(word, 11, folder)});
     ${before}
     return page.save();
   `)) as Saved;
@@ -182,6 +191,26 @@ inBrowser(
       return page.save();
     `)) as Saved;
     expect(digest(other)).not.toBe(digest(one));
+  },
+);
+
+inBrowser(
+  "all it tells of a memory is the colour the map gives its group",
+  async () => {
+    const grouped = await saveOf("Anna");
+    await visit();
+    const plain = (await run(`
+      document.querySelector("#memory-gear").click();
+      for (let left = 3; left > 0; left -= 1)
+        document.querySelector('[data-set="remove-0"]').click();
+      await page.show(${memory("Anna")});
+      return page.save();
+    `)) as Saved;
+    expect(digest(plain)).not.toBe(digest(grouped));
+    // Without groups the folders do not show either.
+    await visit();
+    const elsewhere = await saveOf("Anna", "", "archive");
+    expect(digest(elsewhere)).toBe(digest(plain));
   },
 );
 
