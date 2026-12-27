@@ -2223,6 +2223,10 @@ export function createCatalogPanel(
     const read = await readCatalog();
     if (current !== reads || openMenu !== null) return;
     if (read === null || read === "unanswered") return;
+    // The drop failed the account's read beside it too (`refresh`), and with
+    // it went the applications colleagues share. Read once per recovery,
+    // never polled (F37).
+    void refreshAccount();
     catalog = read;
     state = "loaded";
     unanswered = false;

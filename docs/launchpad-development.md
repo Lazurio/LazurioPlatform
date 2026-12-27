@@ -518,6 +518,7 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   - The page runs but its own reads failed (the catalog, the profile, the entry, the
     shell document): `connection-recovery.ts` reads what is missing again with the next
     answered status poll (every ten seconds), on `online` and when the tab is shown.
+    A catalog read again so reads the account once with it, as every other read does.
   - Requests have a bound (`request-limit.ts`): fifteen seconds for those reads, twelve
     minutes for all others. A route that works longer in silence needs a longer one.
 - **The user's account** ([F36's account
