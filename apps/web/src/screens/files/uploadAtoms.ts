@@ -1,6 +1,7 @@
 import { filesError, uploadPath } from "@lazurio/platform/launchpad/files-view";
 import { Atom } from "effect/reactivity";
 import { leaveToHost } from "~/host/host";
+import { keep, kept } from "~/host/tab";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { folderAtom } from "./filesAtoms";
 import { placeOf } from "./filesView";
@@ -40,25 +41,17 @@ const underWayKey = "lazurio:files:under-way";
 let ids = 0;
 
 function interrupted(): readonly Upload[] {
-  try {
-    const names: unknown = JSON.parse(
-      sessionStorage.getItem(underWayKey) ?? "[]",
-    );
-    sessionStorage.removeItem(underWayKey);
-    return (Array.isArray(names) ? names : [])
-      .filter((name) => typeof name === "string")
-      .map((name) => {
-        ids += 1;
-        return {
-          id: ids,
-          name,
-          folder: [],
-          state: { kind: "failed", reason: "interrupted" },
-        };
-      });
-  } catch {
-    return [];
-  }
+  const names: string[] = JSON.parse(kept(underWayKey) ?? "[]");
+  keep(underWayKey, null);
+  return names.map((name) => {
+    ids += 1;
+    return {
+      id: ids,
+      name,
+      folder: [],
+      state: { kind: "failed", reason: "interrupted" },
+    };
+  });
 }
 
 /** Every upload since the screen opened, the oldest first, after those that
@@ -73,10 +66,7 @@ function rememberUnderWay() {
     .get(uploadsAtom)
     .filter(pending)
     .map(({ name }) => name);
-  try {
-    if (names.length === 0) sessionStorage.removeItem(underWayKey);
-    else sessionStorage.setItem(underWayKey, JSON.stringify(names));
-  } catch {}
+  keep(underWayKey, names.length === 0 ? null : JSON.stringify(names));
 }
 
 type Job = Readonly<{
@@ -126,9 +116,13 @@ function next() {
   const finish = (state: UploadState) => {
     running = null;
     say(id, state);
-    rememberUnderWay();
-    if (state.kind === "stored")
+    if (state.kind === "stored") {
+      rememberUnderWay();
       appAtomRegistry.refresh(folderAtom(placeOf(folder)));
+    }
+    // Some browsers end the upload of a closing page before the page itself,
+    // which then never gets to a timer: what it did not finish stays known.
+    else setTimeout(rememberUnderWay);
     next();
   };
   request.open("POST", uploadPath(folder, file.name));

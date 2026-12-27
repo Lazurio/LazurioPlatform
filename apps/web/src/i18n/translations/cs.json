@@ -1,6 +1,7 @@
 {
   "06e36a26723411c9": "(otevře se v nové kartě)",
   "ced45cf9cd0b2fef": "Zatím není hotové",
+  "b4cd67823218f0db": "Prohlížeč si rozepsaný text nepamatuje. Když odejdete, ztratí se.",
   "d1e37949be64f38d": "Zavřít",
   "3fa8f2db539948b2": "Načítám",
   "dc78f34938e5ebe2": [
@@ -515,7 +516,6 @@
   "a96c8598ac960564": "Zrušit úpravy",
   "3d7f0127e2fee356": "Ukládá se…",
   "b2b0196ed100a298": "Neuložené úpravy",
-  "0d4897a91b5d6b03": "Prohlížeč si rozepsaný text nepamatuje. Než odejdete, uložte ho.",
   "0f9733283a440753": "Aktuální stav se nepodařilo načíst. Dokud se nenačte, nejde tu nic uložit.",
   "5153af87fcad3691": "Uložený text se mezitím změnil jinde, například ho doplnil agent. Než uložíte, vyberte, které znění platí.",
   "5d774ed9009f2f29": "Uložený text někdo odebral.",
@@ -542,6 +542,7 @@
     ],
     ". Zkraťte jeden z nich."
   ],
+  "f221828542740edd": "Nepodařilo se ověřit, zda se změna uložila.",
   "9f9e6002bd1a38ca": "Změna se neuložila. Zkuste to znovu.",
   "d7d6200d5783eb1a": "Chaty tohoto Prostředí ovládáte z aplikace ChatGPT.",
   "3cfee85e688a0cfd": "Nejdřív se tu přihlaste svým účtem ChatGPT.",

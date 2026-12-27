@@ -1,13 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useEffect } from "react";
-import {
-  changeForm,
-  formsAtom,
-  isSending,
-  keptAtom,
-  quiet,
-  saveForm,
-} from "./forms";
+import { changeForm, formsAtom, isSending, quiet, saveForm } from "./forms";
 import { type Draft, type Form, savedValue } from "./formsView";
 import type { Profile } from "./profileView";
 import type { Reading } from "./readings";
@@ -19,7 +12,6 @@ export function useSaving(
   reading: Extract<Reading<Profile>, { state: "read" }>,
 ) {
   const forms = useAtomValue(formsAtom);
-  const kept = useAtomValue(keptAtom);
   useEffect(() => quiet, []);
   const { value: profile, stale, retry } = reading;
   return {
@@ -27,8 +19,6 @@ export function useSaving(
     stale,
     retry,
     busy: isSending(forms),
-    /** Whether the browser keeps what is being written. */
-    kept,
     form: (name: string): Form => forms[name] ?? {},
     /** What is saved under the name; `read` is what the profile says. */
     saved: (name: string, read: string) =>
