@@ -242,6 +242,95 @@ posixTest(
 );
 
 posixTest(
+  "an Open of a running app looks at it once, and a start that has just begun to listen is seen before the regular pause",
+  async () => {
+    await folderFixture(async (folder) => {
+      const home = join(folder, "..", "home");
+      await mkdir(home);
+      const port = await runnable(folder, "alpha_GEN3", "web");
+      const manager = createFakeServiceManager({
+        runtimeDirectory: join(folder, "..", "runtime"),
+      });
+      await mkdir(manager.runtimeDirectory);
+      const host = linuxHost(manager, home, port);
+      const createRunner = host.createRunner;
+      if (createRunner === undefined) throw new Error("Expected a runner");
+      // How often the app was looked at, and from which look on it listens.
+      let looks = 0;
+      let listensAt = 2;
+      const at: number[] = [];
+      const operations = createModuleOperations({
+        folder,
+        owner: "launchpad",
+        host: {
+          ...host,
+          createRunner: (...args) => {
+            const runner = createRunner(...args);
+            return Object.freeze({
+              ...runner,
+              observeListener: async (
+                ...look: Parameters<typeof runner.observeListener>
+              ) => {
+                at.push(performance.now());
+                return ++looks < listensAt
+                  ? Object.freeze({
+                      kind: "ownership-unconfirmed" as const,
+                      reason: "not-observed",
+                    })
+                  : runner.observeListener(...look);
+              },
+            });
+          },
+        },
+      });
+      const open = (waitMs: number, pollMs?: number) =>
+        operations.ensure("web", {
+          mayStart: true,
+          waitMs,
+          ...(pollMs === undefined ? {} : { pollMs }),
+        });
+      const running = {
+        kind: "module",
+        healthy: true,
+        runtime: { url: `http://127.0.0.1:${port}/` },
+      };
+      try {
+        // Not listening at the look the start ends with, listening right
+        // after it: never the whole pause (here longer than the test).
+        expect(await open(50_000, 40_000)).toMatchObject(running);
+        expect(looks).toBe(2);
+        looks = 0;
+        listensAt = 1;
+        expect(await open(20_000)).toMatchObject(running);
+        expect(looks).toBe(1);
+        // The early look comes once, between the regular ones: the look the
+        // start ends with, the early one, then one at each second.
+        expect((await operations.stop("alpha/web")).kind).toBe("module");
+        looks = 0;
+        at.length = 0;
+        listensAt = 4;
+        expect(await open(20_000, 1_000)).toMatchObject(running);
+        expect(looks).toBe(4);
+        const [first, early, second, third] = at as [
+          number,
+          number,
+          number,
+          number,
+        ];
+        expect(early - first).toBeLessThan(900);
+        expect(second - first).toBeGreaterThanOrEqual(990);
+        expect(second - early).toBeLessThan(1_000);
+        expect(third - second).toBeGreaterThanOrEqual(990);
+      } finally {
+        await operations.stop("alpha/web");
+        await operations.close();
+      }
+    });
+  },
+  30_000,
+);
+
+posixTest(
   "Linux: start, status, logs and stop through the user manager, equal from the CLI and the Launchpad, surviving a Launchpad restart",
   async () => {
     await folderFixture(async (folder) => {
