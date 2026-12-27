@@ -90,6 +90,8 @@ type Answers = {
   writes: string[];
   /** What the first write waits for. */
   held: Promise<void> | null;
+  /** What reading the account waits for. */
+  reading: Promise<void> | null;
   /** GitHub's answers; null where it does not answer. */
   roles: { owner: boolean; member: boolean } | null;
   maintain: boolean | null;
@@ -102,6 +104,7 @@ beforeEach(async () => {
     stars: {},
     writes: [],
     held: null,
+    reading: null,
     roles: { owner: false, member: false },
     maintain: false,
   };
@@ -160,6 +163,7 @@ async function answer(request: Request): Promise<Response> {
       });
     }
     case "/.lazurio/account/environments": {
+      await answers.reading;
       const { login } = answers;
       if (login === null) return new Response(null, { status: 404 });
       return Response.json(
@@ -336,6 +340,9 @@ const drawn = (tab: Tab) =>
   settles(() => tab.frame(`${star("deals")}?.disabled`), false);
 const click = (tab: Tab, name: string) =>
   tab.frame(`void ${star(name)}.click()`);
+/** Whether a star's last click is still being saved. */
+const saving = (tab: Tab, name: string) => () =>
+  tab.frame(`${star(name)}.ariaDisabled`);
 /** Coming back to the window, once what was read is no longer fresh. */
 async function comeBack(tab: Tab) {
   await Bun.sleep(2_100);
@@ -387,25 +394,29 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
-  "a star waiting for its turn is never written for whoever signed in meanwhile",
+  "a star being saved takes no other click, so none is written for whoever signed in meanwhile",
   async () => {
     const release = Promise.withResolvers<void>();
     answers.login = "ada";
-    answers.stars = { ada: [], bob: ["deals"] };
+    answers.stars = { ada: [], bob: ["stock"] };
     answers.held = release.promise;
     const tab = await person.tab();
     await drawn(tab);
     await click(tab, "deals");
     await settles(() => answers.writes, ["ada PUT deals"]);
+    await settles(saving(tab, "deals"), "true");
     await click(tab, "deals");
-    await settles(starredIn(tab), []);
+    // Another star is not held back.
+    await click(tab, "stock");
+    await settles(() => answers.writes, ["ada PUT deals", "ada PUT stock"]);
+    await settles(starredIn(tab), ["deals", "stock"]);
     answers.login = "bob";
     release.resolve();
     // The screen is bob's now, with the star bob has.
-    await settles(starredIn(tab), ["deals"]);
+    await settles(starredIn(tab), ["stock"]);
     await Bun.sleep(300);
-    expect(answers.writes).toEqual(["ada PUT deals"]);
-    expect(answers.stars.bob).toEqual(["deals"]);
+    expect(answers.writes).toEqual(["ada PUT deals", "ada PUT stock"]);
+    expect(answers.stars).toEqual({ ada: ["stock", "deals"], bob: ["stock"] });
     expect(
       await tab.frame("document.querySelector('[role=alert]')"),
     ).toBeNull();
@@ -414,20 +425,21 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
-  "two quick clicks of one person are both written, in their order",
+  "a saved star stands while the account is read again",
   async () => {
-    const release = Promise.withResolvers<void>();
     answers.login = "ada";
-    answers.held = release.promise;
     const tab = await person.tab();
     await drawn(tab);
+    const release = Promise.withResolvers<void>();
+    answers.reading = release.promise;
     await click(tab, "deals");
-    await settles(() => answers.writes, ["ada PUT deals"]);
-    await click(tab, "deals");
+    await settles(() => answers.stars.ada, ["deals"]);
+    await settles(saving(tab, "deals"), "false");
+    await Bun.sleep(300);
+    expect(await starredIn(tab)()).toEqual(["deals"]);
     release.resolve();
-    await settles(() => answers.writes, ["ada PUT deals", "ada DELETE deals"]);
-    await settles(starredIn(tab), []);
-    expect(answers.stars.ada).toEqual([]);
+    await Bun.sleep(300);
+    expect(await starredIn(tab)()).toEqual(["deals"]);
   },
   30_000,
 );

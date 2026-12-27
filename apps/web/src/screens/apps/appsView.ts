@@ -1,8 +1,4 @@
-import {
-  type Account,
-  type accountWriter,
-  createAccountFavourites,
-} from "@lazurio/platform/launchpad/account";
+import type { Account } from "@lazurio/platform/launchpad/account";
 import {
   type AppsTile,
   appsHeading,
@@ -90,6 +86,8 @@ export type AppsSources = Readonly<{
   /** Undefined until it is read, null where there is none. */
   account: Account | null | undefined;
   favorites: (group: CatalogGroupEntry) => readonly string[];
+  /** Whether a star's last click is still being saved. */
+  saving: (group: CatalogGroupEntry, key: string) => boolean;
   roles: (group: CatalogGroupEntry) => Roles;
   /** The personal space's verified holder. */
   holder: string | null;
@@ -168,35 +166,6 @@ export const withFavorite = (
   wanted: boolean,
 ): readonly string[] =>
   list.includes(key) === wanted ? list : toggleFavorite(list, key);
-
-/** One person's favourites in the account. The gateway writes for whoever is
- * signed in as a request comes, so only the write a click sends at once goes
- * without asking. One that waited for another first asks whether the person
- * is `still` there; for anybody else it is dropped. */
-export function personFavourites(
-  initial: Account["favourites"],
-  write: ReturnType<typeof accountWriter>,
-  still: () => Promise<boolean>,
-) {
-  let clicked = false;
-  const favourites = createAccountFavourites(
-    initial,
-    async (method, path) => (clicked || (await still())) && write(method, path),
-  );
-  return {
-    list: favourites.list,
-    star(slug: string, key: string, wanted: boolean): Promise<boolean> {
-      if (favourites.list(slug).includes(key) === wanted)
-        return Promise.resolve(true);
-      clicked = true;
-      try {
-        return favourites.toggle(slug, key);
-      } finally {
-        clicked = false;
-      }
-    },
-  };
-}
 
 /** The rows with the home Organization beside the name of each shared Module
  * whose name alone would not tell it from another row. */

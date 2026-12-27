@@ -13,7 +13,6 @@ import {
   type AppsGroup,
   appsGroups,
   groupFound,
-  personFavourites,
   verified,
   withFavorite,
 } from "./appsView";
@@ -147,6 +146,7 @@ const shown = (
       account: input.account ?? null,
       favorites: (group) =>
         group.sections === null ? [] : (input.favorites ?? []),
+      saving: () => false,
       roles: () => ({
         owner: input.owner ?? false,
         member: input.member ?? false,
@@ -398,44 +398,5 @@ describe("the favourites", () => {
       "m:stock",
     ]);
     expect(withFavorite(["m:stock"], "m:deals", false)).toEqual(["m:stock"]);
-  });
-
-  /** An account whose first write waits to be let go. */
-  const written = (still: () => Promise<boolean>) => {
-    const writes: string[] = [];
-    const first = Promise.withResolvers<boolean>();
-    const favourites = personFavourites(
-      new Map(),
-      (method) => {
-        writes.push(method);
-        return writes.length === 1 ? first.promise : Promise.resolve(true);
-      },
-      still,
-    );
-    return { favourites, writes, first };
-  };
-
-  test("a write that waited is sent only while its person is still there", async () => {
-    for (const [still, expected] of [
-      [true, ["PUT", "DELETE"]],
-      [false, ["PUT"]],
-    ] as const) {
-      const { favourites, writes, first } = written(async () => still);
-      const clicks = [
-        favourites.star("example", "m:deals", true),
-        favourites.star("example", "m:deals", false),
-      ];
-      // The first one goes at once, without asking.
-      expect(writes).toEqual(["PUT"]);
-      first.resolve(true);
-      expect(await Promise.all(clicks)).toEqual([true, still]);
-      expect(writes).toEqual([...expected]);
-    }
-  });
-
-  test("a star that already is as wanted is not written", async () => {
-    const { favourites, writes } = written(async () => true);
-    expect(await favourites.star("example", "m:deals", false)).toBe(true);
-    expect(writes).toEqual([]);
   });
 });
