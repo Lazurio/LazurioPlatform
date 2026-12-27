@@ -201,6 +201,7 @@
   "50961c67ff831d25": "Cancelled",
   "47edb71c742ac119": "There is not enough free space.",
   "a708a54699867d63": "The upload was interrupted. Try again.",
+  "f3730a7dd9256765": "It could not be verified that the file was uploaded. Look in the folder before you upload it again.",
   "2e56530c64eb0c9a": "This name cannot be used here. Rename the file and try again.",
   "e11de9522fb67a56": "The folder no longer exists.",
   "7a2750d4267c96e4": "The upload failed. Try again.",

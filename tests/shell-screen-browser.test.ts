@@ -502,7 +502,7 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
-  "an upload that ended with the screen is said when it opens again, once",
+  "an upload whose answer the screen did not wait for is said when it opens again, once",
   async () => {
     const open = async () => {
       await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
@@ -522,7 +522,7 @@ test.skipIf(!runs)(
         true,
       );
       await open();
-      expect(await uploads()).toMatch(/nedošlo\.bin.*přerušilo/);
+      expect(await uploads()).toMatch(/nedošlo\.bin.*nepodařilo ověřit/);
       await open();
       expect(await uploads()).toBeNull();
     } finally {
