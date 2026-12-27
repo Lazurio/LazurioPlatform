@@ -1327,7 +1327,7 @@ export function environmentSettingsHref(
 
 /** A tool of the current Environment in Chat's panel (`<lazurio-tools>`). */
 export type PanelTool = Readonly<{
-  icon: "apps" | "folder" | "integrations" | "automate";
+  icon: "apps" | "folder" | "link" | "automate";
   label: string;
   href: string;
   /** The screen of this tool, which the host may draw itself. */
@@ -1367,7 +1367,7 @@ export function panelTools(
       ? []
       : [
           {
-            icon: "integrations" as const,
+            icon: "link" as const,
             label: copy.integrations,
             href: screens.connections ?? page("integrations"),
             screen: "connections" as const,

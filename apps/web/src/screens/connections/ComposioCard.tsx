@@ -1,6 +1,7 @@
 import { useGT } from "gt-react";
 import { useState } from "react";
 import { OwnTab } from "~/components/OwnTab";
+import { Stale } from "~/components/Stale";
 import { Button } from "~/components/ui/button";
 import {
   Dialog,
@@ -32,9 +33,11 @@ export function ComposioCard({
   const connect =
     entry.state === "signed-out"
       ? (size: "sm" | "default") => (
-          <OwnTab size={size} href={entry.page} aria-description={entry.name}>
-            {gt`Connect`}
-          </OwnTab>
+          <Stale stale={entry.checking} className="grid">
+            <OwnTab size={size} href={entry.page} aria-description={entry.name}>
+              {gt`Connect`}
+            </OwnTab>
+          </Stale>
         )
       : null;
   const points: readonly (readonly [IconName, string])[] = [

@@ -2,7 +2,7 @@ import { useAtom, useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Notice } from "~/components/Notice";
 import { Page } from "~/components/Page";
 import { SearchField } from "~/components/SearchField";
@@ -17,16 +17,45 @@ import {
   applicationsAtom,
   checkAgain,
   overviewAtom,
+  returnedAtom,
   searchAtom,
+  watchReturn,
 } from "./connectionsAtoms";
 import {
   connectionsList,
   connectionsPlace,
   entryOf,
-  namesApplication,
+  missing,
+  outdated,
+  type Reading,
   troubles,
 } from "./connectionsView";
 import { ListView } from "./ListView";
+
+/** How far a reading is. A failed one that is asked again is waited for. */
+const readingOf = (
+  result: AsyncResult.AsyncResult<unknown, unknown>,
+): Reading =>
+  AsyncResult.isInitial(result)
+    ? "waits"
+    : AsyncResult.isSuccess(result)
+      ? "read"
+      : result.waiting
+        ? "waits"
+        : "failed";
+
+/** When what a result shows was read; null where it shows nothing. */
+const readAt = (
+  result: AsyncResult.AsyncResult<unknown, unknown>,
+): number | null =>
+  AsyncResult.isSuccess(result)
+    ? result.timestamp
+    : AsyncResult.isFailure(result)
+      ? (Option.getOrNull(result.previousSuccess)?.timestamp ?? null)
+      : null;
+
+const rowOf = (id: string) =>
+  document.querySelector<HTMLElement>(`[data-entry="${CSS.escape(id)}"]`);
 
 /** Connections: the apps this Environment's agents use (decision F42), over
  * the Launchpad's `/api/integrations`. The empty place is the list, `app/<id>`
@@ -40,14 +69,24 @@ export default function ConnectionsScreen() {
   const reading = useAtomValue(overviewAtom);
   const asked = useAtomValue(applicationsAtom);
   const [search, setSearch] = useAtom(searchAtom);
+  const [returned, setReturned] = useAtom(returnedAtom);
   const [checking, setChecking] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
   const before = useRef(at);
+  const left = useRef<Readonly<{ on: Element; id: string | null }> | null>(
+    null,
+  );
 
   const overview = Option.getOrNull(AsyncResult.value(reading));
   const applications = Option.getOrNull(AsyncResult.value(asked));
+  const old = {
+    overview: outdated(returned, readAt(reading)),
+    applications: outdated(returned, readAt(asked)),
+  };
   const list =
-    overview === null ? null : connectionsList(overview, applications, locale);
+    overview === null
+      ? null
+      : connectionsList(overview, applications, locale, old);
   const busy = reading.waiting || asked.waiting;
 
   useEffect(() => {
@@ -59,12 +98,9 @@ export default function ConnectionsScreen() {
     // the way back the app one came from.
     const from = connectionsPlace(before.current);
     if (before.current !== at) {
-      const row =
-        from?.kind === "app" && at === ""
-          ? document.querySelector<HTMLElement>(
-              `[data-entry="${CSS.escape(from.id)}"]`,
-            )
-          : null;
+      const found = from?.kind === "app" && at === "" ? rowOf(from.id) : null;
+      // A row still being checked takes no focus.
+      const row = found?.closest("[inert]") ? null : found;
       (row ?? title.current)?.focus({ preventScroll: true });
       (row ?? title.current)?.scrollIntoView({
         block: row === null ? "end" : "center",
@@ -77,12 +113,50 @@ export default function ConnectionsScreen() {
     setChecking(true);
     checkAgain();
   };
+  const back = useEffectEvent(() => {
+    const on = document.activeElement;
+    left.current =
+      on === null || on === document.body
+        ? null
+        : {
+            on,
+            id:
+              on
+                .closest("li")
+                ?.querySelector("[data-entry]")
+                ?.getAttribute("data-entry") ?? null,
+          };
+    setReturned(Date.now());
+    check();
+  });
+  useEffect(() => watchReturn(() => back()), []);
+
+  // The link that led away was out of reach while its state was read again:
+  // the focus returns to it, or to where it was.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once either reading is new again
+  useEffect(() => {
+    if (left.current === null) return;
+    const { on, id } = left.current;
+    if (on.isConnected && on.closest("[inert]")) return;
+    left.current = null;
+    if (document.activeElement !== document.body) return;
+    const target = on.isConnected
+      ? (on as HTMLElement)
+      : ((id === null ? null : rowOf(id)) ?? title.current);
+    target?.focus({ preventScroll: true });
+  }, [old.overview, old.applications]);
+
   const retry = (
     <Button variant="outline" disabled={busy} onClick={check}>
       {gt`Try again`}
     </Button>
   );
-  const failed = AsyncResult.isFailure(reading) && !reading.waiting;
+  const readings = {
+    overview: readingOf(reading),
+    applications: readingOf(asked),
+  };
+  const failed = readings.overview === "failed";
+  const status = checking ? gt`Checking the connections…` : "";
   const unread = (
     <Notice action={retry}>{gt`The connections could not be read.`}</Notice>
   );
@@ -90,15 +164,32 @@ export default function ConnectionsScreen() {
   if (place?.kind !== "list") {
     const entry =
       place === null || list === null ? null : entryOf(list, place.id);
-    if (entry !== null) return <AppView entry={entry} nameRef={title} />;
-    const waits =
-      place !== null &&
-      (list === null ||
-        (namesApplication(place.id) && AsyncResult.isInitial(asked)));
+    if (entry !== null) {
+      const unasked =
+        entry.kind === "application" && readings.applications === "failed";
+      return (
+        <AppView
+          entry={entry}
+          nameRef={title}
+          status={status}
+          trouble={
+            unasked || (entry.kind === "app" && failed) ? (
+              <Troubles
+                failed={!unasked}
+                sources={[]}
+                applications={unasked}
+                retry={retry}
+              />
+            ) : null
+          }
+        />
+      );
+    }
+    const why = place === null ? "absent" : missing(place.id, list, readings);
     return (
       <Page title={gt`Integrations`} titleRef={title} above={<BackToList />}>
         <div className="mt-6 flex flex-1 flex-col">
-          {!waits ? (
+          {why === "absent" ? (
             <Notice
               action={
                 <Button variant="outline" onClick={() => navigate("")}>
@@ -108,8 +199,12 @@ export default function ConnectionsScreen() {
             >
               {gt`This app is not among the integrations.`}
             </Notice>
-          ) : failed ? (
+          ) : why === "overview-failed" ? (
             unread
+          ) : why === "applications-failed" ? (
+            <Notice action={retry}>
+              {gt`Which Applications of the Organization you may use could not be verified.`}
+            </Notice>
           ) : (
             <Skeleton className="h-20 animate-late rounded-xl" />
           )}
@@ -146,27 +241,28 @@ export default function ConnectionsScreen() {
       }
     >
       <p role="status" className="sr-only">
-        {checking ? gt`Checking the connections…` : ""}
+        {status}
       </p>
       <div className="mt-6 flex flex-1 flex-col">
         {overview === null || list === null ? (
           failed ? (
             unread
           ) : (
-            <Reading />
+            <FirstReading />
           )
         ) : (
           <>
             <Troubles
               failed={failed}
               sources={troubles(overview)}
-              applications={AsyncResult.isFailure(asked) && !asked.waiting}
+              applications={readings.applications === "failed"}
               retry={retry}
             />
             <ListView
               list={list}
               overview={overview}
               search={search}
+              old={old.overview}
               check={checkButton}
             />
           </>
@@ -223,7 +319,7 @@ function Troubles({
 }
 
 /** The first reading asks several services and may take seconds. */
-function Reading() {
+function FirstReading() {
   const gt = useGT();
   return (
     <div className="animate-late">

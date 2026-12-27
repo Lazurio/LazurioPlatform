@@ -5,25 +5,20 @@ import {
   tileShareTarget,
   workspaceTabsTarget,
 } from "@lazurio/platform/launchpad/apps-view";
+import type { CatalogGroupEntry } from "@lazurio/platform/launchpad/catalog-view";
 import { catalogOrganizationKey } from "@lazurio/platform/organizations/catalog-selection";
 import { currentEnvironment } from "@lazurio/platform/shell/contract";
-import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
 import { Button } from "~/components/ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "~/components/ui/menu";
 import { Icon } from "~/icons/Icon";
 import type { IconName } from "~/icons/paths";
-import { maintainerAtom, starsPending, toggleStar } from "./appsAtoms";
-import {
-  type AppsGroup,
-  type AppsSources,
-  type Copy,
-  dashboardOf,
-} from "./appsView";
+import { maintainerAtom, setStar, starsPending } from "./appsAtoms";
+import { type AppsSources, type Copy, dashboardOf, verified } from "./appsView";
 
 type MenuProps = Readonly<{
   tile: AppsTile;
-  group: AppsGroup;
+  group: CatalogGroupEntry;
   sources: AppsSources;
   copy: Copy;
 }>;
@@ -47,7 +42,7 @@ export function AppMenu(props: MenuProps) {
   );
 }
 
-function Items({ tile, group: { group }, sources, copy }: MenuProps) {
+function Items({ tile, group, sources, copy }: MenuProps) {
   const dashboard = dashboardOf(sources.shell);
   const { owner } = sources.roles(group);
   const share = tileShareTarget(tile, group, {
@@ -66,8 +61,11 @@ function Items({ tile, group: { group }, sources, copy }: MenuProps) {
     <>
       {tile.kind === "module" || tile.kind === "repository" ? (
         <MenuItem
-          disabled={starsPending(group, sources.account)}
-          onClick={() => void toggleStar(group, tile.key)}
+          disabled={
+            starsPending(group, sources.account) ||
+            sources.saving(group, tile.key)
+          }
+          onClick={() => void setStar(group, tile.key, !tile.favorite)}
         >
           <Icon name="star" fill={tile.favorite ? "currentColor" : "none"} />
           {tile.favorite ? copy.appsFavoriteRemove : copy.appsFavoriteAdd}
@@ -126,10 +124,7 @@ function MaintainerItem({
   href,
   copy,
 }: Readonly<{ at: string; href: string; copy: Copy }>) {
-  const maintains = AsyncResult.getOrElse(
-    useAtomValue(maintainerAtom(at)),
-    () => false,
-  );
+  const maintains = verified(useAtomValue(maintainerAtom(at)), false);
   return maintains ? (
     <TabItem icon="key" href={href}>
       {copy.appsModuleAccess}

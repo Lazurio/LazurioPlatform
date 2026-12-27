@@ -7,16 +7,19 @@ import {
   groupDashboardSlug,
   type NewModuleOffer,
   newModuleOffer,
+  ownerApplications,
   sharedApplicationsSection,
 } from "@lazurio/platform/launchpad/apps-view";
 import type { CatalogGroupEntry } from "@lazurio/platform/launchpad/catalog-view";
 import type { PublicEntry } from "@lazurio/platform/launchpad/chat";
+import { toggleFavorite } from "@lazurio/platform/launchpad/favorites";
 import type { messages } from "@lazurio/platform/launchpad/messages";
 import type { Catalog } from "@lazurio/platform/organizations/catalog";
 import {
   currentEnvironment,
   type Shell,
 } from "@lazurio/platform/shell/contract";
+import { AsyncResult } from "effect/reactivity";
 import { searchable } from "../files/filesView";
 
 // Pure rules of the Apps screen: how the tiles the Launchpad's own rules make
@@ -53,7 +56,8 @@ export type AppRow = Readonly<{
 /** One Organization's applications, or the personal space's. */
 export type AppsGroup = Readonly<{
   key: string;
-  group: CatalogGroupEntry;
+  /** Null for an Organization the Folder does not have yet. */
+  group: CatalogGroupEntry | null;
   name: string;
   /** The Organization's page in the Dashboard. */
   dashboard: string | null;
@@ -82,6 +86,8 @@ export type AppsSources = Readonly<{
   /** Undefined until it is read, null where there is none. */
   account: Account | null | undefined;
   favorites: (group: CatalogGroupEntry) => readonly string[];
+  /** Whether a star's last click is still being saved. */
+  saving: (group: CatalogGroupEntry, key: string) => boolean;
   roles: (group: CatalogGroupEntry) => Roles;
   /** The personal space's verified holder. */
   holder: string | null;
@@ -144,6 +150,73 @@ function rowOf(tile: AppsTile, copy: Copy): AppRow {
   };
 }
 
+/** What a permission's last answer allows. An answer that failed keeps the
+ * one before it, which holds for what is only read; a permission nobody
+ * could verify now is none. */
+export const verified = <A>(
+  answer: AsyncResult.AsyncResult<A, unknown>,
+  none: A,
+): A => (AsyncResult.isSuccess(answer) ? answer.value : none);
+
+/** The list with the favourite in it or not, as is wanted: the list may have
+ * changed elsewhere since the star was drawn. */
+export const withFavorite = (
+  list: readonly string[],
+  key: string,
+  wanted: boolean,
+): readonly string[] =>
+  list.includes(key) === wanted ? list : toggleFavorite(list, key);
+
+/** The rows with the home Organization beside the name of each shared Module
+ * whose name alone would not tell it from another row. */
+function toldApart(
+  rows: readonly Readonly<{ row: AppRow; home: string | null }>[],
+): readonly AppRow[] {
+  const named = Map.groupBy(rows, ({ row }) => searchable(row.name));
+  return rows.map(({ row, home }) =>
+    home === null || named.get(searchable(row.name))?.length === 1
+      ? row
+      : { ...row, name: `${row.name} (${home})` },
+  );
+}
+
+/** The Applications of the Organization this Environment belongs to while
+ * the Folder has none yet, so before its first checkout. */
+function beforeCheckout(
+  { shell, account }: AppsSources,
+  copy: Copy,
+): readonly AppsGroup[] {
+  const own = ownerApplications(
+    shell === null ? null : currentEnvironment(shell),
+    account?.applications ?? null,
+    dashboardOf(shell),
+    copy,
+  );
+  if (own === null) return [];
+  const { organization, section } = own;
+  const cards = section.tiles.flatMap((tile) => {
+    const href = hrefOf(tile);
+    return href === null ? [] : [cardOf(tile, href)];
+  });
+  return [
+    {
+      key: organization,
+      group: null,
+      name:
+        shell?.organizations.find(
+          (each) => each.slug.toLowerCase() === organization.toLowerCase(),
+        )?.name ?? organization,
+      dashboard: dashboardOf(shell)(organization),
+      page: "/",
+      note: null,
+      favorites: [],
+      sections: [{ key: "all", title: null, cards }],
+      unavailable: [],
+      offer: null,
+    },
+  ];
+}
+
 /** Everything the screen shows, group by group in the catalog's order. */
 export function appsGroups(
   sources: AppsSources,
@@ -152,7 +225,9 @@ export function appsGroups(
   const { catalog, entry, shell, account } = sources;
   const dashboard = dashboardOf(shell);
   const current = shell === null ? null : currentEnvironment(shell);
-  return appsScopes(catalog, copy).map((group, index): AppsGroup => {
+  const groups = appsScopes(catalog, copy);
+  if (groups.length === 0) return beforeCheckout(sources, copy);
+  return groups.map((group, index): AppsGroup => {
     const offer = newModuleOffer(group, {
       ...sources.roles(group),
       holder: sources.holder,
@@ -170,14 +245,18 @@ export function appsGroups(
       },
     );
     const favorites: AppCard[] = [];
-    const unavailable: AppRow[] = [];
+    const closed: { row: AppRow; home: string | null }[] = [];
     const cards = (list: readonly AppsTile[]) =>
       list.flatMap((tile) => {
         // A guest Module is only looked at here.
         const href = tile.kind === "guest" ? null : hrefOf(tile);
         if (href === null) {
           // A repository without a page is no application at all.
-          if (tile.kind !== "repository") unavailable.push(rowOf(tile, copy));
+          if (tile.kind !== "repository")
+            closed.push({
+              row: rowOf(tile, copy),
+              home: tile.kind === "guest" ? tile.guest.homeOrganization : null,
+            });
           return [];
         }
         const card = cardOf(tile, href);
@@ -224,6 +303,7 @@ export function appsGroups(
         })),
       });
     const sections = [{ key: "all", title: null, cards: plain }, ...named];
+    const unavailable = toldApart(closed);
     const heading = appsHeading(group, copy, dashboard);
     const nothing =
       favorites.length === 0 &&

@@ -34,12 +34,18 @@ export async function askLaunchpad(
 /** What the Launchpad says, as it was last read. Whoever shows it again sees
  * that at once while it is read anew; so does the person who comes back to
  * the window, from another tab where they signed in or from work an agent
- * did meanwhile. */
+ * did meanwhile. A read without an answer ends after a minute, so that the
+ * person can ask again; the slowest honest answer, of all the sources of the
+ * connections in turn, comes sooner. */
 export const launchpadAtom = <A>(
   label: string,
   read: (signal: AbortSignal) => Promise<A>,
 ) =>
-  Atom.make(Effect.tryPromise({ try: read, catch: (cause) => cause })).pipe(
+  Atom.make(
+    Effect.tryPromise({ try: read, catch: (cause) => cause }).pipe(
+      Effect.timeout("1 minute"),
+    ),
+  ).pipe(
     Atom.setIdleTTL("5 minutes"),
     Atom.swr({
       staleTime: "2 seconds",

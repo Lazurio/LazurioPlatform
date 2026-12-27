@@ -84,6 +84,12 @@ export function useEntryWords(): (entry: Entry) => Said | null {
                 : gt`Connected`,
             tone: "good",
           };
+        if (entry.step === "tools")
+          return quiet(
+            entry.harness
+              ? gt`An agent connects it in Claude Code or Codex.`
+              : gt`Composio is connected, but agents do not use it: it is off in the tools.`,
+          );
         if (entry.step === "connect" || path.path !== null)
           return entry.about === null ? null : quiet(entry.about);
         if (entry.harness)

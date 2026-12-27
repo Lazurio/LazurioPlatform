@@ -240,6 +240,7 @@
   "c692c133fd042255": "Odpojit",
   "86a99c2fdac34df7": "Spravovat",
   "d49482589fd0dee7": "+ Účet",
+  "3e8abe547668066d": "Otevřít nástroje",
   "70a487ed4333624d": "Co je potřeba",
   "1da469c629fc3dbf": "Připojit znovu",
   "be53fcb88a74fd09": "Upravit",
@@ -336,6 +337,7 @@
     ]
   ],
   "923433741e1c10a2": "Připojeno",
+  "3b2bc8d43bde36b8": "Composio je připojené, ale agenti ho nepoužívají: v nástrojích je vypnuté.",
   "649262eb5e1f6479": "Připojí ji agent v Claude Code nebo Codexu.",
   "bcfb6cbce840a317": "Firemní aplikace u Googlu ještě není nastavená.",
   "224032065eddb3ea": "Firemní aplikace u Microsoftu ještě není nastavená.",
