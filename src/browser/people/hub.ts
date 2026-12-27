@@ -231,11 +231,14 @@ type Refresh = {
   /** Chrome may have dropped what the page drew after the newest frame. */
   missed: boolean;
   timer: ReturnType<typeof setTimeout> | null;
-  /** When it was last asked, and whether the next frame is the answer. */
+  /** When it was last asked: the next frame is the answer, and the one after
+   * it tells whether the page had stopped at all. */
   at: number;
-  asked: boolean;
-  /** How long the page has to be silent (`quietMs`), and since when Chrome
-   * waits for nothing but its next change. */
+  phase: "asked" | "answered" | "over";
+  /** How long the page has to be silent (`quietMs`): the last pauses between
+   * its changes, the least wait, and since when Chrome waits for nothing but
+   * the next change. */
+  pauses: number[];
   wait: number;
   since: number;
 };
@@ -439,13 +442,14 @@ const stallMs = 2_000;
  * ack and a frame cross on the way) and acks bring no frame for a while,
  * the screencast starts again, whose first frame is the page as it is. At
  * most once in `refreshEveryMs`: the page is asked later, never not at all.
- * The while is the shortest `quietMs`, or twice the longest pause seen
- * between the page's changes, up to the longest: a page that changes a few
- * times a second for ever is not restarted, which on a slow link would send
- * its frames too early and add to the lag. A page silent for the longest
- * starts from the shortest again. */
+ * The while is twice the longest of the page's last pauses between changes
+ * (`keptPauses`), within `quietMs`, and its least doubles each time a page
+ * went on after it: a page that changes a few times a second for ever is soon
+ * not restarted, which on a slow link would send its frames too early and add
+ * to the lag. A page silent for the longest starts from the shortest again. */
 const chromeFull = 2;
-const quietMs = Object.freeze({ shortest: 100, longest: 800 });
+const quietMs = Object.freeze({ shortest: 100, longest: 1_250 });
+const keptPauses = 4;
 const refreshEveryMs = 1_000;
 /** Unacknowledged frames remembered per viewer: enough for any window, and
  * a bound for a viewer that never acknowledges. */
@@ -2003,7 +2007,8 @@ export class BrowserHub {
           missed: false,
           timer: null,
           at: 0,
-          asked: false,
+          phase: "over",
+          pauses: [],
           wait: quietMs.shortest,
           since: 0,
         },
@@ -2527,7 +2532,11 @@ export class BrowserHub {
     if (refresh.missed)
       refresh.timer ??= setTimeout(
         () => this.refresh(tab),
-        Math.max(refresh.wait, refresh.at + refreshEveryMs - now),
+        Math.max(
+          refresh.wait,
+          Math.min(2 * Math.max(0, ...refresh.pauses), quietMs.longest),
+          refresh.at + refreshEveryMs - now,
+        ),
       );
   }
 
@@ -2537,7 +2546,7 @@ export class BrowserHub {
     refresh.timer = null;
     if (!tab.watched) return;
     refresh.at = Date.now();
-    refresh.asked = true;
+    refresh.phase = "asked";
     void this.updateScreencast(tab, true);
   }
 
@@ -2557,13 +2566,21 @@ export class BrowserHub {
     const now = Date.now();
     const pause = now - refresh.since;
     refresh.since = now;
-    const answer = refresh.asked;
-    refresh.asked = false;
-    if (answer) return true;
-    refresh.wait =
-      pause >= quietMs.longest
-        ? quietMs.shortest
-        : Math.min(Math.max(refresh.wait, 2 * pause), quietMs.longest);
+    if (refresh.phase === "asked") {
+      refresh.phase = "answered";
+      return true;
+    }
+    if (pause >= quietMs.longest) {
+      refresh.pauses = [];
+      refresh.wait = quietMs.shortest;
+    } else {
+      refresh.pauses.push(pause);
+      if (refresh.pauses.length > keptPauses) refresh.pauses.shift();
+      // It had not stopped: the refresh was not needed.
+      if (refresh.phase === "answered")
+        refresh.wait = Math.min(2 * refresh.wait, quietMs.longest);
+    }
+    refresh.phase = "over";
     return false;
   }
 

@@ -2709,7 +2709,7 @@ test("a page that changes a few times a second for ever is soon not restarted; o
   await until(() => starts() === learned + 1);
   chromeFrame(browser, id(1), 799);
   await catchUp();
-  await settle(1_100);
+  await settle(1_400);
   hold();
   await catchUp();
   const at = performance.now();
@@ -2717,6 +2717,29 @@ test("a page that changes a few times a second for ever is soon not restarted; o
   expect(performance.now() - at).toBeLessThan(350);
   hub.stop();
 }, 15_000);
+
+test("a stop after uneven changes is asked for soon: only the last pauses count, not one long before", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, starts, hold, catchUp } = await heldPage(browser);
+  await catchUp();
+  await until(() => starts() === 2);
+  chromeFrame(browser, id(1), 799);
+  await catchUp();
+  // The page goes on after a pause of 600 ms, in small steps, then stops.
+  await settle(600);
+  for (let n = 0; n < 8; n++) {
+    chromeFrame(browser, id(1), 700 + n);
+    await catchUp();
+    await settle(20);
+  }
+  expect(starts()).toBe(2);
+  hold();
+  await catchUp();
+  const at = performance.now();
+  await until(() => starts() === 3);
+  expect(performance.now() - at).toBeLessThan(500);
+  hub.stop();
+});
 
 test("a refresh Chrome refuses is tried again", async () => {
   const browser = new FakeBrowser([tab(1)]);

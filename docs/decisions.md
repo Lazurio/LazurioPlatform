@@ -11867,8 +11867,9 @@ end.
      100 ms, the hub starts the same screencast again, whose first frame is the page as it is. A
      picture the viewers have already is not sent. It asks at most once a second, later rather
      than not at all, and a frame that comes first makes it needless. A page that changes a few
-     times a second for ever is not restarted: the hub waits twice the longest pause it saw
-     between the page's changes, up to 800 ms, until the page is silent that long (with 100 ms
+     times a second for ever is soon not restarted: the hub waits twice the longest of the last
+     four pauses between the page's changes, and at least twice as long as before each time the
+     page went on after a restart, up to 1.25 s, until the page is silent that long (with 100 ms
      alone, a page that changes five times a second lagged 0.3 s more at 1 Mbit/s). A screencast
      Chrome refuses to start is started again within 2 s.
    - **The numbers, measured** on 2026-10-13 with the harness of #370: the real view service
