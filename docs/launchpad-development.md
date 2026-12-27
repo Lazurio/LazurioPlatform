@@ -53,11 +53,17 @@ views for Organizations, Environments, Buddy, Applications, Documents and
 Integrations. A host such as Chat or Bots supplies context, opens a view and
 handles return without copying pages or adding outer navigation. Keep the [versioned shell interface](../src/shell/interface.ts)
 compatible or announce a new version first ([F36](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer)). [0237](decision-register.md#0237--one-source-of-the-shell-the-dashboard-loads-the-released-lazurio-shell-instead-of-keeping-its-own-copy) describes how
-the Dashboard is to consume the released shell. The choice of components or
-frames for additional views is open.
+the Dashboard is to consume the released shell. A shared view is a screen of
+the Platform in a frame: `<lazurio-screen>` places it, the host keeps the
+address and the history ([F36's addendum of 2026-12-26](decisions.md#f36-addendum-of-2026-12-26-a-screen-of-the-platform-inside-chat)).
+The screens are written in [`apps/web`](../apps/web/README.md) on the stack of
+T3 Code ([F76](decisions.md#f76--the-platforms-web-new-screens-on-the-stack-of-t3-code-in-a-package-of-their-own)).
+The Skills page of Apps reads `GET /api/skills` and `GET /api/skills/document`,
+which answer only where the screens do ([F76's addendum of 2026-12-27](decisions.md#f76-addendum-of-2026-12-27-the-skills-agents-find-here-read-by-the-launchpad)).
 
-- The proposed Chat settings use the same underlying preferences and roles
-  as Launchpad. Recovery stays available through Launchpad independently.
+- Settings are one place, Chat's own dialog. Lazurio's sections in it are a
+  screen of the Platform over the same preferences and roles as Launchpad.
+  Recovery stays available through Launchpad independently.
 - Keep the thread and its draft when opening an Application and returning.
   If a view fails while access remains valid, leave the conversation usable.
   Recheck access on return. A return link cannot grant access.
@@ -1419,7 +1425,10 @@ matched them; `.cache`, `.git` and editor folders are the normal case. No
 allowlist, no planned slots, no `launchpad.gen3*.json`, no state: the CLI recomputes
 the catalog on every read, and the Launchpad keeps its last reading only while a watch
 of the directories it found tells of no change (`catalog-reading.ts`, F36's note of
-2026-10-20 (2)). A candidate that cannot be read keeps its typed reason
+2026-10-20 (2)). Nová karta's overview names its running Modules by that reading, taken
+once per overview. The module lifecycle never uses it: every verb reads anew, and the
+Launchpad's sweep reads once for the apps in use and once for the built apps, then
+names an app again before it puts it to sleep. A candidate that cannot be read keeps its typed reason
 (`canonical-documents-required`, `organization-conflict`, `template-not-runtime`,
 `organization-changed`, `organization-unavailable` for a link or a directory that is
 not the user's) and never hides the others; two candidates that declare the same

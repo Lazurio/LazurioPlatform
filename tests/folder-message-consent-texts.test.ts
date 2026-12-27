@@ -4,6 +4,7 @@ import { renderBuddyFolder } from "../src/folder/buddy-gen4";
 import { deviceAgentRules } from "../src/folder/device-agent";
 import { messagesRuleName } from "../src/folder/messages-rule";
 import {
+  approvalWithSettings,
   messagesApproval,
   messagesApprovalAlways,
   messagesByMandate,
@@ -679,6 +680,10 @@ test("each rule that asks for an approval says on its own that a consent given i
     for (const locale of ["cs", "en"] as const)
       for (const part of says[locale]) expect(rule[locale]).toMatch(part);
   // Only the user turns it off, and the agent names where.
-  expect(messagesApproval.cs).toContain("Nastavení, kde ho smí vypnout jen");
-  expect(messagesApproval.en).toContain("Settings, where only the user can");
+  expect(approvalWithSettings(undefined).cs).toContain(
+    "Nastavení, kde ho smí vypnout jen",
+  );
+  expect(approvalWithSettings(undefined).en).toContain(
+    "Settings, where only the user can",
+  );
 });
