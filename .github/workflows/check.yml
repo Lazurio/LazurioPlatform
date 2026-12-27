@@ -45,6 +45,7 @@ jobs:
     outputs:
       lane: ${{ steps.scope.outputs.lane }}
       macos: ${{ steps.scope.outputs.macos }}
+      compiled: ${{ steps.scope.outputs.compiled }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: github.event_name == 'pull_request'
@@ -57,10 +58,17 @@ jobs:
       # or failed diff, and every push to main run everything.
       # macOS: a changed path of the readiness check, its tests or the module
       # templates; a failed diff runs them too.
+      # Compiled: a changed path that decides how the product is compiled.
       - id: scope
         run: |
           lane=full
           macos=false
+          compiled=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]] &&
+            changed=$(git diff --no-renames --name-only HEAD^1 HEAD) &&
+            ! grep -qE '^(scripts/(compile-flags|release-build|smoke-candidate)\.ts|package\.json|bun\.lock|\.github/workflows/(check|release)\.yml)$' <<<"$changed"; then
+            compiled=false
+          fi
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             if changed=$(git diff --no-renames --name-only HEAD^1 HEAD); then
               if [[ -n "$changed" ]] &&
@@ -76,7 +84,8 @@ jobs:
           fi
           echo "lane=$lane" >> "$GITHUB_OUTPUT"
           echo "macos=$macos" >> "$GITHUB_OUTPUT"
-          echo "Lane: $lane, macOS: $macos"
+          echo "compiled=$compiled" >> "$GITHUB_OUTPUT"
+          echo "Lane: $lane, macOS: $macos, compiled: $compiled"
 
   static:
     name: static checks
@@ -124,9 +133,40 @@ jobs:
       # counts as hung.
       - run: bun test --shard=${{ matrix.shard }}/2 --parallel=4 --timings=tests/timings.json --timeout=20000
 
+  # The executable as a release builds it, on the release targets the tests
+  # above do not run on: built on a runner of the target and run there.
+  compiled:
+    name: compiled product (${{ matrix.target }})
+    needs: scope
+    if: needs.scope.outputs.compiled == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-arm64
+            os: ubuntu-24.04-arm
+          - target: darwin-arm64
+            os: macos-15
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.4.2
+      - run: bun install --frozen-lockfile
+      - env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          bun run scripts/release-build.ts --version 0.0.0 --commit "$GITHUB_SHA" \
+            --target "$TARGET" --out "$RUNNER_TEMP/release"
+          bun run scripts/smoke-candidate.ts "$RUNNER_TEMP/release/lazurio-$TARGET"
+
   linux:
     name: check (ubuntu-24.04)
-    needs: [scope, static, tests]
+    needs: [scope, static, tests, compiled]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -136,10 +176,12 @@ jobs:
           SCOPE: ${{ needs.scope.result }}
           STATIC: ${{ needs.static.result }}
           TESTS: ${{ needs.tests.result }}
+          COMPILED: ${{ needs.compiled.result }}
         run: |
-          echo "scope: $SCOPE ($LANE), static checks: $STATIC, tests: $TESTS"
+          echo "scope: $SCOPE ($LANE), static checks: $STATIC, tests: $TESTS, compiled product: $COMPILED"
           [[ "$SCOPE" == success && "$STATIC" == success ]] || exit 1
           [[ "$TESTS" == success || ("$TESTS" == skipped && "$LANE" == docs) ]] || exit 1
+          [[ "$COMPILED" == success || "$COMPILED" == skipped ]] || exit 1
 
   macos-tests:
     name: macOS tests (${{ matrix.shard }}/2)

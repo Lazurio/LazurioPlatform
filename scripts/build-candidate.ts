@@ -9,6 +9,7 @@ import {
 } from "../src/update/identity";
 import { artifactIdentity } from "./artifact-identity";
 import { candidateTarget } from "./candidate-target";
+import { productCompileFlags } from "./compile-flags";
 
 // Development packaging only: no download, signing, installation or activation.
 const git = (args: string[]) => {
@@ -73,10 +74,8 @@ const binary = join(output, target.filename);
 await run([
   "build",
   "src/cli.ts",
-  "--compile",
+  ...productCompileFlags,
   ...(target.bunTarget ? [`--target=${target.bunTarget}`] : []),
-  "--no-compile-autoload-dotenv",
-  "--no-compile-autoload-bunfig",
   // The executable states its own identity (docs/update.md "Identity in the
   // binary"); the same three values go into identity.json below.
   ...identityDefines({

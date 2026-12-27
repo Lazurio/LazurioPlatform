@@ -48,6 +48,7 @@
     "tests/checkout-file-custody.test.ts": 100,
     "tests/cli.test.ts": 10700,
     "tests/codex-apps.test.ts": 100,
+    "tests/compiled-bytecode.test.ts": 2600,
     "tests/composio-organization-absent.test.ts": 900,
     "tests/computer-use.test.ts": 600,
     "tests/computers-attach.test.ts": 19600,

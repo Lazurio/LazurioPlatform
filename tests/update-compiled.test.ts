@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bytecodeFlags, productCompileFlags } from "../scripts/compile-flags";
 import {
   createFixtureSigstore,
   writeFixtureRelease,
@@ -56,15 +57,16 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
     const origin = createFixtureOrigin({ tree });
     const trustedRoot = join(home, "FIXTURE-trusted-root.json");
     await writeFile(trustedRoot, sigstore.trustedRoot);
-    const compile = async (version: string) => {
+    const compile = async (version: string, bytecode: boolean) => {
       const outfile = join(home, `lazurio-${version}`);
       const build = await runChild([
         process.execPath,
         "build",
         new URL("../src/cli.ts", import.meta.url).pathname,
-        "--compile",
-        "--no-compile-autoload-dotenv",
-        "--no-compile-autoload-bunfig",
+        ...productCompileFlags.filter(
+          (flag) =>
+            bytecode || !(bytecodeFlags as readonly string[]).includes(flag),
+        ),
         ...identityDefines(
           { version, commit, target },
           { baseUrl: origin.baseUrl, trustedRoot, machineRoot },
@@ -95,7 +97,11 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
       };
     };
     try {
-      const [first, second] = [await compile("1.0.0"), await compile("1.1.0")];
+      // An installation from before bytecode updates to a release with it.
+      const [first, second] = [
+        await compile("1.0.0", false),
+        await compile("1.1.0", true),
+      ];
       await writeFixtureRelease(tree, sigstore, {
         version: "1.1.0",
         commit,
@@ -357,6 +363,19 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
         recovering.kill("SIGTERM");
         expect(await recovering.exited).toBe(0);
       }
+
+      // And on to a release without it: how bytecode would be taken back.
+      await writeFixtureRelease(tree, sigstore, {
+        version: "1.2.0",
+        commit,
+        artifacts: { [target]: await readFile(await compile("1.2.0", false)) },
+      });
+      expect(
+        JSON.parse((await run(lazurio, "update", "--json")).stdout),
+      ).toMatchObject({ kind: "updated", from: "1.1.0", to: "1.2.0" });
+      expect((await run(lazurio, "--version")).stdout).toContain(
+        "lazurio 1.2.0 ",
+      );
     } finally {
       await origin.close();
       await sigstore.close();

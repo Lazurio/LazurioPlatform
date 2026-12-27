@@ -105,6 +105,9 @@ full module journey or Windows acceptance. It never rebuilds the supplied candid
 - Build the real `src/cli.ts` entrypoint, including its Launchpad assets and Folder
   Factory. `proof/main.ts` remains a separate demonstration and is not a release input.
   Pin Bun from `packageManager`; disable compiled ambient dotenv/bunfig loading.
+  Every product build takes the flags of `scripts/compile-flags.ts`, among them
+  `--bytecode`: the parsed program is embedded beside its source, so a command does
+  not parse the whole product at each start. It adds about 27 MB to an executable.
   The distribution does not bundle every module's Bun or database dependency.
 - One standalone executable per qualified native target. A release executable is
   built by `.github/workflows/release.yml` on a runner of its own target

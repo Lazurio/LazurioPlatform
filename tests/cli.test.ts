@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { productCompileFlags } from "../scripts/compile-flags";
 import { initializeFolder } from "../src/folder/initialize-folder";
 import { previewFolder } from "../src/folder/preview";
 import { updateProfile } from "../src/folder/update-profile";
@@ -30,9 +31,7 @@ test.skipIf(process.platform === "win32")(
           process.execPath,
           "build",
           resolve("src/cli.ts"),
-          "--compile",
-          "--no-compile-autoload-dotenv",
-          "--no-compile-autoload-bunfig",
+          ...productCompileFlags,
           "--outfile",
           binary,
         ],
