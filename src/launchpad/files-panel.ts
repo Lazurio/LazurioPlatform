@@ -10,7 +10,7 @@ import {
   listPath,
   modifiedFormat,
   placeLabel,
-  sameEntries,
+  sameEntry,
   uploadOutcome,
   uploadPath,
   zipName,
@@ -31,6 +31,21 @@ type Upload = {
   text: string;
   request: XMLHttpRequest | null;
   readonly row: HTMLLIElement;
+};
+
+/** A folder's list on the page: its entries, their rows, and what else a row
+ * is written from; when any of that changes, the list is drawn anew. A row
+ * reads whether a download is a plain link only when it is clicked, so that
+ * is not here. */
+type DrawnList = {
+  readonly list: HTMLUListElement;
+  readonly folder: string;
+  readonly copy: Copy;
+  readonly locale: "cs" | "en";
+  readonly timeZone: string;
+  readonly row: (entry: FilesEntry) => HTMLLIElement;
+  entries: readonly FilesEntry[];
+  rows: readonly HTMLLIElement[];
 };
 
 // The Files page (decision F35): the Documents folder of this Environment,
@@ -90,16 +105,8 @@ export function createFilesPanel(
   let loading = false;
   let reads = 0;
   let note = "";
-  // The list on the page: its entries, and what else its rows are written
-  // from. Null while the page shows anything but a list. A row reads whether
-  // a download is a plain link only when it is clicked, so that is not here.
-  let drawn: Readonly<{
-    entries: readonly FilesEntry[];
-    folder: string;
-    copy: Copy;
-    locale: "cs" | "en";
-    timeZone: string;
-  }> | null = null;
+  // The list on the page. Null while the page shows anything but a list.
+  let drawn: DrawnList | null = null;
   const uploads: Upload[] = [];
   let sending = false;
   let dragging = 0;
@@ -263,17 +270,8 @@ export function createFilesPanel(
     return item;
   }
 
-  function listView(entries: readonly FilesEntry[], folder: readonly string[]) {
+  function listHead() {
     const copy = options.copy();
-    if (entries.length === 0)
-      return [
-        element(
-          "p",
-          "callout",
-          folder.length === 0 ? copy.filesEmptyRoot : copy.filesEmpty,
-        ),
-      ];
-    const list = element("ul", "card files-list");
     // Column names for sighted readers of a wide list; each row says the
     // same in its own text.
     const head = element("li", "row files-row files-head");
@@ -291,35 +289,54 @@ export function createFilesPanel(
       element("span", "files-action"),
     );
     head.append(headMain);
-    const modified = modifiedFormat(options.locale());
-    list.append(
-      head,
-      ...entries.map((entry) => entryRow(entry, folder, modified)),
-    );
-    return [list];
+    return head;
   }
 
-  // A list that would come out the same stays as it is: a large folder takes
-  // seconds to draw on a slow computer, and the row in focus, a selection
-  // and the scroll position stay with it.
+  /** The same folder read again: the rows of unchanged entries stay, and with
+   * them the row in focus and a selection. A large folder takes seconds to
+   * draw on a slow computer, and most readings change a row or none. */
+  function updateRows(of: DrawnList, entries: readonly FilesEntry[]) {
+    const next = new Map(entries.map((entry) => [entry.name, entry]));
+    const kept = new Map<string, HTMLLIElement>();
+    of.rows.forEach((row, index) => {
+      const entry = of.entries[index] as FilesEntry;
+      const now = next.get(entry.name);
+      if (now !== undefined && sameEntry(entry, now)) kept.set(entry.name, row);
+      else row.remove();
+    });
+    // After the head; a row already in its place is not touched.
+    let at = of.list.firstElementChild?.nextElementSibling ?? null;
+    of.rows = entries.map((entry) => {
+      const row = kept.get(entry.name) ?? of.row(entry);
+      if (row === at) at = row.nextElementSibling;
+      else of.list.insertBefore(row, at);
+      return row;
+    });
+    of.entries = entries;
+  }
+
   function drawList(entries: readonly FilesEntry[], folder: readonly string[]) {
-    const next = {
-      entries,
-      folder: folderKey(folder),
-      copy: options.copy(),
-      locale: options.locale(),
-      timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
-    };
+    const copy = options.copy();
+    const locale = options.locale();
+    const key = folderKey(folder);
+    const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
     if (
-      drawn === null ||
-      drawn.folder !== next.folder ||
-      drawn.copy !== next.copy ||
-      drawn.locale !== next.locale ||
-      drawn.timeZone !== next.timeZone ||
-      !sameEntries(drawn.entries, entries)
-    )
-      body.replaceChildren(...listView(entries, folder));
-    drawn = next;
+      drawn !== null &&
+      drawn.folder === key &&
+      drawn.copy === copy &&
+      drawn.locale === locale &&
+      drawn.timeZone === timeZone
+    ) {
+      if (drawn.entries !== entries) updateRows(drawn, entries);
+      return;
+    }
+    const modified = modifiedFormat(locale);
+    const row = (entry: FilesEntry) => entryRow(entry, folder, modified);
+    const list = element("ul", "card files-list");
+    const rows = entries.map(row);
+    list.append(listHead(), ...rows);
+    body.replaceChildren(list);
+    drawn = { list, folder: key, copy, locale, timeZone, row, entries, rows };
   }
 
   function render() {
@@ -363,7 +380,7 @@ export function createFilesPanel(
       ? zipPath(folder, place)
       : filesHref(folder, place);
     status.textContent = state === null && loading ? copy.filesLoading : note;
-    if (state?.kind === "loaded") {
+    if (state?.kind === "loaded" && state.listing.entries.length > 0) {
       drawList(state.listing.entries, folder);
       return;
     }
@@ -372,7 +389,15 @@ export function createFilesPanel(
       body.replaceChildren();
       return;
     }
-    if (state.kind === "file") {
+    if (state.kind === "loaded")
+      body.replaceChildren(
+        element(
+          "p",
+          "callout",
+          folder.length === 0 ? copy.filesEmptyRoot : copy.filesEmpty,
+        ),
+      );
+    else if (state.kind === "file") {
       const callout = element("div", "callout files-callout");
       const download = downloadLink(
         folder,
