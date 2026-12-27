@@ -10022,6 +10022,24 @@ Launchpad on two origins, by unit tests (`tests/shell-screen.test.ts`,
 yet, and needed before a release: Safari on a Mac and an iPhone, Lazurio App, and the real
 gateway of an Environment.
 
+### F36 addendum of 2026-12-27: no other origin frames the Launchpad's own pages
+
+Point 4 of the addendum above says who may place a screen, and F47 point 1 who may place
+Nová karta. The Launchpad's other pages behind the gateway (Apps, Files, Settings,
+Integrations, Trezor) said nothing. Another site gets no session in a frame, the gateway's
+cookie is `SameSite=Lax`. A page on another host under the same registrable domain does,
+an application of any other Environment included: it could place the signed-in Launchpad in a
+frame and lead a click into it.
+
+Everything a hosted Launchpad answers therefore carries `Content-Security-Policy:
+frame-ancestors 'self'`, Recovery mode included. `/new-tab` and `/screen/*` replace it with
+their own lists, a downloaded file with its `sandbox`. No app of the Environment framed any
+other page: Chat, Automate and Buddy place Nová karta, Chat also a screen, and the view of a
+remote tab is on the browser's host with its own list (F39 point 8). The Launchpad on a
+person's own computer serves its pages as before; they do nothing without its token.
+
+Verified by `tests/launchpad-hosted.test.ts` and `tests/launchpad-recovery-page.test.ts`.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction

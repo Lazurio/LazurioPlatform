@@ -352,11 +352,14 @@ test.skipIf(process.platform === "win32")(
       const html = await page.text();
       expect(html).toContain('<main class="nt" id="new-tab">');
       expect(html).toContain('id="lazurio-boot"');
-      // Every other page as before: no frame-ancestors.
+      // No other origin frames any other page, the Environment's own apps
+      // included.
       for (const path of ["/", "/settings/tools", "/integrations"]) {
         const other = await fetch(`${base}${path}`, { headers: valid });
         expect([path, other.status]).toEqual([path, 200]);
-        expect(other.headers.get("content-security-policy")).toBeNull();
+        expect(other.headers.get("content-security-policy")).toBe(
+          "frame-ancestors 'self'",
+        );
         await other.text();
       }
       // Behind the same admission as every page.
