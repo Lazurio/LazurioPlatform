@@ -11,14 +11,21 @@ import { Stale } from "~/components/Stale";
 import { Button } from "~/components/ui/button";
 import { ScrollArea } from "~/components/ui/scroll-area";
 import { Skeleton } from "~/components/ui/skeleton";
+import { compose, composeAtom } from "~/host/host";
 import { Icon } from "~/icons/Icon";
 import { DownloadLink } from "./DownloadLink";
 import { FileGlyph } from "./FileGlyphs";
 import { FilesPath } from "./FilesPath";
 import { listedFileAtom, previewAtom } from "./filesAtoms";
-import { fileType, localeOf, placeOf, shortTime } from "./filesView";
+import {
+  fileType,
+  localeOf,
+  pathOnDisk,
+  placeOf,
+  shortTime,
+} from "./filesView";
 
-/** One file: what it shows of itself, and its download. */
+/** One file: its preview, download and a way to ask about it in Chat. */
 export function FileView({
   path,
   nameRef,
@@ -33,6 +40,7 @@ export function FileView({
   const at = placeOf(path);
   const name = path.at(-1) ?? "";
   const entry = useAtomValue(listedFileAtom(at));
+  const canCompose = useAtomValue(composeAtom);
   return (
     <Page title={name} titleRef={nameRef} above={<FilesPath path={path} />}>
       <p className="mt-1 min-h-4.5 text-muted-foreground text-xs leading-4.5">
@@ -51,6 +59,15 @@ export function FileView({
               </DownloadLink>
             }
           />
+          {canCompose ? (
+            <Button
+              variant="outline"
+              onClick={() => compose(`${pathOnDisk(path)}\n\n`)}
+            >
+              <Icon name="chat" />
+              {gt`Ask in chat`}
+            </Button>
+          ) : null}
         </div>
       </Stale>
     </Page>
