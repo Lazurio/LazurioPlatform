@@ -655,7 +655,7 @@ test("the update line leaves the decision whose an entry is to the reader, for a
     "notes.txt",
   ]);
   expect(line).toContain("drafts, notes.txt");
-  expect(line).toContain("move there only what is your own");
+  expect(line).toContain("Move only your own outputs");
   expect(line).toContain("leave anyone else's where it is and tell the user");
   expect(line).not.toMatch(/move (it|them) there/);
 });
@@ -1320,8 +1320,7 @@ const beforeFiles = {
   cs: "- Výstup, který nepatří do repozitáře, ulož do `~/Documents/<úkol>/` a uveď celou cestu; do kořene Folderu nic neukládej.",
   en: "- Save a work product that does not belong in a repository in `~/Documents/<task>/` and give the full path; never write anything at the top level of the Folder.",
 } as const;
-const filesLine =
-  /^- (Výstup, který nepatří do repozitáře|Save a work product that does not belong in a repository).*lazurio files link.*$/m;
+const filesLine = /^- .*lazurio files link.*$/m;
 
 async function renderedBefore(
   folder: string,
@@ -1336,7 +1335,8 @@ async function renderedBefore(
     const current = await readFile(join(folder, output), "utf8");
     const content = current
       .replaceAll(instructionTemplateRevision, revision)
-      .replace(filesLine, () => {
+      .replace(filesLine, (line) => {
+        if (output !== "AGENTS.md") return line;
         replaced++;
         return beforeFiles[locale];
       });
