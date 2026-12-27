@@ -358,23 +358,27 @@ async function children(
   return found.sort(byKindAndName);
 }
 
-// A folder of more names is not counted: a listing has to stay quick however
-// large the folders in it are.
+// A listing has to stay quick however many folders it has and however much
+// they hold: a folder of more names is not counted, and no folder is once
+// the counting took this long.
 const countedNames = 1000;
+const countingMs = 500;
 
-/** Null for a file, a folder too large to count and one that cannot be
- * read. */
+/** Null for a file, a folder too large to count, one that cannot be read and
+ * one there was no time for. */
 async function contentsOf(
   documents: Documents,
   entry: DocumentEntry,
+  late: () => boolean,
 ): Promise<FolderContents | null> {
-  if (entry.kind !== "directory") return null;
+  if (entry.kind !== "directory" || late()) return null;
   try {
     const names = await readdir(entry.real);
     if (names.length > countedNames) return null;
     let files = 0;
     let folders = 0;
     for (const name of names) {
+      if (late()) return null;
       const kind = (await childEntry(documents, entry, name))?.kind;
       if (kind === "file") files += 1;
       else if (kind === "directory") folders += 1;
@@ -391,9 +395,13 @@ export async function listDocuments(
   documents: Documents,
   directory: DocumentEntry,
   options: Readonly<{ contents?: boolean }> = {},
+  now: () => number = Date.now,
 ): Promise<readonly ListedEntry[]> {
   const listed: ListedEntry[] = [];
-  for (const { name, entry } of await children(documents, directory))
+  const found = await children(documents, directory);
+  const until = now() + countingMs;
+  const late = () => now() >= until;
+  for (const { name, entry } of found)
     listed.push(
       Object.freeze({
         name,
@@ -401,7 +409,7 @@ export async function listDocuments(
         size: entry.kind === "file" ? entry.size : null,
         modifiedAt: entry.modified.toISOString(),
         ...(options.contents === true
-          ? { contents: await contentsOf(documents, entry) }
+          ? { contents: await contentsOf(documents, entry, late) }
           : {}),
       }),
     );

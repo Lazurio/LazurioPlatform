@@ -300,6 +300,38 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
+  "a listing of many folders stops counting in time and still holds all of them",
+  async () => {
+    const { host, documents } = await home();
+    const docs = await opened(host);
+    for (let index = 0; index < 300; index += 1) {
+      const folder = join(documents, `${index}`);
+      await mkdir(folder);
+      await writeFile(join(folder, "a.txt"), "");
+      await writeFile(join(folder, "b.txt"), "");
+    }
+    const root = await entry(docs, []);
+    // Each look at the clock costs a millisecond: three of them a folder.
+    let time = 0;
+    const listed = await listDocuments(docs, root, { contents: true }, () => {
+      time += 1;
+      return time;
+    });
+    expect(listed.map((item) => item.name)).toEqual(
+      Array.from({ length: 300 }, (_, index) => `${index}`),
+    );
+    const counted = listed.filter((item) => item.contents !== null);
+    expect(counted).toHaveLength(166);
+    for (const [index, item] of listed.entries())
+      expect(item.contents).toEqual(
+        index < 166 ? { files: 2, folders: 0 } : null,
+      );
+    // Nothing was looked at once the time was up.
+    expect(time).toBeLessThan(700);
+  },
+);
+
+test.skipIf(!posix)(
   "the tree holds a folder reached by a link and by its own name, as the listing does, and a link loop ends",
   async () => {
     const { host, documents } = await home();
