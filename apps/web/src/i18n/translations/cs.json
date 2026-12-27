@@ -1,0 +1,906 @@
+{
+  "06e36a26723411c9": "(otevře se v nové kartě)",
+  "ced45cf9cd0b2fef": "Zatím není hotové",
+  "b4cd67823218f0db": "Prohlížeč si rozepsaný text nepamatuje. Když odejdete, ztratí se.",
+  "d1e37949be64f38d": "Zavřít",
+  "3fa8f2db539948b2": "Načítám",
+  "dc78f34938e5ebe2": [
+    "Oblíbená aplikace: ",
+    [
+      "name"
+    ]
+  ],
+  "1de4c7cc84a53fc5": "Nová aplikace",
+  "bb9aa144448010f4": "Popište ji agentovi a ten připraví žádost pro Admina Organizace.",
+  "9f585fa4ec9c239f": "Popište ji a agent ji postaví s vámi.",
+  "a2574f8f3909bcee": "Stáhnout",
+  "c4c50756a5b9deda": "Zeptat se v chatu",
+  "8bbacd934c9c0f5a": "Vidíte jen začátek. Celý soubor si stáhněte.",
+  "cc928c57a2ddec1a": "Soubor je prázdný.",
+  "2ccd0b07896d31a2": "Tento soubor tu nemá náhled.",
+  "06c4da04c0e27d69": "Tato složka nebo soubor neexistuje.",
+  "7b2afeb84a3319e1": "Složku Dokumenty nejde použít: není to složka, nebo je to odkaz na domovskou složku či Lazurio Folder. Na požádání to opraví agent.",
+  "8f1f7fa05825af7f": "Složku se nepodařilo načíst.",
+  "e4c2c55f50e86723": "Otevřít Soubory",
+  "54aa046892677e0e": "Zkusit znovu",
+  "91a722809443c87f": "Novou aplikaci tu založit nemůžete, nebo se to teď nepodařilo ověřit.",
+  "29726f12e05ee5bd": "Otevřít Lazurio",
+  "e1a7c86b8558e6db": "Tento Chat zadání nové aplikace zatím nepřevezme. Založte ji v Lazuriu.",
+  "e04f13145dc71ca0": "Kroky",
+  "551bae95700d6200": "Způsob",
+  "e2db01cec7ce378d": "Zadání",
+  "79bcadca1736f390": "Vznikne ve vašem osobním prostoru. Vyberte hotovou šablonu, nebo popište, co potřebujete.",
+  "ed49510f28a3eae9": [
+    "Vznikne v Organizaci ",
+    [
+      "name"
+    ],
+    ". Vyberte hotovou šablonu, nebo popište, co potřebujete."
+  ],
+  "62d108a1c0910cf0": "Aplikace",
+  "9a84a86c93b7ce21": "Hledat aplikaci",
+  "a47b0908c3d827ed": "Aplikace se nepodařilo načíst.",
+  "9d7d067cc6f98991": "Aplikace se nepodařilo znovu načíst, takže přehled nemusí být aktuální.",
+  "7262226b77844e6a": "Zrušit hledání",
+  "9dc38be6e76ac2d9": "Hledání neodpovídá žádná aplikace.",
+  "91d323d2804be1f1": "Zatím tu není žádná Organizace, a proto ani aplikace.",
+  "942f3954475af38b": "Další v Aplikacích",
+  "2169c8a2b26b10cc": "Šablony aplikací",
+  "079f5d1ed2fd5c3b": "Žádnou šablonu sem zatím nejde přidat.",
+  "fb382bd45a325761": "Zpráva se otevře v nové konverzaci, zatím neodeslaná. Ještě ji tam můžete upravit.",
+  "a9b2bb02292d9db0": "Teď se nepodařilo ověřit, že tu smíte založit aplikaci. Co jste napsali, zůstane.",
+  "f0b940a62418d3f6": "Co má nová aplikace umět?",
+  "6dda38f13f76eb8d": "Stačí pár vět vlastními slovy. Na zbytek se agent doptá.",
+  "4e893a79e5f1f74a": "Zpět na výběr",
+  "7b3b7b1ecaf1c7d9": "Popište účel aplikace",
+  "796a8bce40c6c717": "Např. Chci s týmem plánovat výjezdy. Potřebuji přehled termínů, míst a lidí na každou cestu.",
+  "8a84451257a1a93c": [
+    "Popis je příliš dlouhý: ",
+    [
+      "count"
+    ],
+    " z ",
+    [
+      "most"
+    ],
+    " znaků. Zkraťte ho, prosím."
+  ],
+  "1d02bf508e3922c0": "Nová aplikace ze šablony",
+  "c2782a2a7ca0e38f": [
+    "Nová aplikace ze šablony ",
+    [
+      "title"
+    ]
+  ],
+  "f4c20c7563f4e9c9": "Tuto šablonu sem nejde přidat.",
+  "fd7644f367784a8c": "Podívat se na šablonu podrobně",
+  "3625049ca3119da9": "Skilly",
+  "89a3785eaca40d44": "Osobní preference",
+  "042b498c58dc4402": "Trezor",
+  "78807d2cfb173b59": "Automatizace",
+  "cbc327ef10ca4302": "Načítám aplikace…",
+  "fa9f4f605b7c3e60": "Oblíbené",
+  "5bb94761835c3a6c": "Ostatní aplikace",
+  "15166c1be00d83be": "Nedostupné",
+  "f3d098bea18ce46d": "Zpět do Aplikací",
+  "8167a900012a8474": "Začít ze šablony",
+  "5506ac47d457ba9f": "Vezměte hotovou aplikaci a agent ji upraví pro vás.",
+  "5b92a84232482a68": "Vybrat šablonu níže",
+  "1684d4e0bcbe151d": "Postavit od nuly",
+  "aa5e9d771b0e249f": "Popište běžnými slovy, co potřebujete. Agent s vámi připraví žádost.",
+  "a7be7f71abe81a41": "Popište běžnými slovy, co potřebujete. Agent aplikaci navrhne a postaví s vámi.",
+  "fafab8f9b22e83da": "Popsat vlastní aplikaci",
+  "397a901219b823bf": "Tady uvidíte, co se agenti naučili o tom, jak s vámi pracovat, a budete to moct změnit. Jazyk, tón i vaše vlastní pokyny najdete v Nastavení v části Komunikace agentů.",
+  "4aa0229d97fef38d": "Otevřít Trezor",
+  "41e0744a96dcde05": "Hotové aplikace, ze kterých můžete vyjít. Vybranou přidá agent a přizpůsobí ji vám.",
+  "82aba162b8b8fe61": "Šablony se nepodařilo načíst.",
+  "394a1166087ce6fd": "Zatím tu nejsou žádné šablony.",
+  "1341508f3abd660a": "Hledat šablonu…",
+  "9515151c47283de6": "Žádná odpovídající šablona.",
+  "e80ac53c256085a3": "Soubory",
+  "3b89afbe41e33667": "Cesta ke složce",
+  "4dc325190ba3628c": [
+    "Zpět: ",
+    [
+      "folder"
+    ]
+  ],
+  "ac53d0dfebe7a30a": "Poslední změna",
+  "1381f649a54865d2": "Název",
+  "3d7c31730036b724": [
+    [
+      "files",
+      "plural",
+      {
+        "one": [
+          [
+            "files"
+          ],
+          " soubor"
+        ],
+        "few": [
+          [
+            "files"
+          ],
+          " soubory"
+        ],
+        "many": [
+          [
+            "files"
+          ],
+          " souboru"
+        ],
+        "other": [
+          [
+            "files"
+          ],
+          " souborů"
+        ]
+      }
+    ]
+  ],
+  "1c37b73ec268f9a2": [
+    [
+      "folders",
+      "plural",
+      {
+        "one": [
+          [
+            "folders"
+          ],
+          " složka"
+        ],
+        "few": [
+          [
+            "folders"
+          ],
+          " složky"
+        ],
+        "many": [
+          [
+            "folders"
+          ],
+          " složky"
+        ],
+        "other": [
+          [
+            "folders"
+          ],
+          " složek"
+        ]
+      }
+    ]
+  ],
+  "414e3f6e0e5b0df9": "Prázdná",
+  "0aa7c505ede8ddc6": "Hledat v této složce",
+  "3da5b37c0ca3a403": "Řadit podle",
+  "559b9c2584333c37": "Zobrazení",
+  "508d233570f803e1": "Mřížka",
+  "8542eed2eb4b7c54": "Seznam",
+  "6e5a9f37b20607ca": "Složky",
+  "523822fbb49e4a72": "Typ souboru",
+  "cc61c0e08d01bcfe": "Vše",
+  "63b42fa1bdd043a9": "Stáhnout jako ZIP",
+  "6e3d04009c3db4c5": "Nahrát soubory",
+  "9ad3c73489300c49": "Žádný soubor neodpovídá hledání.",
+  "ba3207016a512c9f": "Tato složka je prázdná.",
+  "0a6af9ed5931b79b": "Zatím tu nejsou žádné soubory.",
+  "61a3d1ef248832b0": [
+    "Stáhnout ",
+    [
+      "name"
+    ]
+  ],
+  "c8d8afe679e2b442": "Pusťte soubory a nahrají se sem",
+  "091aaaaf40db14e2": [
+    "Pusťte soubory a nahrají se do složky ",
+    [
+      "folder"
+    ]
+  ],
+  "38afc4a6995ba43d": [
+    [
+      "name"
+    ],
+    ": nahráno."
+  ],
+  "3fd8a5fa50238b55": "Nahrávání",
+  "4787544a84649cb3": "Zavřít nahrávání",
+  "09bef1ee416c16b9": "Složky nahrát nejde: nahrajte soubory z nich, nebo ZIP.",
+  "522d9cf03359e241": "Čeká",
+  "fb4cd863bfeb2c3b": [
+    "Nahrávám, ",
+    [
+      "percent"
+    ],
+    " %"
+  ],
+  "5f0bbf82254d050a": "Nahráno",
+  "2710a57a541d8cc1": [
+    "Nahráno jako ",
+    [
+      "name"
+    ]
+  ],
+  "a5c0a3c22d4e69b4": "Zrušeno. Pokud se soubor stihl nahrát, najdete ho ve složce.",
+  "50961c67ff831d25": "Zrušeno",
+  "47edb71c742ac119": "Není dost volného místa.",
+  "a708a54699867d63": "Nahrávání se přerušilo. Zkuste to znovu.",
+  "f3730a7dd9256765": "Nahrání se nepodařilo ověřit. Než soubor nahrajete znovu, podívejte se do složky.",
+  "2e56530c64eb0c9a": "Tento název tu použít nejde. Soubor přejmenujte a zkuste to znovu.",
+  "e11de9522fb67a56": "Složka už neexistuje.",
+  "7a2750d4267c96e4": "Nahrání se nezdařilo. Zkuste to znovu.",
+  "94cb05c15bd74042": [
+    "Zrušit nahrávání ",
+    [
+      "name"
+    ]
+  ],
+  "744985ab3a0d1e4e": "Zrušit",
+  "d35254d57d471af6": "Napojení",
+  "99dc2bc33b72657d": "Účty",
+  "b93d7d26051783d3": "Jak to funguje",
+  "fe39aead201acfe6": "Připojený účet používají všichni agenti tohoto Prostředí.",
+  "5bb63ca3e0077c3a": "Do Aplikace se přihlásíte svým účtem Lazurio. Přihlášení zůstává v tomto Prostředí.",
+  "cf28759a114cf4d7": [
+    "Připojuje se přímo: přihlásíte se u služby ",
+    [
+      "name"
+    ],
+    ". Přihlášení zůstává v tomto Prostředí."
+  ],
+  "671e005187e3bb8c": "Připojuje se přes Composio, službu jiné firmy, která přihlášení drží. Nejdřív se přihlásíte do Composia.",
+  "aac56a88ef5f31d2": "Připojuje se přes Composio, službu jiné firmy, která přihlášení drží.",
+  "d48c728e9a86e579": [
+    "Obsluhuje ji nástroj ",
+    [
+      "tool"
+    ],
+    " tohoto Prostředí. Přihlášení změníte v nástrojích."
+  ],
+  "714e8f10b64ff29a": [
+    "Připojuje se nástrojem ",
+    [
+      "tool"
+    ],
+    " tohoto Prostředí."
+  ],
+  "2415dbf39cc5d418": "Přihlašuje se přes firemní aplikaci, kterou Admin Organizace nastaví jednou pro všechny.",
+  "0f99e0f9a32ee7db": "Composio je služba jiné firmy. V Organizaci ho povoluje její Admin.",
+  "9298ad020fe55228": "V tomto Prostředí ji nemá co připojit.",
+  "739bc53e56694bf4": "Pouští k sobě jen vybrané programy. O připojení požádejte agenta v Claude Code nebo Codexu; tady vidět nebude.",
+  "23fff7018c58fda9": "Zápis funguje, jen když ji připojí agent v Claude Code nebo Codexu. To tady vidět nebude.",
+  "54696ff0d5fe1b8e": "Připojit",
+  "99d47886a56b92c6": "Přihlásíte se do něj jednou a další aplikace pak připojujete odsud.",
+  "01027413e2544f0c": "Provozuje ho jiná firma. Drží přihlášení k aplikacím, které přes něj připojíte.",
+  "b518ba7d2e786b3e": "Mít ho nemusíte. Ostatní aplikace se připojí i bez něj.",
+  "bcb402102ef893b9": "Co to je?",
+  "e5927c07a419c262": "Co je Composio?",
+  "beed6c22990cf939": [
+    "Služba, která propojí Lazurio s aplikacemi, které samo připojit neumí. Aplikací z tohoto seznamu přes ni jde: ",
+    [
+      "count"
+    ],
+    "."
+  ],
+  "1219b3daad464ccf": "Služba, která propojí Lazurio s aplikacemi, které samo připojit neumí, třeba Outlook, Slack nebo Trello.",
+  "1b6bcf7ef4d56e50": "Tady je vypnuté. V Organizaci ho povoluje její Admin.",
+  "10da7d087cc8511f": "Zavřít",
+  "0f44c2e0617bd9c2": "Účet bez názvu",
+  "efe494823426a7f9": "Přihlásit znovu",
+  "f7fb3d2fbe739eec": "Dokončit",
+  "c692c133fd042255": "Odpojit",
+  "86a99c2fdac34df7": "Spravovat",
+  "d49482589fd0dee7": "+ Účet",
+  "3e8abe547668066d": "Otevřít nástroje",
+  "70a487ed4333624d": "Co je potřeba",
+  "1da469c629fc3dbf": "Připojit znovu",
+  "be53fcb88a74fd09": "Upravit",
+  "7c16da895b8f6c2a": "Aktualizovat",
+  "c67f4d709e4519f6": "Napojení se nepodařilo načíst.",
+  "5430f6b2fdc30446": "Otevřít Integrace",
+  "c5ffa9540cff7aa3": "Tato aplikace mezi napojeními není.",
+  "bb451a540ee6aba9": "Zkontrolovat napojení",
+  "d4fd34a7dc28ad2b": "Hledat aplikaci",
+  "41e06925933efc89": "Kontroluji napojení…",
+  "861ca0e8903bf8c9": "Napojení se nepodařilo načíst znovu. Vidíte jejich předchozí stav.",
+  "406334700447a3b2": "Nástroje tohoto Prostředí se nepodařilo načíst.",
+  "1a18538581271533": "Přímá napojení se nepodařilo načíst. Nová teď připojit nejde.",
+  "b413ea62842e2dfc": "Napojení přes Composio se nepodařilo načíst.",
+  "ef515d5620dec7df": "Nepodařilo se ověřit, které Aplikace Organizace smíte používat.",
+  "6ec964754de2f808": "Načítám napojení…",
+  "cb5e33098e07a648": [
+    "Nalezené aplikace: ",
+    [
+      "count"
+    ]
+  ],
+  "189f0ba3e3edc4ca": "Výsledky hledání",
+  "9a38adbf0fc9d21a": "Vaše napojení",
+  "a6945342bd129f76": "Teď nejde ověřit",
+  "757120ac52be1d5f": "Teď se nepodařilo zjistit, jestli jsou připojené. Co jste připojili, zůstává připojené.",
+  "5c6c9c1200507768": [
+    "Zobrazit všechny (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "7349dd9d050abcc2": "Co připojit?",
+  "83d3274ac358f073": "Přidat další",
+  "a2771901b7b37388": "Obor aplikací",
+  "f4f035037ac532aa": "Nenašli jste aplikaci?",
+  "43cdbce5d6c45699": "Pokud má MCP server, můžete ho přidat.",
+  "789bb57bf5468137": "Může ji mít Composio. Pokud má MCP server, můžete ho přidat.",
+  "1e0b748d31293258": "Vlastní MCP server teď přidat nejde: přímá napojení v tomto Prostředí nefungují.",
+  "53fc9eb17731638e": "Hledat v Composiu",
+  "d5018072aae29407": "Přidat vlastní MCP server",
+  "4059c17d167ecc56": "Aplikace vaší Organizace",
+  "a8a38d63c2ea61a0": "Pošta a kalendář",
+  "eabbcbffe1823d7f": "Komunikace",
+  "551e472731923f02": "Dokumenty a soubory",
+  "70ec804689c986a6": "Projekty a úkoly",
+  "483ab8e35e5cf3a4": "Obchod a CRM",
+  "9cf081dbd1cf227d": "Vývoj",
+  "01dbb550592e3abf": "Marketing",
+  "c383bd973a731291": "Finance",
+  "1ba73c78066f8f9d": "Ostatní",
+  "9b9d5d0fde9affc6": "Vlastní MCP servery",
+  "479399190a553894": "Organizace",
+  "87b9a691320a0874": "Pošta",
+  "2f0785ddbef95e07": "Dokumenty",
+  "ecba5df38e97ffdd": "Projekty",
+  "1753a59631047767": "Obchod",
+  "522719c640c15e2e": "Vlastní",
+  "e8a0a5d48277d3d9": [
+    [
+      "name"
+    ],
+    " · přihlášení vypršelo"
+  ],
+  "ff3140ce52a19808": [
+    [
+      "name"
+    ],
+    " · přihlášení není dokončené"
+  ],
+  "dd930d95f9993186": [
+    [
+      "name"
+    ],
+    " · nefunguje"
+  ],
+  "b18f0e7202215ea1": [
+    [
+      "name"
+    ],
+    " · teď nejde ověřit"
+  ],
+  "88cc9b4c88bd7f45": [
+    [
+      "name"
+    ],
+    " · navíc, nepoužívá se"
+  ],
+  "f3f59a25e91d8796": [
+    "Připojeno nástrojem ",
+    [
+      "tool"
+    ]
+  ],
+  "923433741e1c10a2": "Připojeno",
+  "3b2bc8d43bde36b8": "Composio je připojené, ale agenti ho nepoužívají: v nástrojích je vypnuté.",
+  "649262eb5e1f6479": "Připojí ji agent v Claude Code nebo Codexu.",
+  "bcfb6cbce840a317": "Firemní aplikace u Googlu ještě není nastavená.",
+  "224032065eddb3ea": "Firemní aplikace u Microsoftu ještě není nastavená.",
+  "485282832937ffe2": "Její firemní aplikace ještě není nastavená.",
+  "a0a6f10d28354f6c": "Připojuje se přes Composio, které je tady vypnuté.",
+  "afaead660668424a": "Tady připojit nejde.",
+  "9052ec822facbcc8": "Přihlášení vypršelo",
+  "8163329a8cb5c22b": "Přihlášení není dokončené",
+  "6b99bc3635144af0": "Agenty k ní teď nejde připojit.",
+  "c4bc1878f175a6a3": "Agenti ji zatím nepoužívají.",
+  "94530ab1f90b94fa": "Připojeno, ale přihlášení vyprší",
+  "5ada4dd68270c9ff": "Přidáno",
+  "555a0a2d8f152b5f": [
+    "Připojeno · nástroje: ",
+    [
+      "count"
+    ]
+  ],
+  "3d7a303d3e2151e2": "Spouští se…",
+  "db330a304b3c7a17": "Nepřipojeno",
+  "f15e42c56390d9ad": "Nepodařilo se spustit",
+  "44e3b628023e51ae": "Připojeno. Aktualizujte ho, aby tu šly účty odpojovat.",
+  "aba5d5634bdb82a5": "Nepracuje v organizaci tohoto Prostředí.",
+  "28814cbc2ec70cd8": "Připojeno, ale agenti ho nepoužívají: v nástrojích je vypnuté.",
+  "2dce20e35519f7ec": "Služba, přes kterou připojíte další aplikace, třeba Outlook, Slack nebo Trello.",
+  "9aab4d009646cee6": "Služba pro další aplikace, třeba Outlook, Slack nebo Trello. Tady je vypnutá.",
+  "f43086c5880f5b5d": "Účet Lazurio",
+  "b333449442504dc9": "Otevřít účet",
+  "c9fc001975c0a02d": "Účet se tu nepodařilo načíst",
+  "1a94dd3c29003a13": "Jméno, přihlášení a přístupy najdete přímo v účtu.",
+  "341c6c48269c64ad": "Jméno, fotku a e-mail změníte v účtu.",
+  "d0e591f300bfefff": "Přihlášení",
+  "3bb18bfe8c40c689": "Jestli je propojené, ukáže účet.",
+  "f5416717675d12c3": "Propojeno",
+  "11f333359996de23": "Osobní Prostředí",
+  "f462a598b665a852": "Zatím ho nemáte",
+  "8f538ac5079c5fff": "Místo pro vlastní úkoly a konverzace.",
+  "f9b3c308f423d2e1": "Otevřít Přehled",
+  "08064000d813becc": "Moje přístupy",
+  "ad40e03eec8ea826": "Žádný další přístup",
+  "341665b590ed5d10": "Přidělí vám ho Admin Organizace.",
+  "d33f651549e2ca41": "Aplikace",
+  "07a1fca8e575d0dd": "Pouze aplikace",
+  "17d67bf0c2876965": "Jak agenti pracují",
+  "9f343e33fb4b97ed": "Platí pro nové konverzace. Nemění oprávnění ani otevřená vlákna.",
+  "038ddff53474d7d3": "Společné pro celý Team",
+  "5e1d676a13abf5b4": "Jen v tomto Prostředí",
+  "4289aa2fe13992f5": "Jazyk",
+  "d5746a9862c7b6a7": "Jazyk agentů a stránek Lazuria. Každý jazyk má vlastní tón komunikace.",
+  "4e0f3ec42e504470": "Podrobnost",
+  "fe4b26f73bce13c4": "Jak podrobně agenti vysvětlují svou práci.",
+  "bcd7b741e4aa6eac": "Stručně",
+  "3955054f7804352e": "Technicky",
+  "dc7a4e66f1716fa4": "Koordinace",
+  "f1a2248d1908ce4d": "Přímá práce: agent úkol udělá sám. Koordinátor: smí část práce předat dalším agentům, výsledek ověří a práci dokončí.",
+  "63b86da779f24bc6": "Přímá práce",
+  "22e18a62399d020f": "Koordinátor",
+  "8d6e4dcee41f3f65": "Napište tón, nebo obnovte výchozí.",
+  "12baa11a26162e33": [
+    "Tón je delší než ",
+    [
+      "_gt_1"
+    ],
+    " bajtů. Zkraťte ho; písmeno s diakritikou zabere dva bajty."
+  ],
+  "6fc2cb447f681a47": "Tón je prostý text. Odstraňte řídicí znaky, třeba zkopírované z terminálu.",
+  "bb21c9cb8531fb18": "Tón komunikace",
+  "b45e7b22a1d66217": "Jak agenti píšou",
+  "bece4622d740317e": "V chatu, e-mailech, zprávách, dokumentech i instrukcích pro další agenty.",
+  "5bf2b419089ad4df": "Výchozí tón",
+  "b1e4d0983c1478dc": "Vlastní tón",
+  "2d0cd5ffd9ed3087": "Obnovit výchozí tón",
+  "2cb6b728a79b1bb6": "Zapnuto: než agent za vás někomu odešle zprávu, ukáže vám její znění a počká na vaše schválení.",
+  "bdc591356f569c03": "Vypnuto, ale zatím to neplatí: celé instrukce pro agenty jsou příliš dlouhé, takže agenti na vaše schválení dál čekají. Zkraťte vlastní pokyny, tón nebo poznámky k nástrojům.",
+  "caa647cf309655db": "Vypnuto: agenti smějí posílat zprávy lidem bez ptaní. Merge, formuláře, platby ani přístupy tím nepovolujete a přísnější pravidlo Organizace má přednost.",
+  "33eb4434a3fe2fdc": "Zprávy lidem",
+  "74908b24399b3ed6": "Schvalovat před odesláním",
+  "6b24a7fed87fd7d7": "Totéž platí pro Buddyho.",
+  "f80e67235e262e8c": "Vlastní pokyny pro agenty",
+  "fcd9400ad5f603c1": "Jen pro Buddyho",
+  "a6aedb7becdedb91": "Jen pro vlákna Lazurio Chatu",
+  "aef18e71831cb987": "Řekněte agentům, jak s vámi mají pracovat: jak odpovídat, na co se ptát, co dělat vždy. Nic tím neudělujete; při střetu platí pravidla Lazuria a Organizace.",
+  "c541513ca57336b3": "Tyto pokyny teď žádný agent nedostává, protože tu Buddy nemá vlastní složku. Můžete je odebrat.",
+  "e2e23b8f6b029e5f": "Dostane je jen Buddy, spolu se společnými pokyny výš.",
+  "3410ed4ebf4617a0": "Dostanou je jen vlákna Lazurio Chatu, spolu se společnými pokyny výš.",
+  "2f4c494ba304da9e": "Text obsahuje jen mezery. Napište pokyny, nebo je odeberte.",
+  "0a88fc3ebd9da628": [
+    "Text je delší než ",
+    [
+      "_gt_1"
+    ],
+    " bajtů. Zkraťte ho; písmeno s diakritikou zabere dva bajty."
+  ],
+  "22d436580dc811c4": [
+    "Společné pokyny a pokyny pro jednu roli smějí mít dohromady ",
+    [
+      "_gt_1"
+    ],
+    " bajtů. Zkraťte jeden z obou textů; písmeno s diakritikou zabere dva bajty."
+  ],
+  "20d8d65de350556f": "Vlastní pokyny jsou prostý text. Odstraňte řídicí znaky, třeba zkopírované z terminálu.",
+  "c70a1ac975ac0f7d": "Pro Buddyho i vlákna Lazurio Chatu",
+  "74a5a39ffea052d6": "Pro všechny agenty",
+  "92c069061f0d8aeb": [
+    [
+      "_gt_1"
+    ],
+    " z ",
+    [
+      "_gt_2"
+    ],
+    " bajtů i s druhým textem"
+  ],
+  "78bd3230f6f10666": [
+    [
+      "_gt_1"
+    ],
+    " z ",
+    [
+      "_gt_2"
+    ],
+    " bajtů"
+  ],
+  "e402ea66f7305ea5": "Vymazat pokyny",
+  "ab72d114d0d156a9": "Uložit",
+  "a96c8598ac960564": "Zrušit úpravy",
+  "3d7f0127e2fee356": "Ukládá se…",
+  "b2b0196ed100a298": "Neuložené úpravy",
+  "0f9733283a440753": "Aktuální stav se nepodařilo načíst. Dokud se nenačte, nejde tu nic uložit.",
+  "5153af87fcad3691": "Uložený text se mezitím změnil jinde, například ho doplnil agent. Než uložíte, vyberte, které znění platí.",
+  "5d774ed9009f2f29": "Uložený text někdo odebral.",
+  "87798ebc250dc067": "Uložené znění",
+  "4226890f4fbd3fe5": "Použít uložené znění",
+  "e2ef731014fdbff3": "Ponechat můj text",
+  "7bf23d1beed0bbef": "Uloženo. Platí pro nové konverzace.",
+  "03eed78647e0e542": "Neuloženo: nastavení se mezitím změnilo jinde. Zkontrolujte ho a zkuste to znovu.",
+  "c372966660ddcf04": "Neuloženo: celé instrukce pro agenty by byly příliš dlouhé. Zkraťte tón, vlastní pokyny nebo poznámky k nástrojům a zkuste to znovu.",
+  "2f45a226b5264eb9": "Neuloženo: společné pokyny a pokyny pro jednu roli jsou dohromady příliš dlouhé. Zkraťte jeden z obou textů.",
+  "8553c39ec10d7c5f": "Neuloženo: toto Prostředí tyto pokyny nemá.",
+  "e9a973aa28f589bc": [
+    "Neuloženo: vlastní tón a vlastní pokyny sdílejí jeden limit ",
+    [
+      "_gt_1"
+    ],
+    " bajtů. Tón má ",
+    [
+      "_gt_2"
+    ],
+    " a pokyny ",
+    [
+      "_gt_3"
+    ],
+    ". Zkraťte jeden z nich."
+  ],
+  "f221828542740edd": "Nepodařilo se ověřit, zda se změna uložila.",
+  "9f9e6002bd1a38ca": "Změna se neuložila. Zkuste to znovu.",
+  "d7d6200d5783eb1a": "Chaty tohoto Prostředí ovládáte z aplikace ChatGPT.",
+  "3cfee85e688a0cfd": "Nejdřív se tu přihlaste svým účtem ChatGPT.",
+  "f9add88ad5adbbf3": "Pro Prostředí s AI Organizace telefon připravujeme.",
+  "5b9fe25418fab05e": "Týmové Prostředí párování telefonu nemá.",
+  "4678a6d44da998fb": "Codex v tomto Prostředí zatím párovat telefon neumí. Aktualizujte Codex v Nástrojích.",
+  "fb5deeadd360d0e0": "Párování teď není dostupné.",
+  "7ba91ea251618dfa": "Spárovat telefon",
+  "d2c60c72dce56502": "Přihlásit se",
+  "48a3323cb06e57cf": "Ovládat toto Prostředí",
+  "37594e7aadec2c39": "Telefon",
+  "35c604b125b7c371": "Spárovaný telefon",
+  "54afb92db717e8c4": [
+    "naposledy ",
+    [
+      "_gt_1"
+    ]
+  ],
+  "795f6b613f378165": "Odebrat",
+  "bc6d7c6f8a892c2c": "Počítač",
+  "2c319b26f2f3bef9": "Z ChatGPT Desktopu na svém počítači ovládáte toto Prostředí.",
+  "d90f7321ee3d5756": "Připojit počítač",
+  "1f5855852fe11f0e": "~/.ssh v tomto Prostředí není běžná složka, proto ji Lazurio nemění.",
+  "6ba54928970d7ea6": "~/.ssh/authorized_keys je odkaz, proto ho Lazurio nemění.",
+  "cc922d246f5351f9": "~/.ssh/authorized_keys není běžný soubor, proto ho Lazurio nemění.",
+  "4aa370973873886a": "~/.ssh/authorized_keys patří jinému účtu, proto ho Lazurio nemění.",
+  "553027fb2007efe2": "~/.ssh/authorized_keys je větší než 1 MB, proto ho Lazurio nemění.",
+  "e58c7efe5130b433": "Vaše zařízení (SSH)",
+  "f2ab236313e90fb1": "Přidat zařízení",
+  "d4f69db1afc8f796": "Tady není k dispozici",
+  "5465c615c740435f": "SSH ze zařízení je dostupné v Prostředích s Linuxem a macOS.",
+  "644cb3fde13676d0": "Zařízení se nepodařilo načíst",
+  "74cf94c675f9a821": "Zatím žádné zařízení",
+  "a04947ea7e83e53c": "Přidané zařízení se do tohoto Prostředí přihlašuje svým klíčem.",
+  "d3b0ed0b98d11174": "Řádek, kterému Lazurio nerozumí",
+  "cdcb978734449289": "Klíč bez názvu",
+  "b27ddec61110945d": "Přidáno mimo Lazurio",
+  "36297c285770c58c": [
+    "Přidáno ",
+    [
+      "_gt_1"
+    ],
+    " bez účtu Lazurio"
+  ],
+  "a0582263fb27c9cf": [
+    "Přidáno ",
+    [
+      "_gt_1"
+    ],
+    ", účet ",
+    [
+      "_gt_2"
+    ]
+  ],
+  "52cfc0044524daf4": "Počítače pro agenty",
+  "3865f110e2d5f351": "Agenti mohou pracovat v aplikacích na vašem počítači, když to na něm povolíte v Lazurio App.",
+  "27ae01270db80aba": "Žádný počítač není připojený",
+  "a12f88cbdbb4b89e": "Na schváleném počítači s macOS nebo Windows otevřete v Lazurio App část Agent Desktop a zapněte ovládání pro toto Prostředí.",
+  "52a8b68a622d5f01": "Aktualizuje se, asi za minutu bude zpět",
+  "c4955b010c0c6a0a": "Odpojený",
+  "8185c9f442ef2d49": "zatím bez činnosti",
+  "efaaca9990dcf5c0": [
+    "poslední činnost ",
+    [
+      "_gt_1"
+    ]
+  ],
+  "68a1e9ac6fbc0b95": "agenti ho zatím nemají v Executoru",
+  "47dd1cbe0daf011a": "Buddy je dostupný.",
+  "de49932d99c089be": "Buddy teď neběží.",
+  "5e9967567435cd40": "Nepodařilo se ověřit, jestli Buddy běží.",
+  "e3580e1978214ca5": "Buddy tu není dostupný.",
+  "5289c9879270f96b": "Aktuální Prostředí",
+  "3b4decb7e7dc62a8": "Buddy",
+  "b9cf2b43128d19d7": "Jméno a oslovení",
+  "5d91deb6e6c5cb88": "Připraveno",
+  "c6935c7d9eec856b": "Její Aplikace teď nejdou spustit: dokumenty Organizace si odporují. Agent v Chatu to opraví.",
+  "bff2cac3aec08574": "Stahuje se…",
+  "6340943010e5f8f7": "Na řadě",
+  "64c0a5d32aaf5bad": "Čeká, až GitHub obnoví limit, pak bude samo pokračovat.",
+  "58604bbc58e37009": "Příprava se zastavila.",
+  "b3214394937a345a": "Teď to připravit nejde.",
+  "41fc23844686786c": "Ještě tu není",
+  "2de51be2fc1a2fd4": "Obsah Prostředí",
+  "3f31392dae9d3d59": "Osobní prostor",
+  "2d77e1f3a165e728": "Celá Organizace",
+  "169db0d9cbeab763": "Modul osobního prostoru",
+  "a491455b95ca7557": [
+    "Modul Organizace ",
+    [
+      "name"
+    ]
+  ],
+  "d8fd37335469ef02": "Jen vaše",
+  "866b8c6faa2c0f50": "Pro každého agenta v tomto Prostředí",
+  "a3239ac923734134": "Hledat skill nebo modul",
+  "0477415c7aa6cdf6": "Co vaši agenti umějí. Čtou to ze souborů vašich Organizací a modulů.",
+  "f0f2cbdd9f5cd78f": "Skilly se nepodařilo načíst.",
+  "bd40393fa258fa7c": "Načítám skilly…",
+  "6e775c39053e3725": "Skilly se nepodařilo znovu načíst, takže to, co vidíte, nemusí být aktuální.",
+  "90158c8a1a849c20": "Hledání neodpovídá žádný skill.",
+  "cbbf98c0aa37d681": "Zatím tu nejsou žádné skilly.",
+  "de7f446026fe37da": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " skill"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " skilly"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " skillu"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " skillů"
+        ]
+      }
+    ]
+  ],
+  "97979066245a093e": [
+    "Zobrazit další (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "7a96310dee454901": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " další skill tu nejde přečíst. Zeptejte se agenta proč."
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " další skilly tu nejdou přečíst. Zeptejte se agenta proč."
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " dalšího skillu tu nejde přečíst. Zeptejte se agenta proč."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " dalších skillů tu nejde přečíst. Zeptejte se agenta proč."
+        ]
+      }
+    ]
+  ],
+  "8bdcf1a4939018c5": "Zpět na Skilly",
+  "0157f2ca0b063755": "Skill",
+  "4d0271a9ea68d905": "Tento skill už tu není, nebo ho nejde přečíst.",
+  "a791a435bbdb4dc7": "Skill se nepodařilo načíst.",
+  "3dcf3b63bfd8cb20": [
+    "Použij skill „",
+    [
+      "name"
+    ],
+    "“ (",
+    [
+      "whose"
+    ],
+    "). Jeho text: ",
+    [
+      "path"
+    ]
+  ],
+  "7186dd28d1ef83a5": [
+    "Uprav skill „",
+    [
+      "name"
+    ],
+    "“ (",
+    [
+      "whose"
+    ],
+    "). Jeho text: ",
+    [
+      "path"
+    ]
+  ],
+  "9538bba2c6d9d2d0": "Než změnu uložíš, ukaž mi, co se v něm změní.",
+  "1b54185267b9c37d": "Jinak má dělat toto:",
+  "c7587385438bfead": "Použít v chatu",
+  "9429c387b440034f": "Upravit s agentem",
+  "9478276e1ecaf35b": "Tento skill píše samo Lazurio a mění ho se svými aktualizacemi.",
+  "cde4298edfcd907f": "Skill má jen svůj popis.",
+  "191d679d77d4fa30": "Soubor",
+  "fe9858bd774d0121": [
+    "Organizace ",
+    [
+      "name"
+    ]
+  ],
+  "207b6031076ef4bd": "Dokončit v Lazuriu",
+  "57dffa0baaf75188": "Agenti v aplikacích kolegů",
+  "b447d6cc43e835b5": "Zapnuto",
+  "30744965b7824336": "Vypnuto",
+  "4ebfcf22cb9a8fdc": "Stav teď nejde zjistit",
+  "9106652accb5247a": "Agenti tohoto Prostředí mohou za vás pracovat v aplikacích, které vám kolegové zpřístupnili, s vaší rolí v nich. Odeslání, schválení a každá jiná Publikace dál čekají na váš pokyn.",
+  "17baebdaf2715681": "Agenti tohoto Prostředí do aplikací kolegů nevstupují. Zapnout to můžete v Lazuriu na stránce svého Prostředí.",
+  "826587a2e7b0c796": "Lazurio teď neodpovědělo. Stav najdete vždy na stránce svého Prostředí.",
+  "e238617f23a78e81": "Změnit v Lazuriu",
+  "cda68901a82f457c": "Podpora a obnova",
+  "28003bcf5e5c52b1": "Označení Prostředí",
+  "ef09c70b2665a6ae": [
+    [
+      "name"
+    ],
+    " · uveďte ho při hlášení problému"
+  ],
+  "9f7e8b89b25a0a24": "Údaje pro podporu",
+  "4388902a8ba62a8c": "Obnova",
+  "5f93fec94d3fb435": "Nouzové rozhraní Lazuria pro případ, že Chat neběží. Zůstává v Lazuriu.",
+  "c2b87a18cae44237": "Otevřít Obnovu",
+  "77eed42f82f03137": "Nepodařilo se to načíst.",
+  "0b8fbd55e2a811ef": "Aktuální stav se nepodařilo načíst. Toto je poslední načtený.",
+  "480478b091527c44": "Tuto sekci Nastavení nemá.",
+  "6f35ce6463235127": "Vyzkoušejte",
+  "d4ac272658444cca": "Veřejná ukázka",
+  "c7f83085d6c2f630": "Tady není co nastavovat. V Aplikacích otevřete aplikace a v Chatu pracujte s agenty.",
+  "e8f4ddf8d991842a": "Otevřít prohlídku",
+  "0a85b907cb9dc873": "Hotovo",
+  "6476f5de3b9ae3e1": "Nehotovo",
+  "baae238d32303934": "Nenastaveno",
+  "76f8d13d24b45532": "Nedokončeno",
+  "e0a12e16ac750c91": "Zastavilo se",
+  "27de7637587ef899": "Nepodařilo se ověřit",
+  "4e2bd2f117e20bf0": "Seznamte se s Buddym",
+  "ab4ea40b656ec2eb": "Jméno a oslovení",
+  "e1a9aced12e88551": "AI",
+  "a918ca4ef7a68a9e": "Účet, se kterým agenti pracují",
+  "0438e13b334d9ae7": "GitHub",
+  "10af89af8aed7674": "Přístup k vašim modulům",
+  "532e7fdbaa98ed9b": "Obsah",
+  "78dec1c561c93746": "Organizace, nebo váš osobní prostor v tomto Prostředí",
+  "21147c74c3e8a8ea": "Povinné kroky",
+  "db0b82ece1ae3444": "První kroky",
+  "b8d0646e34c62065": "Není co nastavovat",
+  "700d9d0c9a0acbf3": "Toto Prostředí nemá žádné první kroky.",
+  "dfeb2ffa3bae5ff4": "Toto Prostředí nemá žádné první kroky. Připravuje ho jeho Organizace.",
+  "08ef8e2189075628": "Nepodařilo se ověřit, co je hotové.",
+  "7b0aa21dde485b57": "Otevřít",
+  "7c610a8b38673cd4": "Hesla a klíče pro agenty",
+  "e2308f51e089a1a7": "Volitelné",
+  "9d9ab06c01495d8a": "Telefon a počítač",
+  "5fecde8bac022977": "Ovládejte toto Prostředí z ChatGPT na telefonu nebo počítači.",
+  "c3d8d2c3bec5635f": "Nastavit",
+  "c5b9c47d95f499a9": "Prohlídka aplikace",
+  "18be9ca83dab1b89": "Aplikace, Chat a Automatizace. Spustíte ji na stránce, která se otevře.",
+  "18d83bdda8dbe5e8": "První spuštění",
+  "90e828c0b730d072": "Od přihlášení po první úkol, očima nového kolegy",
+  "d254089d69d15d1d": "Téma Prostředí",
+  "9bd836962df8fce4": "Uloženo.",
+  "4fdf9c4ffe6e3243": "Neuloženo: téma se mezitím změnilo jinde.",
+  "85178b3c3e34a8c8": "Neuloženo: téma se mezitím změnilo jinde. Vybrané je teď to aktuální.",
+  "59c3dcd094abd5b4": "Neuloženo: veřejné Prostředí má téma pevné.",
+  "9ed1ffa9a1465a02": "Téma se nepodařilo změnit. Zkuste to znovu.",
+  "9f9cbf51eed8c70f": "Hesla a klíče, se kterými tady agenti pracují.",
+  "25a0445632679593": "Dokončete své přihlášení do Trezoru",
+  "706541a61980a051": "Pak můžete hesla přidávat a měnit.",
+  "958b3266afb45674": "Dokončit",
+  "f55575b069d7aeb8": "Toto Prostředí",
+  "9886fa6481ba3509": "Toto Týmové Prostředí má jedno téma pro všechny.",
+  "8333a2ce446bbca1": "Barvy Chatu, Aplikací a Automatizace v tomto Prostředí.",
+  "db9dd409a7c177ee": "Tady uvidíte, co v Trezoru je. Nejdřív se musí rozhodnout, které názvy hesel a účtů se smějí ukázat mimo Trezor a komu. Do té doby je uvidíte po otevření Trezoru.",
+  "6e098f61a6c55f96": "Propojte svůj Bitwarden",
+  "15129ddb97e2b040": "Agenti zatím používají starý trezor sítě. Po propojení vašeho Bitwardenu budou používat ten nový; co zůstane ve starém, si přenesete sami.",
+  "d9e806a3d0a2cef0": "Agenti pak použijí hesla, která jim zpřístupníte. Dostanou vlastní účet a do toho vašeho nevidí.",
+  "81c49e66cbd806ed": "Chcete hesla agentů vidět i ve svém Bitwardenu?",
+  "ec8430692b38cb9e": "Bitwarden vám pošle pozvánku.",
+  "06f4909e05e5f484": "Pozvat mě",
+  "238fa53d0da2413a": "Odpojit Bitwarden",
+  "aa115990b384952f": "Trezor i hesla v Bitwardenu zůstanou.",
+  "64fbe3ce9c5230d6": "Žádosti agentů",
+  "128bd0c1d295c8a0": "Co vyplníte, uloží se rovnou do Trezoru. Konverzace to neuvidí.",
+  "c04c5d5f7847bdd6": "Vyplnit",
+  "78105766af798525": [
+    [
+      "items",
+      "plural",
+      {
+        "one": [
+          [
+            "items"
+          ],
+          " položka"
+        ],
+        "few": [
+          [
+            "items"
+          ],
+          " položky"
+        ],
+        "many": [
+          [
+            "items"
+          ],
+          " položky"
+        ],
+        "other": [
+          [
+            "items"
+          ],
+          " položek"
+        ]
+      }
+    ]
+  ],
+  "2d2dce55b40f1484": "Na tomto počítači Trezor není.",
+  "b341bc3fa8136d65": "Toto Prostředí zatím Trezor nemá. Nastaví ho Admin Organizace a pak ho najdete tady.",
+  "3173fd3aa50a3bea": "Tato Organizace je veřejná ukázka a skutečná hesla do ní nepatří, proto v ní Trezor záměrně není.",
+  "993aa84fb334f5ca": "Váš Bitwarden je připojený.",
+  "bc890f1e8c43ea3a": "Přijměte pozvánku, kterou vám Bitwarden poslal e-mailem.",
+  "cee798de82b6c575": "Pozvánka je přijatá, dokončí se při vaší příští návštěvě.",
+  "8bf62055d0a632e8": "Přístup do Trezoru vám byl v Bitwardenu odebrán.",
+  "70b1a37ff1317dfb": "Bitwarden už Trezor nepřijímá, odpojte ho a připojte znovu.",
+  "ea3d48edaf27baf3": "Účet pro agenty se už používá jinde, odpojte ho a připojte nový.",
+  "da064e2d6dd280f4": "Účet pro agenty tu chybí, odpojte Bitwarden a připojte ho znovu.",
+  "8252c9962b427231": "Připojení Bitwardenu nejde přečíst, odpojte ho a připojte znovu.",
+  "1f1feeaa4e850f20": "Tento Trezor používají jen agenti tohoto Prostředí.",
+  "a30761262962bcae": "Trezor se zakládá.",
+  "3f555ece6b84ccff": "Trezor teď neodpovídá.",
+  "02e7f41392ef0035": "Přidat položku",
+  "e3f7f5dcd2a4c5fe": "Dokončit přihlášení",
+  "676731f49095b052": "Vaše přihlášení zatím neobsahuje uživatelské jméno v Lazuriu, proto vás toto Prostředí nemůže přidat do svého Trezoru. Přihlaste se prosím znovu.",
+  "f30b8d13ddecf2c9": "Trezor je připojený.",
+  "637eb8b10c1fbe73": "Trezor zatím není nastavený.",
+  "fd2507fc367e84c6": "Síť zatím účet Trezoru nepovolila.",
+  "2efcb964b3034af6": "Trezor byl odebrán.",
+  "17683ab865ee0ae3": "Přístup byl v Trezoru odebrán.",
+  "0b93c73aac251111": "Nastavení Trezoru se nedokončilo.",
+  "4c3c01c9145d0852": "Čeká na váš Bitwarden.",
+  "1333ba792440870c": "Trezor není v tomto Prostředí k dispozici."
+}

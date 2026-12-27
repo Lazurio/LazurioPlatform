@@ -67,7 +67,7 @@ test("only a Personal Remote Environment gets the Brain: one line in AGENTS.md, 
     expect(manual).toContain(
       cs
         ? "do paměti nástroje smíš uložit nejvýš odkaz na ně"
-        : "into the tool's memory put at most a pointer to them",
+        : "In tool memory keep at most a link",
     );
     expect(manual).toContain(
       cs ? "jako fakt s `entity` uživatele" : "with the user as `entity`",

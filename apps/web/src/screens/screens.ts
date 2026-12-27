@@ -1,0 +1,23 @@
+import type { ScreenName } from "@lazurio/platform/shell/screen-protocol";
+import type { ComponentType } from "react";
+
+/** Each screen: its code, loaded when it is the one asked for, and the
+ * Launchpad's own page for it, where a tab opened on the screen alone goes
+ * (the link of a screen that did not load, after a sign-in). */
+export const screens: Readonly<
+  Record<
+    ScreenName,
+    Readonly<{ load: () => Promise<{ default: ComponentType }>; page: string }>
+  >
+> = {
+  files: { load: () => import("./files/FilesScreen"), page: "/files" },
+  apps: { load: () => import("./apps/AppsScreen"), page: "/" },
+  connections: {
+    load: () => import("./connections/ConnectionsScreen"),
+    page: "/integrations",
+  },
+  settings: {
+    load: () => import("./settings/SettingsScreen"),
+    page: "/settings",
+  },
+};

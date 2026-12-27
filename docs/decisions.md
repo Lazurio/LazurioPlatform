@@ -7112,7 +7112,11 @@ download, a ZIP of a whole folder, and from the chat a link that opens in the br
      the page downloads through `/api/files/download` with it.
    - `GET /api/files/list?path=<folder>` answers `{ path, entries: [{ name, kind, size,
      modifiedAt }] }`, folders first, then names as people read them (numbers by value,
-     case and accents ignored); `size` is `null` for a folder.
+     case and accents ignored); `size` is `null` for a folder. *(Since F36's addendum of
+     2026-12-26: with `&contents=1` each entry also has `contents`, how many visible files
+     and folders a folder holds itself, `null` for a file, for a folder of more than 1,000
+     names and for one that cannot be read. The Files screen shows it; without the
+     parameter the answer is unchanged.)*
    - A download (`GET|HEAD /api/files/download?path=<file>` and the file case above;
      locally a `HEAD` needs the page's `Origin`, as every request but a `GET` does) is
      an attachment under the name it was asked for (through a link the link's name, as
@@ -9954,6 +9958,69 @@ handover permits it** (point 1), so no page changes without that permission.
 Verified in a real browser
 (`tests/shell-viewer-browser.test.ts`), by unit tests (`tests/shell-panel.test.ts`) and with
 a local build of the consumer (Lazurio/lazurio-chat#22) over synthetic data.
+
+### F36 addendum of 2026-12-26: a screen of the Platform inside Chat
+
+Apps, Files and Integrations of the Launchpad belong inside Lazurio Chat, as Settings does,
+and not on pages Chat leads away to. Two ways were built and compared: the Platform's page
+in a frame, and the Platform's component loaded into Chat's own page. An owner approved the
+frame on 2026-12-26, with the condition that it is proved on Files before more screens
+stand on it (Verified, below).
+
+1. **`<lazurio-screen screen at lang>`** (interface v1, additive) frames the Launchpad's
+   page `/screen/<name>` on the origin of the current Environment's Launchpad. `screen` is
+   one of `screenNames`, `at` a place inside it: one string whose meaning only the screen
+   knows, the empty one its start. The event `lazurio-screen` says where the screen wants to
+   go (`{kind: "navigate", at}`) or that Escape was not used in it (`{kind: "close"}`).
+2. **Chat owns the address, the history and the way back.** The page never touches either.
+   It asks, Chat changes its own address and sets `at` again. A folder is therefore one step
+   of one history, and a reload, a copied link and Back work as everywhere else in Chat.
+3. **The Platform owns the data, the access and what is drawn.** The page reads the
+   Launchpad same-origin. No message carries a session, a token, an address outside the
+   screen or anything of a conversation. Chat hands over the language, whether it is dark
+   and its colours under the names both have (`screenThemeRoles`), each checked before it is
+   used. One text may go the other way (approved by an owner on 2026-12-27): where the host
+   declares `compose`, the screen may hand it a text of at most 16,384 characters, which
+   Chat puts unsent into the field of a new conversation (`{kind: "compose", text}`); the
+   person sends it.
+4. **Only the Environment's own Chat may place a screen.** The page's `frame-ancestors`
+   names that origin alone, and the page answers only it. The page and its files exist only
+   where the handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere they
+   are 404. It loads nothing from other origins, with one exception, approved by an owner on
+   2026-12-27: Apps shows the pictures of templates from the template's public repository at
+   the offered commit, as the Launchpad's Marketplace does, and sends no referrer. The frame
+   is sandboxed: no navigation of the app around it, and a tab opened from it is a normal
+   one.
+5. **Silence is said outside the frame.** A page that is not `ready` within 5 seconds of being
+   asked for, one of another protocol version and one that lost its session are covered by the
+   element's own words, with the way to open the page in a tab and to try again. A page is
+   `ready` once the code of its screen has loaded. Coming back from that tab
+   tries again by itself. A screen this release does not have is said in the same place, so a
+   newer Chat works over an older Platform; an older Chat over a newer Platform places no
+   screens and its panel leads to the Launchpad's pages as before.
+6. **A sensitive step gets a tab of its own**: signing in, a consent, a key or a password, a
+   payment, a removal that cannot be undone. The frame shows its state and leads there.
+7. **`<lazurio-tools screens current>`** takes the addresses of the screens the host draws
+   itself, on its own origin, and the one it shows. Its links to those lead inside the app.
+   `<lazurio-profile screens>` takes the same: with `settings` in it, the Settings of the
+   Environment in the person's menu are the host's own, so that there is one Settings.
+8. **What a screen saves holds in Chat at once** (approved by an owner on 2026-12-27). Where
+   a save may change what the Environment's document tells every app, its theme or its
+   language, the page says `changed` and the element reads the document again, as it does
+   when the app is shown again. Chat takes the language, and of its own themes the one with
+   the same id, unless the person picked another one in Chat.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The Platform's component in Chat's own page | No frame, its keys and its scroll are the app's. It also needs the Launchpad's API open to another origin, runs the Platform's code with Chat's session, and ties the releases of both together; rejected as the first choice, kept as the way out if the frame fails |
+| Writing the screens in Chat | A second Launchpad in a fork, with every rule and access check twice; rejected |
+| The frame keeps its own history | Back then walks two histories in an order no person can tell; rejected |
+
+Verified in a real browser by `tests/shell-screen-browser.test.ts` over a real hosted
+Launchpad on two origins, by unit tests (`tests/shell-screen.test.ts`,
+`tests/launchpad-web.test.ts`) and in the consumer (Lazurio/lazurio-chat#41). Not verified
+yet, and needed before a release: Safari on a Mac and an iPhone, Lazurio App, and the real
+gateway of an Environment.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
@@ -25420,3 +25487,99 @@ main took F73 for an Organization's tools (#992), so people's computers are F75.
   pairing's write and the removed computer stays removed.
 - `tests/computers-broker.test.ts`: commands with a password and a token leave only their exit
   codes in the history.
+
+## F76 — The Platform's web: new screens on the stack of T3 Code, in a package of their own
+
+**Approved by an owner on 2026-12-26 for the screens inside Lazurio Chat (Beta).** The
+Launchpad's pages are written by hand in DOM and CSS. The screens that show inside Chat
+(F36's addendum of 2026-12-26) must look and behave like the rest of it, and take its
+changes with it, so they are written anew instead of being moved.
+
+1. **One package, `apps/web`**, in this repository: React, Tailwind, Base UI, Effect atoms and
+   `gt-react`, at the versions of the T3 Code release Chat is built on. The Launchpad's core,
+   its API and its pure rules (`src/launchpad/*-view.ts`) stay where they are and are imported;
+   how the old pages draw is not carried over. There is no second core and no beta branch.
+2. **T3 Code's components are taken over, not rewritten.** `upstream.json` names each file with
+   its hash, the release and the commit; they keep their paths, are never edited here, and
+   `scripts/upstream.ts` takes the next release. A test compares the hashes. An adapted file is
+   listed as such. The licence is in the package (MIT, `LICENSE.t3code`).
+3. **Icons are Lazurio's own**, drawn for the target design. T3's components import
+   `lucide-react`; an alias gives them Lazurio's, and Lucide's only where there is none.
+   The drawings are under MIT, for anyone to use, Lazurio Chat's repository first (an owner,
+   2026-12-27; [licensing](licensing.md)). One of them, `key`, is Lucide's.
+4. **Built by Bun into the executable**, as the shell's script is, and loaded when a screen is
+   first asked for. Nothing is added to a page of today's Launchpad. The shell's script, which
+   every app loads, takes on only `<lazurio-screen>` and its protocol (9 kB, 2 kB compressed)
+   and stays free of React.
+5. **Each screen replaces one page of the Launchpad in time.** Until then both work over the
+   same API, and an Environment without Chat's own panel sees no change.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Go on in the Launchpad's hand-written DOM | No new dependencies. Every component of Chat would be drawn a second time and drift with each release of T3; rejected |
+| Move the old pages into the package | Two ways of drawing in one screen, and the old one never ends; rejected |
+| Vite as T3 Code has it | The same tool as Chat. A second bundler beside the one that already builds the shell and the executable, for no difference in the result; not now |
+| A package shared by Chat and the Platform | One copy of the components, and a release of one waits for the other; not before the copy proves to be a burden |
+
+Costs: 24 packages in the files a screen loads (their licences are served beside them), and
+the translation generator `gt` with its dependencies in development. Taking the way back is
+removing `apps/web`, the routes in `src/launchpad/web.ts` and the workspace.
+
+### F76 addendum of 2026-12-27: the skills agents find here, read by the Launchpad
+
+The target design has a page Skills in Apps: what the person's agents can do, by the module or
+the Organization it belongs to. Nothing answered that question: the harnesses read their skills
+from files, and the Launchpad knew only those it writes itself. An owner asked for the API to
+be extended where it does not reach, with the reason recorded, and approved this route on
+2026-12-27.
+
+1. **`GET /api/skills`** answers `{ kind: "skills", groups }`. A group is a home: the
+   Organization, one of its modules (a shared Module checked out here included), the personal
+   space once it is verified as this account's, or the Folder with Lazurio's own. Each has
+   `kind`, `root` (its directory relative to the Folder), `name`, `organization`, `stone`,
+   `skills: [{ path, name, description }]` and `unread`. The homes are the catalog's, in its order
+   and under the names Apps shows; a home without a skill is left out. So is a checkout GitHub
+   refused when the last synchronization asked for it, with unsaved work in it too, and with an
+   Organization's root all its modules: the page does not offer what the person no longer
+   reaches. It is no boundary. The files stay on this Environment's disk, where its agents read
+   them, until the synchronization removes the copy (F72). Where GitHub gave no answer nothing is
+   left out, as in Apps: before the first synchronization, and where the owner of an
+   Organization's root could not be verified, which an outage says as well as an ended
+   membership.
+2. **What is read** is `.agents/skills/<name>/SKILL.md` in each home, the source every harness's
+   copy or link comes from, for the first 200 names there. The name and the description are its
+   head's (YAML), said as they are. A head without a description, or one that is not YAML, is no
+   skill a harness can choose: it is counted in `unread`, as is a file over 256 KiB, a head over
+   8 KiB, a link, and every name over the 200. One of them spoils no other.
+3. **`GET /api/skills/document?path=<path>`** answers one of them with its `text`, its `home` and
+   whether Lazurio writes it (`managed`). The path is compared with those the homes list and is
+   never opened as it came; anything else is `404`. The `text` is a small tree the Launchpad reads
+   from the Markdown with Bun's own parser (`src/launchpad/skill-text.ts`): only known tags, HTML
+   as text, a link only to `http:` or `https:`, a picture as its description. A comment is text
+   too, for an agent reads it; only the note Lazurio writes into its own skills is left out, and
+   the page says the same in words. A text deeper than 32 levels or of more than 10 000 elements
+   is one block, as it is written.
+4. **Read-only, and only for the screens.** The checkout rule of F23 (real directories and
+   regular files of the account, no link followed), no git, nothing written, no absolute path in
+   an answer. GitHub is asked only whose the personal space is, as `GET /api/content` asks it
+   (kept a minute). Both sit behind the admission of every read and answer only where a screen
+   does: without Chat's own panel in the handover they are `404`, as the screens are.
+5. **The page prepares a message.** "Use in Chat" and "Change with an agent" open a new
+   conversation with the text unsent (F36's addendum of 2026-12-26). A skill Lazurio writes
+   offers no change: an edited one stops the Folder's updates. Who wrote a skill, when, and who
+   has it is not said, because nothing verified tells it.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The text in the list | One route. 49 real skills are 347 KB of text and some 20 KB of names and descriptions, and the list is read again whenever the person comes back; rejected |
+| A field of `/api/catalog` | One read. The catalog is kept while its own directories do not change and is read on every page of the shell; the skills would slow and invalidate it; rejected |
+| Asking a harness for its list | Says exactly what one harness sees in one directory. Starts a process per home, differs between harnesses and gives no text; rejected |
+| The Markdown as plain text | Nothing to read into. A long skill with tables and code is hard to read; replaced by the tree of point 3 |
+| A Markdown library in the page, or T3 Code's own | Draws more, such as coloured code. A new dependency, T3's with a WASM archive, that draws content of repositories in the page; rejected, the runtime the Launchpad already has reads it |
+| HTML from the Launchpad | Less code in the page. Needs `dangerouslySetInnerHTML` and a sanitizer; rejected |
+
+Verified by `tests/launchpad-skills.test.ts` over a real Folder, by
+`tests/launchpad-skill-text.test.ts` for the text and its bounds, by
+`tests/launchpad-web.test.ts` for whom and where they answer, by
+`apps/web/src/screens/apps/skillsView.test.ts` and in Chromium by
+`tests/apps-screen-browser.test.ts`.

@@ -1,12 +1,13 @@
 import { expect, test } from "bun:test";
 import {
+  countedListPath,
   downloadPath,
   filesCrumbs,
   filesHref,
   filesState,
-  formatModified,
   formatSize,
   listPath,
+  modifiedFormat,
   parseFilesListing,
   uploadOutcome,
   uploadPath,
@@ -59,6 +60,33 @@ test("a listing is accepted only in its exact shape", () => {
     expect(parseFilesListing(value)).toBeNull();
 });
 
+test("a listing may say what a folder holds, and only as counts", () => {
+  const folder = {
+    name: "x",
+    kind: "directory",
+    size: null,
+    modifiedAt: "2026-10-02T08:30:00.000Z",
+  };
+  const listing = (contents: unknown) => ({
+    path: "",
+    entries: [{ ...folder, contents }],
+  });
+  for (const contents of [{ files: 2, folders: 0 }, null])
+    expect(parseFilesListing(listing(contents))).toEqual(
+      listing(contents) as ReturnType<typeof parseFilesListing>,
+    );
+  for (const contents of [
+    undefined,
+    3,
+    { files: 2 },
+    { files: -1, folders: 0 },
+  ])
+    expect(parseFilesListing(listing(contents))).toBeNull();
+  expect(countedListPath(["a b"])).toBe(
+    "/api/files/list?path=a%20b&contents=1",
+  );
+});
+
 test("every request path encodes the folder's names", () => {
   const path = ["Úkol 42", "a&b=c"];
   expect(listPath(path)).toBe(
@@ -89,10 +117,10 @@ test("sizes read in decimal units, Czech with a decimal comma, never broken apar
 // The exact punctuation is ICU's and differs between versions; the date in
 // the language's order and the time in the asked zone are what matter.
 test("a modification time is shown in the reader's language and time zone", () => {
-  const en = formatModified(entry.modifiedAt, "en", "UTC");
+  const en = modifiedFormat("en", "UTC")(entry.modifiedAt);
   expect(en).toContain("Oct 2, 2026");
   expect(en).toContain("8:30");
-  const cs = formatModified(entry.modifiedAt, "cs", "Europe/Prague");
+  const cs = modifiedFormat("cs", "Europe/Prague")(entry.modifiedAt);
   expect(cs).toContain("2. 10. 2026");
   expect(cs).toContain("10:30");
 });

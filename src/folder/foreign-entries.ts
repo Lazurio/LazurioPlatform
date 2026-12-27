@@ -61,13 +61,13 @@ export async function readHostedFolderForeignEntries(
 
 /** The line an agent reads under `lazurio update` and `update status`. The
  * product cannot tell whose an entry is, so the reader decides: their own
- * work moves to `~/Documents/<task>/`, anyone else's stays where it is and
+ * work follows the Folder’s output rule, anyone else's stays where it is and
  * the user hears about it; one list may hold both. */
 export const foreignEntriesText = (
   folder: string,
   entries: readonly string[],
 ) =>
-  `${folder} holds ${entries.join(", ")} at its top level, which the Folder does not own. It no longer stops updates. Work products belong in ~/Documents/<task>/: move there only what is your own, and leave anyone else's where it is and tell the user about it.`;
+  `${folder} holds ${entries.join(", ")} at its top level, which the Folder does not own. It no longer stops updates. Follow AGENTS.md for where to save outputs. Move only your own outputs and leave anyone else's where it is and tell the user about it.`;
 
 /** The line when a hosted Folder's top level could not be listed. */
 export const foreignEntriesUnreadableText = (folder: string) =>

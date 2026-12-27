@@ -35,7 +35,8 @@ import { selectRange } from "./http-conditions";
 // - `GET|HEAD /files/<path>` and `/downloads/<path>` behind a gateway: a
 //   regular file is its download; anything else is the page (served by the
 //   caller).
-// - `GET /api/files/list?path=<dir>`: the folder's visible entries.
+// - `GET /api/files/list?path=<dir>`: the folder's visible entries; with
+//   `&contents=1` also how many files and folders each folder in it holds.
 // - `GET|HEAD /api/files/download?path=<file>`: the download, also locally.
 // - `GET /api/files/zip?path=<dir>`: the folder as a streamed ZIP.
 // - `POST /api/files/upload?path=<dir>&name=<name>`: the raw body as a new
@@ -317,9 +318,19 @@ export function createFilesRoutes(
         !(request.method === "HEAD" && route === "download")
       )
         return json({ error: "method-not-allowed" }, 405);
-      const values = query(url, ["path", "place"]);
+      const values = query(url, [
+        "path",
+        "place",
+        ...(route === "list" ? ["contents"] : []),
+      ]);
       const place = filesPlaceOf(values?.place);
-      if (values === null || place === null) return refusal("query-invalid");
+      const contents = values?.contents;
+      if (
+        values === null ||
+        place === null ||
+        (contents !== undefined && contents !== "1")
+      )
+        return refusal("query-invalid");
       const parsed = parseRelativePath(values.path ?? "", host.platform);
       if ("refusal" in parsed) return refusal(parsed.refusal);
       // Listing creates the place's folder when it is missing; nothing
@@ -343,7 +354,9 @@ export function createFilesRoutes(
         );
       return json({
         path: parsed.segments.join("/"),
-        entries: await listDocuments(documents, entry),
+        entries: await listDocuments(documents, entry, {
+          contents: contents !== undefined,
+        }),
       });
     },
     /** Waits until every upload under way has finished or cleaned up. */
