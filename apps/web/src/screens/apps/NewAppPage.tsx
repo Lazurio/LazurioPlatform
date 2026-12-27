@@ -24,7 +24,6 @@ import {
 import { Notice } from "~/components/Notice";
 import { OwnTab } from "~/components/OwnTab";
 import { Page } from "~/components/Page";
-import { SearchField } from "~/components/SearchField";
 import { Unkept } from "~/components/Unkept";
 import { Button } from "~/components/ui/button";
 import { Label } from "~/components/ui/label";
@@ -36,7 +35,7 @@ import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
 import type { IconName } from "~/icons/paths";
 import { cn } from "~/lib/utils";
-import { localeOf, searchable } from "../files/filesView";
+import { localeOf } from "../files/filesView";
 import type { AppsPage } from "./AppsScreen";
 import { askAgain, catalogAtom, sourcesAtom } from "./appsAtoms";
 import { appsGroups, type Copy } from "./appsView";
@@ -51,7 +50,11 @@ import {
 import { newAppAt, newAppPlace } from "./newAppPlace";
 import { usePersonalspaceReread } from "./Overview";
 import { Back, BackLink, Subpage } from "./Subpage";
-import { TemplateCards, useTemplates } from "./TemplatesPage";
+import {
+  TemplateCards,
+  useTemplateSearch,
+  useTemplates,
+} from "./TemplatesPage";
 import { useKept } from "./useKept";
 
 type Offering = NonNullable<ReturnType<typeof offering>>;
@@ -220,20 +223,12 @@ function Way({ titleRef, target, to, copy }: Step) {
   const locale = localeOf(useLocale());
   const id = useId();
   const { offers, notice } = useTemplates();
-  const [search, setSearch] = useState("");
-  const templates = useRef<HTMLDivElement>(null);
   const { offer } = to;
   // Only those whose brief leads there.
   const fitting = (offers ?? []).filter(
     (template) => templateBrief(template, "empty", to, copy, locale) !== null,
   );
-  const words = searchable(search).split(/\s+/).filter(Boolean);
-  const found = fitting.filter((template) => {
-    const text = searchable(
-      `${template.title[locale]} ${template.summary[locale]}`,
-    );
-    return words.every((word) => text.includes(word));
-  });
+  const { found, field, cards } = useTemplateSearch(fitting, "w-full sm:w-55");
   const wayLook = cn(
     cardLook,
     "min-h-0! items-start gap-2 p-4.5! text-start shadow-xs/5 transition-[scale,border-color,background-color] duration-150 hover:border-foreground/20 hover:bg-accent/40 active:scale-[0.99] motion-reduce:transition-none",
@@ -255,7 +250,7 @@ function Way({ titleRef, target, to, copy }: Step) {
       <div className="mt-5 grid gap-3.5 sm:grid-cols-2">
         <button
           type="button"
-          onClick={() => templates.current?.querySelector("input")?.focus()}
+          onClick={() => cards.current?.querySelector("input")?.focus()}
           className={cn(wayLook, "cursor-pointer")}
         >
           <WayCard
@@ -284,25 +279,23 @@ function Way({ titleRef, target, to, copy }: Step) {
           />
         </PlaceLink>
       </div>
-      <section ref={templates} aria-labelledby={id} className="@container mt-8">
+      <section ref={cards} aria-labelledby={id} className="@container mt-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2
             id={id}
             className="font-semibold text-muted-foreground text-sm"
           >{gt`App templates`}</h2>
-          <SearchField
-            label={gt`Search for a template`}
-            value={search}
-            onChange={setSearch}
-            className="w-full sm:w-55"
-          />
+          {field}
         </div>
         {notice ??
-          (found.length > 0 ? (
+          (fitting.length === 0 ? (
+            <Notice>{gt`No template can be added here yet.`}</Notice>
+          ) : (
             <TemplateCards
               offers={found}
               link={(template, look, inside) => (
                 <PlaceLink
+                  data-template
                   at={newAppAt(target, "template", template.id)}
                   page={`/marketplace/${template.id}`}
                   className={look}
@@ -311,12 +304,6 @@ function Way({ titleRef, target, to, copy }: Step) {
                 </PlaceLink>
               )}
             />
-          ) : (
-            <Notice>
-              {fitting.length === 0
-                ? gt`No template can be added here yet.`
-                : gt`No template matches the search.`}
-            </Notice>
           ))}
       </section>
     </StepPage>

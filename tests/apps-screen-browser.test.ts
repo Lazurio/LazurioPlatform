@@ -638,7 +638,7 @@ test.skipIf(!runs)(
     await settles(
       () =>
         tab.frame(
-          `[...${card(first.id)}.querySelectorAll('img')].map(img => [img.src, img.loading, img.naturalWidth])`,
+          `[...${card(first.id)}.querySelectorAll('img[loading]')].map(img => [img.src, img.loading, img.naturalWidth])`,
         ),
       [[answers.picture, "lazy", 160]],
     );
@@ -654,6 +654,45 @@ test.skipIf(!runs)(
         `${card(second.id)}.querySelector('img').src.startsWith("https://raw.githubusercontent.com/")`,
       ),
     ).toBe(false);
+    // A card without its picture takes no less room than one with it.
+    expect(
+      await tab.frame(
+        `${card(second.id)}.offsetHeight === ${card(first.id)}.offsetHeight`,
+      ),
+    ).toBe(true);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "the templates by keyboard: the search, a card in a tab of its own, none that matches and all of them again",
+  async () => {
+    const tab = await person.tab("/composing?at=templates");
+    const shown = () =>
+      tab.frame(
+        "[...document.querySelectorAll('a[data-template]')].map((each) => each.getAttribute('href'))",
+      );
+    const all = builtInMarketplace.offers.map(({ id }) => `/marketplace/${id}`);
+    await settles(shown, all);
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type("mission-control");
+    await settles(shown, ["/marketplace/mission-control"]);
+    await tab.key("Enter", 13, "\r");
+    expect(
+      await tab.frame(
+        "[document.activeElement.getAttribute('href'), document.activeElement.target, document.activeElement.textContent.includes('(opens in a new tab)')]",
+      ),
+    ).toEqual(["/marketplace/mission-control", "_blank", true]);
+
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type(" nothing like it");
+    await settles(
+      () => tab.frame("document.querySelector('[role=status]')?.textContent"),
+      "No matching template.",
+    );
+    await tab.key("Escape", 27);
+    await settles(shown, all);
+    expect(await tab.frame("document.querySelector('input').value")).toBe("");
   },
   60_000,
 );

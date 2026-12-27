@@ -46,9 +46,7 @@
   "91d323d2804be1f1": "There is no Organization here yet, so there are no apps.",
   "942f3954475af38b": "More in Apps",
   "2169c8a2b26b10cc": "App templates",
-  "b6b46d87812c67d3": "Search for a template",
   "079f5d1ed2fd5c3b": "No template can be added here yet.",
-  "04e1838ebfc85acb": "No template matches the search.",
   "fb382bd45a325761": "A message opens in a new conversation, not sent yet. You can still change it there.",
   "a9b2bb02292d9db0": "It cannot be verified now that you may start an app here. What you wrote stays.",
   "f0b940a62418d3f6": "What should the new app do?",
@@ -97,6 +95,8 @@
   "41e0744a96dcde05": "Ready applications to start from. An agent adds the one you choose and adapts it to you.",
   "82aba162b8b8fe61": "The templates could not be read.",
   "394a1166087ce6fd": "There are no templates yet.",
+  "1341508f3abd660a": "Search for a template…",
+  "9515151c47283de6": "No matching template.",
   "e80ac53c256085a3": "Files",
   "3b89afbe41e33667": "Folder path",
   "4dc325190ba3628c": [
