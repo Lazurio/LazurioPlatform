@@ -7,6 +7,11 @@ import type { ToolRunner } from "../tools/status";
 import { resolveOnPath } from "../tools/status";
 import { type CommitIdentity, identitySettings } from "./commit-identity";
 import { repositoryPattern } from "./model";
+import {
+  reachesSharedDestination,
+  type SharedConnection,
+  sharedConnection,
+} from "./ssh-connection";
 
 // Git for content installation: the operator's own `git` from the
 // operator's PATH, with the operator's home and Git configuration, because a
@@ -93,6 +98,11 @@ export type ContentGit = Readonly<{
     directory: string,
     gitDir: string,
   ): Promise<Readonly<{ dirty: boolean; operation: boolean }> | null>;
+  /** One SSH connection to GitHub for the `account` remotes of one
+   * synchronization, which gives it in `SyncRemote` and closes it; null
+   * where git is given its own SSH command or on Windows. Nothing connects
+   * before the first command. */
+  shareConnection?(): SharedConnection | null;
   /** The commit `branch` has on the remote, by one `ls-remote` of that ref. */
   remoteHead(
     directory: string,
@@ -154,7 +164,12 @@ export function rewrittenOrigin(
  * isolated from every configuration and credential (a public Environment). */
 export type SyncRemote =
   | Readonly<{ kind: "configured" }>
-  | Readonly<{ kind: "account"; credentialHelper?: string | undefined }>
+  | Readonly<{
+      kind: "account";
+      credentialHelper?: string | undefined;
+      /** The run's one SSH connection, for an `origin` on GitHub over SSH. */
+      connection?: SharedConnection | undefined;
+    }>
   | Readonly<{ kind: "anonymous"; repository: string }>;
 
 export type RemoteAnswer =
@@ -450,6 +465,7 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     "-c",
     "merge.autoStash=false",
   ];
+  const plainSsh = "ssh -o BatchMode=yes";
   const sshCommand = async (directory: string) => {
     if (environment.env.GIT_SSH_COMMAND !== undefined)
       return `${environment.env.GIT_SSH_COMMAND} -o BatchMode=yes`;
@@ -461,9 +477,25 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     if (configured !== null && configured !== "")
       return `${configured} -o BatchMode=yes`;
     // GIT_SSH names a program that may not take ssh's options.
-    return environment.env.GIT_SSH !== undefined
-      ? undefined
-      : "ssh -o BatchMode=yes";
+    return environment.env.GIT_SSH !== undefined ? undefined : plainSsh;
+  };
+  // The socket of the run's shared connection, where this checkout's git
+  // would run plain `ssh git@github.com`.
+  const sharedSocket = async (
+    directory: string,
+    remote: SyncRemote,
+    ssh: string | undefined,
+  ) => {
+    if (
+      remote.kind !== "account" ||
+      remote.connection === undefined ||
+      ssh !== plainSsh
+    )
+      return null;
+    const url = await read(directory, ["ls-remote", "--get-url", "origin"]);
+    return url !== null && reachesSharedDestination(url)
+      ? remote.connection.socket()
+      : null;
   };
   // One network command of a synchronization; its answer, classified.
   const network = async (
@@ -471,6 +503,8 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     remote: SyncRemote,
     args: (source: string) => readonly string[],
     timeoutMs: number,
+    // The part of that time a try over the shared connection may take.
+    sharedTimeoutMs = timeoutMs,
   ): Promise<
     | Readonly<{ kind: "ran"; exitCode: number; stdout: string }>
     | Exclude<RemoteAnswer, { kind: "commit" } | { kind: "missing" }>
@@ -481,6 +515,8 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     let argv: string[];
     let variables: Record<string, string>;
     let home: string | undefined;
+    let left = timeoutMs;
+    let throughShared: SharedConnection | undefined;
     if (remote.kind === "anonymous") {
       const seam = environment.anonymousOrigin;
       if (
@@ -534,9 +570,35 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         SSH_ASKPASS: "",
         GIT_OPTIONAL_LOCKS: "0",
       };
+      const started = Date.now();
+      const socket = await sharedSocket(directory, remote, ssh);
+      if (socket !== null && remote.kind === "account") {
+        const result = await environment
+          .run(argv, sharedTimeoutMs, {
+            ...variables,
+            GIT_SSH_COMMAND: `${plainSsh} -o ControlMaster=no -o ControlPath=${socket}`,
+          })
+          .catch(() => null);
+        if (
+          result !== null &&
+          result !== "timeout" &&
+          (result.exitCode === 0 || result.exitCode === 2)
+        )
+          return {
+            kind: "ran",
+            exitCode: result.exitCode,
+            stdout: result.stdout,
+          };
+        // Never an answer about the repository: a connection that broke
+        // fails every command on it alike. Asked again below, on its own.
+        throughShared = remote.connection;
+      }
+      left = Math.max(1_000, timeoutMs - (Date.now() - started));
     }
     try {
-      const result = await environment.run(argv, timeoutMs, variables);
+      const result = await environment.run(argv, left, variables);
+      if (result !== "timeout" && result.exitCode === 0)
+        throughShared?.distrust();
       if (result === "timeout") return { kind: "unavailable" };
       if (result.exitCode === 0 || result.exitCode === 2)
         return {
@@ -620,6 +682,19 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         }
       return Object.freeze({ dirty: status.stdout !== "", operation });
     },
+    shareConnection() {
+      return environment.platform === "win32" ||
+        !environment.home ||
+        environment.env.GIT_SSH !== undefined ||
+        environment.env.GIT_SSH_COMMAND !== undefined
+        ? null
+        : sharedConnection({
+            path: environment.path,
+            platform: environment.platform,
+            run: environment.run,
+            env: { ...env(), GIT_ASKPASS: "", SSH_ASKPASS: "" },
+          });
+    },
     async remoteHead(directory, remote, branch, timeoutMs) {
       if (!isBranchName(branch)) return { kind: "failed" };
       const answer = await network(
@@ -633,6 +708,9 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
           `refs/heads/${branch}`,
         ],
         timeoutMs,
+        // One line of an answer: a connection that hangs leaves time to ask
+        // again.
+        timeoutMs / 2,
       );
       if (answer.kind !== "ran") return answer;
       if (answer.exitCode === 2) return { kind: "missing" };

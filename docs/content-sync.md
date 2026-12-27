@@ -349,7 +349,8 @@ Organization's login, on `main`) first; a root that does not end current or
 fast-forwarded stops its Organization. Then, from the root's declaration as it is after
 that, its workspace modules and root-level applications (`mission-control`,
 `design-system`) on `main` and their declared data mounts on their declared branch,
-those with a GitHub remote, four at a time. A child's answer never stops its siblings.
+those with a GitHub remote, four at a time, or eight over the run's one SSH connection
+(below). A child's answer never stops its siblings.
 *Amended on 2026-10-31 ([F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)):*
 a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`) and its data
 mount are workspace children like any other, through the same identity and rules.
@@ -379,6 +380,23 @@ about a minute:
    and background maintenance off) to exactly the fetched commit: `fast-forwarded` with
    `from` and `to`. A fetch that shows divergence leaves only the remote-tracking ref
    moved.
+
+**One connection.** A run that reads with the person's own SSH and asks about more than one
+repository opens one SSH connection to `git@github.com` for them (`src/content/ssh-connection.ts`):
+an OpenSSH master beside the first repository's own connection, which never waits for it;
+the other `ls-remote` and `fetch` commands are sessions over it. It is the same `ssh` with
+the person's configuration, keys and host key checking, its socket is in a directory of
+this run alone (`/tmp/lazurio-ssh-*`, mode 0700; a socket's path is limited to 104 bytes
+on macOS), and it ends with the run. When the run's process is killed, the master ends 30 s
+after its last session and only the directory stays. It is a shortcut
+and never an answer: a command that fails over it is asked again over a connection of its
+own within the same bound, and only that answer counts, so a broken connection is never
+`repository-denied` or any other answer about a repository. Nothing is shared on Windows,
+where `GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand` names another command, where the
+person's configuration shares connections itself (`ControlPath`, `ControlMaster`), for an
+origin that does not lead exactly to `git@github.com`, or when the master does not open;
+those commands run as before. F70's routes between Environments keep refusing shared
+connections; this connection has one fixed destination and no configured path.
 
 **An absent repository** (*amended on 2026-11-01*, [F9's addendum](decisions.md#addendum-of-2026-11-01-a-synchronization-clones-a-declared-module-once-it-is-readable)):
 nothing at the place (for a data mount, nothing or an empty directory) is cloned by
