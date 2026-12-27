@@ -1844,8 +1844,10 @@ export function createModuleOperations(input: {
     lifecycle: Lifecycle,
     target: Target,
     selection: Selection,
+    // The healthy status being answered: its address comes from the same look.
+    seen: object,
   ): Promise<Pick<ModuleAnswer, "runtime" | "runtimeReason">> {
-    const observed = await lifecycle.entrypoint(selection);
+    const observed = await lifecycle.entrypoint(selection, seen);
     if (observed.kind !== "local-entrypoint")
       return { runtime: null, runtimeReason: observed.kind };
     // Hosted: never the loopback address.
@@ -1928,7 +1930,7 @@ export function createModuleOperations(input: {
       healthy,
       service,
       ...(healthy
-        ? await link(lifecycle, target, selection)
+        ? await link(lifecycle, target, selection, status)
         : { runtime: null }),
     });
   }
