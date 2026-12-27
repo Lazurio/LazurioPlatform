@@ -479,6 +479,10 @@ test.skipIf(!runs)(
     try {
       await choose("zrušeno.bin", 50_000_000);
       await press("document.querySelector('button[aria-label*=zrušeno]')");
+      await settles(
+        async () => /zrušeno\.bin.*Zrušeno/.test(String(await uploads())),
+        true,
+      );
     } finally {
       it.state.slow = false;
     }
@@ -508,6 +512,44 @@ test.skipIf(!runs)(
   120_000,
 );
 
+/** What the screen says of its uploads; null where it says nothing. */
+const uploads = () =>
+  it.frame(
+    "document.querySelector('[aria-labelledby=uploads]')?.textContent ?? null",
+  );
+
+test.skipIf(!runs)(
+  "an upload cancelled after its last byte is not said to be cancelled: the file may be there",
+  async () => {
+    await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
+    await settles(place, folder);
+    const stored = join(it.documents, folder, "pozdě.bin");
+    const passes = Promise.withResolvers<void>();
+    it.state.late = async (path) => {
+      if (path === "/api/files/upload") await passes.promise;
+    };
+    try {
+      await choose("pozdě.bin", 200_000);
+      await settles(async () => existsSync(stored), true);
+      // The browser says a moment later that the last byte left.
+      await settles(async () => /99 %/.test(String(await uploads())), true);
+      await press("document.querySelector('button[aria-label*=pozdě]')");
+      await settles(
+        async () =>
+          /pozdě\.bin.*nepodařilo ověřit/.test(String(await uploads())),
+        true,
+      );
+    } finally {
+      it.state.late = async () => {};
+      passes.resolve();
+    }
+    // The list says what became of it.
+    await settles(() => it.frame(`${link("pozdě.bin")} !== null`), true);
+    await rm(stored);
+  },
+  60_000,
+);
+
 test.skipIf(!runs)(
   "an upload whose answer the screen did not wait for is said when it opens again, once",
   async () => {
@@ -515,10 +557,6 @@ test.skipIf(!runs)(
       await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
       await settles(place, folder);
     };
-    const uploads = () =>
-      it.frame(
-        "document.querySelector('[aria-labelledby=uploads]')?.textContent ?? null",
-      );
     await open();
     const before = (await readdir(join(it.documents, folder))).sort();
     it.state.slow = true;
@@ -627,6 +665,18 @@ test.skipIf(!runs)(
         ),
       "search",
     );
+    // What is typed there goes first, and only by itself: not while its
+    // characters are being composed.
+    const typed = () => it.frame("document.activeElement.value");
+    await it.frame("document.execCommand('insertText', false, 'zpráva')");
+    await it.frame(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown",
+      { key: "Escape", isComposing: true, bubbles: true, cancelable: true }))`);
+    expect(await typed()).toBe("zpráva");
+    await it.press("Escape");
+    await settles(typed, "");
+    // Time enough for the word to Chat that must not come.
+    await Bun.sleep(300);
+    expect(await it.page("heard")).toEqual([]);
     await it.press("Escape");
     await settles(() => it.page("heard.at(-1)"), { kind: "close" });
 

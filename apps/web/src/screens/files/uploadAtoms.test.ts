@@ -25,6 +25,9 @@ test("only an answer that says so means that an upload is not stored", () => {
     expect(said(status, null)).toBe("unanswered");
   expect(said(500, { error: "operation-failed" })).toBe("unanswered");
   expect(said(502, { error: "Bad Gateway" })).toBe("unanswered");
+  // A refusal under a status it is not given with is somebody else's word.
+  expect(said(500, { error: "disk-full" })).toBe("unanswered");
+  expect(said(502, { error: "closing" })).toBe("unanswered");
   for (const answer of [null, {}, { name: 7 }, "a.pdf"])
     expect(said(201, answer)).toBe("unanswered");
   expect(said(200, null)).toBe("unanswered");
