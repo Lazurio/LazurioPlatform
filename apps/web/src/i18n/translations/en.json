@@ -91,7 +91,6 @@
   "aa5e9d771b0e249f": "Say in your own words what you need. An agent prepares the request with you.",
   "a7be7f71abe81a41": "Say in your own words what you need. An agent designs and builds it with you.",
   "fafab8f9b22e83da": "Describe your own app",
-  "0a085ac1cf9d4ed3": "Here you will see what your agents can do and will be able to switch it on and off. Until then, ask an agent in a conversation.",
   "397a901219b823bf": "Here you will see what agents learnt about how to work with you, and will be able to change it. The language, the tone and your own instructions are in Settings, under Agent communication.",
   "4aa0229d97fef38d": "Open the vault",
   "41e0744a96dcde05": "Ready applications to start from. An agent adds the one you choose and adapts it to you.",
@@ -605,6 +604,110 @@
   "41fc23844686786c": "Not here yet",
   "2de51be2fc1a2fd4": "Content of the Environment",
   "3f31392dae9d3d59": "Personal space",
+  "2d77e1f3a165e728": "Whole Organization",
+  "169db0d9cbeab763": "Module of the personal space",
+  "a491455b95ca7557": [
+    "Module of the Organization ",
+    [
+      "name"
+    ]
+  ],
+  "d8fd37335469ef02": "Only yours",
+  "866b8c6faa2c0f50": "For every agent in this Environment",
+  "a3239ac923734134": "Search for a skill or a module",
+  "0477415c7aa6cdf6": "What your agents can do. They read it from the files of your Organizations and modules.",
+  "f0f2cbdd9f5cd78f": "The skills could not be read.",
+  "bd40393fa258fa7c": "Reading the skills…",
+  "6e775c39053e3725": "The skills could not be read again, so what you see may be out of date.",
+  "90158c8a1a849c20": "No skill matches the search.",
+  "cbbf98c0aa37d681": "There are no skills here yet.",
+  "de7f446026fe37da": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " skill"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " skills"
+        ]
+      }
+    ]
+  ],
+  "97979066245a093e": [
+    "Show ",
+    [
+      "count"
+    ],
+    " more"
+  ],
+  "7a96310dee454901": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " more skill cannot be read here. Ask an agent why."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " more skills cannot be read here. Ask an agent why."
+        ]
+      }
+    ]
+  ],
+  "8bdcf1a4939018c5": "Back to Skills",
+  "0157f2ca0b063755": "Skill",
+  "4d0271a9ea68d905": "This skill is not here any more, or it cannot be read.",
+  "a791a435bbdb4dc7": "The skill could not be read.",
+  "3dcf3b63bfd8cb20": [
+    "Use the skill “",
+    [
+      "name"
+    ],
+    "” (",
+    [
+      "whose"
+    ],
+    "). Its text: ",
+    [
+      "path"
+    ]
+  ],
+  "7186dd28d1ef83a5": [
+    "Change the skill “",
+    [
+      "name"
+    ],
+    "” (",
+    [
+      "whose"
+    ],
+    "). Its text: ",
+    [
+      "path"
+    ]
+  ],
+  "9538bba2c6d9d2d0": "Before you save the change, show me what will be different.",
+  "1b54185267b9c37d": "It should do this differently:",
+  "c7587385438bfead": "Use in Chat",
+  "9429c387b440034f": "Change with an agent",
+  "9478276e1ecaf35b": "Lazurio writes this skill itself and changes it with its updates.",
+  "dcc4d72522e39686": "How it proceeds",
+  "cde4298edfcd907f": "The skill has only its description.",
+  "191d679d77d4fa30": "File",
   "fe9858bd774d0121": [
     "Organization ",
     [

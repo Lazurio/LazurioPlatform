@@ -368,6 +368,7 @@ import {
   readShellInputs,
   shellDocument,
 } from "./shell-document";
+import { createSkillsRoutes } from "./skills-routes";
 import { createSshRoutes } from "./ssh-routes";
 import {
   checkBundledPage,
@@ -1974,6 +1975,13 @@ export async function startLaunchpad(
         );
   }
 
+  const skills = createSkillsRoutes({
+    folder,
+    catalog: guardedCatalog,
+    holder: personalspace.peek,
+    headers,
+  });
+
   async function pageBoot(): Promise<LaunchpadBoot | null> {
     let late: ReturnType<typeof setTimeout> | undefined;
     const read = (async () => {
@@ -3181,6 +3189,14 @@ export async function startLaunchpad(
         if (closing) return response({ error: "closing" }, 503);
         try {
           return await ssh.handle(request, url);
+        } catch {
+          return response({ error: "operation-failed" }, 500);
+        }
+      }
+      if (skills.handles(url.pathname)) {
+        if (closing) return response({ error: "closing" }, 503);
+        try {
+          return await skills.handle(request, url);
         } catch {
           return response({ error: "operation-failed" }, 500);
         }

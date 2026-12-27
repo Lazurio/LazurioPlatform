@@ -1,0 +1,127 @@
+import { lstat, readdir } from "node:fs/promises";
+import { join } from "node:path";
+import { segmentRefusal } from "../files/rules";
+import { readCheckoutFileBytes } from "../providers/owned-json";
+import { skillRoots } from "./outputs";
+import { inspectCheckoutDirectory } from "./owned-directory";
+
+// The skills an agent finds in one directory: the Folder's root, an
+// Organization's or a module's checkout (F76's addendum of 2026-12-27). Of
+// the directories the harnesses read, this one is the source everywhere;
+// Claude Code's holds the same (outputs.ts) or is a link to it. Reading only,
+// under the checkout rule of decision F23: real directories and regular files
+// of this account, so no link is followed, in or out. A skill that cannot be
+// read is counted, and spoils no other one.
+
+const directory = skillRoots[0];
+const file = "SKILL.md";
+
+/** The largest of our own is 25 KiB. */
+export const skillBytesMax = 256 * 1024;
+/** What names and describes a skill; the rest of the file is its text. */
+const headBytesMax = 8 * 1024;
+/** The most skills one directory lists. */
+export const skillsMax = 200;
+
+export type Skill = Readonly<{
+  /** Its directory's name, by which its home knows it. */
+  id: string;
+  /** Its file, relative to its home. */
+  path: string;
+  name: string;
+  description: string;
+}>;
+
+const head = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
+
+const pathOf = (id: string) => `${directory}/${id}/${file}`;
+
+/** A skill's document in its parts; null where its head is not one a harness
+ * can read, or says nothing of what the skill does. */
+export function parseSkill(
+  id: string,
+  document: string,
+): Readonly<{ skill: Skill; text: string }> | null {
+  const found = head.exec(document);
+  const source = found?.[1];
+  if (found === null || source === undefined || source.length > headBytesMax)
+    return null;
+  let value: unknown;
+  try {
+    value = Bun.YAML.parse(source);
+  } catch {
+    return null;
+  }
+  if (typeof value !== "object" || value === null) return null;
+  const { name, description } = value as Record<string, unknown>;
+  if (typeof description !== "string" || description.trim() === "") return null;
+  // One line, whatever the head holds: it goes into a message to an agent.
+  const line =
+    typeof name === "string" ? name.replace(/[\s\p{Cc}]+/gu, " ").trim() : "";
+  return {
+    skill: {
+      id,
+      path: pathOf(id),
+      name: line === "" ? id : line,
+      description: description.trim(),
+    },
+    text: document.slice(found[0].length).trim(),
+  };
+}
+
+/** Whether the directory is there and is the account's own, each one on the
+ * way included; an absent one is no skill, a refused one throws. */
+async function present(home: string, inside: string): Promise<boolean> {
+  try {
+    await lstat(join(home, inside));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
+  await inspectCheckoutDirectory(join(home, inside));
+  return true;
+}
+
+/** One skill of a home with its text; null where there is none to read. */
+export async function readSkill(home: string, id: string) {
+  if (segmentRefusal(id, process.platform) !== null) return null;
+  try {
+    if (!(await present(home, `${directory}/${id}`))) return null;
+    const bytes = await readCheckoutFileBytes(join(home, pathOf(id)), {
+      bytesMax: skillBytesMax,
+    });
+    return parseSkill(
+      id,
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/** The skills of a home by name, and how many more there are that cannot be
+ * read or are over the bound. */
+export async function readSkills(
+  home: string,
+): Promise<Readonly<{ skills: readonly Skill[]; unread: number }>> {
+  const skills: Skill[] = [];
+  let unread = 0;
+  let names: string[];
+  try {
+    if (!(await present(home, directory))) return { skills, unread };
+    names = await readdir(join(home, directory));
+  } catch {
+    return { skills, unread };
+  }
+  // One after another: a Folder has many homes, all read at once.
+  for (const id of names.sort()) {
+    if (id.startsWith(".")) continue;
+    // What holds no document is no skill, such as files the skills share.
+    const document = await lstat(join(home, pathOf(id))).catch(() => null);
+    if (document === null) continue;
+    const read = skills.length < skillsMax ? await readSkill(home, id) : null;
+    if (read === null) unread += 1;
+    else skills.push(read.skill);
+  }
+  return { skills, unread };
+}
