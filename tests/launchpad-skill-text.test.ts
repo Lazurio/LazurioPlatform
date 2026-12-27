@@ -105,6 +105,13 @@ describe("a skill's text", () => {
     expect(drawn(read("### Deep\n\n> #### In a quote"))).toBe(
       "[h2]Deep[/h2][blockquote][h3]In a quote[/h3][/blockquote]",
     );
+    // Only the title the text opens with, not a section called the same.
+    expect(
+      drawn(read("A note\n\n# A skill\n\nIntro\n\n# A skill\n\nMore")),
+    ).toBe("[p]A note[/p][p]Intro[/p][h2]A skill[/h2][p]More[/p]");
+    expect(drawn(read("## When\n\n# A skill"))).toBe(
+      "[h3]When[/h3][h2]A skill[/h2]",
+    );
     // Six levels under a name of another are still headings.
     expect(drawn(read("# x\n\n###### y"))).toBe("[h2]x[/h2][h6]y[/h6]");
   });

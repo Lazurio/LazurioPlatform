@@ -61,8 +61,9 @@ const plain = (nodes: readonly TextNode[]): string =>
 const words = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /** The text of the skill `name`. Its headings start at the second level, for
- * the name is the page's first, and a first-level one that only says the
- * name again is left out. A text over the bounds is one block, as written. */
+ * the name is the page's first, and the title it opens with is left out
+ * where it only says the name again. A text over the bounds is one block, as
+ * written. */
 export function skillText(markdown: string, name: string): readonly TextNode[] {
   if (markdown === "") return [];
   let elements = 0;
@@ -135,13 +136,13 @@ export function skillText(markdown: string, name: string): readonly TextNode[] {
     read,
   );
   if (over) return [{ tag: "pre", children: [markdown] }];
+  const title = read.find((node) => levelOf(node) !== null);
   return underTitle(
-    read.filter(
-      (node) =>
-        typeof node === "string" ||
-        node.tag !== "h1" ||
-        words(plain(node.children)) !== words(name),
-    ),
+    typeof title === "object" &&
+      title.tag === "h1" &&
+      words(plain(title.children)) === words(name)
+      ? read.filter((node) => node !== title)
+      : read,
   );
 }
 
