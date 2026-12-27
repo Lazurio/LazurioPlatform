@@ -701,11 +701,13 @@ export function createModuleOperations(input: {
           personalspace ? holder : unverifiedPersonalspace,
         );
   // One reading of the catalog for one pass over many apps (the Launchpad's
-  // sweep), instead of one per app: read when the pass first names an app,
-  // and once more, with the Personalspace decided, only when it names one of
-  // the Personalspace. It ends with the pass and is never kept: the next one reads
-  // anew, an app put to sleep is named again right before its stop, and every
-  // verb a person or the gateway asks for reads for itself.
+  // sweep, the builds of `lazurio update`), instead of one per app: read when
+  // the pass first names an app, and once more, with the Personalspace
+  // decided, only when it names one of the Personalspace. It ends with the
+  // pass and is never kept: the next one reads anew, an app put to sleep is
+  // named again right before its stop, one `lazurio update` builds right
+  // before its build, and every verb a person or the gateway asks for reads
+  // for itself.
   const readCatalogOnce = (): typeof readCatalog => {
     const readings = new Map<boolean, Promise<Catalog>>();
     return (folder, personalspace) => {
@@ -2513,8 +2515,14 @@ export function createModuleOperations(input: {
       const states = await listBuildStates(host.builds.cacheRoot).catch(
         () => [],
       );
-      for (const { state } of states) {
+      // The apps share one reading of the catalog while nothing is built,
+      // instead of one each. Null: the next app reads anew.
+      let read: typeof readCatalog | null = null;
+      for (let index = 0; index < states.length; index += 1) {
         if (closing) break;
+        const { state } = states[index] as (typeof states)[number];
+        const shared = read !== null;
+        read ??= readCatalogOnce();
         const where = {
           organization: state.organization,
           module: state.module,
@@ -2529,22 +2537,26 @@ export function createModuleOperations(input: {
             "build",
             `${state.organization}/${state.module}`,
             { app: state.app },
+            read,
           );
           // No longer in this Environment's catalog, or not runnable here:
-          // nothing to build.
-          if ("kind" in prepared) continue;
+          // nothing to build. A reading that failed answers for this app only.
+          if ("kind" in prepared) {
+            if (prepared.reason === "folder-unreadable") read = null;
+            continue;
+          }
           const plan = await builtPlan(prepared.target);
           if (plan === null) continue;
-          const read = await buildContext(prepared.target);
-          if ("refused" in read) {
-            answer("failed", { reason: read.refused });
+          const context = await buildContext(prepared.target);
+          if ("refused" in context) {
+            answer("failed", { reason: context.refused });
             continue;
           }
           const store = storeOf(prepared.target, plan);
           const recorded = await store.state();
           if (
-            recorded?.current?.key === read.key &&
-            (await store.output(read.key)) !== null
+            recorded?.current?.key === context.key &&
+            (await store.output(context.key)) !== null
           ) {
             answer("current", { commit: recorded.current.commit });
             continue;
@@ -2552,7 +2564,7 @@ export function createModuleOperations(input: {
           // A failed checkout waits for an explicit build, unless what failed
           // may pass by itself (decision F62 point 7), as for the builder.
           if (
-            recorded?.failure?.key === read.key &&
+            recorded?.failure?.key === context.key &&
             !runtimeMayPass(recorded.failure.reason)
           ) {
             answer("failed", {
@@ -2563,7 +2575,7 @@ export function createModuleOperations(input: {
           }
           if ((await toolchainMissing("build", prepared.target)) !== null) {
             answer("failed", {
-              commit: read.head.commit,
+              commit: context.head.commit,
               reason: "toolchain-missing",
             });
             continue;
@@ -2573,9 +2585,17 @@ export function createModuleOperations(input: {
             (await pinOnlyFromNetwork(prepared.target))
           ) {
             answer("failed", {
-              commit: read.head.commit,
+              commit: context.head.commit,
               reason: "runtime-unavailable",
             });
+            continue;
+          }
+          // Something to build: the app starts over with a reading of its own,
+          // so what is built is what the catalog names now, and the apps after
+          // it read anew, because a build takes as long as it takes.
+          read = null;
+          if (shared) {
+            index -= 1;
             continue;
           }
           try {
@@ -2583,7 +2603,7 @@ export function createModuleOperations(input: {
               Object.freeze({
                 ...where,
                 step: "building" as const,
-                commit: read.head.commit,
+                commit: context.head.commit,
               }),
             );
           } catch {}
@@ -2593,7 +2613,7 @@ export function createModuleOperations(input: {
           );
           if (outcome.kind !== "built") {
             answer("failed", {
-              commit: read.head.commit,
+              commit: context.head.commit,
               reason:
                 outcome.kind === "failed"
                   ? outcome.reason

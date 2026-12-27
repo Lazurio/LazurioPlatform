@@ -1428,7 +1428,9 @@ of the directories it found tells of no change (`catalog-reading.ts`, F36's note
 2026-10-20 (2)). Nová karta's overview names its running Modules by that reading, taken
 once per overview. The module lifecycle never uses it: every verb reads anew, and the
 Launchpad's sweep reads once for the apps in use and once for the built apps, then
-names an app again before it puts it to sleep. A candidate that cannot be read keeps its typed reason
+names an app again before it puts it to sleep; the builds of `lazurio update` share one
+reading until an app is to be built, which is named again by a reading of its own, and
+the apps after a build read anew. A candidate that cannot be read keeps its typed reason
 (`canonical-documents-required`, `organization-conflict`, `template-not-runtime`,
 `organization-changed`, `organization-unavailable` for a link or a directory that is
 not the user's) and never hides the others; two candidates that declare the same

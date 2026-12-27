@@ -6,6 +6,7 @@ import {
   mkdtemp,
   readFile,
   realpath,
+  rename,
   rm,
   writeFile,
 } from "node:fs/promises";
@@ -24,6 +25,7 @@ import type {
   RunnerKind,
 } from "../src/modules/application-runner";
 import { gitCheckoutReader } from "../src/modules/built/checkout";
+import { listBuildStates } from "../src/modules/built/store";
 import {
   type BunInstaller,
   createModuleBunResolver,
@@ -1241,6 +1243,162 @@ posixTest(
       ).toBe(false);
     } finally {
       await operations.stop("alpha/site");
+      await operations.close();
+    }
+  },
+  120_000,
+);
+
+posixTest(
+  "the builds of `lazurio update` read the catalog once while nothing is built; an app to build is named again by a reading of its own and the apps after it read anew; what leaves, joins or breaks during the run is answered as it is then, and a failed reading costs its own app only",
+  async () => {
+    const home = join(root, "home-update-reads");
+    await mkdir(home);
+    let reads = 0;
+    // What a reading sees, by its number in the run.
+    let seen: (catalog: Catalog, read: number) => Catalog = (catalog) =>
+      catalog;
+    const fixture = await staticModule("update-reads", home, {
+      readCatalog: async (folder) => {
+        reads += 1;
+        return seen(await readFolderCatalog(folder), reads);
+      },
+    });
+    const { operations, folder } = fixture;
+    const workspace = join(folder, "organizations/alpha/workspace");
+    await makeStatic(join(workspace, "plain"));
+    const commit = async (directory: string, page: string) => {
+      await writeFile(join(directory, "app/page.txt"), `${page}\n`);
+      execFileSync("git", [
+        "-C",
+        directory,
+        "-c",
+        "user.name=fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-qam",
+        page,
+      ]);
+    };
+    const run = async (
+      onProgress?: Parameters<typeof operations.refreshBuilt>[0],
+    ) => {
+      reads = 0;
+      const answers = await operations.refreshBuilt(onProgress);
+      return {
+        reads,
+        apps: Object.fromEntries(
+          answers.map((item) => [item.module, item.reason ?? item.result]),
+        ),
+      };
+    };
+    const without = (catalog: Catalog, module: string): Catalog => ({
+      ...catalog,
+      organizations: catalog.organizations.map((organization) => ({
+        ...organization,
+        modules: organization.modules.filter(
+          (entry) => entry.module !== module,
+        ),
+      })),
+    });
+    const current = { site: "current", plain: "current", next: "current" };
+    try {
+      for (const name of ["site", "plain", "next"])
+        answer(await operations.build(`alpha/${name}`));
+      // The order of the run is the build cache's: found out, not assumed.
+      const states = await listBuildStates(
+        fixture.host.builds?.cacheRoot as string,
+      );
+      const order = states.map(({ state }) => state.module);
+      expect([...order].sort()).toEqual(["next", "plain", "site"]);
+      const [first, second, third] = order as [string, string, string];
+
+      // Nothing changed.
+      expect(await run()).toEqual({ reads: 1, apps: current });
+
+      // One changed: the shared reading, its own, and one for the rest.
+      await commit(join(workspace, second), "two");
+      expect(await run()).toEqual({
+        reads: 3,
+        apps: { ...current, [second]: "built" },
+      });
+      // All changed: one reading each, as many as there are apps.
+      for (const name of order) await commit(join(workspace, name), "three");
+      expect(await run()).toEqual({
+        reads: 3,
+        apps: { site: "built", plain: "built", next: "built" },
+      });
+
+      // A build that fails: the others are answered, and the next run does
+      // not build it again.
+      await commit(join(workspace, first), "fail");
+      const failed = { ...current, [first]: "build-script-failed" };
+      expect(await run()).toEqual({ reads: 2, apps: failed });
+      expect(await run()).toEqual({ reads: 1, apps: failed });
+      await commit(join(workspace, first), "four");
+      expect((await run()).apps).toEqual({ ...current, [first]: "built" });
+
+      // Access to a module ends (it leaves the catalog, its checkout is
+      // still there) after the shared reading and before its build: not
+      // built. Back again, it is.
+      await commit(join(workspace, second), "five");
+      seen = (catalog, read) => (read > 1 ? without(catalog, second) : catalog);
+      const started: string[] = [];
+      expect(await run(({ module }) => started.push(module))).toEqual({
+        reads: 2,
+        apps: { [first]: "current", [third]: "current" },
+      });
+      expect(started).toEqual([]);
+      seen = (catalog) => catalog;
+      expect((await run()).apps).toEqual({ ...current, [second]: "built" });
+
+      // A module that joins during the first app's build is there for the
+      // apps after it; one that leaves meanwhile is not.
+      let building = false;
+      await commit(join(workspace, first), "six");
+      seen = (catalog) => without(catalog, building ? second : third);
+      expect(
+        await run(() => {
+          building = true;
+        }),
+      ).toEqual({ reads: 2, apps: { [first]: "built", [third]: "current" } });
+      seen = (catalog) => catalog;
+
+      // A reading that fails is not kept for the next app.
+      seen = (catalog, read) => {
+        if (read === 1) throw new Error("unreadable");
+        return catalog;
+      };
+      expect(await run()).toEqual({
+        reads: 2,
+        apps: { [second]: "current", [third]: "current" },
+      });
+      seen = (catalog) => catalog;
+
+      // A broken manifest takes its own module out of the answer, nothing
+      // else, also when it breaks after the reading that listed it.
+      const manifest = join(workspace, second, "lazurio.module.json");
+      const text = await readFile(manifest, "utf8");
+      const others = { [first]: "current", [third]: "current" };
+      await writeFile(manifest, "{");
+      expect(await run()).toEqual({ reads: 1, apps: others });
+      await writeFile(manifest, text);
+      const listed = await readFolderCatalog(folder);
+      await writeFile(manifest, "{");
+      seen = () => listed;
+      expect(await run()).toEqual({ reads: 1, apps: others });
+      await writeFile(manifest, text);
+      // So does a checkout that is gone after that reading.
+      const away = join(home, "away");
+      await rename(join(workspace, second), away);
+      expect(await run()).toEqual({ reads: 1, apps: others });
+      await rename(away, join(workspace, second));
+      seen = (catalog) => catalog;
+      expect(await run()).toEqual({ reads: 1, apps: current });
+    } finally {
       await operations.close();
     }
   },
