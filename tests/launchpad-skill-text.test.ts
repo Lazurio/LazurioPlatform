@@ -81,6 +81,8 @@ describe("a skill's text", () => {
       "mailto:a@example.com",
       "file:///etc/passwd",
       "//example.com",
+      "https://example.com@elsewhere.example/",
+      "https://name:word@example.com/",
       "../other/SKILL.md",
       "#part",
     ])
@@ -130,6 +132,10 @@ describe("a skill's text", () => {
     expect(all(quotes(textDepthMax + 1)).map(({ tag }) => tag)).toEqual([
       "pre",
     ]);
+    // The list and its items: the bound itself is still drawn.
+    const items = (count: number) => all(read("- a\n".repeat(count - 1)));
+    expect(items(textElementsMax)).toHaveLength(textElementsMax);
+    expect(items(textElementsMax + 1).map(({ tag }) => tag)).toEqual(["pre"]);
   });
 
   test("of the largest file stays whole where it is only long", () => {

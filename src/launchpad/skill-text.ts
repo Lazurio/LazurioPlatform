@@ -41,12 +41,15 @@ type Read = Readonly<{
   props?: Readonly<Record<string, unknown>>;
 }>;
 
-/** The address of a link that leads to the web; null for any other one. */
+/** The address of a link that leads to the web; null for any other one, and
+ * for one with a name before its host, which can look like another host. */
 function webAddress(href: unknown): string | null {
   // Bun leaves the entity of an address as it is written.
   const url =
     typeof href === "string" ? URL.parse(href.replaceAll("&amp;", "&")) : null;
-  return url?.protocol === "https:" || url?.protocol === "http:"
+  return (url?.protocol === "https:" || url?.protocol === "http:") &&
+    url.username === "" &&
+    url.password === ""
     ? url.href
     : null;
 }
@@ -78,8 +81,7 @@ export function skillText(markdown: string, name: string): readonly TextNode[] {
       return;
     }
     if (typeof value !== "object" || value === null) return;
-    elements += 1;
-    if (depth > textDepthMax || elements > textElementsMax) {
+    if (depth > textDepthMax) {
       over = true;
       return;
     }
@@ -98,6 +100,11 @@ export function skillText(markdown: string, name: string): readonly TextNode[] {
     // What is not drawn, such as a link to a file, still says its text.
     if (tag === null) {
       add(props.children, depth + 1, to);
+      return;
+    }
+    elements += 1;
+    if (elements > textElementsMax) {
+      over = true;
       return;
     }
     const children: TextNode[] = [];
