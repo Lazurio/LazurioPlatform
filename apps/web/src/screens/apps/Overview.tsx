@@ -4,14 +4,7 @@ import { messages } from "@lazurio/platform/launchpad/messages";
 import { currentEnvironment } from "@lazurio/platform/shell/contract";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
-import {
-  type KeyboardEvent,
-  type ReactNode,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { Notice } from "~/components/Notice";
 import { Page } from "~/components/Page";
 import { SearchField } from "~/components/SearchField";
@@ -77,16 +70,6 @@ export const Overview: AppsPage = ({ titleRef }) => {
     sources === null ||
     (groups.length === 0 && !searching && sources.account === undefined);
 
-  const onSearchKey = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      list.current?.querySelector<HTMLElement>("a[data-app]")?.focus();
-    } else if (event.key === "Escape" && search !== "") {
-      // Escape the search used is not Chat's.
-      event.preventDefault();
-      setSearch("");
-    }
-  };
   const again = (
     <Button variant="outline" onClick={retry}>
       {gt`Try again`}
@@ -98,14 +81,14 @@ export const Overview: AppsPage = ({ titleRef }) => {
       title={gt`Apps`}
       titleRef={titleRef}
       aside={
-        // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the field inside
-        <div onKeyDown={onSearchKey}>
-          <SearchField
-            label={gt`Search for an app`}
-            value={search}
-            onChange={setSearch}
-          />
-        </div>
+        <SearchField
+          label={gt`Search for an app`}
+          value={search}
+          onChange={setSearch}
+          onEnter={() =>
+            list.current?.querySelector<HTMLElement>("a[data-app]")?.focus()
+          }
+        />
       }
     >
       <ExtraLinks />
