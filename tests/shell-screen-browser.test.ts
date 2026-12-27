@@ -8,6 +8,7 @@ import {
   readFile,
   realpath,
   rm,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -625,6 +626,95 @@ test.skipIf(!runs)(
     expect(await readdir(join(it.documents, folder))).not.toContain(
       "omylem.txt",
     );
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a long folder shows its first rows and then all of them, and read again it keeps the rows that say the same",
+  async () => {
+    const name = "dlouhá";
+    const long = join(it.documents, name);
+    await mkdir(long);
+    const then = new Date("2026-10-02T08:30:00.000Z");
+    for (let index = 0; index < 300; index += 1) {
+      const file = join(long, `${String(index).padStart(3, "0")}.txt`);
+      await writeFile(file, "x");
+      await utimes(file, then, then);
+    }
+    const rows = "[...document.querySelectorAll('li a span[title]')]";
+    const names = () =>
+      it.frame(`${rows}.map((row) => row.title).sort().join()`);
+    const all = (await readdir(long)).sort();
+    try {
+      await it.open(`${chat}/files`);
+      await settles(place, "Soubory");
+      // What stood on the page after each change of it: rows, and the count
+      // that the heading says.
+      await it.frame(`(() => {
+        const drawn = document.documentElement.dataset;
+        drawn.drawn = "";
+        new MutationObserver(() => {
+          if (document.querySelector('[aria-current=page]')?.textContent !== ${JSON.stringify(name)}) return;
+          const now = ${rows}.length + "/" + document.querySelector('h2 span')?.textContent + " ";
+          if (!drawn.drawn.endsWith(now)) drawn.drawn += now;
+        }).observe(document.getElementById('root'), { childList: true, subtree: true });
+      })()`);
+      await click(name);
+      await settles(names, all.join());
+      expect(await it.frame("document.documentElement.dataset.drawn")).toBe(
+        "100/300 300/300 ",
+      );
+
+      // A row in focus and a selection in another one outlive a new reading.
+      await it.frame(`(() => {
+        const drawn = ${rows};
+        for (const row of drawn) row.dataset.kept = "yes";
+        drawn[250].closest('a').focus();
+        getSelection().selectAllChildren(drawn[200]);
+      })()`);
+      const held = () =>
+        it.frame(
+          "[document.activeElement.textContent, getSelection().toString()]",
+        );
+      const before = await held();
+      await writeFile(join(long, all[7] as string), "changed");
+      await rm(join(long, all[8] as string));
+      await writeFile(join(long, "nový.txt"), "new");
+      await Bun.sleep(2_100);
+      await it.frame(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+      );
+      const now = (await readdir(long)).sort();
+      await settles(names, now.join());
+      expect(
+        await it.frame(`${rows}.filter((row) => row.dataset.kept).length`),
+      ).toBe(299);
+      expect(await held()).toEqual(before);
+
+      // The list follows the search, and comes back whole.
+      const search = (text: string) =>
+        it.frame(`(() => {
+          const field = document.querySelector('input[type=search]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(text)});
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          return field.value;
+        })()`);
+      expect(await search("29")).toBe("29");
+      await settles(names, now.filter((each) => each.includes("29")).join());
+      await search("nothing like this");
+      await settles(
+        () =>
+          it.frame(
+            "document.querySelector('section p[role=status]')?.textContent",
+          ),
+        "Žádný soubor neodpovídá hledání.",
+      );
+      await search("");
+      await settles(names, now.join());
+    } finally {
+      await rm(long, { recursive: true, force: true });
+    }
   },
   60_000,
 );

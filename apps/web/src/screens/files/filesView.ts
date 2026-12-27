@@ -79,24 +79,33 @@ export function filesShown(
   };
 }
 
-/** When something changed, as short as it stays clear: the time today,
- * "yesterday", the day this year, the date before it. */
-export function shortTime(iso: string, locale: Locale, now: Date): string {
-  const at = new Date(iso);
+/** Writes when something changed, as short as it stays clear: the time today,
+ * "yesterday", the day this year, the date before it. Made once for a drawing
+ * of the list and not once a row, since making a formatter costs far more than
+ * using one; never kept longer, since it holds the time zone it was made in. */
+export function shortTimes(locale: Locale, now: Date): (iso: string) => string {
   const day = (date: Date) =>
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
-  const days = (day(now) - day(at)) / 86_400_000;
-  if (days === 0)
-    return new Intl.DateTimeFormat(locale, { timeStyle: "short" }).format(at);
-  if (days === 1) {
-    const text = new Intl.RelativeTimeFormat(locale, {
-      numeric: "auto",
-    }).format(-1, "day");
-    return text.charAt(0).toLocaleUpperCase(locale) + text.slice(1);
-  }
-  return new Intl.DateTimeFormat(locale, {
+  const today = day(now);
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short" });
+  const parts = {
     day: "numeric",
     month: locale === "cs" ? "numeric" : "short",
-    ...(at.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  }).format(at);
+  } as const;
+  const thisYear = new Intl.DateTimeFormat(locale, parts);
+  const before = new Intl.DateTimeFormat(locale, { ...parts, year: "numeric" });
+  const word = new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(
+    -1,
+    "day",
+  );
+  const yesterday = word.charAt(0).toLocaleUpperCase(locale) + word.slice(1);
+  return (iso) => {
+    const at = new Date(iso);
+    const days = (today - day(at)) / 86_400_000;
+    if (days === 0) return time.format(at);
+    if (days === 1) return yesterday;
+    return (at.getFullYear() === now.getFullYear() ? thisYear : before).format(
+      at,
+    );
+  };
 }
