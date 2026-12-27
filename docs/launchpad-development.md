@@ -1419,7 +1419,10 @@ matched them; `.cache`, `.git` and editor folders are the normal case. No
 allowlist, no planned slots, no `launchpad.gen3*.json`, no state: the CLI recomputes
 the catalog on every read, and the Launchpad keeps its last reading only while a watch
 of the directories it found tells of no change (`catalog-reading.ts`, F36's note of
-2026-10-20 (2)). A candidate that cannot be read keeps its typed reason
+2026-10-20 (2)). Nová karta's overview names its running Modules by that reading, taken
+once per overview. The module lifecycle never uses it: every verb reads anew, and the
+Launchpad's sweep reads once for the apps in use and once for the built apps, then
+names an app again before it puts it to sleep. A candidate that cannot be read keeps its typed reason
 (`canonical-documents-required`, `organization-conflict`, `template-not-runtime`,
 `organization-changed`, `organization-unavailable` for a link or a directory that is
 not the user's) and never hides the others; two candidates that declare the same
