@@ -25477,8 +25477,9 @@ changes with it, so they are written anew instead of being moved.
 3. **Icons are Lazurio's own**, drawn for the target design. T3's components import
    `lucide-react`; an alias gives them Lazurio's, and Lucide's only where there is none.
 4. **Built by Bun into the executable**, as the shell's script is, and loaded when a screen is
-   first asked for. Nothing is added to a page of today's Launchpad or to the shell's script,
-   which every app loads and which stays free of React.
+   first asked for. Nothing is added to a page of today's Launchpad. The shell's script, which
+   every app loads, takes on only `<lazurio-screen>` and its protocol (9 kB, 2 kB compressed)
+   and stays free of React.
 5. **Each screen replaces one page of the Launchpad in time.** Until then both work over the
    same API, and an Environment without Chat's own panel sees no change.
 
