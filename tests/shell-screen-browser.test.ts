@@ -375,6 +375,16 @@ const press = (found: string) =>
 const link = (name: string) =>
   `document.querySelector('a:has([title="${name}"])')`;
 const click = (name: string) => press(link(name));
+/** Chooses a file to upload, as the button of the folder does. */
+const choose = (name: string, bytes: number) =>
+  it.frame(`(() => {
+    const content = new Uint8Array(${bytes}).map((_, index) => index % 251);
+    const chosen = new DataTransfer();
+    chosen.items.add(new File([content], ${JSON.stringify(name)}));
+    const input = document.querySelector("input[type=file]");
+    input.files = chosen.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  })()`);
 const notice = () =>
   it.page(
     "document.querySelector('lazurio-screen').shadowRoot.querySelector('[role=alert] p')?.textContent ?? null",
@@ -447,15 +457,6 @@ test.skipIf(!runs)(
   async () => {
     await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
     await settles(place, folder);
-    const choose = (name: string, bytes: number) =>
-      it.frame(`(() => {
-        const content = new Uint8Array(${bytes}).map((_, index) => index % 251);
-        const chosen = new DataTransfer();
-        chosen.items.add(new File([content], ${JSON.stringify(name)}));
-        const input = document.querySelector("input[type=file]");
-        input.files = chosen.files;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      })()`);
     await choose("příloha.bin", 200_000);
     const stored = join(it.documents, folder, "příloha.bin");
     await settles(async () => existsSync(stored), true);
@@ -497,6 +498,41 @@ test.skipIf(!runs)(
     expect(Buffer.compare(await saved(report), it.content)).toBe(0);
   },
   120_000,
+);
+
+test.skipIf(!runs)(
+  "an upload that ended with the screen is said when it opens again, once",
+  async () => {
+    const open = async () => {
+      await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
+      await settles(place, folder);
+    };
+    const uploads = () =>
+      it.frame(
+        "document.querySelector('[aria-labelledby=uploads]')?.textContent ?? null",
+      );
+    await open();
+    const before = (await readdir(join(it.documents, folder))).sort();
+    it.state.slow = true;
+    try {
+      await choose("nedošlo.bin", 50_000_000);
+      await settles(
+        () => it.frame("document.querySelector('[role=progressbar]') !== null"),
+        true,
+      );
+      await open();
+      expect(await uploads()).toMatch(/nedošlo\.bin.*přerušilo/);
+      await open();
+      expect(await uploads()).toBeNull();
+    } finally {
+      it.state.slow = false;
+    }
+    await settles(
+      async () => (await readdir(join(it.documents, folder))).sort(),
+      before,
+    );
+  },
+  60_000,
 );
 
 test.skipIf(!runs)(

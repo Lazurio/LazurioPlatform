@@ -61,7 +61,10 @@ function Items({ tile, group, sources, copy }: MenuProps) {
     <>
       {tile.kind === "module" || tile.kind === "repository" ? (
         <MenuItem
-          disabled={starsPending(group, sources.account)}
+          disabled={
+            starsPending(group, sources.account) ||
+            sources.saving(group, tile.key)
+          }
           onClick={() => void setStar(group, tile.key, !tile.favorite)}
         >
           <Icon name="star" fill={tile.favorite ? "currentColor" : "none"} />

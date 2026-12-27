@@ -120,12 +120,15 @@ export function AppCardItem({
               card.favorite ? copy.appsFavoriteRemove : copy.appsFavoriteAdd
             }
             disabled={starsPending(own, sources.account)}
+            aria-disabled={sources.saving(own, star)}
             onClick={() => void setStar(own, star, !card.favorite)}
-            className={
+            className={cn(
+              // Only a save that takes its time is seen.
+              "aria-disabled:transition-opacity aria-disabled:delay-300",
               card.favorite
                 ? "text-amber-600! dark:text-amber-400!"
-                : "pointer-fine:not-group-hover:not-group-focus-within:opacity-0"
-            }
+                : "pointer-fine:not-group-hover:not-group-focus-within:opacity-0",
+            )}
           >
             <Icon name="star" fill={card.favorite ? "currentColor" : "none"} />
           </Button>

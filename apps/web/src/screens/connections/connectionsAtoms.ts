@@ -78,10 +78,19 @@ export function watchReturn(back: () => void): () => void {
     trip = next.trip;
     if (next.refresh) back();
   };
-  // Every such link of this frame is a step (`OwnTab`), whichever button or
-  // key opens it.
-  const opened = ({ target }: Event) => {
-    if (target instanceof Element && target.closest('a[target="_blank"]'))
+  // A link that leads out always opens one (`OwnTab`), a link to a place of
+  // the screen (`PlaceLink`) with another button or a key held.
+  const opened = (event: MouseEvent) => {
+    const { target } = event;
+    const link = target instanceof Element ? target.closest("a") : null;
+    if (link === null) return;
+    if (
+      link.target === "_blank" ||
+      event.type === "auxclick" ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey
+    )
       step("opened");
   };
   document.addEventListener("click", opened, { capture: true, signal });
