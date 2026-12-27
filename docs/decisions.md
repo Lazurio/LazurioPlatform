@@ -11865,9 +11865,16 @@ end.
 | A frame the page cannot decode or draw | Acknowledged all the same, so the hub never waits for it |
 | A link that carries nothing for a while (a tunnel) | The viewer stalls after 2 s; when the link comes back its acknowledgements bring the newest frame |
 
-**Not decided here.** A frame rate of its own for Data saver. A view in a hidden tab of the
-person's browser still draws and acknowledges its frames, so it takes its share of the link;
-pausing it while hidden would hold the others for 2 s each time.
+**Not decided here.** A frame rate of its own for Data saver.
+
+**A hidden page gets no frames** *(added 2026-12-27; until then a view in a hidden tab of the
+person's browser drew and acknowledged every frame)*. A viewer that says its page is hidden
+(F57's `visible`) is sent no frames and does not hold Chrome, so pausing it costs the others
+nothing. While every viewer's page is hidden the hub stops the screencast; the page itself
+keeps running, as a held tab's does with no viewer. Shown again, the viewer keeps its last
+picture until the newest frame comes, or the first frame of the screencast that starts then,
+which is the page as it is. A viewer that says nothing of its page counts as shown, as in F57,
+and so does one that joins until its `hello` says otherwise. The protocol is unchanged.
 
 Tests:
 - `tests/environment-browser-view-client.test.ts`: `hello` with and without `picture` and the

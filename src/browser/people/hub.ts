@@ -1245,8 +1245,10 @@ export class BrowserHub {
     if (tab.selection !== "")
       viewer.send({ t: "selection", text: tab.selection });
     if (tab.dialog !== null) viewer.send(tab.dialog);
-    // Joining mid-stream: the newest frame now, numbered as any other.
+    // Joining mid-stream: the newest frame now, numbered as any other; or
+    // the screencast again, when only hidden pages viewed the tab.
     this.offer(tab, viewer);
+    void this.updateScreencast(tab);
     void this.watch(tab);
     return true;
   }
@@ -1326,6 +1328,7 @@ export class BrowserHub {
       // shown viewer is hidden.
       if (this.shown(viewer) || message.visible) tab.viewedAt = Date.now();
       viewer.visible = message.visible;
+      await this.shownOrHidden(tab, viewer);
       return;
     }
     if (message.t === "hello" || message.t === "size") {
@@ -1333,6 +1336,8 @@ export class BrowserHub {
       if (this.shown(viewer)) tab.viewedAt = Date.now();
       if (viewer.resize) tab.lastActor = viewer;
       this.scheduleResize(tab);
+      // Hidden from its first word: it holds nobody.
+      if (!this.shown(viewer)) this.maybeAck(tab);
       await this.updateScreencast(tab);
       return;
     }
@@ -2188,10 +2193,25 @@ export class BrowserHub {
     this.forgetRefresh(tab);
     if (cdp !== null && session !== null)
       void cdp.send("Network.disable", {}, session).catch(() => undefined);
+    await this.stopScreencast(tab);
+  }
+
+  private async stopScreencast(tab: Tab): Promise<void> {
+    const cdp = this.cdp;
+    const session = tab.sessionId;
     if (cdp === null || session === null || tab.screencast === null) return;
     tab.screencast = null;
     this.forgetAcks(tab);
     await cdp.send("Page.stopScreencast", {}, session).catch(() => undefined);
+  }
+
+  /** A viewer's page is hidden or shown: hidden, it no longer holds Chrome
+   * for the others; shown, it gets the newest frame at once, or the
+   * screencast's first one when nobody was left to see it. */
+  private async shownOrHidden(tab: Tab, viewer: Viewer): Promise<void> {
+    this.offer(tab, viewer);
+    this.maybeAck(tab);
+    await this.updateScreencast(tab);
   }
 
   /** Runs a script in the view's isolated world of the main frame: one
@@ -2329,6 +2349,14 @@ export class BrowserHub {
     const cdp = this.cdp;
     const session = tab.sessionId;
     if (cdp === null || session === null || !tab.watched) return;
+    // Every viewer's page is hidden: nobody would see the frames. The first
+    // frame of the next screencast is the page as it is then, so the last
+    // one, soon old, is not kept.
+    if (!this.viewing(tab)) {
+      tab.lastFrame = null;
+      await this.stopScreencast(tab);
+      return;
+    }
     // Only viewers that said their size (`hello` comes right after the
     // socket opens): no screencast at a guessed size to restart a moment
     // later.
@@ -2396,11 +2424,13 @@ export class BrowserHub {
    * past them the newest frame waits here for its next ack, and older ones
    * it never needs are not sent. Any viewer far behind (4 MiB waiting in its
    * socket) gets nothing until it drains: the bound of the service's memory.
-   * A page from before acknowledgements gets every frame, as before. */
+   * A page from before acknowledgements gets every frame, as before. A page
+   * its person's browser hides gets none until it is shown. */
   private offer(tab: Tab, viewer: Viewer): void {
     const frame = tab.lastFrame;
     const flow = tab.flows.get(viewer);
     if (frame === null || flow === undefined || flow.sent >= frame.seq) return;
+    if (!this.shown(viewer)) return;
     if (viewer.buffered() >= 4 * ackThreshold) return;
     if (viewer.acks && flow.unacked.length >= this.frameWindow) return;
     viewer.sendFrame(frame.bytes);
@@ -2432,7 +2462,8 @@ export class BrowserHub {
    * 1 MiB, as before. A viewer that holds Chrome for `stallMs` without
    * progress (a hung or sleeping page, a link that carries nothing) holds the
    * others no longer, until it acks or drains again; it gets no more frames
-   * than its room meanwhile. With every viewer stalled, Chrome waits: nobody
+   * than its room meanwhile. A viewer whose page is hidden gets no frames
+   * and holds nobody. With every viewer stalled, Chrome waits: nobody
    * would see what it draws. */
   private maybeAck(tab: Tab): void {
     if (tab.ackTimer !== null) clearTimeout(tab.ackTimer);
@@ -2451,6 +2482,10 @@ export class BrowserHub {
     for (const viewer of tab.viewers) {
       const flow = tab.flows.get(viewer);
       if (flow === undefined) continue;
+      if (!this.shown(viewer)) {
+        flow.heldSince = null;
+        continue;
+      }
       const free =
         viewer.buffered() >= ackThreshold
           ? 0
