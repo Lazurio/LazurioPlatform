@@ -470,9 +470,13 @@ function rereadDocument(): void {
         bubbleHost.getAttribute("version") !== "production"))
   )
     askViewer();
-  if (!requested || document.documentElement.dataset.lazurioShell === "host")
-    return;
-  readDocument();
+  readDocumentAgain();
+}
+
+/** The document alone again, on a page that read it itself. */
+function readDocumentAgain(): void {
+  if (requested && document.documentElement.dataset.lazurioShell !== "host")
+    readDocument();
 }
 
 // The page's events that bring the theme (and the document) again: the
@@ -2554,6 +2558,7 @@ export function defineShellElements(scriptUrl?: string): void {
         shell: personsDocument,
         listen: (changed) => state.listen(changed),
         request: requestDocument,
+        reread: readDocumentAgain,
       }),
     );
   if (!customElements.get("lazurio-buddy"))

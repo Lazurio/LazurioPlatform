@@ -672,6 +672,30 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a theme and a language chosen in a screen are Chat's at once",
+  async () => {
+    // The person never leaves the frame, so nothing else makes the shell read.
+    await it.open(`${chat}/settings?at=theme`);
+    const theme = () =>
+      it.page("document.documentElement.dataset.lazurioEnvironmentTheme");
+    await settles(theme, "lazurio");
+    await press("document.querySelector('[role=radio][aria-label=Ocean]')");
+    await settles(theme, "ocean");
+
+    await it.open(`${chat}/settings?at=agents`);
+    await it.page(`import("/.lazurio/shell.js").then(({ subscribeAppsLocale }) =>
+      void subscribeAppsLocale((language) => (window.language = language)))`);
+    await settles(() => it.page("language"), "en");
+    await press("document.querySelector('[role=combobox][aria-label=Jazyk]')");
+    await press(
+      "[...document.querySelectorAll('[role=option]')].find(({ textContent }) => textContent === 'Čeština')",
+    );
+    await settles(() => it.page("language"), "cs");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
   "a page of another origin gets nothing of a screen",
   async () => {
     const before = it.asked.length;

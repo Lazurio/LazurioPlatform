@@ -1,4 +1,5 @@
 import { Atom } from "effect/reactivity";
+import { environmentChanged } from "~/host/host";
 import { keep, kept } from "~/host/tab";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { refusal } from "./agentsView";
@@ -67,6 +68,7 @@ export async function saveForm(
       body: { ...body, expectedRevision: profile.revision },
     }).catch(() => null),
   );
+  environmentChanged();
   const { read, last } = await readAgain(profileAtom);
   changeForm(name, (form) => answered(form, refused, read ? undefined : last));
 }

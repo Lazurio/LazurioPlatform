@@ -45,6 +45,13 @@ export function compose(text: string): void {
   post({ type: screenMessage.compose, text });
 }
 
+/** Says that the Environment's document tells every app something else since
+ * this save: its theme or its language. Chat then takes it at once, not only
+ * when it is shown again. */
+export function environmentChanged(): void {
+  post({ type: screenMessage.changed });
+}
+
 /** What this page cannot say itself, the element says outside the frame:
  * the session ended, or the screen did not load. */
 export function leaveToHost(): void {
