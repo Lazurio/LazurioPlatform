@@ -264,18 +264,32 @@ export type MachineContext =
 // turns the latter into a context, once the receipt names a person.
 export type MachineHandover = MachineContext | AuthSourcedHandover;
 
-const ajv = new Ajv2020({ strict: true });
-const validate = ajv.compile<MachineHandover>(schema);
-// The wire schema's own rules for the members an assignment receipt fills
-// in, which a resolved context is held to again: its person is no wire
-// shape (`MachineAccount`), so the whole document is not.
-function wireRule(name: "entry" | "operator") {
-  const rule = ajv.getSchema(`${schema.$id}#/$defs/${name}`);
-  if (rule === undefined) throw new Error("Vendored schema rule missing");
-  return rule;
+// Compiled on the first handover this process reads and kept for the next: the
+// schema is large, and a command that reads no handover must not pay for it at
+// start. A rule that cannot be compiled refuses the handover, never accepts it,
+// and is not kept: the next read compiles again.
+function compileRules() {
+  const ajv = new Ajv2020({ strict: true });
+  const handover = ajv.compile<MachineHandover>(schema);
+  // The wire schema's own rules for the members an assignment receipt fills
+  // in, which a resolved context is held to again: its person is no wire
+  // shape (`MachineAccount`), so the whole document is not.
+  const wireRule = (name: "entry" | "operator") => {
+    const rule = ajv.getSchema(`${schema.$id}#/$defs/${name}`);
+    if (rule === undefined) throw new Error("Vendored schema rule missing");
+    return rule;
+  };
+  return {
+    handover,
+    entry: wireRule("entry"),
+    operator: wireRule("operator"),
+  };
 }
-const validEntry = wireRule("entry");
-const validOperator = wireRule("operator");
+let compiled: ReturnType<typeof compileRules> | undefined;
+function rules() {
+  compiled ??= compileRules();
+  return compiled;
+}
 export const machineContextPath = "/etc/lazurio/lazurio.machine.json";
 
 export class MachineContextError extends Error {
@@ -332,6 +346,7 @@ export function parseMachineHandover(bytes: Uint8Array): MachineHandover {
       new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
     );
     let input: MachineHandover;
+    const validate = rules().handover;
     if (validate(raw)) input = raw;
     else {
       const projected = projectHandoverServices(raw);
@@ -394,8 +409,8 @@ export function assignedMachineContext(
   }
   if (
     isAuthSourced(resolved) ||
-    !validOperator(resolved.operator) ||
-    (resolved.entry !== undefined && !validEntry(resolved.entry))
+    !rules().operator(resolved.operator) ||
+    (resolved.entry !== undefined && !rules().entry(resolved.entry))
   )
     throw new MachineContextError("machine-context-invalid");
   freeze(resolved);
