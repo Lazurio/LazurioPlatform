@@ -645,8 +645,9 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `--lazurio-buddy-right` and `--lazurio-buddy-bottom`, and its addendum of 2026-10-25
   with `--lazurio-buddy-clearance`, declared but no longer written since the addendum
   of 2026-12-09, [Buddy's
-  bubble](#buddys-bubble-decision-f60), and by the addendum of 2026-12-23 with
-  `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below); `tests/shell-interface.test.ts` keeps every
+  bubble](#buddys-bubble-decision-f60), and its addendum of 2026-12-27 with the
+  property `open` of `<lazurio-buddy>` and the event `lazurio-buddy`, and by the
+  addendum of 2026-12-23 with `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below); `tests/shell-interface.test.ts` keeps every
   promised name, the token names a fork may rely on among them.
 - **The language of Apps** ([#1533](https://github.com/Lazurio/LazurioPlatform/issues/1533)).
   On a page that already loads the shell, use the same module URL to subscribe.
@@ -1269,6 +1270,32 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   `tests/shell-buddy-session.test.ts`, `tests/shell-buddy-session-browser.test.ts`.
 - **A host moves it** with `--lazurio-buddy-right` and `--lazurio-buddy-bottom` on its
   `:root` (lengths; the panel follows), or hides it with `hidden`.
+- **A host knows and closes his window** ([F60's addendum of
+  2026-12-27](decisions.md#f60-addendum-of-2026-12-27-a-page-knows-buddys-window-and-closes-it))
+  with the element's property `open` and its event `lazurio-buddy`, for example to keep
+  at most one of Buddy's window and its own open:
+
+  ```js
+  const buddy = document.querySelector("lazurio-buddy");
+  buddy.addEventListener("lazurio-buddy", (event) => {
+    if (event.detail.open) closeOwnWindow();
+  });
+  function openOwnWindow() {
+    // An older v1 script has no `open`.
+    if ("open" in buddy) buddy.open = false;
+    // ...
+  }
+  ```
+
+  `open` is true while the window is in view, as the panel or in full screen, and false
+  without Buddy or while the element is `hidden`. `open = false` closes it, moves no focus
+  and keeps what is written inside. `open = true` is the launcher's click: his origin is
+  asked first, so `open` turns true with the event, and without Buddy nothing happens.
+  A window whose check is still under way is not open yet, so `open = false` does not
+  stop it; the event says when it opens. The event bubbles, is composed and cannot be
+  canceled, and comes after every change of `open`, whoever caused it: the person,
+  Escape, the frame, an explanation the frame asked for (the window steps aside and
+  returns), the page, or Buddy lost. Test: `tests/shell-buddy-window-browser.test.ts`.
 - **No page makes room for it** (F60's addendum of 2026-12-09, #1016): T3 Code's
   composer and every other page keep their own place, and the person moves Buddy off
   what he covers. MausBot's composer still reads `var(--lazurio-buddy-clearance, 0px)`,

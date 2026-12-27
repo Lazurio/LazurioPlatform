@@ -48,6 +48,8 @@ const themeValues = Object.fromEntries(
 // nothing; its addendum of 2026-12-26 added `<lazurio-screen>` with its
 // attributes and its event, `screens` and `current` on `<lazurio-tools>` and
 // `screens` on `<lazurio-profile>`, and later `compose` on the screen, and
+// removed nothing; F60's addendum of 2026-12-27 added the property `open` of
+// `<lazurio-buddy>` (`elementProperties`) and its event `lazurio-buddy`, and
 // removed nothing.
 
 test("the promised interface v1 is exactly this", () => {
@@ -69,6 +71,7 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-profile": ["row", "icon", "none"],
     },
     methods: { "lazurio-profile": ["show", "showEnvironments"] },
+    elementProperties: { "lazurio-buddy": ["open"] },
     active: ["chat", "apps", "automate", "settings"],
     events: [
       "lazurio-navigate",
@@ -77,6 +80,7 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-theme",
       "lazurio-guide",
       "lazurio-screen",
+      "lazurio-buddy",
     ],
     document: {
       "data-lazurio-shell": ["host"],
@@ -184,6 +188,12 @@ test("the elements keep every promised name", async () => {
     expect(observed("LazurioScreen", screen)).toContain(attribute);
   for (const method of shellElementInterface.methods["lazurio-profile"])
     expect(source).toMatch(new RegExp(`^  ${method}\\(\\): `, "m"));
+  const buddy = source.slice(source.indexOf("class LazurioBuddy "));
+  for (const property of shellElementInterface.elementProperties[
+    "lazurio-buddy"
+  ])
+    for (const accessor of ["get", "set"])
+      expect(buddy).toMatch(new RegExp(`^  ${accessor} ${property}\\(`, "m"));
   for (const name of [
     "lazurio-rail",
     "lazurio-column-head",
