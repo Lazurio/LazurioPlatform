@@ -1744,6 +1744,9 @@ const en = {
   memoryZoomIn: "Zoom in",
   memoryZoomOut: "Zoom out",
   memoryZoomFit: "Whole map",
+  memoryImage: "Save a picture without text",
+  memoryImageFile: "brain-map.png",
+  memoryImageFailed: "The picture could not be saved. Try again.",
   memoryLoading: "Reading the map…",
   memoryEmpty:
     "The Brain is empty so far. What the agents learn about you is saved here and shows on the map.",
@@ -4193,6 +4196,9 @@ const cs: Record<MessageKey, string> = {
   memoryZoomIn: "Přiblížit",
   memoryZoomOut: "Oddálit",
   memoryZoomFit: "Celá mapa",
+  memoryImage: "Uložit obrázek bez textů",
+  memoryImageFile: "mapa-brainu.png",
+  memoryImageFailed: "Obrázek se nepodařilo uložit. Zkuste to znovu.",
   memoryLoading: "Načítám mapu…",
   memoryEmpty:
     "Brain je zatím prázdný. Co se o vás agenti dozvědí, uloží sem a objeví se to na mapě.",
