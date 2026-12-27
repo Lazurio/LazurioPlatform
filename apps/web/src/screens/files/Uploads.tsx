@@ -149,7 +149,9 @@ function UploadRow({ upload }: Readonly<{ upload: Upload }>) {
           ? gt`Uploaded`
           : gt`Uploaded as ${{ name: state.name }}`;
       case "cancelled":
-        return gt`Cancelled`;
+        return state.begun
+          ? gt`Cancelled. If the file was uploaded in time, it is in the folder.`
+          : gt`Cancelled`;
       case "failed":
         switch (state.reason) {
           case "disk-full":
