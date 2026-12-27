@@ -91,7 +91,6 @@
   "aa5e9d771b0e249f": "Popište běžnými slovy, co potřebujete. Agent s vámi připraví žádost.",
   "a7be7f71abe81a41": "Popište běžnými slovy, co potřebujete. Agent aplikaci navrhne a postaví s vámi.",
   "fafab8f9b22e83da": "Popsat vlastní aplikaci",
-  "0a085ac1cf9d4ed3": "Tady uvidíte, co vaši agenti umějí, a budete to moct zapnout nebo vypnout. Do té doby se zeptejte agenta v konverzaci.",
   "397a901219b823bf": "Tady uvidíte, co se agenti naučili o tom, jak s vámi pracovat, a budete to moct změnit. Jazyk, tón i vaše vlastní pokyny najdete v Nastavení v části Komunikace agentů.",
   "4aa0229d97fef38d": "Otevřít Trezor",
   "41e0744a96dcde05": "Hotové aplikace, ze kterých můžete vyjít. Vybranou přidá agent a přizpůsobí ji vám.",
@@ -630,6 +629,134 @@
   "41fc23844686786c": "Ještě tu není",
   "2de51be2fc1a2fd4": "Obsah Prostředí",
   "3f31392dae9d3d59": "Osobní prostor",
+  "2d77e1f3a165e728": "Celá Organizace",
+  "169db0d9cbeab763": "Modul osobního prostoru",
+  "a491455b95ca7557": [
+    "Modul Organizace ",
+    [
+      "name"
+    ]
+  ],
+  "d8fd37335469ef02": "Jen vaše",
+  "866b8c6faa2c0f50": "Pro každého agenta v tomto Prostředí",
+  "a3239ac923734134": "Hledat skill nebo modul",
+  "0477415c7aa6cdf6": "Co vaši agenti umějí. Čtou to ze souborů vašich Organizací a modulů.",
+  "f0f2cbdd9f5cd78f": "Skilly se nepodařilo načíst.",
+  "bd40393fa258fa7c": "Načítám skilly…",
+  "6e775c39053e3725": "Skilly se nepodařilo znovu načíst, takže to, co vidíte, nemusí být aktuální.",
+  "90158c8a1a849c20": "Hledání neodpovídá žádný skill.",
+  "cbbf98c0aa37d681": "Zatím tu nejsou žádné skilly.",
+  "de7f446026fe37da": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " skill"
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " skilly"
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " skillu"
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " skillů"
+        ]
+      }
+    ]
+  ],
+  "97979066245a093e": [
+    "Zobrazit další (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "7a96310dee454901": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          [
+            "count"
+          ],
+          " další skill tu nejde přečíst. Zeptejte se agenta proč."
+        ],
+        "few": [
+          [
+            "count"
+          ],
+          " další skilly tu nejdou přečíst. Zeptejte se agenta proč."
+        ],
+        "many": [
+          [
+            "count"
+          ],
+          " dalšího skillu tu nejde přečíst. Zeptejte se agenta proč."
+        ],
+        "other": [
+          [
+            "count"
+          ],
+          " dalších skillů tu nejde přečíst. Zeptejte se agenta proč."
+        ]
+      }
+    ]
+  ],
+  "8bdcf1a4939018c5": "Zpět na Skilly",
+  "0157f2ca0b063755": "Skill",
+  "4d0271a9ea68d905": "Tento skill už tu není, nebo ho nejde přečíst.",
+  "a791a435bbdb4dc7": "Skill se nepodařilo načíst.",
+  "3dcf3b63bfd8cb20": [
+    "Použij skill „",
+    [
+      "name"
+    ],
+    "“ (",
+    [
+      "whose"
+    ],
+    "). Jeho text: ",
+    [
+      "path"
+    ]
+  ],
+  "7186dd28d1ef83a5": [
+    "Uprav skill „",
+    [
+      "name"
+    ],
+    "“ (",
+    [
+      "whose"
+    ],
+    "). Jeho text: ",
+    [
+      "path"
+    ]
+  ],
+  "9538bba2c6d9d2d0": "Než změnu uložíš, ukaž mi, co se v něm změní.",
+  "1b54185267b9c37d": "Jinak má dělat toto:",
+  "c7587385438bfead": "Použít v chatu",
+  "9429c387b440034f": "Upravit s agentem",
+  "9478276e1ecaf35b": "Tento skill píše samo Lazurio a mění ho se svými aktualizacemi.",
+  "dcc4d72522e39686": "Jak postupuje",
+  "cde4298edfcd907f": "Skill má jen svůj popis.",
+  "191d679d77d4fa30": "Soubor",
   "fe9858bd774d0121": [
     "Organizace ",
     [
