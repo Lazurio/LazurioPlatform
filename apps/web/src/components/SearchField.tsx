@@ -23,7 +23,7 @@ export function SearchField({
   onChange: (value: string) => void;
   /** What Enter does, such as to go to what was found. */
   onEnter?: () => void;
-  className?: string;
+  className?: string | undefined;
 }>) {
   const onKeyDown = (event: KeyboardEvent) => {
     if (composing(event.nativeEvent)) return;

@@ -10,7 +10,6 @@ import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
 import {
   type ComponentProps,
-  type KeyboardEvent,
   type ReactNode,
   type RefObject,
   useRef,
@@ -85,28 +84,19 @@ export function useTemplateSearch(
   const locale = localeOf(useLocale());
   const [search, setSearch] = useState("");
   const cards = useRef<HTMLDivElement>(null);
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      cards.current?.querySelector<HTMLElement>("a[data-template]")?.focus();
-    } else if (event.key === "Escape" && search !== "") {
-      // Escape the search used is not Chat's.
-      event.preventDefault();
-      setSearch("");
-    }
-  };
   return {
     found: templatesFound(offers, search, locale),
     cards,
     field: (
-      // biome-ignore lint/a11y/noStaticElementInteractions: the keys of the field inside
-      <div onKeyDown={onKeyDown} className={className}>
-        <SearchField
-          label={gt`Search for a template…`}
-          value={search}
-          onChange={setSearch}
-        />
-      </div>
+      <SearchField
+        label={gt`Search for a template…`}
+        value={search}
+        onChange={setSearch}
+        onEnter={() =>
+          cards.current?.querySelector<HTMLElement>("a[data-template]")?.focus()
+        }
+        className={className}
+      />
     ),
   };
 }
