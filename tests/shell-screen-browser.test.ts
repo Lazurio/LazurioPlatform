@@ -965,6 +965,36 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "an empty document says so, and shows its words once somebody writes them",
+  async () => {
+    const file = join(it.documents, folder, "prázdný.txt");
+    await writeFile(file, "");
+    try {
+      await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
+      await click("prázdný.txt");
+      await settles(
+        () =>
+          it.frame("document.body.innerText.includes('Soubor je prázdný.')"),
+        true,
+      );
+
+      await writeFile(file, "the first words");
+      await Bun.sleep(2_100);
+      await it.frame(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+      );
+      await settles(
+        () => it.frame("document.querySelector('pre')?.textContent"),
+        "the first words",
+      );
+    } finally {
+      await rm(file);
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
   "a page that is slow to refuse and one whose file never comes are said within five seconds",
   async () => {
     const said = async (within: number) => {
