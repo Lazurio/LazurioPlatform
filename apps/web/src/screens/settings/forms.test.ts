@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
+import { keepsAtom } from "~/host/tab";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import type { Profile } from "./profileView";
 
@@ -160,7 +161,7 @@ test("a browser that keeps nothing takes nothing from the form, and that is know
       throw new Error("blocked");
     },
   });
-  const says = () => appAtomRegistry.get(forms.keptAtom);
+  const says = () => appAtomRegistry.get(keepsAtom);
   try {
     forms.changeForm("own", () => ({ draft: { base: "a", text: "b" } }));
     expect(form("own")?.draft?.text).toBe("b");

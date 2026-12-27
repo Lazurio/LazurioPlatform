@@ -62,7 +62,9 @@ function Stones({
       ? gt`Not saved: the theme changed elsewhere meanwhile.`
       : gt`Not saved: the theme changed elsewhere meanwhile. The one chosen now is the current one.`,
     fixed: gt`Not saved: a public Environment keeps its theme.`,
-    failed: gt`The theme could not be changed. Try again.`,
+    failed: stale
+      ? gt`It could not be verified whether the change was saved.`
+      : gt`The theme could not be changed. Try again.`,
   };
   // The one being saved is shown chosen; refused, the saved one again.
   const saved = stale && last?.outcome === "saved" ? last.theme : view.theme;

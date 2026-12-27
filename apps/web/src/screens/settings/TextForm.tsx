@@ -1,9 +1,11 @@
 import { useGT } from "gt-react";
-import { useId, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { SettingsRow } from "~/components/settings/settingsLayout";
+import { Unkept } from "~/components/Unkept";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import type { Refusal } from "./agentsView";
+import { changeForm } from "./forms";
 import { type Draft, edited, saidOf, written } from "./formsView";
 import type { Saving } from "./saving";
 
@@ -11,7 +13,14 @@ import type { Saving } from "./saving";
  * what the profile says of it. */
 export function useText(saving: Saving, at: string, read: string) {
   const saved = saving.saved(at, read);
-  const state = written(saved, saving.form(at).draft);
+  const { draft, sending } = saving.form(at);
+  const state = written(saved, draft);
+  // A text that is the saved one is no draft any more, whoever saved it: a
+  // later change elsewhere is then nothing to choose about.
+  const over = draft?.text === saved && sending === undefined && !saving.stale;
+  useEffect(() => {
+    if (over) changeForm(at, (form) => ({ ...form, draft: undefined }));
+  }, [over, at]);
   return {
     ...state,
     at,
@@ -51,7 +60,7 @@ export function TextForm({
   const gt = useGT();
   const ids = { hint: useId(), problem: useId() };
   const field = useRef<HTMLTextAreaElement>(null);
-  const { busy, stale, kept } = saving;
+  const { busy, stale } = saving;
   // Over a text that may not be the saved one there is nothing to save or to
   // go back to; what is being written stays.
   const locked = busy || stale;
@@ -130,11 +139,7 @@ export function TextForm({
             />
           )}
         </div>
-        {dirty && !kept ? (
-          <p role="alert" className="text-warning-foreground text-xs">
-            {gt`The browser does not keep what you write here. Save it before you leave.`}
-          </p>
-        ) : null}
+        {dirty ? <Unkept /> : null}
         {stale && (dirty || said) ? (
           <div
             role="alert"
@@ -219,12 +224,15 @@ function SaidWords({
   if (said === "saved") return gt`Saved. New conversations will use it.`;
   return (
     <span className="text-destructive-foreground">
-      <RefusalWords refused={said} />
+      <RefusalWords refused={said} stale={saving.stale} />
     </span>
   );
 }
 
-function RefusalWords({ refused }: Readonly<{ refused: Refusal }>) {
+function RefusalWords({
+  refused,
+  stale,
+}: Readonly<{ refused: Refusal; stale: boolean }>) {
   const gt = useGT();
   switch (refused.why) {
     case "stale":
@@ -238,6 +246,8 @@ function RefusalWords({ refused }: Readonly<{ refused: Refusal }>) {
     case "budget":
       return gt`Not saved: the custom tone and your instructions share one limit of ${refused.maxBytes} bytes. The tone takes ${refused.voiceBytes} and the instructions ${refused.instructionsBytes}. Shorten one of them.`;
     case "failed":
-      return gt`The change could not be saved. Try again.`;
+      return stale
+        ? gt`It could not be verified whether the change was saved.`
+        : gt`The change could not be saved. Try again.`;
   }
 }

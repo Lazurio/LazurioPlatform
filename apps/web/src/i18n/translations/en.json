@@ -1,6 +1,7 @@
 {
   "06e36a26723411c9": "(opens in a new tab)",
   "ced45cf9cd0b2fef": "Not finished yet",
+  "b4cd67823218f0db": "The browser does not keep what you write here. When you leave, it is lost.",
   "d1e37949be64f38d": "Close",
   "3fa8f2db539948b2": "Loading",
   "dc78f34938e5ebe2": [
@@ -440,7 +441,6 @@
   "a96c8598ac960564": "Discard changes",
   "3d7f0127e2fee356": "Saving…",
   "b2b0196ed100a298": "Unsaved changes",
-  "0d4897a91b5d6b03": "The browser does not keep what you write here. Save it before you leave.",
   "0f9733283a440753": "The current state could not be read. Until it is, nothing can be saved here.",
   "5153af87fcad3691": "The saved text changed elsewhere meanwhile, for example an agent added to it. Choose which one holds before you save.",
   "5d774ed9009f2f29": "The saved text was removed.",
@@ -467,6 +467,7 @@
     ],
     ". Shorten one of them."
   ],
+  "f221828542740edd": "It could not be verified whether the change was saved.",
   "9f9e6002bd1a38ca": "The change could not be saved. Try again.",
   "d7d6200d5783eb1a": "You control this Environment's chats from the ChatGPT app.",
   "3cfee85e688a0cfd": "First sign in here with your ChatGPT account.",
