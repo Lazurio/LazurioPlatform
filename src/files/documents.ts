@@ -339,12 +339,7 @@ export type ListedEntry = Readonly<{
   size: number | null;
   /** ISO 8601, UTC. */
   modifiedAt: string;
-  /** What a directory holds, only where it was asked for. */
-  contents?: FolderContents | null;
 }>;
-
-/** How many visible files and folders a folder holds itself. */
-export type FolderContents = Readonly<{ files: number; folders: number }>;
 
 async function children(
   documents: Documents,
@@ -358,62 +353,19 @@ async function children(
   return found.sort(byKindAndName);
 }
 
-// A listing has to stay quick however many folders it has and however much
-// they hold: a folder of more names is not counted, and no folder is once
-// the counting took this long.
-const countedNames = 1000;
-const countingMs = 500;
-
-/** Null for a file, a folder too large to count, one that cannot be read and
- * one there was no time for. */
-async function contentsOf(
-  documents: Documents,
-  entry: DocumentEntry,
-  late: () => boolean,
-): Promise<FolderContents | null> {
-  if (entry.kind !== "directory" || late()) return null;
-  try {
-    const names = await readdir(entry.real);
-    if (names.length > countedNames) return null;
-    let files = 0;
-    let folders = 0;
-    for (const name of names) {
-      if (late()) return null;
-      const kind = (await childEntry(documents, entry, name))?.kind;
-      if (kind === "file") files += 1;
-      else if (kind === "directory") folders += 1;
-    }
-    return Object.freeze({ files, folders });
-  } catch {
-    return null;
-  }
-}
-
-/** The visible entries of a directory, folders first, then by name; with
- * `contents` also how much each folder in it holds. */
+/** The visible entries of a directory, folders first, then by name. */
 export async function listDocuments(
   documents: Documents,
   directory: DocumentEntry,
-  options: Readonly<{ contents?: boolean }> = {},
-  now: () => number = Date.now,
 ): Promise<readonly ListedEntry[]> {
-  const listed: ListedEntry[] = [];
-  const found = await children(documents, directory);
-  const until = now() + countingMs;
-  const late = () => now() >= until;
-  for (const { name, entry } of found)
-    listed.push(
-      Object.freeze({
-        name,
-        kind: entry.kind,
-        size: entry.kind === "file" ? entry.size : null,
-        modifiedAt: entry.modified.toISOString(),
-        ...(options.contents === true
-          ? { contents: await contentsOf(documents, entry, late) }
-          : {}),
-      }),
-    );
-  return listed;
+  return (await children(documents, directory)).map(({ name, entry }) =>
+    Object.freeze({
+      name,
+      kind: entry.kind,
+      size: entry.kind === "file" ? entry.size : null,
+      modifiedAt: entry.modified.toISOString(),
+    }),
+  );
 }
 
 export type TreeEntry =

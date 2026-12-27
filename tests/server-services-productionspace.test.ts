@@ -947,7 +947,6 @@ test("a second click on a service is its tab again: the same open for the Launch
       bootClock: async () => null,
       log: () => undefined,
     },
-    catalog: async () => ({ kind: "catalog", organizations: [] }),
     modules: async () => [],
     headers: {},
   });

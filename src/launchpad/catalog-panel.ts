@@ -35,6 +35,8 @@ import {
   type AppsSharedSection,
   type AppsTab,
   type AppsTile,
+  applicationOrganization,
+  applicationSection,
   appsHeading,
   appsHomeParts,
   appsScope,
@@ -50,7 +52,6 @@ import {
   moduleName,
   moduleStone,
   type NewModuleOffer,
-  ownerApplications,
   type PersonalStart,
   type SharedApplicationTile,
   type ShareHere,
@@ -1404,18 +1405,28 @@ export function createCatalogPanel(
     emptyShown = false;
     const setup = options.setupLine();
     if (setup !== null) parts.push(setupLineNode(setup));
-    if (group === null) {
-      const own = ownerApplications(
-        options.here(),
-        account?.applications ?? null,
-        options.dashboard,
+    // Before the first checkout the hosted shell still names its owner
+    // first. Never choose an Organization from the viewer's account list.
+    const here = options.here();
+    const ownerSlug =
+      here?.kind === "work" || here?.kind === "team"
+        ? here.organizations[0]
+        : undefined;
+    if (group === null && ownerSlug && account) {
+      const own = applicationSection(
+        {
+          slug: applicationOrganization(ownerSlug, options.dashboard),
+          list: account.applications,
+        },
+        [],
         copy,
       );
-      if (own) return [...parts, section(own.section, null, false, null)];
+      if (own) return [...parts, section(own, null, false, null)];
+    }
+    if (group === null)
       return setup === null
         ? [element("p", "callout", copy.catalogEmpty)]
         : parts;
-    }
     if (
       !group.organization.executable &&
       group.organization.reason !== undefined

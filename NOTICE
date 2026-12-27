@@ -24,9 +24,5 @@ browser-contract/LICENSE. The exception covers exactly:
 Platform files built from code that imports the module, such as the shell
 artifact's shell.js and contract.js and the view page's script, carry the
 parts of it they use; those parts stay under the MIT License.
-Lazurio's icons, the file apps/web/src/icons/paths.ts, are provided under the
-MIT License too (decision F76 point 3, 2026-12-27), for anyone to use; their
-terms are in apps/web/src/icons/LICENSE. One drawing in it, `key`, is Lucide's
-and stays under Lucide's licence, which that file carries as well.
 Everything else, the repository's root LICENSE included, stays under Elastic
 License 2.0.

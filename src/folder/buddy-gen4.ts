@@ -11,7 +11,6 @@ import {
   buddyPublicationRules,
   environmentWording,
   fullAccess,
-  githubCollaboration,
   type InstructionSource,
   instructionTemplateRevision,
   messagesConsentGiven,
@@ -417,7 +416,6 @@ function always(
       "- **Truth about the state:** never present unfinished work as done. Take the time from `date -u`. Say what you do not know or did not verify. A time the user wrote without a zone is their local time: when you convert it, write both.",
     ),
     fullAccess,
-    githubCollaboration,
     ...personalspaceRules,
     environmentWording,
   ];

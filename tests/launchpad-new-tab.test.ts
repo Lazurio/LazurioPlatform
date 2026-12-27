@@ -69,7 +69,6 @@ import {
   createSystemdUserRunner,
   organizationUnitPrefix,
 } from "../src/modules/systemd-user-runner";
-import type { Catalog } from "../src/organizations/catalog";
 import { embeddedIdentity } from "../src/update/identity";
 import {
   folderFixture,
@@ -1257,8 +1256,6 @@ async function routesWorld(
     runtime?: string;
     now?: () => number;
     served?: Parameters<typeof createNewTabRoutes>[0]["served"];
-    catalog?: Parameters<typeof createNewTabRoutes>[0]["catalog"];
-    running?: Parameters<typeof createNewTabRoutes>[0]["modules"];
   } = {},
 ) {
   const runtime = options.runtime ?? (await temporary("new-tab-routes-"));
@@ -1282,11 +1279,7 @@ async function routesWorld(
         : options.hub.entry,
     holder,
     host,
-    catalog:
-      options.catalog ?? (async () => ({ kind: "catalog", organizations: [] })),
-    modules:
-      options.running ??
-      (async () => (options.modules === undefined ? [] : options.modules)),
+    modules: async () => (options.modules === undefined ? [] : options.modules),
     headers: { "Cache-Control": "no-store" },
     ...(options.now === undefined ? {} : { now: options.now }),
     ...(options.served === undefined ? {} : { served: options.served }),
@@ -1970,50 +1963,6 @@ test.skipIf(process.platform === "win32")(
     ]);
   },
 );
-
-test("one overview reads the catalog once, however many Modules run, and names them all by that reading; the next overview reads again, and a catalog that cannot be read leaves only the Modules unknown", async () => {
-  const hub = standardHub([fact(1)]);
-  const reading = (): Catalog => ({ kind: "catalog", organizations: [] });
-  const readings: Catalog[] = [];
-  const used: Catalog[] = [];
-  let readable = true;
-  const { call } = await routesWorld({
-    hub,
-    catalog: async () => {
-      if (!readable) throw new Error("unreadable");
-      const read = reading();
-      readings.push(read);
-      return read;
-    },
-    running: async (catalog) => {
-      used.push(catalog);
-      return Array.from({ length: 12 }, (_, index) => ({
-        org: "alpha",
-        module: `m${index}`,
-        app: "app/package.json",
-        unit: `lazurio-app-${index}.service`,
-      }));
-    },
-    served: async (_module, catalog) => {
-      used.push(catalog);
-      return { mode: "dev", commit: null };
-    },
-  });
-  const first = await call("GET", "/api/new-tab/overview");
-  expect(first.body.modules).toHaveLength(12);
-  expect(readings).toHaveLength(1);
-  expect(used).toHaveLength(13);
-  expect(used.every((catalog) => catalog === readings[0])).toBe(true);
-  used.length = 0;
-  await call("GET", "/api/new-tab/overview");
-  expect(readings).toHaveLength(2);
-  expect(used.every((catalog) => catalog === readings[1])).toBe(true);
-  readable = false;
-  const unknown = await call("GET", "/api/new-tab/overview");
-  expect(unknown.status).toBe(200);
-  expect(unknown.body.modules).toBeNull();
-  expect(unknown.body.tabs).toHaveLength(1);
-});
 
 test("a running static app is shown as its build and its commit, every other Module as its development server (decision F58)", async () => {
   const hub = standardHub([fact(1)]);

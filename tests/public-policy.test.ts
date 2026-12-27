@@ -187,18 +187,6 @@ test("the browser contract's licence file is the whole MIT text of NOTICE's lice
   );
 });
 
-// Decision F76 point 3: Lazurio's icons are MIT too. One drawing is Lucide's,
-// so whoever copies the file takes Lucide's notice with it.
-test("the icons carry the MIT text of NOTICE's licensor and Lucide's notice", async () => {
-  const notice = await repositoryText("NOTICE");
-  const licensor = /^Copyright 2026 (.+)$/m.exec(notice)?.[1] ?? "";
-  const licence = await repositoryText("apps/web/src/icons/LICENSE");
-  expect(licence).toStartWith(mitLicense(licensor));
-  expect(licence).toContain("ISC License\n\nCopyright (c)");
-  expect(notice).toContain("the file apps/web/src/icons/paths.ts,");
-  expect(notice).toContain("apps/web/src/icons/LICENSE.");
-});
-
 test("NOTICE lists exactly the exception's three parts, and no wider path", async () => {
   const notice = await repositoryText("NOTICE");
   const list = /The exception covers exactly:\n((?:(?:- | {2})[^\n]*\n)+)/.exec(

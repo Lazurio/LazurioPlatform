@@ -589,16 +589,6 @@ test.skipIf(chrome === null)(
           const announced = [];
           document.addEventListener("lazurio-navigate", event => announced.push(event.detail.href));
           document.addEventListener("click", event => event.preventDefault());
-          const settings = () => profile.shadowRoot.querySelector(".profile-menu a.switcher-row");
-          out.settings = [settings().getAttribute("href")];
-          profile.setAttribute("screens", '{"settings":"/settings/lazurio/environment"}');
-          out.settings.push(settings().getAttribute("href"));
-          profile.show();
-          settings().addEventListener("click", event => event.preventDefault());
-          settings().click();
-          out.settings.push(announced.splice(0), open().length);
-          profile.setAttribute("screens", '{"settings":"https://elsewhere.example/"}');
-          out.settings.push(settings().getAttribute("href"));
           profile.shadowRoot.querySelector("button.profile").click();
           const leave = profile.shadowRoot.querySelector("[data-entry=sign-out]");
           leave.addEventListener("click", event => event.preventDefault());
@@ -648,13 +638,6 @@ test.skipIf(chrome === null)(
         verified: [offered[0], 1],
         stale: [false, none, false, 0],
         current: [true, all, true, 1],
-        settings: [
-          `${apps}settings`,
-          "/settings/lazurio/environment",
-          ["/settings/lazurio/environment"],
-          0,
-          `${apps}settings`,
-        ],
         signOut: [1, "/gateway/sign-out"],
         afterSignOut: [0, []],
         noSignOut: null,

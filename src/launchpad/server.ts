@@ -67,7 +67,6 @@ import {
 } from "../content/host";
 import { createOpenSync, openedModule } from "../content/open-sync";
 import { readSyncRecord, type SyncRequest, syncContent } from "../content/sync";
-import { refusedCheckouts } from "../content/sync-record";
 import type { ExecutorHost } from "../executor/flow";
 import { processExecutorHost } from "../executor/host";
 import { type DocumentsHost, processDocumentsHost } from "../files/documents";
@@ -162,7 +161,6 @@ import {
 } from "../shell/buddy-notice";
 import type { ShellSetup } from "../shell/contract";
 import { newTabPagePath } from "../shell/new-tab-protocol";
-import { screenPagePaths } from "../shell/screen-protocol";
 import { processSshAccessHost, type SshAccessHost } from "../ssh-access/host";
 import {
   expireRoutes,
@@ -364,12 +362,10 @@ import {
   environmentKind,
   handoverOwnerKey,
   ownedOrganizationSlug,
-  permitsChatPanel,
   presetKinds,
   readShellInputs,
   shellDocument,
 } from "./shell-document";
-import { createSkillsRoutes } from "./skills-routes";
 import { createSshRoutes } from "./ssh-routes";
 import {
   checkBundledPage,
@@ -383,8 +379,6 @@ import { createVaultConnectionRoutes } from "./vault-connection-routes";
 import { createVaultPageRoutes } from "./vault-page-routes";
 import { createVaultRequestRoutes } from "./vault-request-routes";
 import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
-import { screenPageHeaders, webRoutes } from "./web";
-import { webFilesPath } from "./web-build";
 
 // One local owner. Optional application adapters are trusted composition, never
 // HTTP input; the browser cannot supply a filesystem root or executable.
@@ -1077,7 +1071,7 @@ export async function startLaunchpad(
   // The bundled page is served by an inner listener and proxied only after
   // admission, so nothing of the Launchpad answers an unadmitted browser — not
   // even its shell.
-  const shell = trust === null ? null : await serveShell(webRoutes);
+  const shell = trust === null ? null : await serveShell();
   const token = trust === null ? randomBytes(32).toString("hex") : "";
   const mcpProbe = cachedMcpProbe();
   const applications = applicationAdapters
@@ -1108,15 +1102,13 @@ export async function startLaunchpad(
     host: moduleHost,
     personalspace: personalspace.decide,
   });
-  // What the service manager runs: Nová karta's running Modules, named by
-  // the catalog the overview read, and the apps the Launchpad's sweep lets
-  // sleep when nobody uses them, by a reading of its own.
-  const running = (named?: Catalog) =>
+  // What the service manager runs: Nová karta's running Modules, and the
+  // apps the Launchpad's sweep lets sleep when nobody uses them.
+  const running = () =>
     runningModules({
       folder,
       host: moduleHost,
       personalspace: personalspace.peek,
-      ...(named === undefined ? {} : { readCatalog: async () => named }),
     });
   // The Folder's primary checkouts follow their published branch (decision
   // F9's amendment of 2026-10-24, root decision 0212 points 2 and 4): the installed
@@ -1144,7 +1136,7 @@ export async function startLaunchpad(
   // A static app someone opened is built again after a pull (decision F58);
   // an app nobody uses falls asleep (root decision 0195 point 23).
   modules.keepBuilt({
-    running: () => running(),
+    running,
     ...(syncCheckouts === undefined ? {} : { sync: () => syncCheckouts() }),
   });
   // The Open of one module keeps its checkout on its published branch in the
@@ -1217,8 +1209,7 @@ export async function startLaunchpad(
         });
   // The Folder's catalog, kept while nothing it depends on changed
   // (catalog-reading.ts): the page's boot document, the shell document, the
-  // catalog, Nová karta's overview and Apps' questions about one Organization
-  // read it; the module lifecycle never does, it reads anew. In Služby
+  // catalog and Apps' questions about one Organization read it. In Služby
   // serveru its Productionspace lists the handover's services (root decision
   // 0209 point 6), as `lazurio organization list` does.
   const catalog = createCatalogReading(folder, {
@@ -1874,10 +1865,9 @@ export async function startLaunchpad(
     browser,
     holder,
     host: newTabHost,
-    catalog: catalog.read,
     modules: running,
-    served: (module, named) =>
-      modules.served(`${module.org}/${module.module}`, module.app, named),
+    served: (module) =>
+      modules.served(`${module.org}/${module.module}`, module.app),
     headers,
   });
   // The Organization's settings (root decision 0194, decision F45), on an
@@ -1970,30 +1960,15 @@ export async function startLaunchpad(
   // hides it and every view names it by its slot's id (F67's addenda of
   // 2026-11-01 and 2026-11-22). The page's boot document and `/api/catalog`
   // both read it. Without a record nothing is marked.
-  const lastSync = async () =>
-    syncHost === undefined
-      ? null
-      : await readSyncRecord(syncHost.lockDirectory, folder);
   async function guardedCatalog(): Promise<Catalog> {
-    return withGuestAccess(await catalog.read(), await lastSync());
+    const read = await catalog.read();
+    return syncHost === undefined
+      ? read
+      : withGuestAccess(
+          read,
+          await readSyncRecord(syncHost.lockDirectory, folder),
+        );
   }
-
-  const skills = createSkillsRoutes({
-    folder,
-    catalog: () => catalog.read(),
-    refused: async () => refusedCheckouts(await lastSync()),
-    // It answers what the space holds, so never from a decision grown old.
-    holder: personalspace.decide,
-    headers,
-  });
-  /** Whether the screens answer here: only for the Chat whose left panel the
-   * handover, as read just now, permits. Everywhere else nothing of the new
-   * web is there. */
-  const screensHere = async () =>
-    permitsChatPanel(
-      startPreferences.machine,
-      await liveContext().catch(() => null),
-    );
 
   async function pageBoot(): Promise<LaunchpadBoot | null> {
     let late: ReturnType<typeof setTimeout> | undefined;
@@ -2042,8 +2017,7 @@ export async function startLaunchpad(
   // caching at all (#532); another asset the inner listener's (the fonts and
   // the stones immutable, the shell's script revalidated by its ETag); one
   // without its own is not stored, and neither is a missing asset. A page
-  // may add headers of its own: only Nová karta's
-  // (`newTabPageHeaders`) and a screen's (`screenPageHeaders`) do.
+  // may add headers of its own: only Nová karta's does (`newTabPageHeaders`).
   async function fromShell(
     request: Request,
     path: string,
@@ -2068,15 +2042,12 @@ export async function startLaunchpad(
       // settings are asked now too, never twice within a short while. The
       // Launchpad's own page reads the tools with their sign-ins on its load:
       // they are read now, while its files load (tools-reading.ts), but on a
-      // public Environment, which has none (Nová karta and a screen of
-      // Files read none either).
+      // public Environment, which has none (Nová karta reads none either).
       void setup.peek();
       void settings?.nudge();
-      const { pathname } = new URL(request.url);
       if (
         !publicEnvironment &&
-        pathname !== newTabPagePath &&
-        !screenPagePaths.includes(pathname)
+        new URL(request.url).pathname !== newTabPagePath
       )
         toolsReading.warm();
       return boot === null ? answer : withBoot(answer, boot);
@@ -2319,12 +2290,6 @@ export async function startLaunchpad(
           // What a public Environment does not have answers as absent: the
           // page itself, which shows Apps or Settings in its place. Its
           // vault is read only for Trezor's own routes.
-          if (
-            (screenPagePaths.includes(url.pathname) ||
-              url.pathname.startsWith(webFilesPath)) &&
-            !(await screensHere())
-          )
-            return response({ error: "not-found" }, 404);
           const route = pageRoute(url.pathname);
           const absent =
             publicEnvironment &&
@@ -2336,14 +2301,10 @@ export async function startLaunchpad(
             `${url.pathname}${url.search}`,
             (page) => (page.ok && absent ? 404 : page.status),
             // Nová karta is framed only by the Environment's own apps (F47
-            // point 1), a screen only by its Chat.
-            entry === null
-              ? {}
-              : url.pathname === newTabPagePath
-                ? newTabPageHeaders(entry)
-                : screenPagePaths.includes(url.pathname)
-                  ? screenPageHeaders(entry, url.pathname)
-                  : {},
+            // point 1).
+            url.pathname === newTabPagePath && entry !== null
+              ? newTabPageHeaders(entry)
+              : {},
           );
         }
       } else if (!admitLocal(request, origin, token))
@@ -3196,16 +3157,6 @@ export async function startLaunchpad(
         if (closing) return response({ error: "closing" }, 503);
         try {
           return await ssh.handle(request, url);
-        } catch {
-          return response({ error: "operation-failed" }, 500);
-        }
-      }
-      if (skills.handles(url.pathname)) {
-        if (closing) return response({ error: "closing" }, 503);
-        if (!(await screensHere()))
-          return response({ error: "not-found" }, 404);
-        try {
-          return await skills.handle(request, url);
         } catch {
           return response({ error: "operation-failed" }, 500);
         }

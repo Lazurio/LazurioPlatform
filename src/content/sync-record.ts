@@ -275,18 +275,6 @@ export const readTheRemote = (entry: SyncEntry): boolean =>
 export const refusedLast = (entry: SyncEntry): boolean =>
   entry.result === "denied" || entry.unreadable === true;
 
-/** The checkouts GitHub refused when it last answered for them, relative to
- * the Folder: one held up by unsaved work too, once GitHub proved that its
- * access ended (`removal`). */
-export const refusedCheckouts = (
-  record: readonly SyncEntry[] | null,
-): ReadonlySet<string> =>
-  new Set(
-    (record ?? [])
-      .filter((entry) => refusedLast(entry) || entry.removal !== undefined)
-      .map(({ root, path }) => (path === "." ? root : `${root}/${path}`)),
-  );
-
 export async function recordSync(
   lockDirectory: string,
   folder: string,

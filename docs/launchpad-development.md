@@ -53,17 +53,11 @@ views for Organizations, Environments, Buddy, Applications, Documents and
 Integrations. A host such as Chat or Bots supplies context, opens a view and
 handles return without copying pages or adding outer navigation. Keep the [versioned shell interface](../src/shell/interface.ts)
 compatible or announce a new version first ([F36](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer)). [0237](decision-register.md#0237--one-source-of-the-shell-the-dashboard-loads-the-released-lazurio-shell-instead-of-keeping-its-own-copy) describes how
-the Dashboard is to consume the released shell. A shared view is a screen of
-the Platform in a frame: `<lazurio-screen>` places it, the host keeps the
-address and the history ([F36's addendum of 2026-12-26](decisions.md#f36-addendum-of-2026-12-26-a-screen-of-the-platform-inside-chat)).
-The screens are written in [`apps/web`](../apps/web/README.md) on the stack of
-T3 Code ([F76](decisions.md#f76--the-platforms-web-new-screens-on-the-stack-of-t3-code-in-a-package-of-their-own)).
-The Skills page of Apps reads `GET /api/skills` and `GET /api/skills/document`,
-which answer only where the screens do ([F76's addendum of 2026-12-27](decisions.md#f76-addendum-of-2026-12-27-the-skills-agents-find-here-read-by-the-launchpad)).
+the Dashboard is to consume the released shell. The choice of components or
+frames for additional views is open.
 
-- Settings are one place, Chat's own dialog. Lazurio's sections in it are a
-  screen of the Platform over the same preferences and roles as Launchpad.
-  Recovery stays available through Launchpad independently.
+- The proposed Chat settings use the same underlying preferences and roles
+  as Launchpad. Recovery stays available through Launchpad independently.
 - Keep the thread and its draft when opening an Application and returning.
   If a view fails while access remains valid, leave the conversation usable.
   Recheck access on return. A return link cannot grant access.
@@ -1425,10 +1419,7 @@ matched them; `.cache`, `.git` and editor folders are the normal case. No
 allowlist, no planned slots, no `launchpad.gen3*.json`, no state: the CLI recomputes
 the catalog on every read, and the Launchpad keeps its last reading only while a watch
 of the directories it found tells of no change (`catalog-reading.ts`, F36's note of
-2026-10-20 (2)). Nová karta's overview names its running Modules by that reading, taken
-once per overview. The module lifecycle never uses it: every verb reads anew, and the
-Launchpad's sweep reads once for the apps in use and once for the built apps, then
-names an app again before it puts it to sleep. A candidate that cannot be read keeps its typed reason
+2026-10-20 (2)). A candidate that cannot be read keeps its typed reason
 (`canonical-documents-required`, `organization-conflict`, `template-not-runtime`,
 `organization-changed`, `organization-unavailable` for a link or a directory that is
 not the user's) and never hides the others; two candidates that declare the same
@@ -2050,7 +2041,7 @@ characters escaped), Czech or English by the Folder's locale.
 | tools | `brain` | `brainStatus` (plan LZD-0033 R11a): who runs `gbrain.service` (Lazurio's marker, the interim installer's, Machines' global unit), `GET 127.0.0.1:3131/health`, Machines' handover mark `/etc/lazurio/brain-handover`, Lazurio's move record, and an MCP handshake with each key handed over beside the admin token; never the owner credential, never `fail`, never in `recover` | `ok` running the pin with every key working (context `toolVersion`); `warn brain-not-installed`, `brain-adoptable` (waits for its owner's `lazurio brain take-over`), `brain-outdated`, `brain-not-running`, `brain-stopped` (a move left it stopped for a person), `brain-key`, `brain-foreign`, `brain-keyword-only` (search by meaning is not on, or its local model does not answer on `127.0.0.1:3132`, so the memory finds pages by words only); `skipped brain-waits-machines` (no handover mark yet), `skipped brain-machines`, `skipped not-offered` (not a Personal Environment), `skipped handover-unreadable` |
 | organizations | `catalog` | `readFolderCatalog` | counts of the Organizations and their modules only: the Personalspace group is never counted or named; `warn catalog-unreadable` |
 | organizations | `organization` | catalog entry | `warn` with the Organization reason; a template `skipped template-not-runtime` |
-| organizations | `module` | catalog entry; for an absent module its slot's declaration and the synchronization record (issue #946) | `warn` with the module or Organization reason; `skipped` for an absent module not shared by intent: `module-not-shared` with `access=restricted` (an Organization Owner only slot, `excluded_by_role_scope`) or `access=repository-denied` (GitHub refused this identity the repository, or its access ended), `module-without-repository` for a slot naming no repository. A module that should be here and is not (not synchronized yet, a failed clone, an unknown state) stays `warn module-unavailable`, and so does one whose access declaration cannot be classified, even with a recorded denial |
+| organizations | `module` | catalog entry; for an absent module its slot's declaration and the synchronization record (issue #946) | `warn` with the module or Organization reason; `skipped` for an absent module not shared by intent: `module-not-shared` with `access=restricted` (an Organization Admin only slot, `excluded_by_role_scope`) or `access=repository-denied` (GitHub refused this identity the repository, or its access ended), `module-without-repository` for a slot naming no repository. A module that should be here and is not (not synchronized yet, a failed clone, an unknown state) stays `warn module-unavailable`, and so does one whose access declaration cannot be classified, even with a recorded denial |
 | launchpad | `launchpad-unit` | `collectRecovery` unit (Linux, supervised) | `fail unit-*`; `skipped no-user-manager`, `not-supervised` |
 | launchpad | `launchpad-health` | `collectRecovery` health socket, `answer` normal/recovery/none/unexpected | `fail launchpad-recovery-mode`, `launchpad-not-answering`, `launchpad-version-mismatch` |
 | machine | `machine-entry` | the recorded binding's `entry` on a hosted preset | `warn entry-not-recorded`; `skipped not-hosted` |

@@ -700,23 +700,6 @@ export function createModuleOperations(input: {
           folder,
           personalspace ? holder : unverifiedPersonalspace,
         );
-  // One reading of the catalog for one pass over many apps (the Launchpad's
-  // sweep), instead of one per app: read when the pass first names an app,
-  // and once more, with the Personalspace decided, only when it names one of
-  // the Personalspace. It ends with the pass and is never kept: the next one reads
-  // anew, an app put to sleep is named again right before its stop, and every
-  // verb a person or the gateway asks for reads for itself.
-  const readCatalogOnce = (): typeof readCatalog => {
-    const readings = new Map<boolean, Promise<Catalog>>();
-    return (folder, personalspace) => {
-      let reading = readings.get(personalspace);
-      if (reading === undefined) {
-        reading = readCatalog(folder, personalspace);
-        readings.set(personalspace, reading);
-      }
-      return reading;
-    };
-  };
   const held = new Map<string, Lifecycle>();
   // Starts `ensure` has begun and not yet seen end, per app: a burst of
   // gateway subrequests (a page and its assets, the reloads of the
@@ -786,7 +769,6 @@ export function createModuleOperations(input: {
     operation: ModuleVerb,
     name: string,
     options: ModuleOptions,
-    read = readCatalog,
   ): Promise<Target | ModuleBlocked> {
     const parts = name.split("/");
     if (parts.length !== 2 || !parts[0] || !parts[1])
@@ -794,7 +776,7 @@ export function createModuleOperations(input: {
     const [organizationName, moduleName] = parts as [string, string];
     let catalog: Catalog;
     try {
-      catalog = await read(
+      catalog = await readCatalog(
         folder,
         organizationName.toLowerCase() === personalspaceName,
       );
@@ -1580,11 +1562,10 @@ export function createModuleOperations(input: {
         `${state.organization}/${state.module}\0${state.app}`,
         state.app,
       );
-    const read = readCatalogOnce();
     let migrated = migrating;
     if (migrating) {
       try {
-        const catalog = await read(folder, false);
+        const catalog = await readCatalog(folder, false);
         for (const organization of catalog.organizations)
           for (const module of organization.modules)
             for (const app of module.apps)
@@ -1608,7 +1589,7 @@ export function createModuleOperations(input: {
       const [name, app] = key.split("\0") as [string, string];
       // An app of the move that cannot be named or read now keeps the move
       // pending, so that the next sweep tries it again.
-      const prepared = await prepare("build", name, { app }, read);
+      const prepared = await prepare("build", name, { app });
       if ("kind" in prepared) {
         if (recorded === undefined) migrated = false;
         continue;
@@ -1685,16 +1666,13 @@ export function createModuleOperations(input: {
     // Each Organization's declared siblings, read once per sweep and only
     // for an app due to sleep; unreadable keeps its apps awake.
     const siblings = new Map<string, Promise<ReadonlySet<string> | null>>();
-    const read = readCatalogOnce();
     for (const [key, seen] of [...inUse]) {
       const [name, app] = key.split("\0") as [string, string];
-      const looked = await prepare("stop", name, { app }, read);
-      if ("kind" in looked) continue;
-      const checked = looked.target.moduleDirectory;
-      const plan = await readModuleApplication(checked, app)
-        .then((found) =>
-          found.kind === "declared-runtime-plan" ? found : null,
-        )
+      const prepared = await prepare("stop", name, { app });
+      if ("kind" in prepared) continue;
+      const { target, runner: kind, selection } = prepared;
+      const plan = await readModuleApplication(target.moduleDirectory, app)
+        .then((read) => (read.kind === "declared-runtime-plan" ? read : null))
         .catch(() => null);
       if (plan === null) continue;
       // Unknown counts as in use.
@@ -1708,12 +1686,6 @@ export function createModuleOperations(input: {
         continue;
       }
       if (at - seen < sleepTimes.idleMs) continue;
-      // Due to sleep: named again by the catalog as it is now. One that is
-      // no longer the module whose connections were read is left running.
-      const prepared = await prepare("stop", name, { app });
-      if ("kind" in prepared) continue;
-      const { target, runner: kind, selection } = prepared;
-      if (target.moduleDirectory !== checked) continue;
       if (!target.personalspace && target.isDefaultApp) {
         const directory = target.organizationDirectory;
         if (!siblings.has(directory))
@@ -1830,12 +1802,10 @@ export function createModuleOperations(input: {
     operation: ModuleVerb,
     name: string,
     options: ModuleOptions,
-    /** The catalog the name is looked up in: read anew by default. */
-    read = readCatalog,
   ): Promise<Prepared | ModuleBlocked> {
     if (closing) return blocked(operation, "closing");
     if (host.home === undefined) return blocked(operation, "home-unknown");
-    const target = await resolve(operation, name, options, read);
+    const target = await resolve(operation, name, options);
     if ("kind" in target) return target;
     return owned(operation, target);
   }
@@ -2400,22 +2370,15 @@ export function createModuleOperations(input: {
     },
     /** What a running app of the catalog was started as (decision F58):
      * a built app's build and its commit, or its development script; for
-     * the overview of running Modules, which names them all by the one
-     * `catalog` it gives. Null when it cannot be named. */
+     * the overview of running Modules. Null when it cannot be named. */
     async served(
       name: string,
       app: string,
-      catalog?: Catalog,
     ): Promise<Readonly<{
       mode: "built" | "dev";
       commit: string | null;
     }> | null> {
-      const prepared = await prepare(
-        "status",
-        name,
-        { app },
-        catalog === undefined ? undefined : async () => catalog,
-      );
+      const prepared = await prepare("status", name, { app });
       if ("kind" in prepared) return null;
       const plan = await builtPlan(prepared.target);
       if (plan === null) return Object.freeze({ mode: "dev", commit: null });

@@ -21,7 +21,6 @@ import {
   createServiceManagerProcess,
   type ServiceManagerProcess,
 } from "../modules/service-manager-process";
-import type { Catalog } from "../organizations/catalog";
 import { BodyTooLarge, readJsonBody } from "./json-body";
 import {
   HolderFull,
@@ -231,18 +230,12 @@ export function createNewTabRoutes(
     /** The Launchpad's holder file; null without a runtime directory. */
     holder: LaunchpadHolder | null;
     host: NewTabHost;
-    /** The Folder's catalog as the Launchpad keeps it: read once for each
-     * overview, which names all its Modules by that one reading. */
-    catalog: () => Promise<Catalog>;
     /** The running Modules (`runningModules`); null when not known. */
-    modules: (catalog: Catalog) => Promise<readonly ModuleUnit[] | null>;
+    modules: () => Promise<readonly ModuleUnit[] | null>;
     /** What a running Module was started as (decision F58): its build, or
      * its development script. None: every Module is shown as `dev`. */
     served?:
-      | ((
-          module: ModuleUnit,
-          catalog: Catalog,
-        ) => Promise<Readonly<{
+      | ((module: ModuleUnit) => Promise<Readonly<{
           mode: "built" | "dev";
           commit: string | null;
         }> | null>)
@@ -307,16 +300,12 @@ export function createNewTabRoutes(
     const [listed, measured, disk, cpu] = await Promise.all([
       listTabs(browser, { heap: true }),
       (async () => {
-        const catalog = await input.catalog().catch(() => null);
-        const running =
-          catalog === null
-            ? null
-            : await input.modules(catalog).catch(() => null);
+        const running = await input.modules().catch(() => null);
         const reading = await readEnvironmentMemory(
           input.host,
           running?.map((module) => module.unit) ?? null,
         );
-        return { catalog, running, reading };
+        return { running, reading };
       })(),
       readEnvironmentDisk(system).catch(() => null),
       readEnvironmentCpu(input.host.readFile, system).catch(() => null),
@@ -369,7 +358,7 @@ export function createNewTabRoutes(
         who: nameOpener(tab.opener, (session) => titles.get(session) ?? null),
       }));
     }
-    const { catalog, running, reading } = measured;
+    const { running, reading } = measured;
     return {
       hub: listed.kind === "tabs" ? "connected" : "unreachable",
       tabs,
@@ -377,7 +366,7 @@ export function createNewTabRoutes(
       disk,
       cpu,
       modules:
-        catalog === null || running === null
+        running === null
           ? null
           : await Promise.all(
               running.map(async (module) => {
@@ -385,9 +374,7 @@ export function createNewTabRoutes(
                 // every other Module its development script. Every Module
                 // runs from its own checkout (`main`): a worktree's run comes
                 // later (DEV-6656 task 918).
-                const served = await input
-                  .served?.(module, catalog)
-                  .catch(() => null);
+                const served = await input.served?.(module).catch(() => null);
                 return {
                   ...module,
                   memory: reading.units.get(module.unit) ?? null,

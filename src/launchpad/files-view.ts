@@ -14,9 +14,6 @@ export type FilesEntry = Readonly<{
   kind: "file" | "directory";
   size: number | null;
   modifiedAt: string;
-  /** What a folder holds, where the listing was asked for it; null where it
-   * is not known. */
-  contents?: Readonly<{ files: number; folders: number }> | null;
 }>;
 
 export type FilesListing = Readonly<{
@@ -24,28 +21,19 @@ export type FilesListing = Readonly<{
   entries: readonly FilesEntry[];
 }>;
 
-const isCount = (value: unknown) =>
-  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-
-function isContents(value: unknown): boolean {
-  if (value === null) return true;
-  if (typeof value !== "object" || value === undefined) return false;
-  const { files, folders } = value as Record<string, unknown>;
-  return isCount(files) && isCount(folders);
-}
-
 function isEntry(value: unknown): value is FilesEntry {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Record<string, unknown>;
-  const counted = Object.hasOwn(entry, "contents");
   return (
-    Object.keys(entry).length === (counted ? 5 : 4) &&
-    (!counted || isContents(entry.contents)) &&
+    Object.keys(entry).length === 4 &&
     typeof entry.name === "string" &&
     entry.name !== "" &&
     (entry.kind === "directory"
       ? entry.size === null
-      : entry.kind === "file" && isCount(entry.size)) &&
+      : entry.kind === "file" &&
+        typeof entry.size === "number" &&
+        Number.isSafeInteger(entry.size) &&
+        entry.size >= 0) &&
     typeof entry.modifiedAt === "string" &&
     !Number.isNaN(Date.parse(entry.modifiedAt))
   );
@@ -72,13 +60,6 @@ export function filesError(value: unknown): string | null {
   return typeof error === "string" ? error : null;
 }
 
-/** Whether two readings say the same of an entry: its row stands. */
-export const sameEntry = (one: FilesEntry, other: FilesEntry): boolean =>
-  one.name === other.name &&
-  one.kind === other.kind &&
-  one.size === other.size &&
-  one.modifiedAt === other.modifiedAt;
-
 // The Documents need no `place`: their requests stay as they always were.
 const query = (path: readonly string[], place: FilesPlace) =>
   `path=${encodeURIComponent(path.join("/"))}${place === "documents" ? "" : `&place=${place}`}`;
@@ -86,9 +67,6 @@ export const listPath = (
   path: readonly string[],
   place: FilesPlace = "documents",
 ) => `/api/files/list?${query(path, place)}`;
-/** The same listing with what each folder in it holds. */
-export const countedListPath = (path: readonly string[]) =>
-  `${listPath(path)}&contents=1`;
 export const downloadPath = (
   path: readonly string[],
   place: FilesPlace = "documents",
@@ -115,20 +93,6 @@ export const zipName = (
 ) => `${archiveName(path, place)}.zip`;
 
 const numberLocale = (locale: Locale) => (locale === "cs" ? "cs-CZ" : "en-US");
-// Making a formatter costs far more than using one, and a listing writes a
-// size in every row. Two languages with none or one decimal: four at most.
-const sizeFormats = new Map<string, Intl.NumberFormat>();
-function sizeFormat(locale: Locale, digits: 0 | 1): Intl.NumberFormat {
-  const key = `${locale} ${digits}`;
-  let format = sizeFormats.get(key);
-  if (format === undefined) {
-    format = new Intl.NumberFormat(numberLocale(locale), {
-      maximumFractionDigits: digits,
-    });
-    sizeFormats.set(key, format);
-  }
-  return format;
-}
 const units = ["B", "kB", "MB", "GB", "TB"] as const;
 
 /** Bytes in decimal units, as people read sizes: `107 MB`, `1.5 GB`;
@@ -141,23 +105,23 @@ export function formatSize(bytes: number, locale: Locale): string {
     unit += 1;
   }
   const digits = unit === 0 || value >= 10 ? 0 : 1;
-  const number = sizeFormat(locale, digits).format(value);
+  const number = new Intl.NumberFormat(numberLocale(locale), {
+    maximumFractionDigits: digits,
+  }).format(value);
   return `${number} ${units[unit]}`;
 }
 
-/** Writes modification times in the browser's time zone (or `timeZone`).
- * Made once for a drawing of the list, not once a row, and never kept
- * longer: it holds the time zone as it was when it was made. */
-export function modifiedFormat(
+/** The modification time in the browser's time zone (or `timeZone`). */
+export function formatModified(
+  iso: string,
   locale: Locale,
   timeZone?: string,
-): (iso: string) => string {
-  const format = new Intl.DateTimeFormat(numberLocale(locale), {
+): string {
+  return new Intl.DateTimeFormat(numberLocale(locale), {
     dateStyle: "medium",
     timeStyle: "short",
     ...(timeZone === undefined ? {} : { timeZone }),
-  });
-  return (iso) => format.format(new Date(iso));
+  }).format(new Date(iso));
 }
 
 export type FilesCrumb = Readonly<{
