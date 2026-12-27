@@ -1410,7 +1410,7 @@ The protections of 0157, 0214, 0246, 0247 and 0252 are unchanged. The product ow
 3. **Order.** A trial app with an identity of its own first measures on real phones how the connection returns after sleep, a change of network and the end of the app's process, and how it ends after access is removed (0252). The app is built only after the product owner accepts the result. If the trial fails, another network path goes to a decision.
 4. **Personal phones.** Nothing connects to them (0240). The trial app measures by itself, and the person sends the result as text without addresses, names, keys or content.
 
-The product owner decided this on 2026-12-27; the record is kept in the development Organization's Mission Control. The design is in ADR 0010 of `Lazurio/lazurio-app`.
+The product owner decided on 2026-12-27 the technology, the place, the exception for the phone and that building the app starts only once the trial passes on real phones; the record is kept in the development Organization's Mission Control. The rest of this amendment says how the plan carries that out: the network part as a library, the product owner's acceptance of the result as the gate, and the report as text. The design is in ADR 0010 of `Lazurio/lazurio-app`.
 
 ### 0242 — Company documents do not stay in an Environment: the Organization chooses its document storage, and Lazurio always watches the disk
 
