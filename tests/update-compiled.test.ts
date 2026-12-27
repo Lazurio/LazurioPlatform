@@ -160,6 +160,8 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
         kind: "updated",
         from: "1.0.0",
         to: "1.1.0",
+        notesUrl:
+          "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
         restartRequired: true,
         // No Folder is known to this installation.
         folderRefresh: null,

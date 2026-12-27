@@ -325,6 +325,8 @@ export type UpdateResult =
       kind: "updated";
       from: string;
       to: string;
+      /** The release notes of `to`, from its verified manifest. */
+      notesUrl: string;
       /** Unsupervised: a running Launchpad finishes the update by restarting. */
       restartRequired: boolean;
       /** The Folder's refresh by `to` after the switch; null when none was
@@ -580,6 +582,7 @@ const updateOnce = (
         kind: "updated" as const,
         from,
         to: manifest.version,
+        notesUrl: manifest.notesUrl,
         restartRequired: environment.service === null,
         // After the switch, by the version it activated: never a reason to
         // undo it.

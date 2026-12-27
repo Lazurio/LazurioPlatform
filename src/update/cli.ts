@@ -1217,6 +1217,14 @@ function foreignLines(value: FolderForeignEntries | undefined): string[] {
     : [foreignEntriesText(value.folder, value.entries)];
 }
 
+/** Where the agent who updated reads what changed. The Apps card with this
+ * link is gone once the version is active, so the agent is the only one who
+ * can tell the user. The version that ran the update prints it. */
+const notesLine = (
+  result: Extract<UpdateResult, { kind: "updated" }>,
+): string =>
+  `Release notes: ${result.notesUrl} Read them, and those of any release skipped since ${result.from}. Tell the user briefly what changed for them and what the notes ask them to check.`;
+
 /** The product's own lines after `lazurio update`. */
 function productText(result: UpdateResult): string {
   return result.kind === "updated"
@@ -1226,6 +1234,7 @@ function productText(result: UpdateResult): string {
             ? " A running Launchpad finishes the update when it restarts."
             : ""
         }`,
+        notesLine(result),
         ...refreshLines(result.folderRefresh),
         ...foreignLines(result.folderForeignEntries),
         ...codexFinding(result.codexAppServer),

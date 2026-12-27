@@ -1100,6 +1100,12 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   ([hosted entry](hosted-entry.md)); the pill and `POST /api/update/apply` pass the
   gateway's admission like every other request there. Other commands print a one-line notice from
   `last-check.json` and never touch the network for it.
+  After a real change of version `lazurio update` prints the new release's notes
+  (`notesUrl` in `--json`, from the verified manifest) and tells the agent to read
+  them, with those of any release skipped, and to tell the user what changed for them
+  and what to check: once an agent has updated, the pill with that link is gone. The
+  version that ran the update prints the line, so a release's own change to it is seen
+  only from the next update on.
 - <a id="the-folders-refresh"></a>**The Folder's refresh** ([F17's addendum of
   2026-10-30](decisions.md#f17--operator-tools-belong-to-the-operator-the-rollout-pins-the-baseline-and-repairs)).
   When the Folder records an older template revision than the active version renders,
