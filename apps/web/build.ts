@@ -40,7 +40,7 @@ async function stylesheet(): Promise<string> {
  * really bundled, so the list never falls behind `package.json`. */
 async function licenses({ inputs }: BuildMetafile): Promise<string> {
   const packages = new Map<string, string>([
-    // The stylesheet's reset, which the plugin above puts in.
+    // The stylesheet's reset, which Tailwind puts in.
     [
       "tailwindcss",
       resolve(Bun.resolveSync("tailwindcss/package.json", root), ".."),

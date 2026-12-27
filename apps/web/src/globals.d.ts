@@ -9,7 +9,3 @@ interface Window {
 declare module "lucide-react/dist/esm/lucide-react.js" {
   export * from "lucide-react/dist/lucide-react";
 }
-
-// The build takes the stylesheet. TypeScript 7 wants a declaration even for an
-// import that takes no value from the file.
-declare module "*.css";
