@@ -25511,9 +25511,9 @@ removing `apps/web`, the routes in `src/launchpad/web.ts` and the workspace.
 
 The target design has a page Skills in Apps: what the person's agents can do, by the module or
 the Organization it belongs to. Nothing answered that question: the harnesses read their skills
-from files, and the Launchpad knew only those it writes itself. An owner asked for the API to be
-extended where it does not reach, with the reason recorded. To be confirmed by an owner with the
-screens.
+from files, and the Launchpad knew only those it writes itself. An owner asked for the API to
+be extended where it does not reach, with the reason recorded, and approved this route on
+2026-12-27.
 
 1. **`GET /api/skills`** answers `{ kind: "skills", groups }`. A group is a home: the
    Organization, one of its modules (a shared Module checked out here included), the personal
