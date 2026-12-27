@@ -735,6 +735,112 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a theme and a language chosen in a screen are Chat's at once",
+  async () => {
+    // The person never leaves the frame, so nothing else makes the shell read.
+    await it.open(`${chat}/settings?at=theme`);
+    const theme = () =>
+      it.page("document.documentElement.dataset.lazurioEnvironmentTheme");
+    await settles(theme, "lazurio");
+    await press("document.querySelector('[role=radio][aria-label=Ocean]')");
+    await settles(theme, "ocean");
+
+    await it.open(`${chat}/settings?at=agents`);
+    await it.page(`import("/.lazurio/shell.js").then(({ subscribeAppsLocale }) =>
+      void subscribeAppsLocale((language) => (window.language = language)))`);
+    await settles(() => it.page("language"), "en");
+    await press("document.querySelector('[role=combobox][aria-label=Jazyk]')");
+    await press(
+      "[...document.querySelectorAll('[role=option]')].find(({ textContent }) => textContent === 'Čeština')",
+    );
+    await settles(() => it.page("language"), "cs");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a late answer does not bring back the theme that another tab has just replaced",
+  async () => {
+    await it.open(`${chat}/files`);
+    await settles(place, "Soubory");
+    await it.page(`(() => {
+      window.themes = [];
+      document.addEventListener("lazurio-theme", ({ detail }) => themes.push(detail.id));
+    })()`);
+    const before = it.page(
+      "document.documentElement.dataset.lazurioEnvironmentTheme",
+    );
+    expect(await before).not.toBe("ember");
+
+    // The answer with the old theme is ready, and stays on its way.
+    const ready = Promise.withResolvers<void>();
+    const arrives = Promise.withResolvers<void>();
+    it.state.late = async (path) => {
+      if (path !== "/.lazurio/shell.json") return;
+      it.state.late = async () => {};
+      ready.resolve();
+      await arrives.promise;
+    };
+    await it.page("document.dispatchEvent(new Event('visibilitychange'))");
+    await ready.promise;
+    // The person chooses Ember elsewhere, and this tab hears of it.
+    await it.frame(`fetch("/api/theme")
+      .then((answer) => answer.json())
+      .then(({ revision }) => fetch("/api/theme/set", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: "ember", revision }),
+      }))
+      .then(({ status }) => status)`);
+    await it.page(`fetch("/.lazurio/shell.json")
+      .then((answer) => answer.json())
+      .then(({ theme }) => void dispatchEvent(new StorageEvent("storage", {
+        key: "lazurio.shell.theme",
+        newValue: JSON.stringify(theme),
+      })))`);
+    await settles(() => it.page("themes"), ["ember"]);
+    const asked = it.asked.length;
+    arrives.resolve();
+    // It is asked again, and says what is so.
+    await settles(
+      async () =>
+        it.asked.slice(asked).includes(`t3code.${host}/.lazurio/shell.json`),
+      true,
+    );
+    await Bun.sleep(500);
+    expect(await it.page("themes")).toEqual(["ember"]);
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
+  "a theme whose record another tab removed comes back with the page, though the document says the same",
+  async () => {
+    await it.open(`${chat}/files`);
+    await settles(place, "Soubory");
+    const theme = () =>
+      it.page(
+        "document.documentElement.dataset.lazurioEnvironmentTheme ?? null",
+      );
+    const named = await theme();
+    expect(named).toBeString();
+    await it.page(`(() => {
+      localStorage.removeItem("lazurio.shell.theme");
+      dispatchEvent(new StorageEvent("storage", { key: "lazurio.shell.theme", newValue: null }));
+    })()`);
+    expect(await theme()).toBeNull();
+    // Coming back to the page asks again, at most once a second.
+    await Bun.sleep(1_000);
+    await it.page("document.dispatchEvent(new Event('visibilitychange'))");
+    await settles(theme, named);
+    expect(
+      await it.page("localStorage.getItem('lazurio.shell.theme')"),
+    ).toContain(String(named));
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
   "a page of another origin gets nothing of a screen",
   async () => {
     const before = it.asked.length;

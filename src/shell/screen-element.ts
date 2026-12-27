@@ -37,6 +37,8 @@ export type ScreenElementSeams = Readonly<{
   shell: () => Shell | null;
   listen: (changed: () => void) => () => void;
   request: () => void;
+  /** Reads the page's document again. */
+  reread: () => void;
 }>;
 
 /** How long a page has to say it is ready, from when it was asked for. */
@@ -324,6 +326,9 @@ export function screenElement(
         case screenMessage.compose:
           if (this.hasAttribute("compose"))
             this.announce({ kind: "compose", text: message.text });
+          return;
+        case screenMessage.changed:
+          if (this.ready) seams.reread();
       }
     }
 
