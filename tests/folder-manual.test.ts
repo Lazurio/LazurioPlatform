@@ -893,8 +893,8 @@ test("with a hosted entry agents hand over the Files link; without one the full 
       const manual = outputs["manual/this-machine.md"];
       expect(agents).toContain(
         locale === "cs"
-          ? "Uživateli místo cesty předej odkaz, který vypíše `lazurio files link <cesta>`: otevře se mu v prohlížeči a soubor stáhne."
-          : "Hand the user the link `lazurio files link <path>` prints instead of the path: it opens in their browser and downloads the file.",
+          ? "Místo cesty předej odkaz z `lazurio files link <cesta>`."
+          : "Give the user the link `lazurio files link <path>` prints, never the path.",
       );
       expect(agents).toContain(`\`${origin}/files\``);
       expect(agents).not.toContain(
@@ -2533,8 +2533,8 @@ test("every pull request has an assignee and a browser check before Ready, an as
       const isPublic =
         githubIdentity(environment.preset, environment.machine) === "none";
       const ready = cs
-        ? "- Když jsi hotový, ověř v prohlížeči, co lidé uvidí, přepni pull request na Ready s assignee, který ho dotáhne do `main`, a požádej uživatele o kontrolu a souhlas s Publikací."
-        : "- When you're done, check in a browser what people will see, switch the pull request to Ready with an assignee who takes it to `main`, and ask the user to review it and allow Publication.";
+        ? "- Ověř v prohlížeči, co lidé uvidí. Nastav Ready a assignee. Vyřeš kontroly, konflikty i posudek. Před sloučením se zastav, dokud nemáš souhlas uživatele nebo jeho Buddyho."
+        : "- Verify what people see in a browser. Set Ready and an assignee. Resolve checks, conflicts and review. Stop before merging until the user or their Buddy consents.";
       expect([...where, agents.split("\n").includes(ready)]).toEqual([
         ...where,
         !isPublic,
