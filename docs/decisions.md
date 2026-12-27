@@ -25479,6 +25479,8 @@ changes with it, so they are written anew instead of being moved.
    listed as such. The licence is in the package (MIT, `LICENSE.t3code`).
 3. **Icons are Lazurio's own**, drawn for the target design. T3's components import
    `lucide-react`; an alias gives them Lazurio's, and Lucide's only where there is none.
+   The drawings are under MIT, for anyone to use, Lazurio Chat's repository first (an owner,
+   2026-12-27; [licensing](licensing.md)). One of them, `key`, is Lucide's.
 4. **Built by Bun into the executable**, as the shell's script is, and loaded when a screen is
    first asked for. Nothing is added to a page of today's Launchpad. The shell's script, which
    every app loads, takes on only `<lazurio-screen>` and its protocol (9 kB, 2 kB compressed)

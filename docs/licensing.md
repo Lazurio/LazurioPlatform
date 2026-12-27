@@ -33,6 +33,7 @@ optional company services, not required dependencies of a self-hosted Lazurio En
 | --- | --- |
 | Newly owned Platform code and documentation | Elastic-2.0 and the accompanying copyright notice |
 | The Environment browser's contract: `src/browser/contract/`, the shell artifact's `browserContract` files and the functions T3 Code's overlay copied from `holds.ts` at 49d54c9 | MIT, the module's own licence file ([below](#the-environment-browsers-contract-mit)) |
+| Lazurio's icons: `apps/web/src/icons/paths.ts` | MIT, their own [LICENSE](../apps/web/src/icons/LICENSE) beside them, for anyone to use (decision F76 point 3, 2026-12-27). One drawing, `key`, is Lucide's `key-round` with its numbers rounded and stays under Lucide's ISC licence, which the same file carries |
 | Supplied first-party runtime and embedded templates | Elastic-2.0; retain the license and notices when copying these portions into generated outputs |
 | Existing reused code/assets | Exact original license and provenance; separate permission for intended reuse |
 | Binaries and dependencies | First-party parts under Elastic-2.0; bundled third-party components retain their original licenses and notices |
