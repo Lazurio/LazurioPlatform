@@ -85,9 +85,12 @@ function say(id: number, state: UploadState) {
   );
 }
 
-/** What an answer says of an upload. The Launchpad's own error and a request
- * turned away (4xx) stored nothing. Behind any other answer, a gateway's 502
- * or a success that cannot be read, the file may be there. */
+/** What the Launchpad answers with 503 before it takes a byte. */
+const turnedAway = ["closing", "documents-unavailable"];
+
+/** What an answer says of an upload. A request turned away stored nothing.
+ * Behind any other answer the file may be there: a gateway's 502, an error
+ * of the Launchpad after the last byte, or a success that cannot be read. */
 export function uploadResult(status: number, answer: unknown): UploadState {
   if (status === 201 && typeof answer === "object" && answer !== null) {
     const { name } = answer as Record<string, unknown>;
@@ -108,7 +111,8 @@ export function uploadResult(status: number, answer: unknown): UploadState {
     case "outside-documents":
       return { kind: "failed", reason: "folder" };
     default: {
-      const refused = status >= 400 && (status < 500 || error !== null);
+      const refused =
+        (status >= 400 && status < 500) || turnedAway.includes(error ?? "");
       return { kind: "failed", reason: refused ? "other" : "unanswered" };
     }
   }
