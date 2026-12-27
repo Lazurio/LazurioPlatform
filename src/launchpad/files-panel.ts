@@ -6,9 +6,9 @@ import {
   filesCrumbs,
   filesHref,
   filesState,
-  formatModified,
   formatSize,
   listPath,
+  modifiedFormat,
   placeLabel,
   uploadOutcome,
   uploadPath,
@@ -195,7 +195,11 @@ export function createFilesPanel(
     return link;
   };
 
-  function entryRow(entry: FilesEntry, folder: readonly string[]) {
+  function entryRow(
+    entry: FilesEntry,
+    folder: readonly string[],
+    modified: (iso: string) => string,
+  ) {
     const copy = options.copy();
     const locale = options.locale();
     const target = [...folder, entry.name];
@@ -220,11 +224,7 @@ export function createFilesPanel(
           ? copy.filesFolder
           : formatSize(entry.size ?? 0, locale),
       ),
-      element(
-        "span",
-        "files-modified",
-        formatModified(entry.modifiedAt, locale),
-      ),
+      element("span", "files-modified", modified(entry.modifiedAt)),
     );
     const action = element("span", "files-action");
     if (entry.kind === "file") {
@@ -280,7 +280,11 @@ export function createFilesPanel(
       element("span", "files-action"),
     );
     head.append(headMain);
-    list.append(head, ...entries.map((entry) => entryRow(entry, folder)));
+    const modified = modifiedFormat(options.locale());
+    list.append(
+      head,
+      ...entries.map((entry) => entryRow(entry, folder, modified)),
+    );
     return [list];
   }
 

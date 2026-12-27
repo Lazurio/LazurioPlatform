@@ -4,9 +4,9 @@ import {
   filesCrumbs,
   filesHref,
   filesState,
-  formatModified,
   formatSize,
   listPath,
+  modifiedFormat,
   parseFilesListing,
   uploadOutcome,
   uploadPath,
@@ -89,10 +89,10 @@ test("sizes read in decimal units, Czech with a decimal comma, never broken apar
 // The exact punctuation is ICU's and differs between versions; the date in
 // the language's order and the time in the asked zone are what matter.
 test("a modification time is shown in the reader's language and time zone", () => {
-  const en = formatModified(entry.modifiedAt, "en", "UTC");
+  const en = modifiedFormat("en", "UTC")(entry.modifiedAt);
   expect(en).toContain("Oct 2, 2026");
   expect(en).toContain("8:30");
-  const cs = formatModified(entry.modifiedAt, "cs", "Europe/Prague");
+  const cs = modifiedFormat("cs", "Europe/Prague")(entry.modifiedAt);
   expect(cs).toContain("2. 10. 2026");
   expect(cs).toContain("10:30");
 });
