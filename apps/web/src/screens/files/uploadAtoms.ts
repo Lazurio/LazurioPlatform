@@ -14,7 +14,9 @@ export type UploadState =
   | Readonly<{ kind: "sending"; percent: number }>
   /** Stored, under this name. */
   | Readonly<{ kind: "stored"; name: string }>
-  | Readonly<{ kind: "cancelled" }>
+  /** Called off. Nobody here knows how much of an upload that had begun
+   * went out: the file may be stored too. */
+  | Readonly<{ kind: "cancelled"; begun: boolean }>
   | Readonly<{ kind: "failed"; reason: UploadFailure }>;
 export type UploadFailure =
   | "disk-full"
@@ -143,11 +145,6 @@ function next() {
   };
   request.open("POST", uploadPath(folder, file.name));
   request.setRequestHeader("Content-Type", "application/octet-stream");
-  // Once the last byte is sent, the file may be stored whatever happens here.
-  let sent = file.size === 0;
-  request.upload.addEventListener("load", () => {
-    sent = true;
-  });
   request.upload.addEventListener("progress", (event) => {
     if (event.lengthComputable && event.total > 0)
       say(id, {
@@ -167,9 +164,7 @@ function next() {
     finish({ kind: "failed", reason: "unanswered" }),
   );
   request.addEventListener("abort", () =>
-    finish(
-      sent ? { kind: "failed", reason: "unanswered" } : { kind: "cancelled" },
-    ),
+    finish({ kind: "cancelled", begun: true }),
   );
   request.send(file);
 }
@@ -203,7 +198,7 @@ export function cancelUpload(id: number) {
   const place = queue.findIndex((job) => job.id === id);
   if (place === -1) return;
   queue.splice(place, 1);
-  say(id, { kind: "cancelled" });
+  say(id, { kind: "cancelled", begun: false });
   rememberUnderWay();
 }
 
