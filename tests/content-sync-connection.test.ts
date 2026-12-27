@@ -125,6 +125,8 @@ type Mode =
   | "unmade"
   /** GitHub refuses the sign-in of every connection. */
   | "refused"
+  /** The master's connection is lost under the first session. */
+  | "lost"
   /** Every sign-in waits for a person who does not answer. */
   | "unanswered"
   /** The master signs in, then every session over it fails in the words of
@@ -161,8 +163,9 @@ if [ -z "$socket" ] || [ "$1" = -M ]; then
   [ ${mode} = refused ] && { echo "git@github.com: Permission denied (publickey)." >&2; exit 255; }
   [ ${mode} = unanswered ] && exec sleep 60
 fi
-[ "$1" = -M ] && { : > "$socket"; exec sleep 60; }
+[ "$1" = -M ] && { echo $$ > "$socket.new"; mv "$socket.new" "$socket"; exec sleep 60; }
 if [ -n "$socket" ]; then
+  [ ${mode} = lost ] && { kill "$(cat "$socket")"; exit 255; }
   [ ${mode} = broken ] && { echo "ERROR: Repository not found. Permission denied" >&2; exit 255; }
   [ ${mode} = silent ] && exec sleep 60
 fi
@@ -368,6 +371,22 @@ for (const [mode, answer] of [
     },
     60_000,
   );
+
+posixTest(
+  "a connection lost under the root ends the run as its own connection would, without a second sign-in",
+  async () => {
+    world = await createWorld();
+    const { folder } = await organization(world, 2);
+    const ssh = await standIn(world, "lost");
+    expect(await answers(folder, hostOf(world, ssh.path))).toEqual({
+      ".": "unavailable:remote-unavailable",
+    });
+    const calls = await ssh.calls();
+    expect(calls.masters).toHaveLength(1);
+    expect(calls.own).toHaveLength(0);
+  },
+  60_000,
+);
 
 posixTest(
   "a root GitHub does not show is denied without a second sign-in",

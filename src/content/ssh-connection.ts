@@ -28,7 +28,8 @@ export const reachesSharedDestination = (url: string) =>
  * - `session`: over the master at `socket`; `opener`, when the master was
  *   opened for this very command and checkout;
  * - `ended`: opening the master for this command ended as its own connection
- *   would have, with ssh's words, or null when the time ran out;
+ *   would have, with ssh's words, or null when the time ran out or the
+ *   connection was lost at once;
  * - `own`: a connection of its own. */
 export type SharedWay =
   | Readonly<{ kind: "session"; socket: string; opener: boolean }>
@@ -41,6 +42,9 @@ export type SharedConnection = Readonly<{
   way(directory: string, timeoutMs: number): Promise<SharedWay>;
   /** Whether a master is there. */
   shared(): Promise<boolean>;
+  /** Whether the master's connection has ended, or ends within a moment: a
+   * command fails a little before the master is seen gone. */
+  lost(): Promise<boolean>;
   /** Runs a command on a connection of its own: `ownConnections` at once. */
   alone<T>(work: () => Promise<T>): Promise<T>;
   /** The master did not carry a command that then succeeded without it:
@@ -67,12 +71,12 @@ exec 3<&0
 wait $!
 end`;
 
-/** ssh's own words for a connection or a sign-in that failed, which the
- * command's own connection would have met alike; never a failure to make the
- * master's socket. */
+/** ssh's own words for a connection or a sign-in that failed or was lost,
+ * which the command's own connection would have met alike; never a failure to
+ * make the master's socket. */
 const signInFailed = (output: string) =>
   !/^(?:unix_listener|muxserver)/m.test(output) &&
-  /Permission denied|Too many authentication failures|Could not resolve hostname|Connection (?:timed out|refused|reset)|Operation timed out|Network is unreachable|No route to host/i.test(
+  /Permission denied|Too many authentication failures|Could not resolve hostname|Connection (?:timed out|refused|reset|closed)|Connection to \S+ closed|client_loop|kex_exchange_identification|Operation timed out|Network is unreachable|No route to host/i.test(
     output,
   );
 
@@ -95,6 +99,7 @@ export function sharedConnection(
   let opening: Promise<Opened> | undefined;
   let end: (() => Promise<void>) | undefined;
   let usable = true;
+  let gone = new Promise<void>(() => {});
 
   const open = async (checkout: string, timeoutMs: number): Promise<Opened> => {
     const own = { kind: "own" } as const;
@@ -168,10 +173,10 @@ export function sharedConnection(
     const said = new Promise<void>((resolve) => {
       child.stderr.once("close", resolve);
     });
-    let gone = false;
+    let ended = false;
     const closed = new Promise<void>((resolve) => {
       const done = async () => {
-        gone = true;
+        ended = true;
         usable = false;
         // Its last words; never waited for longer, since what a
         // ProxyCommand left in the background may hold the stream open.
@@ -182,6 +187,7 @@ export function sharedConnection(
       child.once("error", done);
       child.once("exit", done);
     });
+    gone = closed;
     end = async () => {
       child.stdin.end();
       const late = setTimeout(() => {
@@ -194,12 +200,12 @@ export function sharedConnection(
       await rm(directory, { recursive: true, force: true }).catch(() => {});
     };
     // ssh makes the socket once it is signed in, already listening.
-    while (!gone && Date.now() < deadline) {
+    while (!ended && Date.now() < deadline) {
       if (await lstat(socket).catch(() => null))
         return { kind: "open", socket };
       await Bun.sleep(10);
     }
-    const timedOut = !gone;
+    const timedOut = !ended;
     await end();
     if (timedOut) return { kind: "ended", output: null };
     return signInFailed(output) ? { kind: "ended", output } : own;
@@ -215,10 +221,14 @@ export function sharedConnection(
       if (opened.kind === "open")
         return usable
           ? { kind: "session", socket: opened.socket, opener }
-          : { kind: "own" };
+          : opener
+            ? { kind: "ended", output: null }
+            : { kind: "own" };
       return opener ? opened : { kind: "own" };
     },
     shared: async () => (await opening)?.kind === "open" && usable,
+    lost: () =>
+      Promise.race([gone.then(() => true), Bun.sleep(500).then(() => false)]),
     async alone(work) {
       if (running >= ownConnections)
         await new Promise<void>((resolve) => waiting.push(resolve));

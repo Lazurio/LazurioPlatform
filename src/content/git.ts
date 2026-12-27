@@ -467,6 +467,11 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     "merge.autoStash=false",
   ];
   const plainSsh = "ssh -o BatchMode=yes";
+  // Where the master is gone or refuses a session, ssh would quietly connect
+  // and sign in by itself; `false` as its way to the server ends it instead,
+  // and the command is asked again below, counted and bounded.
+  const overMaster = (socket: string) =>
+    `${plainSsh} -o ControlMaster=no -o ControlPath=${socket} -o ProxyCommand=false`;
   const sshCommand = async (directory: string) => {
     if (environment.env.GIT_SSH_COMMAND !== undefined)
       return `${environment.env.GIT_SSH_COMMAND} -o BatchMode=yes`;
@@ -582,7 +587,7 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
           const result = await environment
             .run(argv, Math.min(sharedTimeoutMs, remaining()), {
               ...variables,
-              GIT_SSH_COMMAND: `${plainSsh} -o ControlMaster=no -o ControlPath=${way.socket}`,
+              GIT_SSH_COMMAND: overMaster(way.socket),
             })
             .catch(() => null);
           if (
@@ -595,16 +600,14 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
               exitCode: result.exitCode,
               stdout: result.stdout,
             };
-          // GitHub's own refusal, over the connection this very checkout
-          // opened: what its own connection would say, without a second
-          // sign-in.
-          if (
-            way.opener &&
-            result !== null &&
-            result !== "timeout" &&
-            /^ERROR: Repository not found\.$/m.test(result.stderr)
-          )
-            return { kind: "denied" };
+          // The command whose sign-in the master was: GitHub's own refusal,
+          // or the loss of that connection, is what its own connection would
+          // have met, and is not worth a second sign-in.
+          if (way.opener && result !== null && result !== "timeout") {
+            if (/^ERROR: Repository not found\.$/m.test(result.stderr))
+              return { kind: "denied" };
+            if (await connection.lost()) return { kind: "unavailable" };
+          }
           // Otherwise never an answer about the repository: a connection
           // that broke fails every command on it alike. Asked again below,
           // on its own.

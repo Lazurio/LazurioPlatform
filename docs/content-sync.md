@@ -395,8 +395,8 @@ Opening the master is the first repository's own sign-in: refused or unanswered,
 its answer. After that the connection is a shortcut and never an answer: a command that
 fails over it is asked again over a connection of its own, at most four at once, and only
 that answer counts, so a broken connection is never `repository-denied` or any other
-answer about a repository. The one failure taken from it is GitHub's own `Repository not
-found` for the checkout that opened it. So a key that asks for a touch or a confirmation
+answer about a repository. Only the checkout that opened it takes a failure from it: GitHub's own
+`Repository not found`, and the loss of the connection (`remote-unavailable`). So a key that asks for a touch or a confirmation
 is asked for at most as often as with a connection per repository, normally once.
 
 Nothing is shared on Windows, where `GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand`
