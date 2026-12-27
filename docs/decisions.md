@@ -25516,18 +25516,22 @@ screens.
    space once it is verified as this account's, or the Folder with Lazurio's own. Each has
    `kind`, `root` (its directory relative to the Folder), `name`, `organization`, `stone`,
    `skills: [{ path, name, description }]` and `unread`. The homes are the catalog's, in its order
-   and under the names Apps shows; a home without a skill is left out.
+   and under the names Apps shows; a home without a skill is left out. So is a checkout GitHub
+   refused at the last synchronization, and with an Organization's root all its modules: a copy
+   that stays after an access ended says nothing here.
 2. **What is read** is `.agents/skills/<name>/SKILL.md` in each home, the source every harness's
-   copy or link comes from. The name and the description are its head's (YAML), said as they
-   are. A head without a description, or one that is not YAML, is no skill a harness can choose:
-   it is counted in `unread`, as is a file over 256 KiB, a head over 8 KiB, a link, and what is
-   over 200 skills in one home. One of them spoils no other.
+   copy or link comes from, for the first 200 names there. The name and the description are its
+   head's (YAML), said as they are. A head without a description, or one that is not YAML, is no
+   skill a harness can choose: it is counted in `unread`, as is a file over 256 KiB, a head over
+   8 KiB, a link, and every name over the 200. One of them spoils no other.
 3. **`GET /api/skills/document?path=<path>`** answers one of them with its `text`, its `home` and
-   whether Lazurio writes it (`managed`). The path is compared with those the homes have and is
+   whether Lazurio writes it (`managed`). The path is compared with those the homes list and is
    never opened as it came; anything else is `404`.
-4. **Read-only.** The checkout rule of F23 (real directories and regular files of the account, no
-   link followed), no git, no network, nothing written, no absolute path in an answer. Both sit
-   behind the admission of every read.
+4. **Read-only, and only for the screens.** The checkout rule of F23 (real directories and
+   regular files of the account, no link followed), no git, nothing written, no absolute path in
+   an answer. GitHub is asked only whose the personal space is, as `GET /api/content` asks it
+   (kept a minute). Both sit behind the admission of every read and answer only where a screen
+   does: without Chat's own panel in the handover they are `404`, as the screens are.
 5. **The page prepares a message.** "Use in Chat" and "Change with an agent" open a new
    conversation with the text unsent (F36's addendum of 2026-12-26). A skill Lazurio writes
    offers no change: an edited one stops the Folder's updates. Who wrote a skill, when, and who
@@ -25540,6 +25544,7 @@ screens.
 | Asking a harness for its list | Says exactly what one harness sees in one directory. Starts a process per home, differs between harnesses and gives no text; rejected |
 | A Markdown renderer for the text | Nicer to read. A new dependency that draws content of repositories; not now, the text is shown as text |
 
-Verified by `tests/launchpad-skills.test.ts` over a real Folder and Launchpad, by
+Verified by `tests/launchpad-skills.test.ts` over a real Folder, by
+`tests/launchpad-web.test.ts` for whom and where they answer, by
 `apps/web/src/screens/apps/skillsView.test.ts` and in Chromium by
 `tests/apps-screen-browser.test.ts`.

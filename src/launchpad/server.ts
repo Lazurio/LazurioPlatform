@@ -67,6 +67,7 @@ import {
 } from "../content/host";
 import { createOpenSync, openedModule } from "../content/open-sync";
 import { readSyncRecord, type SyncRequest, syncContent } from "../content/sync";
+import { refusedCheckouts } from "../content/sync-record";
 import type { ExecutorHost } from "../executor/flow";
 import { processExecutorHost } from "../executor/host";
 import { type DocumentsHost, processDocumentsHost } from "../files/documents";
@@ -1965,22 +1966,30 @@ export async function startLaunchpad(
   // hides it and every view names it by its slot's id (F67's addenda of
   // 2026-11-01 and 2026-11-22). The page's boot document and `/api/catalog`
   // both read it. Without a record nothing is marked.
+  const lastSync = async () =>
+    syncHost === undefined
+      ? null
+      : await readSyncRecord(syncHost.lockDirectory, folder);
   async function guardedCatalog(): Promise<Catalog> {
-    const read = await catalog.read();
-    return syncHost === undefined
-      ? read
-      : withGuestAccess(
-          read,
-          await readSyncRecord(syncHost.lockDirectory, folder),
-        );
+    return withGuestAccess(await catalog.read(), await lastSync());
   }
 
   const skills = createSkillsRoutes({
     folder,
-    catalog: guardedCatalog,
-    holder: personalspace.peek,
+    catalog: () => catalog.read(),
+    refused: async () => refusedCheckouts(await lastSync()),
+    // It answers what the space holds, so never from a decision grown old.
+    holder: personalspace.decide,
     headers,
   });
+  /** Whether the screens answer here: only for the Chat whose left panel the
+   * handover, as read just now, permits. Everywhere else nothing of the new
+   * web is there. */
+  const screensHere = async () =>
+    permitsChatPanel(
+      startPreferences.machine,
+      await liveContext().catch(() => null),
+    );
 
   async function pageBoot(): Promise<LaunchpadBoot | null> {
     let late: ReturnType<typeof setTimeout> | undefined;
@@ -2306,16 +2315,10 @@ export async function startLaunchpad(
           // What a public Environment does not have answers as absent: the
           // page itself, which shows Apps or Settings in its place. Its
           // vault is read only for Trezor's own routes.
-          // A screen and its files are there only for the Chat whose left
-          // panel the handover permits; everywhere else nothing of the new
-          // web answers.
           if (
             (screenPagePaths.includes(url.pathname) ||
               url.pathname.startsWith(webFilesPath)) &&
-            !permitsChatPanel(
-              startPreferences.machine,
-              await liveContext().catch(() => null),
-            )
+            !(await screensHere())
           )
             return response({ error: "not-found" }, 404);
           const route = pageRoute(url.pathname);
@@ -3195,6 +3198,8 @@ export async function startLaunchpad(
       }
       if (skills.handles(url.pathname)) {
         if (closing) return response({ error: "closing" }, 503);
+        if (!(await screensHere()))
+          return response({ error: "not-found" }, 404);
         try {
           return await skills.handle(request, url);
         } catch {

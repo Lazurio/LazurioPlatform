@@ -275,6 +275,16 @@ export const readTheRemote = (entry: SyncEntry): boolean =>
 export const refusedLast = (entry: SyncEntry): boolean =>
   entry.result === "denied" || entry.unreadable === true;
 
+/** The checkouts of those repositories, relative to the Folder. */
+export const refusedCheckouts = (
+  record: readonly SyncEntry[] | null,
+): ReadonlySet<string> =>
+  new Set(
+    (record ?? [])
+      .filter(refusedLast)
+      .map(({ root, path }) => (path === "." ? root : `${root}/${path}`)),
+  );
+
 export async function recordSync(
   lockDirectory: string,
   folder: string,

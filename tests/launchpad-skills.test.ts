@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { rename, symlink } from "node:fs/promises";
 import { join } from "node:path";
+import { refusedCheckouts, type SyncEntry } from "../src/content/sync-record";
 import { skillNames } from "../src/folder/outputs";
 import { skillBytesMax, skillsMax } from "../src/folder/read-skills";
 import { startLaunchpad } from "../src/launchpad/server";
@@ -22,8 +23,10 @@ import {
 } from "./fixtures/owned-files";
 
 // The Launchpad's list of the skills agents find here (F76's addendum of
-// 2026-12-27), over a real Folder: what it holds, what one broken skill or a
-// link does to it, and that a document is opened only by a path of the list.
+// 2026-12-27), over a real Folder: what it holds, what one broken skill, a
+// link or a lost access does to it, and that a document is opened only by a
+// path of the list. Whom and where the Launchpad answers at all is in
+// `launchpad-web.test.ts`, with the screens.
 
 const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
 
@@ -39,16 +42,18 @@ async function skill(home: string, id: string, text: string | Uint8Array) {
 function routes(
   folder: string,
   holder: PersonalspaceHolderRead = unverifiedPersonalspace,
+  refused: ReadonlySet<string> = new Set(),
 ) {
   const made = createSkillsRoutes({
     folder,
     catalog: () => readFolderCatalog(folder, holder),
+    refused: async () => refused,
     holder,
     headers: {},
   });
-  const get = (path: string) => {
+  const get = (path: string, method = "GET") => {
     const url = new URL(path, "http://launchpad");
-    return made.handle(new Request(url), url);
+    return made.handle(new Request(url, { method }), url);
   };
   return {
     get,
@@ -78,79 +83,115 @@ posixTest(
         "---\ndescription: >\n  In two\n  lines\n---\n",
       );
       await mkdir(join(alpha, ".agents/skills/shared"));
+      const { get, open } = routes(folder);
+      const response = await get("/api/skills");
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      // Never where the Folder is.
+      expect(text).not.toContain(folder);
+      const { groups } = JSON.parse(text) as SkillsAnswer;
+      // The Organization first, then its module; `docs` has none.
+      expect(groups.map(({ kind, root, name }) => [kind, root, name])).toEqual([
+        ["organization", "organizations/alpha_GEN3", "Alpha Company"],
+        ["module", "organizations/alpha_GEN3/workspace/web", "web"],
+        ["folder", "", null],
+      ]);
+      const path =
+        "organizations/alpha_GEN3/workspace/web/.agents/skills/delivery/SKILL.md";
+      expect(groups[1]).toMatchObject({
+        organization: "Alpha Company",
+        unread: 0,
+        skills: [
+          {
+            path,
+            name: "Check delivery",
+            description: "Checks: that no way is billed twice.",
+          },
+          { name: "plain", description: "In two lines" },
+        ],
+      });
+      expect(groups[2]?.skills.map(({ name }) => name).sort()).toEqual(
+        [...skillNames].sort(),
+      );
+
+      const opened = async (which: string) =>
+        (await (await open(which)).json()) as SkillAnswer;
+      expect(await opened(path)).toMatchObject({
+        kind: "skill",
+        home: { kind: "module", name: "web" },
+        skill: { path, name: "Check delivery" },
+        managed: false,
+        text: "# Steps\n\n1. Read it.",
+      });
+      // What Lazurio writes says so.
+      expect((await opened(".agents/skills/ui-craft/SKILL.md")).managed).toBe(
+        true,
+      );
+      expect((await get("/api/skills", "POST")).status).toBe(405);
+
+      // A Launchpad that serves no screens has no such routes.
       const app = await startLaunchpad(folder);
       try {
         const session = new URL(app.url);
-        const get = (path: string, token = session.hash.slice(1)) =>
-          fetch(new URL(path, session), {
-            headers: { Authorization: `Bearer ${token}` },
-          });
-        expect((await get("/api/skills", "other")).status).toBe(403);
-        const response = await get("/api/skills");
-        expect(response.status).toBe(200);
-        const text = await response.text();
-        // Never where the Folder is.
-        expect(text).not.toContain(folder);
-        const { groups } = JSON.parse(text) as SkillsAnswer;
-        // The Organization first, then its module; `docs` has none.
-        expect(
-          groups.map(({ kind, root, name }) => [kind, root, name]),
-        ).toEqual([
-          ["organization", "organizations/alpha_GEN3", "Alpha Company"],
-          ["module", "organizations/alpha_GEN3/workspace/web", "web"],
-          ["folder", "", null],
-        ]);
-        const path =
-          "organizations/alpha_GEN3/workspace/web/.agents/skills/delivery/SKILL.md";
-        expect(groups[1]).toMatchObject({
-          organization: "Alpha Company",
-          unread: 0,
-          skills: [
-            {
-              path,
-              name: "Check delivery",
-              description: "Checks: that no way is billed twice.",
-            },
-            { name: "plain", description: "In two lines" },
-          ],
-        });
-        expect(groups[2]?.skills.map(({ name }) => name).sort()).toEqual(
-          [...skillNames].sort(),
-        );
-
-        const open = async (which: string) =>
-          (await (
-            await get(
-              `/api/skills/document?${new URLSearchParams({ path: which })}`,
-            )
-          ).json()) as SkillAnswer;
-        expect(await open(path)).toMatchObject({
-          kind: "skill",
-          home: { kind: "module", name: "web" },
-          skill: { path, name: "Check delivery" },
-          managed: false,
-          text: "# Steps\n\n1. Read it.",
-        });
-        // What Lazurio writes says so.
-        expect((await open(".agents/skills/ui-craft/SKILL.md")).managed).toBe(
-          true,
-        );
-        expect(
+        const status = async (token: string) =>
           (
             await fetch(new URL("/api/skills", session), {
-              method: "POST",
-              headers: {
-                Authorization: `Bearer ${session.hash.slice(1)}`,
-                Origin: session.origin,
-                "Content-Type": "application/json",
-              },
-              body: "{}",
+              headers: { Authorization: `Bearer ${token}` },
             })
-          ).status,
-        ).toBe(405);
+          ).status;
+        expect(await status("other")).toBe(403);
+        expect(await status(session.hash.slice(1))).toBe(404);
       } finally {
         await app.close();
       }
+    });
+  },
+);
+
+posixTest(
+  "a checkout that GitHub refused says nothing, nor does a module without its Organization",
+  async () => {
+    await folderFixture(async (folder) => {
+      const alpha = "organizations/alpha_GEN3";
+      const web = `${alpha}/workspace/web`;
+      await skill(join(folder, alpha), "whole", document("For everybody."));
+      await skill(join(folder, web), "delivery", document("Of the module."));
+      const last = (path: string, answer: Partial<SyncEntry>): SyncEntry => ({
+        organization: "alpha",
+        root: alpha,
+        path,
+        kind: path === "." ? "root" : "module",
+        branch: "main",
+        at: "2026-12-27T00:00:00.000Z",
+        result: "current",
+        ...answer,
+      });
+      const after = async (...record: readonly SyncEntry[]) => {
+        const { list, open } = routes(
+          folder,
+          undefined,
+          refusedCheckouts(record),
+        );
+        return {
+          roots: (await list()).map(({ root }) => root),
+          module: (await open(`${web}/.agents/skills/delivery/SKILL.md`))
+            .status,
+        };
+      };
+      expect(await after(last(".", {}), last("workspace/web", {}))).toEqual({
+        roots: [alpha, web, ""],
+        module: 200,
+      });
+      expect(
+        await after(last(".", {}), last("workspace/web", { result: "denied" })),
+      ).toEqual({ roots: [alpha, ""], module: 404 });
+      // A later run that never asked GitHub again changes nothing on it.
+      expect(
+        await after(
+          last(".", { result: "unavailable", unreadable: true }),
+          last("workspace/web", {}),
+        ),
+      ).toEqual({ roots: [""], module: 404 });
     });
   },
 );
@@ -169,7 +210,8 @@ posixTest(
         "bad-yaml": "---\nname: x\ndescription: Use when: this\n---\n",
         "no-description": "---\nname: x\n---\n",
         "a-list": "---\n- a\n---\n",
-        "long-head": document("x".repeat(9_000)),
+        // Fewer characters than bytes.
+        "long-head": document("ž".repeat(5_000)),
         "too-large": `${document("Large.")}${"x".repeat(skillBytesMax)}`,
         "not-text": new Uint8Array([0x2d, 0x2d, 0x2d, 0x0a, 0xff, 0xfe]),
       };
@@ -250,15 +292,21 @@ posixTest(
 );
 
 posixTest(
-  "a home lists a bounded number of skills and says how many are left",
+  "a home lists a bounded number of skills, says how many are left, and opens only what it lists",
   async () => {
     await folderFixture(async (folder) => {
-      const alpha = join(folder, "organizations/alpha_GEN3");
+      const alpha = "organizations/alpha_GEN3";
+      const id = (index: number) => `s${String(index).padStart(3, "0")}`;
       for (let index = 0; index < skillsMax + 3; index += 1)
-        await skill(alpha, `s${index}`, document("One of many."));
-      const [group] = await routes(folder).list();
+        await skill(join(folder, alpha), id(index), document("One of many."));
+      const { list, open } = routes(folder);
+      const [group] = await list();
       expect(group?.skills.length).toBe(skillsMax);
       expect(group?.unread).toBe(3);
+      const status = async (index: number) =>
+        (await open(`${alpha}/.agents/skills/${id(index)}/SKILL.md`)).status;
+      expect(await status(skillsMax - 1)).toBe(200);
+      expect(await status(skillsMax)).toBe(404);
     });
   },
 );

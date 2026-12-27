@@ -1,6 +1,6 @@
 import { join, relative, sep } from "node:path";
 import { knownSkillNames } from "../folder/outputs";
-import { readSkill, readSkills, type Skill } from "../folder/read-skills";
+import { readListedSkill, readSkills, type Skill } from "../folder/read-skills";
 import type { Catalog } from "../organizations/catalog";
 import type { PersonalspaceHolder } from "../organizations/personalspace";
 import {
@@ -13,12 +13,13 @@ import {
 
 // What the agents of this Environment can do: the skills in the Folder, its
 // Organizations and their modules (F76's addendum of 2026-12-27), read-only
-// and behind the admission of every read.
+// and behind the admission of every read. The server answers them only where
+// it serves the screens.
 //
 // - `GET /api/skills`: every group with the names and descriptions.
 // - `GET /api/skills/document?path=<file>`: one of them with its text. The
 //   path is one the list gives; it is looked for among the same homes and
-//   never opened as it came.
+//   the same names, and never opened as it came.
 
 const listPath = "/api/skills";
 const documentPath = "/api/skills/document";
@@ -36,9 +37,11 @@ const listed = (home: SkillHome, skill: Skill): ListedSkill => ({
 export function createSkillsRoutes(
   input: Readonly<{
     folder: string;
-    /** The catalog as Apps shows it. */
     catalog: () => Promise<Catalog>;
-    /** Whose the personal space is, as the catalog last heard. */
+    /** The checkouts GitHub refused at the last synchronization, relative to
+     * the Folder. */
+    refused: () => Promise<ReadonlySet<string>>;
+    /** Whose the personal space is, decided for this read. */
     holder: (folder: string) => Promise<PersonalspaceHolder>;
     /** The Launchpad's headers of every answer. */
     headers: Readonly<Record<string, string>>;
@@ -49,8 +52,9 @@ export function createSkillsRoutes(
     Response.json(body, { status, headers });
 
   async function homes(): Promise<readonly SkillHome[]> {
-    const [catalog, holder] = await Promise.all([
+    const [catalog, refused, holder] = await Promise.all([
       input.catalog(),
+      input.refused(),
       input.holder(folder),
     ]);
     return skillHomes(
@@ -58,6 +62,7 @@ export function createSkillsRoutes(
       holder.kind === "held"
         ? relative(folder, holder.directory).split(sep).join("/")
         : null,
+      refused,
     );
   }
 
@@ -84,7 +89,7 @@ export function createSkillsRoutes(
     const id = path.split("/").at(-2) ?? "";
     for (const home of await homes()) {
       if (!path.startsWith(inFolder(home, ".agents/"))) continue;
-      const read = await readSkill(join(folder, home.root), id);
+      const read = await readListedSkill(join(folder, home.root), id);
       if (read === null || inFolder(home, read.skill.path) !== path) continue;
       return {
         kind: "skill",
