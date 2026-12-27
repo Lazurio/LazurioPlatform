@@ -1313,8 +1313,14 @@ export function columnNotice(
 }
 
 /** The Settings of an Environment, the gear's address beside its picker:
- * `/settings` of its Launchpad (Apps), a path when Apps is this origin's. */
-export function environmentSettingsHref(environment: ShellEnvironment): string {
+ * `/settings` of its Launchpad (Apps), a path when Apps is this origin's.
+ * A host that draws them itself (`screens`, F36's addendum of 2026-12-26)
+ * has them on its own address. */
+export function environmentSettingsHref(
+  environment: ShellEnvironment,
+  screens: HostScreens = {},
+): string {
+  if (screens.settings !== undefined) return screens.settings;
   const apps = environment.apps.apps;
   return apps.startsWith("/") ? "/settings" : new URL("settings", apps).href;
 }

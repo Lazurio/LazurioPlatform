@@ -1,3 +1,4 @@
+import { demoOnboarding } from "@lazurio/platform/launchpad/first-run";
 import { settingsPath, vaultPath } from "@lazurio/platform/launchpad/routes";
 import { useGT } from "gt-react";
 import type { ReactNode } from "react";
@@ -11,23 +12,70 @@ import { Button } from "~/components/ui/button";
 import { PlaceLink } from "~/host/PlaceLink";
 import { vaultAtom } from "../vault/vaultAtoms";
 import { keysAtom, phonesAtom } from "./devicesAtoms";
-import { useHere } from "./environmentAtoms";
+import { type Here, useHere } from "./environmentAtoms";
+import { profileAtom } from "./profileAtoms";
 import { ReadingRow } from "./ReadingRow";
-import { type Reading, useReading } from "./readings";
+import { type Reading, together, useReading } from "./readings";
 import {
   type Basic,
   basicSteps,
   devicesStep,
+  onboarding,
   type StepState,
   vaultStep,
 } from "./startView";
 
 /** What the Environment still lacks before the person can work in it, from
- * its own state, and what else they may set up. */
+ * its own state, and what else they may set up. Which of it the Environment
+ * has at all is known before any of it is read. */
 export function StartSection() {
+  const here = useHere();
+  if (here.state === "read" && demoOnboarding(here.value.shell))
+    return <Demo />;
+  return <Steps here={here} />;
+}
+
+function Demo() {
+  const gt = useGT();
+  return (
+    <SettingsSection title={gt`Try it`}>
+      <SettingsRow
+        title={gt`Public demonstration`}
+        description={gt`There is nothing to set up here. Open the apps in Apps and work with agents in Chat.`}
+        control={
+          <OwnTab size="sm" href={settingsPath("start")}>
+            {gt`Open the tour`}
+          </OwnTab>
+        }
+      />
+    </SettingsSection>
+  );
+}
+
+function Steps({ here }: Readonly<{ here: Reading<Here> }>) {
+  const gt = useGT();
+  const reading = together(here, useReading(profileAtom));
+  if (reading.state !== "read")
+    return (
+      <SettingsSection title={gt`First steps`}>
+        <ReadingRow title={gt`First steps`} reading={reading}>
+          {() => null}
+        </ReadingRow>
+      </SettingsSection>
+    );
+  const [{ shell }, { preset }] = reading.value;
+  if (onboarding(shell, preset) === "none")
+    return (
+      <SettingsSection title={gt`First steps`}>
+        <SettingsRow
+          title={gt`Nothing to set up`}
+          description={gt`This Environment has no first steps. Its Organization prepares it.`}
+        />
+      </SettingsSection>
+    );
   return (
     <>
-      <Required />
+      <Required here={here} />
       <Optional />
     </>
   );
@@ -91,9 +139,8 @@ function ToSection({
   );
 }
 
-function Required() {
+function Required({ here }: Readonly<{ here: Reading<Here> }>) {
   const gt = useGT();
-  const here = useHere();
   const vault = useReading(vaultAtom);
   const names: Readonly<Record<Basic, readonly [string, string]>> = {
     buddy: [gt`Meet Buddy`, gt`His name and how he addresses you`],
@@ -101,24 +148,13 @@ function Required() {
     github: [gt`GitHub`, gt`Access to your modules`],
     content: [gt`Content`, gt`The Organization or your personal space here`],
   };
-  // A Team Environment has no first steps of its own.
-  const team =
-    here.state === "read" &&
-    here.value.shell.setup === undefined &&
-    here.value.environment.kind === "team";
-  if (
-    team &&
-    vault.state === "read" &&
-    vaultStep(vault.value.model, vault.value.person) === null
-  )
-    return null;
   return (
     <SettingsSection title={gt`Required steps`}>
       <ReadingRow title={gt`Required steps`} reading={here}>
         {({ shell }) => {
           const steps = basicSteps(shell.setup);
           if (steps === null)
-            return team ? null : (
+            return (
               <SettingsRow
                 title={gt`First steps`}
                 description={gt`How far they are could not be checked.`}
@@ -165,8 +201,9 @@ function Required() {
   );
 }
 
+/** What holds now, as far as it could be read. */
 const answerOf = <A,>(reading: Reading<A>): A | null =>
-  reading.state === "read" ? reading.value : null;
+  reading.state === "read" && !reading.stale ? reading.value : null;
 
 function Optional() {
   const gt = useGT();
@@ -183,6 +220,7 @@ function Optional() {
             : {
                 state: "read",
                 value: devicesStep(answerOf(phones), answerOf(keys)),
+                stale: false,
                 retry: () => {},
               }
         }

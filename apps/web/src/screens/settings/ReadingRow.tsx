@@ -6,7 +6,8 @@ import { Skeleton } from "~/components/ui/skeleton";
 import type { Reading } from "./readings";
 
 /** The rows of one reading, or the one row that says it is still being read
- * or could not be. */
+ * or could not be. Where reading it again failed, that row stands above what
+ * was read before. */
 export function ReadingRow<A>({
   title,
   reading,
@@ -18,27 +19,31 @@ export function ReadingRow<A>({
   children: (value: A) => ReactNode;
 }>) {
   const gt = useGT();
-  switch (reading.state) {
-    case "loading":
-      return (
-        <div className="px-3 py-3 sm:px-4" aria-busy="true">
-          <Skeleton className="h-9 animate-late" />
-        </div>
-      );
-    case "failed":
-      return (
+  if (reading.state === "loading")
+    return (
+      <div className="px-3 py-3 sm:px-4" aria-busy="true">
+        <Skeleton className="h-9 animate-late" />
+      </div>
+    );
+  return (
+    <>
+      {reading.state === "failed" || reading.stale ? (
         <SettingsRow
           role="alert"
           title={title}
-          description={gt`This could not be read.`}
+          description={
+            reading.state === "failed"
+              ? gt`This could not be read.`
+              : gt`The current state could not be read. This is what was read last.`
+          }
           control={
             <Button size="sm" variant="outline" onClick={reading.retry}>
               {gt`Try again`}
             </Button>
           }
         />
-      );
-    case "read":
-      return children(reading.value);
-  }
+      ) : null}
+      {reading.state === "read" ? children(reading.value) : null}
+    </>
+  );
 }

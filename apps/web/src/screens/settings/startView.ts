@@ -1,10 +1,14 @@
 import type { ConnectionsOverview } from "@lazurio/platform/connections/pairing";
+import {
+  demoOnboarding,
+  hasOnboarding,
+} from "@lazurio/platform/launchpad/first-run";
 import { keyGroups } from "@lazurio/platform/launchpad/ssh-view";
 import type {
   VaultPageModel,
   VaultPagePerson,
 } from "@lazurio/platform/launchpad/vault-page-view";
-import type { ShellSetup } from "@lazurio/platform/shell/contract";
+import type { Shell, ShellSetup } from "@lazurio/platform/shell/contract";
 import type { SshAccessOverview } from "@lazurio/platform/ssh-access/access";
 
 /** `unknown` is said as such: a step nothing could read is never done. */
@@ -74,8 +78,19 @@ export function vaultStep(
   }
 }
 
+/** Which first steps the Environment has, by the Launchpad's own rules: a
+ * public one shows its visitors what to try, and one its Organization
+ * prepares has none. */
+export type Onboarding = "basics" | "demo" | "none";
+export const onboarding = (
+  shell: Pick<Shell, "audience">,
+  preset: string | null,
+): Onboarding =>
+  demoOnboarding(shell) ? "demo" : hasOnboarding(preset) ? "basics" : "none";
+
 /** Whether something outside controls this Environment already. What could
- * not be read counts only when nothing else says yes. */
+ * not be read counts only when nothing else says yes; neither do phones
+ * Codex did not answer for. */
 export function devicesStep(
   phones: ConnectionsOverview | null,
   ssh: SshAccessOverview | null,
@@ -85,7 +100,10 @@ export function devicesStep(
     keyGroups(ssh?.keys ?? []).devices.length > 0
   )
     return "done";
-  return phones === null || ssh === null || ssh.keys === null
+  return phones === null ||
+    (phones.state === "no-remote-control" && phones.reason !== "unsupported") ||
+    ssh === null ||
+    ssh.keys === null
     ? "unknown"
     : "missing";
 }

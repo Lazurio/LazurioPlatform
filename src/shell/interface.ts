@@ -63,8 +63,8 @@
 // are off until the Environment's document permits them (`chatPanel`).
 // F36's addendum of 2026-12-26 added, in version 1, a screen of the Platform
 // inside Chat: the element `<lazurio-screen>` with its attributes and its
-// event `lazurio-screen`, and on `<lazurio-tools>` the attributes `screens`
-// and `current`. Which screens there are only grows; what a place inside one
+// event `lazurio-screen`, on `<lazurio-tools>` the attributes `screens` and
+// `current`, and on `<lazurio-profile>` the attribute `screens`. Which screens there are only grows; what a place inside one
 // means and the messages with its page (screen-protocol.ts, versioned on
 // its own) are not promised.
 export const shellElementInterface = Object.freeze({
@@ -108,7 +108,9 @@ export const shellElementInterface = Object.freeze({
     // on its own origin, as JSON (`{"files": "/lazurio/files"}`): such a tool
     // is a link there. `current` is the screen the host shows now.
     "lazurio-tools": Object.freeze(["layout", "lang", "screens", "current"]),
-    "lazurio-profile": Object.freeze(["layout", "lang"]),
+    // The profile takes `screens` too, for the Settings of the Environment
+    // (`{"settings": "/settings/lazurio/environment"}`).
+    "lazurio-profile": Object.freeze(["layout", "lang", "screens"]),
     // One screen of the Platform in the host's main area (F36's addendum of
     // 2026-12-26): its name (`files`), the place inside it, kept by the host
     // in its own address (absent: where the screen starts), and the language.

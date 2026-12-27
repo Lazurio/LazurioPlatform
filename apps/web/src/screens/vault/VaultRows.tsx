@@ -10,6 +10,7 @@ import {
   SettingsRow,
   SettingsSection,
 } from "~/components/settings/settingsLayout";
+import { ReadingRow } from "../settings/ReadingRow";
 import { useReading } from "../settings/readings";
 import { requestsAtom } from "./vaultAtoms";
 
@@ -29,13 +30,16 @@ export function VaultRows({ view }: Readonly<{ view: VaultPageView }>) {
           description={row.line}
           status={hint}
           control={
-            actions.length === 0
-              ? undefined
-              : actions.map(({ control, label, href }) => (
+            actions.length === 0 ? undefined : (
+              // More than one does not fit beside another on a phone.
+              <div className="flex min-w-0 flex-wrap gap-2">
+                {actions.map(({ control, label, href }) => (
                   <OwnTab key={control} size="sm" href={href}>
                     {label}
                   </OwnTab>
-                ))
+                ))}
+              </div>
+            )
           }
         />
       )}
@@ -80,28 +84,35 @@ export function VaultRows({ view }: Readonly<{ view: VaultPageView }>) {
   );
 }
 
-/** What agents wait for; nothing where nothing waits. */
+/** What agents wait for; nothing where nothing waits, but never where that
+ * is not known. */
 export function VaultRequests() {
   const gt = useGT();
   const reading = useReading(requestsAtom);
-  if (reading.state !== "read" || reading.value.length === 0) return null;
+  if (reading.state === "loading") return null;
+  if (reading.state === "read" && !reading.stale && reading.value.length === 0)
+    return null;
   return (
     <SettingsSection
       title={gt`Requests of agents`}
       description={gt`What you fill in is saved straight to the vault. The conversation does not see it.`}
     >
-      {reading.value.map((request) => (
-        <SettingsRow
-          key={request.id}
-          title={needTitle(request.need)}
-          description={request.why}
-          control={
-            <OwnTab size="sm" href={requestHref(request)}>
-              {gt`Fill in`}
-            </OwnTab>
-          }
-        />
-      ))}
+      <ReadingRow title={gt`Requests of agents`} reading={reading}>
+        {(requests) =>
+          requests.map((request) => (
+            <SettingsRow
+              key={request.id}
+              title={needTitle(request.need)}
+              description={request.why}
+              control={
+                <OwnTab size="sm" href={requestHref(request)}>
+                  {gt`Fill in`}
+                </OwnTab>
+              }
+            />
+          ))
+        }
+      </ReadingRow>
     </SettingsSection>
   );
 }

@@ -71,10 +71,12 @@ function Current() {
             title={own?.persona?.buddyName ?? gt`Buddy`}
             description={
               states[
-                buddyState(
-                  own,
-                  here.state === "read" && here.value.shell.buddy !== undefined,
-                )
+                buddyState(own, {
+                  read: here.state === "read" && here.value.account,
+                  buddy:
+                    here.state === "read" &&
+                    here.value.shell.buddy !== undefined,
+                })
               ]
             }
             control={
@@ -113,6 +115,7 @@ function Content() {
     conflict: gt`Its Applications cannot run now: the Organization's documents disagree. An agent in Chat can fix it.`,
     running: gt`Downloading…`,
     waiting: gt`Next in line`,
+    limit: gt`It waits until GitHub's limit is renewed, then it goes on by itself.`,
     stopped: gt`The preparation stopped.`,
     blocked: gt`It cannot be prepared now.`,
     absent: gt`Not here yet`,
@@ -120,8 +123,8 @@ function Content() {
   return (
     <SettingsSection title={gt`Content of the Environment`}>
       <ReadingRow title={gt`Content of the Environment`} reading={content}>
-        {({ list, job }) =>
-          contentStates(list, job).map(({ item, state }) => (
+        {({ list, job, github }) =>
+          contentStates(list, job, github).map(({ item, state }) => (
             <SettingsRow
               key={`${item.kind}:${item.login}`}
               title={

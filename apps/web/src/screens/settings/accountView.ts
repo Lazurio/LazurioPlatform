@@ -1,4 +1,5 @@
 import type {
+  AccountSharedApplication,
   ShellAccount,
   ShellEnvironment,
 } from "@lazurio/platform/shell/contract";
@@ -40,3 +41,25 @@ export function accesses(account: ShellAccount): Readonly<{
  * none. */
 export const githubLinked = (account: ShellAccount | null): boolean =>
   account?.identity?.githubId !== undefined;
+
+/** The applications the person may open: those colleagues share, then the
+ * others. One of a Module that is shared too is not named twice. */
+export function applications(account: ShellAccount): readonly Readonly<{
+  url: string;
+  name: string;
+  organization: string;
+  /** Who shares it; null for the Organization's own Application. */
+  host: AccountSharedApplication["host"] | null;
+}>[] {
+  const shared = account.sharedApplications ?? [];
+  const same = (a: AccountModule, b: AccountModule) =>
+    a.module === b.module &&
+    a.organization.toLowerCase() === b.organization.toLowerCase();
+  return [
+    ...shared,
+    ...(account.applications ?? [])
+      .filter((each) => !shared.some((other) => same(each, other)))
+      .map((each) => ({ ...each, host: null })),
+  ];
+}
+type AccountModule = Pick<AccountSharedApplication, "organization" | "module">;

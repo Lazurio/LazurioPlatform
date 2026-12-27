@@ -11,25 +11,8 @@ import {
 import type { VoiceView } from "@lazurio/platform/launchpad/voice-panel";
 import type { Answer } from "./readings";
 
-// Pure rules of „Komunikace agentů“: a text being written against the saved
-// one, and what a save answered.
-
-/** A text the person is writing: `base` is the saved text it was started
- * from. */
-export type Draft = Readonly<{ base: string; text: string }>;
-
-/** What a form shows of a draft. The saved text can change while the person
- * writes, in another tab or by an agent's own hand; the draft is then in
- * `conflict` and is not saved before the person chooses, so a save never
- * replaces a text they have not seen. */
-export function written(
-  saved: string,
-  draft: Draft | undefined,
-): Readonly<{ text: string; base: string; dirty: boolean; conflict: boolean }> {
-  if (draft === undefined || draft.text === saved || draft.text === draft.base)
-    return { text: saved, base: saved, dirty: false, conflict: false };
-  return { ...draft, dirty: true, conflict: draft.base !== saved };
-}
+// Pure rules of „Komunikace agentů“: whether a text can be saved, and what a
+// save answered.
 
 export type VoiceProblem = "blank" | "too-long" | "not-plain-text";
 

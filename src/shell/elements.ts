@@ -1346,7 +1346,7 @@ function installPanelShortcut() {
  * and the list are modal dialogs, in the top layer above whatever drawer the
  * host placed the element in, and keep their keys and clicks from it. */
 export class LazurioProfile extends PanelElement {
-  static observedAttributes = ["layout", "lang"];
+  static observedAttributes = ["layout", "lang", "screens"];
   private readonly button = element("button", "profile");
   private readonly menu = element("dialog", "profile-menu");
   private readonly picker = switcherDialog();
@@ -1443,7 +1443,8 @@ export class LazurioProfile extends PanelElement {
       this.clear();
       return;
     }
-    const next = JSON.stringify([shell, this.getAttribute("lang")]);
+    const screens = parseHostScreens(this.getAttribute("screens"));
+    const next = JSON.stringify([shell, this.getAttribute("lang"), screens]);
     if (next === this.drawn) return;
     this.drawn = next;
     const copy = this.copy(shell);
@@ -1466,7 +1467,7 @@ export class LazurioProfile extends PanelElement {
     const rows: HTMLElement[] = [];
     if (environment !== null) {
       const settings = this.link(
-        environmentSettingsHref(environment),
+        environmentSettingsHref(environment, screens),
         "switcher-row",
       );
       settings.append(...rowWords("settings", copy.settings[environment.kind]));

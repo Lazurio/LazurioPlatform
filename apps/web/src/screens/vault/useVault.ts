@@ -1,5 +1,5 @@
 import { part, plural, useGT } from "gt-react";
-import { type Reading, useReading } from "../settings/readings";
+import { type Reading, useReading, viewed } from "../settings/readings";
 import { vaultAtom } from "./vaultAtoms";
 import { type VaultWords, vaultView } from "./vaultView";
 
@@ -10,13 +10,9 @@ export function useVault(): Reading<ReturnType<typeof vaultView>> {
   const words = useVaultWords(
     status?.state === "connected" ? (status.items ?? 0) : 0,
   );
-  if (reading.state !== "read") return reading;
-  const { model, person } = reading.value;
-  return {
-    state: "read",
-    retry: reading.retry,
-    value: vaultView(model, person, words),
-  };
+  return viewed(reading, ({ model, person }) =>
+    vaultView(model, person, words),
+  );
 }
 
 function useVaultWords(items: number): VaultWords {

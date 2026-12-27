@@ -13,10 +13,10 @@ import {
   SettingsSection,
 } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
-import { accesses, githubLinked } from "./accountView";
+import { accesses, applications, githubLinked } from "./accountView";
 import { accountAtom, useHere, useLanguage } from "./environmentAtoms";
 import { ReadingRow } from "./ReadingRow";
-import { type Reading, useReading } from "./readings";
+import { together, useReading } from "./readings";
 
 /** The person's Lazurio account. It lives in the Dashboard, where every
  * change of it is made; here is what the Environment may read of it. */
@@ -25,24 +25,7 @@ export function AccountSection() {
   const here = useHere();
   const account = useReading(accountAtom);
   // Both documents or none: the account's addresses are in the first.
-  const reading: Reading<
-    Readonly<{
-      account: ShellAccount | null;
-      shell: Shell;
-    }>
-  > =
-    here.state !== "read"
-      ? here
-      : account.state !== "read"
-        ? account
-        : {
-            state: "read",
-            retry: account.retry,
-            value: {
-              account: account.value,
-              shell: here.value.shell,
-            },
-          };
+  const reading = together(here, account);
   if (reading.state !== "read")
     return (
       <SettingsSection title={gt`Lazurio account`}>
@@ -51,7 +34,7 @@ export function AccountSection() {
         </ReadingRow>
       </SettingsSection>
     );
-  const { shell, account: read } = reading.value;
+  const [{ shell }, read] = reading.value;
   return (
     <>
       <Person account={read} settings={shell.account} />
@@ -163,7 +146,7 @@ function Accesses({
 }: Readonly<{ account: ShellAccount; shell: Shell }>) {
   const gt = useGT();
   const { own, none, others } = accesses(account);
-  const shared = account.sharedApplications ?? [];
+  const apps = applications(account);
   return (
     <>
       {own.length === 0 && !none ? null : (
@@ -189,7 +172,7 @@ function Accesses({
         </SettingsSection>
       )}
       <SettingsSection title={gt`My accesses`}>
-        {others.length + shared.length === 0 ? (
+        {others.length + apps.length === 0 ? (
           <SettingsRow
             title={gt`No other access`}
             description={gt`An Admin of the Organization gives you one.`}
@@ -202,15 +185,17 @@ function Accesses({
             shell={shell}
           />
         ))}
-        {shared.map(({ url, name, host }) => (
+        {apps.map(({ url, name, organization, host }) => (
           <SettingsRow
             key={url}
             title={name}
             description={[
-              gt`Only the application`,
-              host.name ?? (host.login === null ? null : `@${host.login}`),
+              host === null ? gt`Application` : gt`Only the application`,
+              host === null
+                ? organizationName(shell, organization)
+                : (host.name ?? (host.login === null ? "" : `@${host.login}`)),
             ]
-              .filter((part) => part !== null)
+              .filter(Boolean)
               .join(" · ")}
           />
         ))}
@@ -218,6 +203,11 @@ function Accesses({
     </>
   );
 }
+
+const organizationName = (shell: Shell, slug: string): string =>
+  shell.organizations.find(
+    (each) => each.slug.toLowerCase() === slug.toLowerCase(),
+  )?.name ?? slug;
 
 /** An Environment as the shell names it everywhere, with its Organization. */
 function Access({
@@ -231,11 +221,8 @@ function Access({
       title={identity?.name ?? environment.id}
       description={[
         identity?.who,
-        ...environment.organizations.map(
-          (slug) =>
-            shell.organizations.find(
-              (each) => each.slug.toLowerCase() === slug.toLowerCase(),
-            )?.name ?? slug,
+        ...environment.organizations.map((slug) =>
+          organizationName(shell, slug),
         ),
       ]
         .filter(Boolean)

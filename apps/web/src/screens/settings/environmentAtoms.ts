@@ -10,16 +10,20 @@ import {
   parseContentJob,
   parseContentList,
 } from "@lazurio/platform/launchpad/content-client";
+import { jobStops } from "@lazurio/platform/launchpad/content-view";
 import {
-  accountDocumentPath,
-  accountReadHeaders,
+  type GithubFact,
+  githubFact,
+} from "@lazurio/platform/launchpad/first-run";
+import { parseToolsOverview } from "@lazurio/platform/launchpad/tools-view";
+import {
+  readFrameAccount,
+  readShellAccount,
 } from "@lazurio/platform/shell/account";
 import {
   currentEnvironment,
   parseShell,
-  parseShellAccount,
   type Shell,
-  type ShellAccount,
   type ShellEnvironment,
 } from "@lazurio/platform/shell/contract";
 import { mergeAccount } from "@lazurio/platform/shell/merge";
@@ -27,7 +31,7 @@ import { shellMessages } from "@lazurio/platform/shell/messages";
 import { environmentIdentity } from "@lazurio/platform/shell/view";
 import { AsyncResult } from "effect/reactivity";
 import { useLocale } from "gt-react";
-import { askLaunchpad, launchpadAtom } from "~/host/launchpad";
+import { launchpadAtom } from "~/host/launchpad";
 import { ask, type Reading, taken, useReading } from "./readings";
 
 /** The Environment's own document, the one Chat's panel is drawn from. */
@@ -42,22 +46,10 @@ export const shellAtom = launchpadAtom(
 /** The person's account; null where this Environment has no way to it or it
  * did not answer. It adds names and other Environments, so nothing waits
  * for it. */
-export const accountAtom = launchpadAtom(
-  "settings:account",
-  async (signal): Promise<ShellAccount | null> => {
-    const response = await askLaunchpad(accountDocumentPath, {
-      signal,
-      headers: accountReadHeaders(
-        document.documentElement.lang === "cs" ? "cs" : "en",
-      ),
-    });
-    if (!response.ok) return null;
-    try {
-      return parseShellAccount(await response.json());
-    } catch {
-      return null;
-    }
-  },
+export const accountAtom = launchpadAtom("settings:account", () =>
+  readShellAccount(() =>
+    readFrameAccount(document.documentElement.lang === "cs" ? "cs" : "en"),
+  ),
 );
 
 export type Here = Readonly<{
@@ -66,6 +58,9 @@ export type Here = Readonly<{
   environment: ShellEnvironment;
   /** Its name as Chat's panel says it. */
   name: string;
+  /** Whether the person's account is in the document: without it, what the
+   * document does not say is not known. */
+  account: boolean;
 }>;
 
 /** This Environment as Chat's panel names it. */
@@ -78,11 +73,11 @@ export function useHere(): Reading<Here> {
   const environment = currentEnvironment(shell);
   if (environment === null) return { state: "failed", retry: reading.retry };
   return {
-    state: "read",
-    retry: reading.retry,
+    ...reading,
     value: {
       shell,
       environment,
+      account: account !== null,
       name:
         environmentIdentity(shell, environment.id, shellMessages(locale))
           ?.name ?? environment.id,
@@ -106,17 +101,37 @@ export const contentAtom = launchpadAtom(
   "settings:content",
   async (
     signal,
-  ): Promise<Readonly<{ list: ContentList; job: ContentJob | null }>> => {
-    const [list, job] = await Promise.all([
+  ): Promise<
+    Readonly<{ list: ContentList; job: ContentJob | null; github: GithubFact }>
+  > => {
+    const [list, latest] = await Promise.all([
       ask("/api/content", { signal }),
       ask("/api/content/jobs/latest", { signal }),
     ]);
+    const job = latest.ok ? parseContentJob(latest.value) : null;
     return {
       list: taken(list.ok ? parseContentList(list.value) : null),
-      job: job.ok ? parseContentJob(job.value) : null,
+      job,
+      github: await limitOf(job, signal),
     };
   },
 );
+
+/** Whether GitHub's limit still lasts: asked only where it stopped the
+ * preparation, for nothing else here needs GitHub's own answer. */
+async function limitOf(
+  job: ContentJob | null,
+  signal: AbortSignal,
+): Promise<GithubFact> {
+  if (job === null || !jobStops(job).some((stop) => stop.cause !== undefined))
+    return "unknown";
+  const { ok, value } = await ask("/api/tools/status", {
+    body: { signIn: true, allowStale: true },
+    signal,
+  }).catch(() => ({ ok: false, value: null }));
+  const tools = ok ? parseToolsOverview(value) : null;
+  return githubFact(tools, tools?.revision ?? null);
+}
 
 export const agentEntryAtom = launchpadAtom(
   "settings:agent-entry",

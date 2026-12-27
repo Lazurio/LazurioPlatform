@@ -9,6 +9,8 @@ export type Profile = Readonly<{
   /** The revision a change has to name. */
   revision: number;
   profile: FolderProfile;
+  /** The Environment's preset, which says whether it has first steps. */
+  preset: string | null;
   /** The Environment's technical name; null where none is recorded. */
   machine: string | null;
   voice: VoiceView;
@@ -23,7 +25,7 @@ const isRecord = (value: unknown): value is Data =>
 
 export function parseProfile(value: unknown): Profile | null {
   if (!isRecord(value) || !isRecord(value.voice)) return null;
-  const { revision, voice, machine } = value;
+  const { revision, voice, machine, preset } = value;
   if (
     typeof revision !== "number" ||
     !Number.isSafeInteger(revision) ||
@@ -38,6 +40,10 @@ export function parseProfile(value: unknown): Profile | null {
     return {
       revision,
       profile: parseFolderProfile(value.profile),
+      preset:
+        isRecord(preset) && typeof preset.name === "string"
+          ? preset.name
+          : null,
       machine:
         isRecord(machine) && typeof machine.name === "string"
           ? machine.name

@@ -21,17 +21,32 @@ export function ThemeSection() {
   return (
     <SettingsSection title={gt`Theme of the Environment`}>
       <ReadingRow title={gt`Theme of the Environment`} reading={reading}>
-        {(view) => <Stones view={view} />}
+        {(view) => (
+          <Stones
+            view={view}
+            stale={reading.state === "read" && reading.stale}
+          />
+        )}
       </ReadingRow>
     </SettingsSection>
   );
 }
 
-function Stones({ view }: Readonly<{ view: ThemeView }>) {
+function Stones({
+  view,
+  stale,
+}: Readonly<{
+  view: ThemeView;
+  /** The theme may be another one by now, and so may its revision. */
+  stale: boolean;
+}>) {
   const gt = useGT();
   const here = useHere();
   const [pending, setPending] = useState<string | null>(null);
-  const [said, setSaid] = useState<ThemeOutcome | null>(null);
+  const [said, setSaid] = useState<Readonly<{
+    theme: string;
+    outcome: ThemeOutcome;
+  }> | null>(null);
   const words: Readonly<Record<ThemeOutcome, string>> = {
     saved: gt`Saved.`,
     changed: gt`Not saved: the theme changed elsewhere meanwhile. The one chosen now is the current one.`,
@@ -39,12 +54,13 @@ function Stones({ view }: Readonly<{ view: ThemeView }>) {
     failed: gt`The theme could not be changed. Try again.`,
   };
   // The one being saved is shown chosen; refused, the saved one again.
-  const chosen = pending ?? view.theme;
+  const saved = stale && said?.outcome === "saved" ? said.theme : view.theme;
+  const chosen = pending ?? saved;
   const label = view.choices.find(({ id }) => id === chosen)?.label ?? chosen;
   const team = here.state === "read" && here.value.environment.kind === "team";
 
   async function choose(theme: string) {
-    if (pending !== null || theme === view.theme) return;
+    if (pending !== null || stale || theme === saved) return;
     setPending(theme);
     setSaid(null);
     const outcome = themeOutcome(
@@ -54,7 +70,7 @@ function Stones({ view }: Readonly<{ view: ThemeView }>) {
     );
     await readAgain(themeAtom);
     setPending(null);
-    setSaid(outcome);
+    setSaid({ theme, outcome });
   }
 
   return (
@@ -68,9 +84,9 @@ function Stones({ view }: Readonly<{ view: ThemeView }>) {
           <span className="block pt-1 text-foreground">{label}</span>
           <span
             role="status"
-            className={`block not-empty:pt-1 ${said === "saved" ? "" : "text-destructive-foreground"}`}
+            className={`block not-empty:pt-1 ${said?.outcome === "saved" ? "" : "text-destructive-foreground"}`}
           >
-            {said === null ? null : words[said]}
+            {said === null ? null : words[said.outcome]}
           </span>
         </>
       }

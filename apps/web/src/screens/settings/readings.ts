@@ -1,5 +1,6 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import { askLaunchpad } from "~/host/launchpad";
@@ -37,34 +38,69 @@ export function taken<A>(value: A | null): A {
   return value;
 }
 
-/** What a section shows of one reading: it waits for the first answer, keeps
- * the last one while it reads again, and says a failure only where there is
- * none to show. */
+/** What a section shows of one reading: it waits for the first answer and
+ * keeps the last one while it reads again. `stale` says that reading again
+ * failed: the value is the last one known, not what holds now. */
 export type Reading<A> = Readonly<
   | { state: "loading" }
   | { state: "failed"; retry: () => void }
-  | { state: "read"; value: A; retry: () => void }
+  | { state: "read"; value: A; stale: boolean; retry: () => void }
 >;
 
-export function useReading<A>(
-  atom: Atom.Atom<AsyncResult.AsyncResult<A, unknown>>,
+export function readingOf<A>(
+  result: AsyncResult.AsyncResult<A, unknown>,
+  retry: () => void,
 ): Reading<A> {
-  const result = useAtomValue(atom);
-  const retry = useAtomRefresh(atom);
   const value = AsyncResult.value(result);
-  if (Option.isSome(value)) return { state: "read", value: value.value, retry };
-  return AsyncResult.isFailure(result) && !result.waiting
+  // A failure stays one while it is tried again.
+  const failed = AsyncResult.isFailure(result);
+  if (Option.isSome(value))
+    return { state: "read", value: value.value, stale: failed, retry };
+  return failed && !result.waiting
     ? { state: "failed", retry }
     : { state: "loading" };
 }
 
+export const useReading = <A>(
+  atom: Atom.Atom<AsyncResult.AsyncResult<A, unknown>>,
+): Reading<A> => readingOf(useAtomValue(atom), useAtomRefresh(atom));
+
+/** The same reading with another view of its value. */
+export const viewed = <A, B>(
+  reading: Reading<A>,
+  view: (value: A) => B,
+): Reading<B> =>
+  reading.state === "read"
+    ? { ...reading, value: view(reading.value) }
+    : reading;
+
+/** Two readings as one: both, or what the first missing one says. */
+export function together<A, B>(
+  first: Reading<A>,
+  second: Reading<B>,
+): Reading<readonly [A, B]> {
+  if (first.state !== "read") return first;
+  if (second.state !== "read") return second;
+  return {
+    state: "read",
+    value: [first.value, second.value],
+    stale: first.stale || second.stale,
+    retry: () => {
+      first.retry();
+      second.retry();
+    },
+  };
+}
+
 /** Reads it anew and waits for the answer: after a save, what is shown is
- * what is saved. A reading that fails keeps the one before. */
+ * what is saved. Whether it was read; a failure keeps the value before. */
 export async function readAgain<A>(
   atom: Atom.Atom<AsyncResult.AsyncResult<A, unknown>>,
-): Promise<void> {
+): Promise<boolean> {
   appAtomRegistry.refresh(atom);
-  await Effect.runPromiseExit(
-    AtomRegistry.getResult(appAtomRegistry, atom, { suspendOnWaiting: true }),
+  return Exit.isSuccess(
+    await Effect.runPromiseExit(
+      AtomRegistry.getResult(appAtomRegistry, atom, { suspendOnWaiting: true }),
+    ),
   );
 }
