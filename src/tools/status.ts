@@ -188,10 +188,12 @@ export function versionOf(output: string): string | undefined {
 }
 
 /** One catalog tool as `toolsStatus` finds it: where it is on PATH and the
- * version its own command reports. Never throws. */
+ * version its own command reports. With `version: false` only where it is:
+ * nothing runs, for a reader that has no use for the version. Never throws. */
 export async function toolStatus(
   entry: ToolEntry,
   input: Omit<ToolsStatusInput, "catalog">,
+  options: Readonly<{ version?: boolean }> = {},
 ): Promise<ToolStatus> {
   const base = {
     name: entry.name,
@@ -224,6 +226,7 @@ export async function toolStatus(
     realPath: resolved,
     standardPath,
   } as const;
+  if (options.version === false) return found;
   const env: Record<string, string> = {};
   if (input.path) env.PATH = input.path;
   if (input.home) env.HOME = input.home;
@@ -359,6 +362,10 @@ export type ToolsSignInInput = Readonly<{
   /** gh's SSH proofs kept by the process that reads (the Launchpad,
    * `createSshProofs`); without them every reading proves again. */
   sshProofs?: SshProofs | undefined;
+  /** False: gh's sign-in alone, without whether this Environment reaches
+   * GitHub over SSH (`ssh` absent), for a reader that has no use for it: the
+   * proof is several requests one after another. By default it is proved. */
+  ssh?: boolean | undefined;
 }>;
 
 const signInTimeoutMs = 10_000;
@@ -512,6 +519,7 @@ export async function toolsSignIn(
         // would only ask GitHub's API again (#1223).
         if (signIn.state !== "signed-in" || signIn.limit !== undefined)
           return signIn;
+        if (input.ssh === false) return signIn;
         const platform = input.platform ?? process.platform;
         const [keygen, sshCommand] = await Promise.all([
           resolveOnPath("ssh-keygen", input.path, platform),

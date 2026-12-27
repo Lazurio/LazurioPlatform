@@ -16,6 +16,7 @@ import {
 import { toolGovernance } from "../organization-settings/governance";
 import type { OrganizationSettingsStatus } from "../organization-settings/status";
 import {
+  type ActivatableTool,
   activatableTools,
   mcpServerPrompt,
   type ToolSetup,
@@ -202,26 +203,13 @@ export async function readToolsLive(
   };
 }
 
-// The tools screen of one Folder (decision F18): what is recorded (revision,
-// locale, enabled selection, the operator's notes, whether sign-ins are
-// shared, whether the Machine is hosted) joined with the live facts of `tools
-// status` for the activatable tools, in catalog order. The recorded part is
-// read under the common lock; the live facts after it, now (`readToolsLive`)
-// unless the caller hands over its own reading of them (`live`: the
-// Launchpad's, kept a short while, tools-reading.ts). Sign-ins are part of
-// the answer only with `signIn`. The raw output of a tool is never part of
-// the answer.
-export async function toolsOverview(
-  folder: string,
-  environment: ToolsEnvironment,
-  options: Readonly<{
-    signIn?: boolean;
-    live?: (signIn: boolean) => Promise<ToolsLive>;
-  }> = {},
-): Promise<ToolsOverview> {
+/** What the Folder records about its tools (decision F18): the revision,
+ * the locale, the enabled selection, the operator's notes, whether sign-ins
+ * are shared and whether the Machine is hosted. Read under the common lock. */
+export async function recordedTools(folder: string) {
   await inspectOwnedDirectory(folder);
   const stateDirectory = join(folder, ".lazurio");
-  const recorded = await withFolderReadLock(stateDirectory, async () => {
+  return withFolderReadLock(stateDirectory, async () => {
     const { preferences } = await readFolderState(stateDirectory);
     return {
       revision: preferences.revision,
@@ -239,6 +227,85 @@ export async function toolsOverview(
       settings: folderOrganizationSettings(preferences),
     };
   });
+}
+export type RecordedTools = Awaited<ReturnType<typeof recordedTools>>;
+
+/** Required, or switched on by the person in this Folder. */
+export function toolEnabled(
+  entry: ActivatableTool,
+  recorded: RecordedTools,
+): boolean {
+  return (
+    entry.activation.tier === "required" ||
+    recorded.enabled.includes(entry.name)
+  );
+}
+
+/** One tool of the overview: what is recorded joined with its live facts. */
+export function toolOverviewOf(
+  entry: ActivatableTool,
+  recorded: RecordedTools,
+  live: ToolStatus,
+  signIn: ToolSignIn | undefined,
+): ToolOverview {
+  const { locale } = recorded;
+  const note = Object.hasOwn(recorded.notes, entry.name)
+    ? recorded.notes[entry.name]
+    : undefined;
+  const governance = toolGovernance(entry.name, recorded.settings);
+  const pinned = pinnedInstaller(entry.name)?.version;
+  return {
+    name: entry.name,
+    command: entry.command,
+    tier: entry.activation.tier,
+    setup: entry.activation.setup,
+    enabled: toolEnabled(entry, recorded),
+    offered: toolOffered(entry, recorded.offeredIn),
+    ...(governance === null
+      ? {}
+      : { organization: { allowed: governance.allowed } }),
+    purpose: entry.activation.purpose[locale],
+    usage: entry.activation.usage[locale],
+    source: entry.source,
+    installed: live.installed,
+    ...(live.path === undefined ? {} : { path: live.path }),
+    ...(live.realPath === undefined ? {} : { realPath: live.realPath }),
+    ...(live.version === undefined ? {} : { version: live.version }),
+    ...(live.versionError === undefined
+      ? {}
+      : { versionError: live.versionError }),
+    ...(live.standardPath === undefined
+      ? {}
+      : { standardPath: live.standardPath }),
+    ...(pinned === undefined ? {} : { pinned }),
+    ...(signIn === undefined ? {} : { signIn }),
+    ...(note === undefined ? {} : { note }),
+    // On a Team Environment gh's prompt signs nobody in, and on a public
+    // one it says there is no GitHub identity.
+    prompt:
+      toolPrompt(entry.name, locale, {
+        team: recorded.sharedEnvironment,
+        ...(recorded.isPublic ? { audience: "public" as const } : {}),
+      }) ?? "",
+  };
+}
+
+// The tools screen of one Folder (decision F18): what is recorded
+// (`recordedTools`) joined with the live facts of `tools status` for the
+// activatable tools, in catalog order. The recorded part is read under the
+// common lock; the live facts after it, now (`readToolsLive`) unless the
+// caller hands over its own reading of them (`live`: the Launchpad's, kept a
+// short while, tools-reading.ts). Sign-ins are part of the answer only with
+// `signIn`. The raw output of a tool is never part of the answer.
+export async function toolsOverview(
+  folder: string,
+  environment: ToolsEnvironment,
+  options: Readonly<{
+    signIn?: boolean;
+    live?: (signIn: boolean) => Promise<ToolsLive>;
+  }> = {},
+): Promise<ToolsOverview> {
+  const recorded = await recordedTools(folder);
   const catalog = activatableTools();
   const signIn = options.signIn === true;
   const { status, signIns: probed } = await (
@@ -259,49 +326,7 @@ export async function toolsOverview(
       const live = status.tools[index];
       if (live === undefined || live.name !== entry.name)
         throw new Error("Tool status does not match the catalog");
-      const signIn = signIns?.[index];
-      const note = Object.hasOwn(recorded.notes, entry.name)
-        ? recorded.notes[entry.name]
-        : undefined;
-      const chosen =
-        entry.activation.tier === "required" ||
-        recorded.enabled.includes(entry.name);
-      const governance = toolGovernance(entry.name, recorded.settings);
-      const pinned = pinnedInstaller(entry.name)?.version;
-      return {
-        name: entry.name,
-        command: entry.command,
-        tier: entry.activation.tier,
-        setup: entry.activation.setup,
-        enabled: chosen,
-        offered: toolOffered(entry, recorded.offeredIn),
-        ...(governance === null
-          ? {}
-          : { organization: { allowed: governance.allowed } }),
-        purpose: entry.activation.purpose[locale],
-        usage: entry.activation.usage[locale],
-        source: entry.source,
-        installed: live.installed,
-        ...(live.path === undefined ? {} : { path: live.path }),
-        ...(live.realPath === undefined ? {} : { realPath: live.realPath }),
-        ...(live.version === undefined ? {} : { version: live.version }),
-        ...(live.versionError === undefined
-          ? {}
-          : { versionError: live.versionError }),
-        ...(live.standardPath === undefined
-          ? {}
-          : { standardPath: live.standardPath }),
-        ...(pinned === undefined ? {} : { pinned }),
-        ...(signIn === undefined ? {} : { signIn }),
-        ...(note === undefined ? {} : { note }),
-        // On a Team Environment gh's prompt signs nobody in, and on a public
-        // one it says there is no GitHub identity.
-        prompt:
-          toolPrompt(entry.name, locale, {
-            team: recorded.sharedEnvironment,
-            ...(recorded.isPublic ? { audience: "public" as const } : {}),
-          }) ?? "",
-      };
+      return toolOverviewOf(entry, recorded, live, signIns?.[index]);
     }),
     mcpPrompt: mcpServerPrompt(locale),
   };
