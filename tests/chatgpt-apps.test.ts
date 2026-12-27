@@ -201,8 +201,8 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     );
     expect(agents).toContain(
       locale === "cs"
-        ? "„Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly)"
-        : "Never write a “remember this” into the Folder's generated files (`AGENTS.md`, `manual/`, the skills)",
+        ? "„Zapamatuj si“ nepiš do generovaných souborů Folderu, zastavíš aktualizace."
+        : "Never edit generated Folder files to remember something. It stops updates.",
     );
     // A Personal Environment has the person's own instructions (root
     // decision 0233), so its rule sends a habit of the person to the command

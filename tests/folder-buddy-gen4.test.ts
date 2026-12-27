@@ -315,8 +315,8 @@ const catchUpRules = {
     en: "leave a source you cannot read from here open for Buddy on that tool",
   },
   places: {
-    cs: "má jedno povinné místo podle oddílu výše: stálý mandát řádek na `buddy/mandaty`, jiná stálá dohoda, preference nebo slib fakt, priorita `buddy/priority`, otevřené rozhodnutí řádek v oddílu `## Čeká na rozhodnutí` na `buddy/priority`",
-    en: "has one required place by the section above: a standing mandate a line on `buddy/mandaty`, another lasting agreement, preference or promise a fact, a priority `buddy/priority`, an open decision a line in the section `## Waiting for a decision` on `buddy/priority`",
+    cs: "má jedno povinné místo podle oddílu výše: stálý mandát řádek na `buddy/mandaty`, osobní dohoda nebo slib fakt, priorita `buddy/priority`, otevřené rozhodnutí řádek v oddílu `## Čeká na rozhodnutí` na `buddy/priority`",
+    en: "has one required place by the section above: a standing mandate a line on `buddy/mandaty`, a personal agreement or promise a fact, a priority `buddy/priority`, an open decision a line in the section `## Waiting for a decision` on `buddy/priority`",
   },
   rowFirst: {
     cs: "nejdřív čtením zjisti, jestli ji povinné místo už má, a teprve potom založ řádek",
