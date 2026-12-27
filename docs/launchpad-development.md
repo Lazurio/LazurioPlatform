@@ -2979,6 +2979,11 @@ the path switch between `~/Documents` (`/files`) and `~/Downloads` (`/downloads`
 page and its requests are the same, the API routes carry `place=downloads`, and an upload
 goes to the place it began in.
 
+**List and grid.** The browser remembers the layout under `lazurio.files.layout`
+when storage is available and defaults to the list. Both layouts use the same
+links, rows and incremental rendering. Icons are coloured by filename extension.
+Opening a folder and switching layouts never request file contents.
+
 Pure view logic lives in `src/launchpad/files-view.ts` and is tested without a DOM
 (`tests/files-view.test.ts`); `src/launchpad/files-panel.ts` holds the DOM and renders
 every server value with `textContent`. HTTP behavior is tested in

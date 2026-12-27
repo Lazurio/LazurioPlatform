@@ -2,13 +2,17 @@ import type { FilesPlace } from "../files/rules";
 import {
   downloadPath,
   type FilesEntry,
+  type FilesLayout,
   type FilesState,
+  fileKind,
   filesCrumbs,
   filesHref,
+  filesLayoutKey,
   filesState,
   formatSize,
   listPath,
   modifiedFormat,
+  parseFilesLayout,
   placeLabel,
   sameEntry,
   uploadOutcome,
@@ -61,6 +65,8 @@ type DrawnList = {
 // Uploads go one at a time, from the file picker or a drop anywhere on the
 // page, each with its own progress, and never replace a file: the server
 // picks a free name. Every value from the server is drawn with textContent.
+// The list and grid use the same entries and links. Only a click downloads
+// a file. Switching layouts does not read the folder or rebuild its rows.
 export function createFilesPanel(
   options: Readonly<{
     /** A read-only GET with the page's credential. */
@@ -97,6 +103,10 @@ export function createFilesPanel(
   const drop = find<HTMLDivElement>("#files-drop");
   const dropText = find<HTMLParagraphElement>("#files-drop-text");
   const refreshButton = find<HTMLButtonElement>("#files-refresh");
+  const layoutGroup = find<HTMLDivElement>("#files-layout");
+  const layoutButtons = [
+    ...layoutGroup.querySelectorAll<HTMLButtonElement>("button[data-layout]"),
+  ];
 
   // The route the page shows (`show` is called on every move, also while
   // the frame is still being built), the folder shown, the last answer with
@@ -114,6 +124,14 @@ export function createFilesPanel(
   const uploads: Upload[] = [];
   let sending = false;
   let dragging = 0;
+  let layout: FilesLayout = parseFilesLayout(readStored());
+  function readStored(): string | null {
+    try {
+      return localStorage.getItem(filesLayoutKey);
+    } catch {
+      return null;
+    }
+  }
 
   const element = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -264,12 +282,18 @@ export function createFilesPanel(
       );
       action.append(button);
     }
-    main.append(
-      icon(entry.kind === "directory" ? "i-folder" : "i-file", entry.kind),
-      name,
-      meta,
-      action,
+    const kind =
+      entry.kind === "directory" ? "directory" : fileKind(entry.name);
+    const mark = icon(
+      kind === "directory"
+        ? "i-folder"
+        : kind === "image"
+          ? "i-image"
+          : "i-file",
+      entry.kind,
     );
+    if (kind !== "directory") mark.dataset.file = kind;
+    main.append(mark, name, meta, action);
     item.append(main);
     return item;
   }
@@ -366,8 +390,34 @@ export function createFilesPanel(
     drawRest(drawn);
   }
 
+  function renderLayout(copy: Copy) {
+    body.classList.toggle("files-grid", layout === "grid");
+    layoutGroup.setAttribute("aria-label", copy.filesLayout);
+    for (const button of layoutButtons) {
+      const value = parseFilesLayout(button.dataset.layout ?? null);
+      const label =
+        value === "grid" ? copy.filesLayoutGrid : copy.filesLayoutList;
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      button.setAttribute("aria-checked", String(value === layout));
+      button.tabIndex = value === layout ? 0 : -1;
+    }
+  }
+
+  function chooseLayout(next: FilesLayout) {
+    if (next === layout) return;
+    layout = next;
+    try {
+      localStorage.setItem(filesLayoutKey, next);
+    } catch {
+      // Storage is optional. The selection still lasts for this page.
+    }
+    renderLayout(options.copy());
+  }
+
   function render() {
     const copy = options.copy();
+    renderLayout(copy);
     if (active()) navLink.setAttribute("aria-current", "page");
     else navLink.removeAttribute("aria-current");
     refreshButton.disabled = loading;
@@ -406,6 +456,12 @@ export function createFilesPanel(
     zip.href = options.linkDownloads()
       ? zipPath(folder, place)
       : filesHref(folder, place);
+    zip.setAttribute(
+      "aria-label",
+      fill(copy.filesZipNamed, {
+        folder: folder.at(-1) ?? placeLabel(place, copy),
+      }),
+    );
     status.textContent = state === null && loading ? copy.filesLoading : note;
     if (state?.kind === "loaded" && state.listing.entries.length > 0) {
       drawList(state.listing.entries, folder);
@@ -683,6 +739,22 @@ export function createFilesPanel(
     void saveFetched(zipPath(path, place), zipName(path, place));
   });
   refreshButton.addEventListener("click", () => void load());
+  for (const button of layoutButtons) {
+    const value = parseFilesLayout(button.dataset.layout ?? null);
+    button.addEventListener("click", () => chooseLayout(value));
+    // A radio group: the arrows move the choice and the focus with it.
+    button.addEventListener("keydown", (event) => {
+      if (
+        !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)
+      )
+        return;
+      event.preventDefault();
+      const other = layoutButtons.find((each) => each !== button);
+      if (other === undefined) return;
+      chooseLayout(parseFilesLayout(other.dataset.layout ?? null));
+      other.focus();
+    });
+  }
 
   // A drop anywhere on the page uploads into the folder shown; a folder in
   // the drop is skipped and said so.
