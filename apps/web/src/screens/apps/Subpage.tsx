@@ -41,6 +41,19 @@ export const Skills: AppsPage = ({ titleRef }) => {
   );
 };
 
+/** Nothing keeps what agents learn about the person yet. What can be set
+ * today is in Settings, and only there. */
+export const Preferences: AppsPage = ({ titleRef }) => {
+  const gt = useGT();
+  return (
+    <Subpage title={gt`Personal preferences`} titleRef={titleRef}>
+      <Notice action={<Unfinished />}>
+        {gt`Here you will see what agents learnt about how to work with you, and will be able to change it. The language, the tone and your own instructions are in Settings, under Agent communication.`}
+      </Notice>
+    </Subpage>
+  );
+};
+
 /** The vault's own page is built apart; the Launchpad's stands for it. */
 export const Vault: AppsPage = ({ titleRef }) => {
   const gt = useGT();
