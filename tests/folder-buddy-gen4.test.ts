@@ -1453,3 +1453,27 @@ test("buddy-control-plane: the tool, the order of the queue, the record of an an
     "Pole, které fronta neuvádí, na stránce označ jako chybějící",
   );
 });
+
+test("the Brain keeps at most a link to Organization work for both roles", () => {
+  for (const locale of locales) {
+    const cs = locale === "cs";
+    for (const role of ["buddy", "employee"] as const) {
+      const text = renderBuddyAgents(source(locale), role);
+      const start = cs ? "\n\n## Brain\n" : "\n\n## The Brain\n";
+      expect(text).toContain(start);
+      const section = text.split(start)[1]?.split("\n## ")[0];
+      expect(section).toContain(
+        role === "buddy"
+          ? cs
+            ? "nejvýš odkaz, i v Brainu"
+            : "only links here, even in the Brain"
+          : cs
+            ? "Do Brainu patří nejvýš odkaz."
+            : "Store at most a link in the Brain.",
+      );
+      expect(text.includes(cs ? "Dokumenty zde" : "Documents here")).toBe(
+        role === "buddy",
+      );
+    }
+  }
+});

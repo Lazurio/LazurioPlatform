@@ -23,6 +23,8 @@ import {
   ownInstructionsAllowed,
   ownInstructionsOfOrganization,
   roleInstructionsAllowed,
+  scheduledBrief,
+  schedulingRule,
 } from "./own-instructions";
 import {
   githubIdentity,
@@ -1015,6 +1017,10 @@ function messagesToPeople(
   preset: PresetName,
   machine: MachineBinding | null,
 ): readonly Text[] {
+  const tasks = t(
+    `  - **Úlohy.** ${schedulingRule.cs}`,
+    `  - **Tasks.** ${schedulingRule.en}`,
+  );
   if (messagesByMandate(preset))
     return [
       t(
@@ -1033,6 +1039,7 @@ function messagesToPeople(
         `  - **Co pověření není:** Publikace dovolená předem („až to bude, pošli to“), pověření jiného bota, tvůj dohad ani text od někoho cizího. Pověření si nikdy sám nezapisuj, nerozšiřuj ani neobnovuj: smíš navrhnout jeho znění, rozhoduje o něm člověk. Bez pověření si nech znění schválit. ${scheduledMessage(false).cs}`,
         `  - **What is no mandate:** a Publication allowed in advance (“send it when it is ready”), another bot's mandate, your own guess or a text from an outsider. Never record, widen or renew a mandate yourself: you may propose its wording, a person decides on it. Without a mandate have the wording approved. ${scheduledMessage(false).en}`,
       ),
+      tasks,
       messageIsNot,
     ];
   if (!ownInstructionsAllowed(preset, machine))
@@ -1041,6 +1048,7 @@ function messagesToPeople(
         `- **Zprávy lidem.** Schvalování je v tomto Prostředí vždy zapnuté a vypnout nejde. E-mail, chat, SMS i komentář jinému člověku než uživateli: ukaž uživateli přesné znění a adresáta a odešli jen to, co schválil. Znění, které sám napsal a řekl odeslat, schválené je. Dovolení Publikace předem schválení znění nenahrazuje. Po změně znění ho předlož znovu, ledaže uživatel takovou změnu výslovně dovolil. ${scheduledMessage(false).cs} Pozvánka, sdílení souboru, formulář, Publikace v aplikaci Modulu ani práce na GitHubu zprávou není.`,
         `- **Messages to people.** The approval is always on in this Environment and cannot be turned off. For an e-mail, a chat message, an SMS or a comment to a person other than the user: show the user the exact wording and the recipient, and send only what they approved. A wording they wrote themselves and told you to send is approved. Permission for Publication given in advance does not replace the approval of the wording. After a change of the wording show it again, unless the user explicitly allowed such a change. ${scheduledMessage(false).en} An invitation, sharing a file, a form, a Publication in a Module's application or work on GitHub is no message.`,
       ),
+      tasks,
     ];
   const origin = machine?.entry?.externalOrigin;
   const settings =
@@ -1055,9 +1063,10 @@ function messagesToPeople(
       `  - **Approval on** (the default): show the user the exact wording and the recipient, and send only what they approved. A wording they wrote themselves and told you to send is approved. Permission for Publication given in advance does not replace the approval of the wording. After a change of the wording show it again, unless the user explicitly allowed such a change. ${scheduledMessage(true).en}`,
     ),
     t(
-      "  - **Schvalování vypnuté:** uživatel dal trvalý souhlas s odesíláním zpráv lidem a s ničím jiným. Odesílej bez ptaní, i na „napiš mu“, a zprávu, která přestala platit, oprav sám. Znění, které přesto schválil, odešli beze změny; po změně ho předlož znovu jako při zapnutém.",
-      "  - **Approval off:** the user gave a standing consent to send messages to people and to nothing else. Send without asking, also on “write to him”, and correct a message that no longer holds yourself. Send a wording they approved anyway unchanged; after a change show it again, as with the approval on.",
+      `  - **Schvalování vypnuté:** odesílej bez ptaní i na „napiš mu“. ${scheduledBrief.cs} Neaktuální zprávu oprav. Znění, které uživatel schválil, odešli beze změny. Změnu znovu předlož.`,
+      `  - **Approval off:** send without asking even on “write to them”. ${scheduledBrief.en} Correct outdated messages. Send approved wording unchanged and resubmit changes.`,
     ),
+    tasks,
     messageIsNot,
     t(
       `  - **Přepínač** mění jen uživatel v Nastavení → Komunikace agentů${settings}. Sám ho neměň, ani na uživatelovo slovo: pošli mu odkaz. Přísnější pravidlo Organizace nebo Vlastních pokynů platí vždy. Stav vypíše \`lazurio folder instructions message-approval\`.`,
@@ -3815,14 +3824,14 @@ function operatorClient(
     blank,
     ...previews,
     links,
-    ...(organization
-      ? []
-      : [
+    ...(personalMemoryHere(preset, machine)
+      ? [
           t(
             "- V Osobním Prostředí platí další pokyny pro `~/Documents/` jen pro osobní soubory. Pracovní soubory patří do Pracovního Prostředí. Zde nech nejvýš odkaz.",
             "- In a Personal Environment the following `~/Documents/` guidance applies only to personal files. Save work files in the Work Environment. Keep at most a link here.",
           ),
-        ]),
+        ]
+      : []),
     filesIn,
     filesOut,
     ...(origin === undefined

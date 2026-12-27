@@ -427,3 +427,38 @@ test("only the Team's shared Environment asks for a team account before connecti
         ]);
     }
 });
+
+test("Chat and the files manual reserve Documents for personal use only in a private Personal Environment", () => {
+  for (const locale of ["cs", "en"] as const) {
+    const personal = bindings.personalEntry;
+    const visitor = {
+      ...personal,
+      entry: { ...personal.entry, audience: "public" },
+    };
+    for (const [preset, machine, applies] of [
+      ["hosted-personal", personal, true],
+      ["hosted-personal", visitor, false],
+      ["hosted-organization-personal", bindings.organizationEntry, false],
+      ["hosted-organization-team", bindings.teamEntry, false],
+      ["hosted-organization-team", bindings.teamPublic, false],
+    ] as const) {
+      const output = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      expect(
+        output["AGENTS.md"].includes(
+          locale === "cs"
+            ? "Dokumenty zde jsou jen pro osobní věci."
+            : "Documents here are personal only.",
+        ),
+      ).toBe(applies);
+      expect(
+        output["manual/this-machine.md"].includes(
+          locale === "cs" ? "jen pro osobní soubory" : "only to personal files",
+        ),
+      ).toBe(applies);
+    }
+  }
+});
