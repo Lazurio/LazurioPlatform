@@ -49,18 +49,22 @@ export type SkillAnswer = Readonly<{
 /** Every place agents of this Folder work in that may have skills, as Apps
  * orders and names them: each Organization with its modules, the personal
  * space with its own, and the Folder. `personal` is the directory of the
- * verified personal space. */
+ * verified personal space. `refused` are the checkouts GitHub refused at the
+ * last synchronization, relative to the Folder: a copy left here after its
+ * access ended says nothing, and without its Organization no module does. */
 export function skillHomes(
   catalog: Catalog,
   personal: string | null,
+  refused: ReadonlySet<string>,
 ): readonly SkillHome[] {
   const of = (
     group: CatalogOrganization,
     root: string,
     name: string | null,
   ): SkillHome[] => {
+    if (refused.has(root)) return [];
     const module = { kind: "module", organization: name } as const;
-    return [
+    const homes: SkillHome[] = [
       {
         kind: name === null ? "personal" : "organization",
         root,
@@ -76,9 +80,8 @@ export function skillHomes(
           name: moduleName(each),
           stone: moduleStone(each).src,
         })),
-      // A shared Module without access keeps its checkout, not its place.
       ...(group.guests ?? [])
-        .filter((each) => each.checkedOut && each.revoked === undefined)
+        .filter((each) => each.checkedOut)
         .map((each) => ({
           ...module,
           root: `${root}/${each.path}`,
@@ -86,6 +89,7 @@ export function skillHomes(
           stone: guestStone(each).src,
         })),
     ];
+    return homes.filter((home) => !refused.has(home.root));
   };
   return [
     ...catalog.organizations.flatMap((each) =>

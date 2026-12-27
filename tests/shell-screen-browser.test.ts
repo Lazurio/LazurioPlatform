@@ -166,6 +166,8 @@ async function world() {
     slow: false,
     /** How long the gateway holds an answer, in ms. */
     held: (_path: string): number => 0,
+    /** Resolves once the gateway may pass on the answer it already has. */
+    late: async (_path: string): Promise<void> => {},
   };
   const asked: string[] = [];
   const html = (page: string) =>
@@ -197,23 +199,28 @@ async function world() {
       headers.set("host", `launchpad.${host}`);
       headers.set("cookie", cookie);
       headers.delete("accept-encoding");
-      return fetch(`http://127.0.0.1:${port}${url.pathname}${url.search}`, {
-        method: request.method,
-        headers,
-        body:
-          state.slow && request.body !== null
-            ? request.body.pipeThrough(
-                new TransformStream({
-                  async transform(chunk, controller) {
-                    if (state.slow) await Bun.sleep(20);
-                    controller.enqueue(chunk);
-                  },
-                }),
-              )
-            : request.body,
-        redirect: "manual",
-        signal: request.signal,
-      });
+      const answer = await fetch(
+        `http://127.0.0.1:${port}${url.pathname}${url.search}`,
+        {
+          method: request.method,
+          headers,
+          body:
+            state.slow && request.body !== null
+              ? request.body.pipeThrough(
+                  new TransformStream({
+                    async transform(chunk, controller) {
+                      if (state.slow) await Bun.sleep(20);
+                      controller.enqueue(chunk);
+                    },
+                  }),
+                )
+              : request.body,
+          redirect: "manual",
+          signal: request.signal,
+        },
+      );
+      await state.late(url.pathname);
+      return answer;
     },
   });
 
@@ -723,6 +730,61 @@ test.skipIf(!runs)(
     await settles(() => it.page("language"), "cs");
   },
   60_000,
+);
+
+test.skipIf(!runs)(
+  "a late answer does not bring back the theme that another tab has just replaced",
+  async () => {
+    await it.open(`${chat}/files`);
+    await settles(place, "Soubory");
+    await it.page(`(() => {
+      window.themes = [];
+      document.addEventListener("lazurio-theme", ({ detail }) => themes.push(detail.id));
+    })()`);
+    const before = it.page(
+      "document.documentElement.dataset.lazurioEnvironmentTheme",
+    );
+    expect(await before).not.toBe("ember");
+
+    // The answer with the old theme is ready, and stays on its way.
+    const ready = Promise.withResolvers<void>();
+    const arrives = Promise.withResolvers<void>();
+    it.state.late = async (path) => {
+      if (path !== "/.lazurio/shell.json") return;
+      it.state.late = async () => {};
+      ready.resolve();
+      await arrives.promise;
+    };
+    await it.page("document.dispatchEvent(new Event('visibilitychange'))");
+    await ready.promise;
+    // The person chooses Ember elsewhere, and this tab hears of it.
+    await it.frame(`fetch("/api/theme")
+      .then((answer) => answer.json())
+      .then(({ revision }) => fetch("/api/theme/set", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ theme: "ember", revision }),
+      }))
+      .then(({ status }) => status)`);
+    await it.page(`fetch("/.lazurio/shell.json")
+      .then((answer) => answer.json())
+      .then(({ theme }) => void dispatchEvent(new StorageEvent("storage", {
+        key: "lazurio.shell.theme",
+        newValue: JSON.stringify(theme),
+      })))`);
+    await settles(() => it.page("themes"), ["ember"]);
+    const asked = it.asked.length;
+    arrives.resolve();
+    // It is asked again, and says what is so.
+    await settles(
+      async () =>
+        it.asked.slice(asked).includes(`t3code.${host}/.lazurio/shell.json`),
+      true,
+    );
+    await Bun.sleep(500);
+    expect(await it.page("themes")).toEqual(["ember"]);
+  },
+  30_000,
 );
 
 test.skipIf(!runs)(

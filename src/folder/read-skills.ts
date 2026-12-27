@@ -20,7 +20,7 @@ const file = "SKILL.md";
 export const skillBytesMax = 256 * 1024;
 /** What names and describes a skill; the rest of the file is its text. */
 const headBytesMax = 8 * 1024;
-/** The most skills one directory lists. */
+/** The most entries of one directory that are looked at. */
 export const skillsMax = 200;
 
 export type Skill = Readonly<{
@@ -44,7 +44,11 @@ export function parseSkill(
 ): Readonly<{ skill: Skill; text: string }> | null {
   const found = head.exec(document);
   const source = found?.[1];
-  if (found === null || source === undefined || source.length > headBytesMax)
+  if (
+    found === null ||
+    source === undefined ||
+    Buffer.byteLength(source) > headBytesMax
+  )
     return null;
   let value: unknown;
   try {
@@ -82,8 +86,32 @@ async function present(home: string, inside: string): Promise<boolean> {
   return true;
 }
 
-/** One skill of a home with its text; null where there is none to read. */
-export async function readSkill(home: string, id: string) {
+/** The names a home's skills may have, in order: the first ones within the
+ * bound, which are all that is ever read, and how many are over it. */
+async function namesOf(home: string) {
+  const none = { names: [], over: 0 };
+  try {
+    if (!(await present(home, directory))) return none;
+    const names = (await readdir(join(home, directory)))
+      .filter((name) => !name.startsWith("."))
+      .sort();
+    return {
+      names: names.slice(0, skillsMax),
+      over: Math.max(0, names.length - skillsMax),
+    };
+  } catch {
+    return none;
+  }
+}
+
+/** One skill that the home lists, with its text; null where there is none to
+ * read. */
+export async function readListedSkill(home: string, id: string) {
+  const { names } = await namesOf(home);
+  return names.includes(id) ? readSkill(home, id) : null;
+}
+
+async function readSkill(home: string, id: string) {
   if (segmentRefusal(id, process.platform) !== null) return null;
   try {
     if (!(await present(home, `${directory}/${id}`))) return null;
@@ -104,22 +132,15 @@ export async function readSkill(home: string, id: string) {
 export async function readSkills(
   home: string,
 ): Promise<Readonly<{ skills: readonly Skill[]; unread: number }>> {
+  const { names, over } = await namesOf(home);
   const skills: Skill[] = [];
-  let unread = 0;
-  let names: string[];
-  try {
-    if (!(await present(home, directory))) return { skills, unread };
-    names = await readdir(join(home, directory));
-  } catch {
-    return { skills, unread };
-  }
+  let unread = over;
   // One after another: a Folder has many homes, all read at once.
-  for (const id of names.sort()) {
-    if (id.startsWith(".")) continue;
+  for (const id of names) {
     // What holds no document is no skill, such as files the skills share.
     const document = await lstat(join(home, pathOf(id))).catch(() => null);
     if (document === null) continue;
-    const read = skills.length < skillsMax ? await readSkill(home, id) : null;
+    const read = await readSkill(home, id);
     if (read === null) unread += 1;
     else skills.push(read.skill);
   }
