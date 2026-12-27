@@ -262,6 +262,7 @@ export default function ConnectionsScreen() {
               list={list}
               overview={overview}
               search={search}
+              old={old.overview}
               check={checkButton}
             />
           </>

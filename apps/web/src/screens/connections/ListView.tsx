@@ -4,6 +4,7 @@ import { customServerPath } from "@lazurio/platform/launchpad/routes";
 import { useGT } from "gt-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import { OwnTab } from "~/components/OwnTab";
+import { Stale } from "~/components/Stale";
 import { Button } from "~/components/ui/button";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { ComposioCard } from "./ComposioCard";
@@ -25,11 +26,14 @@ export function ListView({
   list,
   overview,
   search,
+  old,
   check,
 }: Readonly<{
   list: ConnectionsList;
   overview: IntegrationsOverview;
   search: string;
+  /** Whether the overview is older than what the person did elsewhere. */
+  old: boolean;
   /** The control that checks the connections again. */
   check: ReactNode;
 }>) {
@@ -55,7 +59,7 @@ export function ListView({
             <Rows entries={results} />
           </Part>
         )}
-        <OwnServer overview={overview} />
+        <OwnServer overview={overview} old={old} />
       </>
     );
   }
@@ -125,7 +129,7 @@ export function ListView({
             ))}
         </Part>
       ) : null}
-      <OwnServer overview={overview} />
+      <OwnServer overview={overview} old={old} />
     </>
   );
 }
@@ -243,39 +247,44 @@ function FieldLine({
 }
 
 /** What the catalog does not have connects as a person's own MCP server. */
-function OwnServer({ overview }: Readonly<{ overview: IntegrationsOverview }>) {
+function OwnServer({
+  overview,
+  old,
+}: Readonly<{ overview: IntegrationsOverview; old: boolean }>) {
   const gt = useGT();
   const here = overview.sources.executor === "ok";
   return (
-    <aside className="mt-9 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border px-3.5 py-3">
-      <div className="grid min-w-0 flex-[1_1_16rem] gap-0.5">
-        <p className="font-medium text-[0.8125rem] leading-4.5">
-          {gt`Did you not find an app?`}
-        </p>
-        <p className="text-pretty text-muted-foreground text-xs leading-4.5">
-          {here
-            ? overview.composio.apps === null
-              ? gt`If it has an MCP server, you can add it.`
-              : gt`Composio may have it. If it has an MCP server, you can add it.`
-            : gt`An own MCP server cannot be added now: direct connections do not work in this Environment.`}
-        </p>
-      </div>
-      <div className="flex flex-wrap gap-1.5 max-sm:w-full max-sm:*:flex-1">
-        {overview.composio.apps === null ? null : (
-          <OwnTab variant="ghost-muted" href={overview.composio.apps}>
-            {gt`Search in Composio`}
-          </OwnTab>
-        )}
-        {here ? (
-          <OwnTab href={customServerPath(null)}>
-            {gt`Add an own MCP server`}
-          </OwnTab>
-        ) : (
-          <Button variant="outline" disabled>
-            {gt`Add an own MCP server`}
-          </Button>
-        )}
-      </div>
-    </aside>
+    <Stale stale={old} className="mt-9">
+      <aside className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border px-3.5 py-3">
+        <div className="grid min-w-0 flex-[1_1_16rem] gap-0.5">
+          <p className="font-medium text-[0.8125rem] leading-4.5">
+            {gt`Did you not find an app?`}
+          </p>
+          <p className="text-pretty text-muted-foreground text-xs leading-4.5">
+            {here
+              ? overview.composio.apps === null
+                ? gt`If it has an MCP server, you can add it.`
+                : gt`Composio may have it. If it has an MCP server, you can add it.`
+              : gt`An own MCP server cannot be added now: direct connections do not work in this Environment.`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5 max-sm:w-full max-sm:*:flex-1">
+          {overview.composio.apps === null ? null : (
+            <OwnTab variant="ghost-muted" href={overview.composio.apps}>
+              {gt`Search in Composio`}
+            </OwnTab>
+          )}
+          {here ? (
+            <OwnTab href={customServerPath(null)}>
+              {gt`Add an own MCP server`}
+            </OwnTab>
+          ) : (
+            <Button variant="outline" disabled>
+              {gt`Add an own MCP server`}
+            </Button>
+          )}
+        </div>
+      </aside>
+    </Stale>
   );
 }
