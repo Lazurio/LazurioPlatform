@@ -47,7 +47,7 @@ An app that asks for a screen this release does not have is told so by the eleme
 ```sh
 bun install
 bun apps/web/build.ts <directory>          # the built files; without a directory JSON for the executable
-bunx tsc --noEmit -p apps/web
+bun run --cwd apps/web typecheck          # TypeScript 7 for the web package only
 bun test apps/web
 bun test tests/shell-screen-browser.test.ts   # the frame in a real browser (LAZURIO_TEST_CHROME)
 cd apps/web && bunx gt generate            # new texts into the catalogs; `--check` in the checks

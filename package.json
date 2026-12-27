@@ -15,7 +15,7 @@
     "smoke:proof": "bun run scripts/smoke-proof.ts",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p apps/web",
+    "typecheck": "bun ./node_modules/typescript7/bin/tsc --noEmit && bun run --cwd apps/web typecheck",
     "check:public": "bun run scripts/check-public.ts",
     "check:translations": "bun run --cwd apps/web i18n:check"
   },
@@ -25,7 +25,8 @@
     "@types/bun": "1.4.2",
     "@types/node": "26.5.0",
     "sigstore": "5.0.0",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "typescript7": "npm:typescript@7.0.2"
   },
   "license": "Elastic-2.0",
   "dependencies": {

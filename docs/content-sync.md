@@ -349,7 +349,8 @@ Organization's login, on `main`) first; a root that does not end current or
 fast-forwarded stops its Organization. Then, from the root's declaration as it is after
 that, its workspace modules and root-level applications (`mission-control`,
 `design-system`) on `main` and their declared data mounts on their declared branch,
-those with a GitHub remote, four at a time. A child's answer never stops its siblings.
+those with a GitHub remote, four at a time, or eight over the run's one SSH connection
+(below). A child's answer never stops its siblings.
 *Amended on 2026-10-31 ([F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)):*
 a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`) and its data
 mount are workspace children like any other, through the same identity and rules.
@@ -379,6 +380,41 @@ about a minute:
    and background maintenance off) to exactly the fetched commit: `fast-forwarded` with
    `from` and `to`. A fetch that shows divergence leaves only the remote-tracking ref
    moved.
+
+**One connection.** A run that reads with the person's own SSH and asks about more than one
+repository can use the first eligible connection to `git@github.com` as an OpenSSH master
+(`src/content/ssh-connection.ts`). Before opening it and before each later `ls-remote` or
+`fetch` that could use it, the run asks `ssh -G -o BatchMode=yes git@github.com` in that
+checkout. A `Match exec` rule can select a different key or destination by directory.
+Only an exact match of the entire effective configuration permits another session.
+The comparison stays in memory. An unreadable or different configuration sends that
+command over its own connection and leaves the master available to other checkouts.
+
+The socket is in a directory of this run alone
+(`/tmp/lazurio-ssh-*`, mode 0700; a socket's path is limited to 104 bytes on macOS). The
+master stays in the foreground below a small shell that holds a pipe from the run's
+process: when that process ends, also when it is killed, the shell removes the directory
+and ends its own process group.
+
+Opening the master is the first repository's own sign-in: refused or unanswered, that is
+its answer. After that the connection is a shortcut and never an answer: a command that
+fails over it is asked again over a connection of its own, at most four at once, and only
+that answer counts, so a broken connection is never `repository-denied` or any other
+answer about a repository. Only the checkout that opened it takes a failure from it: GitHub's own
+`Repository not found`, and the loss of the connection (`remote-unavailable`). So a key that asks for a touch or a confirmation
+is asked for at most as often as with a connection per repository, normally once.
+
+Nothing is shared on Windows, with an explicit `GIT_SSH_COMMAND`, `GIT_SSH` or
+`core.sshCommand` (even `git config --global core.sshCommand ssh` turns it off), for an
+origin that does not lead exactly to `git@github.com`, or when the master cannot be made.
+The person's own `ControlPath`, `ControlMaster` and `ForkAfterAuthentication` take precedence.
+Some settings can depend on the directory even when their text is identical. Relative
+key, agent or host file paths and helpers such as `ProxyCommand`, `ProxyJump` and
+`KnownHostsCommand` therefore keep their own connections. An external security key
+provider also keeps connections separate. Some OpenSSH builds report the default
+`$SSH_SK_PROVIDER` before expanding it. When that variable is absent from the SSH
+process environment, OpenSSH disables the provider and sharing remains possible.
+F70's routes between Environments keep refusing shared connections.
 
 **An absent repository** (*amended on 2026-11-01*, [F9's addendum](decisions.md#addendum-of-2026-11-01-a-synchronization-clones-a-declared-module-once-it-is-readable)):
 nothing at the place (for a data mount, nothing or an empty directory) is cloned by
