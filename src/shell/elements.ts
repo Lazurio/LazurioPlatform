@@ -78,6 +78,8 @@ import { fillShell, type ShellCopy, shellMessages } from "./messages";
 import { newTabElement } from "./new-tab-element";
 import { registerGuide } from "./offline-guide";
 import { profileCss, toolsCss } from "./panel-styles";
+import { screenElement } from "./screen-element";
+import { parseHostScreens } from "./screen-protocol";
 import { accountSourceOf, createShellState } from "./state";
 import { columnHeadCss, railCss, railWidth } from "./styles";
 import { applyTabIcon } from "./tab-icon";
@@ -1266,7 +1268,7 @@ abstract class PanelElement extends ShellElement {
 }
 
 export class LazurioTools extends PanelElement {
-  static observedAttributes = ["layout", "lang"];
+  static observedAttributes = ["layout", "lang", "screens", "current"];
   private drawn = "";
   constructor() {
     super(toolsCss);
@@ -1275,10 +1277,19 @@ export class LazurioTools extends PanelElement {
     const shell = this.panel();
     const copy = shell === null ? null : this.copy(shell);
     const tools =
-      shell === null || copy === null ? [] : panelTools(shell, copy);
+      shell === null || copy === null
+        ? []
+        : panelTools(
+            shell,
+            copy,
+            parseHostScreens(this.getAttribute("screens")),
+          );
     // Links that did not change stay, and with them the focus.
     const next = JSON.stringify(tools);
-    if (next === this.drawn) return;
+    if (next === this.drawn) {
+      this.mark();
+      return;
+    }
     this.drawn = next;
     if (copy === null || tools.length === 0) {
       this.root.replaceChildren();
@@ -1288,10 +1299,20 @@ export class LazurioTools extends PanelElement {
     nav.setAttribute("aria-label", copy.tools);
     for (const tool of tools) {
       const link = this.link(tool.href, "tool");
+      if (tool.screen !== undefined) link.dataset.screen = tool.screen;
       link.append(icon(tool.icon), element("span", undefined, tool.label));
       nav.append(link);
     }
     this.root.replaceChildren(nav);
+    this.mark();
+  }
+  /** Marks the screen the host shows now (`current`). */
+  private mark() {
+    const current = this.getAttribute("current");
+    for (const link of this.root.querySelectorAll<HTMLElement>("[data-screen]"))
+      if (link.dataset.screen === current)
+        link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
   }
 }
 
@@ -1325,7 +1346,7 @@ function installPanelShortcut() {
  * and the list are modal dialogs, in the top layer above whatever drawer the
  * host placed the element in, and keep their keys and clicks from it. */
 export class LazurioProfile extends PanelElement {
-  static observedAttributes = ["layout", "lang"];
+  static observedAttributes = ["layout", "lang", "screens"];
   private readonly button = element("button", "profile");
   private readonly menu = element("dialog", "profile-menu");
   private readonly picker = switcherDialog();
@@ -1422,7 +1443,8 @@ export class LazurioProfile extends PanelElement {
       this.clear();
       return;
     }
-    const next = JSON.stringify([shell, this.getAttribute("lang")]);
+    const screens = parseHostScreens(this.getAttribute("screens"));
+    const next = JSON.stringify([shell, this.getAttribute("lang"), screens]);
     if (next === this.drawn) return;
     this.drawn = next;
     const copy = this.copy(shell);
@@ -1445,7 +1467,7 @@ export class LazurioProfile extends PanelElement {
     const rows: HTMLElement[] = [];
     if (environment !== null) {
       const settings = this.link(
-        environmentSettingsHref(environment),
+        environmentSettingsHref(environment, screens),
         "switcher-row",
       );
       settings.append(...rowWords("settings", copy.settings[environment.kind]));
@@ -2520,6 +2542,15 @@ export function defineShellElements(scriptUrl?: string): void {
     customElements.define(
       "lazurio-new-tab",
       newTabElement({
+        shell: personsDocument,
+        listen: (changed) => state.listen(changed),
+        request: requestDocument,
+      }),
+    );
+  if (!customElements.get("lazurio-screen"))
+    customElements.define(
+      "lazurio-screen",
+      screenElement({
         shell: personsDocument,
         listen: (changed) => state.listen(changed),
         request: requestDocument,

@@ -10,6 +10,7 @@ import {
 } from "./contract";
 import { inKind } from "./kind-name";
 import { fillShell, type ShellCopy, shellMessages } from "./messages";
+import type { HostScreens, ScreenName } from "./screen-protocol";
 
 // Pure presentation of the shell document (decision F36, addendum of
 // 2026-10-04): the rail of spaces (your personal space, then one avatar per
@@ -1312,40 +1313,64 @@ export function columnNotice(
 }
 
 /** The Settings of an Environment, the gear's address beside its picker:
- * `/settings` of its Launchpad (Apps), a path when Apps is this origin's. */
-export function environmentSettingsHref(environment: ShellEnvironment): string {
+ * `/settings` of its Launchpad (Apps), a path when Apps is this origin's.
+ * A host that draws them itself (`screens`, F36's addendum of 2026-12-26)
+ * has them on its own address. */
+export function environmentSettingsHref(
+  environment: ShellEnvironment,
+  screens: HostScreens = {},
+): string {
+  if (screens.settings !== undefined) return screens.settings;
   const apps = environment.apps.apps;
   return apps.startsWith("/") ? "/settings" : new URL("settings", apps).href;
 }
 
 /** A tool of the current Environment in Chat's panel (`<lazurio-tools>`). */
 export type PanelTool = Readonly<{
-  icon: "apps" | "folder" | "integrations" | "automate";
+  icon: "apps" | "folder" | "link" | "automate";
   label: string;
   href: string;
+  /** The screen of this tool, which the host may draw itself. */
+  screen?: ScreenName;
 }>;
 
 /** The tools of the current Environment, in the order `<lazurio-tools>` draws
  * them (F36's addendum of 2026-12-23): Apps, its Files and Integrations, and
  * Automate where the Environment has it. A public Environment (`audience`)
  * offers its visitors no Integrations, as its Launchpad does not. None on a
- * page that is no Environment's. */
-export function panelTools(shell: Shell, copy: ShellCopy): PanelTool[] {
+ * page that is no Environment's. A tool whose screen the host draws itself
+ * (`screens`, F36's addendum of 2026-12-26) leads to the host's address. */
+export function panelTools(
+  shell: Shell,
+  copy: ShellCopy,
+  screens: HostScreens = {},
+): PanelTool[] {
   const environment = currentEnvironment(shell);
   if (environment === null) return [];
   const { apps, automate } = environment.apps;
   const page = (path: string) =>
     apps.startsWith("/") ? `/${path}` : new URL(path, apps).href;
   return [
-    { icon: "apps", label: copy.apps, href: apps },
-    { icon: "folder", label: copy.files, href: page("files") },
+    {
+      icon: "apps",
+      label: copy.apps,
+      href: screens.apps ?? apps,
+      screen: "apps",
+    },
+    {
+      icon: "folder",
+      label: copy.files,
+      href: screens.files ?? page("files"),
+      screen: "files",
+    },
     ...(shell.audience === "public"
       ? []
       : [
           {
-            icon: "integrations" as const,
+            icon: "link" as const,
             label: copy.integrations,
-            href: page("integrations"),
+            href: screens.connections ?? page("integrations"),
+            screen: "connections" as const,
           },
         ]),
     ...(automate === null
