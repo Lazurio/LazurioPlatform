@@ -665,6 +665,18 @@ test.skipIf(!runs)(
         ),
       "search",
     );
+    // What is typed there goes first, and only by itself: not while its
+    // characters are being composed.
+    const typed = () => it.frame("document.activeElement.value");
+    await it.frame("document.execCommand('insertText', false, 'zpráva')");
+    await it.frame(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown",
+      { key: "Escape", isComposing: true, bubbles: true, cancelable: true }))`);
+    expect(await typed()).toBe("zpráva");
+    await it.press("Escape");
+    await settles(typed, "");
+    // Time enough for the word to Chat that must not come.
+    await Bun.sleep(300);
+    expect(await it.page("heard")).toEqual([]);
     await it.press("Escape");
     await settles(() => it.page("heard.at(-1)"), { kind: "close" });
 
