@@ -132,6 +132,8 @@ class FakeBrowser {
   /** How many times `Page.getNavigationHistory` fails first, as Chrome's
    * does while a navigation swaps the page's process. */
   historyFailures = 0;
+  /** How many times `Page.startScreencast` fails first, for the same reason. */
+  screencastFailures = 0;
   /** What `Page.getNavigationHistory` answers, where a test names it. */
   history: {
     currentIndex: number;
@@ -233,6 +235,12 @@ class FakeBrowser {
     sessionId?: string,
   ): Record<string, unknown> {
     switch (method) {
+      case "Page.startScreencast":
+        if (this.screencastFailures > 0) {
+          this.screencastFailures--;
+          throw new Error("Not attached to an active page");
+        }
+        return {};
       case "Target.getTargets":
         return {
           targetInfos: [...this.targets.values()].map((target) => ({
@@ -2645,6 +2653,112 @@ test("with every viewer stalled Chrome waits: nobody would see what it draws", a
   await until(() => hung.got.length === 2);
   await settle(400);
   expect(chromeAcks(browser)).toBe(0);
+  hub.stop();
+});
+
+test("a hidden page gets no frames; with nobody else to see them the screencast stops, and showing the page starts it again", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const hub = await flowHub(browser);
+  const view = await flowViewer(hub, id(1), true);
+  const starts = () => browser.called("Page.startScreencast");
+  const stops = () => browser.called("Page.stopScreencast").length;
+  const visible = (shown: boolean) =>
+    hub.handle(id(1), view.viewer, { t: "visible", visible: shown });
+  await until(() => view.got.length === 1);
+  await until(() => starts().length === 1);
+  await view.ack(1);
+  await visible(false);
+  await visible(false);
+  expect(stops()).toBe(1);
+  // A frame that was on its way when the screencast stopped.
+  chromeFrame(browser, id(1));
+  await view.ack(1);
+  // A resize or another quality of a hidden page starts nothing.
+  await hub.handle(id(1), view.viewer, { t: "picture", picture: "saver" });
+  await settle();
+  expect(view.got).toEqual([1]);
+  expect(starts()).toHaveLength(1);
+  // Shown: a screencast as the viewer wants it now, whose first frame is
+  // the page as it is.
+  await visible(true);
+  expect(starts()).toHaveLength(2);
+  expect(starts()[1]?.params).toMatchObject({ quality: 40 });
+  expect(stops()).toBe(1);
+  chromeFrame(browser, id(1));
+  await until(() => view.got.length === 2);
+  await view.ack(view.got.at(-1) as number);
+  // Hidden and shown at once, over and over: it runs at the end.
+  for (let n = 0; n < 5; n++) {
+    void visible(false);
+    void visible(true);
+  }
+  await settle();
+  expect(starts()).toHaveLength(7);
+  expect(stops()).toBe(6);
+  const calls = browser.calls.filter((c) => c.method.endsWith("Screencast"));
+  expect(calls.at(-1)?.method).toBe("Page.startScreencast");
+  hub.stop();
+});
+
+test("a shown page whose screencast Chrome refuses to start gets it within the next check", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const hub = await flowHub(browser);
+  const view = await flowViewer(hub, id(1), true);
+  const starts = () => browser.called("Page.startScreencast").length;
+  await until(() => view.got.length === 1 && starts() === 1);
+  await hub.handle(id(1), view.viewer, { t: "visible", visible: false });
+  browser.screencastFailures = 1;
+  await hub.handle(id(1), view.viewer, { t: "visible", visible: true });
+  expect(starts()).toBe(2);
+  await until(() => starts() === 3, 3_000);
+  chromeFrame(browser, id(1));
+  await until(() => view.got.length === 2);
+  await settle(2_200);
+  expect(starts()).toBe(3);
+  hub.stop();
+});
+
+test("a hidden page holds nobody and starves nobody: one that says nothing of itself gets every frame, and one that joins gets a fresh one", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const hub = await flowHub(browser);
+  const hidden = await flowViewer(hub, id(1), true);
+  const silent = await flowViewer(hub, id(1), true);
+  const starts = () => browser.called("Page.startScreencast").length;
+  await until(() => hidden.got.length === 1 && silent.got.length === 1);
+  await silent.ack(1);
+  await until(() => starts() === 1);
+  chromeFrame(browser, id(1));
+  await until(() => silent.got.length === 2);
+  await silent.ack(2);
+  await settle();
+  // Its window is full: it holds Chrome, until its page is hidden.
+  expect(chromeAcks(browser)).toBe(0);
+  await hub.handle(id(1), hidden.viewer, { t: "visible", visible: false });
+  await until(() => chromeAcks(browser) === 1);
+  for (let n = 3; n <= 6; n++) {
+    chromeFrame(browser, id(1));
+    await until(() => silent.got.includes(n));
+    await silent.ack(n);
+    await until(() => chromeAcks(browser) === n - 1);
+  }
+  await hidden.ack(2);
+  expect(hidden.got).toEqual([1, 2]);
+  expect(browser.called("Page.stopScreencast")).toHaveLength(0);
+  // Shown beside the other: the newest frame at once, no new screencast.
+  await hub.handle(id(1), hidden.viewer, { t: "visible", visible: true });
+  expect(hidden.got).toEqual([1, 2, 6]);
+  expect(starts()).toBe(1);
+  // The last shown one leaves a hidden one behind: the screencast stops.
+  await hub.handle(id(1), hidden.viewer, { t: "visible", visible: false });
+  hub.detach(id(1), silent.viewer);
+  await until(() => browser.called("Page.stopScreencast").length === 1);
+  // Who joins gets no picture from before the pause, but a fresh one.
+  const late = await flowViewer(hub, id(1), true);
+  expect(late.got).toEqual([]);
+  await until(() => starts() === 2);
+  chromeFrame(browser, id(1));
+  await until(() => late.got.length === 1);
+  expect(hidden.got).toEqual([1, 2, 6]);
   hub.stop();
 });
 
