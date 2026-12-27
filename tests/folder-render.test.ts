@@ -413,12 +413,12 @@ test("only the Team's shared Environment asks for a team account before connecti
       const team = journey.preset === "hosted-organization-team";
       for (const sentence of locale === "cs"
         ? [
-            "i do samotného Composia týmový účet; osobní účet sem nepatří.",
-            "„Toto napojení bude sdílené celým Teamem, připojte proto v Integracích týmový účet. Svůj osobní Outlook si napojte ve svém Osobním Prostředí.“",
+            "Používej jen týmové účty, i v Composiu.",
+            "„Připojte v Integracích týmový účet, přístup získá celý Team. Osobní účet patří do Osobního Prostředí.“",
           ]
         : [
-            "including a team account for Composio itself; a personal account does not belong here.",
-            "“This connection will be shared by the whole Team, so connect a team account in Integrations. Connect your personal Outlook in your own Environment.”",
+            "Use only team accounts, including for Composio.",
+            "“Connect a team account in Integrations. The whole Team gets access. Use your Personal Environment for personal accounts.”",
           ])
         expect([journey.preset, locale, output.includes(sentence)]).toEqual([
           journey.preset,
