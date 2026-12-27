@@ -382,10 +382,15 @@ about a minute:
    moved.
 
 **One connection.** A run that reads with the person's own SSH and asks about more than one
-repository opens one SSH connection to `git@github.com` for them (`src/content/ssh-connection.ts`):
-the first repository's connection is an OpenSSH master, and the run's `ls-remote` and
-`fetch` commands are sessions over it. It is the same `ssh` with the person's
-configuration, keys and host key checking. Its socket is in a directory of this run alone
+repository can use the first eligible connection to `git@github.com` as an OpenSSH master
+(`src/content/ssh-connection.ts`). Before opening it and before each later `ls-remote` or
+`fetch` that could use it, the run asks `ssh -G -o BatchMode=yes git@github.com` in that
+checkout. A `Match exec` rule can select a different key or destination by directory.
+Only an exact match of the entire effective configuration permits another session.
+The comparison stays in memory. An unreadable or different configuration sends that
+command over its own connection and leaves the master available to other checkouts.
+
+The socket is in a directory of this run alone
 (`/tmp/lazurio-ssh-*`, mode 0700; a socket's path is limited to 104 bytes on macOS). The
 master stays in the foreground below a small shell that holds a pipe from the run's
 process: when that process ends, also when it is killed, the shell removes the directory
@@ -399,13 +404,14 @@ answer about a repository. Only the checkout that opened it takes a failure from
 `Repository not found`, and the loss of the connection (`remote-unavailable`). So a key that asks for a touch or a confirmation
 is asked for at most as often as with a connection per repository, normally once.
 
-Nothing is shared on Windows, where `GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand`
-names a command (`git config --global core.sshCommand ssh` therefore turns it off), where
-the person's configuration shares connections or goes to the background itself
-(`ControlPath`, `ControlMaster`, `ForkAfterAuthentication`), for an origin that does not
-lead exactly to `git@github.com`, or when the master cannot be made; those commands run
-as before. F70's routes between Environments keep refusing shared connections; this
-connection has one fixed destination and no configured path.
+Nothing is shared on Windows, with an explicit `GIT_SSH_COMMAND`, `GIT_SSH` or
+`core.sshCommand` (even `git config --global core.sshCommand ssh` turns it off), for an
+origin that does not lead exactly to `git@github.com`, or when the master cannot be made.
+The person's own `ControlPath`, `ControlMaster` and `ForkAfterAuthentication` take precedence.
+Some settings can depend on the directory even when their text is identical. Relative
+key, agent or host file paths and helpers such as `ProxyCommand`, `ProxyJump` and
+`KnownHostsCommand` therefore keep their own connections. F70's routes between
+Environments keep refusing shared connections.
 
 **An absent repository** (*amended on 2026-11-01*, [F9's addendum](decisions.md#addendum-of-2026-11-01-a-synchronization-clones-a-declared-module-once-it-is-readable)):
 nothing at the place (for a data mount, nothing or an empty directory) is cloned by

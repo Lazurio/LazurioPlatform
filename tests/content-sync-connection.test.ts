@@ -256,7 +256,9 @@ posixTest(
     ).toBe(commit);
     const calls = await ssh.calls();
     expect(calls.masters).toHaveLength(1);
-    // Four heads and one fetch.
+    // Four heads and one fetch. Even the fetch checks the configuration
+    // again: it may have changed since reading the head.
+    expect(calls.configuration).toHaveLength(5);
     expect(calls.own).toHaveLength(0);
     expect(calls.shared).toHaveLength(5);
     const socket = socketOf(calls.masters[0]);
@@ -408,6 +410,44 @@ posixTest(
   60_000,
 );
 
+posixTest(
+  "each command uses its own connection if its SSH settings differ or cannot be checked",
+  async () => {
+    world = await createWorld();
+    const ssh = await standIn(world, "works");
+    const connection = sharedConnection({
+      path: ssh.path,
+      platform: process.platform,
+      env: { PATH: ssh.path },
+      run: async (argv, timeout, env, options) => {
+        if (options?.cwd === world?.home) return "timeout";
+        if (options?.cwd === world?.remotes) throw new Error("no ssh");
+        return runTool(argv, timeout, env, options);
+      },
+    });
+    after.push(() => connection.close());
+    const use = (dir: string) => connection.way(dir, 5_000);
+    const settings = join(world.root, "ssh.configuration");
+    const original = await readFile(settings, "utf8");
+    const opened = await use(world.root);
+    if (opened.kind !== "session") throw new Error("expected a shared session");
+    for (const change of [
+      "identityfile /keys/other",
+      "controlpath /other/socket",
+      "stricthostkeychecking yes",
+    ]) {
+      await writeFile(settings, `${original}${change}\n`);
+      expect(await use(world.root)).toEqual({ kind: "own" });
+    }
+    await writeFile(settings, original);
+    expect(await use(world.home)).toEqual({ kind: "own" });
+    expect(await use(world.remotes)).toEqual({ kind: "own" });
+    expect(await use(world.root)).toEqual({ ...opened, opener: false });
+    expect((await ssh.calls()).masters).toHaveLength(1);
+  },
+  30_000,
+);
+
 for (const [name, configuration] of [
   [
     "a ControlPath",
@@ -419,6 +459,18 @@ for (const [name, configuration] of [
     "hostname github.com\ncontrolmaster false\nforkafterauthentication yes\n",
   ],
   ["no answer to ssh -G", ""],
+  [
+    "a relative identity",
+    "hostname github.com\ncontrolmaster false\nidentityfile ./id\n",
+  ],
+  [
+    "a relative known hosts file",
+    "hostname github.com\ncontrolmaster false\nuserknownhostsfile /etc/known_hosts ./known\n",
+  ],
+  [
+    "a proxy helper",
+    "hostname github.com\ncontrolmaster false\nproxycommand /bin/proxy %h\n",
+  ],
 ] as const)
   posixTest(
     `the person's own configuration with ${name} is left to them`,
@@ -459,15 +511,12 @@ posixTest(
         repository: ".",
       }),
     ).toEqual({ ".": "current" });
-    for (const checkout of [root, join(root, "workspace", "m0")])
-      await ok([
-        "git",
-        "-C",
-        checkout,
-        "config",
-        "core.sshCommand",
-        `${command} -4`,
-      ]);
+    // Even an explicit "ssh" opts out, although it names the same program.
+    for (const [checkout, value] of [
+      [root, "ssh"],
+      [join(root, "workspace", "m0"), `${command} -4`],
+    ] as const)
+      await ok(["git", "-C", checkout, "config", "core.sshCommand", value]);
     expect(await answers(folder, hostOf(world, ssh.path))).toEqual(current(1));
     const calls = await ssh.calls();
     expect(calls.configuration).toHaveLength(0);
@@ -475,6 +524,43 @@ posixTest(
     expect(calls.shared).toHaveLength(0);
   },
   60_000,
+);
+
+posixTest(
+  "a failed read of core.sshCommand does not authorize the default SSH command",
+  async () => {
+    world = await createWorld();
+    const { root } = await organization(world, 1);
+    const ssh = await standIn(world, "works");
+    const git = processContentGit({
+      path: ssh.path,
+      platform: process.platform,
+      home: world.home,
+      env: {},
+      run: async (argv, timeout, env, options) =>
+        argv.includes("core.sshCommand")
+          ? "timeout"
+          : runTool(argv, timeout, env, options),
+    });
+    const connection = git.shareConnection?.();
+    if (!connection) throw new Error("Missing connection");
+    after.push(() => connection.close());
+    expect(
+      await git.remoteHead(
+        root,
+        { kind: "account", connection },
+        "main",
+        5_000,
+      ),
+    ).toEqual({ kind: "failed" });
+    expect(await ssh.calls()).toEqual({
+      configuration: [],
+      masters: [],
+      shared: [],
+      own: [],
+    });
+  },
+  30_000,
 );
 
 posixTest(
@@ -581,7 +667,7 @@ posixTest(
     await writeFile(
       join(world.root, "bin", "ssh"),
       `#!/bin/sh
-[ "$1" = -G ] && { echo "hostname github.com"; exit; }
+[ "$1" = -G ] && { echo "hostname github.com"; echo "controlmaster false"; exit; }
 for last in "$@"; do
   case "$last" in ControlPath=*) socket=\${last#ControlPath=};; esac
 done
@@ -630,23 +716,16 @@ await Bun.sleep(60_000);
 );
 
 /** A real OpenSSH server for the world's remotes, and an `ssh` on PATH: the
- * real client, only sent there as this account, with `configuration` more. */
-async function openssh(current: World, configuration: string[] = []) {
+ * real client, only sent there as this account. */
+async function openssh(
+  current: World,
+  configuration: (identity: string) => string[] = (identity) => [identity],
+) {
   const directory = join(current.root, "openssh");
   const bin = join(current.root, "bin");
   await mkdir(directory);
   await mkdir(bin);
-  for (const name of ["host", "client"])
-    await ok([
-      "ssh-keygen",
-      "-q",
-      "-t",
-      "ed25519",
-      "-N",
-      "",
-      "-f",
-      join(directory, name),
-    ]);
+  for (const name of ["host", "client"]) await keyPair(join(directory, name));
   const port = await new Promise<number>((resolve) => {
     const server = createServer().listen(0, "127.0.0.1", () => {
       const { port } = server.address() as { port: number };
@@ -675,18 +754,18 @@ ForceCommand ${serve}
     join(directory, "known"),
     `github.com ${await readFile(join(directory, "host.pub"), "utf8")}`,
   );
+  const options = configuration(`IdentityFile "${join(directory, "client")}"`);
   await writeFile(
     join(directory, "client.config"),
     `Host github.com
   HostName 127.0.0.1
   Port ${port}
   HostKeyAlias github.com
-  IdentityFile ${join(directory, "client")}
   IdentitiesOnly yes
   UserKnownHostsFile ${join(directory, "known")}
   GlobalKnownHostsFile /dev/null
   StrictHostKeyChecking yes
-${configuration.map((line) => `  ${line}\n`).join("")}`,
+${options.map((line) => `  ${line}\n`).join("")}`,
   );
   const real = await ok(["sh", "-c", "command -v ssh"]);
   await writeFile(
@@ -735,6 +814,10 @@ exec '${real}' -F '${join(directory, "client.config")}' "\${arguments[@]}"
   };
 }
 
+async function keyPair(file: string) {
+  await ok(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", file]);
+}
+
 opensshTest(
   "a real OpenSSH master carries the run in a private directory, and its loss in the middle changes no answer",
   async () => {
@@ -780,15 +863,43 @@ opensshTest(
 );
 
 opensshTest(
-  "a key whose every use a person confirms is confirmed once for a run, refused once, and a ProxyCommand runs once",
+  "OpenSSH Match exec selects a refused key in one checkout even when the root's master could read it",
   async () => {
     world = await createWorld();
-    const { folder } = await organization(world, 3);
+    const { folder, root } = await organization(world, 2);
+    const child = join(root, "workspace", "m0");
+    const key = join(child, ".git", "other-key");
+    await keyPair(key);
+    const server = await openssh(world, (identity) => [
+      'Match exec "test -f .git/other-key"',
+      `IdentityFile "${key}"`,
+      'Match !exec "test -f .git/other-key"',
+      identity,
+    ]);
+    const host = hostOf(world, server.path);
+    expect(
+      await host.git.remoteHead(child, { kind: "account" }, "main", 20_000),
+    ).toEqual({ kind: "denied" });
+    expect(await answers(folder, host)).toEqual({
+      ...current(2),
+      "workspace/m0": "denied:repository-denied",
+    });
+    // The root and m1 can still use one connection.
+    expect(await server.signIns()).toBe(1);
+  },
+  60_000,
+);
+
+opensshTest(
+  "OpenSSH runs the same ProxyCommand from each of the four checkouts",
+  async () => {
+    world = await createWorld();
+    const { folder, root } = await organization(world, 3);
     const proxied = join(world.root, "proxied");
     const proxy = join(world.root, "proxy");
     await writeFile(
       proxy,
-      `#!/bin/sh\necho run >> '${proxied}'\nexec '${process.execPath}' '${proxy}.ts' "$1"\n`,
+      `#!/bin/sh\npwd -P >> '${proxied}'\nexec '${process.execPath}' '${proxy}.ts' "$1"\n`,
     );
     await chmod(proxy, 0o755);
     await writeFile(
@@ -800,7 +911,30 @@ socket.pipe(process.stdout);
 socket.on("close", () => process.exit());
 `,
     );
-    const server = await openssh(world, [`ProxyCommand ${proxy} %p`]);
+    const server = await openssh(world, (identity) => [
+      identity,
+      `ProxyCommand '${proxy}' %p`,
+    ]);
+    expect(await answers(folder, hostOf(world, server.path))).toEqual(
+      current(3),
+    );
+    const calls = (await readFile(proxied, "utf8")).trimEnd().split("\n");
+    expect(calls.sort()).toEqual([
+      root,
+      join(root, "workspace", "m0"),
+      join(root, "workspace", "m1"),
+      join(root, "workspace", "m2"),
+    ]);
+  },
+  60_000,
+);
+
+opensshTest(
+  "a key whose every use a person confirms is confirmed once for a run and refused once",
+  async () => {
+    world = await createWorld();
+    const { folder } = await organization(world, 3);
+    const server = await openssh(world);
     const asked = join(world.root, "asked");
     const verdict = join(world.root, "verdict");
     const askpass = join(world.root, "askpass");
@@ -834,20 +968,14 @@ socket.on("close", () => process.exit());
     // Only the agent holds the key now.
     await rm(key);
     const host = hostOf(world, server.path, { SSH_AUTH_SOCK: agent });
-    const count = async (file: string) =>
-      existsSync(file)
-        ? (await readFile(file, "utf8")).split("\n").length - 1
-        : 0;
     await writeFile(verdict, "0");
     expect(await answers(folder, host)).toEqual(current(3));
-    expect(await count(asked)).toBe(1);
-    expect(await count(proxied)).toBe(1);
+    expect(await readFile(asked, "utf8")).toBe("asked\n");
     await writeFile(verdict, "1");
     expect(await answers(folder, host)).toEqual({
       ".": "denied:repository-denied",
     });
-    expect(await count(asked)).toBe(2);
-    expect(await count(proxied)).toBe(2);
+    expect(await readFile(asked, "utf8")).toBe("asked\nasked\n");
   },
   60_000,
 );

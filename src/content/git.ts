@@ -322,15 +322,18 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     GCM_INTERACTIVE: "never",
     LC_ALL: "C",
   });
-  const read = async (directory: string, args: readonly string[]) => {
+  const inspect = async (directory: string, args: readonly string[]) => {
     const executable = await git();
     if (executable === undefined) return null;
-    const result = await environment.run(
+    return environment.run(
       [executable, "-C", directory, ...args],
       inspectTimeoutMs,
       { ...env(), GIT_NO_LAZY_FETCH: "1" },
     );
-    return result !== "timeout" && result.exitCode === 0
+  };
+  const read = async (directory: string, args: readonly string[]) => {
+    const result = await inspect(directory, args);
+    return result !== null && result !== "timeout" && result.exitCode === 0
       ? result.stdout.replace(/\n$/, "")
       : null;
   };
@@ -474,26 +477,40 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     `${plainSsh} -o ControlMaster=no -o ControlPath=${socket} -o ProxyCommand=false`;
   const sshCommand = async (directory: string) => {
     if (environment.env.GIT_SSH_COMMAND !== undefined)
-      return `${environment.env.GIT_SSH_COMMAND} -o BatchMode=yes`;
-    const configured = await read(directory, [
+      return {
+        command: `${environment.env.GIT_SSH_COMMAND} -o BatchMode=yes`,
+        share: false,
+      };
+    const configured = await inspect(directory, [
       "config",
       "--get",
       "core.sshCommand",
     ]);
-    if (configured !== null && configured !== "")
-      return `${configured} -o BatchMode=yes`;
+    if (configured === null || configured === "timeout") return null;
+    // Only a missing setting permits sharing. Even an explicit "ssh"
+    // opts out, although it yields the same command as the default.
+    if (configured.exitCode === 0) {
+      const command = configured.stdout.replace(/\n$/, "");
+      return {
+        command: command ? `${command} -o BatchMode=yes` : plainSsh,
+        share: false,
+      };
+    }
+    if (configured.exitCode !== 1 || configured.stderr !== "") return null;
     // GIT_SSH names a program that may not take ssh's options.
-    return environment.env.GIT_SSH !== undefined ? undefined : plainSsh;
+    return environment.env.GIT_SSH !== undefined
+      ? { command: undefined, share: false }
+      : { command: plainSsh, share: true };
   };
   // The run's shared connection, where this checkout's git would run plain
   // `ssh git@github.com`.
   const sharedWay = async (
     directory: string,
     connection: SharedConnection,
-    ssh: string | undefined,
+    share: boolean,
     timeoutMs: number,
   ): Promise<SharedWay> => {
-    if (ssh !== plainSsh) return { kind: "own" };
+    if (!share) return { kind: "own" };
     const url = await read(directory, ["ls-remote", "--get-url", "origin"]);
     return url !== null && reachesSharedDestination(url)
       ? connection.way(directory, timeoutMs)
@@ -558,6 +575,7 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       };
     } else {
       const ssh = await sshCommand(directory);
+      if (ssh === null) return { kind: "failed" };
       argv = [
         executable,
         "-C",
@@ -568,7 +586,7 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       ];
       variables = {
         ...env(),
-        ...(ssh === undefined ? {} : { GIT_SSH_COMMAND: ssh }),
+        ...(ssh.command === undefined ? {} : { GIT_SSH_COMMAND: ssh.command }),
         GIT_ASKPASS: "",
         SSH_ASKPASS: "",
         GIT_OPTIONAL_LOCKS: "0",
@@ -578,7 +596,12 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         const started = Date.now();
         const remaining = () =>
           Math.max(1_000, timeoutMs - (Date.now() - started));
-        const way = await sharedWay(directory, connection, ssh, timeoutMs);
+        const way = await sharedWay(
+          directory,
+          connection,
+          ssh.share,
+          timeoutMs,
+        );
         if (way.kind === "ended")
           return way.output === null
             ? { kind: "unavailable" }

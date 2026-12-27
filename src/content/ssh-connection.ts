@@ -1,14 +1,14 @@
 import { spawn } from "node:child_process";
 import { lstat, mkdtemp, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { delimiter, isAbsolute, join } from "node:path";
 import type { ToolRunner } from "../tools/status";
 import { resolveOnPath } from "../tools/status";
 
 // One SSH connection to GitHub for one synchronization (docs/content-sync.md,
 // "One connection"): most of a repository's network step is the TCP, key
 // exchange and sign-in of a connection of its own. The first repository's
-// connection is opened as an OpenSSH master, and the run's other git commands
-// are sessions over it.
+// connection is opened as an OpenSSH master. Only commands with the same
+// effective SSH configuration can use it.
 //
 // It is the same `ssh` with the person's own configuration, keys and host key
 // checking. Where the person shares connections themselves, or the master
@@ -84,6 +84,37 @@ const signInFailed = (output: string) =>
 
 const maxOutput = 64 * 1024;
 
+// Even identical output from ssh -G can mean different things in different
+// working directories. A helper can inspect its cwd and a relative key or
+// known-hosts file can name a different file in each checkout.
+function shareable(settings: string): boolean {
+  if (
+    !/^hostname \S/m.test(settings) ||
+    !/^controlmaster (?:false|no)$/m.test(settings) ||
+    /^controlpath (?!none$)/m.test(settings) ||
+    /^forkafterauthentication yes$/m.test(settings) ||
+    /^(?:proxycommand|proxyjump|knownhostscommand|localcommand|pkcs11provider) /m.test(
+      settings,
+    ) ||
+    /^securitykeyprovider (?!internal$)/m.test(settings)
+  )
+    return false;
+  for (const [, paths] of settings.matchAll(
+    /^(?:identityfile|certificatefile|identityagent|userknownhostsfile|globalknownhostsfile|revokedhostkeys) (.+)$/gm,
+  )) {
+    if (
+      paths
+        ?.split(/\s+/)
+        .some(
+          (path) =>
+            !isAbsolute(path) && !path.startsWith("~/") && path !== "none",
+        )
+    )
+      return false;
+  }
+  return true;
+}
+
 export function sharedConnection(
   input: Readonly<{
     path: string | undefined;
@@ -96,36 +127,42 @@ export function sharedConnection(
   }>,
 ): SharedConnection {
   type Opened =
-    | Readonly<{ kind: "open"; socket: string }>
+    | Readonly<{ kind: "open"; socket: string; ssh: string; settings: string }>
     | Exclude<SharedWay, { kind: "session" }>;
   let opening: Promise<Opened> | undefined;
   let end: (() => Promise<void>) | undefined;
   let usable = true;
   let gone = new Promise<void>(() => {});
 
+  // Match exec can select a key, a destination or a socket by checkout.
+  // Compare the entire effective configuration in memory for each command.
+  // Do not log it or cache the answer between ls-remote and fetch.
+  const configuration = async (ssh: string, cwd: string, timeoutMs: number) => {
+    const result = await input
+      .run(
+        [ssh, "-G", "-o", "BatchMode=yes", sharedDestination],
+        Math.min(5_000, timeoutMs),
+        input.env,
+        { cwd },
+      )
+      .catch(() => null);
+    return result !== null && result !== "timeout" && result.exitCode === 0
+      ? result.stdout
+      : undefined;
+  };
+
   const open = async (checkout: string, timeoutMs: number): Promise<Opened> => {
     const own = { kind: "own" } as const;
     const deadline = Date.now() + timeoutMs;
-    const ssh = await resolveOnPath("ssh", input.path, input.platform);
-    if (ssh === undefined) return own;
-    // The person's own shared connection stays theirs, and a master that
-    // goes to the background would leave this run. `ssh -G` prints the
-    // configuration that applies and connects nowhere.
-    const configured = await input.run(
-      [ssh, "-G", sharedDestination],
-      5_000,
-      input.env,
-      { cwd: checkout },
-    );
     if (
-      configured === "timeout" ||
-      configured.exitCode !== 0 ||
-      !/^hostname /m.test(configured.stdout) ||
-      /^controlpath (?!none$)/m.test(configured.stdout) ||
-      /^controlmaster (?!(?:false|no)$)/m.test(configured.stdout) ||
-      /^forkafterauthentication yes$/m.test(configured.stdout)
+      input.path?.split(delimiter).some((path) => !isAbsolute(path)) ||
+      (input.env.SSH_AUTH_SOCK && !isAbsolute(input.env.SSH_AUTH_SOCK))
     )
       return own;
+    const ssh = await resolveOnPath("ssh", input.path, input.platform);
+    if (ssh === undefined) return own;
+    const settings = await configuration(ssh, checkout, timeoutMs);
+    if (settings === undefined || !shareable(settings)) return own;
     // `/tmp`, not the temporary directory: a socket's path has at most 104
     // bytes on macOS, whose TMPDIR alone takes about half. mkdtemp makes it
     // new and for this account only (0700).
@@ -204,7 +241,7 @@ export function sharedConnection(
     // ssh makes the socket once it is signed in, already listening.
     while (!ended && Date.now() < deadline) {
       if (await lstat(socket).catch(() => null))
-        return { kind: "open", socket };
+        return { kind: "open", socket, ssh, settings };
       await Bun.sleep(10);
     }
     const timedOut = !ended;
@@ -220,13 +257,18 @@ export function sharedConnection(
       const opener = opening === undefined;
       opening ??= open(directory, timeoutMs).catch(() => ({ kind: "own" }));
       const opened = await opening;
-      if (opened.kind === "open")
-        return usable
-          ? { kind: "session", socket: opened.socket, opener }
-          : opener
-            ? { kind: "ended", output: null }
-            : { kind: "own" };
-      return opener ? opened : { kind: "own" };
+      if (opened.kind !== "open") return opener ? opened : { kind: "own" };
+      if (
+        !opener &&
+        (!usable ||
+          (await configuration(opened.ssh, directory, timeoutMs)) !==
+            opened.settings)
+      )
+        return { kind: "own" };
+      // The master may have ended while we checked the configuration.
+      if (!usable)
+        return opener ? { kind: "ended", output: null } : { kind: "own" };
+      return { kind: "session", socket: opened.socket, opener };
     },
     shared: async () => (await opening)?.kind === "open" && usable,
     lost: () =>
