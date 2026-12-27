@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  countedListPath,
   downloadPath,
   filesCrumbs,
   filesHref,
@@ -57,6 +58,33 @@ test("a listing is accepted only in its exact shape", () => {
     },
   ])
     expect(parseFilesListing(value)).toBeNull();
+});
+
+test("a listing may say what a folder holds, and only as counts", () => {
+  const folder = {
+    name: "x",
+    kind: "directory",
+    size: null,
+    modifiedAt: "2026-10-02T08:30:00.000Z",
+  };
+  const listing = (contents: unknown) => ({
+    path: "",
+    entries: [{ ...folder, contents }],
+  });
+  for (const contents of [{ files: 2, folders: 0 }, null])
+    expect(parseFilesListing(listing(contents))).toEqual(
+      listing(contents) as ReturnType<typeof parseFilesListing>,
+    );
+  for (const contents of [
+    undefined,
+    3,
+    { files: 2 },
+    { files: -1, folders: 0 },
+  ])
+    expect(parseFilesListing(listing(contents))).toBeNull();
+  expect(countedListPath(["a b"])).toBe(
+    "/api/files/list?path=a%20b&contents=1",
+  );
 });
 
 test("every request path encodes the folder's names", () => {

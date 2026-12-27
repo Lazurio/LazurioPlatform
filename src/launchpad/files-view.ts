@@ -14,6 +14,9 @@ export type FilesEntry = Readonly<{
   kind: "file" | "directory";
   size: number | null;
   modifiedAt: string;
+  /** What a folder holds, where the listing was asked for it; null where it
+   * is not known. */
+  contents?: Readonly<{ files: number; folders: number }> | null;
 }>;
 
 export type FilesListing = Readonly<{
@@ -21,19 +24,28 @@ export type FilesListing = Readonly<{
   entries: readonly FilesEntry[];
 }>;
 
+const isCount = (value: unknown) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+
+function isContents(value: unknown): boolean {
+  if (value === null) return true;
+  if (typeof value !== "object" || value === undefined) return false;
+  const { files, folders } = value as Record<string, unknown>;
+  return isCount(files) && isCount(folders);
+}
+
 function isEntry(value: unknown): value is FilesEntry {
   if (typeof value !== "object" || value === null) return false;
   const entry = value as Record<string, unknown>;
+  const counted = Object.hasOwn(entry, "contents");
   return (
-    Object.keys(entry).length === 4 &&
+    Object.keys(entry).length === (counted ? 5 : 4) &&
+    (!counted || isContents(entry.contents)) &&
     typeof entry.name === "string" &&
     entry.name !== "" &&
     (entry.kind === "directory"
       ? entry.size === null
-      : entry.kind === "file" &&
-        typeof entry.size === "number" &&
-        Number.isSafeInteger(entry.size) &&
-        entry.size >= 0) &&
+      : entry.kind === "file" && isCount(entry.size)) &&
     typeof entry.modifiedAt === "string" &&
     !Number.isNaN(Date.parse(entry.modifiedAt))
   );
@@ -74,6 +86,9 @@ export const listPath = (
   path: readonly string[],
   place: FilesPlace = "documents",
 ) => `/api/files/list?${query(path, place)}`;
+/** The same listing with what each folder in it holds. */
+export const countedListPath = (path: readonly string[]) =>
+  `${listPath(path)}&contents=1`;
 export const downloadPath = (
   path: readonly string[],
   place: FilesPlace = "documents",
