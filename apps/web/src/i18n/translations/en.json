@@ -219,6 +219,7 @@
   "c692c133fd042255": "Disconnect",
   "86a99c2fdac34df7": "Manage",
   "d49482589fd0dee7": "+ Account",
+  "3e8abe547668066d": "Open the tools",
   "70a487ed4333624d": "What it needs",
   "1da469c629fc3dbf": "Connect again",
   "be53fcb88a74fd09": "Edit",
@@ -241,7 +242,6 @@
       "count"
     ]
   ],
-  "9dc38be6e76ac2d9": "No app matches the search.",
   "189f0ba3e3edc4ca": "Search results",
   "9a38adbf0fc9d21a": "Your connections",
   "a6945342bd129f76": "Cannot be verified now",
@@ -316,6 +316,7 @@
     ]
   ],
   "923433741e1c10a2": "Connected",
+  "3b2bc8d43bde36b8": "Composio is connected, but agents do not use it: it is off in the tools.",
   "649262eb5e1f6479": "An agent connects it in Claude Code or Codex.",
   "bcfb6cbce840a317": "Google's company app is not set up yet.",
   "224032065eddb3ea": "Microsoft's company app is not set up yet.",

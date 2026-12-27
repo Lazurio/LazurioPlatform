@@ -26,7 +26,7 @@
   "a47b0908c3d827ed": "Aplikace se nepodařilo načíst.",
   "9d7d067cc6f98991": "Aplikace se nepodařilo znovu načíst, takže přehled nemusí být aktuální.",
   "7262226b77844e6a": "Zrušit hledání",
-  "9dc38be6e76ac2d9": "Žádná aplikace neodpovídá hledání.",
+  "9dc38be6e76ac2d9": "Hledání neodpovídá žádná aplikace.",
   "91d323d2804be1f1": "Zatím tu není žádná Organizace, a proto ani aplikace.",
   "942f3954475af38b": "Další v Aplikacích",
   "2169c8a2b26b10cc": "Šablony aplikací",
@@ -243,6 +243,7 @@
   "c692c133fd042255": "Odpojit",
   "86a99c2fdac34df7": "Spravovat",
   "d49482589fd0dee7": "+ Účet",
+  "3e8abe547668066d": "Otevřít nástroje",
   "70a487ed4333624d": "Co je potřeba",
   "1da469c629fc3dbf": "Připojit znovu",
   "be53fcb88a74fd09": "Upravit",
@@ -265,7 +266,6 @@
       "count"
     ]
   ],
-  "9dc38be6e76ac2d9": "Hledání neodpovídá žádná aplikace.",
   "189f0ba3e3edc4ca": "Výsledky hledání",
   "9a38adbf0fc9d21a": "Vaše napojení",
   "a6945342bd129f76": "Teď nejde ověřit",
@@ -340,6 +340,7 @@
     ]
   ],
   "923433741e1c10a2": "Připojeno",
+  "3b2bc8d43bde36b8": "Composio je připojené, ale agenti ho nepoužívají: v nástrojích je vypnuté.",
   "649262eb5e1f6479": "Připojí ji agent v Claude Code nebo Codexu.",
   "bcfb6cbce840a317": "Firemní aplikace u Googlu ještě není nastavená.",
   "224032065eddb3ea": "Firemní aplikace u Microsoftu ještě není nastavená.",

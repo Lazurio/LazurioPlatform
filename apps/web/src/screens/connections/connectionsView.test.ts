@@ -14,7 +14,11 @@ import {
   type Field,
   fields,
   found,
+  missing,
+  outdated,
   placeOf,
+  readApplications,
+  saysItself,
   troubles,
 } from "./connectionsView";
 
@@ -74,6 +78,20 @@ const overview = (
   custom: [],
   readAt: "2026-12-26T00:00:00.000Z",
   ...extra,
+});
+const application = (
+  state: ApplicationCard["state"],
+  ...accounts: ApplicationCard["accounts"][number]["state"][]
+): ApplicationCard => ({
+  id: "a".repeat(64),
+  name: "Orders",
+  module: "orders",
+  state,
+  accounts: accounts.map((account, index) => ({
+    id: String(index).repeat(64),
+    name: `person-${index}`,
+    state: account,
+  })),
 });
 const names = Object.fromEntries(
   fields.map((field) => [field, field === "mail" ? "Pošta a kalendář" : field]),
@@ -245,6 +263,166 @@ describe("the Integrations screen", () => {
     expect(ids(found(list, "POSTA", names))).toEqual(["outlook", "gmail"]);
     expect(ids(found(list, "ucetni", names))).toEqual(["outlook"]);
     expect(found(list, "posta nic-takoveho", names)).toEqual([]);
+  });
+
+  test("what was read before the person's return is still to be checked, each reading for itself", () => {
+    expect(outdated(null, null)).toBe(false);
+    expect(outdated(100, null)).toBe(true);
+    expect(outdated(100, 99)).toBe(true);
+    // The same moment does not prove it was read after the return.
+    expect(outdated(100, 100)).toBe(true);
+    expect(outdated(100, 101)).toBe(false);
+    const checking = (old: { overview: boolean; applications: boolean }) =>
+      connectionsList(
+        overview({ apps: [app("notion")], custom: [server("own", {})] }),
+        [application("active", "active")],
+        "en",
+        old,
+      )
+        .all.filter((entry) => entry.checking)
+        .map(({ kind }) => kind);
+    expect(checking({ overview: true, applications: false })).toEqual([
+      "composio",
+      "app",
+      "server",
+    ]);
+    expect(checking({ overview: false, applications: true })).toEqual([
+      "application",
+    ]);
+  });
+
+  test("an app is said to be missing only by a reading that succeeded", () => {
+    const list = connectionsList(overview(), null, "en");
+    const { id } = application("off");
+    const why = (
+      overviewIs: "waits" | "failed" | "read",
+      applicationsAre: "waits" | "failed" | "read",
+      shown: typeof list | null = list,
+    ) =>
+      [id, "nothing"].map((each) =>
+        missing(each, shown, {
+          overview: overviewIs,
+          applications: applicationsAre,
+        }),
+      );
+    expect(why("read", "failed")).toEqual(["applications-failed", "absent"]);
+    expect(why("read", "waits")).toEqual(["waits", "absent"]);
+    expect(why("read", "read")).toEqual(["absent", "absent"]);
+    expect(why("failed", "read")).toEqual(["absent", "overview-failed"]);
+    expect(why("failed", "read", null)).toEqual([
+      "overview-failed",
+      "overview-failed",
+    ]);
+    expect(why("waits", "failed", null)).toEqual(["waits", "waits"]);
+  });
+
+  test("an app that cannot be verified says so beside an account that expired", () => {
+    const says = (
+      extra: Partial<IntegrationApp>,
+      cards: readonly ApplicationCard[] = [],
+    ) =>
+      connectionsList(overview({ apps: [app("zoom", extra)] }), cards, "en")
+        .all.filter(({ kind }) => kind === "app" || kind === "application")
+        .map(saysItself);
+    const accounts = [account({ state: "expired" })];
+    expect(says({ connected: null, accounts })).toEqual([true]);
+    expect(says({ connected: false, accounts })).toEqual([false]);
+    // An Application's account says it already; what no account says is said.
+    expect(says({ accounts }, [application("unknown", "unknown")])[0]).toBe(
+      false,
+    );
+    expect(says({ accounts }, [application("unknown", "expired")])[0]).toBe(
+      true,
+    );
+    expect(says({ accounts }, [application("pending", "active")])[0]).toBe(
+      true,
+    );
+  });
+
+  test("an Application offers only what the Launchpad takes in its state", () => {
+    const offers = (card: ApplicationCard) =>
+      entryOf(connectionsList(overview(), [card], "en"), card.id)?.accounts.map(
+        ({ again, leave }) => [again, leave?.kind ?? null],
+      );
+    expect(offers(application("pending", "expired", "active"))).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+    expect(offers(application("unsupported", "expired"))).toEqual([
+      [null, "disconnect"],
+    ]);
+    expect(offers(application("active", "active", "expired"))).toEqual([
+      [null, "disconnect"],
+      ["sign-in", "disconnect"],
+    ]);
+    expect(offers(application("expired", "expired"))).toEqual([
+      ["sign-in", "disconnect"],
+    ]);
+    // All expired and still unknown: the Application did not answer.
+    expect(offers(application("unknown", "expired"))).toEqual([
+      [null, "disconnect"],
+    ]);
+    expect(offers(application("unknown", "expired", "unknown"))?.[0]).toEqual([
+      "sign-in",
+      "disconnect",
+    ]);
+  });
+
+  test("Composio signed in but off for agents leads to its switch, not to a sign-in", () => {
+    const base = overview();
+    const step = (source: IntegrationsOverview["sources"]["composio"]) => {
+      const entry = entryOf(
+        connectionsList(
+          {
+            ...base,
+            composio: { ...base.composio, ready: false },
+            sources: { ...base.sources, composio: source },
+            apps: [
+              app("trello", { path: { path: "composio", signIn: true } }),
+              app("notion"),
+            ],
+          },
+          null,
+          "en",
+        ),
+        "trello",
+      );
+      return entry?.kind === "app" ? entry.step : null;
+    };
+    expect(step("off")).toBe("tools");
+    expect(step("signed-out")).toBe("connect");
+  });
+
+  test("one account that works does not hide another that waits", () => {
+    const list = connectionsList(
+      overview({
+        apps: [
+          app("airtable", { connected: true, accounts: [account()] }),
+          app("notion", {
+            connected: true,
+            accounts: [account(), account({ state: "expired" })],
+          }),
+          app("zoom", {
+            connected: true,
+            // Not used, so nobody has to sign in to it again.
+            accounts: [account(), account({ state: "expired", spare: true })],
+          }),
+        ],
+      }),
+      null,
+      "en",
+    );
+    expect(ids(list.mine)).toEqual(["notion", "composio", "airtable", "zoom"]);
+  });
+
+  test("the handle of a sign-in that waits does not get into the screen", () => {
+    const card = application("pending", "active");
+    const read = readApplications({
+      applications: [{ ...card, session: "b".repeat(32) }],
+    });
+    expect(read).toEqual([card]);
+    expect(JSON.stringify(read)).not.toContain("session");
+    expect(readApplications({ applications: [{ id: "no" }] })).toBeNull();
   });
 
   test("a source that could not be read is said, one that is only not here is not", () => {

@@ -1,6 +1,7 @@
 import { useGT } from "gt-react";
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { Page, SectionLabel } from "~/components/Page";
+import { Stale } from "~/components/Stale";
 import { Button } from "~/components/ui/button";
 import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
@@ -32,9 +33,15 @@ export function BackToList() {
 export function AppView({
   entry,
   nameRef,
+  status,
+  trouble,
 }: Readonly<{
   entry: AppEntry | ApplicationEntry;
   nameRef: Ref<HTMLHeadingElement>;
+  /** What is being done with the connections, while it is. */
+  status: string;
+  /** What of it could not be read. */
+  trouble: ReactNode;
 }>) {
   const gt = useGT();
   const accountWords = useAccountWords();
@@ -43,56 +50,70 @@ export function AppView({
   const { accounts } = entry;
   const about = entry.kind === "app" ? entry.about : null;
   return (
-    <Page title={entry.name} titleRef={nameRef} above={<BackToList />}>
-      <div className="mt-4 rounded-xl border bg-card">
-        <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
-          <ServiceMark entry={entry} className="size-10 rounded-[0.625rem]" />
-          <div className="grid min-w-0 flex-1 gap-0.5">
-            <p className="text-pretty text-sm leading-5">{about ?? field}</p>
-            {about === null ? null : (
-              <p className="text-muted-foreground text-xs leading-4.5">
-                {field}
-              </p>
-            )}
-          </div>
-          <div className="flex gap-0.5 max-sm:w-full max-sm:*:flex-1">
-            <EntryActions entry={entry} />
-          </div>
+    <Page
+      title={entry.name}
+      titleRef={nameRef}
+      above={
+        <div className="flex items-center justify-between gap-3">
+          <BackToList />
+          <p role="status" className="text-muted-foreground text-xs">
+            {status}
+          </p>
         </div>
-        {said === null || said.text === about ? null : (
-          <div className="border-t px-4 py-3">
-            <State
-              said={said}
-              dot={said.tone !== "quiet"}
-              className="text-sm leading-5"
-            />
+      }
+    >
+      {trouble === null ? null : <div className="mt-4">{trouble}</div>}
+      <Stale stale={entry.checking}>
+        <div className="mt-4 rounded-xl border bg-card">
+          <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
+            <ServiceMark entry={entry} className="size-10 rounded-[0.625rem]" />
+            <div className="grid min-w-0 flex-1 gap-0.5">
+              <p className="text-pretty text-sm leading-5">{about ?? field}</p>
+              {about === null ? null : (
+                <p className="text-muted-foreground text-xs leading-4.5">
+                  {field}
+                </p>
+              )}
+            </div>
+            <div className="flex gap-0.5 max-sm:w-full max-sm:*:flex-1">
+              <EntryActions entry={entry} />
+            </div>
           </div>
+          {said === null || said.text === about ? null : (
+            <div className="border-t px-4 py-3">
+              <State
+                said={said}
+                dot={said.tone !== "quiet"}
+                className="text-sm leading-5"
+              />
+            </div>
+          )}
+        </div>
+        {accounts.length === 0 ? null : (
+          <section aria-labelledby="accounts" className="mt-6">
+            <SectionLabel id="accounts" count={accounts.length}>
+              {gt`Accounts`}
+            </SectionLabel>
+            <ul className="mt-2.5 divide-y rounded-xl border bg-card">
+              {accounts.map((account) => (
+                <li
+                  key={account.key}
+                  className="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2"
+                >
+                  <State
+                    said={accountWords(account)}
+                    dot
+                    className="flex-[1_1_12rem] text-sm leading-5"
+                  />
+                  <div className="flex shrink-0 items-center gap-0.5">
+                    <AccountActions entry={entry} account={account} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
-      </div>
-      {accounts.length === 0 ? null : (
-        <section aria-labelledby="accounts" className="mt-6">
-          <SectionLabel id="accounts" count={accounts.length}>
-            {gt`Accounts`}
-          </SectionLabel>
-          <ul className="mt-2.5 divide-y rounded-xl border bg-card">
-            {accounts.map((account) => (
-              <li
-                key={account.key}
-                className="flex min-h-13 flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2"
-              >
-                <State
-                  said={accountWords(account)}
-                  dot
-                  className="flex-[1_1_12rem] text-sm leading-5"
-                />
-                <div className="flex shrink-0 items-center gap-0.5">
-                  <AccountActions entry={entry} account={account} />
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      </Stale>
       <section aria-labelledby="how" className="mt-6">
         <SectionLabel id="how">{gt`How it works`}</SectionLabel>
         <ul className="mt-2.5 grid max-w-[68ch] gap-2 text-pretty text-muted-foreground text-sm leading-5">
@@ -122,7 +143,7 @@ function How({ entry }: Readonly<{ entry: AppEntry | ApplicationEntry }>) {
       );
     else if (path.path === "composio")
       lines.push(
-        path.signIn
+        path.signIn && entry.step !== "tools"
           ? gt`It connects through Composio, a service of another company, which holds the sign-in. You sign in to Composio first.`
           : gt`It connects through Composio, a service of another company, which holds the sign-in.`,
         shared,

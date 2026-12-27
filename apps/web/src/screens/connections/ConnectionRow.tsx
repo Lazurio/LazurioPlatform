@@ -1,9 +1,16 @@
+import { settingsPath } from "@lazurio/platform/launchpad/routes";
 import { useGT } from "gt-react";
 import type { ReactNode } from "react";
 import { OwnTab } from "~/components/OwnTab";
+import { Stale } from "~/components/Stale";
 import { PlaceLink } from "~/host/PlaceLink";
 import { cn } from "~/lib/utils";
-import { type AccountShown, type Entry, placeOf } from "./connectionsView";
+import {
+  type AccountShown,
+  type Entry,
+  placeOf,
+  saysItself,
+} from "./connectionsView";
 import { ServiceMark } from "./ServiceMark";
 import { type Said, type Tone, useAccountWords, useEntryWords } from "./words";
 
@@ -48,11 +55,11 @@ export function AccountActions({
   const gt = useGT();
   const about = `${entry.name} · ${account.label ?? gt`Account without a name`}`;
   const again =
-    account.state === "expired"
+    account.again === "sign-in"
       ? gt`Sign in again`
-      : account.state === "failed"
+      : account.again === "retry"
         ? gt`Try again`
-        : account.state === "pending"
+        : account.again === "finish"
           ? gt`Finish`
           : null;
   return (
@@ -90,30 +97,33 @@ export function EntryActions({ entry }: Readonly<{ entry: Entry }>) {
       {label}
     </OwnTab>
   );
+  const tools = (label: string) => (
+    <OwnTab
+      size="sm"
+      variant="ghost-muted"
+      href={settingsPath("tools")}
+      aria-description={entry.name}
+    >
+      {label}
+    </OwnTab>
+  );
   switch (entry.kind) {
     case "app":
-      if (entry.path.path === "tool")
-        return (
-          <OwnTab
-            size="sm"
-            variant="ghost-muted"
-            href="/settings/tools"
-            aria-description={entry.name}
-          >
-            {gt`Manage`}
-          </OwnTab>
-        );
+      if (entry.path.path === "tool") return tools(gt`Manage`);
       if (entry.more) return step(gt`+ Account`, "ghost-muted");
       // Whether it is connected is not known: nothing offers to connect it.
       if (entry.standing !== "none" || entry.accounts.length > 0) return null;
       return entry.step === "connect"
         ? step(gt`Connect`, "outline")
-        : entry.step === "ask"
-          ? step(gt`What it needs`, "ghost-muted")
-          : null;
+        : entry.step === "tools"
+          ? tools(gt`Open the tools`)
+          : entry.step === "ask"
+            ? step(gt`What it needs`, "ghost-muted")
+            : null;
     case "application":
       if (entry.state === "off") return step(gt`Connect`, "outline");
-      if (entry.state === "pending") return step(gt`Finish`, "outline");
+      // The sign-in ends where it began; its page can only cancel it.
+      if (entry.state === "pending") return step(gt`Manage`, "ghost-muted");
       return null;
     case "server":
       return (
@@ -160,20 +170,24 @@ export function ConnectionRow({ entry }: Readonly<{ entry: Entry }>) {
   const { accounts } = entry;
   const [only] = accounts;
   const single = accounts.length === 1 ? only : undefined;
-  const said = accounts.length === 0 ? entryWords(entry) : null;
-  const below =
-    single !== undefined &&
-    (single.state === "expired" ||
-      single.state === "failed" ||
-      single.state === "pending");
+  const said = saysItself(entry) ? entryWords(entry) : null;
+  const below = single !== undefined && single.again !== null;
   const line: ReactNode =
-    single !== undefined ? (
-      <State said={accountWords(single)} dot />
-    ) : said !== null ? (
-      <State said={said} dot={said.tone !== "quiet"} />
-    ) : null;
+    single === undefined && said === null ? null : (
+      <>
+        {single === undefined ? null : (
+          <State said={accountWords(single)} dot />
+        )}
+        {said === null ? null : (
+          <State said={said} dot={said.tone !== "quiet"} />
+        )}
+      </>
+    );
   return (
-    <li className="grid min-h-13 min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] content-center items-center gap-x-2.5 border-b px-2 py-2">
+    <Stale
+      stale={entry.checking}
+      className="grid min-h-13 min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] content-center items-center gap-x-2.5 px-2 py-2"
+    >
       <ServiceMark
         entry={entry}
         className={line === null ? "" : "sm:row-span-2"}
@@ -215,7 +229,7 @@ export function ConnectionRow({ entry }: Readonly<{ entry: Entry }>) {
           ))}
         </ul>
       )}
-    </li>
+    </Stale>
   );
 }
 

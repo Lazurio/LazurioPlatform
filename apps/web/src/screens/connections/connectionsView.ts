@@ -20,6 +20,7 @@ import {
   isApplicationKey,
   normalize,
   offered,
+  parseApplications,
   serverReconnects,
 } from "@lazurio/platform/launchpad/integrations-view";
 import {
@@ -47,6 +48,9 @@ export type AccountShown = Readonly<{
   /** Null for an account without a name of its own. */
   label: string | null;
   state: AccountState | "unknown" | "spare";
+  /** The step that makes it work again; null where there is none, or the
+   * Launchpad would refuse it now. */
+  again: "sign-in" | "retry" | "finish" | null;
   /** Where it is disconnected or managed; null where nothing here can. */
   leave: Readonly<{ kind: "disconnect" | "manage"; href: string }> | null;
 }>;
@@ -56,6 +60,8 @@ export type NextStep =
   | "connect"
   /** Lazurio may connect it once somebody allows or sets it up. */
   | "ask"
+  /** Composio is signed in, but its switch for agents is off in the tools. */
+  | "tools"
   | "none";
 
 type Common = Readonly<{
@@ -65,6 +71,9 @@ type Common = Readonly<{
   name: string;
   field: Field;
   standing: Standing;
+  /** The person was at the page that changes it and it is not read since: it
+   * shows how it stood, and nothing acts on that. */
+  checking: boolean;
   accounts: readonly AccountShown[];
   /** The Launchpad's own page of it. */
   page: string;
@@ -128,16 +137,29 @@ const catalogOf = (id: string): CatalogApp | undefined =>
     ? microsoft365Card
     : integrationsCatalog.apps.find((app) => app.id === id);
 
+const steps: Readonly<
+  Record<AccountShown["state"], NonNullable<AccountShown["again"]> | null>
+> = {
+  expired: "sign-in",
+  failed: "retry",
+  pending: "finish",
+  connected: null,
+  unknown: null,
+  spare: null,
+};
+
 function accountShown(
   app: IntegrationApp,
   account: IntegrationAccount,
   index: number,
   composioDisconnects: boolean,
 ): AccountShown {
+  const state = account.spare ? "spare" : account.state;
   return {
     key: `${account.path}:${account.selector ?? index}`,
     label: account.label,
-    state: account.spare ? "spare" : account.state,
+    state,
+    again: steps[state],
     leave:
       account.selector !== null &&
       (account.manage === null || composioDisconnects)
@@ -152,6 +174,7 @@ function appEntry(
   app: IntegrationApp,
   overview: IntegrationsOverview,
   locale: "cs" | "en",
+  checking: boolean,
 ): AppEntry {
   const entry = catalogOf(app.id);
   const { path } = app;
@@ -175,18 +198,25 @@ function appEntry(
           : accounts.some((account) => account.state !== "spare")
             ? "attention"
             : "none",
+    checking,
     accounts,
     page: integrationsPath("all", app.id),
     path,
     harness: app.harness !== undefined,
     unknown: app.unknown ?? null,
+    // The Launchpad's own rule (`cardView`): no sign-in is asked for where
+    // there is one.
     step:
-      connects || (path.path === null && path.missing === "tool")
-        ? "connect"
-        : path.path === null &&
-            (path.missing === "company-app" || path.missing === "composio")
-          ? "ask"
-          : "none",
+      path.path === "composio" &&
+      path.signIn &&
+      overview.sources.composio === "off"
+        ? "tools"
+        : connects || (path.path === null && path.missing === "tool")
+          ? "connect"
+          : path.path === null &&
+              (path.missing === "company-app" || path.missing === "composio")
+            ? "ask"
+            : "none",
     more: connects && accounts.some((account) => account.state === "connected"),
     words: [
       app.id,
@@ -203,7 +233,28 @@ function appEntry(
   };
 }
 
-function applicationEntry(app: ApplicationCard): ApplicationEntry {
+/** An Application as the screen knows it: without the handle of a sign-in
+ * that waits, which only the page that takes the step needs. */
+export type Application = Omit<ApplicationCard, "session">;
+
+export function readApplications(
+  value: unknown,
+): readonly Application[] | null {
+  return (
+    parseApplications(value)?.map(({ id, name, module, state, accounts }) => ({
+      id,
+      name,
+      module,
+      state,
+      accounts,
+    })) ?? null
+  );
+}
+
+function applicationEntry(
+  app: Application,
+  checking: boolean,
+): ApplicationEntry {
   const page = integrationsPath("all", app.id);
   const standings: Readonly<Record<ApplicationCard["state"], Standing>> = {
     active: "connected",
@@ -213,6 +264,14 @@ function applicationEntry(app: ApplicationCard): ApplicationEntry {
     off: "none",
     unsupported: app.accounts.length > 0 ? "attention" : "none",
   };
+  // What the Launchpad takes (`createApplicationIntegrations`): nothing while
+  // a sign-in waits, and no sign-in where the Application takes no agents or
+  // did not answer whether it does, which it is asked once all have expired.
+  const signsIn =
+    app.state !== "pending" &&
+    app.state !== "unsupported" &&
+    (app.state !== "unknown" ||
+      app.accounts.some((account) => account.state === "unknown"));
   return {
     kind: "application",
     key: `application:${app.id}`,
@@ -220,11 +279,14 @@ function applicationEntry(app: ApplicationCard): ApplicationEntry {
     name: app.name,
     field: "applications",
     standing: standings[app.state],
+    checking,
     accounts: app.accounts.map((account) => ({
       key: account.id,
       label: account.name,
       state: account.state === "active" ? "connected" : account.state,
-      leave: { kind: "disconnect", href: page },
+      again: signsIn && account.state === "expired" ? "sign-in" : null,
+      leave:
+        app.state === "pending" ? null : { kind: "disconnect", href: page },
     })),
     page,
     state: app.state,
@@ -232,7 +294,7 @@ function applicationEntry(app: ApplicationCard): ApplicationEntry {
   };
 }
 
-function serverEntry(server: CustomServer): ServerEntry {
+function serverEntry(server: CustomServer, checking: boolean): ServerEntry {
   return {
     kind: "server",
     key: `server:${server.id}`,
@@ -243,6 +305,7 @@ function serverEntry(server: CustomServer): ServerEntry {
       server.state === "connected" || server.state === "ready"
         ? "connected"
         : "attention",
+    checking,
     accounts: [],
     page: customServerPath(server.id),
     server,
@@ -251,7 +314,10 @@ function serverEntry(server: CustomServer): ServerEntry {
   };
 }
 
-function composioEntry(overview: IntegrationsOverview): ComposioEntry {
+function composioEntry(
+  overview: IntegrationsOverview,
+  checking: boolean,
+): ComposioEntry {
   const { composio, sources } = overview;
   const target = composio.organization?.state;
   const state: ComposioEntry["state"] = !composio.allowed
@@ -281,6 +347,7 @@ function composioEntry(overview: IntegrationsOverview): ComposioEntry {
     name: "Composio",
     field: "other",
     standing: standings[state],
+    checking,
     accounts: [],
     // Its account, its switch for agents and its sign-in are in the tools; the
     // organization and the update are explained on the page of Connections.
@@ -305,29 +372,50 @@ export type ConnectionsList = Readonly<{
   all: readonly Entry[];
 }>;
 
+/** The Launchpad's two readings: the apps with the servers, and the
+ * Organization's Applications. */
+export type Readings<A> = Readonly<{ overview: A; applications: A }>;
+
+/** Whether what was read at `readAt` (null: nothing yet) is older than the
+ * person's return from a page that may have changed it. */
+export const outdated = (
+  returned: number | null,
+  readAt: number | null,
+): boolean => returned !== null && (readAt === null || readAt <= returned);
+
 /** The list. `applications` is null while they are not read. */
 export function connectionsList(
   overview: IntegrationsOverview,
-  applications: readonly ApplicationCard[] | null,
+  applications: readonly Application[] | null,
   locale: "cs" | "en",
+  checking: Readings<boolean> = { overview: false, applications: false },
 ): ConnectionsList {
-  const composio = composioEntry(overview);
-  const apps = overview.apps.map((app) => appEntry(app, overview, locale));
+  const composio = composioEntry(overview, checking.overview);
+  const apps = overview.apps.map((app) =>
+    appEntry(app, overview, locale, checking.overview),
+  );
   const hidden = new Set(
     overview.apps.filter((app) => !offered(app)).map((app) => `app:${app.id}`),
   );
   const all: readonly Entry[] = [
     composio,
-    ...(applications ?? []).map(applicationEntry),
+    ...(applications ?? []).map((app) =>
+      applicationEntry(app, checking.applications),
+    ),
     ...apps,
-    ...overview.custom.map(serverEntry),
+    ...overview.custom.map((server) => serverEntry(server, checking.overview)),
   ];
   // An app whose accounts are known is the person's, whatever is not.
   const isMine = (entry: Entry) =>
     entry.standing === "connected" ||
     entry.standing === "attention" ||
     (entry.standing === "unknown" && entry.accounts.length > 0);
-  const waits = (entry: Entry) => (entry.standing === "attention" ? 0 : 1);
+  // One account that works does not hide another that waits.
+  const waits = (entry: Entry) =>
+    entry.standing === "attention" ||
+    entry.accounts.some(({ state }) => steps[state] !== null)
+      ? 0
+      : 1;
   const more = all.filter(
     (entry) =>
       entry.standing === "none" && entry !== composio && !hidden.has(entry.key),
@@ -359,7 +447,7 @@ export function found(
   const rank = (entry: Entry): number =>
     entry.standing === "connected" || entry.standing === "attention"
       ? 0
-      : entry.kind === "app" && entry.step !== "connect"
+      : entry.kind === "app" && (entry.step === "ask" || entry.step === "none")
         ? 2
         : 1;
   return list.all
@@ -387,8 +475,39 @@ export const entryOf = (
       (entry.kind === "app" || entry.kind === "application") && entry.id === id,
   ) ?? null;
 
-/** Whether a place names an Application, which has a reading of its own. */
-export const namesApplication = (id: string): boolean => isApplicationKey(id);
+/** Whether the entry's own line stands beside its accounts: where it says
+ * what none of them does. */
+export const saysItself = (entry: Entry): boolean =>
+  entry.accounts.length === 0 ||
+  (entry.standing === "unknown" &&
+    !entry.accounts.some((account) => account.state === "unknown")) ||
+  (entry.kind === "application" &&
+    (entry.state === "pending" || entry.state === "unsupported"));
+
+/** How far a reading is: without an answer yet, its last one failed, or it
+ * answered. */
+export type Reading = "waits" | "failed" | "read";
+
+/** Why a place's app is not in the list (null: there is no list yet). An
+ * Application has a reading of its own, and only a reading that succeeded can
+ * say that there is none. */
+export function missing(
+  id: string,
+  list: ConnectionsList | null,
+  readings: Readings<Reading>,
+): "waits" | "absent" | "overview-failed" | "applications-failed" {
+  if (list === null || !isApplicationKey(id))
+    return readings.overview === "waits"
+      ? "waits"
+      : readings.overview === "failed"
+        ? "overview-failed"
+        : "absent";
+  return readings.applications === "waits"
+    ? "waits"
+    : readings.applications === "failed"
+      ? "applications-failed"
+      : "absent";
+}
 
 /** A part of the reading that failed, so what it holds is missing. */
 export type Trouble = "tools" | "executor" | "composio";

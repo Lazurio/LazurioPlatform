@@ -2,13 +2,13 @@ import { useAtom } from "@effect/atom-react";
 import type { IntegrationsOverview } from "@lazurio/platform/integrations/model";
 import { customServerPath } from "@lazurio/platform/launchpad/routes";
 import { useGT } from "gt-react";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef } from "react";
 import { OwnTab } from "~/components/OwnTab";
 import { Button } from "~/components/ui/button";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
 import { ComposioCard } from "./ComposioCard";
 import { ConnectionRow } from "./ConnectionRow";
-import { fieldAtom } from "./connectionsAtoms";
+import { fieldAtom, wholeAtom } from "./connectionsAtoms";
 import {
   type ConnectionsList,
   type Entry,
@@ -36,7 +36,7 @@ export function ListView({
   const gt = useGT();
   const names = useFieldNames();
   const [field, setField] = useAtom(fieldAtom);
-  const [whole, setWhole] = useState(false);
+  const [whole, setWhole] = useAtom(wholeAtom);
   const { mine, unverified, composio, more } = list;
 
   if (search.trim() !== "") {
@@ -133,7 +133,9 @@ export function ListView({
 const Rows = ({ entries }: Readonly<{ entries: readonly Entry[] }>) => (
   <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,20rem),1fr))] gap-x-4">
     {entries.map((entry) => (
-      <ConnectionRow key={entry.key} entry={entry} />
+      <li key={entry.key} className="grid min-w-0 border-b">
+        <ConnectionRow entry={entry} />
+      </li>
     ))}
   </ul>
 );
