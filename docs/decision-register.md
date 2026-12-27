@@ -2090,6 +2090,7 @@ In GitHub's sidebar only the assignee is required. Type, priority and labels are
 | A change of a module, its next version, a failure of a module | whoever answers for the module |
 | A rule for the whole Organization, personal data, payments for services, company accounts | Organization Owner |
 | A failure of Lazurio or of a server | whoever operates the Environment |
+| Whoever answers for it lacks the right | Organization Admin |
 | Nobody can tell | whoever filed it, until they pass it on |
 
 **What it amends.** In an Organization where the standard holds, agents assign and close requests themselves, no longer file every uncertainty (0163), and a request for the Admin has one assignee and no fixed title (0230); those entries are amended accordingly. How an agent asks its own user in a chat stays with 0211, who takes a pull request to `main` with 0103 and 0222, and that a mention hands no work over with 0218.
