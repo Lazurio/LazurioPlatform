@@ -20,6 +20,7 @@ import type { MessageKey } from "./messages";
 import { pacedReading } from "./paced-reading";
 import type { PageRoute } from "./routes";
 import { fill } from "./update-view";
+import { nextUpload } from "./upload-turns";
 
 type Copy = Readonly<Record<MessageKey, string>>;
 
@@ -59,9 +60,9 @@ type DrawnList = {
 // download is a plain link, which the session cookie admits and the browser
 // saves itself (resumable, at any size); locally the session token cannot
 // ride on a link, so the page fetches the file with it and saves the result.
-// Uploads go one at a time, from the file picker or a drop anywhere on the
-// page, each with its own progress, and never replace a file: the server
-// picks a free name. Every value from the server is drawn with textContent.
+// Uploads go a few small files or one large at a time, from the file picker
+// or a drop anywhere on the page, each with its own progress, and never
+// replace a file: the server picks a free name. Every value from the server is drawn with textContent.
 export function createFilesPanel(
   options: Readonly<{
     /** A read-only GET with the page's credential. */
@@ -116,7 +117,6 @@ export function createFilesPanel(
   // The list on the page. Null while the page shows anything but a list.
   let drawn: DrawnList | null = null;
   const uploads: Upload[] = [];
-  let sending = false;
   let dragging = 0;
 
   const element = <K extends keyof HTMLElementTagNameMap>(
@@ -624,17 +624,15 @@ export function createFilesPanel(
     });
   }
 
-  async function pump() {
-    if (sending) return;
-    sending = true;
-    try {
-      for (;;) {
-        const next = uploads.find((upload) => upload.state === "queued");
-        if (next === undefined) break;
-        await send(next);
-      }
-    } finally {
-      sending = false;
+  /** Begins what may go now; each one that ends makes room for the next. */
+  function pump() {
+    for (;;) {
+      const next = nextUpload(
+        uploads.filter(({ state }) => state === "queued"),
+        uploads.filter(({ state }) => state === "uploading"),
+      );
+      if (next === undefined) return;
+      void send(next).then(pump);
     }
   }
 
@@ -676,7 +674,7 @@ export function createFilesPanel(
       renderUpload(upload);
     }
     uploadsSection.hidden = false;
-    void pump();
+    pump();
   }
 
   uploadButton.addEventListener("click", () => input.click());

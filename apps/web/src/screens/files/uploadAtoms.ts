@@ -1,5 +1,6 @@
 import { filesError, uploadPath } from "@lazurio/platform/launchpad/files-view";
 import { pacedReading } from "@lazurio/platform/launchpad/paced-reading";
+import { nextUpload } from "@lazurio/platform/launchpad/upload-turns";
 import { Atom } from "effect/reactivity";
 import { leaveToHost, placeAtom } from "~/host/host";
 import { keep, kept } from "~/host/tab";
@@ -7,8 +8,9 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { folderAtom } from "./filesAtoms";
 import { placeOf } from "./filesView";
 
-// Uploads of the Files screen. They go one at a time, each with its own
-// progress, and never replace a file: the server picks a free name.
+// Uploads of the Files screen. They go a few small files or one large at a
+// time, each with its own progress, and never replace a file: the server
+// picks a free name.
 
 export type UploadState =
   | Readonly<{ kind: "queued" }>
@@ -80,7 +82,7 @@ type Job = Readonly<{
   folder: readonly string[];
 }>;
 const queue: Job[] = [];
-let running: Readonly<{ id: number; request: XMLHttpRequest }> | null = null;
+const running = new Map<Job, XMLHttpRequest>();
 
 function say(id: number, state: UploadState) {
   appAtomRegistry.update(uploadsAtom, (uploads) =>
@@ -149,15 +151,23 @@ function readAgain(folder: readonly string[]) {
   );
 }
 
+/** Begins what may go now; each one that ends makes room for the next. */
 function next() {
-  const job = running === null ? queue.shift() : undefined;
-  if (job === undefined) return;
+  for (;;) {
+    const job = nextUpload(queue, [...running.keys()]);
+    if (job === undefined) return;
+    queue.splice(queue.indexOf(job), 1);
+    send(job);
+  }
+}
+
+function send(job: Job) {
   const { id, file, folder } = job;
   const request = new XMLHttpRequest();
-  running = { id, request };
+  running.set(job, request);
   say(id, { kind: "sending", percent: 0 });
   const finish = (state: UploadState) => {
-    running = null;
+    running.delete(job);
     say(id, state);
     if (state.kind === "stored") rememberUnderWay();
     // Some browsers end the upload of a closing page before the page itself,
@@ -215,10 +225,11 @@ export function upload(files: readonly File[], folder: readonly string[]) {
 }
 
 export function cancelUpload(id: number) {
-  if (running?.id === id) {
-    running.request.abort();
-    return;
-  }
+  for (const [job, request] of running)
+    if (job.id === id) {
+      request.abort();
+      return;
+    }
   const place = queue.findIndex((job) => job.id === id);
   if (place === -1) return;
   queue.splice(place, 1);

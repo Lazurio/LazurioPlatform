@@ -481,3 +481,83 @@ inBrowser(
     ).toEqual({ away: 0, names: 2, waiting: 0 });
   },
 );
+
+inBrowser(
+  "small files go a few at a time, a large one alone, and equal names one after another",
+  async () => {
+    expect(
+      await run(`
+        await page.go("/files");
+        await page.next().answer([]);
+        const seen = [];
+        const note = () => seen.push(page.sending().join(" "));
+        await page.choose(["1", "2", "3", "2", "4", "5"]);
+        note();
+        await page.choose(["large"], 5 * 1024 * 1024);
+        await page.choose(["6"]);
+        await page.store("2");
+        note();
+        await page.store("2", "2 (2)");
+        await page.store("1");
+        await page.store("3");
+        note();
+        await page.store("4");
+        await page.store("5");
+        note();
+        await page.store("large");
+        note();
+        await page.store("6");
+        return { seen, uploads: page.uploads() };
+      `),
+    ).toEqual({
+      seen: ["1 2 3 4", "1 3 4 2", "4 5", "large", "6"],
+      uploads: [
+        "1: Uploaded",
+        "2: Uploaded",
+        "3: Uploaded",
+        "2: Uploaded as 2 (2)",
+        "4: Uploaded",
+        "5: Uploaded",
+        "large: Uploaded",
+        "6: Uploaded",
+      ],
+    });
+  },
+);
+
+inBrowser(
+  "one upload fails and one is cancelled: the others go on, and cancelling the rest ends them",
+  async () => {
+    expect(
+      await run(`
+        await page.go("/files");
+        await page.next().answer([]);
+        await page.choose(["1", "2", "3", "4", "5", "6", "7"]);
+        const cancel = async (name) => {
+          document.querySelector('button[aria-label*="' + name + '"]').click();
+          await new Promise((done) => setTimeout(done));
+        };
+        await page.sent("1").answer(507, { error: "disk-full" });
+        await page.sent("2").end("error");
+        await cancel("3");
+        await cancel("7");
+        const sending = page.sending();
+        for (const name of ["4", "5", "6"]) await cancel(name);
+        return { sending, left: page.sending(), uploads: page.uploads(), read: page.waiting() };
+      `),
+    ).toEqual({
+      sending: ["4", "5", "6"],
+      left: [],
+      uploads: [
+        "1: Not enough free space in this Environment.",
+        "2: The upload was interrupted. Try again.",
+        "3: Cancelled",
+        "4: Cancelled",
+        "5: Cancelled",
+        "6: Cancelled",
+        "7: Cancelled",
+      ],
+      read: 0,
+    });
+  },
+);

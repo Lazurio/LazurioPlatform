@@ -2954,15 +2954,18 @@ carry the session token, so a plain click fetches `/api/files/download` or
 opens the address as a link does.
 
 **Uploads.** A drop anywhere on the page, or the picker, queues the files for the folder
-shown; a dropped folder is skipped and said so. One file at a time goes to
-`POST /api/files/upload` (XMLHttpRequest for its upload progress, the session token
-locally, the same origin and cookie behind a gateway), each with its row: name, a
-progress bar, the state ("Waiting", "Uploading, 45%", "Uploaded", "Uploaded as
-report (2).docx", or why not) and Cancel while it waits or runs. The folder shown is read
-again after the first upload into it and after the last one, and in between one reading at a
-time, at most every two seconds (`src/launchpad/paced-reading.ts`, the same for the Files
-screen in Chat): the server reads the whole folder every time. A finished upload is read out once in a screen-reader-only
-live region. A 401 behind a gateway re-enters through the sign-in.
+shown; a dropped folder is skipped and said so. Each goes to `POST /api/files/upload`
+(XMLHttpRequest for its upload progress, the session token locally, the same origin and
+cookie behind a gateway) with a row of its own: name, a progress bar, the state
+("Waiting", "Uploading, 45%", "Uploaded", "Uploaded as report (2).docx", or why not) and
+Cancel while it waits or runs. At most four go at once, while they are together at most
+4 MiB; a larger file goes alone, nothing overtakes it, and files of one name go one after
+another, so the first one chosen keeps the plain name (`src/launchpad/upload-turns.ts`).
+The folder shown is read again after the first upload into it and after the last one, and
+in between one reading at a time, at most every two seconds
+(`src/launchpad/paced-reading.ts`): the server reads the whole folder every time. Both
+rules are the Files screen's in Chat too. A finished upload is read out once in a
+screen-reader-only live region. A 401 behind a gateway re-enters through the sign-in.
 
 **CLI.** `lazurio files link <path> [--folder <absolute Folder>] [--json]` prints the
 link of a file or folder in `~/Documents` or `~/Downloads` with the same rules and

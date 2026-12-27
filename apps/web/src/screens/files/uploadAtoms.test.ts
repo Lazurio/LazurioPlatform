@@ -1,4 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
+import { uploadBytesAtOnce } from "@lazurio/platform/launchpad/upload-turns";
 import { placeAtom } from "~/host/host";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { folderAtom } from "./filesAtoms";
@@ -51,7 +52,9 @@ test("only an upload that has not begun is surely not stored once it is cancelle
   }
   globalThis.XMLHttpRequest = Silent as unknown as typeof XMLHttpRequest;
   try {
-    upload([new File(["a"], "a.txt"), new File(["b"], "b.txt")], []);
+    // A large file goes alone.
+    const large = new Uint8Array(uploadBytesAtOnce + 1);
+    upload([new File([large], "a.txt"), new File(["b"], "b.txt")], []);
     const states = () =>
       appAtomRegistry.get(uploadsAtom).map(({ state }) => state);
     expect(states().map(({ kind }) => kind)).toEqual(["sending", "queued"]);
@@ -106,6 +109,58 @@ test("the folder is read after the first upload and after the last one, not afte
   } finally {
     release();
     appAtomRegistry.set(placeAtom, null);
+    asked.mockRestore();
+    globalThis.XMLHttpRequest = real;
+  }
+});
+
+test("small files go a few at a time, and each one that ends or is cancelled makes room for the next", async () => {
+  const real = globalThis.XMLHttpRequest;
+  const sent: Sent[] = [];
+  class Sent extends EventTarget {
+    readonly upload = new EventTarget();
+    status = 0;
+    responseText = "";
+    open() {}
+    setRequestHeader() {}
+    send() {
+      sent.push(this);
+    }
+    abort() {
+      this.dispatchEvent(new Event("abort"));
+    }
+  }
+  globalThis.XMLHttpRequest = Sent as unknown as typeof XMLHttpRequest;
+  const asked = spyOn(globalThis, "fetch").mockImplementation((async () =>
+    Response.json({ path: "few", entries: [] })) as unknown as typeof fetch);
+  const mine = () =>
+    appAtomRegistry
+      .get(uploadsAtom)
+      .filter(({ folder }) => folder[0] === "few");
+  const kinds = () => mine().map(({ state }) => state.kind);
+  try {
+    upload(
+      Array.from({ length: 7 }, (_, index) => new File(["a"], `${index}`)),
+      ["few"],
+    );
+    expect(sent).toHaveLength(4);
+    // The connection of one breaks, another is cancelled: the rest go on.
+    sent[1]?.dispatchEvent(new Event("error"));
+    cancelUpload(mine()[2]?.id ?? 0);
+    expect(sent).toHaveLength(6);
+    expect(kinds()).toEqual([
+      "sending",
+      "failed",
+      "cancelled",
+      "sending",
+      "sending",
+      "sending",
+      "queued",
+    ]);
+    for (const { id } of mine()) cancelUpload(id);
+    expect(kinds().filter((kind) => kind === "cancelled")).toHaveLength(6);
+    expect(sent.length).toBeLessThanOrEqual(7);
+  } finally {
     asked.mockRestore();
     globalThis.XMLHttpRequest = real;
   }

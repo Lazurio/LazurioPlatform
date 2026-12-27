@@ -7195,6 +7195,8 @@ download, a ZIP of a whole folder, and from the chat a link that opens in the br
    with name, size, modified and Download, folders as routes; "Download folder (ZIP)";
    upload by drag and drop anywhere on the page and by a button with a file picker, one
    file at a time with its progress and Cancel, "Uploaded as …" when the name was taken;
+   *(Since 2026-12-27 up to four small files go at once, a large one still alone: see
+   [the Files page](launchpad-development.md#files-page).)*
    an empty state that says what the folder is; a missing state; the Team note. Czech and
    English; a narrow screen stacks a row's size and date under its name. Behind a gateway
    every download is a plain link the browser saves itself, resumable and of any size;
