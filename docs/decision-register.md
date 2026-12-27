@@ -43,7 +43,7 @@ on, and only the operational details stay internal.
 
 ## Recording a decision
 
-A new decision takes the next free number, **0264**, by a pull request to this
+A new decision takes the next free number, **0265**, by a pull request to this
 file. Check `main` again before the merge, because a parallel pull request may
 take the same number, and fix a collision by renumbering before the merge. An
 amendment is folded into the entry with its date. An internal decision gets a
@@ -621,10 +621,12 @@ An Environment mirrors its user: agents act wherever the sign-ins on that Enviro
 
 ### 0163 — Open questions go to GitHub Issues; review findings are taken with judgement
 
-- **Status:** in force; handing work over by assigning an issue (amended 2026-12-27) is decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-09-27 (amended 2026-10-28 by 0218, 2026-10-30 and 2026-12-27)
-- **Related:** 0103, 0139, 0166, 0169, 0211, 0218
+- **Status:** in force; handing work over by assigning an issue and the standard of 0264 (both amended 2026-12-27) are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-09-27 (amended 2026-10-28 by 0218, 2026-10-30, 2026-12-27 and on 2026-12-27 by 0264)
+- **Related:** 0103, 0139, 0166, 0169, 0211, 0218, 0264
 
 A Task Agent has a standing mandate to write an open technical problem, uncertainty or finding as a GitHub Issue in the exact owning repository, after checking for duplicates and sanitizing, without asking first, and the issue does not stop work that does not depend on it. Closing, assigning and prioritizing issues stay with the user, except where a decision gives a coordinator a standing mandate for a defined scope; an Organization's `AGENTS.md` is to be able to hand work over between different people and bots by assigning an issue to one assignee (amended 2026-12-27; decided, not yet deployed: until that `AGENTS.md` says so, assigning stays with the user); closing an issue without a fix always needs a person's instruction, and nothing Organization-specific, secret or from a Personalspace goes into a public repository. An agent fixes a real defect found in review at once; to a trifle without impact, speculation about future change or a widening of the pull request's scope it answers with a factual objection and asks for a verdict on the unchanged head, and if the reviewer insists, it puts both positions to the user. Every reviewer, whether a person, a Task Agent or a bot, requests changes only for a real defect the pull request introduces or leaves (wrong behaviour, a broken or missing required check, contradicting texts, an unsupported claim, a security problem or a leak of sensitive content); everything else is a non-blocking note, and in doubt it does not block. A reviewer goes through the whole change once and puts all findings into one review split into blocking and non-blocking, a repeated review checks only the changes since the last verdict and the resolution of blocking findings, and findings go only to GitHub, with anything worth fixing outside the pull request filed as an issue. Review is never bypassed, an approval belongs only to the exact head, and merge, release and deployment stay Publication.
+
+**Where the standard of 0264 holds** (amendment of 2026-12-27; decided, not yet deployed). Once an Organization's `AGENTS.md` says who answers for what, three points change there. The agent assigns a request to one person when it files it and whenever it passes it on. It closes a finished request with a sentence about the result, when a fact or a person's confirmation supports it or when the assignee has not tried the result for a week; it never closes a decision or a task without an answer. It files an issue for other agents only for a real defect or an obstacle that outlives the task, not for every uncertainty. Prioritizing stays with the user, and the rest of this entry holds.
 
 ### 0164 — One standard installation; the move from the Root to the Folder is one-way
 
@@ -1162,14 +1164,14 @@ A new Environment, including every Environment created while a new Organization 
 
 ### 0230 — People ask the Organization Admin through Lazurio, with one kind of request for everything the Admin does
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-11-05 (amended the same day, by 0228 on 2026-11-13, by 0245 on 2026-11-14, and on 2026-12-06) · **Amendment:** 2026-12-16 (direct sign-in, implementation pending)
-- **Related:** 0163, 0179, 0181, 0186, 0192, 0205, 0211, 0228, 0229, 0245
+- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-11-05 (amended the same day, by 0228 on 2026-11-13, by 0245 on 2026-11-14, on 2026-12-06 and by 0264 on 2026-12-27) · **Amendment:** 2026-12-16 (direct sign-in, implementation pending)
+- **Related:** 0163, 0179, 0181, 0186, 0192, 0205, 0211, 0228, 0229, 0245, 0264
 
 When a person needs something only the Organization Admin (0228) does, they ask in Lazurio itself, with one kind of request for every such matter. Examples are approving or removing a device (0192), a new Environment or more memory or disk, a new module from a description the person confirmed (0179), access to another Team's module or application (0186), an Integration for the whole Organization, and a change to a server through the Deployment Repo (0205). A request names its kind and what it concerns (the Environment, device or module), the reason, the state the person sees, a time that suits them and what the change interrupts. It never carries a password, token or code.
 
 The person files a request in the Launchpad where the matter shows: a phone in Connections, a device in Settings, a new module at "+ New module" in the Workspace (0179). Their agent files the same request through Lazurio when the person asks for the matter, in the person's name. The request reaches every Admin of the Organization in the Organization's Dashboard, and an Admin's agent lists the open requests with one command. The Admin either confirms the request, which starts the change by its own path (a pull request to the Deployment Repo that Lazurio opens for the Admin and Machines verifies (0245), the approval of a device, a grant), or declines it with a reason. The person sees the state and may withdraw the request while it waits. A request grants nothing by itself and replaces no review or rule of the path it starts. Requests and their outcomes are kept as the Organization's records, audited as the person's and the Admin's actions. A public Environment files none.
 
-Until Lazurio carries requests, an agent files a request as an issue in the Organization's root repository. The issue has a fixed title ("Žádost pro Admina: …" or "Request for the Admin: …"), the facts above, and mentions the Admins; a member who cannot assign does not need to. A person without access to that repository gets the agent's ready text and sends it to the Admin themselves. Lazurio's requests replace these issues once they exist. Until the Admin role in Lazurio Auth is deployed, an active Owner of the GitHub Organization answers these requests as the Admin, which gives that Owner no access to any Environment (0228).
+Until Lazurio carries requests, an agent files a request as an issue in the Organization's root repository. The issue has a fixed title ("Žádost pro Admina: …" or "Request for the Admin: …"), the facts above, and mentions the Admins; a member who cannot assign does not need to. Where the standard of 0264 holds (amended 2026-12-27; decided, not yet deployed), the issue is an ordinary request of that standard instead: its title says what is wanted, the facts above go into its card and the part for agents, and it has one assignee chosen as 0264 says, with no fixed title and no mention of every Admin. A person without access to that repository gets the agent's ready text and sends it to the Admin themselves. Lazurio's requests replace these issues once they exist. Until the Admin role in Lazurio Auth is deployed, an active Owner of the GitHub Organization answers these requests as the Admin, which gives that Owner no access to any Environment (0228).
 
 ### 0231 — Access in an Organization: Owner, Admin and members; module access and maintainers; application admins and users
 
@@ -2029,3 +2031,67 @@ Routine Lazurio, Folder and T3 Code updates run inside each Environment, OS secu
 **What it amends.** Amends 0205 by allowing an organization-hosted stateless self-hosted runner inside a closed network alongside the GitHub-hosted runner; amends 0209 by scoping Server Services to GEN4 Proxmox servers and omitting them in GEN5; amends 0239 by allowing an Organization's application host in GEN5 to run on a standalone customer-supplied VM behind corporate VPN without Proxmox port forwarding, without a tailnet for Application users and without Server Services; amends 0246 by allowing a closed self-hosted Headscale tailnet with embedded DERP inside an Organization's perimeter with zero outbound traffic to external DERP servers.
 
 **What runs today.** GEN4 runs on Proxmox servers; GEN5 is decided and tracked in the development Organization's Mission Control, not yet deployed. The product owner decided this on 2026-12-11.
+
+### 0264 — A request in building an Organization: one person on turn, one ask, a short card on top
+
+- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-12-27
+- **Related:** 0103, 0163, 0211, 0218, 0222, 0230
+
+While people and agents build an Organization, they ask each other for things through issues and pull requests: access, a change to a module, a repair. In every such request it is clear at once whose turn it is, what they are to do and when it is done. GitHub holds the request and its answer. Lazurio shows them in the team's language and lets a person answer without GitHub; it keeps no second list of them and adds no approval process of its own.
+
+**Where it holds.** The standard holds in an Organization once its `AGENTS.md` carries the table of who answers for what (below). Elsewhere nothing changes. It covers building the Organization: access and roles, modules, Applications, integrations, rules, Environments, payments for services and help with a failure. The place decides: the Organization's root repository, every module in its catalog, including websites, prototypes and knowledge bases, and `infra`. It does not cover data repositories or everyday work in applications, such as documents, orders or messages to clients: an agent asks about that in the chat or records it in the module, and files nothing on GitHub. An approval inside an application, for example of invoices, belongs to its module, which builds it; changing the module for that purpose is a change of a module, and the standard covers it.
+
+**Six rules.**
+
+1. **First find out whether to ask at all.** What a person may arrange themselves the agent does with them, and no request arises: their chat and scheduled tasks, their Environment, a module they answer for. When somebody already asks for the same thing, the person joins that request. What can be looked up, the agent looks up first.
+2. **One person is on turn.** The assignee on GitHub is the one who takes the next step, never a role and never two people. The agent sets the assignee when it files the request; a mention does not pass the turn. Whoever already has the matter, or was asked for it and may do it, keeps it; otherwise the table decides. When the person asked does not answer within three working days, the requester passes the matter to the deputy. When nobody can tell whose matter it is, it stays with whoever filed it, and the agent asks them whom to pass it to; a request without an assignee is read the same way. A pull request is taken to its end by its assignee (0222), who asks one person or bot for a review, waits for it and stays the assignee. A person's agent reads the code for them; the person gets a card only when they are to decide or to try the result.
+3. **One ask.** *Decide* when nobody has said yes yet. *Do* when somebody has, or when no yes is needed. *Try* when it is finished and the person it concerns is to confirm it. Of several questions the agent asks the one the work stands on and proposes answers to the others. A new obstacle or a new wish is a new request, and the original links to it.
+4. **A card on top, the technical part below it.** A card means that something is wanted from a person; a request without a card is an agent's work. The card is short, in the team's language, and is rewritten at every handover. The title says the same in a few words. The conversation holds only the person's answer, "I'll take it", the result and handovers.
+5. **A person answers.** They click in Lazurio, or say a sentence in a chat or a messaging app, which the agent records word for word with its time and place. The agent never answers for them, and silence is not consent. Consent holds until what the person saw changes, and the agent does not ask for the same thing again.
+6. **Whoever asked takes it to the end.** After the consent their agent carries the matter out or passes it on, and asks the person it concerns to try it. It closes what is finished with one sentence about the result, when a fact or a person's confirmation supports it. When the assignee does not try the result within a week, the agent closes the request too and writes that nobody verified it. Decisions and tasks without an answer are not closed on their own. A postponed request has, in place of the card, a first line that says what it waits for and who comes back to it, and a pull request is a draft until then; when other work starts to wait for it, the agent asks again.
+
+In GitHub's sidebar only the assignee is required. Type, priority and labels are not, because the first word of the card says what is wanted.
+
+**The card.** Lazurio recognizes it by its first word, so the names are fixed in both languages.
+
+| English | Czech |
+| --- | --- |
+| Decide · Do · Try | Rozhodněte · Udělejte · Vyzkoušejte |
+| Why | Proč |
+| Options, for Decide · Steps, for Do and Try | Možnosti · Kroky |
+| Done when | Hotovo, když |
+| Waiting on this | Stojí na tom |
+| Next | Potom |
+| For agents, the collapsed technical part | Pro agenty |
+
+```
+**Decide:** May the colleague read the finance applications?
+**Why:** They prepare papers for the accountant and now ask someone to send them each time.
+**Options:** 1. Yes, to read (recommended, they do not need to write) · 2. Yes, to write as well · 3. No
+**Done when:** the colleague opens the finance applications.
+**Waiting on this:** the papers for December, since 27 December.
+**Next:** The agent who asks sets the access and tells the colleague.
+
+<details><summary>For agents</summary> … </details>
+```
+
+- Steps carry the link to where to go and what the person should see there.
+- The card speaks to the person on turn, without version numbers, ports or identifiers. What the agent does not know, it says.
+- The agent prepares two to four options. A recommendation gives its reason; Publication (making public, merging, sending, paying) gets none.
+- At the second consent to the same thing the agent offers a standing mandate and records it in the Organization's rules.
+- A note for other agents has no card and is filed only for a real defect or an obstacle that outlives the task.
+- A pull request that wants nothing from a person needs only an understandable title and first sentence.
+
+**Who answers for what.** The Organization fills in the names, every row with a deputy. When several rows fit, the one with an Owner wins.
+
+| Matter | On turn |
+| --- | --- |
+| Access, a role, a new colleague, a device, a new Environment, the first publication of an Application or a website | Organization Admin |
+| A change of a module, its next version, a failure of a module | whoever answers for the module |
+| A rule for the whole Organization, personal data, payments for services, company accounts | Organization Owner |
+| A failure of Lazurio or of a server | whoever operates the Environment |
+| Nobody can tell | whoever filed it, until they pass it on |
+
+**What it amends.** In an Organization where the standard holds, agents assign and close requests themselves, no longer file every uncertainty (0163), and a request for the Admin has one assignee and no fixed title (0230); those entries are amended accordingly. How an agent asks its own user in a chat stays with 0211, who takes a pull request to `main` with 0103 and 0222, and that a mention hands no work over with 0218.
+
+**What runs today.** No Organization carries the table yet, so nothing has changed: agents follow 0163 and 0230 as before. The Folder's guidance and Lazurio's screens come next, and Organizations take the standard on one by one. The product owner decided this on 2026-12-27.
