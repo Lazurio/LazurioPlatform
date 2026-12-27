@@ -469,6 +469,32 @@ export function applicationSection(
       };
 }
 
+/** What Apps offers before the first checkout, when the Folder has no
+ * Organization yet: the production Applications of the one this Environment
+ * belongs to, which the shell document names first (`here`). Never one
+ * chosen from the person's account list. Null where there is none to offer. */
+export function ownerApplications(
+  here: Pick<ShellEnvironment, "kind" | "organizations"> | null,
+  applications: readonly AccountApplication[] | null,
+  dashboard: (slug: string) => string | null,
+  copy: Copy,
+): Readonly<{ organization: string; section: AppsSection }> | null {
+  const organization =
+    here?.kind === "work" || here?.kind === "team"
+      ? here.organizations[0]
+      : undefined;
+  if (!organization || applications === null) return null;
+  const section = applicationSection(
+    {
+      slug: applicationOrganization(organization, dashboard),
+      list: applications,
+    },
+    [],
+    copy,
+  );
+  return section === null ? null : { organization, section };
+}
+
 /** Every tile of one group, in the catalog's order: its modules, then its
  * production repositories. Personalspace lists only modules. */
 export function appsTiles(

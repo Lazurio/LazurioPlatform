@@ -1,0 +1,474 @@
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  expect,
+  test,
+} from "bun:test";
+import { existsSync } from "node:fs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { connectCdp } from "../src/browser/people/cdp";
+import { builtWeb, webFilesPath } from "../src/launchpad/web-build";
+import type { CatalogOrganization } from "../src/organizations/catalog";
+import { accountDocument } from "./fixtures/account-document";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+
+// The Apps screen in a real browser: what its pure rules
+// (apps/web/src/screens/apps/appsView.test.ts) cannot see, which is where the
+// keyboard stands after a card moved, what another tab stored, and what is
+// still written once somebody else signed in. The built screen is framed by
+// a page that says no more than Chat's element does, and every answer of the
+// Launchpad and of the account is this test's own. Skipped where no Chrome or
+// no `openssl` is installed; `LAZURIO_TEST_CHROME` names a Chrome.
+
+const chrome: string | null = (() => {
+  const named = process.env.LAZURIO_TEST_CHROME;
+  if (named !== undefined && named !== "") return named;
+  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  if (process.platform === "darwin" && existsSync(mac)) return mac;
+  for (const name of [
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+  ]) {
+    const found = Bun.which(name);
+    if (found !== null) return found;
+  }
+  return null;
+})();
+const runs =
+  chrome !== null &&
+  Bun.which("openssl") !== null &&
+  process.platform !== "win32";
+
+const base = "vm-03.example.lazurio.io";
+const origin = `https://launchpad.${base}`;
+const host = `<!doctype html><title>Chat</title>
+<iframe src="/screen/apps" style="width: 1000px; height: 700px"></iframe>
+<script>
+  addEventListener("message", ({ data, source }) => {
+    if (data.type === "lazurio-screen:ready")
+      source.postMessage({ type: "lazurio-screen:host", at: "", lang: "en", dark: false, theme: {} }, origin);
+  });
+</script>`;
+
+const module = (id: string) => ({
+  organization: "example",
+  module: id,
+  path: `workspace/${id}`,
+  teams: ["workspace"],
+  teamsSource: "default" as const,
+  apps: [{ package: "app/package.json", kind: "runtime-declared" as const }],
+  defaultApp: "app/package.json",
+  state: "current" as const,
+  executable: true,
+});
+const example: CatalogOrganization = {
+  directory: "example_GEN3",
+  organization: "example",
+  displayName: "Example Works",
+  forgeLogin: "example",
+  state: "current",
+  issues: [],
+  executable: true,
+  teams: [],
+  modules: [module("deals"), module("stock")],
+  repositories: [],
+};
+
+/** What the Launchpad and the account answer; each test sets its own. */
+type Answers = {
+  /** Who is signed in; null where there is no account. */
+  login: string | null;
+  /** Each person's starred modules, as the account holds them. */
+  stars: Record<string, string[]>;
+  /** Every write as it arrived: who was signed in, and what was asked. */
+  writes: string[];
+  /** What the first write waits for. */
+  held: Promise<void> | null;
+  /** GitHub's answers; null where it does not answer. */
+  roles: { owner: boolean; member: boolean } | null;
+  maintain: boolean | null;
+};
+let answers: Answers;
+let person: Person;
+beforeEach(async () => {
+  answers = {
+    login: null,
+    stars: {},
+    writes: [],
+    held: null,
+    roles: { owner: false, member: false },
+    maintain: false,
+  };
+  if (runs) person = await it.person();
+});
+afterEach(async () => {
+  if (runs) await person.leave();
+});
+
+async function answer(request: Request): Promise<Response> {
+  const { pathname } = new URL(request.url);
+  const favourite = /^\/\.lazurio\/account\/favourites\/example\/module\/(.+)$/;
+  const starred = favourite.exec(pathname)?.[1];
+  if (starred !== undefined) {
+    // The gateway adds whoever is signed in as the request comes.
+    const { login } = answers;
+    if (login === null) return new Response(null, { status: 404 });
+    answers.writes.push(`${login} ${request.method} ${starred}`);
+    const wait = answers.held;
+    answers.held = null;
+    await wait;
+    const others = (answers.stars[login] ?? []).filter((id) => id !== starred);
+    answers.stars[login] =
+      request.method === "PUT" ? [...others, starred] : others;
+    return Response.json({});
+  }
+  switch (pathname) {
+    case "/api/catalog":
+      return Response.json({ kind: "catalog", organizations: [example] });
+    case "/api/entry":
+      return Response.json({
+        kind: "entry",
+        entry: {
+          launchpadOrigin: origin,
+          t3codeOrigin: origin,
+          moduleOriginTemplate: `https://{module}.${base}`,
+        },
+      });
+    case "/.lazurio/shell.json": {
+      const { operator, environments, organizations } = accountDocument();
+      return Response.json({
+        schema: "lazurio.shell.v1",
+        locale: "en",
+        operator,
+        dashboard: "https://dashboard.lazurio.ai/",
+        account: "https://dashboard.lazurio.ai/account",
+        addOrganization: null,
+        current: "vm-03.example",
+        organizations,
+        environments: environments
+          .filter((each) => each.id === "vm-03.example")
+          .map((each) => ({
+            ...each,
+            apps: { ...each.apps, chat: `${origin}/` },
+          })),
+      });
+    }
+    case "/.lazurio/account/environments": {
+      const { login } = answers;
+      if (login === null) return new Response(null, { status: 404 });
+      return Response.json(
+        accountDocument({
+          operator: { initials: null, login, avatar: null },
+          favourites: {
+            example: (answers.stars[login] ?? []).map((id) => ({
+              kind: "module",
+              id,
+            })),
+          },
+        }),
+      );
+    }
+    case "/api/organizations/example/owner":
+      return answers.roles === null
+        ? new Response(null, { status: 503 })
+        : Response.json(answers.roles);
+  }
+  if (pathname.endsWith("/maintain"))
+    return answers.maintain === null
+      ? new Response(null, { status: 503 })
+      : Response.json({ maintain: answers.maintain });
+  return new Response(null, { status: 404 });
+}
+
+async function world() {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "apps-screen-")));
+  const key = join(parent, "key.pem");
+  const cert = join(parent, "cert.pem");
+  const made = Bun.spawnSync(
+    `openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=example -keyout ${key} -out ${cert}`.split(
+      " ",
+    ),
+    { stdout: "ignore", stderr: "pipe" },
+  );
+  if (!made.success) throw new Error(made.stderr.toString());
+  const web = builtWeb();
+  const html = (page: string) =>
+    new Response(page, { headers: { "content-type": "text/html" } });
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    tls: { key: Bun.file(key), cert: Bun.file(cert) },
+    fetch(request) {
+      const { pathname } = new URL(request.url);
+      if (pathname === "/") return html(host);
+      if (pathname === "/screen/apps") return html(web.page);
+      const file = pathname.startsWith(webFilesPath)
+        ? web.files[pathname.slice(webFilesPath.length)]
+        : undefined;
+      if (file === undefined) return answer(request);
+      return new Response(file, {
+        headers: {
+          "content-type": pathname.endsWith(".css")
+            ? "text/css"
+            : "text/javascript",
+        },
+      });
+    },
+  });
+  const profile = join(parent, "chrome");
+  const child = Bun.spawn(
+    [
+      chrome as string,
+      "--headless=new",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-gpu",
+      // Only this test's own hosts, on this computer.
+      `--host-resolver-rules=MAP * 127.0.0.1:${server.port}`,
+      "--ignore-certificate-errors",
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "about:blank",
+    ],
+    { stdout: "ignore", stderr: "ignore" },
+  );
+  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
+
+  /** Tabs that share what they store, with nobody else's. */
+  async function person() {
+    const { browserContextId } = (await cdp.send(
+      "Target.createBrowserContext",
+    )) as { browserContextId: string };
+    return {
+      tab: () => tab(browserContextId),
+      leave: () =>
+        cdp.send("Target.disposeBrowserContext", { browserContextId }),
+    };
+  }
+  /** A tab with the screen in its frame. */
+  async function tab(browserContextId: string) {
+    const { targetId } = (await cdp.send("Target.createTarget", {
+      url: origin,
+      browserContextId,
+    })) as { targetId: string };
+    const { sessionId } = (await cdp.send("Target.attachToTarget", {
+      targetId,
+      flatten: true,
+    })) as { sessionId: string };
+    const send = (method: string, params: Record<string, unknown> = {}) =>
+      cdp.send(method, params, sessionId);
+    // Every tab takes the keys as if it were the one in front.
+    await send("Emulation.setFocusEmulationEnabled", { enabled: true });
+    /** In the frame, which is on this page's own origin. */
+    async function frame(expression: string) {
+      const { result, exceptionDetails } = (await send("Runtime.evaluate", {
+        expression: `(({ document, window }) => (${expression}))(frames[0])`,
+        awaitPromise: true,
+        returnByValue: true,
+        userGesture: true,
+      })) as { result: { value: unknown }; exceptionDetails?: unknown };
+      if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+      return result.value;
+    }
+    return {
+      frame,
+      async key(key: string, code: number, text?: string) {
+        for (const type of ["keyDown", "keyUp"])
+          await send("Input.dispatchKeyEvent", {
+            type,
+            key,
+            windowsVirtualKeyCode: code,
+            ...(type === "keyDown" && text !== undefined ? { text } : {}),
+          });
+      },
+    };
+  }
+  return {
+    person,
+    async close() {
+      cdp.close();
+      child.kill();
+      await child.exited;
+      server.stop(true);
+      await rm(parent, { recursive: true, force: true });
+    },
+  };
+}
+type Person = Awaited<ReturnType<Awaited<ReturnType<typeof world>>["person"]>>;
+type Tab = Awaited<ReturnType<Person["tab"]>>;
+
+let it: Awaited<ReturnType<typeof world>>;
+beforeAll(async () => {
+  if (runs) it = await world();
+}, 120_000);
+afterAll(async () => {
+  await it?.close();
+});
+
+/** Asks until the answer is the expected one; the last answer otherwise. */
+async function settles(ask: () => unknown, expected: unknown) {
+  const deadline = Date.now() + 10_000;
+  let last: unknown;
+  do {
+    last = await Promise.resolve()
+      .then(ask)
+      .catch((error) => String(error));
+    if (Bun.deepEquals(last, expected)) break;
+    await Bun.sleep(50);
+  } while (Date.now() < deadline);
+  expect(last).toEqual(expected);
+}
+
+const star = (name: string) =>
+  `document.querySelector('button[aria-label="Favourite: ${name}"]')`;
+const starredIn = (tab: Tab) => () =>
+  tab.frame(
+    "[...document.querySelectorAll('button[aria-label^=\"Favourite: \"][aria-pressed=true]')].map((each) => each.ariaLabel.slice(11)).sort()",
+  );
+const drawn = (tab: Tab) =>
+  settles(() => tab.frame(`${star("deals")}?.disabled`), false);
+const click = (tab: Tab, name: string) =>
+  tab.frame(`void ${star(name)}.click()`);
+/** Coming back to the window, once what was read is no longer fresh. */
+async function comeBack(tab: Tab) {
+  await Bun.sleep(2_100);
+  await tab.frame("void window.dispatchEvent(new Event('visibilitychange'))");
+}
+
+test.skipIf(!runs)(
+  "a star set with the keyboard keeps the focus, though its card moves",
+  async () => {
+    const tab = await person.tab();
+    await drawn(tab);
+    const focused = () =>
+      tab.frame(
+        "document.activeElement.ariaLabel ?? document.activeElement.tagName",
+      );
+    await tab.frame(`void ${star("stock")}.focus()`);
+    for (const starred of [["stock"], []]) {
+      await tab.key("Enter", 13, "\r");
+      await settles(starredIn(tab), starred);
+      expect(await focused()).toBe("Favourite: stock");
+    }
+    // The same from the card's menu, whose first item is the star.
+    await tab.key("Tab", 9);
+    await tab.key("Enter", 13, "\r");
+    await settles(() => tab.frame("document.activeElement.role"), "menuitem");
+    await tab.key("Enter", 13, "\r");
+    await settles(starredIn(tab), ["stock"]);
+    await settles(focused, "Favourite: stock");
+    await Bun.sleep(300);
+    expect(await focused()).toBe("Favourite: stock");
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
+  "without an account two tabs agree on the favourites, and a click does what its star said",
+  async () => {
+    const [first, second] = [await person.tab(), await person.tab()];
+    await drawn(first);
+    await drawn(second);
+    await click(first, "deals");
+    await settles(starredIn(first), ["deals"]);
+    await settles(starredIn(second), ["deals"]);
+    await click(second, "stock");
+    await settles(starredIn(second), ["deals", "stock"]);
+    await settles(starredIn(first), ["deals", "stock"]);
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
+  "a star waiting for its turn is never written for whoever signed in meanwhile",
+  async () => {
+    const release = Promise.withResolvers<void>();
+    answers.login = "ada";
+    answers.stars = { ada: [], bob: ["deals"] };
+    answers.held = release.promise;
+    const tab = await person.tab();
+    await drawn(tab);
+    await click(tab, "deals");
+    await settles(() => answers.writes, ["ada PUT deals"]);
+    await click(tab, "deals");
+    await settles(starredIn(tab), []);
+    answers.login = "bob";
+    release.resolve();
+    // The screen is bob's now, with the star bob has.
+    await settles(starredIn(tab), ["deals"]);
+    await Bun.sleep(300);
+    expect(answers.writes).toEqual(["ada PUT deals"]);
+    expect(answers.stars.bob).toEqual(["deals"]);
+    expect(
+      await tab.frame("document.querySelector('[role=alert]')"),
+    ).toBeNull();
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
+  "two quick clicks of one person are both written, in their order",
+  async () => {
+    const release = Promise.withResolvers<void>();
+    answers.login = "ada";
+    answers.held = release.promise;
+    const tab = await person.tab();
+    await drawn(tab);
+    await click(tab, "deals");
+    await settles(() => answers.writes, ["ada PUT deals"]);
+    await click(tab, "deals");
+    release.resolve();
+    await settles(() => answers.writes, ["ada PUT deals", "ada DELETE deals"]);
+    await settles(starredIn(tab), []);
+    expect(answers.stars.ada).toEqual([]);
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
+  "what only a role allows leaves the menu once the role cannot be verified",
+  async () => {
+    const tab = await person.tab();
+    const access = async () => {
+      await tab.frame(
+        "void document.querySelector('button[aria-label*=deals][aria-haspopup=menu]').click()",
+      );
+      await settles(
+        () => tab.frame("document.querySelectorAll('[role=menu]').length"),
+        1,
+      );
+      // The maintainer's answer joins the open menu.
+      await Bun.sleep(400);
+      const listed = await tab.frame(
+        "[...document.querySelectorAll('[role=menuitem]')].map((each) => each.textContent.replace('(opens in a new tab)', '')).filter((text) => ['Module access', 'Move to a tab'].includes(text))",
+      );
+      await tab.key("Escape", 27);
+      await settles(
+        () => tab.frame("document.querySelectorAll('[role=menu]').length"),
+        0,
+      );
+      return listed;
+    };
+    answers.roles = { owner: true, member: true };
+    await drawn(tab);
+    await settles(access, ["Module access", "Move to a tab"]);
+    answers.roles = null;
+    await comeBack(tab);
+    await settles(access, []);
+    answers.roles = { owner: false, member: true };
+    answers.maintain = true;
+    await comeBack(tab);
+    await settles(access, ["Module access"]);
+    answers.maintain = null;
+    await comeBack(tab);
+    await settles(access, []);
+  },
+  60_000,
+);

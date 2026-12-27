@@ -1,10 +1,11 @@
 import type { NewModuleOffer } from "@lazurio/platform/launchpad/apps-view";
 import { useGT } from "gt-react";
+import { useLayoutEffect, useRef } from "react";
 import { Button } from "~/components/ui/button";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { AppMenu } from "./AppMenu";
-import { starsPending, toggleStar } from "./appsAtoms";
+import { setStar, starsPending } from "./appsAtoms";
 import type { AppCard, AppsGroup, AppsSources, Copy } from "./appsView";
 import { cardLook, focusRing } from "./look";
 
@@ -32,6 +33,33 @@ export function Stone({
   );
 }
 
+/** The star whose card had the focus, on it or in the open menu, as it left
+ * one list for another. */
+let leftFocused: string | null = null;
+
+/** Keeps the focus on a star whose card moves: React draws the card anew in
+ * the other list, in the same commit as it takes it out of the first. */
+function useFocusKept(id: string) {
+  const ref = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    const button = ref.current;
+    if (leftFocused === id) button?.focus();
+    return () => {
+      const { activeElement } = document;
+      if (
+        activeElement !== button &&
+        activeElement?.closest("[role=menu]") == null
+      )
+        return;
+      leftFocused = id;
+      queueMicrotask(() => {
+        leftFocused = null;
+      });
+    };
+  }, [id]);
+  return ref;
+}
+
 const stoneSize = "size-11 @min-[46rem]:size-13.5";
 const cardName =
   "wrap-anywhere line-clamp-2 font-semibold text-base leading-5.5 @min-[46rem]:text-lg @min-[46rem]:leading-6";
@@ -53,6 +81,8 @@ export function AppCardItem({
 }>) {
   const gt = useGT();
   const { star, tile } = card;
+  const own = group.group;
+  const starRef = useFocusKept(`${group.key}\n${card.key}`);
   return (
     <li
       className={cn(
@@ -75,8 +105,9 @@ export function AppCardItem({
       </h4>
       <p className={cardText}>{card.description}</p>
       <div className="absolute end-2 top-2 flex @min-[46rem]:end-3 @min-[46rem]:top-3">
-        {star === null ? null : (
+        {star === null || own === null ? null : (
           <Button
+            ref={starRef}
             variant="ghost-muted"
             size="icon-sm"
             aria-pressed={card.favorite}
@@ -84,8 +115,8 @@ export function AppCardItem({
             title={
               card.favorite ? copy.appsFavoriteRemove : copy.appsFavoriteAdd
             }
-            disabled={starsPending(group.group, sources.account)}
-            onClick={() => void toggleStar(group.group, star)}
+            disabled={starsPending(own, sources.account)}
+            onClick={() => void setStar(own, star, !card.favorite)}
             className={
               card.favorite
                 ? "text-amber-600! dark:text-amber-400!"
@@ -95,8 +126,8 @@ export function AppCardItem({
             <Icon name="star" fill={card.favorite ? "currentColor" : "none"} />
           </Button>
         )}
-        {tile === null ? null : (
-          <AppMenu tile={tile} group={group} sources={sources} copy={copy} />
+        {tile === null || own === null ? null : (
+          <AppMenu tile={tile} group={own} sources={sources} copy={copy} />
         )}
       </div>
     </li>
