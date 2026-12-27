@@ -2,26 +2,35 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  planChatgptAppsChange,
   planFolderChange,
+  planMessageApprovalChange,
   planOrganizationSettingsChange,
+  planOwnInstructionsChange,
   planProfileChange,
   planToolsChange,
 } from "./change-profile";
-import { requireClaimedFolderBoundary } from "./handover-layout";
 import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
 import type { MachineBinding } from "./machine-binding";
 import {
+  changedOutputPaths,
   type OutputPath,
   outputFile,
-  outputPaths,
+  ownedOutputPaths,
+  recordedOutputEntries,
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
 import { executionOs } from "./platform";
 import { derivePreset, type PresetName } from "./presets";
 import { readFolderState, readOwnedStateFile } from "./read-state";
-import { enabledTools, folderOrganizationSettings, toolNotes } from "./state";
+import {
+  enabledTools,
+  folderOrganizationSettings,
+  personalChatgptApps,
+  toolNotes,
+} from "./state";
 import {
   type FileIdentity,
   transactionSchemaVersion,
@@ -67,8 +76,10 @@ type Inspect = (path: OutputPath) => ReturnType<typeof inspectOutput>;
 // the recorded profile, tools and notes and the recorded preset unless the
 // operator names the one the new handover offers (issue #107), or the
 // Organization settings the Launchpad applies (root decision 0194, F45),
-// which keep everything else. All run the one planner and the one
-// transaction below; only the input differs.
+// which keep everything else, or the person's own instructions for agents
+// at the expected revision (root decision 0233), which keep everything else
+// too. All run the one planner and the one transaction below; only the
+// input differs.
 export type FolderChangeRequest =
   | Readonly<{
       kind: "profile";
@@ -85,8 +96,28 @@ export type FolderChangeRequest =
       kind: "handover";
       machine: MachineBinding;
       preset?: PresetName;
+      /** The live handover's `owner.organization_key`: lets the planner
+       * record the one correction of the identity (`ownerOrganizationKey`
+       * of `FolderChange`). */
+      organizationKey?: string;
     }>
-  | Readonly<{ kind: "organization-settings"; settings: unknown }>;
+  | Readonly<{ kind: "organization-settings"; settings: unknown }>
+  | Readonly<{
+      kind: "chatgpt-apps";
+      expectedRevision: number;
+      allowed: unknown;
+    }>
+  | Readonly<{
+      kind: "own-instructions";
+      expectedRevision: number;
+      /** `{ text }`: the whole next text, or null to remove them. */
+      edit: unknown;
+    }>
+  | Readonly<{
+      kind: "message-approval";
+      expectedRevision: number;
+      required: unknown;
+    }>;
 
 function planRequestedChange(
   state: FolderState,
@@ -117,6 +148,30 @@ function planRequestedChange(
       request.settings,
       inspect,
     );
+  if (request.kind === "chatgpt-apps")
+    return planChatgptAppsChange(
+      state.preferences,
+      state.manifest,
+      request.expectedRevision,
+      request.allowed,
+      inspect,
+    );
+  if (request.kind === "message-approval")
+    return planMessageApprovalChange(
+      state.preferences,
+      state.manifest,
+      request.expectedRevision,
+      request.required,
+      inspect,
+    );
+  if (request.kind === "own-instructions")
+    return planOwnInstructionsChange(
+      state.preferences,
+      state.manifest,
+      request.expectedRevision,
+      request.edit,
+      inspect,
+    );
   // No caller-held revision: the refresh re-renders the recorded choices under
   // the lock from the current handover. Its one choice is the preset a changed
   // assignment now derives (`preset-derivation-changed`): the profile change
@@ -139,6 +194,10 @@ function planRequestedChange(
       tools: enabledTools(state.preferences),
       notes: toolNotes(state.preferences),
       organizationSettings: folderOrganizationSettings(state.preferences),
+      chatgptAppsAllowed: personalChatgptApps(state.preferences),
+      ...(request.organizationKey === undefined
+        ? {}
+        : { ownerOrganizationKey: request.organizationKey }),
     },
     inspect,
   );
@@ -164,15 +223,22 @@ export async function prepareFolderChangeLocked(
     inspectOutput(folder, path),
   );
   if (plan.kind !== "profile-change") return plan;
-  // Fail closed on a foreign top-level entry of a hosted Folder before the
-  // journal exists, so a refused change leaves nothing to recover. Activation
-  // and recovery check it again.
-  await requireClaimedFolderBoundary(folder, state.preferences.machine);
+  // A top-level entry the Folder does not own never stops a change, hosted
+  // or not: it is neither read nor written (decision F10's addendum of
+  // 2026-11-03), and a hosted Folder reports it through `lazurio update`,
+  // `update status` and `doctor`.
   const expectedRevision = plan.expectedRevision;
   // Every generated output is staged and replaced, changed or not: one
   // transaction with one fixed file list, whose identities are all recorded.
-  const before: Partial<Record<OutputPath, FileIdentity>> = {};
-  for (const path of outputPaths) {
+  // An output the previous manifest does not own (an upgrade from manifest
+  // schema 2) is created: its previous identity is recorded as null, and the
+  // planner has already required that nothing is at its path.
+  const before: Partial<Record<OutputPath, FileIdentity | null>> = {};
+  for (const path of ownedOutputPaths) {
+    if (plan.previous[path] === undefined) {
+      before[path] = null;
+      continue;
+    }
     const { directory, name } = outputFile(folder, path);
     const stat = await lstat(join(directory, name));
     before[path] = { dev: String(stat.dev), ino: String(stat.ino) };
@@ -212,25 +278,34 @@ export async function prepareFolderChangeLocked(
   );
   await checkpoint("manifest");
   const staged: Partial<Record<OutputPath, FileIdentity>> = {};
-  for (const path of outputPaths) {
+  for (const [path, output] of recordedOutputEntries(plan.desired)) {
     const stat = await writeNew(
       join(directory, stagedName(path)),
-      plan.desired[path].content,
+      output.content,
     );
     staged[path] = { dev: String(stat.dev), ino: String(stat.ino) };
     if (path === "AGENTS.md") await checkpoint("instructions");
   }
   await checkpoint("manual");
-  for (const path of outputPaths) {
+  for (const path of changedOutputPaths(plan.previous, plan.desired)) {
     const observed = await inspectOutput(folder, path);
+    const previous = before[path];
+    if (previous === null || previous === undefined) {
+      await assertHeld();
+      if (observed.kind !== "absent")
+        throw new Error(
+          "Instructions changed during preparation; recovery required",
+        );
+      continue;
+    }
     const { directory: outputDirectory, name } = outputFile(folder, path);
     const current = await lstat(join(outputDirectory, name));
     await assertHeld();
     if (
       observed.kind !== "regular" ||
       observed.digest !== plan.previous[path] ||
-      String(current.dev) !== before[path]?.dev ||
-      String(current.ino) !== before[path]?.ino
+      String(current.dev) !== previous.dev ||
+      String(current.ino) !== previous.ino
     )
       throw new Error(
         "Instructions changed during preparation; recovery required",
@@ -263,6 +338,15 @@ export async function prepareFolderChangeLocked(
     kind: "prepared" as const,
     expectedRevision,
     nextRevision: plan.preferences.revision,
+    ...(plan.bindingCorrected === undefined
+      ? {}
+      : { bindingCorrected: plan.bindingCorrected }),
+    ...(plan.bindingRebound === undefined
+      ? {}
+      : { bindingRebound: plan.bindingRebound }),
+    ...(plan.personTextWithheld === true
+      ? { personTextWithheld: true as const }
+      : {}),
   };
 }
 

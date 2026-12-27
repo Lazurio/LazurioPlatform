@@ -5,11 +5,6 @@
  * binary (`encodeFrame`). Shared by the service and the page, so both sides
  * read one definition. */
 
-/** A DevTools target id as Chrome writes it: 32 hexadecimal digits. The view
- * takes nothing else as `<id>`. */
-export const isTargetId = (value: unknown): value is string =>
-  typeof value === "string" && /^[0-9A-F]{32}$/i.test(value);
-
 /** The page area of the view in CSS pixels and its device pixel ratio. */
 export type ViewSize = Readonly<{ width: number; height: number; dpr: number }>;
 
@@ -39,19 +34,77 @@ export type MouseButton =
 
 export type TouchPoint = Readonly<{ x: number; y: number; id: number }>;
 
+/** How finely the view draws the remote page, the person's choice in the
+ * bar (F39's addendum of 2026-10-13): Standard, the frames as they always
+ * were, or Data saver, smaller frames for a slow connection. */
+export type Picture = "standard" | "saver";
+
+/** The pop-ups of a page's own controls that Chrome draws outside the page
+ * (decision F39's addendum of 2026-11-14, #970): a screencast never shows
+ * them, so the view shows its own in their place. */
+export const pickerKinds = [
+  "select",
+  "datalist",
+  "date",
+  "time",
+  "datetime-local",
+  "month",
+  "week",
+  "color",
+] as const;
+export type PickerKind = (typeof pickerKinds)[number];
+
+/** One choice of a picker: for a `<select>` an option by its index among the
+ * select's options (`i`), its group (`group`, an index into the picker's
+ * `groups`, -1 for none); for a datalist a suggestion, whose `value` the
+ * field takes and `label` describes it. */
+export type PickerItem = Readonly<{
+  i: number;
+  text: string;
+  value: string;
+  label?: string;
+  disabled?: boolean;
+  group?: number;
+}>;
+
+/** Where the control is on the remote page: CSS pixels of its viewport. */
+export type PickerRect = Readonly<{
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}>;
+
 /** From the page to the service. Coordinates are CSS pixels of the remote
  * page's viewport, already mapped by the page from the frame it shows. */
 export type ClientMessage =
   /** First message: the page area. `resize` false keeps the window's size
-   * (a pop-up shown over the page keeps the size its opener asked for). */
+   * (a pop-up shown over the page keeps the size its opener asked for).
+   * Without `picture` (a page from before the choice) the viewer is
+   * Standard. `acks` true: the page acknowledges every frame it is done
+   * with (`ack`); without it (a page from before) it never does. `visible`
+   * false: the page is hidden in the person's browser (decision F57); a
+   * page from before never says it and counts as shown. */
   | Readonly<{
       t: "hello";
       width: number;
       height: number;
       dpr: number;
       resize: boolean;
+      picture?: Picture;
+      acks?: boolean;
+      visible?: boolean;
     }>
   | Readonly<{ t: "size"; width: number; height: number; dpr: number }>
+  /** The person chose another picture quality in the bar. */
+  | Readonly<{ t: "picture"; picture: Picture }>
+  /** The page became hidden or shown in the person's browser (the Page
+   * Visibility API, decision F57): only a shown page keeps its tab awake. */
+  | Readonly<{ t: "visible"; visible: boolean }>
+  /** The page is done with every frame up to this one (`FrameHeader.seq`):
+   * it drew it, or never will (it could not decode it, or a newer one took
+   * its place while it waited). */
+  | Readonly<{ t: "ack"; frame: number }>
   | Readonly<{
       t: "mouse";
       type: "mousePressed" | "mouseReleased" | "mouseMoved" | "mouseWheel";
@@ -91,6 +144,18 @@ export type ClientMessage =
   | Readonly<{ t: "dialog"; accept: boolean; text?: string }>
   /** The person dismissed the file chooser without picking a file. */
   | Readonly<{ t: "files-cancel"; token: string }>
+  /** The person chose in the view's own picker: an option of a `<select>`
+   * by its index and, to find it again in a page that changed its options
+   * meanwhile, its value and text; or a value for the field. */
+  | Readonly<{
+      t: "pick";
+      token: string;
+      index?: number;
+      value?: string;
+      text?: string;
+    }>
+  /** The person closed the picker without choosing (Esc, outside). */
+  | Readonly<{ t: "pick-cancel"; token: string }>
   /** Close this remote tab (a pop-up's close button). */
   | Readonly<{ t: "close" }>;
 
@@ -113,6 +178,18 @@ export type ServerMessage =
   | Readonly<{ t: "popup"; id: string; url: string }>
   /** The tab opened a new tab (no opener access): offer it. */
   | Readonly<{ t: "new-tab"; id: string; url: string }>
+  /** The Environment browser's policy blocked a page of the person's Lazurio
+   * account (F39's addendum of 2026-10-18, #504): offer to open it in the
+   * person's own browser, never inside. */
+  | Readonly<{ t: "hand-off"; url: string }>
+  /** The tab downloaded a file, now kept in `~/Downloads` (F39's
+   * addendum of 2026-12-01): offer it to the person's own computer through
+   * the Files page's `url`, which their own browser opens. Sent only to
+   * those who view the tab when the download completes. */
+  | Readonly<{ t: "downloaded"; name: string; size: number; url: string }>
+  /** A download of the tab ended without a file (the server broke it off,
+   * the browser cancelled it). */
+  | Readonly<{ t: "download-failed"; name: string }>
   | Readonly<{
       t: "dialog";
       kind: "alert" | "confirm" | "prompt" | "beforeunload";
@@ -120,9 +197,49 @@ export type ServerMessage =
       defaultPrompt: string;
     }>
   | Readonly<{ t: "dialog-closed" }>
-  /** The page asked for files: upload them with `POST /t/<id>/files?token=`. */
-  | Readonly<{ t: "files"; multiple: boolean; token: string }>
+  /** The page asked for files: upload them with `POST /t/<id>/files?token=`
+   * (`files.ts`). `accept` is the input's, as the page wrote it, for the
+   * view's own chooser; `directory` asks for a folder (`webkitdirectory`),
+   * uploaded with each file's place in it. Both absent: any files. */
+  | Readonly<{
+      t: "files";
+      multiple: boolean;
+      token: string;
+      accept?: string;
+      directory?: boolean;
+    }>
   | Readonly<{ t: "files-closed"; token: string }>
+  /** The page asked for files without an input (`showOpenFilePicker` and
+   * its kind, #973): nothing can take them, Chrome tells the page the choice
+   * was cancelled, and the view tells the person why. */
+  | Readonly<{ t: "files-refused"; reason: "no-input" }>
+  /** This viewer's token for the files it drops on the page or pastes into
+   * it (#973): `POST /t/<id>/files?token=` with `deliver`. Sent once, when
+   * the socket attaches; good while it views the tab. */
+  | Readonly<{ t: "upload-token"; token: string }>
+  /** A page's control would open a pop-up Chrome draws outside the page
+   * (#970): the view shows its own, at the control, for the person who
+   * acted. `items` for a select and a datalist, `groups` and `selected` for
+   * a select, `value`, `min`, `max`, `step` and `base` for the fields. */
+  | Readonly<{
+      t: "picker";
+      token: string;
+      kind: PickerKind;
+      rect: PickerRect;
+      name: string;
+      items?: readonly PickerItem[];
+      groups?: readonly Readonly<{ label: string; disabled: boolean }>[];
+      selected?: number;
+      value?: string;
+      min?: string;
+      max?: string;
+      step?: string;
+      /** The control's `value` attribute: where its steps start when it
+       * has no `min`. */
+      base?: string;
+    }>
+  /** The picker is no longer wanted: the page went away or changed. */
+  | Readonly<{ t: "picker-closed"; token: string }>
   /** The tab no longer exists. The socket closes after this. */
   | Readonly<{ t: "closed" }>
   /** The service lost the browser and reconnects, or found it again. */
@@ -141,6 +258,9 @@ export type FrameHeader = Readonly<{
    * emulated mobile top bar). */
   offsetTop: number;
   pageScaleFactor: number;
+  /** The frame's number in its tab, 1 and up, which the page acknowledges
+   * (`ack`); absent from a service from before acknowledgements. */
+  seq?: number;
 }>;
 
 /** One binary message per frame: a 4-byte big-endian length, the header as
@@ -179,6 +299,7 @@ export function decodeFrame(
     ];
     if (!numbers.every((n) => typeof n === "number" && Number.isFinite(n)))
       return null;
+    if (header.seq !== undefined && !frameNumber(header.seq)) return null;
     return { header, jpeg: bytes.subarray(4 + length) };
   } catch {
     return null;
@@ -191,10 +312,16 @@ const finite = (value: unknown, min: number, max: number) =>
   value >= min &&
   value <= max;
 
+/** A frame's number: a whole number from 1. */
+function frameNumber(value: unknown): value is number {
+  return Number.isSafeInteger(value) && (value as number) >= 1;
+}
+
 const coordinate = (value: unknown) => finite(value, -100_000, 100_000);
 const small = (value: unknown) => finite(value, 0, 0xffff);
 const text = (value: unknown, max: number) =>
   typeof value === "string" && value.length <= max;
+const picture = (value: unknown) => value === "standard" || value === "saver";
 
 const mouseTypes = new Set([
   "mousePressed",
@@ -229,11 +356,21 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     finite(m.dpr, 0.1, 10);
   switch (m.t) {
     case "hello":
-      return size() && typeof m.resize === "boolean"
+      return size() &&
+        typeof m.resize === "boolean" &&
+        (m.picture === undefined || picture(m.picture)) &&
+        (m.acks === undefined || typeof m.acks === "boolean") &&
+        (m.visible === undefined || typeof m.visible === "boolean")
         ? (m as ClientMessage)
         : null;
     case "size":
       return size() ? (m as ClientMessage) : null;
+    case "picture":
+      return picture(m.picture) ? (m as ClientMessage) : null;
+    case "visible":
+      return typeof m.visible === "boolean" ? (m as ClientMessage) : null;
+    case "ack":
+      return frameNumber(m.frame) ? (m as ClientMessage) : null;
     case "mouse":
       return mouseTypes.has(m.type as string) &&
         coordinate(m.x) &&
@@ -289,33 +426,20 @@ export function parseClientMessage(raw: string): ClientMessage | null {
         : null;
     case "files-cancel":
       return text(m.token, 64) ? (m as ClientMessage) : null;
+    case "pick":
+      return text(m.token, 64) &&
+        (m.index === undefined ||
+          (Number.isSafeInteger(m.index) && finite(m.index, 0, 100_000))) &&
+        (m.value === undefined || text(m.value, 10_000)) &&
+        (m.text === undefined || text(m.text, 10_000)) &&
+        (m.index !== undefined || m.value !== undefined)
+        ? (m as ClientMessage)
+        : null;
+    case "pick-cancel":
+      return text(m.token, 64) ? (m as ClientMessage) : null;
     case "close":
       return m as ClientMessage;
     default:
       return null;
   }
-}
-
-/** What the address bar's text means: an address, or a search. A bare
- * host (`example.com`, `localhost:3000`) gets a scheme; anything with a
- * space or without a dot is a search. Never a `javascript:` or `file:`
- * address: only http, https and about:blank are navigated to. */
-export function addressOf(input: string): string {
-  const value = input.trim();
-  if (value === "about:blank") return value;
-  try {
-    const url = new URL(value);
-    if (url.protocol === "http:" || url.protocol === "https:") return url.href;
-  } catch {}
-  if (!/\s/.test(value)) {
-    const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/.*)?$/i.test(
-      value,
-    );
-    if (local || /^[^/?#]+\.[a-z]{2,}(:\d+)?([/?#].*)?$/i.test(value)) {
-      try {
-        return new URL(`${local ? "http" : "https"}://${value}`).href;
-      } catch {}
-    }
-  }
-  return `https://www.google.com/search?q=${encodeURIComponent(value)}`;
 }

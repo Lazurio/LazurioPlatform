@@ -1,19 +1,33 @@
-import { browserViewUrl } from "../browser/view";
+import {
+  browserTimes,
+  browserViewUrl,
+  isStrip,
+  launchpadStrip,
+  type StripApp,
+  stripAppOf,
+  targetIdOf,
+  viewAddressOf,
+} from "../browser/contract/pure";
 import type { Catalog } from "../organizations/catalog";
 import {
   catalogGroups,
   catalogOrganizationKey,
 } from "../organizations/catalog-selection";
-import { environmentIdOf } from "../shell/contract";
-import { isNewTabStrip, isTargetId } from "../shell/new-tab-protocol";
-import { moduleName, moduleStone, tileTarget } from "./apps-view";
+import {
+  guestName,
+  guestStone,
+  moduleName,
+  moduleStone,
+  slugStone,
+  tileTarget,
+} from "./apps-view";
 import type { PublicEntry } from "./chat";
 
 // Nová karta's page without a DOM (decision F47 points 1-3 and 6-9, the
 // approved wireframe `HumanAndMachine-ai/prototypes-lazurio` #27: NewTab.tsx
 // and browser.ts): everything the page `/new-tab` (new-tab-page.ts) and the
 // Launchpad's panel decide without a document. The overview's answer read
-// field by field, the address bar's resolution, the memory and its tone,
+// field by field, the memory and its tone,
 // "when last used", who opened a tab, the order of the tabs, the running
 // Modules with their names from the boot catalog, the suggestions, the
 // warning before closing a tab an agent works in, the toast
@@ -36,6 +50,25 @@ const en = {
     "Launchpad, T3 Code, the Environment's gateway, agents and the system",
   memoryHint:
     "Memory is almost full. Close heavy tabs and stop Modules you do not need.",
+  diskTitle: "Environment disk",
+  diskFree: "Free {value}",
+  diskFreeTitle: "What apps and agents can still write",
+  diskHome: "Home folder: {value} free",
+  diskHomeTitle: "Your home folder is on a disk of its own",
+  diskHint:
+    "The disk is running out of space. Delete files you do not need or ask for a bigger disk.",
+  diskFullHint:
+    "The disk is almost full and writes will soon fail. Delete files you do not need or ask for a bigger disk.",
+  cpuTitle: "Environment CPU",
+  cpuPercent: "{value}%",
+  cpuAverage: "5-min average",
+  cpuValueTitle:
+    "Processor load over the last 5 minutes against its cores. It is a weighted average and also counts tasks waiting for the disk.",
+  cpuCoresOne: "{n} core",
+  cpuCoresFew: "{n} cores",
+  cpuCoresMany: "{n} cores",
+  cpuHint:
+    "The load over the last 5 minutes is high; apps and agents may slow down. The load also counts waiting for the disk.",
   tabsTitle: "Environment tabs",
   tabsEmpty:
     "No tab is open in the Environment browser. Enter an address above.",
@@ -78,6 +111,7 @@ const en = {
   modulesEmpty: "No Module is running.",
   modulesUnknown: "Which Modules are running could not be read right now.",
   moduleDev: "Development server",
+  moduleBuilt: "Built version",
   stop: "Stop",
   stopModule: "Stop {name}",
   stopTitle: "Frees memory; opening it from Apps starts the Module again",
@@ -91,6 +125,10 @@ const en = {
   foreignOpen: "Open it there",
   dismiss: "Dismiss",
   openFailed: "The tab could not be opened.",
+  addressRefused:
+    "This address is on the view of an Environment browser but links to no tab, so it does not open here.",
+  addressRefusedScheme:
+    "The Environment browser opens only http and https addresses here.",
   warnTitle: "Close a tab an agent is working in?",
   warnText:
     "An agent{where} is working in the tab “{title}”. If you close it, the agent loses the page it is working on and has to open it again.",
@@ -117,11 +155,99 @@ const en = {
   placeElsewhere: "elsewhere",
   placesAnd: " and ",
   releaseFailed: "The tab could not be taken out of the Launchpad.",
+  closingTabs: "The tabs close in the Environment.",
+  releasedTabsStay:
+    "The tabs left the Launchpad. They stay open elsewhere or with an agent.",
+  releasedTabsSome:
+    "The tabs left the Launchpad. Some stay open elsewhere or with an agent; the others close in the Environment.",
+  releaseTabsFailed: "The tabs could not be taken out of the Launchpad.",
+  holdTabsFailed: "The tabs could not be kept in the Launchpad.",
+  restoreTabsFailed: "The tabs can no longer be brought back.",
   stripLabel: "Tabs of the Environment browser",
   newTabTitle: "New tab: address, overview and suggestions",
   closeNewTab: "Close the new tab",
   tabWorking: "{title} · an agent is working here",
   tabLoading: "Loading…",
+  update: "Update",
+  updating: "Updating…",
+  updateProgress: "Update",
+  updateStartFailed: "The update could not be started.",
+  updateChecking: "Checking",
+  updateFetching: "Newer version {commit} found, fetching",
+  updateFetched: "Newer version {commit} fetched",
+  updateBuilding: "Building version {commit}",
+  updateDone: "Done, version {commit}",
+  updateCurrent: "Up to date",
+  updateBlockedChanges:
+    "Its main version has unfinished changes, so it does not update by itself",
+  updateBlockedBranch:
+    "Its main version is on another branch, so it does not update by itself",
+  updateRenamed:
+    "The Organization was renamed on GitHub; it updates again after this Environment's update",
+  updateDenied: "GitHub did not let this Environment reach it",
+  updateUnreachable: "GitHub is not answering; try again in a moment",
+  updateFailed: "It could not be updated",
+  updateDataFinding: "Data: {state}",
+  updateShared: "shared",
+  updateSharedHint:
+    "A Module of another Organization, read here only. Changes belong to its home Organization, and GitHub decides who can read it.",
+  updateBuildFailed:
+    "The new version could not be built; the previous one keeps running",
+  updateBusy:
+    "This Environment is already being updated elsewhere; try again in a moment.",
+  updateModulesFailed: "The modules could not be updated.",
+  updateLazurioCurrent: "Up to date, version {version}",
+  updateLazurioStarted: "Installing version {version}; Lazurio then restarts",
+  updateLazurioUpdated: "Updated to version {version}",
+  updateLazurioBusy: "Lazurio is already being updated",
+  updateLazurioFailed: "Lazurio could not be updated",
+  updateBunFetching: "Fetching version {version}",
+  updateBunFetched: "Version {version} fetched",
+  updateBunOffline:
+    "Version {version} could not be fetched now; try again in a moment",
+  updateBunTampered:
+    "The downloaded version {version} failed its check, so it is not used",
+  updateBunDiskFull: "There is no room on the disk for version {version}",
+  updateBunFailed: "Version {version} could not be prepared",
+  updateBunUnknown:
+    "For some apps, the version they need could not be determined",
+  updateToolsName: "The Organization's tools",
+  updateToolInstalling: "Installing, minimum {minimum}",
+  updateToolUpdating: "Raising to minimum {minimum}",
+  updateToolInstalled: "Version {version} installed",
+  updateToolUpdated: "Raised from version {from} to {version}",
+  updateToolOffPath:
+    "Version {version} is installed, but ~/.local/bin is not on this PATH, so commands do not find it",
+  updateToolForeign:
+    "Version {version} at {path} was installed another way and is below minimum {minimum}; Lazurio leaves it as it is. Update it where it came from",
+  updateToolPlatform: "Lazurio does not install it on this system yet",
+  updateToolFailed: "{stage}: {reason}",
+  updateToolStageInstall: "The installation did not finish",
+  updateToolStageUpdate: "The update did not finish",
+  updateToolStageLink: "It could not be linked into ~/.local/bin",
+  updateToolStageVerify: "It did not pass the check",
+  updateToolExit: "it ended with error code {code}",
+  updateToolTimeout: "it did not finish in time",
+  updateToolSpawn: "it could not be started",
+  updateToolStableBelow:
+    "the newest stable is {version}, below minimum {minimum}; the selected toolchain stays",
+  updateToolBelowAfter:
+    "afterwards version {version} is still below minimum {minimum}",
+  updateToolNotFound: "afterwards the tool was not found",
+  updateToolUnreadable: "the tool did not report its version",
+  updateToolToolchain: "the selected toolchain could not be read",
+  updateToolHome: "the home directory is not known",
+  updateToolOther: "reason {reason}",
+  updateToolOccupied:
+    "~/.local/bin/{tool} is already there and does not run it; Lazurio leaves it as it is. Remove it, and the next update links the tool",
+  updateToolSource: "Official installation",
+  updateToolsNotPublished:
+    "Not checked: the Organization's root is not on the version it published, and only a published declaration is installed",
+  updateToolsInvalid:
+    "Not checked: the Organization's settings are invalid; lazurio organization check says why",
+  updateToolsUnreadable:
+    "Not checked: the Organization's settings could not be read",
+  updateToolsFailed: "They could not be checked",
 };
 type Words = { readonly [K in keyof typeof en]: string };
 const cs: Words = {
@@ -129,25 +255,43 @@ const cs: Words = {
   address: "Hledejte nebo zadejte adresu",
   tools: "Nástroje",
   overview: "Přehled",
-  memoryTitle: "Paměť Environmentu",
+  memoryTitle: "Paměť Prostředí",
   memoryOf: "z",
   memoryTabs: "Záložky {value}",
   memoryModules: "Moduly {value}",
   memoryOther: "Ostatní {value}",
-  memoryOtherTitle: "Launchpad, T3 Code, brána Environmentu, agenti a systém",
+  memoryOtherTitle: "Lazurio, T3 Code, brána Prostředí, agenti a systém",
   memoryHint:
     "Paměť je skoro plná. Zavřete těžké záložky a zastavte Moduly, které nepotřebujete.",
-  tabsTitle: "Záložky Environmentu",
+  diskTitle: "Disk Prostředí",
+  diskFree: "Volno {value}",
+  diskFreeTitle: "Kolik mohou aplikace a agenti ještě zapsat",
+  diskHome: "Domovská složka: volno {value}",
+  diskHomeTitle: "Vaše domovská složka je na samostatném disku",
+  diskHint:
+    "Na disku dochází místo. Smažte nepotřebné soubory nebo požádejte o větší disk.",
+  diskFullHint:
+    "Disk je téměř plný a zápisy brzy začnou selhávat. Smažte nepotřebné soubory nebo požádejte o větší disk.",
+  cpuTitle: "Procesor Prostředí",
+  cpuPercent: "{value} %",
+  cpuAverage: "průměr za 5 min",
+  cpuValueTitle:
+    "Zátěž procesoru za posledních 5 minut vůči počtu jader. Je to vážený průměr a počítá i úlohy, které čekají na disk.",
+  cpuCoresOne: "{n} jádro",
+  cpuCoresFew: "{n} jádra",
+  cpuCoresMany: "{n} jader",
+  cpuHint:
+    "Zátěž za posledních 5 minut je vysoká, aplikace a agenti mohou zpomalit. Zátěž počítá i čekání na disk.",
+  tabsTitle: "Záložky Prostředí",
   tabsEmpty:
-    "V prohlížeči Environmentu není otevřená žádná záložka. Zadejte adresu nahoře.",
-  hubUnreachable: "Prohlížeč Environmentu teď neodpovídá. Zkouším to znovu…",
-  noBrowser: "Tento Environment nemá prohlížeč.",
+    "V prohlížeči Prostředí není otevřená žádná záložka. Zadejte adresu nahoře.",
+  hubUnreachable: "Prohlížeč Prostředí teď neodpovídá. Zkouším to znovu…",
+  noBrowser: "Toto Prostředí nemá prohlížeč.",
   overviewLoading: "Načítám přehled…",
   overviewFailed: "Přehled se teď nepodařilo načíst. Zkouším to znovu…",
-  launchpadUnreachable: "Launchpad teď neodpovídá. Zkouším to znovu…",
-  browserDown:
-    "Prohlížeč Environmentu teď neodpovídá, zkuste to za chvíli znovu.",
-  launchpadDown: "Launchpad teď neodpovídá, zkuste to za chvíli znovu.",
+  launchpadUnreachable: "Lazurio teď neodpovídá. Zkouším to znovu…",
+  browserDown: "Prohlížeč Prostředí teď neodpovídá, zkuste to za chvíli znovu.",
+  launchpadDown: "Lazurio teď neodpovídá, zkuste to za chvíli znovu.",
   whoTitle: "Kdo záložku otevřel",
   whoT3Thread: "Agent · T3 Code · {thread}",
   whoT3: "Agent · T3 Code",
@@ -175,19 +319,24 @@ const cs: Words = {
   modulesEmpty: "Žádný Modul neběží.",
   modulesUnknown: "Které Moduly běží, se teď nepodařilo zjistit.",
   moduleDev: "Vývojový server",
+  moduleBuilt: "Sestavená verze",
   stop: "Zastavit",
   stopModule: "Zastavit {name}",
-  stopTitle: "Uvolní paměť; otevřením z Apps se Modul spustí znovu",
+  stopTitle: "Uvolní paměť; otevřením z Aplikací se Modul spustí znovu",
   stopping: "Zastavuji…",
   stopped: "Modul {name} se zastavil a uvolnil {memory}.",
   stoppedPlain: "Modul {name} se zastavil.",
   stopFailed: "Modul {name} se nepodařilo zastavit.",
   suggested: "Navrhované",
-  appsCaption: "Aplikace Environmentu",
-  foreign: "Tahle záložka patří jinému Environmentu",
+  appsCaption: "Aplikace Prostředí",
+  foreign: "Tato záložka patří jinému Prostředí",
   foreignOpen: "Otevřít v něm",
   dismiss: "Zavřít",
   openFailed: "Záložku se nepodařilo otevřít.",
+  addressRefused:
+    "Tato adresa patří pohledu prohlížeče Prostředí, ale neodkazuje na žádnou záložku, takže se tu neotevře.",
+  addressRefusedScheme:
+    "Prohlížeč Prostředí tu otevírá jen adresy http a https.",
   warnTitle: "Zavřít záložku, ve které pracuje agent?",
   warnText:
     "V záložce „{title}“ právě pracuje agent{where}. Po zavření přijde o rozdělanou stránku a bude ji muset otevřít znovu.",
@@ -195,30 +344,118 @@ const cs: Words = {
   warnApp: " ({app})",
   warnKeep: "Nechat otevřenou",
   warnClose: "Zavřít i tak",
-  closing: "Záložka se zavře v Environmentu.",
-  closingAgent: "Záložka se zavře v Environmentu i agentovi.",
+  closing: "Záložka se zavře v Prostředí.",
+  closingAgent: "Záložka se zavře v Prostředí i agentovi.",
   undo: "Vrátit",
   closeFailed: "Záložku se nepodařilo zavřít.",
   restoreFailed: "Záložku už nejde vrátit.",
-  holdFailed: "Záložku se nepodařilo v Launchpadu ponechat.",
+  holdFailed: "Záložku se nepodařilo v Aplikacích ponechat.",
   holdFull:
-    "Launchpad už má tolik záložek, kolik unese. Zavřete některé a zkuste to znovu.",
-  holdGone: "Záložka už v Environmentu není.",
+    "Aplikace už mají tolik záložek, kolik unesou. Zavřete některé a zkuste to znovu.",
+  holdGone: "Záložka už v Prostředí není.",
   retry: "Zkusit znovu",
-  closeInLaunchpad: "Zavřít v Launchpadu",
+  closeInLaunchpad: "Zavřít v Aplikacích",
   releasedAgent:
-    "Záložka zmizela z Launchpadu. Pracuje v ní agent, takže zůstává otevřená.",
-  releasedElsewhere: "Záložka zmizela z Launchpadu. Dál je {places}.",
+    "Záložka zmizela z Aplikací. Pracuje v ní agent, takže zůstává otevřená.",
+  releasedElsewhere: "Záložka zmizela z Aplikací. Dál je {places}.",
   placeThread: "ve vlákně „{thread}“",
   placeOtherThread: "v jiném vlákně",
   placeElsewhere: "jinde",
   placesAnd: " a ",
-  releaseFailed: "Záložku se nepodařilo z Launchpadu odebrat.",
-  stripLabel: "Záložky prohlížeče Environmentu",
+  releaseFailed: "Záložku se nepodařilo z Aplikací odebrat.",
+  closingTabs: "Záložky se zavřou v Prostředí.",
+  releasedTabsStay:
+    "Záložky zmizely z Aplikací. Zůstávají otevřené jinde nebo u agenta.",
+  releasedTabsSome:
+    "Záložky zmizely z Aplikací. Některé zůstávají otevřené jinde nebo u agenta, ostatní se zavřou v Prostředí.",
+  releaseTabsFailed: "Záložky se nepodařilo z Aplikací odebrat.",
+  holdTabsFailed: "Záložky se nepodařilo v Aplikacích ponechat.",
+  restoreTabsFailed: "Záložky už nejde vrátit.",
+  stripLabel: "Záložky prohlížeče Prostředí",
   newTabTitle: "Nová karta: adresa, Přehled a Navrhované",
   closeNewTab: "Zavřít Novou kartu",
   tabWorking: "{title} · pracuje tu agent",
   tabLoading: "Načítá se…",
+  update: "Aktualizovat",
+  updating: "Aktualizuji…",
+  updateProgress: "Aktualizace",
+  updateStartFailed: "Aktualizaci se nepodařilo spustit.",
+  updateChecking: "Kontroluje se",
+  updateFetching: "Nalezena novější verze {commit}, stahuje se",
+  updateFetched: "Stažena novější verze {commit}",
+  updateBuilding: "Sestavuje se verze {commit}",
+  updateDone: "Hotovo, verze {commit}",
+  updateCurrent: "Aktuální",
+  updateBlockedChanges:
+    "Hlavní verze má rozpracované změny, a tak se sama neaktualizuje",
+  updateBlockedBranch:
+    "Hlavní verze je na jiné větvi, a tak se sama neaktualizuje",
+  updateRenamed:
+    "Organizace se na GitHubu přejmenovala; aktualizuje se znovu po aktualizaci tohoto Prostředí",
+  updateDenied: "GitHub k němu toto Prostředí nepustil",
+  updateUnreachable: "GitHub teď neodpovídá; zkuste to za chvíli znovu",
+  updateFailed: "Nepodařilo se aktualizovat",
+  updateDataFinding: "Data: {state}",
+  updateShared: "nasdílený",
+  updateSharedHint:
+    "Modul jiné Organizace, tady jen ke čtení. Změny patří do jeho domovské Organizace a přístup k němu určuje GitHub.",
+  updateBuildFailed: "Novou verzi se nepodařilo sestavit; dál běží předchozí",
+  updateBusy:
+    "Toto Prostředí se už aktualizuje jinde; zkuste to za chvíli znovu.",
+  updateModulesFailed: "Moduly se nepodařilo aktualizovat.",
+  updateLazurioCurrent: "Aktuální, verze {version}",
+  updateLazurioStarted:
+    "Instaluje se verze {version}; Lazurio se pak restartuje",
+  updateLazurioUpdated: "Aktualizováno na verzi {version}",
+  updateLazurioBusy: "Lazurio se už aktualizuje",
+  updateLazurioFailed: "Lazurio se nepodařilo aktualizovat",
+  updateBunFetching: "Stahuje se verze {version}",
+  updateBunFetched: "Stažena verze {version}",
+  updateBunOffline:
+    "Verzi {version} se teď nepodařilo stáhnout; zkuste to za chvíli znovu",
+  updateBunTampered:
+    "Stažená verze {version} neprošla kontrolou, a tak se nepoužije",
+  updateBunDiskFull: "Na disku není místo pro verzi {version}",
+  updateBunFailed: "Verzi {version} se nepodařilo připravit",
+  updateBunUnknown:
+    "U některých aplikací se nepodařilo zjistit, jakou verzi potřebují",
+  updateToolsName: "Nástroje Organizace",
+  updateToolInstalling: "Instaluje se, minimum {minimum}",
+  updateToolUpdating: "Zvedá se na minimum {minimum}",
+  updateToolInstalled: "Nainstalována verze {version}",
+  updateToolUpdated: "Zvednuto z verze {from} na {version}",
+  updateToolOffPath:
+    "Verze {version} je nainstalovaná, ale ~/.local/bin není v PATH, a tak ji příkazy nenajdou",
+  updateToolForeign:
+    "Verze {version} v {path} je nainstalovaná jinak a je pod minimem {minimum}; Lazurio ji nechává, jak je. Aktualizujte ji tam, odkud pochází",
+  updateToolPlatform: "Na tomto systému ho Lazurio zatím neinstaluje",
+  updateToolFailed: "{stage}: {reason}",
+  updateToolStageInstall: "Instalace nedoběhla",
+  updateToolStageUpdate: "Aktualizace nedoběhla",
+  updateToolStageLink: "Nepodařilo se ho propojit do ~/.local/bin",
+  updateToolStageVerify: "Neprošel kontrolou",
+  updateToolExit: "skončila s chybovým kódem {code}",
+  updateToolTimeout: "nedoběhla včas",
+  updateToolSpawn: "nešla spustit",
+  updateToolStableBelow:
+    "nejnovější stable je {version}, pod minimem {minimum}; zvolený toolchain zůstal",
+  updateToolBelowAfter:
+    "potom je tu pořád verze {version}, pod minimem {minimum}",
+  updateToolNotFound: "potom nebyl nástroj nalezen",
+  updateToolUnreadable: "nástroj neřekl svou verzi",
+  updateToolToolchain: "nepodařilo se zjistit zvolený toolchain",
+  updateToolHome: "není známá domovská složka",
+  updateToolOther: "důvod {reason}",
+  updateToolOccupied:
+    "~/.local/bin/{tool} už existuje a nástroj nespouští; Lazurio ho nechává, jak je. Odstraňte ho a příští aktualizace nástroj propojí",
+  updateToolSource: "Oficiální instalace",
+  updateToolsNotPublished:
+    "Nezkontrolovány: kořen Organizace není na verzi, kterou publikovala, a instaluje se jen publikovaná deklarace",
+  updateToolsInvalid:
+    "Nezkontrolovány: nastavení Organizace je neplatné; proč, řekne lazurio organization check",
+  updateToolsUnreadable:
+    "Nezkontrolovány: nastavení Organizace se nepodařilo přečíst",
+  updateToolsFailed: "Nepodařilo se je zkontrolovat",
 };
 
 export type NewTabCopy = Words;
@@ -238,20 +475,15 @@ export function fill(
   );
 }
 
-/** How often Přehled is read while the page is visible (F47 point 3). */
-export const overviewEveryMs = 5_000;
-/** The window of Vrátit after a close for everyone: the hub's grace (F47
- * points 5 and 6, the wireframe's `GRACE_MS`). */
-export const closeGraceMs = 8_000;
+// How often Přehled is read while the page is visible (F47 point 3), the
+// hub's grace that bounds the Vrátit of a close for everyone (F47 points 5
+// and 6, the wireframe's `GRACE_MS`) and when a framed page that has not
+// heard its host is standalone are the contract's (`browserTimes`, F50).
 /** How long a short message stays. */
 export const noteMs = 4_000;
 /** How long a message with an action (Zkusit znovu) stays: long enough to
  * take it. */
 export const actionNoteMs = 10_000;
-/** Without a host message within this time a framed page is standalone. */
-export const standaloneAfterMs = 1_500;
-/** The strip of the Launchpad (F47 point 4). */
-export const launchpadStrip = "launchpad";
 
 /** The strip a page opened from the Nová karta page is for: its host's
  * while an app hosts it. Standalone, as in Codex Desktop's browser, it is
@@ -304,6 +536,22 @@ export type NewTabMemory = Readonly<{
   rest: number | null;
 }>;
 
+/** A file system's space in bytes (machine.ts). */
+export type NewTabDiskSpace = Readonly<{
+  total: number;
+  used: number;
+  free: number;
+}>;
+
+export type NewTabDisk = NewTabDiskSpace &
+  Readonly<{ home: NewTabDiskSpace | null }>;
+
+export type NewTabCpu = Readonly<{
+  percent: number | null;
+  cores: number | null;
+  load: number | null;
+}>;
+
 export type NewTabModule = Readonly<{
   org: string;
   module: string;
@@ -312,6 +560,9 @@ export type NewTabModule = Readonly<{
   memory: number | null;
   mode: string;
   source: string;
+  /** The commit a built app serves (decision F58); null for a development
+   * run or when the answer does not name one. */
+  commit: string | null;
 }>;
 
 export type NewTabOverview = Readonly<{
@@ -319,6 +570,9 @@ export type NewTabOverview = Readonly<{
   /** Null while the hub does not answer. */
   tabs: readonly NewTabTab[] | null;
   memory: NewTabMemory;
+  /** Null off Linux, from a Launchpad that does not read it, or unread. */
+  disk: NewTabDisk | null;
+  cpu: NewTabCpu | null;
   /** Null when which Modules run is not known. */
   modules: readonly NewTabModule[] | null;
 }>;
@@ -351,12 +605,14 @@ function openerName(value: unknown): OpenerName {
   if (value.app === "codex" || value.app === "claude")
     return { app: value.app };
   if (value.person === true) return { person: true };
-  if (isTargetId(value.page)) return { page: value.page.toUpperCase() };
-  return {};
+  const page = targetIdOf(value.page);
+  return page === null ? {} : { page };
 }
 
 function parseTab(value: unknown): NewTabTab | null {
-  if (!isRecord(value) || !isTargetId(value.id)) return null;
+  if (!isRecord(value)) return null;
+  const id = targetIdOf(value.id);
+  if (id === null) return null;
   const url = text(value.url, 2_048);
   const title = text(value.title, 500);
   if (url === null || title === null) return null;
@@ -368,17 +624,15 @@ function parseTab(value: unknown): NewTabTab | null {
       : null;
   const heap = isRecord(value.heap) ? bytes(value.heap.used) : null;
   return {
-    id: value.id.toUpperCase(),
+    id,
     url,
     title,
     favicon,
     usedAt: time(value.usedAt),
-    agents: Array.isArray(value.agents)
-      ? value.agents.filter(isNewTabStrip)
-      : [],
+    agents: Array.isArray(value.agents) ? value.agents.filter(isStrip) : [],
     holders: Array.isArray(value.holders)
       ? value.holders.flatMap((hold: unknown) =>
-          isRecord(hold) && isNewTabStrip(hold.strip)
+          isRecord(hold) && isStrip(hold.strip)
             ? [
                 {
                   strip: hold.strip,
@@ -414,7 +668,42 @@ function parseModule(value: unknown): NewTabModule | null {
     memory: bytes(value.memory),
     mode,
     source,
+    commit:
+      typeof value.commit === "string" && /^[0-9a-f]{7,64}$/.test(value.commit)
+        ? value.commit
+        : null,
   };
+}
+
+function parseDiskSpace(value: unknown): NewTabDiskSpace | null {
+  if (!isRecord(value)) return null;
+  const total = bytes(value.total);
+  const used = bytes(value.used);
+  const free = bytes(value.free);
+  return total === null || used === null || free === null || total === 0
+    ? null
+    : { total, used: Math.min(used, total), free: Math.min(free, total) };
+}
+
+function parseDisk(value: unknown): NewTabDisk | null {
+  const root = parseDiskSpace(value);
+  if (root === null || !isRecord(value)) return null;
+  return { ...root, home: parseDiskSpace(value.home) };
+}
+
+function parseCpu(value: unknown): NewTabCpu | null {
+  if (!isRecord(value)) return null;
+  const percent = bytes(value.percent);
+  const cores = bytes(value.cores);
+  const cpu = {
+    percent: percent === null ? null : Math.min(100, Math.round(percent)),
+    cores:
+      cores !== null && Number.isInteger(cores) && cores > 0 ? cores : null,
+    load: bytes(value.load),
+  };
+  return cpu.percent === null && cpu.cores === null && cpu.load === null
+    ? null
+    : cpu;
 }
 
 /** `GET /api/new-tab/overview`'s answer, read field by field; null when it
@@ -444,6 +733,8 @@ export function parseOverview(value: unknown): NewTabOverview | null {
       modules: bytes(memory.modules),
       rest: bytes(memory.rest),
     },
+    disk: parseDisk(value.disk),
+    cpu: parseCpu(value.cpu),
     modules: Array.isArray(value.modules)
       ? value.modules.flatMap((module: unknown) => {
           const read = parseModule(module);
@@ -495,85 +786,6 @@ export function actionFailure(
     : fallback;
 }
 
-// ---- The address bar (F47 point 3, the wireframe's `resolveAddress`) ---------
-
-export type AddressTarget =
-  | Readonly<{ kind: "none" }>
-  /** A link to a tab of this Environment's view: that tab. */
-  | Readonly<{ kind: "tab"; tab: string; view: string }>
-  /** A link to another Environment's view: never opened here (F38's
-   * addendum of 2026-10-11); `where` names that Environment. */
-  | Readonly<{ kind: "foreign"; href: string; where: string }>
-  /** An address to open as a new remote tab, or a search. */
-  | Readonly<{ kind: "page"; url: string }>;
-
-/** The scheme an address typed without one gets. Kept apart from the typed
- * text, which is the person's address and never a composed origin. */
-const typedScheme = "https:";
-
-/** Something host-like: no space, and before any path a host with a dot
- * whose last label is a word of two letters or more, or four numbers (an
- * IPv4 address); an optional port. An e-mail address is not one. */
-function hostLike(input: string): boolean {
-  if (/\s/.test(input)) return false;
-  const host = input.split(/[/?#]/, 1)[0] ?? "";
-  if (host.includes("@")) return false;
-  const name = host.replace(/:\d{1,5}$/, "");
-  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(name)) return true;
-  const labels = name.split(".");
-  return (
-    labels.length >= 2 &&
-    labels.every((label) => label !== "") &&
-    /^\p{L}{2,63}$/u.test(labels[labels.length - 1] ?? "")
-  );
-}
-
-/** The absolute address `input` names: with its own http(s) scheme, or a
- * host-like text under https; null for anything else. */
-function absoluteAddress(input: string): URL | null {
-  try {
-    if (/^https?:\/\//i.test(input)) return new URL(input);
-    if (hostLike(input)) return new URL(`${typedScheme}//${input}`);
-  } catch {}
-  return null;
-}
-
-const viewTabPath = /^\/t\/([0-9A-Fa-f]{32})\/?$/;
-
-/** What the address bar opens for `input` (the wireframe's order):
- * 1. a link to this Environment's view, `<view origin>/t/<id>`: that tab;
- * 2. an address on another Environment's view (`browser.` of another base
- *    host, `environmentIdOf`): the notice, never a tab here;
- * 3. an http(s) address, or a host-like text: a page;
- * 4. anything else: a search. */
-export function resolveAddress(
-  input: string,
-  viewOrigin: string | null,
-): AddressTarget {
-  const typed = input.trim();
-  if (typed === "") return { kind: "none" };
-  const address = absoluteAddress(typed);
-  if (address !== null) {
-    const own = viewOrigin === null ? null : new URL(viewOrigin);
-    const tab = viewTabPath.exec(address.pathname)?.[1];
-    if (own !== null && address.host === own.host) {
-      if (tab !== undefined && viewOrigin !== null) {
-        const id = tab.toUpperCase();
-        return { kind: "tab", tab: id, view: browserViewUrl(viewOrigin, id) };
-      }
-    } else if (address.hostname.startsWith("browser.")) {
-      const secure = new URL(address.href);
-      secure.protocol = "https:";
-      const where = environmentIdOf(secure.origin);
-      if (where !== null) return { kind: "foreign", href: secure.href, where };
-    }
-    return { kind: "page", url: address.href };
-  }
-  const search = new URL("https://www.google.com/search");
-  search.searchParams.set("q", typed);
-  return { kind: "page", url: search.href };
-}
-
 // ---- Memory (F47 point 7, the wireframe's `formatMemory` and `memoryTone`) ---
 
 /** Bytes as people read them, after the wireframe: "180 MB", "1,4 GB",
@@ -586,7 +798,7 @@ export function formatMemory(value: number, locale: "cs" | "en"): string {
 }
 
 /** The Dashboard's thresholds: 80 % warns, 90 % is bad. */
-export function memoryTone(percent: number): "ok" | "warn" | "bad" {
+export function memoryTone(percent: number): Tone {
   return percent >= 90 ? "bad" : percent >= 80 ? "warn" : "ok";
 }
 
@@ -653,6 +865,147 @@ export function memoryModel(
     tone,
     parts,
     hint: tone === "ok" ? null : copy.memoryHint,
+  };
+}
+
+// ---- Disk and processor (F47 point 7, its addendum of 2026-11-12) ----------
+
+export type Tone = "ok" | "warn" | "bad";
+
+const gib = 1024 * 1024 * 1024;
+
+/** A disk's tone by what can still be written: under 15 % or 8 GiB it
+ * warns (Machines makes the swap file only while 8 GiB of the root stay
+ * free), under 5 % or 2 GiB it is bad, as writes start failing within an
+ * agent's run. Whichever comes first: a small disk runs out by its
+ * gigabytes, a big one by its share. */
+export function diskTone(space: NewTabDiskSpace): Tone {
+  if (space.total <= 0) return "ok";
+  const share = space.free / space.total;
+  if (share < 0.05 || space.free < 2 * gib) return "bad";
+  if (share < 0.15 || space.free < 8 * gib) return "warn";
+  return "ok";
+}
+
+/** A disk's size: as the memory up to 100 GB, then whole gigabytes, and
+ * terabytes from 1000 GB ("745 GB", "1,9 TB"). */
+export function formatDisk(value: number, locale: "cs" | "en"): string {
+  const gb = value / gib;
+  if (gb < 100) return formatMemory(value, locale);
+  if (gb < 1000) return `${Math.round(gb)} GB`;
+  const tb = String(Math.round((gb / 1024) * 10) / 10);
+  return `${locale === "cs" ? tb.replace(".", ",") : tb} TB`;
+}
+
+const worse = (a: Tone, b: Tone): Tone =>
+  a === "bad" || b === "bad"
+    ? "bad"
+    : a === "warn" || b === "warn"
+      ? "warn"
+      : "ok";
+
+/** One meter of Přehled other than the memory, in its look: the value, the
+ * bar, the parts and a hint only when the tone is not ok. */
+export type MeterModel = Readonly<{
+  title: string;
+  value: Readonly<{
+    strong: string;
+    rest: string | null;
+    title: string | null;
+  }> | null;
+  percent: number | null;
+  tone: Tone;
+  parts: readonly Readonly<{ text: string; title: string | null }>[];
+  hint: string | null;
+}>;
+
+/** The disk block of Přehled: the root, and the home folder as a part when
+ * it is on a disk of its own; the tone is the worse of the two. */
+export function diskModel(
+  disk: NewTabDisk | null,
+  copy: NewTabCopy,
+  locale: "cs" | "en",
+): MeterModel | null {
+  if (disk === null) return null;
+  const tone = worse(
+    diskTone(disk),
+    disk.home === null ? "ok" : diskTone(disk.home),
+  );
+  const parts = [
+    {
+      text: fill(copy.diskFree, { value: formatDisk(disk.free, locale) }),
+      title: copy.diskFreeTitle,
+    },
+  ];
+  if (disk.home !== null)
+    parts.push({
+      text: fill(copy.diskHome, {
+        value: formatDisk(disk.home.free, locale),
+      }),
+      title: copy.diskHomeTitle,
+    });
+  return {
+    title: copy.diskTitle,
+    value: {
+      strong: formatDisk(disk.used, locale),
+      rest: `${copy.memoryOf} ${formatDisk(disk.total, locale)}`,
+      title: null,
+    },
+    percent: Math.min(100, Math.round((disk.used / disk.total) * 100)),
+    tone,
+    parts,
+    hint:
+      tone === "bad"
+        ? copy.diskFullHint
+        : tone === "warn"
+          ? copy.diskHint
+          : null,
+  };
+}
+
+/** The processor's number is its 5-minute load average against its cores
+ * (Matěj 2026-11-12), and it warns from 90 %. A short peak is how agents
+ * work and moves the average little; a high load slows the Environment
+ * down without failing anything, so it is never bad. */
+export function cpuTone(cpu: NewTabCpu): Tone {
+  return cpu.percent !== null && cpu.percent >= 90 ? "warn" : "ok";
+}
+
+/** "1 jádro", "2 jádra", "8 jader"; "1 core", "8 cores". */
+export function coresText(cores: number, copy: NewTabCopy): string {
+  const template =
+    cores === 1
+      ? copy.cpuCoresOne
+      : cores >= 2 && cores <= 4
+        ? copy.cpuCoresFew
+        : copy.cpuCoresMany;
+  return fill(template, { n: String(cores) });
+}
+
+/** The processor block of Přehled; null when nothing of it is known. */
+export function cpuModel(
+  cpu: NewTabCpu | null,
+  copy: NewTabCopy,
+): MeterModel | null {
+  if (cpu === null || (cpu.percent === null && cpu.cores === null)) return null;
+  const tone = cpuTone(cpu);
+  return {
+    title: copy.cpuTitle,
+    value: {
+      strong:
+        cpu.percent === null
+          ? ""
+          : fill(copy.cpuPercent, { value: String(cpu.percent) }),
+      rest: cpu.percent === null ? null : copy.cpuAverage,
+      title: copy.cpuValueTitle,
+    },
+    percent: cpu.percent,
+    tone,
+    parts:
+      cpu.cores === null
+        ? []
+        : [{ text: coresText(cpu.cores, copy), title: null }],
+    hint: tone === "ok" ? null : copy.cpuHint,
   };
 }
 
@@ -851,7 +1204,7 @@ export function undoDeadline(value: unknown, sentAt: number): number | null {
   if (!isRecord(value)) return null;
   const left = value.left;
   return typeof left === "number" && Number.isFinite(left) && left >= 0
-    ? sentAt + Math.min(left, closeGraceMs)
+    ? sentAt + Math.min(left, browserTimes.releaseGraceMs)
     : null;
 }
 
@@ -934,11 +1287,13 @@ export function tabRows(
 
 // ---- Closing for everyone (F47 point 6, the wireframe's CloseWarning) ------
 
-const agentApps: readonly (readonly [string, string])[] = [
-  ["t3-", "T3 Code"],
-  ["codex-", "Codex"],
-  ["claude-", "Claude Code"],
-];
+/** The apps whose agents work in a tab, by the registry of prefixes
+ * (decision F50 point 2), and their names. */
+const agentApps: Readonly<Partial<Record<StripApp, string>>> = {
+  t3code: "T3 Code",
+  codex: "Codex",
+  claude: "Claude Code",
+};
 
 /** The warning before closing a tab an agent works in (0195 point 5):
  * which agent, by its app and a T3 Code thread's title where its holder
@@ -948,7 +1303,8 @@ export function closeWarning(
   copy: NewTabCopy,
 ): Readonly<{ title: string; text: string; keep: string; close: string }> {
   const session = tab.agents[0] ?? "";
-  const app = agentApps.find(([prefix]) => session.startsWith(prefix))?.[1];
+  const owner = stripAppOf(session);
+  const app = owner === null ? undefined : agentApps[owner];
   const thread = tab.holders.find((hold) => hold.strip === session)?.label;
   const where =
     app === undefined
@@ -967,16 +1323,32 @@ export function closeWarning(
   };
 }
 
-/** What Vrátit undoes while it is offered: a close for everyone here, a
- * release in the Launchpad's strip; the tab, what happens to it (the
- * toast's line), and whether it was shown where it was taken away. */
+/** What Vrátit undoes while it is offered: a close for everyone here, or one
+ * command of the Launchpad's strip, its × or a close of a tab's menu, with
+ * every tab that command let go of (F47 point 9's addendum of 2026-10-13).
+ * `text` is the toast's line, what happens to them; `shown` the one of them
+ * shown where they were taken away, shown there again, or null; `ends`
+ * whether one of them ends, closes in the Environment (`replacesUndo`). */
 export type PendingUndo = Readonly<{
-  tab: string;
+  tabs: readonly string[];
   text: string;
-  shown: boolean;
+  shown: string | null;
+  ends: boolean;
 }>;
 
-/** The toast (the wireframe's PendingClose): what happens to the tab and
+/** Whether the Vrátit of `next` takes the place of the one `offered` now.
+ * One Vrátit is offered at a time, the last command's, unless that command
+ * ends no tab while the Vrátit offered brings back one that ends: that one
+ * stays, so its tab is not lost, and the command says its line above it as
+ * a message (the review of #27, the wireframe's `keptText`). */
+export function replacesUndo(
+  offered: PendingUndo | null,
+  next: PendingUndo,
+): boolean {
+  return offered === null || next.ends || !offered.ends;
+}
+
+/** The toast (the wireframe's PendingClose): what happens to the tabs and
  * Vrátit while its grace lasts, with a later message above it, which never
  * takes Vrátit away (Pablo's review of #27); a message alone otherwise. */
 export function toastModel(
@@ -1020,7 +1392,8 @@ export type ModuleRow = Readonly<{
   stone: string | null;
   memory: string | null;
   heavy: boolean;
-  /** "Vývojový server · main". */
+  /** "Vývojový server · main", or a build with its commit: "Sestavená
+   * verze · main · 1a2b3c4". */
   line: string;
   /** Zastavit: the Module's existing stop and its body. */
   stop: string;
@@ -1050,7 +1423,17 @@ export function moduleRows(
         memory:
           module.memory === null ? null : formatMemory(module.memory, locale),
         heavy: module.memory !== null && module.memory >= heavyBytes,
-        line: `${module.mode === "dev" ? copy.moduleDev : module.mode} · ${module.source}`,
+        line: [
+          module.mode === "dev"
+            ? copy.moduleDev
+            : module.mode === "built"
+              ? copy.moduleBuilt
+              : module.mode,
+          module.source,
+          ...(module.mode === "built" && module.commit !== null
+            ? [module.commit.slice(0, 7)]
+            : []),
+        ].join(" · "),
         stop: `/api/modules/${encodeURIComponent(module.org)}/${encodeURIComponent(module.module)}/stop`,
         app: module.app,
       };
@@ -1091,24 +1474,17 @@ export function suggestions(
 // ---- Where things are -------------------------------------------------------------
 
 /** The view's origin from `GET /.lazurio/browser.json`'s answer (its `view`
- * for a new tab): an https origin, never the page's own; null otherwise. */
+ * for a new tab): the origin of a view address of the contract
+ * (`viewAddressOf`), never the page's own; null otherwise. */
 export function viewOriginOf(
   answer: unknown,
   pageOrigin: string,
 ): string | null {
   if (!isRecord(answer) || answer.available !== true) return null;
-  if (typeof answer.view !== "string") return null;
-  try {
-    const url = new URL(answer.view);
-    return url.protocol === "https:" &&
-      url.username === "" &&
-      url.password === "" &&
-      url.origin !== pageOrigin
-      ? url.origin
-      : null;
-  } catch {
-    return null;
-  }
+  const address = viewAddressOf(answer.view);
+  return address !== null && address.origin !== pageOrigin
+    ? address.origin
+    : null;
 }
 
 /** The letter key that chooses a tool (the wireframe's NewTab): a single
@@ -1140,3 +1516,856 @@ export function toolForKey(
   const wanted = key.key.toLowerCase();
   return tools.find((tool) => tool.key?.toLowerCase() === wanted)?.id ?? null;
 }
+
+// ---- Aktualizovat (root decision 0212 point 7) ------------------------------
+
+// The run of `lazurio update` the button starts or joins (`POST` and `GET
+// /api/update/everything`, src/update/everything.ts), read field by field,
+// and its lines folded into one row per module, named as Spuštěné Moduly
+// names them, one per Bun a moved module pins while it is fetched and once it
+// is (decision F62), and one for Lazurio itself, each with its state in plain
+// words: checking, a newer version found (its short commit) and fetched,
+// building, done, up to date, or a finding. Never a code, and a path only
+// for a repository of no Module of the catalog (decision F67's addendum of
+// 2026-11-21).
+
+/** One line of the run as the page reads it. */
+export type UpdateJobLine =
+  | Readonly<{
+      part: "content";
+      /** Absent for the content part as a whole. */
+      root?: string;
+      path?: string;
+      /** Which kind of repository it is (the Module Standard's kinds of
+       * repository): the root, a Module's checkout or a Module's data. */
+      kind?: "root" | "module" | "data";
+      /** The repository as declared, `<owner>/<name>`. */
+      repository?: string;
+      /** A data repository's Module, by its path relative to the root. */
+      parent?: string;
+      /** A shared Module's (or its data's) home Organization and slot
+       * slug (decision F67's addendum of 2026-11-21). */
+      home?: string;
+      module?: string;
+      step?: "checking" | "fetching" | "fast-forwarding" | "cloning";
+      result?: string;
+      reason?: string;
+      to?: string;
+    }>
+  | Readonly<{
+      part: "tools";
+      /** The pin, `bun@x.y.z`; absent for the part as a whole, which is read
+       * only when it failed (pins that could not be read). */
+      packageManager?: string;
+      step?: "fetching";
+      result?: string;
+      reason?: string;
+      /** A download that did not verify. */
+      warning?: true;
+    }>
+  | Readonly<{
+      part: "build";
+      organization?: string;
+      module?: string;
+      step?: "building";
+      result?: string;
+      commit?: string;
+    }>
+  | Readonly<{
+      part: "product";
+      step?: "checking";
+      result?: string;
+      version?: string;
+      to?: string;
+      code?: string;
+    }>
+  | Readonly<{
+      /** A tool the Environment's Organization declares (decision F73);
+       * without `tool`, the part as a whole (not run or failed). */
+      part: "organization-tools";
+      tool?: string;
+      minimum?: string;
+      step?: "installing" | "updating";
+      result?: string;
+      version?: string;
+      from?: string;
+      stage?: string;
+      reason?: string;
+      path?: string;
+      /** The tool's official installation page, an https address. */
+      source?: string;
+      /** False only when the user's PATH does not reach it. */
+      onPath?: false;
+    }>;
+
+export type UpdateJob = Readonly<{
+  id: string;
+  running: boolean;
+  lines: readonly UpdateJobLine[];
+}>;
+
+/** What of a run can change the catalog an open page names its rows by: the
+ * content items that moved or materialized a checkout (a shared Module cloned
+ * here, a default app's title or icon changed) and whether the run is over.
+ * The page reads the catalog again whenever this changes, so a row and its
+ * tile in Apps keep one name (F67's addendum of 2026-11-22, the review of
+ * #1187). */
+export function catalogChangeKey(job: UpdateJob | null): string {
+  if (job === null) return "";
+  const moved = job.lines
+    .flatMap((line) =>
+      line.part === "content" &&
+      (line.result === "fast-forwarded" || line.result === "materialized")
+        ? [`${line.root ?? ""}\0${line.path ?? ""}\0${line.to ?? ""}`]
+        : [],
+    )
+    .sort();
+  return [job.id, job.running ? "running" : "over", ...moved].join("\n");
+}
+
+/** How an open page keeps the catalog it names Modules by current (the
+ * reviews of #1187). It reads the catalog on its first reading of the update,
+ * whatever the boot document carried: the boot catalog is read before that
+ * reading, and a synchronization may clone, rename or revoke a shared Module
+ * in between and end, with nothing to prove the two describe the same state.
+ * It reads again whenever a run's `catalogChangeKey` differs from the change
+ * its catalog reflects. A change is recorded only once a read succeeds: a
+ * refused, timed-out or invalid answer is retried after `retryMs` until one
+ * succeeds, whether or not a run is still under way, and a change seen while
+ * a read is under way is read for after it. No DOM: the page gives it its
+ * reader, what to do with a catalog and a timer; until a read succeeds the
+ * page keeps its boot catalog, if any. */
+export function catalogRefresher(
+  options: Readonly<{
+    read: () => Promise<Catalog | null>;
+    apply: (catalog: Catalog) => void;
+    /** Schedules the next try; the page skips it while it is hidden and
+     * calls `retry` when it shows again. */
+    later: (run: () => void, ms: number) => void;
+    retryMs: number;
+  }>,
+): Readonly<{
+  /** A reading of the newest run (null: none), or none yet. */
+  observe: (job: UpdateJob | null) => void;
+  /** Tries again now if a read is still owed (the page shown again). */
+  retry: () => void;
+}> {
+  // The change the page's catalog reflects (null: none read yet) and the one
+  // it needs a catalog for (null: no reading of the update yet).
+  let reflects: string | null = null;
+  let wanted: string | null = null;
+  let reading = false;
+  let waiting = false;
+  const owed = () => wanted !== null && wanted !== reflects;
+  const attempt = async (): Promise<void> => {
+    if (reading || !owed()) return;
+    reading = true;
+    const target = wanted;
+    let read: Catalog | null = null;
+    try {
+      read = await options.read();
+    } catch {
+      read = null;
+    }
+    reading = false;
+    if (read !== null) {
+      reflects = target;
+      options.apply(read);
+    }
+    if (!owed()) return;
+    if (read !== null) {
+      void attempt();
+      return;
+    }
+    if (waiting) return;
+    waiting = true;
+    options.later(() => {
+      waiting = false;
+      void attempt();
+    }, options.retryMs);
+  };
+  return {
+    observe(job) {
+      const change = catalogChangeKey(job);
+      // The same change while a retry waits for its timer asks nothing more;
+      // a new one is read for now.
+      const changed = change !== wanted;
+      wanted = change;
+      if (changed || !waiting) void attempt();
+    },
+    retry() {
+      // The page calls it when a retry fell due while it was hidden: that
+      // timer has run without trying, so nothing waits any more.
+      waiting = false;
+      void attempt();
+    },
+  };
+}
+
+const word = (value: unknown, max = 200) => text(value, max) ?? undefined;
+const lineSteps = new Set([
+  "checking",
+  "fetching",
+  "fast-forwarding",
+  "cloning",
+  "building",
+  "installing",
+  "updating",
+]);
+const contentSteps = new Set([
+  "checking",
+  "fetching",
+  "fast-forwarding",
+  "cloning",
+]);
+const contentKinds = new Set(["root", "module", "data"]);
+/** An https address, or nothing: a link the page draws is never another
+ * scheme. */
+const httpsAddress = (value: unknown) => {
+  const address = word(value, 200);
+  if (address === undefined) return undefined;
+  try {
+    return new URL(address).protocol === "https:" ? address : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
+function parseUpdateLine(value: unknown): UpdateJobLine | null {
+  if (!isRecord(value)) return null;
+  const step =
+    typeof value.step === "string" && lineSteps.has(value.step)
+      ? value.step
+      : undefined;
+  const result = word(value.result, 40);
+  if (step === undefined && result === undefined) return null;
+  const own = (fields: Record<string, string | undefined>) =>
+    Object.fromEntries(
+      Object.entries(fields).filter(([, field]) => field !== undefined),
+    );
+  if (value.part === "content")
+    return Object.freeze(
+      own({
+        part: "content",
+        root: word(value.root),
+        path: word(value.path),
+        kind:
+          typeof value.kind === "string" && contentKinds.has(value.kind)
+            ? value.kind
+            : undefined,
+        repository: word(value.repository, 140),
+        parent: word(value.parent),
+        home: word(value.home, 60),
+        module: word(value.module, 100),
+        step: step !== undefined && contentSteps.has(step) ? step : undefined,
+        result,
+        reason: word(value.reason, 60),
+        to: word(value.to, 64),
+      }),
+    ) as UpdateJobLine;
+  if (value.part === "tools") {
+    const packageManager = word(value.packageManager, 60);
+    if (packageManager === undefined)
+      return result === "failed"
+        ? (Object.freeze({ part: "tools", result }) as UpdateJobLine)
+        : null;
+    return Object.freeze({
+      ...own({
+        part: "tools",
+        packageManager,
+        step: step === "fetching" ? step : undefined,
+        result,
+        reason: word(value.reason, 60),
+      }),
+      ...(value.warning === true ? { warning: true } : {}),
+    }) as UpdateJobLine;
+  }
+  if (value.part === "build")
+    return Object.freeze(
+      own({
+        part: "build",
+        organization: word(value.organization),
+        module: word(value.module),
+        step: step === "building" ? step : undefined,
+        result,
+        commit: word(value.commit, 64),
+      }),
+    ) as UpdateJobLine;
+  if (value.part === "organization-tools")
+    return Object.freeze({
+      ...own({
+        part: "organization-tools",
+        tool: word(value.tool, 40),
+        minimum: word(value.minimum, 40),
+        step: step === "installing" || step === "updating" ? step : undefined,
+        result,
+        version: word(value.version, 64),
+        from: word(value.from, 64),
+        stage: word(value.stage, 20),
+        reason: word(value.reason, 80),
+        path: word(value.path, 300),
+        source: httpsAddress(value.source),
+      }),
+      ...(value.onPath === false ? { onPath: false } : {}),
+    }) as UpdateJobLine;
+  if (value.part === "product")
+    return Object.freeze(
+      own({
+        part: "product",
+        step: step === "checking" ? step : undefined,
+        result,
+        version: word(value.version, 64),
+        to: word(value.to, 64),
+        code: word(value.code, 60),
+      }),
+    ) as UpdateJobLine;
+  return null;
+}
+
+/** The answer of `GET /api/update/everything` (or of a `POST`'s run read
+ * back): the newest run, `null` before the first; `undefined` when it has
+ * another shape. */
+export function parseUpdateJob(value: unknown): UpdateJob | null | undefined {
+  if (!isRecord(value) || value.kind !== "update-everything") return undefined;
+  if (value.job === null) return null;
+  const job = value.job;
+  if (
+    !isRecord(job) ||
+    typeof job.id !== "string" ||
+    (job.state !== "running" && job.state !== "succeeded") ||
+    !Array.isArray(job.lines)
+  )
+    return undefined;
+  return Object.freeze({
+    id: job.id,
+    running: job.state === "running",
+    lines: Object.freeze(
+      job.lines.flatMap((line) => {
+        const read = parseUpdateLine(line);
+        return read === null ? [] : [read];
+      }),
+    ),
+  });
+}
+
+export type UpdateRow = Readonly<{
+  key: string;
+  name: string;
+  stone: string | null;
+  state:
+    | "checking"
+    | "fetching"
+    | "fetched"
+    | "building"
+    | "done"
+    | "current"
+    | "finding";
+  text: string;
+  /** The next step, where the row has one: the tool's official
+   * installation page. */
+  link?: Readonly<{ href: string; text: string }>;
+  /** A shared Module's "nasdílený" with its explanation as a tooltip, as
+   * Apps shows it (decision F67's addendum of 2026-11-21). */
+  badge?: Readonly<{ text: string; hint: string }>;
+  /** A finding row's further findings, each a line of its own under `text`:
+   * the Module's own, its data's ("Data: …") and a failed build are all
+   * said, so nothing that is left to fix is hidden (the review of #1184). */
+  more?: readonly string[];
+  /** The repositories of the row as declared (`<owner>/<name>`), in the
+   * order their lines came: the name's tooltip, never its visible name. */
+  repositories?: readonly string[];
+}>;
+
+export type UpdateView = Readonly<{
+  rows: readonly UpdateRow[];
+  /** A sentence for the run as a whole (another update holds the content,
+   * or the modules' part failed); null otherwise. */
+  note: string | null;
+}>;
+
+const shortCommit = (commit: string | undefined) => commit?.slice(0, 7) ?? "";
+
+/** A finding of the content in words. */
+function contentFinding(
+  line: Extract<UpdateJobLine, { part: "content" }>,
+  copy: NewTabCopy,
+): string {
+  if (line.result === "blocked")
+    return line.reason === "wrong-branch" || line.reason === "detached"
+      ? copy.updateBlockedBranch
+      : line.reason === "unexpected-checkout"
+        ? copy.updateFailed
+        : line.reason === "organization-renamed"
+          ? copy.updateRenamed
+          : copy.updateBlockedChanges;
+  if (line.result === "denied") return copy.updateDenied;
+  if (line.result === "unavailable") return copy.updateUnreachable;
+  return copy.updateFailed;
+}
+
+/** A Bun that could not be had (decision F62) in words. */
+function bunFinding(
+  line: Extract<UpdateJobLine, { part: "tools" }>,
+  copy: NewTabCopy,
+): string {
+  if (line.reason === "runtime-unavailable") return copy.updateBunOffline;
+  if (line.warning === true) return copy.updateBunTampered;
+  if (line.reason === "runtime-disk-full") return copy.updateBunDiskFull;
+  return copy.updateBunFailed;
+}
+
+/** Why a step of an Organization tool did not end well, in words: a known
+ * reason, or its code where there are no words for it yet. */
+function toolReason(
+  line: Extract<UpdateJobLine, { part: "organization-tools" }>,
+  copy: NewTabCopy,
+): string {
+  const reason = line.reason ?? "";
+  const minimum = line.minimum ?? "";
+  const exit = /^exit-(\d+)$/.exec(reason);
+  if (exit !== null) return fill(copy.updateToolExit, { code: exit[1] ?? "" });
+  const [code, version = ""] = reason.split(":", 2);
+  switch (code) {
+    case "timeout":
+      return copy.updateToolTimeout;
+    case "spawn-failed":
+      return copy.updateToolSpawn;
+    case "stable-below-minimum":
+      return fill(copy.updateToolStableBelow, { version, minimum });
+    case "below-minimum-after":
+      return fill(copy.updateToolBelowAfter, { version, minimum });
+    case "not-found-after":
+      return copy.updateToolNotFound;
+    case "version-unreadable":
+    case "stable-version-unreadable":
+      return copy.updateToolUnreadable;
+    case "toolchain-unknown":
+      return copy.updateToolToolchain;
+    case "home-unknown":
+      return copy.updateToolHome;
+    case "link-occupied":
+      return fill(copy.updateToolOccupied, { tool: line.tool ?? "" });
+    default:
+      return fill(copy.updateToolOther, { reason });
+  }
+}
+
+/** One Organization tool's row (decision F73): its step while it runs,
+ * then what it ended with; nothing for one already at its minimum on the
+ * user's PATH. A finding names its stage and reason and links the tool's
+ * official installation. */
+function toolRow(
+  line: Extract<UpdateJobLine, { part: "organization-tools" }>,
+  copy: NewTabCopy,
+): UpdateRow | null {
+  const values = {
+    minimum: line.minimum ?? "",
+    version: line.version ?? "",
+    from: line.from ?? "",
+    path: line.path ?? "",
+  };
+  const row = (
+    state: UpdateRow["state"],
+    words: string,
+    linked = false,
+  ): UpdateRow => ({
+    key: `organization-tools\0${line.tool ?? ""}`,
+    name: line.tool ?? copy.updateToolsName,
+    stone: null,
+    state,
+    text: fill(words, values),
+    ...(linked && line.source !== undefined
+      ? { link: { href: line.source, text: copy.updateToolSource } }
+      : {}),
+  });
+  if (line.tool === undefined) {
+    if (line.result === "failed") return row("finding", copy.updateToolsFailed);
+    if (line.reason === "not-published")
+      return row("finding", copy.updateToolsNotPublished);
+    if (line.reason === "settings-invalid")
+      return row("finding", copy.updateToolsInvalid);
+    if (line.reason === "settings-unreadable")
+      return row("finding", copy.updateToolsUnreadable);
+    return null;
+  }
+  if (line.step === "installing")
+    return row("building", copy.updateToolInstalling);
+  if (line.step === "updating") return row("building", copy.updateToolUpdating);
+  switch (line.result) {
+    case "current":
+      return line.onPath === false
+        ? row("finding", copy.updateToolOffPath)
+        : null;
+    case "installed":
+      return line.onPath === false
+        ? row("finding", copy.updateToolOffPath)
+        : row("done", copy.updateToolInstalled);
+    case "updated":
+      return line.onPath === false
+        ? row("finding", copy.updateToolOffPath)
+        : row("done", copy.updateToolUpdated);
+    case "below-minimum":
+      return row("finding", copy.updateToolForeign, true);
+    case "unsupported-platform":
+      return row("finding", copy.updateToolPlatform, true);
+    case "failed": {
+      const stage =
+        line.stage === "update"
+          ? copy.updateToolStageUpdate
+          : line.stage === "link"
+            ? copy.updateToolStageLink
+            : line.stage === "verify"
+              ? copy.updateToolStageVerify
+              : copy.updateToolStageInstall;
+      return {
+        ...row("finding", "", true),
+        text: fill(copy.updateToolFailed, {
+          stage,
+          reason: toolReason(line, copy),
+        }),
+      };
+    }
+    default:
+      return null;
+  }
+}
+
+/** The run's rows: one per module in the order its lines came, the
+ * Organization's root only when it is a finding, then each tool the
+ * Organization declares that did something or could not, then each Bun a moved
+ * module pins that was fetched or could not be, and one finding when the
+ * pins could not all be read, Lazurio last. Each repository is shown as the
+ * Module Standard's kinds of repository say (decision F67's addendum of
+ * 2026-11-21): a Module's data in its Module's row, named `<Module> · data`
+ * only for a finding of its own; a shared Module in a row of its own,
+ * `<home Organization> / <slot slug>` with the badge, never merged with the
+ * Organization's own Module of that slug; a repository of no Module of the
+ * catalog by its path, never by its last segment. */
+export function updateView(
+  job: UpdateJob,
+  catalog: Catalog | null,
+  copy: NewTabCopy,
+): UpdateView {
+  const groups = catalog === null ? [] : catalogGroups(catalog);
+  type Group = (typeof groups)[number];
+  type Where = {
+    key: string;
+    name: string;
+    stone: string | null;
+    badge?: UpdateRow["badge"];
+  };
+  const organizationOf = (group: Group | undefined) =>
+    (group === undefined || catalog === null
+      ? null
+      : catalogOrganizationKey(catalog, group)) ??
+    group?.directory ??
+    "";
+  // An own Module by its id: the key its builds' lines share.
+  const lookOf = (group: Group | undefined, id: string): Where => {
+    const found = group?.modules.find((item) => item.module === id);
+    return {
+      key: `${organizationOf(group)}\0${id}`,
+      name: found === undefined ? id : moduleName(found),
+      stone: found === undefined ? null : moduleStone(found).src,
+    };
+  };
+  // A repository's Module: a data repository's declared `parent`, else the
+  // repository itself; a line without `parent` (an older run's) is the
+  // Module's at its path or above it.
+  const contentWhere = (
+    line: Extract<UpdateJobLine, { part: "content" }>,
+    root: string,
+    path: string,
+  ): Where | "root" | null => {
+    const directory = root.split("/").at(-1) ?? "";
+    const group = groups.find((item) => item.directory === directory);
+    if (path === ".") return "root";
+    if (group === undefined) return null;
+    const at = line.parent ?? path;
+    const holds = (place: string) =>
+      at === place || (line.parent === undefined && at.startsWith(`${place}/`));
+    const organization = organizationOf(group);
+    // A shared Module, by what its line says, else by the catalog's guests;
+    // named and drawn as Apps draws its tile where the catalog read its
+    // declaration (decision F67, addendum of 2026-11-22), else by its slug.
+    const guest = (group.guests ?? []).find((item) => holds(item.path));
+    const home = line.home ?? guest?.homeOrganization;
+    if (home !== undefined) {
+      const slug = line.module ?? guest?.module;
+      return {
+        key: `${organization}\0shared\0${home.toLowerCase()}/${slug ?? at}`,
+        name: `${home} / ${guest === undefined ? (slug ?? at) : guestName(guest)}`,
+        stone:
+          guest !== undefined
+            ? guestStone(guest).src
+            : slug === undefined
+              ? null
+              : slugStone(slug).src,
+        badge: { text: copy.updateShared, hint: copy.updateSharedHint },
+      };
+    }
+    const module = group.modules.find((item) => holds(item.path));
+    if (module !== undefined) return lookOf(group, module.module);
+    return { key: `${organization}\0path\0${at}`, name: at, stone: null };
+  };
+  type Module = Where & {
+    content: Extract<UpdateJobLine, { part: "content" }>[];
+    builds: Extract<UpdateJobLine, { part: "build" }>[];
+  };
+  const modules = new Map<string, Module>();
+  const of = (where: Where) => {
+    let module = modules.get(where.key);
+    if (module === undefined) {
+      module = { ...where, content: [], builds: [] };
+      modules.set(where.key, module);
+    }
+    return module;
+  };
+  const roots: UpdateRow[] = [];
+  const bun: Extract<UpdateJobLine, { part: "tools" }>[] = [];
+  const organizationTools: UpdateRow[] = [];
+  let note: string | null = null;
+  let product: Extract<UpdateJobLine, { part: "product" }> | null = null;
+  for (const line of job.lines) {
+    if (line.part === "product") product = line;
+    else if (line.part === "tools") bun.push(line);
+    else if (line.part === "organization-tools") {
+      const row = toolRow(line, copy);
+      if (row !== null) organizationTools.push(row);
+    } else if (line.part === "content") {
+      if (line.root === undefined || line.path === undefined) {
+        if (line.result === "not-run" && line.reason === "content-busy")
+          note = copy.updateBusy;
+        else if (
+          line.result === "failed" ||
+          line.reason === "folder-unreadable"
+        )
+          note = copy.updateModulesFailed;
+        continue;
+      }
+      const where = contentWhere(line, line.root, line.path);
+      if (where === null) continue;
+      if (where === "root") {
+        const finding =
+          line.step === undefined &&
+          !["current", "fast-forwarded", "materialized", "absent"].includes(
+            line.result ?? "",
+          );
+        const directory = line.root.split("/").at(-1) ?? "";
+        const group = groups.find((item) => item.directory === directory);
+        if (finding)
+          roots.push({
+            key: `root\0${line.root}`,
+            name: group?.displayName ?? group?.organization ?? directory,
+            stone: null,
+            state: "finding",
+            text: contentFinding(line, copy),
+            ...(line.repository === undefined
+              ? {}
+              : { repositories: [line.repository] }),
+          });
+        continue;
+      }
+      of(where).content.push(line);
+    } else if (line.organization === undefined || line.module === undefined) {
+      note = copy.updateModulesFailed;
+    } else {
+      const group = groups.find(
+        (item) => item.organization === line.organization,
+      );
+      of(lookOf(group, line.module)).builds.push(line);
+    }
+  }
+  const buildsDone = !job.running || product !== null;
+  const rows: UpdateRow[] = [...roots];
+  for (const module of modules.values()) {
+    const repositories = [
+      ...new Set(
+        module.content.flatMap((line) =>
+          line.repository === undefined ? [] : [line.repository],
+        ),
+      ),
+    ];
+    const row = (
+      state: UpdateRow["state"],
+      words: string,
+      more: readonly string[] = [],
+    ) =>
+      rows.push({
+        key: module.key,
+        name: module.name,
+        stone: module.stone,
+        state,
+        text: words,
+        ...(more.length === 0 ? {} : { more }),
+        ...(module.badge === undefined ? {} : { badge: module.badge }),
+        ...(repositories.length === 0 ? {} : { repositories }),
+      });
+    const building = module.builds.find((line) => line.step === "building");
+    const fetching = module.content.find(
+      (line) =>
+        line.step === "fetching" ||
+        line.step === "fast-forwarding" ||
+        line.step === "cloning",
+    );
+    const failed = (line: (typeof module.content)[number]) =>
+      line.step === undefined &&
+      ["blocked", "denied", "unavailable", "failed"].includes(
+        line.result ?? "",
+      );
+    const buildFailed = module.builds.find((line) => line.result === "failed");
+    // Every distinct finding of the row, each its own line, so that nothing
+    // left to fix hides behind another (the review of #1184): the Module's
+    // own first, then its data's, said as the data's ("Data: …", which
+    // with the name above reads `<Module> · data`), then a failed build.
+    const findings = [
+      ...new Set([
+        ...module.content
+          .filter((line) => line.kind !== "data" && failed(line))
+          .map((line) => contentFinding(line, copy)),
+        ...module.content
+          .filter((line) => line.kind === "data" && failed(line))
+          .map((line) =>
+            fill(copy.updateDataFinding, {
+              state: contentFinding(line, copy),
+            }),
+          ),
+        ...(buildFailed === undefined ? [] : [copy.updateBuildFailed]),
+      ]),
+    ];
+    const moved = module.content.find(
+      (line) =>
+        line.result === "fast-forwarded" || line.result === "materialized",
+    );
+    const built = module.builds.find((line) => line.result === "built");
+    if (building !== undefined)
+      row(
+        "building",
+        fill(copy.updateBuilding, { commit: shortCommit(building.commit) }),
+      );
+    else if (fetching !== undefined)
+      row(
+        "fetching",
+        fill(copy.updateFetching, { commit: shortCommit(fetching.to) }),
+      );
+    else if (module.content.some((line) => line.step === "checking"))
+      row("checking", copy.updateChecking);
+    else if (findings.length > 0)
+      row("finding", findings[0] as string, findings.slice(1));
+    else if (moved !== undefined && built === undefined && !buildsDone)
+      row(
+        "fetched",
+        fill(copy.updateFetched, { commit: shortCommit(moved.to) }),
+      );
+    else if (moved !== undefined || built !== undefined)
+      row(
+        "done",
+        fill(copy.updateDone, {
+          commit: shortCommit(built?.commit ?? moved?.to),
+        }),
+      );
+    else if (
+      module.content.every((line) => line.result === "absent") &&
+      module.builds.length === 0
+    )
+      continue;
+    else row("current", copy.updateCurrent);
+  }
+  // The Organization's tools (decision F73), in the order they ran, after
+  // the modules: each one installed, raised or not had, with its step while
+  // it runs.
+  rows.push(...organizationTools);
+  // A Bun that was there already (the user's own, or the runtime cache's)
+  // needed nothing and says nothing. The part as a whole failed when the
+  // pins of the moved modules could not all be read: one finding after the
+  // pins' rows, naming no pin it does not have.
+  let unknown = false;
+  for (const line of bun) {
+    if (line.packageManager === undefined) {
+      unknown = true;
+      continue;
+    }
+    if (line.step === undefined && line.result === "cached") continue;
+    const version = line.packageManager.startsWith("bun@")
+      ? line.packageManager.slice("bun@".length)
+      : line.packageManager;
+    const [state, words]: [UpdateRow["state"], string] =
+      line.step === "fetching"
+        ? ["fetching", copy.updateBunFetching]
+        : line.result === "fetched"
+          ? ["done", copy.updateBunFetched]
+          : ["finding", bunFinding(line, copy)];
+    rows.push({
+      key: `tools\0${line.packageManager}`,
+      name: "Bun",
+      stone: null,
+      state,
+      text: fill(words, { version }),
+    });
+  }
+  if (unknown)
+    rows.push({
+      key: "tools\0",
+      name: "Bun",
+      stone: null,
+      state: "finding",
+      text: copy.updateBunUnknown,
+    });
+  if (product !== null && product.result !== "not-run") {
+    const version = product.to ?? product.version ?? "";
+    const [state, words]: [UpdateRow["state"], string] =
+      product.step === "checking"
+        ? ["checking", copy.updateChecking]
+        : product.result === "current"
+          ? ["current", fill(copy.updateLazurioCurrent, { version })]
+          : product.result === "started"
+            ? ["building", fill(copy.updateLazurioStarted, { version })]
+            : product.result === "updated"
+              ? ["done", fill(copy.updateLazurioUpdated, { version })]
+              : product.code === "busy"
+                ? ["finding", copy.updateLazurioBusy]
+                : ["finding", copy.updateLazurioFailed];
+    rows.push({
+      key: "lazurio",
+      name: "Lazurio",
+      stone: null,
+      state,
+      text: words,
+    });
+  }
+  return Object.freeze({ rows: Object.freeze(rows), note });
+}
+
+/** After the Launchpad restarted for the Lazurio this run started, it knows
+ * the run no more: the run's last lines, with Lazurio updated when the
+ * Launchpad now runs that version, as `GET /api/update/status` says. */
+export function afterRestart(
+  job: UpdateJob,
+  running: string | null,
+): UpdateJob {
+  const lines = job.lines.map((line) =>
+    line.part === "product" &&
+    line.result === "started" &&
+    running !== null &&
+    line.to === running
+      ? Object.freeze({
+          part: "product" as const,
+          result: "updated",
+          to: running,
+        })
+      : line,
+  );
+  return Object.freeze({
+    id: job.id,
+    running: false,
+    lines: Object.freeze(lines),
+  });
+}
+
+/** Whether the run started Lazurio's update, whose restart ends the run. */
+export const startedLazurio = (job: UpdateJob): string | null => {
+  for (const line of job.lines)
+    if (line.part === "product" && line.result === "started")
+      return line.to ?? null;
+  return null;
+};

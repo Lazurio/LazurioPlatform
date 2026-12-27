@@ -6,22 +6,31 @@ import type { EnvironmentIdentity } from "../../shell/view";
 
 /** The page of the people's view (decision F39 point 1), one document for
  * `/` and for `/t/<id>`: a thin bar (the Environment's name, back, forward,
- * reload and the address), a row for a page's new tab, and the page area.
- * The script (`/assets/view.js`, `client.ts`) does the rest: it names the
- * Environment, opens a remote tab for `/`, fills in the words in the person's
- * language and draws the remote tab. No inline script and nothing from another
- * origin in the document: the service's policy is `script-src 'self'`, and
- * only icons (the page's and the Environment's) come over https:. The
- * Environment's name is the shell's `<lazurio-environment>` (F39's addendum
- * of 2026-10-12), first from the identity the service puts into the page as
- * data (`<script type="application/json">`, never run). */
+ * reload, the address, Kvalita obrazu and, inside an app's frame, Otevřít
+ * samostatně: F39's addendum of 2026-10-13), a row for a page's new tab, and
+ * the page area. The script (`/assets/view.js`, `client.ts`) does the rest:
+ * it names the Environment, opens a remote tab for `/`, fills in the words in
+ * the person's language, runs the bar's menu and draws the remote tab. No
+ * inline script and nothing from another origin in the document: the
+ * service's policy is `script-src 'self'`, and only icons (the page's and the
+ * Environment's) come over https:. The Environment's name is the shell's
+ * `<lazurio-environment>` (F39's addendum of 2026-10-12), first from the
+ * identity the service puts into the page as data
+ * (`<script type="application/json">`, never run). */
 
 // Icons drawn for this page, in the current colour, hidden from assistive
 // technology (each button names itself).
-const icon = (paths: string, className = "") =>
-  `<svg${className === "" ? "" : ` class="${className}"`} viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+const icon = (paths: string, className = "", size = 18) =>
+  `<svg${className === "" ? "" : ` class="${className}"`} viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
 const cross = '<path d="M7 7l10 10M17 7L7 17"/>';
+// A screen with "HD" on it, as the wireframe marks Kvalita obrazu.
+const hd =
+  '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 8.5v7M10 8.5v7M6 12h4M13.5 8.5v7H15a3.5 3.5 0 0 0 0-7z"/>';
+// A box with an arrow out of its corner: open on its own.
+const external =
+  '<path d="M13.5 4.5h6v6M19.5 4.5l-8 8"/><path d="M18 13.5V18a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18V7a1.5 1.5 0 0 1 1.5-1.5H10"/>';
+const check = '<path d="M5 12.5l4.5 4.5L19 7.5"/>';
 
 // The page's icon until the remote page has one of its own (a globe).
 const defaultIcon =
@@ -41,6 +50,7 @@ const styles = `
      the bar's colours in both schemes, as in any app that hosts it. */
   --lazurio-ink: var(--text); --lazurio-ink-muted: var(--muted);
   --lazurio-line: var(--line); --lazurio-raised: var(--field);
+  --lazurio-surface: var(--chrome);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -76,6 +86,28 @@ body {
 .tool:disabled { opacity: 0.35; cursor: default; }
 .tool:focus-visible, .button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 #reload[data-state="reload"] .stop-icon, #reload[data-state="stop"] .reload-icon { display: none; }
+/* Kvalita obrazu: its button, marked while Data saver is on or its menu is
+   open, and the menu under it. */
+.picture { position: relative; flex: none; display: flex; margin-left: 6px; }
+#picture[data-picture="saver"], #picture[aria-expanded="true"] { background: var(--hover); }
+.menu {
+  position: absolute; z-index: 10; top: calc(100% + 6px); right: 0;
+  width: max-content; min-width: 220px; max-width: min(320px, calc(100vw - 12px)); padding: 6px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.menu-title { padding: 6px 8px 4px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.menu-item {
+  display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 7px 8px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text);
+  font: inherit; font-size: 13.5px; text-align: left; cursor: pointer;
+}
+.menu-item:hover, .menu-item:focus-visible { background: var(--hover); }
+.menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.menu-item .check { flex: none; margin-top: 1px; }
+.menu-item[aria-checked="false"] .check { visibility: hidden; }
+.menu-text { display: grid; gap: 1px; min-width: 0; }
+.menu-hint { color: var(--muted); font-size: 12px; }
 .address {
   flex: 1; min-width: 0; height: 30px; margin-left: 4px; padding: 0 12px;
   border: 1px solid var(--line); border-radius: 15px; background: var(--field);
@@ -109,6 +141,31 @@ body {
 }
 .status { top: 50%; transform: translate(-50%, -50%); padding: 7px 14px; color: var(--muted); }
 .banner { z-index: 4; top: 10px; transform: translateX(-50%); padding: 6px 12px; font-size: 12px; }
+/* Files dragged over the page area (#973): an outline round the page, which
+   stays visible so the person sees where they drop, and what happens at its
+   top; the upload's status under the page. Neither takes the pointer, so the
+   drag stays the page's. */
+.drop-veil {
+  position: absolute; inset: 6px; z-index: 1; display: flex; justify-content: center;
+  align-items: flex-start; padding: 10px; border: 2px dashed var(--accent); border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 6%, transparent); pointer-events: none;
+  animation: drop-in 150ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.drop-label {
+  max-width: 100%; padding: 8px 14px; border-radius: 12px; background: var(--panel);
+  box-shadow: var(--shadow); text-align: center;
+}
+.drop-title { margin: 0; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.drop-hint { margin: 2px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+@keyframes drop-in { from { opacity: 0; } }
+.transfer {
+  position: absolute; z-index: 4; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom));
+  max-width: calc(100% - 24px); transform: translateX(-50%); padding: 7px 14px;
+  border-radius: 16px; background: var(--panel); box-shadow: var(--shadow);
+  text-align: center; overflow-wrap: anywhere; pointer-events: none;
+}
+.transfer.failed { color: var(--error); }
+@media (prefers-reduced-motion: reduce) { .drop-veil { animation: none; } }
 .popups { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; pointer-events: none; }
 .popup {
   grid-area: 1 / 1; display: flex; flex-direction: column; overflow: hidden;
@@ -148,6 +205,52 @@ body {
 .modal input[type="file"] { display: block; width: 100%; margin: 0 0 14px; }
 .modal .error { margin: 0 0 12px; color: var(--error); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
+/* The view's own pickers for the pop-ups a screencast never shows (#970): a
+   list at the control, or a sheet at the bottom on a touch screen. */
+.picker-veil { position: absolute; inset: 0; z-index: 5; }
+.picker-veil.sheet { display: flex; flex-direction: column; justify-content: flex-end; background: rgba(0, 0, 0, 0.32); }
+.picker {
+  position: absolute; display: flex; flex-direction: column; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--panel);
+  color: var(--text); box-shadow: var(--shadow); transform-origin: top left;
+  animation: picker-in 120ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.picker[data-side="above"] { transform-origin: bottom left; }
+.sheet .picker {
+  position: relative; max-height: min(70%, 520px); border-radius: 14px 14px 0 0;
+  border-width: 1px 0 0; transform-origin: bottom center;
+  animation: picker-sheet-in 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@keyframes picker-in { from { opacity: 0; transform: scale(0.97); } }
+@keyframes picker-sheet-in { from { transform: translateY(24px); opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .picker, .sheet .picker { animation: none; } }
+.picker-title { flex: none; padding: 14px 16px 8px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.picker-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px; outline: none; font-size: 14px; }
+.picker-group-label { padding: 6px 10px 2px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.picker-item {
+  display: flex; align-items: baseline; gap: 8px; min-height: 30px; padding: 6px 10px;
+  border-radius: 6px; cursor: default; overflow-wrap: anywhere; touch-action: manipulation;
+}
+.picker-group .picker-item { padding-left: 20px; }
+.picker-item[aria-selected="true"] { font-weight: 600; }
+.picker-item.active { background: var(--accent); color: var(--on-accent); }
+.picker-item[aria-disabled="true"] { opacity: 0.45; }
+.picker-hint { color: var(--muted); font-size: 12px; }
+.picker-item.active .picker-hint { color: inherit; opacity: 0.8; }
+.picker-empty { padding: 10px; color: var(--muted); }
+.sheet .picker-list { font-size: 16px; padding: 4px 8px 12px; }
+.sheet .picker-item { min-height: 48px; align-items: center; padding: 10px 12px; }
+.sheet .picker-group .picker-item { padding-left: 24px; }
+.picker-form { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.sheet .picker-form { padding: 4px 16px 16px; }
+.picker-field {
+  display: block; width: 100%; min-height: 36px; padding: 4px 10px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--field);
+  color: var(--text); font: inherit; font-size: 16px;
+}
+.picker-field[type="color"] { height: 44px; padding: 4px; }
+.picker-error { margin: 0; color: var(--error); }
+.sheet .picker-form .button { height: 44px; padding: 0 18px; font-size: 15px; }
 `;
 
 const page = `<!doctype html>
@@ -168,6 +271,15 @@ const page = `<!doctype html>
 <button id="forward" class="tool" type="button" disabled>${icon('<path d="M9 5l7 7-7 7"/>')}</button>
 <button id="reload" class="tool" type="button" data-state="reload">${icon('<path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 4.5v4h-4"/>', "reload-icon")}${icon(cross, "stop-icon")}</button>
 <input id="address" class="address" type="text" inputmode="url" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+<div id="picture-box" class="picture">
+<button id="picture" class="tool" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="picture-menu" data-picture="standard">${icon(hd)}</button>
+<div id="picture-menu" class="menu" role="menu" hidden>
+<div id="picture-title" class="menu-title" aria-hidden="true"></div>
+<button class="menu-item" type="button" role="menuitemradio" aria-checked="true" data-picture="standard" tabindex="-1" aria-labelledby="picture-standard">${icon(check, "check", 16)}<span class="menu-text"><span id="picture-standard" class="menu-label"></span></span></button>
+<button class="menu-item" type="button" role="menuitemradio" aria-checked="false" data-picture="saver" tabindex="-1" aria-labelledby="picture-saver" aria-describedby="picture-saver-hint">${icon(check, "check", 16)}<span class="menu-text"><span id="picture-saver" class="menu-label"></span><span id="picture-saver-hint" class="menu-hint"></span></span></button>
+</div>
+</div>
+<button id="alone" class="tool" type="button" hidden disabled>${icon(external)}</button>
 </header>
 <div id="notice" class="notice" role="status" hidden>
 <span id="notice-text" class="notice-text"></span>

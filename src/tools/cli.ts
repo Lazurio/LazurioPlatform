@@ -1,11 +1,17 @@
+import { join } from "node:path";
 import { parseArgs } from "node:util";
+import { browserEntryOf } from "../browser/view";
 import { FolderAdoptionError } from "../folder/handover-layout";
 import {
   readFolderTools,
   sharedSignInsWarning,
 } from "../folder/inspect-tools-change";
+import { withFolderReadLock } from "../folder/lock";
+import { inspectOwnedDirectory } from "../folder/owned-directory";
+import { readFolderState } from "../folder/read-state";
 import { sharedEnvironment } from "../folder/render";
 import { updateTools } from "../folder/update-profile";
+import { reloadAiServices } from "./ai-services";
 import { activatableTools, toolCatalog, toolPrompt } from "./catalog";
 import {
   type CuratedContext,
@@ -17,7 +23,8 @@ import {
 } from "./curated-cli";
 import { hostedEnvironmentReader } from "./github-gate";
 import type { InstallEnvironment } from "./install";
-import type { LoginEnvironment } from "./login";
+import type { LoginEnvironment, SignInPage } from "./login";
+import { networkEnvironmentOf } from "./network-environment";
 import {
   normalizeToolNote,
   quoteToolNote,
@@ -34,6 +41,7 @@ import {
 } from "./status";
 import {
   githubActionRefused,
+  publicGithubPhrase,
   teamGithubPhrase,
   teamGithubWorksAs,
 } from "./team-github";
@@ -43,7 +51,7 @@ import { toolsUpdate } from "./update";
  * 0161 / F17) and of the tools enabled for agents in a Lazurio Folder
  * (decision 0162 / F18), docs/environment-tools.md. */
 export const toolsHelp = `tools status [--json]
-  The operator's tools (codex, claude, gh, git, node, npm, bun, composio,
+  The user's tools (codex, claude, gh, git, node, npm, bun, composio,
   bw, wacli, gog, neon) as found on this process's PATH: path, real path, the version each reports and whether
   the PATH entry is the standard ~/.local/bin/<tool> (decision 0161).
   Read-only; the version commands never use the network. Versions are facts,
@@ -51,16 +59,20 @@ export const toolsHelp = `tools status [--json]
 tools update <tool> [--json]
   Runs that one tool's official update path as the current user: the tool's
   own updater (claude update, bun upgrade) or the vendor's installer script
-  (codex). Tools without one (gh, git, node, npm) are reported with their
-  official source and nothing runs. Run it only with the Operator's
-  consent. Never pins or downgrades; never touches another tool. A running
-  Codex app-server is never stopped: after Codex changed its version, the
-  answer says it keeps the old version until it is replaced.
+  (codex). composio, which Lazurio uses in its own build, runs its curated
+  installer again at that pinned build, whatever version runs now, in place
+  in ~/.local/bin and ~/.composio and keeping its sign-in; the update is
+  done only when composio --version prints that build. Tools without an
+  update path (gh, git, node, npm) are reported with their official source
+  and nothing runs. Run it only with the user's consent. Never
+  downgrades on its own; never touches another tool. A running Codex
+  app-server is never stopped: after Codex changed its version, the answer
+  says it keeps the old version until it is replaced.
 tools list --folder <absolute Folder> [--sign-in] [--json]
   The catalog tools agents may be told to use (gh required, composio and
   bitwarden recommended, wacli, gogcli and neon optional): tier, setup mode (launchpad:
   a curated Launchpad flow sets it up; agent: an agent does, from the prepared
-  prompt), whether each is enabled in that Folder, the operator's note on it,
+  prompt), whether each is enabled in that Folder, the user's note on it,
   and the same live facts as tools status. Read-only. --sign-in also runs each
   installed tool's sign-in probe (gh auth status, composio whoami, wacli auth
   status, gog auth list --check, neon me) and reports signed in, as whom when
@@ -69,7 +81,7 @@ tools list --folder <absolute Folder> [--sign-in] [--json]
   shown, never the tool's output.
 tools prompt <tool> [--locale cs|en] [--json]
   The prepared prompt for an agent who installs that tool and guides the
-  operator's sign-in: the task, the target state and the rule to enable the
+  user's sign-in: the task, the target state and the rule to enable the
   tool afterwards. Read-only text, no Folder; it installs nothing. In a
   Team Remote Environment (the preset of its operator's Folder) gh's prompt
   sets gh up without any sign-in or SSH key.
@@ -82,10 +94,10 @@ tools disable <tool> --folder <absolute Folder> --expected-revision <n> [--json]
   unchanged, disabling it is refused. Disabling a tool removes its note. On an
   Organization's Environment whose Organization does not allow a tool
   (composio, root decision 0194), the Organization decides it: both are
-  refused (organization-governed) and the person's earlier choice is kept for
+  refused (organization-governed) and the user's earlier choice is kept for
   when it is allowed again. No implicit Folder discovery.
 tools note <tool> --folder <absolute Folder> --expected-revision <n> (--text <text> | --clear) [--json]
-  Records or removes the operator's note for agents on a required or enabled
+  Records or removes the user's note for agents on a required or enabled
   tool: the intent with which it was installed, quoted for agents in
   manual/this-machine.md (AGENTS.md says a note exists). Plain text, 1 to 600
   characters after trimming, at most 6 lines, no control characters. It is
@@ -96,18 +108,42 @@ tools install <tool> [--json]
   for the current user, without root, into ~/.local/bin/<tool> from the
   tool's official source at its latest release (gh and wacli: the release
   archive, verified against the release's published SHA-256 checksums;
-  composio: its official installer without agent plugins or shell changes).
+  composio: Lazurio's pinned build of the Composio CLI, by Composio's
+  installer from Lazurio's fork, pinned, without agent plugins or shell
+  changes).
   A tool that already works is not touched; a broken copy elsewhere on PATH
   is not shadowed. On failure it points to the prepared agent prompt. In a
   Team Environment gh is installed only, never signed in afterwards.
-tools login <tool> [--phone <+number>] [--ssh-key] [--json]
-  Signs the operator in to that tool in the foreground: gh prints a one-time
+tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]
+  Signs the user in to that tool in the foreground: gh prints a one-time
   code for https://github.com/login/device, composio a sign-in link, wacli a
   WhatsApp QR code drawn here (or, with --phone, a pairing code). Open it on
   any device; nothing is copied to the clipboard and no key is typed. Waits
   until signed in, failed or expired; Ctrl-C cancels. With --json one JSON
   object per state change (including the code, since this command holds the
   session). The code or link is never written to a file or log.
+  codex and claude (ChatGPT, Claude) sign in through their own CLI's browser
+  sign-in by default, codex login and claude auth login. On a Remote
+  Environment the page opens in the Environment browser (in a T3 Code
+  thread, in its panel; elsewhere in Přehled of Nová karta, by the link this
+  prints) and returns to the CLI inside the Environment; without the
+  Environment browser nothing starts (blocked, no-environment-browser, exit
+  2). On a computer of your own the CLI opens its browser. --device-code
+  (codex only) is the fallback where that sign-in cannot be finished (a
+  passkey or a password manager of your own computer): codex login
+  --device-auth prints a one-time code for
+  https://auth.openai.com/codex/device, valid 15 minutes, which you enter on
+  any device; it needs no Environment browser. If OpenAI's page refuses the
+  code, turn sign-in with a code on in your ChatGPT security settings (for a
+  work account, the admin of its ChatGPT workspace allows it) and enter the
+  same code again; the
+  command waits until it expires. Claude has no sign-in with a code. If the Organization provides
+  Codex or Claude, only that provider's sign-in is blocked
+  (organization-provided). A code of Claude's code page
+  is pasted here. Signed in is what codex login status and claude auth status
+  confirm; then the Codex app-server unit Lazurio manages is restarted (codex)
+  and T3 Code turns the signed-in providers on and reads them again. Exit 0
+  only when those services read the sign-in or will by themselves.
   gh then links this Environment's SSH key to the account: the existing default
   key (~/.ssh/id_ed25519, id_ecdsa, id_rsa) or a new ed25519 key without a
   passphrase, registered on the account, GitHub's published host keys in
@@ -125,7 +161,7 @@ tools logout <tool> [--json]
   Environment only (revoke it at the provider); wacli unlinks the device. gh
   first removes this Environment's SSH key from the account when Lazurio
   registered it (title "Lazurio: <host name>"); the key files stay. In a Team
-  Environment gh signs out only a person's account left signed in there, never
+  Environment gh signs out only a user's account left signed in there, never
   a GitHub App (bot) identity or a token from a variable (blocked,
   team-environment).
 tools composio-org [list | switch <id>] [--json]
@@ -133,8 +169,8 @@ tools composio-org [list | switch <id>] [--json]
   marked, and switching the current one. Apps connected in Composio belong to
   the account and organization of this Environment.
   Tools set up by an agent (gogcli, neon) have no curated flow: use
-  lazurio tools prompt <tool>. The Environment vault (bitwarden) is
-  connected with lazurio vault connect or in the Launchpad.`;
+  lazurio tools prompt <tool>. The Environment's own vault (bitwarden) is
+  set up by the Launchpad at its start or with lazurio vault setup.`;
 
 export class ToolsUsageError extends Error {}
 
@@ -176,6 +212,14 @@ export async function runToolsCommand(
      * none. `login` and `logout` read its preset: gh on a Team Environment
      * (Matěj 2026-09-28). */
     hostedFolder?: (() => Promise<string | undefined>) | undefined;
+    /** Opens a page in the Environment browser as `lazurio browser open`
+     * does (F38's addendum of 2026-10-15), answering its link: where the
+     * sign-in page of codex and claude opens on a Remote Environment. */
+    openPage?:
+      | ((url: string) => Promise<Readonly<{ view: string }> | null>)
+      | undefined;
+    /** The terminal a person types in (a code of Claude's code page). */
+    input?: NodeJS.ReadableStream | undefined;
   }> = { env: process.env, platform: process.platform },
 ): Promise<ToolsCommandOutput> {
   let values: ToolsOptions & { locale?: string | undefined };
@@ -195,6 +239,7 @@ export async function runToolsCommand(
         clear: { type: "boolean" },
         phone: { type: "string" },
         "ssh-key": { type: "boolean" },
+        "device-code": { type: "boolean" },
       },
       allowPositionals: true,
     });
@@ -216,6 +261,7 @@ export async function runToolsCommand(
     (values["sign-in"] !== undefined && positionals[0] !== "list") ||
     (values.phone !== undefined && positionals[0] !== "login") ||
     (values["ssh-key"] !== undefined && positionals[0] !== "login") ||
+    (values["device-code"] !== undefined && positionals[0] !== "login") ||
     ((values.text !== undefined || values.clear !== undefined) &&
       positionals[0] !== "note")
   )
@@ -239,6 +285,9 @@ export async function runToolsCommand(
     const prompt = toolPrompt(name, locale, {
       team:
         environment.kind === "hosted" && sharedEnvironment(environment.preset),
+      ...(environment.kind === "hosted" && environment.audience === "public"
+        ? { audience: "public" as const }
+        : {}),
     });
     const entry = activatableTools().find((tool) => tool.name === name);
     if (prompt === undefined || entry === undefined) {
@@ -297,17 +346,35 @@ export async function runToolsCommand(
     // One reader for the command: a running login's later reads cannot turn
     // a hosted Environment found at the start into none.
     const environmentNow = hostedEnvironmentReader(context.hostedFolder);
+    const tools = { ...base, run: context.login?.run ?? runTool };
     const curatedContext: CuratedContext = {
       env: context.env,
       platform: context.platform,
       install: { ...base, ...context.install },
-      login: { ...base, ...context.login },
+      login: {
+        ...base,
+        // codex and claude (F19's addendum of 2026-10-15): the running
+        // services that read a new sign-in, and on a hosted Environment
+        // the Chat defaults that follow it (F51's addendum of 2026-11-24).
+        reload: async (tool, signedIn) =>
+          reloadAiServices({
+            ...tools,
+            tool,
+            signedIn,
+            env: context.env,
+            folder: await context.hostedFolder?.().catch(() => undefined),
+          }),
+        ...context.login,
+      },
       write: context.write ?? ((line) => console.log(line)),
       signal: context.signal,
       ...(command === "install" || command === "login" || command === "logout"
         ? { environment: await environmentNow() }
         : {}),
       environmentNow,
+      signInPage: () =>
+        hostedSignInPage(context.hostedFolder, context.openPage),
+      input: context.input,
     };
     if (command === "composio-org") {
       const output = await runComposioOrganization(
@@ -328,6 +395,7 @@ export async function runToolsCommand(
       json,
       curatedContext,
       values["ssh-key"] === true,
+      values["device-code"] === true,
     );
   }
   if (positionals[0] === "status" && positionals.length === 1) {
@@ -341,7 +409,18 @@ export async function runToolsCommand(
     };
   }
   if (positionals[0] === "update" && positionals.length === 2) {
-    const result = await toolsUpdate({ ...common, tool: positionals[1] ?? "" });
+    // A curated update (composio) runs its installer as `tools install`
+    // does: with the XDG base directories, and the same test seams.
+    const result = await toolsUpdate({
+      ...common,
+      tool: positionals[1] ?? "",
+      install: {
+        xdg: xdgOf(context.env),
+        fetch: context.install?.fetch,
+        arch: context.install?.arch,
+        temporaryDirectory: context.install?.temporaryDirectory,
+      },
+    });
     const code =
       result.kind === "tool-updated"
         ? 0
@@ -364,8 +443,40 @@ export async function runToolsCommand(
   throw new ToolsUsageError(usage);
 }
 
+/** Where the sign-in page of codex and claude opens for a command without a
+ * Folder: the computer's own browser where there is no hosted operator
+ * Folder; on a Remote Environment the Environment browser its recorded entry
+ * routes, or none; unreadable where the hosted context or its Folder cannot
+ * be read (fail closed, as #83). */
+export async function hostedSignInPage(
+  hostedFolder: (() => Promise<string | undefined>) | undefined,
+  openPage:
+    | ((url: string) => Promise<Readonly<{ view: string }> | null>)
+    | undefined,
+): Promise<SignInPage | "unreadable"> {
+  let folder: string | undefined;
+  try {
+    folder = await hostedFolder?.();
+  } catch {
+    return "unreadable";
+  }
+  if (folder === undefined) return { kind: "own" };
+  let entry: Parameters<typeof browserEntryOf>[0];
+  try {
+    await inspectOwnedDirectory(folder);
+    const state = join(folder, ".lazurio");
+    entry = (await withFolderReadLock(state, () => readFolderState(state)))
+      .preferences.machine?.entry;
+  } catch {
+    return "unreadable";
+  }
+  return browserEntryOf(entry) === undefined || openPage === undefined
+    ? { kind: "none" }
+    : { kind: "environment", open: openPage };
+}
+
 const usage =
-  "Usage: tools status [--json] | tools update <tool> [--json] | tools list --folder <Folder> [--sign-in] [--json] | tools enable|disable <tool> --folder <Folder> --expected-revision <n> [--json] | tools note <tool> --folder <Folder> --expected-revision <n> (--text <text> | --clear) [--json] | tools prompt <tool> [--locale cs|en] [--json] | tools install|logout <tool> [--json] | tools login <tool> [--phone <+number>] [--ssh-key] [--json] | tools composio-org [list | switch <id>] [--json]";
+  "Usage: tools status [--json] | tools update <tool> [--json] | tools list --folder <Folder> [--sign-in] [--json] | tools enable|disable <tool> --folder <Folder> --expected-revision <n> [--json] | tools note <tool> --folder <Folder> --expected-revision <n> (--text <text> | --clear) [--json] | tools prompt <tool> [--locale cs|en] [--json] | tools install|logout <tool> [--json] | tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json] | tools composio-org [list | switch <id>] [--json]";
 
 type ToolsOptions = {
   json?: boolean | undefined;
@@ -376,32 +487,57 @@ type ToolsOptions = {
   clear?: boolean | undefined;
   phone?: string | undefined;
   "ssh-key"?: boolean | undefined;
+  "device-code"?: boolean | undefined;
 };
 
 // On a Team Environment gh's line names the way the Environment works in
 // GitHub instead of inviting a person to link their SSH key, and points to
-// the sign-out of a person's account left there (Matěj 2026-09-28).
-const sshText = (signIn: ToolSignIn, team: boolean): string =>
-  signIn.ssh === undefined
-    ? ""
-    : team
-      ? `, ${teamGithubPhrase.en}${
-          githubActionRefused({
-            brokered: true,
-            tool: "gh",
-            action: "logout",
-            signIn,
-          })
-            ? ""
-            : "; a personal account is signed in here: lazurio tools logout gh"
-        }`
-      : signIn.ssh.state === "linked"
-        ? ", SSH key linked"
-        : signIn.ssh.state === "not-linked"
-          ? ", SSH key not linked: lazurio tools login gh --ssh-key"
-          : ", SSH key not verified";
+// the sign-out of a person's account left there (Matěj 2026-09-28); on a
+// public one, that it has no GitHub identity.
+const sshText = (
+  signIn: ToolSignIn,
+  team: boolean,
+  isPublic: boolean,
+): string =>
+  // GitHub refuses requests until the rate limit resets (#1223).
+  signIn.limit !== undefined
+    ? `, GitHub refuses requests for now: ${
+        signIn.limit.kind === "secondary"
+          ? "its secondary rate limit (too many requests at once), which usually passes within minutes"
+          : signIn.limit.kind === "hourly"
+            ? `the hourly rate limit is used up${
+                signIn.limit.reset === undefined
+                  ? ""
+                  : ` (resets at ${signIn.limit.reset})`
+              }`
+            : "its rate limit"
+      }; nothing to sign in again`
+    : signIn.ssh === undefined
+      ? ""
+      : team || isPublic
+        ? `, ${(isPublic ? publicGithubPhrase : teamGithubPhrase).en}${
+            githubActionRefused({
+              brokered: true,
+              tool: "gh",
+              action: "logout",
+              signIn,
+            })
+              ? ""
+              : "; a personal account is signed in here: lazurio tools logout gh"
+          }`
+        : signIn.ssh.state === "linked"
+          ? ", SSH key linked"
+          : signIn.ssh.state === "not-linked"
+            ? ", SSH key not linked: lazurio tools login gh --ssh-key"
+            : signIn.ssh.reason === "refused"
+              ? ", SSH key linked, GitHub refuses it now (likely a GitHub outage, githubstatus.com)"
+              : ", SSH key not verified";
 
-const signInText = (signIn: ToolSignIn, team: boolean): string =>
+export const signInText = (
+  signIn: ToolSignIn,
+  team: boolean,
+  isPublic = false,
+): string =>
   signIn.state === "signed-in"
     ? `${
         signIn.account === undefined
@@ -413,7 +549,7 @@ const signInText = (signIn: ToolSignIn, team: boolean): string =>
                   ? ""
                   : ` (${signIn.organization})`
               }`
-      }${sshText(signIn, team)}`
+      }${sshText(signIn, team, isPublic)}`
     : signIn.state === "signed-out"
       ? "not signed in"
       : "sign-in unknown";
@@ -456,13 +592,14 @@ async function runFolderToolsCommand(
     const signIns = values["sign-in"]
       ? await toolsSignIn(
           catalog.map((entry, index) => ({
-            probe: entry.activation.signInProbe,
+            probe: entry.signInProbe,
             status: status.tools[index] as ToolStatus,
           })),
           {
             path: context.env.PATH,
             home: context.env.HOME,
             xdg: xdgOf(context.env),
+            network: networkEnvironmentOf(context.env),
             run: runTool,
           },
         )
@@ -512,12 +649,16 @@ async function runFolderToolsCommand(
           }${tool.offered ? "" : "  (not offered here)"}${
             tool.signIn === undefined
               ? ""
-              : `  (${signInText(tool.signIn, recorded.sharedEnvironment)})`
+              : `  (${signInText(
+                  tool.signIn,
+                  recorded.sharedEnvironment,
+                  recorded.audience === "public",
+                )})`
           }`,
           ...(tool.note === undefined
             ? []
             : [
-                `${" ".repeat(10)}operator's note:`,
+                `${" ".repeat(10)}user's note:`,
                 ...quoteToolNote(tool.note).map(
                   (line) => `${" ".repeat(10)}${line}`,
                 ),

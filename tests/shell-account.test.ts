@@ -2,11 +2,14 @@ import { afterEach, expect, test } from "bun:test";
 import {
   accountCacheKey,
   accountDocumentPath,
+  accountReadPath,
+  accountViewerPath,
   cachedAccountFor,
   pageAccountJson,
   readAccountJson,
   readShellAccount,
   rememberAccount,
+  retryPageAccount,
 } from "../src/shell/account";
 import {
   parseShell,
@@ -117,7 +120,8 @@ test("the account document as the Dashboard emits it: the shell's entries, its o
     "vm-01.example",
     "vm-03.example",
   ]);
-  // `name` and `who` are kept; `offline: false` is the same as absent.
+  // `name` is kept; `who: null` (nothing to add beside the name) and
+  // `offline: false` are the same as absent.
   expect(read.environments[1]).toEqual({
     id: "vm-01.example",
     label: "Sales",
@@ -130,7 +134,6 @@ test("the account document as the Dashboard emits it: the shell's entries, its o
       automate: null,
     },
     name: "Team Sales",
-    who: "shared by the Team",
   });
   expect(read.organizations.map((entry) => entry.slug)).toEqual([
     "example",
@@ -301,13 +304,32 @@ test("an Environment's id is its identity by `isEnvironmentId`: the base host of
 test("one parser for both documents: the shell's entries take the same optional words", () => {
   const environments = localDocument().environments.map((entry) => ({
     ...entry,
-    name: "Team Sales 2",
-    who: "shared by the Team",
+    name: "Sales",
+    who: "Týmové · offline",
     offline: false,
   }));
   const shell = parseShell(localDocument({ environments }));
-  expect(shell?.environments[0]?.name).toBe("Team Sales 2");
-  expect(shell?.environments[0]?.who).toBe("shared by the Team");
+  expect(shell?.environments[0]?.name).toBe("Sales");
+  expect(shell?.environments[0]?.who).toBe("Týmové · offline");
+  // An empty line is the Dashboard's "nothing to add beside the name" (root
+  // decision 0170 addendum 2026-10-15): kept, and the shell draws no second
+  // line; null is the same as absent.
+  const empty = parseShell(
+    localDocument({
+      environments: environments.map((entry) => ({ ...entry, who: "" })),
+    }),
+  );
+  expect(empty?.environments[0]?.who).toBe("");
+  const first = empty?.environments[0];
+  if (first === undefined) throw new Error("One Environment");
+  expect(environmentWho(first, shellMessages("cs"))).toBe("");
+  expect(
+    parseShell(
+      localDocument({
+        environments: environments.map((entry) => ({ ...entry, who: null })),
+      }),
+    )?.environments[0]?.who,
+  ).toBeUndefined();
   expect(
     parseShell(
       localDocument({
@@ -324,14 +346,21 @@ test("the account's words name an Environment first; without them its label or k
   const read = account();
   const [personal, team, work] = read.environments;
   if (!personal || !team || !work) throw new Error("Three Environments");
+  // The kind beside the name, never twice and never "only yours" (root
+  // decision 0170 addendum 2026-10-15): "Ada personal" and "Team Sales"
+  // say their kind; Ada's own work Environment needs no line, a colleague's
+  // names the assignee.
   expect(environmentName(personal, en)).toBe("Ada personal");
-  expect(environmentWho(personal, en)).toBe("only yours");
+  expect(environmentWho(personal, en, "ada")).toBe("");
   expect(environmentName(team, en)).toBe("Team Sales");
-  expect(environmentWho(work, en)).toBe("only yours");
+  expect(environmentWho(team, en, "ada")).toBe("");
+  expect(environmentWho(team, shellMessages("cs"), "ada")).toBe("Týmové");
+  expect(environmentWho(work, en, "ada")).toBe("");
+  expect(environmentWho(work, en, "dana")).toBe("assigned to @ada");
   const plain = local.environments[0];
   if (!plain) throw new Error("One Environment");
   expect(environmentName(plain, en)).toBe("Sales");
-  expect(environmentWho(plain, en)).toBe(en.who.team);
+  expect(environmentWho(plain, en)).toBe("Team");
 });
 
 // The merge.
@@ -360,7 +389,7 @@ test("the local document wins for `current` and its apps; the account adds the p
   expect(here?.label).toBe("Sales");
   expect(here?.organizations).toEqual(["Example"]);
   expect(here?.name).toBe("Team Sales");
-  expect(here?.who).toBe("shared by the Team");
+  expect(here?.who).toBeUndefined();
   // The account's Environments of the example Organization name the local
   // slug, so they sit in its space.
   expect(merged.environments[2]?.organizations).toEqual(["Example"]);
@@ -475,9 +504,10 @@ test("spaces without an Environment: the rail shows the Organization's avatar, s
     ["Example", "Example Company", true],
     ["other-example", "Other Example", false],
   ]);
+  // Named alone, as every space (F36's addendum of 2026-10-16), and it
+  // leads to its Dashboard.
   const other = spaces[2];
   expect(other?.href).toBe("https://dashboard.lazurio.ai/orgs/other-example");
-  expect(other?.sub).toBe(en.spaceEmpty);
   expect(other?.avatar).toBe(
     "https://avatars.githubusercontent.com/u/720202?v=4",
   );
@@ -485,9 +515,8 @@ test("spaces without an Environment: the rail shows the Organization's avatar, s
   // same app where it has it, else Apps.
   expect(spaces[0]?.initials).toBe("A");
   expect(spaces[0]?.href).toBe("https://launchpad.ada.lazurio.io/");
-  expect(spaces[0]?.sub).toBe("1 Environment");
   // The example Organization now holds two Environments.
-  expect(spaces[1]?.sub).toBe("2 Environments");
+  expect(spaceEnvironments(merged, "Example")).toHaveLength(2);
   // ⌘⇧E lists the empty one with its Dashboard head, no row and "You have
   // no Environment here." under it. Under the picker "All Organizations"
   // leaves it out: the picker has no heads (F36's addendum of 2026-10-06).
@@ -521,8 +550,9 @@ test("spaces without an Environment: the rail shows the Organization's avatar, s
       query: "",
     }).sections.map((section) => section.space),
   ).toEqual(["personal", "Example"]);
-  // The picker of this space: this Environment checked, the other named by
-  // the account's words.
+  // The picker of this space: this Environment checked; Ada's own work
+  // Environment named by her (F36's addendum of 2026-11-03), first under
+  // People, then the Team under Teams.
   const [picker] = switcherList(merged, en, {
     kind: "picker",
     here: "Example",
@@ -533,13 +563,17 @@ test("spaces without an Environment: the rail shows the Organization's avatar, s
   expect(
     picker?.rows.map((row) => [row.name, row.who, row.current, row.href]),
   ).toEqual([
+    ["ada", "", false, "https://t3code.vm-03.example.lazurio.io/"],
     [
       "Team Sales",
-      "shared by the Team",
+      "Team Environment",
       true,
       "https://t3code.vm-01.example.lazurio.io/",
     ],
-    ["Work", "only yours", false, "https://t3code.vm-03.example.lazurio.io/"],
+  ]);
+  expect(picker?.groups.map((group) => group.title)).toEqual([
+    "People",
+    "Teams",
   ]);
 });
 
@@ -548,10 +582,59 @@ test("without the account the rail and the picker are exactly today's", () => {
   expect(railSpaces(mergeAccount(local, null), en, options)).toEqual(
     railSpaces(local, en, options),
   );
+  // This Environment alone knows no personal Environment of yours: no
+  // personal space in the rail.
   expect(railSpaces(local, en, options).map((space) => space.space)).toEqual([
-    "personal",
     "Example",
   ]);
+});
+
+test("the rail lists your personal space only while it holds an Environment of yours, and by itself once it does", () => {
+  const options = { here: "Example", app: "apps", last: noLast } as const;
+  // An account without a personal Environment (product decision of
+  // 2026-10-16: personal Environments are not offered by self-service yet):
+  // the rail starts with the Organizations, the first never drawn as you.
+  const without = mergeAccount(
+    local,
+    account({
+      environments: accountDocument().environments.filter(
+        (entry) => entry.kind !== "personal",
+      ),
+    }),
+  );
+  expect(spaceEnvironments(without, "personal")).toEqual([]);
+  const organizations = railSpaces(without, en, options);
+  expect(organizations.map((space) => [space.space, space.initials])).toEqual([
+    ["Example", "EC"],
+    ["other-example", "OE"],
+  ]);
+  // The jump lists no empty personal section either.
+  expect(
+    switcherList(without, en, {
+      kind: "jump",
+      here: "Example",
+      widened: false,
+      app: "apps",
+      query: "",
+    }).sections.map((section) => section.space),
+  ).toEqual(["Example", "other-example"]);
+  // The same account once it holds a personal Environment: the personal
+  // space comes first, with your initials, without any flag.
+  const withOne = mergeAccount(local, account());
+  expect(
+    railSpaces(withOne, en, options).map((space) => [
+      space.space,
+      space.initials,
+    ]),
+  ).toEqual([
+    ["personal", "A"],
+    ["Example", "EC"],
+    ["other-example", "OE"],
+  ]);
+  // In your personal space the rail lists it, whatever else it holds.
+  expect(
+    railSpaces(without, en, { ...options, here: "personal" })[0]?.space,
+  ).toBe("personal");
 });
 
 test("the account's last Environment per space, by the merged space's id, only for listed Environments", () => {
@@ -566,7 +649,7 @@ test("the account's last Environment per space, by the merged space's id, only f
     ["personal", { environment: "ada", app: "apps" }],
     ["Example", { environment: "vm-03.example", app: "chat" }],
   ]);
-  // The rail leads there, with its "last" line.
+  // The rail leads there, in the app it sits in: from Chat to Chat.
   const last = accountLastBySpace(merged, read);
   const spaces = railSpaces(merged, en, {
     here: "personal",
@@ -574,7 +657,16 @@ test("the account's last Environment per space, by the merged space's id, only f
     last: (space) => last.get(space) ?? null,
   });
   expect(spaces[1]?.href).toBe("https://t3code.vm-03.example.lazurio.io/");
-  expect(spaces[1]?.sub).toBe("2 Environments · last Work");
+  // A page that is no Environment's (the Dashboard): the Organization opens
+  // Apps of that Environment, never the Chat its visit recorded (F36's
+  // addendum of 2026-11-09).
+  expect(
+    railSpaces(merged, en, {
+      here: null,
+      app: null,
+      last: (space) => last.get(space) ?? null,
+    })[1]?.href,
+  ).toBe("https://launchpad.vm-03.example.lazurio.io/");
 });
 
 // An ambiguous Dashboard slug (Pablo's review of #166): two local
@@ -786,7 +878,7 @@ test("an account-side ambiguous slug never lends its last Environment to the loc
   });
   const example = spaces.find((space) => space.space === "Example");
   expect(example?.href).toBe("https://launchpad.vm-01.example.lazurio.io/");
-  expect(example?.sub).toBe("2 Environments");
+  expect(spaceEnvironments(merged, "Example")).toHaveLength(2);
   // A local-side ambiguity is gated the same way, even when its last names
   // a local Environment.
   const localSide = ambiguousLocal();
@@ -809,7 +901,9 @@ test("an account-side ambiguous slug never lends its last Environment to the loc
 });
 
 // Mixed languages (Pablo's review of #166): the Dashboard words `name` and
-// `who` by the browser's language, the elements speak the profile's.
+// `who` by the request's `Accept-Language`, the elements speak the profile's.
+// The page asks in the profile's language since F37's addendum of 2026-11-03
+// (shell-account-language.test.ts); this guard stays for every other answer.
 
 test("the account in another language: every Environment is named as without the account, in the local language; the structure stays", () => {
   const cs = shellMessages("cs");
@@ -827,12 +921,12 @@ test("the account in another language: every Environment is named as without the
   const names = merged.environments.map((entry) => [
     entry.id,
     environmentName(entry, cs),
-    environmentWho(entry, cs),
+    environmentWho(entry, cs, merged.operator.login),
   ]);
   expect(names).toEqual([
-    ["ada", "Osobní", "jen tvůj"],
-    ["vm-01.example", "Sales", "sdílený Teamem"],
-    ["vm-03.example", "Pracovní", "@ada"],
+    ["ada", "Buddy", "Osobní"],
+    ["vm-01.example", "Sales", "Týmové"],
+    ["vm-03.example", "Pracovní", ""],
   ]);
   // Ids, apps, spaces and the last Environments are the account's as in the
   // same language.
@@ -870,10 +964,10 @@ test("the account in the local language: its words name the Environments", () =>
     locale: "cs",
     environments: document.environments.map((entry, at) =>
       at === 1
-        ? { ...entry, name: "Obchod", who: "sdílený Teamem" }
+        ? { ...entry, name: "Obchod", who: "Týmové" }
         : at === 2
-          ? { ...entry, name: "Pracovní 2", who: "jen tvůj" }
-          : { ...entry, name: "Osobní Ada", who: "jen tvůj" },
+          ? { ...entry, name: "Pracovní 2", who: "přiřazeno @petr · offline" }
+          : { ...entry, name: "Osobní Ada", who: "" },
     ),
   });
   const merged = mergeAccount(czech, read);
@@ -883,9 +977,9 @@ test("the account in the local language: its words name the Environments", () =>
       environmentWho(entry, cs),
     ]),
   ).toEqual([
-    ["Osobní Ada", "jen tvůj"],
-    ["Obchod", "sdílený Teamem"],
-    ["Pracovní 2", "jen tvůj"],
+    ["Osobní Ada", ""],
+    ["Obchod", "Týmové"],
+    ["Pracovní 2", "přiřazeno @petr · offline"],
   ]);
 });
 
@@ -998,17 +1092,24 @@ afterEach(() => {
   globalThis.fetch = realFetch;
 });
 
-test("one recovery cycle per page load: simultaneous readers share retries and the answer", async () => {
+test("one recovery cycle per page load: simultaneous readers share retries and the answer, asked in the first reader's language", async () => {
   let requests = 0;
-  globalThis.fetch = (async () => {
+  const languages: (string | null)[] = [];
+  globalThis.fetch = (async (_path: string, init: RequestInit) => {
     requests += 1;
+    languages.push(new Headers(init.headers).get("accept-language"));
     return answer(requests === 1 ? 503 : 200, accountDocument());
   }) as unknown as typeof fetch;
-  const first = pageAccountJson();
+  const first = pageAccountJson("cs");
   const second = pageAccountJson();
   expect(second).toBe(first);
   expect(parseShellAccount(await first)).not.toBeNull();
-  await pageAccountJson();
+  await pageAccountJson("en");
+  expect(requests).toBe(2);
+  expect(languages).toEqual(["cs", "cs"]);
+  // An answered read is never read again when the page is shown again.
+  expect(retryPageAccount()).toBe(false);
+  expect(pageAccountJson()).toBe(first);
   expect(requests).toBe(2);
 });
 
@@ -1151,4 +1252,76 @@ test("reading keeps nothing; a refusal or no relay removes the remembered accoun
   store.values.set(accountCacheKey, "{not json");
   expect(cachedAccountFor("ada", store)).toBeNull();
   expect(store.values.has(accountCacheKey)).toBe(false);
+});
+
+// The coordinator's decision of 2026-11-25 08:31Z: a page that runs an
+// Organization's code (a deliverer named it STAGING or production) reads the
+// narrowed viewer; every other page the whole document. Failure means: the
+// person's Organizations read on an Organization's page, or Lazurio's own
+// pages losing their rail.
+test("a page a deliverer named STAGING or production, or delivered without a version, reads the narrowed viewer; every other page the whole document", async () => {
+  // A page of these elements, each a tag with its `version` (or none) and
+  // whether it is `delivered`; `querySelector` reads a list of
+  // `tag[version="value"]` and `tag[delivered]` selectors.
+  const page = (
+    elements: { tag: string; version?: string; delivered?: boolean }[],
+  ) => ({
+    querySelector: (selector: string) =>
+      selector
+        .split(",")
+        .map((part) =>
+          /^\s*([a-z-]+)\[(?:version="([^"]*)"|(delivered))\]\s*$/.exec(part),
+        )
+        .some(
+          (match) =>
+            match !== null &&
+            elements.some(
+              (element) =>
+                element.tag === match[1] &&
+                (match[3] === undefined
+                  ? element.version === match[2]
+                  : element.delivered === true),
+            ),
+        )
+        ? ({} as Element)
+        : null,
+  });
+  expect(accountViewerPath).toBe("/.lazurio/account/viewer");
+  expect(
+    accountReadPath(page([{ tag: "lazurio-buddy", version: "staging" }])),
+  ).toBe(accountViewerPath);
+  expect(
+    accountReadPath(
+      page([{ tag: "main" }, { tag: "lazurio-buddy", version: "production" }]),
+    ),
+  ).toBe(accountViewerPath);
+  // A Module app's page delivered without a version (0249's addendum of
+  // 2026-12-06): still an Organization's code.
+  expect(
+    accountReadPath(page([{ tag: "lazurio-buddy", delivered: true }])),
+  ).toBe(accountViewerPath);
+  for (const elements of [
+    [{ tag: "lazurio-buddy" }],
+    [{ tag: "lazurio-buddy", version: "dev" }],
+    [{ tag: "lazurio-buddy", version: "nonsense" }],
+    [{ tag: "lazurio-rail" }],
+    [],
+  ])
+    expect(accountReadPath(page(elements))).toBe(accountDocumentPath);
+  expect(accountReadPath(null)).toBe(accountDocumentPath);
+  const seen: string[] = [];
+  await readAccountJson(
+    async (path) => {
+      seen.push(path);
+      return answer(200, accountDocument());
+    },
+    1_000,
+    () => {},
+    null,
+    [],
+    undefined,
+    null,
+    accountViewerPath,
+  );
+  expect(seen).toEqual([accountViewerPath]);
 });

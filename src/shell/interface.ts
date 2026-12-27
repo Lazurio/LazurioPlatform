@@ -15,7 +15,60 @@
 // `lazurio.shell.v1`. Decision F47 (2026-10-11) added, in version 1,
 // `<lazurio-new-tab>` with its attributes and its event `lazurio-new-tab`.
 // F39's addendum of 2026-10-12 added, in version 1, `<lazurio-environment>`
-// with its attributes `environment`, `lang` and `space`.
+// with its attributes `environment`, `lang` and `space`. F36's addendum of
+// 2026-10-13 (root decision 0200) added, in version 1, what the script
+// declares in the app's document (`declares`): the brand fonts' faces, which
+// it declared from the start, and the design system's tokens on the root
+// with the mark `data-lazurio-theme="light"`, onto which the T3 Code fork maps
+// its own tokens. Of the tokens, only the names `declares.tokens` lists are
+// promised; adding one is an addition, removing or renaming one a new
+// version. F36's addendum of 2026-10-18 (root decision 0208) added, in
+// version 1, the Environment theme: what the script declares for it
+// (`declares.environmentTheme`: its marks on `<html>`, the custom property
+// `--lazurio-color-scheme`, declared with the tokens as `light` and by a
+// theme's dark values as `dark`, and the class `dark` a host shows dark
+// with), the host's attribute `data-lazurio-appearance` and the event
+// `lazurio-theme`. The values a theme gives the promised names are never
+// promised, only the names. Decision F56 (2026-10-18) added, in version 1,
+// the guide: `<lazurio-buddy>` with its attribute `lang`, the attributes a
+// host sets on elements of its page (`marks`: `data-guide`, the element a
+// step points at, and `data-guide-help`, the "?" that plays the explanation
+// it names), the event `lazurio-guide` and the export `provideGuides`.
+// Without explanations handed over and without Buddy's origin the element
+// draws nothing and listens to nothing. The ids, the marks and the texts of
+// the shell's own explanations are not promised; the message protocol
+// between Buddy's frame and the host is versioned on its own
+// (guide-protocol.ts). Decision F60 (2026-10-21) added, in version 1, Buddy's
+// bubble: the same `<lazurio-buddy>` draws it wherever the page's merged
+// document names Buddy's origin (`buddy` of `lazurio.shell.v1` and
+// `lazurio.account.v1`, contract.ts), with no attribute of its own, and a
+// host moves its launcher off its own controls with the properties
+// `--lazurio-buddy-right` and `--lazurio-buddy-bottom` (lengths, the
+// launcher's distance from the window's right and bottom edges); the
+// standard `hidden` hides the whole element. What the bubble draws, where it
+// stands without them and its messages with Buddy's frame
+// (buddy-protocol.ts, versioned on its own) are not promised. F60's
+// addendum of 2026-10-25 added `--lazurio-buddy-clearance`, which
+// `<lazurio-buddy>` sets on the document while its launcher is drawn in its
+// corner (since the addendum of 2026-11-14, which lets the person move him),
+// as the rail sets `--lazurio-rail-width`: how wide the launcher's corner at
+// the window's right edge is, so a page keeps its own controls out of it.
+// Since F60's addendum of 2026-12-09 (#1016) it is never written: no page
+// makes room for Buddy, the person moves him. It stays declared, since
+// interface v1 only grows, and a page that reads it reads nothing (unset).
+// F36's addendum of 2026-12-23 added, in version 1, what a Chat that keeps
+// one left panel of its own draws there instead of the rail: the elements
+// `<lazurio-tools>` and `<lazurio-profile>` with their attributes, their
+// `layouts`, the profile's `methods` and the export `subscribePanel`. They
+// are off until the Environment's document permits them (`chatPanel`).
+// F36's addendum of 2026-12-26 added, in version 1, a screen of the Platform
+// inside Chat: the element `<lazurio-screen>` with its attributes and its
+// event `lazurio-screen`, on `<lazurio-tools>` the attributes `screens` and
+// `current`, and on `<lazurio-profile>` the attribute `screens`. Which
+// screens there are only grows; what a place inside one means and the
+// messages with its page (screen-protocol.ts, versioned on its own) are not
+// promised. A later addition to that addendum gave the element the attribute
+// `compose` and its event the kind `compose`.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -29,8 +82,17 @@ export const shellElementInterface = Object.freeze({
       "settings",
       "space",
     ]),
-    // Reserved for Buddy's bubble (root decision 0180); not defined yet.
-    "lazurio-buddy": Object.freeze([] as string[]),
+    // Where the guide draws (decision F56) and Buddy's bubble stands
+    // (decision F60): the language of the guide.
+    // Since decision 0249's addendum of 2026-11-22 (additive in v1) it also
+    // draws the page's frame (0248's addendum): `version` names a Module's
+    // app ("staging" or "dev"), or "production" for an Application on an
+    // application host, which is never framed; absent on any other page.
+    // Whoever delivers the element names it. A Module app's page delivered
+    // without a version carries `delivered` instead (0249's addendum of
+    // 2026-12-06): a deliverer's mark for the narrowed account read
+    // (account.ts), never a host's attribute, so not listed here.
+    "lazurio-buddy": Object.freeze(["lang", "version"]),
     // Nová karta (decision F47 point 2): the strip the tab is for, the app's
     // tools as JSON (`[{id, label, key?, icon?}]`), whether the address bar
     // takes the keys, and the language.
@@ -43,37 +105,169 @@ export const shellElementInterface = Object.freeze({
     // One Environment named as the shell names it (F39's addendum of
     // 2026-10-12): its id (absent: the page's own) and the language.
     "lazurio-environment": Object.freeze(["environment", "lang", "space"]),
+    // Chat's own panel (F36's addendum of 2026-12-23).
+    // `screens` names the screens the host draws itself and their addresses
+    // on its own origin, as JSON (`{"files": "/lazurio/files"}`): such a tool
+    // is a link there. `current` is the screen the host shows now.
+    "lazurio-tools": Object.freeze(["layout", "lang", "screens", "current"]),
+    // The profile takes `screens` too, for the Settings of the Environment
+    // (`{"settings": "/settings/lazurio/environment"}`).
+    "lazurio-profile": Object.freeze(["layout", "lang", "screens"]),
+    // One screen of the Platform in the host's main area (F36's addendum of
+    // 2026-12-26): its name (`files`), the place inside it, kept by the host
+    // in its own address (absent: where the screen starts), the language, and
+    // `compose`, there where the host opens a new conversation with a text
+    // it is given, unsent.
+    "lazurio-screen": Object.freeze(["screen", "at", "lang", "compose"]),
+  }),
+  /** Values of `layout`, the first where it is absent or another: the tools
+   * as rows of a wide panel or tiles of a phone's page; the profile as a row
+   * with the person's name, as their picture alone, or nothing but the menu
+   * and the list of Environments its `methods` open. */
+  layouts: Object.freeze({
+    "lazurio-tools": Object.freeze(["rows", "tiles"]),
+    "lazurio-profile": Object.freeze(["row", "icon", "none"]),
+  }),
+  /** Methods a host calls from its own controls: `show` opens the profile's
+   * menu, `showEnvironments` the list of Environments (the one ⌘⇧E opens).
+   * Neither does anything while the panel is not ready (`subscribePanel`).
+   * Closed, the focus returns to the control that had it. */
+  methods: Object.freeze({
+    "lazurio-profile": Object.freeze(["show", "showEnvironments"]),
   }),
   /** Values of `active` on `<lazurio-column-head>`: the app the head sits
    * in, or `settings` inside the Settings its gear opens. */
   active: Object.freeze(["chat", "apps", "automate", "settings"]),
   /** Composed events: the first two are cancelable and a host may take them
    * over; `lazurio-new-tab` says what Nová karta became (`detail`:
-   * `{kind: "page" | "tab", tab, view}` or `{kind: "tool", id}`). */
-  events: Object.freeze(["lazurio-navigate", "lazurio-app", "lazurio-new-tab"]),
+   * `{kind: "page" | "tab", tab, view}` or `{kind: "tool", id}`).
+   * `lazurio-theme`, on the document, follows every change of the
+   * Environment theme the script declared (`detail`: `{id, revision, dark}`
+   * of the theme now declared, or null for none). `lazurio-guide`, on
+   * `<lazurio-buddy>`, says an explanation started, was done or was closed
+   * (`detail`: `{type: "started" | "done" | "closed", explainer}`).
+   * `lazurio-screen`, on `<lazurio-screen>`, asks the host to go to another
+   * place of the screen, which it then sets as `at`, or to leave it, which
+   * Escape inside the screen asks (`detail`: `{kind: "navigate", at}` or
+   * `{kind: "close"}`), or, only with `compose`, to open a new conversation
+   * with `text` ready in its field, which the person sends themselves
+   * (`{kind: "compose", text}`). */
+  events: Object.freeze([
+    "lazurio-navigate",
+    "lazurio-app",
+    "lazurio-new-tab",
+    "lazurio-theme",
+    "lazurio-guide",
+    "lazurio-screen",
+  ]),
   /** Attributes a host sets on its document (`<html>`) and their values:
    * `host` says the page provides that document itself (`provideShell`,
-   * `provideAccount`) and the elements read nothing of it. */
+   * `provideAccount`) and the elements read nothing of it;
+   * `data-lazurio-appearance` says how the host shows an Environment
+   * theme's dark values, besides the class `dark`: `device` with the
+   * device's `prefers-color-scheme`, `dark` always, `light` never, as
+   * without it. */
   document: Object.freeze({
     "data-lazurio-shell": Object.freeze(["host"]),
     "data-lazurio-account": Object.freeze(["host"]),
+    "data-lazurio-appearance": Object.freeze(["device", "light", "dark"]),
   }),
-  /** What the script exports to a host. */
+  /** Attributes a host sets on elements of its page for the guide (decision
+   * F56): `data-guide` names an element a step of an explanation points at;
+   * `data-guide-help`, on the "?" beside a page's heading, names the
+   * explanation its click plays. Their values are the host's (or the
+   * principles' ids of the shell), never promised. */
+  marks: Object.freeze(["data-guide", "data-guide-help"]),
+  /** What the script declares in the document it is loaded into, once, and
+   * not at all where the document has it already (F36's addendum of
+   * 2026-10-13): the faces of the font families `fonts`, served at
+   * `/.lazurio/fonts/` (the families `--lz-font-sans`, `--lz-font-heading`
+   * and `--lz-font-mono` name first); on the root, the vendored `tokens.css`, of which only the
+   * custom properties `tokens` are promised, never their values (the design
+   * system may change or drop any other `--lz-*` name); and, where those
+   * hold, the attribute of `theme` on `<html>` with its value. The names
+   * are those T3 Code's mapping needs: surfaces and ink, the accent and the
+   * black buttons, the grey steps it uses, the signal colours with the
+   * surfaces it shows, the type and the controls' radius. */
+  declares: Object.freeze({
+    fonts: Object.freeze([
+      "Inter Variable",
+      "Inter Tight Variable",
+      "Geist Mono",
+    ]),
+    tokens: Object.freeze([
+      "--lz-surface",
+      "--lz-paper",
+      "--lz-ink",
+      "--lz-ink-muted",
+      "--lz-line",
+      "--lz-accent",
+      "--lz-accent-button",
+      "--lz-accent-button-hover",
+      "--lz-on-accent",
+      "--lz-gray-50",
+      "--lz-gray-100",
+      "--lz-red-500",
+      "--lz-danger",
+      "--lz-danger-bg",
+      "--lz-warning",
+      "--lz-warning-bg",
+      "--lz-green-500",
+      "--lz-success",
+      "--lz-info",
+      "--lz-info-bg",
+      "--lz-font-sans",
+      "--lz-font-mono",
+      "--lz-radius-sm",
+    ]),
+    theme: Object.freeze({ "data-lazurio-theme": Object.freeze(["light"]) }),
+    /** The Environment theme (F36's addendum of 2026-10-18, root decision
+     * 0208): the values of `lazurio.shell.v1`'s `theme` for the promised
+     * colour names, light on the root, dark where the host shows dark
+     * (`darkClass` on `<html>`, or `data-lazurio-appearance` of `document`);
+     * where they hold, `marks` on `<html>`: the theme's id, and
+     * `data-lazurio-theme-dark` (empty) where it has dark values. Of
+     * `properties`, `--lazurio-color-scheme` is declared with the tokens as
+     * `light` from the start and `dark` by dark values. */
+    environmentTheme: Object.freeze({
+      marks: Object.freeze([
+        "data-lazurio-environment-theme",
+        "data-lazurio-theme-dark",
+      ]),
+      properties: Object.freeze(["--lazurio-color-scheme"]),
+      darkClass: "dark",
+    }),
+  }),
+  /** What the script exports to a host. subscribeAppsLocale(listener)
+   * immediately gives the listener only "cs", "en" or null for unknown,
+   * then each change, and returns a function that ends the subscription.
+   * subscribePanel(listener) does the same with a boolean: true only while
+   * this page's own document, read since the page was last shown, permits
+   * `<lazurio-tools>` and `<lazurio-profile>`; otherwise they draw nothing. */
   exports: Object.freeze([
     "provideShell",
     "provideAccount",
     "parseShell",
     "parseShellAccount",
     "parseShellSignedOut",
+    "provideGuides",
+    "subscribeAppsLocale",
+    "subscribePanel",
   ]),
   /** Custom properties: the rail sets the first on the document; a host may
-   * set the second to override the detected tone. The rest are the colour
-   * roles (F36, addendum of 2026-10-04, evening): a host fills them from its
-   * own theme on its document (`:root`), each one optional; an unset role
-   * keeps the design system's colour, and a set one wins over the tone. */
+   * set the second to override the detected tone, and the next two to move
+   * Buddy's launcher (decision F60); the fifth is declared but no longer
+   * written (F60's addendum of 2026-12-09, #1016). The
+   * rest are the colour roles (F36,
+   * addendum of 2026-10-04, evening): a host fills them from its own theme on
+   * its document (`:root`), each one optional; an unset role keeps the
+   * design system's colour, and a set one wins over the tone. */
   properties: Object.freeze([
     "--lazurio-rail-width",
     "--lazurio-host-tone",
+    "--lazurio-buddy-right",
+    "--lazurio-buddy-bottom",
+    "--lazurio-buddy-clearance",
     "--lazurio-surface",
     "--lazurio-ink",
     "--lazurio-ink-muted",

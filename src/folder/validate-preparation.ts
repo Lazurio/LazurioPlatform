@@ -1,16 +1,30 @@
 import { planFolderChange } from "./change-profile";
-import { type OutputPath, outputPaths } from "./outputs";
+import {
+  type OutputPath,
+  outputPaths,
+  ownedOutputPaths,
+  recordedOutputPaths,
+} from "./outputs";
+import { recordedFile } from "./reconcile";
 import {
   enabledTools,
   folderOrganizationSettings,
   parseFolderPreferences,
   parseInstructionManifest,
+  personalChatgptApps,
   stateFields,
   toolNotes,
 } from "./state";
 
 export type FileIdentity = Readonly<{ dev: string; ino: string }>;
-export type OutputIdentities = Readonly<Record<OutputPath, FileIdentity>>;
+export type OutputIdentities = Readonly<
+  Partial<Record<OutputPath, FileIdentity>>
+>;
+// The identities before a change: null for an output the previous manifest
+// does not own, which the change creates.
+export type PreviousIdentities = Readonly<
+  Record<OutputPath, FileIdentity | null>
+>;
 
 function identity(input: unknown): FileIdentity {
   const value = stateFields(input, ["dev", "ino"]);
@@ -24,19 +38,41 @@ function identity(input: unknown): FileIdentity {
   return Object.freeze({ dev: value.dev, ino: value.ino });
 }
 
-export function parseOutputIdentities(input: unknown): OutputIdentities {
-  const value = stateFields(input, outputPaths);
+export function parseOutputIdentities(
+  input: unknown,
+  paths: readonly OutputPath[],
+): OutputIdentities {
+  const value = stateFields(input, paths);
   return Object.freeze(
-    Object.fromEntries(
-      outputPaths.map((path) => [path, identity(value[path])]),
-    ),
+    Object.fromEntries(paths.map((path) => [path, identity(value[path])])),
   ) as OutputIdentities;
 }
 
+// The identities `before.json` records: null exactly for the outputs the
+// previous manifest owns no digest of, an identity for every other.
+export function parsePreviousIdentities(
+  input: unknown,
+  recorded: Readonly<Partial<Record<OutputPath, string>>>,
+): PreviousIdentities {
+  const value = stateFields(input, ownedOutputPaths);
+  return Object.freeze(
+    Object.fromEntries(
+      ownedOutputPaths.map((path) => {
+        if (recorded[path] !== undefined) return [path, identity(value[path])];
+        if (value[path] !== null)
+          throw new Error("Invalid transaction file identity");
+        return [path, null];
+      }),
+    ),
+  ) as PreviousIdentities;
+}
+
 // The transaction journal schema: `before.json` snapshots the active state and
-// the identities of every file the transaction will replace; `prepared.json`
-// marks a fully staged transaction with the identities of the staged files.
-export const transactionSchemaVersion = 3;
+// the identities of every file the transaction will replace, null for an
+// output it creates; `prepared.json` marks a fully staged transaction with the
+// identities of the staged files. Schema 4 (decision F14, addendum of
+// 2026-10-14) adds the created output; schema 3 had an identity for each.
+export const transactionSchemaVersion = 4;
 
 // Validates decoded journal structure and regenerates the proposed transition.
 // This does not validate disk custody, current state or actual file identities;
@@ -46,7 +82,7 @@ export async function validatePreparation(
   preferencesInput: unknown,
   manifestInput: unknown,
   markerInput: unknown,
-  stagedContents: Readonly<Record<OutputPath, string>>,
+  stagedContents: Readonly<Partial<Record<OutputPath, string>>>,
 ) {
   const before = stateFields(beforeInput, [
     "schemaVersion",
@@ -80,8 +116,14 @@ export async function validatePreparation(
     marker.nextRevision !== preferences.revision
   )
     throw new Error("Transaction revision mismatch");
-  const previousIdentities = parseOutputIdentities(before.outputIdentities);
-  const stagedIdentities = parseOutputIdentities(marker.outputIdentities);
+  const previousIdentities = parsePreviousIdentities(
+    before.outputIdentities,
+    previousManifest.outputs,
+  );
+  const stagedIdentities = parseOutputIdentities(
+    marker.outputIdentities,
+    recordedOutputPaths(manifest.outputs),
+  );
   const previousPreferencesIdentity = identity(before.preferencesIdentity);
   const previousManifestIdentity = identity(before.manifestIdentity);
   const stagedPreferencesIdentity = identity(marker.preferencesIdentity);
@@ -89,24 +131,40 @@ export async function validatePreparation(
   // The staged binding is part of the transition: a refresh carries the
   // re-projected binding of the same Machine, a profile change the recorded
   // one; the staged enabled tools and notes are the requested or the
-  // recorded ones, and the staged Organization settings the applied or the
-  // recorded ones.
+  // recorded ones, the staged own instructions likewise, and the staged
+  // Organization settings the applied or the recorded ones. A refresh that
+  // recorded the one correction of the identity
+  // (`ownerOrganizationCorrection`) checked the handover's
+  // `owner.organization_key` under the lock when it prepared; the journal
+  // does not carry the key, so the transition is regenerated with the staged
+  // Owner Organization as the key: the staged binding must still differ from
+  // the previous one by nothing but that Organization, and anything else
+  // stays `binding-changed`.
+  const staged = preferences.machine;
   const plan = await planFolderChange(
     previousPreferences,
     previousManifest,
     previousPreferences.revision,
     {
+      agentVoice: preferences.agentVoice ?? null,
+      ownInstructions: preferences.customInstructions,
+      roleInstructions: {
+        chat: preferences.roleInstructions?.chat?.text ?? "",
+        buddy: preferences.roleInstructions?.buddy?.text ?? "",
+      },
+      messagesWithoutApproval: preferences.messagesWithoutApproval === true,
       preset: preferences.preset.name,
       profile: preferences.profile,
       machine: preferences.machine,
       tools: enabledTools(preferences),
       notes: toolNotes(preferences),
       organizationSettings: folderOrganizationSettings(preferences),
+      chatgptAppsAllowed: personalChatgptApps(preferences),
+      ...(staged?.owner.kind === "organization"
+        ? { ownerOrganizationKey: staged.owner.organization }
+        : {}),
     },
-    async (path) => ({
-      kind: "regular",
-      digest: previousManifest.outputs[path],
-    }),
+    async (path) => recordedFile(previousManifest.outputs, path),
   );
   if (
     plan.kind !== "profile-change" ||
@@ -117,7 +175,7 @@ export async function validatePreparation(
     JSON.stringify(parseInstructionManifest(marker.manifest)) !==
       JSON.stringify(manifest) ||
     outputPaths.some(
-      (path) => stagedContents[path] !== plan.desired[path].content,
+      (path) => stagedContents[path] !== plan.desired[path]?.content,
     )
   )
     throw new Error("Transaction does not match regenerated transition");

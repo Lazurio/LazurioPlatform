@@ -1,10 +1,28 @@
+import { join } from "node:path";
 import type { ExecutorContext } from "../executor/flow";
+import { withFolderReadLock } from "../folder/lock";
+import { readFolderState } from "../folder/read-state";
+import { folderOrganizationSettings } from "../folder/state";
 import { ownDataValue, stateFields } from "../folder/state-fields";
+import {
+  applicationContext,
+  exactServer,
+} from "../integrations/application-executor";
+import {
+  type applicationOffers,
+  createApplicationIntegrations,
+} from "../integrations/applications";
 import { integrationsCatalog } from "../integrations/catalog";
 import type { IntegrationsCatalog } from "../integrations/catalog-schema";
+import { setChatgptApps } from "../integrations/chatgpt-apps";
+import {
+  type ComposioOrganizationRule,
+  folderComposioOrganizationRule,
+} from "../integrations/composio-organization";
 import {
   accountName,
   type ConnectHost,
+  type ConnectProgress,
   createConnectSessions,
 } from "../integrations/connect";
 import {
@@ -13,13 +31,26 @@ import {
   customProblems,
   resolveCwd,
 } from "../integrations/custom-server";
-import type { ExecutorEndpoint } from "../integrations/executor-client";
+import {
+  type ExecutorEndpoint,
+  oauthReturnParameters,
+} from "../integrations/executor-client";
+import { readExecutor } from "../integrations/executor-source";
+import {
+  microsoft365Card,
+  microsoft365Here,
+} from "../integrations/microsoft365";
 import { composioToolkitOf } from "../integrations/model";
 import type { ComposioPolicySource } from "../integrations/policy";
 import { createIntegrationsReader } from "../integrations/read";
+import { escapeHtml } from "../shell/offline-page";
+import type { CodexAppsInput } from "../tools/codex-apps";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
 import { BodyTooLarge, readJsonBody } from "./json-body";
+import { messages } from "./messages";
+import { integrationsPath } from "./routes";
+import { fill } from "./update-view";
 
 // Apps → Integrace in the Launchpad (decision F42), behind the admission of
 // every `/api/*` route (the local token and same origin, or the gateway's
@@ -27,16 +58,29 @@ import { BodyTooLarge, readJsonBody } from "./json-body";
 // integrations list`:
 //
 //   GET  /api/integrations[?refresh=1]      the Integrace of this Environment
+//   POST /api/integrations/applications   list, start or remove by current selection
 //   POST /api/integrations/connect          {app, name?, account?}
 //   POST /api/integrations/poll             {session}
 //   POST /api/integrations/cancel           {session}
 //   POST /api/integrations/disconnect       {app, path, account, confirm: true}
+//   GET  /api/integrations/oauth/callback?state=…&code=…  an authorization
+//                                           server's return in the person's
+//                                           own browser (a Remote
+//                                           Environment): handed to
+//                                           Executor's callback, answered
+//                                           with a page saying how it went
 //   POST /api/integrations/custom/add       a custom server (custom-server.ts)
 //   GET  /api/integrations/custom/server?id=<slug>  its edit form, no value
 //   POST /api/integrations/custom/update    {id, …the same fields}, 400
 //                                           keys-required for a kept key that
 //                                           must come again
 //   POST /api/integrations/custom/remove    {id, confirm: true}
+//   POST /api/integrations/custom/reconnect {id}: its account signed in
+//                                           again, answered as a connect
+//   POST /api/integrations/chatgpt-apps     {allowed}: the person's own
+//                                           choice of ChatGPT's apps where
+//                                           no Organization governs (409
+//                                           organization-governed elsewhere)
 //
 // The reading answers 200 with each source's own state, so an Executor that
 // is down or a Composio that is signed out never makes the page fail; only a
@@ -53,6 +97,10 @@ export type IntegrationsSeams = Readonly<{
   environmentBrowser:
     | ((url: string) => Promise<Readonly<{ view: string }> | null>)
     | null;
+  /** The address of `GET /api/integrations/oauth/callback` as the person's
+   * browser reaches it (a Remote Environment's entry); null on a
+   * workstation, where Executor's own callback is the person's. */
+  oauthCallback?: string | null | undefined;
   /** Whether Lazurio sets Executor up for this Environment (decision F44's
    * context); the Launchpad's Executor host answers it. */
   executorContext?: (() => Promise<ExecutorContext>) | undefined;
@@ -60,19 +108,90 @@ export type IntegrationsSeams = Readonly<{
    * instead of F44's context and its row in Settings → Tools. */
   executorPresent?: boolean | undefined;
   policy?: ComposioPolicySource | undefined;
+  /** Test and preview seam: the rule of the Composio organization, instead
+   * of the one the Machine binding gives. */
+  composioOrganization?: ComposioOrganizationRule | undefined;
   catalog?: IntegrationsCatalog | undefined;
   now?: (() => Date) | undefined;
+  /** Clears Microsoft's sign-in session from the Environment browser after a
+   * company app's sign-in there (decision F42 addendum (c) of 2026-10-14);
+   * null or absent where there is none. */
+  forgetMicrosoftSignIn?: (() => Promise<boolean>) | null | undefined;
+  /** The operator's Codex where this Launchpad keeps it in line with ChatGPT's
+   * apps (decision F42's addendum of 2026-10-27): a Remote Environment's
+   * supervised Launchpad; null or absent where it does not (a development
+   * run, the person's own computer). */
+  codexApps?: CodexAppsInput | null | undefined;
+  /** Called after the person's choice of ChatGPT's apps changed the Folder. */
+  chatgptAppsChanged?: (() => void) | undefined;
 }>;
 
 const sessionPattern = /^[0-9a-f]{32}$/;
 const appPattern = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const selectorPattern = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,383}$/;
+/** The longest parameter of an authorization server's return handed on. */
+const returnParameterMax = 8 * 1024;
+
+/** The page an authorization server's return lands on in the person's own
+ * browser: how the sign-in went, in words, and nothing else (no script, no
+ * link, nothing of the return). */
+function returnPage(
+  locale: "cs" | "en",
+  outcome: Readonly<{
+    app: string;
+    application?: string;
+    progress: ConnectProgress;
+  }> | null,
+): string {
+  const copy = messages(locale);
+  const app = escapeHtml(outcome?.application ?? outcome?.app ?? "");
+  const text =
+    outcome === null
+      ? copy.integrationsReturnUnknown
+      : outcome.progress.kind === "connected"
+        ? outcome.application
+          ? copy.integrationApplicationReturn
+          : fill(copy.integrationsReturnConnected, { app })
+        : outcome.progress.kind === "pending"
+          ? fill(copy.integrationsReturnPending, { app })
+          : outcome.progress.reason === "failed"
+            ? fill(copy.integrationsReturnFailed, { app })
+            : outcome.progress.reason === "mfa-required"
+              ? fill(
+                  outcome.progress.retry === "environment-browser"
+                    ? copy.integrationsReturnMfaEnvironment
+                    : copy.integrationsReturnMfa,
+                  { app },
+                )
+              : copy.integrationsReturnUnknown;
+  return `<!doctype html>
+<html lang="${locale}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${escapeHtml(copy.integrationsReturnTitle)}</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:#f6f7f9;color:#1d2433}
+main{max-width:28rem;padding:2rem}
+@media (prefers-color-scheme:dark){body{background:#14171c;color:#e6e9ef}}
+</style>
+</head>
+<body><main><p>${text}</p></main></body>
+</html>
+`;
+}
 
 export function createIntegrationsRoutes(
   input: Readonly<{
     folder: string;
     tools: ToolsEnvironment;
     seams: () => IntegrationsSeams;
+    applications?: (
+      request: Request,
+      forChat?: boolean,
+    ) => Promise<ReturnType<typeof applicationOffers>>;
+    team?: boolean;
+    admits?: (origin: string) => Promise<boolean | null>;
     headers: Readonly<Record<string, string>>;
     journal?: (entry: Readonly<Record<string, string>>) => void;
   }>,
@@ -92,11 +211,17 @@ export function createIntegrationsRoutes(
         ? {}
         : { executorPresent: seams.executorPresent }),
       ...(seams.policy === undefined ? {} : { policy: seams.policy }),
+      ...(seams.composioOrganization === undefined
+        ? {}
+        : { composioOrganization: seams.composioOrganization }),
       ...(seams.catalog === undefined ? {} : { catalog: seams.catalog }),
       ...(seams.now === undefined ? {} : { now: seams.now }),
+      ...(seams.codexApps == null ? {} : { codexApps: seams.codexApps }),
       // A pending Composio account is listed only while a sign-in started
       // here waits for it (decision F42, addendum of 2026-10-12).
       composioSignIns: () => sessions.signIns(),
+      // The Composio organization the reading makes current.
+      ...(input.journal === undefined ? {} : { journal: input.journal }),
     };
   });
   // Connecting, signing in again or disconnecting a Composio account here
@@ -118,9 +243,56 @@ export function createIntegrationsRoutes(
         return command === undefined ? null : { env: input.tools, command };
       },
       environmentBrowser: seams.environmentBrowser,
+      oauthCallback: seams.oauthCallback ?? null,
+      // Asked live before every Composio link and removal (decision F42,
+      // addendum (2) of 2026-10-13).
+      composioOrganization: async () =>
+        seams.composioOrganization ??
+        (await folderComposioOrganizationRule(input.folder)),
+      // The company app as the Folder records it now (decision F42
+      // addendum (c) of 2026-10-14).
+      microsoft365: async () => {
+        const state = join(input.folder, ".lazurio");
+        const { preferences } = await withFolderReadLock(state, () =>
+          readFolderState(state),
+        );
+        return microsoft365Here(
+          preferences.preset.name,
+          folderOrganizationSettings(preferences),
+        );
+      },
+      ...(seams.forgetMicrosoftSignIn == null
+        ? {}
+        : { forgetMicrosoftSignIn: seams.forgetMicrosoftSignIn }),
       ...(seams.catalog === undefined ? {} : { catalog: seams.catalog }),
       ...(input.journal === undefined ? {} : { journal: input.journal }),
     };
+  });
+
+  const applications = createApplicationIntegrations({
+    read: () => {
+      const { executor, catalog } = input.seams();
+      return readExecutor(executor, catalog ?? integrationsCatalog);
+    },
+    probe: input.admits ?? (async () => false),
+    context: (app, connection, refresh) =>
+      applicationContext(input.seams().executor, app, connection, refresh),
+    writing: sessions.applicationWrites,
+    matches: async (slug, endpoint) => {
+      const executor = input.seams().executor;
+      return executor ? exactServer(executor, slug, endpoint) : null;
+    },
+    start: (app, slug, again) =>
+      sessions.connectApplication(app, slug, again?.id),
+    pending: sessions.applicationPending,
+    remove: async (app, connection) => {
+      await sessions.disconnect(
+        connection.integration,
+        "direct",
+        connection.id,
+        app.url + "/mcp",
+      );
+    },
   });
 
   /** One POST body with exactly these keys (and these optional ones). */
@@ -147,9 +319,37 @@ export function createIntegrationsRoutes(
   }
 
   return Object.freeze({
+    async guidance(
+      request: Request,
+      organization: string,
+      module: string,
+      origin: string,
+    ) {
+      const result = await applications.guidance(
+        async () =>
+          input.applications ? input.applications(request, true) : null,
+        organization,
+        module,
+      );
+      return result.state === "off" || result.state === "expired"
+        ? {
+            state: result.state,
+            link: origin + integrationsPath("all", result.id),
+          }
+        : { state: result.state };
+    },
     /** Something changed outside these routes (the Organization's settings,
      * decision F45): the next reading reads again. */
     forget: () => reader.forget(),
+    /** Executor's custom servers, as the form adds and saves them, for the
+     * Launchpad's own server Brain (plan LZD-0033 R11a). */
+    customServers: Object.freeze({
+      addCustom: (server: CustomServerInput) => sessions.addCustom(server),
+      customSettings: (id: string) => sessions.customSettings(id),
+      updateCustom: (id: string, server: CustomServerInput) =>
+        sessions.updateCustom(id, server),
+      customIdsNamed: (name: string) => sessions.customIdsNamed(name),
+    }),
     handles: (path: string) =>
       path === "/api/integrations" || path.startsWith("/api/integrations/"),
     async handle(
@@ -175,10 +375,97 @@ export function createIntegrationsRoutes(
           return response({ error: "operation-failed" }, 500);
         }
       }
+      if (url.pathname === "/api/integrations/applications") {
+        const value = await body(
+          request,
+          ["action"],
+          ["id", "account", "confirm"],
+        );
+        if (value instanceof Response) return value;
+        const { action, id, account, confirm } = value;
+        const valid = (key: unknown): key is string =>
+          typeof key === "string" && /^[0-9a-f]{64}$/.test(key);
+        if (
+          !(
+            (action === "list" &&
+              id === undefined &&
+              account === undefined &&
+              confirm === undefined) ||
+            (action === "start" &&
+              valid(id) &&
+              (account === undefined || valid(account)) &&
+              confirm === undefined) ||
+            (action === "remove" &&
+              valid(id) &&
+              valid(account) &&
+              confirm === true)
+          )
+        )
+          return response({ error: "invalid-request" }, 400);
+        extend(180);
+        try {
+          const offers = input.applications
+            ? await input.applications(request)
+            : [];
+          if (offers === null) return response({ error: "unverified" }, 503);
+          if (action === "list")
+            return response({
+              applications: await applications.list(offers),
+              team: input.team === true,
+            });
+          const app = offers.find((item) => item.id === id);
+          if (!app) return response({ error: "unavailable" }, 409);
+          if (action === "start") {
+            const result = await applications.start(
+              app,
+              typeof account === "string" ? account : undefined,
+            );
+            return response(result, result.kind === "blocked" ? 409 : 200);
+          }
+          if (
+            typeof account === "string" &&
+            (await applications.remove(app, account))
+          )
+            return response({ kind: "removed" });
+          return response({ error: "unverified" }, 409);
+        } catch {
+          return response({ error: "unverified" }, 503);
+        } finally {
+          if (action !== "list") reader.forget();
+        }
+      }
+      if (url.pathname === "/api/integrations/chatgpt-apps") {
+        const value = await body(request, ["allowed"]);
+        if (value instanceof Response) return value;
+        if (typeof value.allowed !== "boolean")
+          return response({ error: "invalid-allowed" }, 400);
+        const seams = input.seams();
+        try {
+          const result = await setChatgptApps(
+            input.folder,
+            value.allowed,
+            seams.codexApps ?? null,
+          );
+          if (result.kind === "blocked") return response(result, 409);
+          reader.forget();
+          seams.chatgptAppsChanged?.();
+          return response({ ...result.status, change: result.kind });
+        } catch {
+          return response({ error: "operation-failed" }, 500);
+        }
+      }
       if (url.pathname === "/api/integrations/connect") {
-        const value = await body(request, ["app"], ["name", "account"]);
+        const value = await body(
+          request,
+          ["app"],
+          ["name", "account", "browser"],
+        );
         if (value instanceof Response) return value;
         const name = accountName(value.name);
+        // Only "environment": the company app's sign-in again in the
+        // Environment browser, after Microsoft wanted MFA (#596).
+        if (value.browser !== undefined && value.browser !== "environment")
+          return response({ error: "invalid-browser" }, 400);
         if (typeof value.app !== "string" || !appPattern.test(value.app))
           return response({ error: "invalid-app" }, 400);
         if (name === "invalid") return response({ error: "invalid-name" }, 400);
@@ -204,6 +491,17 @@ export function createIntegrationsRoutes(
             { kind: "blocked", reason: "composio-signed-out" },
             409,
           );
+        // Not in the Composio organization of this Environment's
+        // Organization's name: an account would land in another one
+        // (decision F42, addendum of 2026-10-13).
+        if (
+          path.path === "composio" &&
+          overview.sources.composio === "organization"
+        )
+          return response(
+            { kind: "blocked", reason: "composio-organization" },
+            409,
+          );
         if (path.path !== "direct" && path.path !== "composio")
           return response({ kind: "blocked", reason: "path-unavailable" }, 409);
         const started = await sessions.start(
@@ -213,12 +511,77 @@ export function createIntegrationsRoutes(
           path.path === "direct" && typeof value.account === "string"
             ? value.account
             : undefined,
+          value.browser === "environment",
         );
         if (path.path === "composio") forgetNames(app.id);
         // A Composio sign-in that now waits lists its pending account.
         if (started.kind === "connected" || path.path === "composio")
           reader.forget();
         return response(started, started.kind === "blocked" ? 409 : 200);
+      }
+      if (url.pathname === "/api/integrations/oauth/callback") {
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        const page = async (
+          outcome: Parameters<typeof returnPage>[1],
+          status: number,
+        ) => {
+          let locale: "cs" | "en" = "en";
+          try {
+            const state = join(input.folder, ".lazurio");
+            const { preferences } = await withFolderReadLock(state, () =>
+              readFolderState(state),
+            );
+            if (preferences.profile.locale === "cs") locale = "cs";
+          } catch {
+            // The page says it in English.
+          }
+          const named =
+            outcome === null
+              ? null
+              : {
+                  ...outcome,
+                  app:
+                    [
+                      ...(input.seams().catalog ?? integrationsCatalog).apps,
+                      microsoft365Card,
+                    ].find((item) => item.id === outcome.app)?.name[locale] ??
+                    outcome.app,
+                };
+          return new Response(returnPage(locale, named), {
+            status,
+            headers: {
+              ...input.headers,
+              "Content-Type": "text/html; charset=utf-8",
+            },
+          });
+        };
+        // Only what Executor's callback reads, each once and bounded; what
+        // else a server adds (Google's `scope`, RFC 9207's `iss`) stays here.
+        const parameters: Partial<
+          Record<(typeof oauthReturnParameters)[number], string>
+        > = {};
+        for (const key of oauthReturnParameters) {
+          const values = url.searchParams.getAll(key);
+          const value = values[0];
+          if (values.length > 1 || (value?.length ?? 0) > returnParameterMax)
+            return page(null, 400);
+          if (value !== undefined) parameters[key] = value;
+        }
+        if (parameters.state === undefined) return page(null, 400);
+        extend(90);
+        const outcome = await sessions.returned(parameters, async (id) => {
+          const offers = await input.applications?.(request);
+          return (
+            offers?.some((offer) => offer.id === id && offer.mcp === true) ===
+            true
+          );
+        });
+        if (outcome === null) return page(null, 400);
+        // As a poll that sees it: a sign-in that ended no longer waits.
+        if (outcome.progress.kind === "connected") forgetNames(outcome.app);
+        if (outcome.progress.kind !== "pending") reader.forget();
+        return page(outcome, 200);
       }
       if (
         url.pathname === "/api/integrations/poll" ||
@@ -233,11 +596,28 @@ export function createIntegrationsRoutes(
           return response({ error: "invalid-session" }, 400);
         extend(60);
         if (url.pathname === "/api/integrations/cancel") {
-          const known = await sessions.cancel(value.session);
-          if (known) reader.forget();
-          return known
-            ? response({ kind: "cancelled" })
-            : response({ kind: "blocked", reason: "session-unknown" }, 404);
+          const outcome = await sessions.cancel(value.session);
+          if (outcome === null)
+            return response(
+              { kind: "blocked", reason: "session-unknown" },
+              404,
+            );
+          // Composio's accounts could not be read: the sign-in may have
+          // connected, so nothing is cancelled and the page keeps following
+          // it (Pablo's second review of #1562).
+          if (outcome === "unverified")
+            return response(
+              { kind: "blocked", reason: "composio-unreadable" },
+              503,
+            );
+          reader.forget();
+          // Ended before this cancel (connected, failed or expired): how,
+          // as a poll answers it, never "cancelled" (#1424).
+          if (outcome !== "cancelled" && outcome.kind === "connected")
+            forgetNames(outcome.app);
+          return response(
+            outcome === "cancelled" ? { kind: "cancelled" } : outcome,
+          );
         }
         const progress = await sessions.poll(value.session);
         if (progress === null)
@@ -347,6 +727,16 @@ export function createIntegrationsRoutes(
           return response({ error: "invalid-server" }, 400);
         extend(60);
         const result = await sessions.removeCustom(value.id);
+        reader.forget();
+        return response(result, result.kind === "blocked" ? 409 : 200);
+      }
+      if (url.pathname === "/api/integrations/custom/reconnect") {
+        const value = await body(request, ["id"]);
+        if (value instanceof Response) return value;
+        if (typeof value.id !== "string" || !appPattern.test(value.id))
+          return response({ error: "invalid-server" }, 400);
+        extend(180);
+        const result = await sessions.reconnectCustom(value.id);
         reader.forget();
         return response(result, result.kind === "blocked" ? 409 : 200);
       }

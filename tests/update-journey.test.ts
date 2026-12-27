@@ -63,6 +63,7 @@ test("forward update: check, verify, download, self-check, switch; the switch is
     kind: "updated",
     from: "1.0.0",
     to: "1.1.0",
+    notesUrl: "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
     restartRequired: true,
     folderRefresh: null,
   });
@@ -534,6 +535,7 @@ test("supervised: self-check and Launchpad probe, switch, restart, health at the
     kind: "updated",
     from: "1.0.0",
     to: "1.1.0",
+    notesUrl: "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
     restartRequired: false,
     folderRefresh: null,
   });
@@ -582,6 +584,29 @@ test("a candidate whose Launchpad fails to start is removed, and the active vers
   expect((await performUpdate(world.environment("1.0.0"))).kind).toBe(
     "updated",
   );
+});
+
+test("supervised: a candidate that cannot read the Folder's state is refused by name, before anything is switched (#782)", async () => {
+  world = await createWorld();
+  const folderStateRefused = {
+    condition: "unknown-output",
+    file: "instructions.json",
+    area: "agents-skills",
+    recorded: "base-instructions-92",
+    product: "base-instructions-91",
+    newer: true,
+  };
+  await world.release("1.1.0", { folderStateRefused });
+  const service = fakeService(world.base, { folder: "/nonexistent/Folder" });
+  service.running = "1.0.0";
+  const before = await tree(world.base);
+  expect(await performUpdate(world.environment("1.0.0", { service }))).toEqual({
+    kind: "error",
+    code: "self-check-failed",
+    context: { reason: "folder-state", ...folderStateRefused },
+  });
+  expect(await tree(world.base)).toEqual(before);
+  expect(service).toMatchObject({ restarts: 0, running: "1.0.0" });
 });
 
 test("supervised: a version whose Launchpad never reports healthy stays active — activation-unhealthy, nothing undone, repaired forward", async () => {
@@ -668,4 +693,25 @@ test("nothing installed: every update command says so and creates no installatio
   ])
     expect(result).toMatchObject({ kind: "error", code: "not-installed" });
   expect(await readdir(world.root)).not.toContain("absent-base");
+});
+
+test("supervised: a prepared transaction in the unit's Folder is finished before the candidate's probe, even when --folder names another Folder", async () => {
+  world = await createWorld();
+  await world.release("1.1.0");
+  const service = fakeService(world.base, { folder: "/supervised/Folder" });
+  const { commands, run } = recordingRunner();
+  const resumed: string[] = [];
+  const environment = {
+    ...world.environment("1.0.0", { service, run }),
+    folder: "/explicit/Folder",
+    resumeFolder: async (folder: string) => {
+      // Before the probe: nothing has run yet.
+      expect(commands).toEqual([]);
+      resumed.push(folder);
+      return null;
+    },
+  };
+  expect((await performUpdate(environment)).kind).toBe("updated");
+  expect(resumed).toEqual(["/supervised/Folder", "/explicit/Folder"]);
+  expect(commands[0]?.slice(1, 2)).toEqual(["self-check"]);
 });

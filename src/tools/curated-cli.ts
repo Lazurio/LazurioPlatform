@@ -1,6 +1,14 @@
+import { createInterface } from "node:readline";
 import { sharedEnvironment } from "../folder/render";
 import { pilotRefusesCuratedGh } from "../github/pilot";
+import {
+  type AiServices,
+  aiProviderName,
+  aiServicesReady,
+  isAiProvider,
+} from "./ai";
 import { activatableTools, executorToolName, vaultToolName } from "./catalog";
+import type { GitIdentity, GitIdentityFailure } from "./git-identity";
 import {
   githubLoginRefused,
   githubRefusal,
@@ -19,10 +27,11 @@ import {
   type LoginEnvironment,
   type LoginState,
   type LogoutResult,
+  type SignInPage,
 } from "./login";
 import { qrMatrix, qrTerminal } from "./qr";
 import type { SshKeyRemoval, SshLink, SshLinkFailure } from "./ssh-key";
-import { teamGithubText } from "./team-github";
+import { githubRuleText, teamGithubText } from "./team-github";
 
 /** The terminal adapter of the curated flows (decision F19): `tools install`,
  * `tools login`, `tools logout` and `tools composio-org`. The same core the
@@ -47,6 +56,15 @@ export type CuratedContext = Readonly<{
    * before every step that changes the account or the Machine, and stops as
    * `environment-unreadable` when it can no longer be read. */
   environmentNow?: (() => Promise<HostedEnvironment>) | undefined;
+  /** codex and claude: where their sign-in page opens here, read at the
+   * start (F19's addendum of 2026-10-15): the computer's own browser, the
+   * Environment browser of a Remote Environment, none there, or unreadable,
+   * where the sign-in stops before anything runs. Absent: the computer's
+   * own browser. */
+  signInPage?: (() => Promise<SignInPage | "unreadable">) | undefined;
+  /** The terminal a person types in: a code of Claude Code's code page is
+   * pasted here. Absent where nobody types (an agent, a pipe). */
+  input?: NodeJS.ReadableStream | undefined;
 }>;
 
 /** gh's sign-in, key linking or sign-out on an Environment whose kind could
@@ -131,21 +149,21 @@ export function refuseTool(
         : `Unknown tool ${name}; the catalog offers: ${known.join(", ")}`,
     };
   }
-  // The Environment vault has its own flow (decision F43): no sign-in of a
-  // person, an account of the Environment.
+  // The Environment's vault has its own flow (decisions F43, F53): no
+  // sign-in of a person, the Environment's own account and vault.
   if (name === vaultToolName) {
     const result = {
       kind: "blocked",
       reason: "setup-vault",
       tool: name,
-      command: "lazurio vault connect",
+      command: "lazurio vault setup",
     };
     return {
       code: 2,
       result,
       text: json
         ? JSON.stringify(result)
-        : `${name} is the Environment vault: connect it in the Launchpad (Settings → Tools → bitwarden) or with lazurio vault connect.`,
+        : `${name} is the Environment's own vault: the Launchpad sets it up at its start, and lazurio vault setup does the same; lazurio vault status says how it is.`,
     };
   }
   // Executor is set up by Lazurio itself (decision F44).
@@ -193,7 +211,12 @@ const stageText: Record<string, string> = {
   verify: "when the installed tool was checked",
 };
 
-export function installText(result: InstallResult, team = false): string {
+export function installText(
+  result: InstallResult,
+  team = false,
+  /** A public Environment, which has no GitHub identity (decision F55). */
+  isPublic = false,
+): string {
   switch (result.kind) {
     case "installed":
       return [
@@ -208,7 +231,7 @@ export function installText(result: InstallResult, team = false): string {
             ]),
         // A Team Environment's gh is not signed in (Matěj 2026-09-28).
         team && result.tool === "gh"
-          ? teamGithubText.en
+          ? githubRuleText(isPublic).en
           : `Next: lazurio tools login ${result.tool}`,
       ].join("\n");
     case "already-installed":
@@ -250,6 +273,8 @@ export async function runInstall(
           result,
           context.environment?.kind === "hosted" &&
             sharedEnvironment(context.environment.preset),
+          context.environment?.kind === "hosted" &&
+            context.environment.audience === "public",
         ),
   };
 }
@@ -262,6 +287,8 @@ const failureText: Record<string, string> = {
   "tool-exit": "the tool ended without completing the sign-in",
   "not-confirmed":
     "the tool did not complete it: its status does not say signed in, so it was stopped",
+  revoked:
+    "WhatsApp refused or ended the link right after pairing; on the phone, under Linked devices, remove this device if it is listed and pair again",
   "invalid-phone":
     "the phone number is not an international number (+ country code and number)",
   "spawn-failed": "the tool could not be started",
@@ -271,6 +298,10 @@ const failureText: Record<string, string> = {
     "the kind of this Environment could not be read, so the sign-in stopped before changing anything further",
   "no-challenge":
     "the tool showed no link, code or QR code within a minute, so it was stopped; check that this Environment reaches the internet and try again",
+  "browser-unavailable":
+    "the Environment browser did not open the sign-in page, so the CLI was stopped",
+  "provider-unknown":
+    "The provider did not report its sign-in status. Please try again.",
 };
 
 const sshFailureText: Record<SshLinkFailure, string> = {
@@ -326,31 +357,183 @@ function sshLines(account: string | undefined, ssh: SshLink): string[] {
   ];
 }
 
-/** Whether a login reached its full target: for gh, the SSH key linked. */
+const gitIdentityFailureText: Record<GitIdentityFailure, string> = {
+  "git-missing": "git is not installed in this Environment",
+  "config-unreadable": "git could not read its configuration",
+  "viewer-unavailable": "GitHub did not return the signed-in account",
+  "write-failed": "git config --global refused the write",
+};
+
+// The person's Git identity after a gh sign-in (decision F19, addendum
+// 2026-10-14): nothing to say when git had it.
+function gitIdentityLines(identity: GitIdentity): string[] {
+  if (identity.state === "present") return [];
+  const fix =
+    "Set it with your GitHub profile name (else your login) and <id>+<login>@users.noreply.github.com: git config --global user.name … and user.email …, or sign in again: lazurio tools login gh";
+  if (identity.state === "set") {
+    const written = identity.fields.map((field) =>
+      field === "user.name"
+        ? `user.name ${identity.identity.name}`
+        : `user.email ${identity.identity.email}`,
+    );
+    const incomplete = identity.incomplete;
+    return [
+      `Git identity for your commits: set ${written.join(" and ")} (git config --global).`,
+      ...(incomplete === undefined
+        ? []
+        : [
+            `${incomplete.missing.join(" and ")} NOT set: ${gitIdentityFailureText[incomplete.reason] ?? incomplete.reason}. Commits in this Environment fail with "Author identity unknown" until it is.`,
+            fix,
+          ]),
+    ];
+  }
+  return [
+    `The Git identity is NOT set: ${gitIdentityFailureText[identity.reason] ?? identity.reason}. Commits in this Environment fail with "Author identity unknown" until it is.`,
+    fix,
+  ];
+}
+
+/** Whether a login reached its full target: for gh, the SSH key linked; for
+ * codex and claude, the running services read the sign-in or will by
+ * themselves. */
 export function loginComplete(state: LoginState): boolean {
   return (
     state.kind === "signed-in" &&
-    (state.tool !== "gh" || state.ssh?.state === "linked")
+    (state.tool !== "gh" || state.ssh?.state === "linked") &&
+    (state.services === undefined || aiServicesReady(state.services))
   );
 }
 
+// What became of the services that read an AI sign-in (root decision 0201
+// point 4): nothing to say where there are none.
+export function aiServicesLines(tool: string, services: AiServices): string[] {
+  const lines: string[] = [];
+  if (services.appServer?.state === "restarted")
+    lines.push(
+      "The Codex app-server was restarted, so Codex clients of this Environment use the new sign-in.",
+    );
+  if (services.appServer?.state === "failed")
+    lines.push(
+      "The Codex app-server could NOT be restarted: Codex clients of this Environment keep the old sign-in until it is (systemctl --user restart lazurio-codex-app-server.service).",
+    );
+  const t3 = services.t3;
+  switch (t3.state) {
+    case "refreshed":
+      lines.push(
+        `Chat (T3 Code) turned on and read again: ${t3.providers
+          .map(
+            (provider) =>
+              `${provider.provider} ${
+                !provider.enabled
+                  ? "turned off"
+                  : provider.auth === "authenticated"
+                    ? "ready"
+                    : "turned on, its sign-in still being checked"
+              }`,
+          )
+          .join(", ")}.`,
+      );
+      break;
+    case "not-supported":
+      lines.push(
+        "Chat (T3 Code) reads the new sign-in at its next check, within about five minutes.",
+      );
+      break;
+    case "driver-mismatch":
+      lines.push(
+        `Chat (T3 Code) did NOT turn on ${tool}: ${t3.mismatches
+          .map(
+            (mismatch) =>
+              `its provider "${mismatch.instanceId}" runs the driver ${mismatch.driver}, not ${mismatch.provider}`,
+          )
+          .join(
+            "; ",
+          )}. Change or remove that provider in Chat's Settings → Providers, then sign in again.`,
+      );
+      break;
+    case "failed":
+      lines.push(
+        t3.reason === "not-enabled"
+          ? `Chat (T3 Code) did NOT turn on ${t3.providers.join(" and ")}: it answered without an enabled ${t3.providers.join(" or ")} provider. Check the providers in Chat's Settings → Providers, then sign in again.`
+          : t3.reason === "not-running"
+            ? "Chat (T3 Code) is not running, so it was not asked; it reads the sign-in when it starts."
+            : `Chat (T3 Code) did NOT read the sign-in again (${t3.reason}); it reads it at its next check, within about five minutes.`,
+      );
+      break;
+    case "not-installed":
+      break;
+  }
+  // Chat's default model (F51's addendum of 2026-11-24), where it was asked:
+  // whose it is, which is not always the AI just signed in.
+  const chat = services.chat;
+  const whose =
+    chat?.ai === undefined ? undefined : `${aiProviderName[chat.ai]}'s model`;
+  if (chat?.state === "managed")
+    lines.push(
+      whose === undefined
+        ? "New threads in Chat start on the Platform's recommended model."
+        : `New threads in Chat start on ${whose}.`,
+    );
+  if (chat?.state === "custom")
+    lines.push("Chat keeps the default model chosen in Chat.");
+  if (chat?.state === "outdated" || chat?.state === "unavailable")
+    lines.push(
+      `Chat's default model could NOT be set${whose === undefined ? "" : ` to ${whose}`}: new threads may start on another model. Run \`lazurio chat defaults --apply\`, or pick the model in Chat.`,
+    );
+  return lines;
+}
+
 // What a person reads for one state; `null` when nothing new is to be said.
-function loginLines(state: LoginState): string[] {
+// `typing`: a person types in this terminal, where a code can be pasted;
+// `deviceCode`: codex signs in by code (root decision 0201 point 10).
+function loginLines(
+  state: LoginState,
+  options: Readonly<{ typing?: boolean; deviceCode?: boolean }> = {},
+): string[] {
+  const { typing = false, deviceCode = false } = options;
+  const again = `lazurio tools login ${state.tool}${deviceCode ? " --device-code" : ""}`;
   switch (state.kind) {
     case "pending": {
       if (state.step === "ssh-key")
         return [
           "Signed in to GitHub. Linking the SSH key of this Environment: key pair, registration on your account, GitHub's host keys, proof over SSH…",
         ];
+      if (state.step === "services")
+        return [
+          "Signed in. Asking the running services (the Codex app-server, Chat) to use the new sign-in…",
+        ];
       const challenge = state.challenge;
       if (challenge === undefined) return ["Starting the sign-in…"];
-      if (challenge.kind === "device-code")
+      if (challenge.kind === "page") {
+        const name = isAiProvider(state.tool)
+          ? aiProviderName[state.tool]
+          : state.tool;
         return [
-          "Sign in to GitHub on any device (phone or computer):",
+          challenge.view !== undefined
+            ? `Sign in to ${name} in the Environment browser: ${challenge.view}`
+            : `Sign in to ${name} in the browser window that opened. If none opened, open: ${challenge.url ?? ""}`,
+          ...(challenge.code && typing
+            ? ["If the page ends on a code, paste it here and press Enter."]
+            : []),
+          "Waiting for you to finish the sign-in. Ctrl-C cancels.",
+        ];
+      }
+      if (challenge.kind === "device-code") {
+        // gh's sign-in, or ChatGPT's by code, with its setting for a code
+        // OpenAI's page refuses (root decision 0201 point 10).
+        const chatgpt = state.tool === "codex";
+        return [
+          `Sign in to ${chatgpt ? "ChatGPT" : "GitHub"} on any device (phone or computer):`,
           `  1. Open ${challenge.url}`,
           `  2. Enter the code  ${challenge.code}`,
-          "Waiting for you to finish in the browser. Ctrl-C cancels.",
+          ...(chatgpt
+            ? [
+                "The code is valid for 15 minutes. If ChatGPT's page refuses it, turn sign-in with a code on in your ChatGPT security settings (for a work account, the admin of its ChatGPT workspace allows it) and enter it again.",
+                "Waiting for you to enter the code. Ctrl-C cancels.",
+              ]
+            : ["Waiting for you to finish in the browser. Ctrl-C cancels."]),
         ];
+      }
       if (challenge.kind === "url")
         return [
           "Open this link in a browser on any device and sign in to Composio:",
@@ -387,23 +570,54 @@ function loginLines(state: LoginState): string[] {
         ...(state.tool === "gh" && state.ssh !== undefined
           ? sshLines(state.account, state.ssh)
           : []),
+        ...(state.tool === "gh" && state.gitIdentity !== undefined
+          ? gitIdentityLines(state.gitIdentity)
+          : []),
         ...(state.tool === "composio"
           ? [
               "Apps connected in Composio belong to this account and its current organization for the whole Environment.",
               "See or change the organization: lazurio tools composio-org list",
             ]
           : []),
+        ...(state.services === undefined
+          ? []
+          : aiServicesLines(state.tool, state.services)),
       ];
     case "failed":
       return [
         `Sign-in of ${state.tool} failed: ${failureText[state.reason] ?? state.reason}.`,
-        `Finish it with an agent: lazurio tools prompt ${state.tool}`,
+        // An AI CLI has no agent prompt: without AI there is no agent.
+        isAiProvider(state.tool)
+          ? `Try again: ${again}`
+          : `Finish it with an agent: lazurio tools prompt ${state.tool}`,
       ];
     case "blocked":
+      if (state.reason === "no-environment-browser")
+        return [
+          `This Remote Environment has no Environment browser, so the sign-in page could not return to ${state.tool} here. Nothing was started; an update of the Environment adds the browser.`,
+          ...(state.tool === "codex"
+            ? [
+                "ChatGPT can sign in with a code on any device instead: lazurio tools login codex --device-code",
+              ]
+            : []),
+        ];
+      if (state.reason === "organization-provided")
+        return [
+          state.tool === "claude"
+            ? "Your Organization provides Claude in this Environment. No sign-in is needed."
+            : "Your Organization provides AI in this Environment: Codex uses its provider and needs no ChatGPT sign-in. Nothing was started.",
+        ];
       return [teamGithubText.en];
     case "expired":
       return [
-        `The sign-in of ${state.tool} expired before it was completed. Start it again: lazurio tools login ${state.tool}`,
+        `The sign-in of ${state.tool} expired before it was completed. Start it again: ${again}`,
+        // OpenAI's page refuses a code while the setting is off, and Codex
+        // only waits.
+        ...(deviceCode
+          ? [
+              "If ChatGPT's page refused the code, turn sign-in with a code on in your ChatGPT security settings first.",
+            ]
+          : []),
       ];
     case "cancelled":
       return [`The sign-in of ${state.tool} was cancelled.`];
@@ -418,9 +632,28 @@ export async function runLogin(
   json: boolean,
   context: CuratedContext,
   sshKey = false,
+  deviceCode = false,
 ): Promise<CuratedOutput> {
-  const refused = refuseTool(name, json);
+  // codex and claude sign in here too (F19's addendum of 2026-10-15),
+  // though agents are not told about them as catalog tools.
+  const ai = isAiProvider(name);
+  const refused = ai ? undefined : refuseTool(name, json);
   if (refused) return refused;
+  // ChatGPT's sign-in by code (root decision 0201 point 10): codex only.
+  if (deviceCode && name !== "codex") {
+    const result = {
+      kind: "blocked",
+      reason: "device-code-codex-only",
+      tool: name,
+    };
+    return {
+      code: 2,
+      result,
+      text: json
+        ? JSON.stringify(result)
+        : "--device-code applies to codex only (ChatGPT's sign-in with a code).",
+    };
+  }
   if (sshKey && name !== "gh") {
     const result = { kind: "blocked", reason: "ssh-key-gh-only", tool: name };
     return {
@@ -452,9 +685,23 @@ export async function runLogin(
   const environment = context.environment ?? { kind: "none" };
   if (environment.kind === "unreadable" && name === "gh")
     return environmentUnreadable(name, json, "login");
+  // Where an AI CLI's page opens: the kind of Environment decides it, and
+  // one that cannot be read stops the sign-in before anything runs. By code
+  // the person opens OpenAI's page on any device, so no page opens here.
+  let signInPage: SignInPage | undefined;
+  if (ai && !deviceCode) {
+    const page =
+      environment.kind === "unreadable"
+        ? "unreadable"
+        : await (context.signInPage?.() ?? { kind: "own" as const });
+    if (page === "unreadable")
+      return environmentUnreadable(name, json, "login");
+    signInPage = page;
+  }
   const environmentNow = context.environmentNow;
   const sessions = createLoginSessions({
     ...context.login,
+    ...(signInPage === undefined ? {} : { signInPage }),
     ...(environmentNow === undefined
       ? {}
       : {
@@ -477,6 +724,8 @@ export async function runLogin(
   // way. Refused before anything runs. (Another tool on an unreadable
   // Environment runs as before: the Team rule is gh's only.)
   const preset = environment.kind === "hosted" ? environment.preset : undefined;
+  const audience =
+    environment.kind === "hosted" ? environment.audience : undefined;
   const refusal = await githubRefusal(
     preset,
     name,
@@ -488,14 +737,21 @@ export async function runLogin(
     return {
       code: 2,
       result: refusal,
-      text: json ? JSON.stringify(refusal) : githubRefusalText(refusal, "en"),
+      text: json
+        ? JSON.stringify(refusal)
+        : githubRefusalText(refusal, "en", audience),
     };
   }
   if (!json && preset !== undefined && sharedEnvironment(preset))
     context.write(sharedSignInsText);
   const emit = (state: LoginState) => {
     if (json) context.write(JSON.stringify(state));
-    else for (const line of loginLines(state)) context.write(line);
+    else
+      for (const line of loginLines(state, {
+        typing: context.input !== undefined,
+        deviceCode,
+      }))
+        context.write(line);
   };
   const aborted = new Promise<"aborted">((resolve) => {
     if (context.signal?.aborted) resolve("aborted");
@@ -503,15 +759,37 @@ export async function runLogin(
       once: true,
     });
   });
+  // A code of Claude Code's code page, pasted in the terminal, goes to the
+  // waiting CLI; it is never echoed or kept.
+  let typing: ReturnType<typeof createInterface> | undefined;
+  const takeCodes = (handle: string) => {
+    if (typing !== undefined || context.input === undefined) return;
+    typing = createInterface({ input: context.input, terminal: false });
+    typing.on("line", (line) => {
+      if (line.trim() === "") return;
+      const taken = sessions.code(name, handle, line);
+      // With --json only the session's states are written.
+      if (json) return;
+      if (taken === "invalid-code")
+        context.write(
+          "That is not the whole code. Copy all of it from the page and paste it again.",
+        );
+      else if (taken === "accepted")
+        context.write("Code handed over; waiting for the CLI…");
+    });
+  };
   try {
     let state = await sessions.start(name, {
       ...(phone === undefined ? {} : { phone }),
       ...(sshKey ? { sshKey } : {}),
+      ...(deviceCode ? { deviceCode } : {}),
     });
     emit(state);
     let shown = JSON.stringify(state);
     while (state.kind === "pending") {
       const handle = state.session;
+      if (state.challenge?.kind === "page" && state.challenge.code)
+        takeCodes(handle);
       const outcome = await Promise.race([
         sessions.changed(name, handle, 1_000),
         aborted,
@@ -542,6 +820,7 @@ export async function runLogin(
       text: "",
     };
   } finally {
+    typing?.close();
     await sessions.close();
   }
 }
@@ -577,7 +856,13 @@ export async function runLogout(
       return {
         code: 2,
         result: refusal,
-        text: json ? JSON.stringify(refusal) : githubRefusalText(refusal, "en"),
+        text: json
+          ? JSON.stringify(refusal)
+          : githubRefusalText(
+              refusal,
+              "en",
+              environment.kind === "hosted" ? environment.audience : undefined,
+            ),
       };
     result = await sessions.logout(name);
   } finally {

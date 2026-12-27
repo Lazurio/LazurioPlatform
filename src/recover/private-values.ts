@@ -1,7 +1,15 @@
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { MachineBinding } from "../folder/machine-binding";
-import type { MachineContext } from "../machine/context";
+import {
+  assignedPerson,
+  type MachineAccount,
+  type MachineBinding,
+  unknownAssignment,
+} from "../folder/machine-binding";
+import type {
+  MachineContext,
+  OrganizationAssignment,
+} from "../machine/context";
 import { readCheckoutJson } from "../providers/owned-json";
 import type { PrivateKind, PrivateValue } from "./sanitize";
 
@@ -133,39 +141,64 @@ export async function folderNames(folder: string): Promise<PrivateValue[]> {
 type Peer = Readonly<{
   name: string;
   organization: string | null;
+  environment?: string;
   ssh: Readonly<{ host: string; user: string | null }> | null;
   https: readonly string[];
 }>;
 
+// An assigned peer's Environment id (root decision 0192, addendum of
+// 2026-10-26) is one more name of the peer: `<machine>.<organization>`.
 const peerValues = (peers: readonly Peer[] | undefined): PrivateValue[] =>
   (peers ?? []).flatMap((peer) => [
     ...value("peer", peer.name),
+    ...value("peer", peer.environment),
     ...value("organization", peer.organization),
     ...value("hostname", peer.ssh?.host),
     ...value("user", peer.ssh?.user),
     ...peer.https.flatMap((host) => value("hostname", host)),
   ]);
 
+/** A free Environment's person (root decision 0216): the username, which
+ * is their account's name too, the Auth subject and a verified GitHub
+ * account. */
+const accountValues = (account: MachineAccount): PrivateValue[] => [
+  ...value("user", account.username),
+  ...value("subject", account.subject),
+  ...value("github-login", account.github?.login),
+  ...value("github-id", account.github?.id),
+];
+
 /** The handover part a Folder records (decision F16). */
 export function bindingValues(binding: MachineBinding | null): PrivateValue[] {
   if (binding === null) return [];
   const { owner } = binding;
+  // The person an assignment names, withheld like the Owner; a Team
+  // Environment and Služby serveru (root decision 0209) name nobody.
+  const assignment =
+    owner.kind === "organization" ? owner.assignment : undefined;
+  const person =
+    owner.kind === "principal"
+      ? owner
+      : assignment === undefined || "account" in assignment
+        ? null
+        : assignedPerson(assignment);
   return [
     ...value("machine", binding.name),
-    ...(owner.kind === "principal"
+    ...(owner.kind === "organization"
       ? [
-          ...value("github-login", owner.githubLogin),
-          ...value("github-id", owner.githubId),
-        ]
-      : [
           ...value("organization", owner.organization),
           ...value("team", owner.team),
-          ...(owner.assignment !== undefined && owner.assignment.kind !== "team"
-            ? [
-                ...value("github-login", owner.assignment.githubLogin),
-                ...value("github-id", owner.assignment.githubId),
-              ]
-            : []),
+        ]
+      : []),
+    ...(owner.kind === "account" ? accountValues(owner) : []),
+    ...(assignment !== undefined && "account" in assignment
+      ? accountValues(assignment.account)
+      : []),
+    ...(person === null
+      ? []
+      : [
+          ...value("github-login", person.githubLogin),
+          ...value("github-id", person.githubId),
         ]),
     ...value("tailnet-node", binding.network?.headscaleHostname),
     ...value("machine-host", binding.host.id),
@@ -182,14 +215,48 @@ export function bindingValues(binding: MachineBinding | null): PrivateValue[] {
         ? undefined
         : hostOf(binding.entry.authCheckUrl),
     ),
+    // The home Conglomerate Host's tailnet name (decision F70).
+    ...value("hostname", hostOf(binding.accessService?.origin ?? "")),
   ];
+}
+
+/** The person a handover's assignment names, as the handover writes it: the
+ * assigned or the responsible operator; a Team Environment and Služby
+ * serveru (root decision 0209) name nobody. */
+function handoverAssigneeValues(
+  assignment: OrganizationAssignment | undefined,
+): PrivateValue[] {
+  if (assignment === undefined) return [];
+  switch (assignment.kind) {
+    case "operator":
+    case "automation":
+      if ("account" in assignment) return accountValues(assignment.account);
+      return [
+        ...value("github-login", assignment.github_login),
+        ...value("github-id", assignment.github_id),
+      ];
+    case "team":
+    case "services":
+      return [];
+    default:
+      return unknownAssignment(assignment);
+  }
 }
 
 /** The Machine handover itself, read when the Folder copy may be the part
  * that failed. */
 export function contextValues(context: MachineContext | null): PrivateValue[] {
   if (context === null) return [];
-  const { machine, owner, operator, host, network, installed } = context;
+  const {
+    machine,
+    owner,
+    operator,
+    host,
+    network,
+    installed,
+    vault,
+    access_service: accessService,
+  } = context;
   return [
     ...value("machine", machine.id),
     ...value("machine", machine.name),
@@ -198,17 +265,14 @@ export function contextValues(context: MachineContext | null): PrivateValue[] {
           ...value("github-login", owner.github_login),
           ...value("github-id", owner.github_id),
         ]
-      : [
-          ...value("organization", owner.organization),
-          ...value("organization", owner.organization_key),
-          ...value("team", owner.team),
-          ...(owner.assignment !== undefined && owner.assignment.kind !== "team"
-            ? [
-                ...value("github-login", owner.assignment.github_login),
-                ...value("github-id", owner.assignment.github_id),
-              ]
-            : []),
-        ]),
+      : owner.kind === "account"
+        ? accountValues(owner)
+        : [
+            ...value("organization", owner.organization),
+            ...value("organization", owner.organization_key),
+            ...value("team", owner.team),
+            ...handoverAssigneeValues(owner.assignment),
+          ]),
     ...value("user", operator.os_user),
     ...value("home", operator.home),
     ...value("folder", operator.lazurio_root),
@@ -226,6 +290,14 @@ export function contextValues(context: MachineContext | null): PrivateValue[] {
     ...value("tailnet-node", network?.headscale_hostname),
     ...peerValues(context.relationships?.peers),
     ...repositoryValues(installed.machines_release.repository),
+    // The Environment's own vault (decision F53): its technical account (a
+    // one-time enrollment capability before it registers, contract C2), the
+    // vault's name and the network vault's host.
+    ...value("vault-account", vault?.account),
+    ...value("vault-name", vault?.name),
+    ...value("hostname", hostOf(vault?.server_url ?? "")),
+    // The home Conglomerate Host's tailnet name (decision F70).
+    ...value("hostname", hostOf(accessService?.origin ?? "")),
   ];
 }
 

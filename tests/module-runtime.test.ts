@@ -131,6 +131,32 @@ test("runtime optional module requirements are retained without claiming availab
   ).toThrow();
   expect(() => parseAppRuntime({ ...runtime(), unknown: "value" })).toThrow();
 });
+test("organization_files names only the Organization's canonical manifests, each once (H20)", () => {
+  expect(
+    parseAppRuntime({
+      ...runtime(),
+      organization_files: [
+        "modules.manifest.json",
+        "lazurio.organization.json",
+      ],
+    }).optional.organization_files,
+  ).toEqual(["modules.manifest.json", "lazurio.organization.json"]);
+  expect(
+    parseAppRuntime(runtime()).optional.organization_files,
+  ).toBeUndefined();
+  for (const files of [
+    [],
+    ["modules.manifest.json", "modules.manifest.json"],
+    [".env"],
+    ["../lazurio.organization.json"],
+    ["workspace/other/data.json"],
+    ["mission-control/mission-control.config.json"],
+    "modules.manifest.json",
+  ])
+    expect(() =>
+      parseAppRuntime({ ...runtime(), organization_files: files }),
+    ).toThrow();
+});
 test("runtime secrets are names only: absent, or a non-empty list of unique upper-case names, never both required and optional (decision F46)", () => {
   // Absent: nothing declared, and the declaration still starts.
   const absent = parseAppRuntime(runtime());
@@ -186,4 +212,155 @@ test("runtime secrets are names only: absent, or a non-empty list of unique uppe
       secrets: [{ name: "EXTERNAL_API_KEY", value: "fake-value" }],
     }),
   ).toThrow();
+});
+test("a static app declares its build output beside its build script: one HTTP listener, no runtime secrets (decision F58)", () => {
+  const built = (extra: Record<string, unknown>) =>
+    parseAppRuntime({ ...runtime(), build_script: "build", ...extra });
+  // Without `build_output` an app runs its development script only.
+  expect(parseAppRuntime(runtime()).static).toBeNull();
+  expect(built({}).static).toBeNull();
+  expect(built({ build_output: "dist" }).static).toEqual({
+    build_script: "build",
+    output: "dist",
+    fallback: "404",
+  });
+  expect(
+    built({ build_output: "build/client", static_fallback: "spa" }).static,
+  ).toEqual({ build_script: "build", output: "build/client", fallback: "spa" });
+  for (const output of [
+    "",
+    "/dist",
+    "../dist",
+    "dist/../x",
+    "./dist",
+    "a\\b",
+    ".hidden",
+    7,
+  ])
+    expect(() => built({ build_output: output })).toThrow();
+  expect(() =>
+    built({ build_output: "dist", static_fallback: "index" }),
+  ).toThrow();
+  expect(() => built({ static_fallback: "spa" })).toThrow();
+  expect(() =>
+    parseAppRuntime({ ...runtime(), build_output: "dist" }),
+  ).toThrow();
+  expect(() =>
+    built({ build_output: "dist", secrets: ["EXTERNAL_API_KEY"] }),
+  ).toThrow();
+  expect(() =>
+    built({ build_output: "dist", optional_secrets: ["OPTIONAL_KEY"] }),
+  ).toThrow();
+  const base = runtime();
+  const [listener] = base.listeners;
+  expect(() =>
+    built({
+      build_output: "dist",
+      listeners: [
+        listener,
+        { ...listener, id: "api", role: "auxiliary", lease: "api" },
+      ],
+    }),
+  ).toThrow();
+  expect(() =>
+    built({
+      build_output: "dist",
+      listeners: [{ ...listener, protocol: "https" }],
+    }),
+  ).toThrow();
+  // The build script must be one of the package's scripts.
+  expect(() =>
+    planModuleRuntime(
+      module,
+      { ...runtime(), build_script: "build", build_output: "dist" },
+      "app/package.json",
+      { dev: "fixture" },
+    ),
+  ).toThrow("Declared build script missing");
+  expect(
+    planModuleRuntime(
+      module,
+      { ...runtime(), build_script: "build", build_output: "dist" },
+      "app/package.json",
+      { dev: "fixture", build: "fixture build" },
+    ).runtime.static?.output,
+  ).toBe("dist");
+});
+
+test("an app with its own server declares start_script, and its client build_output beside build_script: any listeners and secrets, no static fallback (decision F58, addendum of 2026-10-21)", () => {
+  const server = (extra: Record<string, unknown>) =>
+    parseAppRuntime({ ...runtime(), start_script: "start", ...extra });
+  // Without `start_script` an app has no server run.
+  expect(parseAppRuntime(runtime()).server).toBeNull();
+  // A server without a client: it builds nothing.
+  expect(server({})).toMatchObject({
+    static: null,
+    server: { start_script: "start", build: null },
+  });
+  // The same script as the development one, when that is the server.
+  expect(server({ start_script: "dev" }).server?.start_script).toBe("dev");
+  // Its client: neither one listener nor no secrets is required, because
+  // its own process gets them as its development run does.
+  const [listener] = runtime().listeners;
+  const withClient = server({
+    build_script: "build",
+    build_output: "dist",
+    secrets: ["EXTERNAL_API_KEY"],
+    optional_secrets: ["OPTIONAL_KEY"],
+    listeners: [
+      listener,
+      {
+        ...listener,
+        id: "events",
+        role: "auxiliary",
+        lease: "events",
+        protocol: "tcp",
+        health: { kind: "tcp" },
+      },
+    ],
+  });
+  expect(withClient.static).toBeNull();
+  expect(withClient.server).toEqual({
+    start_script: "start",
+    build: { output: "dist", build_script: "build" },
+  });
+  // It routes its own requests; a client still needs its build script and
+  // a valid output.
+  expect(() =>
+    server({
+      build_script: "build",
+      build_output: "dist",
+      static_fallback: "spa",
+    }),
+  ).toThrow();
+  expect(() => server({ static_fallback: "404" })).toThrow();
+  expect(() => server({ build_output: "dist" })).toThrow();
+  expect(() =>
+    server({ build_script: "build", build_output: "../dist" }),
+  ).toThrow();
+  for (const start of ["", " ", "a\nb", 7, null])
+    expect(() => server({ start_script: start })).toThrow();
+  // Both scripts must be the package's.
+  const plan = (scripts: Record<string, string>, extra = {}) =>
+    planModuleRuntime(
+      module,
+      { ...runtime(), start_script: "start", ...extra },
+      "app/package.json",
+      scripts,
+    );
+  expect(() => plan({ dev: "fixture" })).toThrow(
+    "Declared start script missing",
+  );
+  expect(() =>
+    plan(
+      { dev: "fixture", start: "fixture start" },
+      { build_script: "build", build_output: "dist" },
+    ),
+  ).toThrow("Declared build script missing");
+  expect(
+    plan(
+      { dev: "fixture", start: "fixture start", build: "fixture build" },
+      { build_script: "build", build_output: "dist" },
+    ).runtime.server?.build?.output,
+  ).toBe("dist");
 });

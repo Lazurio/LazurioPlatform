@@ -1,11 +1,11 @@
 import { randomBytes } from "node:crypto";
 import { open, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { parseUniqueJson } from "../providers/unique-json";
 import type { ToolProcessResult, ToolRunner } from "../tools/status";
-import { isFingerprint, isSession, isVaultId } from "./store";
+import { isSession, isVaultId } from "./store";
 
-// The Bitwarden CLI of one Environment vault account (decision F43), driven
+// The Bitwarden CLI of one Environment vault account (decisions F43, F53), driven
 // by the core and never by a person: always the pinned binary, always with
 // the account's own BITWARDENCLI_APPDATA_DIR (bw rewrites its data file on
 // every start, so no run may reach another profile), never interactive. A
@@ -13,7 +13,9 @@ import { isFingerprint, isSession, isVaultId } from "./store";
 // BW_CLIENTID/BW_CLIENTSECRET, the master password in a private file that
 // `--passwordfile` reads and that is removed at once. bw's own output is
 // parsed here and never leaves this module: `bw login --apikey` even prints
-// a (still locked) session.
+// a (still locked) session, and `bw create item` the item with its values.
+// A new item (decision F54) goes to bw's standard input, encoded as bw reads
+// it, never to argv.
 
 export type BwEnvironment = Readonly<{
   /** The pinned binary, by its absolute path. */
@@ -68,6 +70,19 @@ export type BwCollection = Readonly<{
   id: string;
   organizationId: string;
   name: string;
+}>;
+
+/** One member of an organization, as `bw list org-members` lists it: only
+ * what the Správci's membership reads (`src/vault/members.ts`). The member's
+ * name and everything else is dropped here; the e-mail is compared, never
+ * logged or returned. `type` as the vault reports it: 0 Owner, 1 Admin,
+ * 2 User, 3 Manager, 4 Custom; `status` -1 revoked, 0 invited, 1 accepted,
+ * 2 confirmed. */
+export type BwMember = Readonly<{
+  id: string;
+  email: string;
+  status: number;
+  type: number;
 }>;
 
 const timeouts = {
@@ -191,9 +206,41 @@ export function parseCollections(stdout: string): BwCollection[] | null {
   return collections;
 }
 
-/** One item of the Environment's collection that is a candidate for a
- * declared name: only what the selection of decision F46 reads. Every other
- * field of the item (its notes, fields, username, TOTP, URIs) is dropped
+/** `bw list org-members`: every entry must read, or the whole answer is
+ * unreadable rather than guessed. */
+export function parseOrgMembers(stdout: string): BwMember[] | null {
+  const value = jsonOf(stdout);
+  if (!Array.isArray(value)) return null;
+  const members: BwMember[] = [];
+  for (const entry of value) {
+    const item = record(entry);
+    if (
+      item === null ||
+      !isVaultId(item.id) ||
+      typeof item.email !== "string" ||
+      item.email.length === 0 ||
+      item.email.length > 320 ||
+      typeof item.status !== "number" ||
+      !Number.isInteger(item.status) ||
+      typeof item.type !== "number" ||
+      !Number.isInteger(item.type)
+    )
+      return null;
+    members.push(
+      Object.freeze({
+        id: item.id,
+        email: item.email,
+        status: item.status,
+        type: item.type,
+      }),
+    );
+  }
+  return members;
+}
+
+/** One item of the Environment's vault that is a candidate for a declared
+ * name: only what the selection of decision F46 reads. Every other field of
+ * the item (its notes, its text fields, username, TOTP, URIs) is dropped
  * here and never leaves this module. */
 export type BwSecretItem = Readonly<{
   name: string;
@@ -201,7 +248,38 @@ export type BwSecretItem = Readonly<{
   collectionIds: readonly string[];
   /** `login.password`; null when the item has no login or no password. */
   password: string | null;
+  /** A Secure note's hidden custom fields (decision F46 as F54 amends it):
+   * how many it has and, only when it has exactly one, that one's value;
+   * null for every other kind of item. */
+  hidden: Readonly<{ count: number; value: string | null }> | null;
 }>;
+
+/** bw's item types: a Secure note is 2; a hidden custom field is 1, a text
+ * one 0. */
+const secureNoteType = 2;
+const hiddenFieldType = 1;
+const textFieldType = 0;
+
+/** The hidden custom fields of a Secure note, or undefined when its fields
+ * are not of bw's shape. */
+function hiddenFields(
+  item: Record<string, unknown>,
+): BwSecretItem["hidden"] | undefined {
+  if (item.type !== secureNoteType) return null;
+  const fields = item.fields ?? [];
+  if (!Array.isArray(fields)) return undefined;
+  const hidden: unknown[] = [];
+  for (const entry of fields) {
+    const field = record(entry);
+    if (field === null) return undefined;
+    if (field.type === hiddenFieldType) hidden.push(field.value);
+  }
+  const [only] = hidden;
+  return Object.freeze({
+    count: hidden.length,
+    value: hidden.length === 1 && typeof only === "string" ? only : null,
+  });
+}
 
 /** `bw list items`: the items whose name is one of `names`, exactly. An
  * entry that is not an item object, or a candidate whose ids are not of the
@@ -230,25 +308,87 @@ export function parseSecretItems(
       login !== null && typeof login.password === "string"
         ? login.password
         : null;
+    const hidden = hiddenFields(item);
+    if (hidden === undefined) return null;
     items.push(
       Object.freeze({
         name: item.name,
         organizationId,
         collectionIds: Object.freeze([...collectionIds]),
         password,
+        hidden,
       }),
     );
   }
   return items;
 }
 
+/** A Secure note for the Environment's own vault (decision F54): the item an
+ * agent's secret request becomes, one custom field per field of the
+ * request, hidden for a secret one. */
+export type BwNote = Readonly<{
+  organizationId: string;
+  collectionId: string;
+  name: string;
+  notes: string;
+  fields: readonly Readonly<{ name: string; value: string; hidden: boolean }>[];
+}>;
+
+/** The note as `bw create item` reads it: the JSON of bw's item template,
+ * base64-encoded (what `bw encode` prints). */
+export function encodedNote(note: BwNote): string {
+  const item = {
+    organizationId: note.organizationId,
+    collectionIds: [note.collectionId],
+    folderId: null,
+    type: secureNoteType,
+    name: note.name,
+    notes: note.notes,
+    favorite: false,
+    fields: note.fields.map((field) => ({
+      name: field.name,
+      value: field.value,
+      type: field.hidden ? hiddenFieldType : textFieldType,
+      linkedId: null,
+    })),
+    login: null,
+    secureNote: { type: 0 },
+    card: null,
+    identity: null,
+    reprompt: 0,
+  };
+  return Buffer.from(JSON.stringify(item), "utf8").toString("base64");
+}
+
+/** `bw create item`: the new item's id, and only that. bw prints the whole
+ * item, values included; nothing else of it is read or kept. An item that is
+ * not in the organization asked for is not taken for the one created. */
+export function parseCreatedItem(
+  stdout: string,
+  organizationId: string,
+): string | null {
+  const value = record(jsonOf(stdout));
+  return value !== null &&
+    value.object === "item" &&
+    isVaultId(value.id) &&
+    value.organizationId === organizationId
+    ? value.id
+    : null;
+}
+
 export type BwCli = ReturnType<typeof bwCli>;
 
 export function bwCli(environment: BwEnvironment) {
+  // Never a bw without a data directory of its own: bw rewrites its store on
+  // every start, so a run without one would reach a default profile (a
+  // person's own bw). Refused before anything runs, and set last on every
+  // run, so nothing a step adds can replace it.
+  if (!isAbsolute(environment.data) || !isAbsolute(environment.binary))
+    throw new Error("bw runs only by its path, with its own data directory");
+  const data = environment.data;
   const base: Record<string, string> = {
     PATH: environment.path ?? "/usr/bin:/bin",
     HOME: environment.home,
-    BITWARDENCLI_APPDATA_DIR: environment.data,
     BW_NOINTERACTION: "true",
   };
   async function run(
@@ -256,13 +396,19 @@ export function bwCli(environment: BwEnvironment) {
     extra: Readonly<Record<string, string>> = {},
     timeoutMs: number = timeouts.local,
     maxBytes?: number,
+    stdin?: string,
   ): Promise<ToolProcessResult | "spawn-failed"> {
     try {
       return await environment.run(
         [environment.binary, ...args],
         timeoutMs,
-        { ...base, ...extra },
-        maxBytes === undefined ? undefined : { maxBytes },
+        { ...base, ...extra, BITWARDENCLI_APPDATA_DIR: data },
+        maxBytes === undefined && stdin === undefined
+          ? undefined
+          : {
+              ...(maxBytes === undefined ? {} : { maxBytes }),
+              ...(stdin === undefined ? {} : { stdin }),
+            },
       );
     } catch {
       return "spawn-failed";
@@ -274,8 +420,9 @@ export function bwCli(environment: BwEnvironment) {
     extra: Readonly<Record<string, string>> = {},
     timeoutMs?: number,
     maxBytes?: number,
+    stdin?: string,
   ): Promise<BwResult<T>> {
-    const result = await run(args, extra, timeoutMs, maxBytes);
+    const result = await run(args, extra, timeoutMs, maxBytes, stdin);
     if (result === "spawn-failed") return fail("spawn-failed");
     if (result === "timeout" || result.exitCode !== 0)
       return fail(bwFailureOf(result));
@@ -365,11 +512,21 @@ export function bwCli(environment: BwEnvironment) {
         session(value),
       );
     },
-    /** How many items the account sees. bw has no count: the list is read
-     * in memory for its length only and dropped. */
-    itemCount(value: string): Promise<BwResult<number>> {
+    /** How many items the account sees, or of one organization. bw has no
+     * count: the list is read in memory for its length only and dropped. */
+    itemCount(
+      value: string,
+      organizationId?: string,
+    ): Promise<BwResult<number>> {
       return step(
-        ["list", "items", "--nointeraction"],
+        [
+          "list",
+          "items",
+          ...(organizationId === undefined
+            ? []
+            : ["--organizationid", organizationId]),
+          "--nointeraction",
+        ],
         (stdout) => {
           const items = jsonOf(stdout);
           return Array.isArray(items) ? items.length : null;
@@ -379,12 +536,13 @@ export function bwCli(environment: BwEnvironment) {
         itemsMaxBytes,
       );
     },
-    /** The items of one collection of one organization whose name is one of
-     * `names` (decision F46). The ids are not secret and go on argv; bw
-     * filters by them, and the caller selects again by every field. */
+    /** The items of one organization, or of one collection of it (a 0197
+     * pilot), whose name is one of `names` (decision F46). The ids are not
+     * secret and go on argv; bw filters by them, and the caller selects
+     * again by every field. */
     secretItems(
       value: string,
-      scope: Readonly<{ organizationId: string; collectionId: string }>,
+      scope: Readonly<{ organizationId: string; collectionId?: string }>,
       names: ReadonlySet<string>,
     ): Promise<BwResult<BwSecretItem[]>> {
       return step(
@@ -393,8 +551,9 @@ export function bwCli(environment: BwEnvironment) {
           "items",
           "--organizationid",
           scope.organizationId,
-          "--collectionid",
-          scope.collectionId,
+          ...(scope.collectionId === undefined
+            ? []
+            : ["--collectionid", scope.collectionId]),
           "--nointeraction",
         ],
         (stdout) => parseSecretItems(stdout, names),
@@ -403,11 +562,60 @@ export function bwCli(environment: BwEnvironment) {
         itemsMaxBytes,
       );
     },
-    fingerprint(value: string): Promise<BwResult<string>> {
+    /** The members of one organization, as the vault answers now (bw asks
+     * the server; the organization must be in bw's synced copy). */
+    orgMembers(
+      value: string,
+      organizationId: string,
+    ): Promise<BwResult<BwMember[]>> {
       return step(
-        ["get", "fingerprint", "me", "--nointeraction"],
-        (stdout) => (isFingerprint(stdout.trim()) ? stdout.trim() : null),
+        [
+          "list",
+          "org-members",
+          "--organizationid",
+          organizationId,
+          "--nointeraction",
+        ],
+        parseOrgMembers,
         session(value),
+        timeouts.network,
+      );
+    },
+    /** Confirms an accepted member: bw encrypts the organization's key to
+     * the member's public key, which the vault hands out (0198 point 2: the
+     * fingerprint is not compared, the host's root is the higher boundary).
+     * The ids are not secret and go on argv. */
+    confirmMember(
+      value: string,
+      memberId: string,
+      organizationId: string,
+    ): Promise<BwResult<true>> {
+      return step(
+        [
+          "confirm",
+          "org-member",
+          memberId,
+          "--organizationid",
+          organizationId,
+          "--nointeraction",
+        ],
+        () => true as const,
+        session(value),
+        timeouts.network,
+      );
+    },
+    /** Creates one Secure note in the Environment's own vault (decision
+     * F54): the item, values included, goes to bw's standard input, encoded
+     * as `bw encode` would, never to argv; of bw's answer only the new
+     * item's id is read. */
+    createNote(value: string, note: BwNote): Promise<BwResult<string>> {
+      return step(
+        ["create", "item", "--nointeraction"],
+        (stdout) => parseCreatedItem(stdout, note.organizationId),
+        session(value),
+        timeouts.network,
+        undefined,
+        encodedNote(note),
       );
     },
     logout(value: string | null): Promise<BwResult<true>> {

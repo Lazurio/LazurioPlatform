@@ -14,6 +14,7 @@ import { gzipSync } from "node:zlib";
 import { initializeFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { startLaunchpad } from "../src/launchpad/server";
+import { composioBuild } from "../src/tools/composio-build";
 import type { InstallFetch } from "../src/tools/install";
 import { runTool } from "../src/tools/status";
 import {
@@ -126,6 +127,7 @@ async function files(directory: string): Promise<string[]> {
 
 const routes = [
   "/api/tools/install",
+  "/api/tools/upgrade",
   "/api/tools/login/start",
   "/api/tools/login/poll",
   "/api/tools/login/cancel",
@@ -169,6 +171,7 @@ test.skipIf(!posix)(
       // No field beyond the named ones: not a path, not a command.
       for (const [route, body] of [
         ["/api/tools/install", { tool: "gh", path: "/usr/bin" }],
+        ["/api/tools/upgrade", { tool: "composio", version: "0.4.4" }],
         ["/api/tools/login/start", { tool: "gh", command: ["sh"] }],
         ["/api/tools/logout", {}],
         ["/api/tools/composio/organizations", { tool: "composio" }],
@@ -184,10 +187,18 @@ test.skipIf(!posix)(
         body: { kind: "blocked", reason: "setup-agent", tool: "neon" },
       });
       expect(
-        await opened.json("/api/tools/login/start", { tool: "codex" }),
+        await opened.json("/api/tools/login/start", { tool: "git" }),
       ).toMatchObject({
         status: 409,
         body: { kind: "blocked", reason: "tool-unknown" },
+      });
+      // codex and claude sign in here too (F19's addendum of 2026-10-15);
+      // this test's PATH has no codex.
+      expect(
+        await opened.json("/api/tools/login/start", { tool: "codex" }),
+      ).toMatchObject({
+        status: 200,
+        body: { kind: "failed", tool: "codex", reason: "not-installed" },
       });
       expect(
         (
@@ -286,6 +297,8 @@ test.skipIf(!keygen)(
         account: "octocat",
         ssh: { state: "linked", fingerprint },
         identity: "person",
+        // The sign-in from Settings → Tools asks for workflow (#823).
+        workflow: true,
       });
       // "Link SSH key" of a signed-in gh: no code, the same key.
       const link = await opened.json("/api/tools/login/start", {
@@ -340,6 +353,156 @@ test.skipIf(!keygen)(
       await opened.close();
     }
   },
+);
+
+// "Připojit znovu" (#515) beside the Launchpad's reading of the tools, kept a
+// minute (#535) and answered older at once while it reads anew (#551): the
+// link drops it, so the page load right after reads the link working at once,
+// and the link's own proof is the one every reading of this Launchpad uses
+// after it (the page's, Refresh status, Integrace's); a sign-out drops it as
+// well, so no page load answers the reading of before the sign-out, not even
+// as stale. A page load reads as the page does (`allowStale`, #551).
+test.skipIf(!keygen)(
+  "gh connected badly, then linked, then signed out: each page load reads it as it is, never a reading from before, and the Launchpad's readings use the link's proof",
+  async () => {
+    const opened = await session(["gh"]);
+    try {
+      // Signed in as octocat from Settings → Tools (its scopes since #823),
+      // without an SSH key here.
+      await writeFile(join(opened.home, "gh.state"), "octocat\n");
+      await writeFile(
+        join(opened.home, "gh.scopes"),
+        "gist read:org repo admin:public_key workflow\n",
+      );
+      const read = async (body: Json) => {
+        const answer = (await opened.json("/api/tools/status", body)).body;
+        return {
+          stale: answer.stale,
+          signIn: (answer.tools as Json[]).find((tool) => tool.name === "gh")
+            ?.signIn as Json | undefined,
+        };
+      };
+      const gh = async (body: Json) => (await read(body)).signIn;
+      // A page load, as the page asks (#551).
+      const load = () => read({ signIn: true, allowStale: true });
+      const sshCalls = async () =>
+        (await readFile(join(opened.home, "ssh.calls"), "utf8").catch(() => ""))
+          .split("\n")
+          .filter((line) => line.length > 0).length;
+      // A page load: connected badly; the Launchpad keeps this reading.
+      expect(await load()).toMatchObject({
+        signIn: {
+          state: "signed-in",
+          account: "octocat",
+          ssh: { state: "not-linked", reason: "no-key" },
+        },
+      });
+      // "Připojit znovu": the SSH key's link of a signed-in gh.
+      const link = await opened.json("/api/tools/login/start", {
+        tool: "gh",
+        sshKey: true,
+      });
+      expect(link.status).toBe(200);
+      const linked = await until(
+        async () =>
+          (
+            await opened.json("/api/tools/login/poll", {
+              tool: "gh",
+              session: link.body.session ?? "0".repeat(32),
+            })
+          ).body,
+        (value) => value.kind !== "pending",
+      );
+      expect(linked).toMatchObject({
+        kind: "signed-in",
+        ssh: { state: "linked" },
+      });
+      const proved = await sshCalls();
+      expect(proved).toBeGreaterThan(0);
+      // The next page load, without `fresh`, is not the kept reading of
+      // before the link, as current or as stale: it reads the link working.
+      const afterLink = await load();
+      expect(afterLink.stale).toBeUndefined();
+      expect(afterLink.signIn?.ssh).toMatchObject({ state: "linked" });
+      // Refresh status and Integrace's reading prove nothing again: the
+      // link's proof is kept for every reading of this Launchpad.
+      expect((await gh({ signIn: true, fresh: true }))?.ssh).toMatchObject({
+        state: "linked",
+      });
+      const url = new URL(opened.app.url);
+      const integrations = await fetch(
+        new URL("/api/integrations?refresh=1", url),
+        {
+          headers: {
+            Origin: url.origin,
+            Authorization: `Bearer ${url.hash.slice(1)}`,
+          },
+        },
+      );
+      expect(integrations.status).toBe(200);
+      expect(await sshCalls()).toBe(proved);
+      // Signed out through this Launchpad: the next page load never answers
+      // the linked reading of before it, not even as stale.
+      const logout = await opened.json("/api/tools/logout", { tool: "gh" });
+      expect(logout.body).toMatchObject({ kind: "logged-out", tool: "gh" });
+      const afterLogout = await load();
+      expect(afterLogout.stale).toBeUndefined();
+      expect(afterLogout.signIn).toEqual({ state: "signed-out" });
+    } finally {
+      await opened.close();
+    }
+  },
+  // Real processes (the fakes, ssh-keygen): slower under a loaded run.
+  30_000,
+);
+
+// Pablo's review of #524: a status read already under way when gh signs out
+// through this Launchpad read gh before the sign-out. Its answer is never
+// given as current (nor taken for the shell's GitHub, first-run-shell's
+// test of the probe): the route reads the tools again.
+test.skipIf(!posix)(
+  "a status read under way across a sign-out through the Launchpad answers the facts after it, never the ones before",
+  async () => {
+    const opened = await session(["gh"]);
+    try {
+      await writeFile(join(opened.home, "gh.state"), "octocat\n");
+      await writeFile(
+        join(opened.home, "gh.scopes"),
+        "gist read:org repo admin:public_key\n",
+      );
+      // gh's status answers signed in, and that answer is held back.
+      await writeFile(join(opened.home, "hang.auth-status"), "");
+      const reading = opened.json("/api/tools/status", {
+        signIn: true,
+        fresh: true,
+      });
+      const held = await until(
+        async () => ({
+          pid: (
+            await readFile(join(opened.home, "hang.pid"), "utf8").catch(
+              () => "",
+            )
+          ).trim(),
+        }),
+        (value) => value.pid !== "",
+      );
+      await rm(join(opened.home, "hang.auth-status"));
+      // Signed out through this Launchpad while the read waits for gh.
+      const logout = await opened.json("/api/tools/logout", { tool: "gh" });
+      expect(logout.body).toMatchObject({ kind: "logged-out", tool: "gh" });
+      // gh delivers its answer from before the sign-out.
+      process.kill(Number(held.pid));
+      const answer = (await reading).body;
+      expect(answer.stale).toBeUndefined();
+      expect(
+        (answer.tools as Json[]).find((tool) => tool.name === "gh")?.signIn,
+      ).toEqual({ state: "signed-out" });
+    } finally {
+      await opened.close();
+    }
+  },
+  // Real processes (the fakes): slower under a loaded run.
+  30_000,
 );
 
 test.skipIf(!posix)(
@@ -472,6 +635,10 @@ test.skipIf(!posix)(
           { id: "org_1", name: "First", current: true },
           { id: "org_2", name: "Second", current: false },
         ],
+        // A computer: the person chooses the organization (decision F42,
+        // addendum of 2026-10-13).
+        organization: null,
+        personal: false,
       });
       expect(
         (await opened.json("/api/tools/composio/organization", { id: "org_2" }))
@@ -535,6 +702,150 @@ test.skipIf(!posix)(
         onPath: true,
       });
     } finally {
+      await opened.close();
+    }
+  },
+);
+
+// "Update" of Settings → Tools (decision F42, addendum (3)): composio's update
+// is its curated installer at Lazurio's build, the core of `lazurio tools
+// update`; a tool without a pinned build has none.
+test.skipIf(!posix)(
+  "upgrade: Update installs Lazurio's build of composio in place; a tool without a pinned build has none",
+  async () => {
+    // Composio's installer as a stand-in: the requested build in place of
+    // the fake composio, which keeps its mode.
+    const installer = `#!/bin/sh
+set -eu
+requested="\${COMPOSIO_INSTALL_VERSION:-}"
+[ "\${COMPOSIO_GITHUB_OWNER:-}" = "Lazurio" ] || exit 3
+printf '#!/bin/sh\\necho %s\\n' "\${requested#@composio/cli@}" > "$HOME/.local/bin/composio"
+echo "Installing Composio CLI $requested"
+`;
+    const requests: string[] = [];
+    const fetcher: InstallFetch = async (url) => {
+      requests.push(url);
+      return url === composioBuild.installer
+        ? new Response(installer)
+        : new Response("", { status: 404 });
+    };
+    const opened = await session(["gh", "composio"], fetcher);
+    try {
+      const composio = async (body: Json = {}) =>
+        (
+          (await opened.json("/api/tools/status", body)).body.tools as Json[]
+        ).find((tool) => tool.name === "composio");
+      // The fake composio is 0.3.1, not the build Lazurio pins.
+      expect(await composio()).toMatchObject({
+        installed: true,
+        version: "0.3.1",
+        pinned: "0.4.3-lazurio.3",
+      });
+      expect(
+        await opened.json("/api/tools/upgrade", { tool: "gh" }),
+      ).toMatchObject({
+        status: 409,
+        body: { kind: "blocked", reason: "update-unavailable", tool: "gh" },
+      });
+      expect(requests).toEqual([]);
+      const updated = await opened.json("/api/tools/upgrade", {
+        tool: "composio",
+      });
+      expect(updated).toMatchObject({
+        status: 200,
+        body: {
+          kind: "tool-updated",
+          tool: "composio",
+          installer: {
+            url: composioBuild.installer,
+            version: "0.4.3-lazurio.3",
+          },
+          before: { version: "0.3.1" },
+          after: { version: "0.4.3-lazurio.3" },
+          changed: true,
+        },
+      });
+      expect(requests).toEqual([composioBuild.installer]);
+      expect(await composio()).toMatchObject({
+        version: "0.4.3-lazurio.3",
+        pinned: "0.4.3-lazurio.3",
+      });
+      // An Environment still on the previous pin, Lazurio's 0.4.3-lazurio.1:
+      // not the build Lazurio pins now, and the same update brings it there.
+      // Written behind the Launchpad's back, so read anew ("Refresh status")
+      // rather than from its reading of the last minute.
+      await writeFile(
+        join(opened.home, ".local", "bin", "composio"),
+        "#!/bin/sh\necho 0.4.3-lazurio.1\n",
+        { mode: 0o755 },
+      );
+      expect(await composio({ fresh: true })).toMatchObject({
+        version: "0.4.3-lazurio.1",
+        pinned: "0.4.3-lazurio.3",
+      });
+      expect(
+        await opened.json("/api/tools/upgrade", { tool: "composio" }),
+      ).toMatchObject({
+        status: 200,
+        body: {
+          kind: "tool-updated",
+          before: { version: "0.4.3-lazurio.1" },
+          after: { version: "0.4.3-lazurio.3" },
+          changed: true,
+        },
+      });
+      expect(await composio()).toMatchObject({ version: "0.4.3-lazurio.3" });
+    } finally {
+      await opened.close();
+    }
+  },
+);
+
+// The Launchpad keeps its tools reading a minute (tools-reading.ts, plan
+// DEV-6656): a page that loads while an update runs reads the build before
+// it, and that reading must never be answered once the update has ended.
+test.skipIf(!posix)(
+  "a tools reading made while an update runs is not answered after it",
+  async () => {
+    const installer = `#!/bin/sh
+set -eu
+requested="\${COMPOSIO_INSTALL_VERSION:-}"
+printf '#!/bin/sh\\necho %s\\n' "\${requested#@composio/cli@}" > "$HOME/.local/bin/composio"
+`;
+    let fetching = () => {};
+    const fetched = new Promise<void>((resolve) => {
+      fetching = resolve;
+    });
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetcher: InstallFetch = async (url) => {
+      fetching();
+      await released;
+      return url === composioBuild.installer
+        ? new Response(installer)
+        : new Response("", { status: 404 });
+    };
+    const opened = await session(["gh", "composio"], fetcher);
+    try {
+      // As a page loads: with the sign-ins, never fresh.
+      const composio = async () =>
+        (
+          (await opened.json("/api/tools/status", { signIn: true })).body
+            .tools as Json[]
+        ).find((tool) => tool.name === "composio");
+      const updating = opened.json("/api/tools/upgrade", { tool: "composio" });
+      await fetched;
+      expect(await composio()).toMatchObject({ version: "0.3.1" });
+      release();
+      expect(await updating).toMatchObject({
+        status: 200,
+        body: { kind: "tool-updated", changed: true },
+      });
+      expect(await composio()).toMatchObject({ version: "0.4.3-lazurio.3" });
+    } finally {
+      release();
       await opened.close();
     }
   },

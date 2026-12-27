@@ -1,14 +1,23 @@
 import { isAbsolute, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { type CliContext, operatorFolder } from "../update/cli";
+import { processPersonalspaceHolder } from "../content/holder";
+import { contentLockDirectory } from "../content/host";
+import { readSyncRecord } from "../content/sync-record";
+import { appBaseTitle } from "../shell/stones";
+import { type CliContext, installBase, operatorFolder } from "../update/cli";
 import {
   type Catalog,
+  type CatalogGuestModule,
   type CatalogModule,
   type CatalogOrganization,
+  catalogGuests,
   catalogModules,
   findCatalogOrganization,
+  handoverServerServices,
   readFolderCatalog,
 } from "./catalog";
+import { type GuestAccessRecord, withGuestAccess } from "./guest-access";
+import { personalspaceName, unverifiedPersonalspace } from "./personalspace";
 
 /** `lazurio organization list` and `lazurio module list`: the terminal surface
  * of the Folder catalog (launchpad-parity B1). The Launchpad's
@@ -23,8 +32,17 @@ export const catalogHelp = `organization list [--folder <absolute Folder>] [--js
   Folder is --folder, otherwise the supervised unit's, or in a Remote
   Environment the declared operator's (as for lazurio update). --json prints the whole
   catalog: modules, the read-only productionspace/* repositories with
-  whether each is checked out, and on a Folder with a Personalspace its group
-  (personalspace), which is not an Organization and is not in the table.
+  whether each is checked out (in Server services also the repositories of
+  the services of this Environment, each with its services and the page a
+  service opens on this Environment's loopback; where the Folder holds no
+  Organization that owns this Machine, in serverServices, named as the
+  Machine handover names its owner, with no directory and no modules, which
+  is not an installed Organization and is not in the table), its shared
+  Modules (guests: Modules of another Organization, its home Organization,
+  mounted at workspace/<Home>_GEN3/<module>, each with homeOrganization,
+  guest true and whether it is checked out; read-only, never run here), and
+  on a Folder with a Personalspace its group (personalspace), which is not
+  an Organization and is not in the table.
 module list [<Organization>] [--folder <absolute Folder>] [--json]
   The modules of every Organization, or of the one named by its slug or
   directory name: its workspace modules and, when declared with a
@@ -34,12 +52,28 @@ module list [<Organization>] [--folder <absolute Folder>] [--json]
   it may run or the typed reason why not. Teams come from
   module_slots[].teams; an older manifest's legacy alias (workspaces, then
   workspace) is read for compatibility and named once per Organization; a
-  module that declares none is in the default Team workspace. On a Folder
+  module that declares none is in the default Team workspace. Shared Modules
+  of another Organization (workspace/<Home>_GEN3/<module>) follow, listed
+  read-only under their home Organization (guests in --json, with
+  homeOrganization and guest true): they are kept up to date here and never
+  run, and a change to one goes as a pull request to its home repository
+  under its home Organization's rules. On a Folder
   with a Personalspace (the local and hosted-personal presets) the modules in
   personalspace/<owner>/workspace/ follow as personalspace/<module>, with no
-  Teams; name the group personalspace to list only them. More than one
+  Teams; name the group personalspace to list only them. Naming one group
+  adds, in --json, its workspaceTabs where it declares them: an
+  Organization's settings.workspace.tabs, the Personalspace's the same
+  section of lazurio.personalspace.json in its root; each tab a name and
+  module ids, a module in no tab belongs to the first, a tab grants no
+  access, and an invalid declaration gives none. More than one
   directory in personalspace/ is refused (personalspace-ambiguous) and none
-  of them is read. Same Folder and rules as organization list.
+  of them is read. Only the Personalspace of the GitHub account gh is signed
+  in with here (on a personal Remote Environment, its Owner's) is read: its
+  own private <login>/<login>_GEN3 in personalspace/<login>_GEN3, as GitHub
+  confirms. Another is listed with its reason and no modules
+  (personalspace-foreign, personalspace-not-owned, personalspace-public,
+  github-signed-out, github-unavailable, github-identity-mismatch). Same
+  Folder and rules as organization list.
 Exit status: 0 listed, 2 usage, unknown Organization or no Folder known,
 1 the Folder could not be read.`;
 
@@ -116,6 +150,23 @@ function legacyAliasNotes(
     );
 }
 
+// The modules an Organization declares, and its guest Modules when it has
+// any.
+const declared = (entry: CatalogOrganization) => {
+  const guests = entry.guests?.length ?? 0;
+  return `${entry.modules.length} ${entry.modules.length === 1 ? "module" : "modules"}${guests === 0 ? "" : `, ${guests} shared ${guests === 1 ? "module" : "modules"}`}`;
+};
+
+// A guest Module's row: under its home Organization, never runnable here.
+// Its address stays `<home>/<slot id>`; where its declaration was read, its
+// name leads the description (decision F67, addendum of 2026-11-22).
+const guestRow = (entry: CatalogGuestModule) => [
+  `${entry.homeOrganization}/${entry.module}`,
+  "-",
+  "-",
+  `${entry.display === undefined ? "" : `${appBaseTitle(entry.display.title)}, `}shared with ${entry.organization} at ${entry.path}, read-only${entry.checkedOut ? "" : ", not checked out"}`,
+];
+
 function organizationLines(catalog: Catalog): string {
   if (catalog.organizations.length === 0)
     return "No Organizations in this Folder's organizations/.";
@@ -124,7 +175,7 @@ function organizationLines(catalog: Catalog): string {
       catalog.organizations.map((entry: CatalogOrganization) => [
         entry.organization ?? entry.directory,
         entry.state ?? "-",
-        `${entry.modules.length} ${entry.modules.length === 1 ? "module" : "modules"}`,
+        declared(entry),
         status(entry),
       ]),
     ),
@@ -134,18 +185,20 @@ function organizationLines(catalog: Catalog): string {
 
 function moduleLines(
   modules: readonly CatalogModule[],
+  guests: readonly CatalogGuestModule[],
   organizations: readonly CatalogOrganization[],
 ): string {
-  if (modules.length === 0) return "No modules.";
+  if (modules.length === 0 && guests.length === 0) return "No modules.";
   return [
-    ...columns(
-      modules.map((entry) => [
+    ...columns([
+      ...modules.map((entry) => [
         `${entry.organization}/${entry.module}`,
         entry.teams.length === 0 ? "-" : entry.teams.join(","),
         entry.defaultApp ?? "-",
         status(entry),
       ]),
-    ),
+      ...guests.map(guestRow),
+    ]),
     ...legacyAliasNotes(organizations),
   ].join("\n");
 }
@@ -153,8 +206,36 @@ function moduleLines(
 export async function runCatalogCommand(
   args: string[],
   context: CliContext,
-  // Test seam: the catalog core; the product reads the Folder.
-  read: (folder: string) => Promise<Catalog> = readFolderCatalog,
+  // Test seam: the catalog core; the product reads the Folder, and whose
+  // Personalspace this is (#186) through this process's gh where the output
+  // shows the Personalspace group (`personalspace`), and in Server services
+  // the handover's services, as the Launchpad's catalog does (root decision
+  // 0209 point 6).
+  read: (folder: string, personalspace: boolean) => Promise<Catalog> = (
+    folder,
+    personalspace,
+  ) =>
+    readFolderCatalog(
+      folder,
+      personalspace
+        ? processPersonalspaceHolder(context.env, context.platform)
+        : unverifiedPersonalspace,
+      handoverServerServices,
+    ),
+  // Test seam: the last synchronization's record, whose refusals mark a
+  // guest whose access was lost (`withGuestAccess`, F67's addenda of
+  // 2026-11-01 and 2026-11-22); the product reads this install base's. None
+  // when it cannot be read: nothing is marked.
+  record: (folder: string) => Promise<GuestAccessRecord> = async (folder) => {
+    try {
+      return await readSyncRecord(
+        contentLockDirectory(installBase(context, undefined)),
+        folder,
+      );
+    } catch {
+      return null;
+    }
+  },
 ): Promise<CatalogCommandOutput> {
   let values: { folder?: string | undefined; json?: boolean | undefined };
   let positionals: string[];
@@ -205,9 +286,19 @@ export async function runCatalogCommand(
       { kind: "blocked", reason: "folder-unknown" },
       "No Folder known: name it with --folder <absolute Folder>.",
     );
+  // GitHub is asked whose Personalspace this is only for an output that
+  // shows its modules: every module, the group's own, the whole catalog.
+  const name = rest[0];
+  const personalspace =
+    noun === "module"
+      ? name === undefined || name.toLowerCase() === personalspaceName
+      : json;
   let catalog: Catalog;
   try {
-    catalog = await read(folder);
+    catalog = withGuestAccess(
+      await read(folder, personalspace),
+      await record(folder),
+    );
   } catch {
     // No raw filesystem error: it could quote a private path.
     return done(
@@ -218,7 +309,6 @@ export async function runCatalogCommand(
   }
   if (noun === "organization")
     return done(0, catalog, organizationLines(catalog));
-  const name = rest[0];
   const organization =
     name === undefined ? undefined : findCatalogOrganization(catalog, name);
   if (name !== undefined && organization === undefined)
@@ -228,6 +318,7 @@ export async function runCatalogCommand(
       `No Organization ${shown(name)} in this Folder (or its slug is ambiguous); see lazurio organization list.`,
     );
   const modules = catalogModules(catalog, organization);
+  const guests = catalogGuests(catalog, organization);
   return done(
     0,
     {
@@ -241,11 +332,20 @@ export async function runCatalogCommand(
               : { reason: organization.reason }),
           }),
       modules,
+      ...(guests.length === 0 ? {} : { guests }),
+      // The named group's tabs (`workspaceTabs`), an Organization's or the
+      // Personalspace's: navigation and context, never access.
+      ...(organization?.workspaceTabs === undefined
+        ? {}
+        : { workspaceTabs: organization.workspaceTabs }),
     },
-    organization?.reason !== undefined && organization.modules.length === 0
+    organization?.reason !== undefined &&
+      organization.modules.length === 0 &&
+      guests.length === 0
       ? `${shown(organization.organization ?? organization.directory)}: ${status(organization)}`
       : moduleLines(
           modules,
+          guests,
           organization === undefined ? catalog.organizations : [organization],
         ),
   );

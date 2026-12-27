@@ -1,4 +1,7 @@
 import { createHash } from "node:crypto";
+import { accountDocumentPath, accountDocumentReadMs } from "../shell/account";
+import { isAccountSubject, isLazurioUsername } from "../shell/account-identity";
+import { environmentIdOf, parseShellAccount } from "../shell/contract";
 import {
   isAuthCheckUrl,
   isEntryCookieName,
@@ -64,9 +67,37 @@ export type Denial =
   | "auth-denied"
   | "auth-redirect"
   | "auth-unavailable";
+/** Whom the gateway's own answer named for an admitted session: the
+ * Lazurio account's subject and its Lazurio username, each exact or null.
+ * Nothing the request carries ever names anyone: see `admit`. */
+export type AdmittedPerson = Readonly<{
+  subject: string | null;
+  username: string | null;
+}>;
+
+/** Nobody named: a workstation, or a gateway whose answer names nobody. */
+export const nobody: AdmittedPerson = Object.freeze({
+  subject: null,
+  username: null,
+});
+
+/** An admitted request names its person only by the gateway's own answer,
+ * never by anything the request carries: see `admit`. */
 export type Admission =
-  | Readonly<{ ok: true }>
+  | Readonly<{ ok: true } & AdmittedPerson>
   | Readonly<{ ok: false; reason: Denial }>;
+
+export { isAccountSubject, isLazurioUsername };
+
+/** Where the gateway's answer names the admitted session's person: its
+ * oauth2-proxy runs with `set_xauthrequest = true` and its user claim is
+ * `sub` (Machines `workloads/workspace-vm/gateway.ts`). */
+const subjectHeader = "x-auth-request-user";
+/** Where the same answer carries the person's Lazurio username: oauth2-proxy
+ * sets it from the ID token's `preferred_username`, which for the gateway's
+ * client is the Keycloak username, the Lazurio username (root decision 0203
+ * point 4). */
+const usernameHeader = "x-auth-request-preferred-username";
 
 /** The session cookie of the name in a bounded header, whole or in chunks:
  * its value, or why not.
@@ -145,6 +176,18 @@ export type HostedTrustOptions = Readonly<{
  * alone, makes the configured auth endpoint answer 2xx within the timeout.
  * Nothing else is evidence — not a forwarded identity header, not another
  * cookie, not the request's own URL.
+ *
+ * The same answer names the admitted session's person: the subject in its
+ * `X-Auth-Request-User`, a lowercase UUID or nobody (decision F11's
+ * amendment of 2026-10-14), and the person's Lazurio username in its
+ * `X-Auth-Request-Preferred-Username`, by `isLazurioUsername` or none (the
+ * amendment of 2026-10-16, root decision 0203). Both come server to server
+ * from the endpoint the Launchpad itself asked, with the session it
+ * selected, so they are exactly as trustworthy as the admission; a header of
+ * the request never names anyone. Their one use is the membership of the
+ * Environment's own vault, whose access is access to the Environment (root
+ * decision 0198 point 2): the username is the person's address there. They
+ * are never a repository right, an operator or a role.
  */
 export function createHostedTrust(
   entry: HostedEntry,
@@ -155,15 +198,37 @@ export function createHostedTrust(
   const cacheMs = options.cacheMs ?? 120_000;
   const timeoutMs = options.timeoutMs ?? 3_000;
   const host = new URL(entry.externalOrigin).host;
-  const admitted = new Map<string, number>();
+  // Each admitted session, until when it is admitted and whom the
+  // gateway's answer named.
+  const admitted = new Map<
+    string,
+    Readonly<{ until: number; person: AdmittedPerson }>
+  >();
+
+  type Selected = Readonly<{ value: string; chunks?: readonly string[] }>;
+  type AdmissionRequest = Pick<Request, "method" | "headers" | "url">;
+
+  function sessionHeader(cookie: Selected) {
+    return cookie.chunks === undefined
+      ? `${entry.authCookieName}=${cookie.value}`
+      : cookie.chunks
+          .map((chunk, index) => `${entry.authCookieName}_${index}=${chunk}`)
+          .join("; ");
+  }
+
+  const sessionKey = (cookie: Selected) =>
+    createHash("sha256").update(cookie.value).digest("hex");
 
   async function revalidate(
-    cookie: Readonly<{ value: string; chunks?: readonly string[] }>,
+    cookie: Selected,
+    fresh = false,
   ): Promise<Admission> {
     // Keyed by the reassembled value: the session the auth endpoint decodes.
-    const key = createHash("sha256").update(cookie.value).digest("hex");
-    const until = admitted.get(key);
-    if (until !== undefined && until > now()) return { ok: true };
+    const key = sessionKey(cookie);
+    const known = fresh ? undefined : admitted.get(key);
+    if (fresh) admitted.delete(key);
+    if (known !== undefined && known.until > now())
+      return { ok: true, ...known.person };
     let response: Response;
     try {
       response = await fetcher(entry.authCheckUrl, {
@@ -172,17 +237,10 @@ export function createHostedTrust(
         // in index order and never re-joined, since the gateway's
         // oauth2-proxy reassembles them itself.
         headers: {
-          cookie:
-            cookie.chunks === undefined
-              ? `${entry.authCookieName}=${cookie.value}`
-              : cookie.chunks
-                  .map(
-                    (chunk, index) =>
-                      `${entry.authCookieName}_${index}=${chunk}`,
-                  )
-                  .join("; "),
+          cookie: sessionHeader(cookie),
         },
         redirect: "manual",
+        ...(fresh ? { cache: "no-store" as const } : {}),
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
@@ -193,41 +251,127 @@ export function createHostedTrust(
       return { ok: false, reason: "auth-redirect" };
     if (response.status < 200 || response.status >= 300)
       return { ok: false, reason: "auth-denied" };
-    admitted.set(key, now() + cacheMs);
+    // Whom the gateway's own answer names: one exact subject or nobody, and
+    // one Lazurio username or none (a repeated header reads as a list, which
+    // is none).
+    const named = response.headers.get(subjectHeader);
+    const username = response.headers.get(usernameHeader);
+    const person: AdmittedPerson = Object.freeze({
+      subject: isAccountSubject(named) ? named : null,
+      username: isLazurioUsername(username) ? username : null,
+    });
+    if (!fresh) admitted.set(key, { until: now() + cacheMs, person });
     // Bounded memory: forget expired entries when the map grows.
     if (admitted.size > 1024)
-      for (const [k, t] of admitted) if (t <= now()) admitted.delete(k);
-    return { ok: true };
+      for (const [k, entry] of admitted)
+        if (entry.until <= now()) admitted.delete(k);
+    return { ok: true, ...person };
+  }
+
+  async function readAccount(cookie: Selected): Promise<unknown> {
+    const response = await fetcher(
+      `${entry.externalOrigin}${accountDocumentPath}`,
+      {
+        method: "GET",
+        headers: {
+          cookie: sessionHeader(cookie),
+          accept: "application/json",
+        },
+        redirect: "error",
+        cache: "no-store",
+        signal: AbortSignal.timeout(accountDocumentReadMs),
+      },
+    );
+    if (!response.ok) {
+      await response.body?.cancel();
+      return null;
+    }
+    return response.json();
+  }
+
+  function selected(request: AdmissionRequest): Selected | { reason: Denial } {
+    // One Host rule for every route, the gateway's `ensure` included: after
+    // the switch the gateway keeps the browser's Host on the Launchpad
+    // route and sends the Launchpad's own Host on its `ensure` subrequest
+    // (launchpad-parity F22 point 3, B5 variant B). A loopback Host, which
+    // the resident required, is not this entry and is refused.
+    if (request.headers.get("host") !== host)
+      return { reason: "host-mismatch" };
+    // The internal namespace (`/api/internal/*`, the gateway's `ensure`) is
+    // a lifecycle mutation even on GET: it may start an app, so it always
+    // needs the same-origin rule, as in the resident
+    // (`R:launchpad/src/request-trust-lib.mjs:72-83`).
+    if (
+      (request.method !== "GET" && request.method !== "HEAD") ||
+      new URL(request.url).pathname.startsWith("/api/internal/")
+    ) {
+      if (
+        request.headers.get("sec-fetch-site") !== "same-origin" ||
+        request.headers.get("origin") !== entry.externalOrigin
+      )
+        return { reason: "origin-mismatch" };
+    }
+    return selectCookie(request.headers.get("cookie"), entry.authCookieName);
+  }
+
+  // F11 keeps admission separate from identity. Require a fresh answer
+  // from the configured account relay using the very same cookie. The
+  // gateway's vault membership headers never stand in for the account.
+  async function integrationSession(
+    request: AdmissionRequest,
+    subject: string,
+    expected?: string,
+  ) {
+    if (request.method !== "POST" || !subject) return null;
+    const cookie = selected(request);
+    if ("reason" in cookie) return null;
+    const key = sessionKey(cookie);
+    if (expected !== undefined && key !== expected) return null;
+    if (!(await revalidate(cookie, true)).ok) return null;
+    const account = parseShellAccount(await readAccount(cookie));
+    const id = environmentIdOf(entry.externalOrigin);
+    if (
+      !id ||
+      account?.identity?.subject !== subject ||
+      !account.environments.some(
+        (env) =>
+          env.id === id &&
+          (env.apps.apps === entry.externalOrigin ||
+            env.apps.apps === `${entry.externalOrigin}/`),
+      )
+    )
+      return null;
+    return key;
+  }
+
+  // Close over the digest and the full issuer/subject only, never the
+  // original request, cookie, account document or OAuth parameters.
+  function sameSession(key: string, subject: string) {
+    return async (next: AdmissionRequest) =>
+      (await integrationSession(next, subject, key).catch(() => null)) === key;
   }
 
   return Object.freeze({
     entry,
-    async admit(request: Request): Promise<Admission> {
-      // One Host rule for every route, the gateway's `ensure` included: after
-      // the switch the gateway keeps the browser's Host on the Launchpad
-      // route and sends the Launchpad's own Host on its `ensure` subrequest
-      // (launchpad-parity F22 point 3, B5 variant B). A loopback Host, which
-      // the resident required, is not this entry and is refused.
-      if (request.headers.get("host") !== host)
-        return { ok: false, reason: "host-mismatch" };
-      // The internal namespace (`/api/internal/*`, the gateway's `ensure`) is
-      // a lifecycle mutation even on GET: it may start an app, so it always
-      // needs the same-origin rule, as in the resident
-      // (`R:launchpad/src/request-trust-lib.mjs:72-83`).
-      if (
-        (request.method !== "GET" && request.method !== "HEAD") ||
-        new URL(request.url).pathname.startsWith("/api/internal/")
-      ) {
-        if (
-          request.headers.get("sec-fetch-site") !== "same-origin" ||
-          request.headers.get("origin") !== entry.externalOrigin
-        )
-          return { ok: false, reason: "origin-mismatch" };
-      }
+    /** Only for an authenticated host that already knows the signed-in
+     * account. This checks continuity, not permission to start an action. */
+    async bindIntegration(request: Request, subject: string) {
+      const key = await integrationSession(request, subject).catch(() => null);
+      return key === null ? null : sameSession(key, subject);
+    },
+    // After admission, resolve the viewer's grants directly through this
+    // Environment's fixed account relay. No redirect, cached rights,
+    // forwarded identity or other cookies.
+    async account(request: Request): Promise<unknown> {
       const cookie = selectCookie(
         request.headers.get("cookie"),
         entry.authCookieName,
       );
+      if ("reason" in cookie) return null;
+      return readAccount(cookie);
+    },
+    async admit(request: Request): Promise<Admission> {
+      const cookie = selected(request);
       if ("reason" in cookie) return { ok: false, reason: cookie.reason };
       return revalidate(cookie);
     },

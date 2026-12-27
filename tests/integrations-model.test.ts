@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { IntegrationsCatalog } from "../src/integrations/catalog-schema";
 import {
   type ComposioAccount,
+  composioAppsUrl,
   composioManageUrl,
   composioNamesFreshMs,
   composioState,
@@ -17,6 +18,7 @@ import {
   forAdmin,
   type MergeInput,
   mergeIntegrations,
+  toolkitName,
 } from "../src/integrations/model";
 import { executorHere, scopeOf } from "../src/integrations/read";
 import type { ToolOverview, ToolsOverview } from "../src/tools/overview";
@@ -174,12 +176,14 @@ test("Executor's connections belong to their catalog app by slug or endpoint; th
           integration: "notion_mcp",
           label: "me@example.test",
           state: "connected",
+          lasting: null,
         },
         {
           id: "org/invoices/default",
           integration: "invoices",
           label: null,
           state: "failed",
+          lasting: null,
         },
       ],
     },
@@ -204,6 +208,7 @@ test("Executor's connections belong to their catalog app by slug or endpoint; th
       target: "https://invoices.example/mcp",
       state: "failed",
       tools: 4,
+      lasting: null,
     },
     {
       id: "files",
@@ -212,6 +217,7 @@ test("Executor's connections belong to their catalog app by slug or endpoint; th
       target: null,
       state: "ready",
       tools: null,
+      lasting: null,
     },
   ]);
 });
@@ -247,6 +253,7 @@ test("an integration with an app's slug and another target is a custom server, n
           integration: "notion-com",
           label: "victim@example.test",
           state: "connected",
+          lasting: null,
         },
       ],
     },
@@ -295,6 +302,7 @@ test("one app, one path: an older Composio account next to a direct one is spare
             integration: "notion-com",
             label: null,
             state: "connected",
+            lasting: null,
           },
         ],
       },
@@ -340,6 +348,45 @@ test("one app, one path: an older Composio account next to a direct one is spare
   ).toEqual({ path: "composio", signIn: false });
 });
 
+// The end-to-end test of 2026-10-19: GitHub connected through gh, and a
+// Composio account of GitHub left beside it. The tool is the app's one path,
+// so that account is not used: marked spare like one beside a direct path,
+// never asking to sign in again or counted as needing the person, and the
+// card stays connected through its tool.
+test("an account beside the app's tool is spare: the tool connects it, the account is not used", () => {
+  const github = find(
+    {
+      tools: { state: "ok", connected: ["gh"] },
+      composio: {
+        state: "ok",
+        accounts: [
+          {
+            toolkit: "github",
+            state: "connected",
+            alias: "lazurio-bob",
+            wordId: "castle",
+          },
+          {
+            toolkit: "github",
+            state: "expired",
+            alias: "old",
+            wordId: "river",
+          },
+        ],
+      },
+    },
+    "github",
+  );
+  expect(github?.path).toEqual({ path: "tool", tool: "gh" });
+  expect(github?.connected).toBe(true);
+  expect(
+    github?.accounts.map((account) => [account.label, account.spare]),
+  ).toEqual([
+    ["lazurio-bob", true],
+    ["old", true],
+  ]);
+});
+
 test("Composio not allowed: its accounts do not count, the source says why, and Composio-only apps say what is missing", () => {
   const overview = mergeIntegrations({
     ...base,
@@ -363,6 +410,11 @@ test("Composio not allowed: its accounts do not count, the source says why, and 
     source: "organization",
     ready: true,
     disconnect: false,
+    // Not allowed: no update offered here either.
+    update: false,
+    // Not allowed: no way to Composio's Apps either.
+    apps: null,
+    organization: null,
   });
   const salesforce = overview.apps.find((item) => item.id === "salesforce");
   expect(salesforce).toMatchObject({
@@ -410,7 +462,19 @@ test("a source that cannot be read stays explicit and hides nothing else", () =>
     "salesforce",
     "whatsapp",
   ]);
-  expect(overview.apps.every((item) => !item.connected)).toBe(true);
+  // Nothing is connected, and an app a source not read could connect is
+  // unknown, never "not connected" (decision F42, addendum of 2026-10-27):
+  // a tool made for it first, then Executor; Composio signed out settles
+  // Salesforce.
+  expect(
+    overview.apps.map((item) => [item.id, item.connected, item.unknown]),
+  ).toEqual([
+    ["notion", null, "executor-unavailable"],
+    ["gmail", null, "tools-unreadable"],
+    ["github", null, "tools-unreadable"],
+    ["salesforce", false, undefined],
+    ["whatsapp", null, "tools-unreadable"],
+  ]);
   // Signed out: the Composio path asks for its sign-in first.
   expect(overview.apps.find((item) => item.id === "salesforce")?.path).toEqual({
     path: "composio",
@@ -497,7 +561,8 @@ test("Composio's toolkits the catalog does not know are listed, and links follow
   );
   expect(overview.apps.find((item) => item.id === "todoist")).toEqual({
     id: "todoist",
-    name: "todoist",
+    // Named from its toolkit (addendum of 2026-10-14); the id stays the slug.
+    name: "Todoist",
     path: { path: "composio", signIn: false },
     // Its one account's sign-in expired: listed, but not connected.
     connected: false,
@@ -643,6 +708,179 @@ test("the scope of a preset, and Composio's statuses and answers read exactly", 
     expect(parseComposioConnections(malformed)).toBeNull();
 });
 
+// Lazurio's build of Composio's CLI (decision F42, addendum (3)): its
+// `connections list` prints every account's id, its alias wherever it has
+// one and the provider's identity Composio knows (`display_name`).
+test("Lazurio's build of the CLI: the list's ids, aliases and provider identities, read strictly", () => {
+  expect(
+    parseComposioConnections(
+      JSON.stringify({
+        gmail: [
+          {
+            id: "ca_example123",
+            status: "ACTIVE",
+            alias: "work",
+            word_id: "castle",
+            display_name: "ada@example.com",
+            permission_group: null,
+          },
+          {
+            id: "ca_example456",
+            status: "EXPIRED",
+            alias: null,
+            word_id: "river",
+            display_name: "grace",
+            permission_group: null,
+          },
+        ],
+        notion: [
+          {
+            id: "ca_example789",
+            status: "ACTIVE",
+            alias: null,
+            word_id: "cloud",
+            permission_group: null,
+          },
+        ],
+      }),
+    ),
+  ).toEqual([
+    {
+      toolkit: "gmail",
+      state: "connected",
+      alias: "work",
+      wordId: "castle",
+      id: "ca_example123",
+      displayName: "ada@example.com",
+    },
+    {
+      toolkit: "gmail",
+      state: "expired",
+      alias: null,
+      wordId: "river",
+      id: "ca_example456",
+      displayName: "grace",
+    },
+    {
+      toolkit: "notion",
+      state: "connected",
+      alias: null,
+      wordId: "cloud",
+      id: "ca_example789",
+    },
+  ]);
+  const one = (entry: Record<string, unknown>) =>
+    parseComposioConnections(
+      JSON.stringify({
+        gmail: [{ status: "ACTIVE", word_id: "castle", ...entry }],
+      }),
+    );
+  const plain: ComposioAccount = {
+    toolkit: "gmail",
+    state: "connected",
+    alias: null,
+    wordId: "castle",
+    id: "ca_1",
+  };
+  // A display name that is not plain text as the build prints it (trimmed,
+  // at most 200 characters, no control or bidirectional characters) is left
+  // out; the account stays, unnamed by it.
+  for (const name of [
+    "",
+    " ada@example.com",
+    "ada@example.com ",
+    "ada\u0007@example.com",
+    "ada\n@example.com",
+    "\u202eada@example.com",
+    "ada\u2066@example.com",
+    "ada\u200f@example.com",
+    "\ufeffada@example.com",
+    "x".repeat(201),
+    3,
+    null,
+    {},
+  ])
+    expect(one({ id: "ca_1", alias: null, display_name: name })).toEqual([
+      plain,
+    ]);
+  expect(one({ id: "ca_1", display_name: "x".repeat(200) })).toEqual([
+    { ...plain, displayName: "x".repeat(200) },
+  ]);
+  expect(one({ id: "ca_1", display_name: "Žluťoučký kůň" })).toEqual([
+    { ...plain, displayName: "Žluťoučký kůň" },
+  ]);
+  // An id not in Composio's shape refuses the list, as an alias that is not
+  // a plain label does; null stands for none.
+  for (const id of ["", "ca 1", "ca_1/..", "x".repeat(129), 7, {}])
+    expect(one({ id })).toBeNull();
+  expect(one({ id: null })).toEqual([
+    { toolkit: "gmail", state: "connected", alias: null, wordId: "castle" },
+  ]);
+});
+
+// An account's name (decision F42, addendum (3)): its alias, else the
+// provider's identity, else none ("účet"); it is removed by its id where
+// the list prints one, else by its word id.
+test("an account's name is its alias, else its provider identity, else none; removal names it by its id where the list has one", () => {
+  const overview = mergeIntegrations({
+    ...base,
+    composio: {
+      state: "ok",
+      accounts: [
+        {
+          toolkit: "gmail",
+          state: "connected",
+          alias: "work",
+          wordId: "castle",
+          id: "ca_1",
+          displayName: "ada@example.com",
+        },
+        {
+          toolkit: "gmail",
+          state: "connected",
+          alias: null,
+          wordId: "river",
+          id: "ca_2",
+          displayName: "grace@example.com",
+        },
+        {
+          toolkit: "gmail",
+          state: "expired",
+          alias: null,
+          wordId: "stone",
+          id: "ca_3",
+        },
+        // Composio's own list: no id, no identity.
+        {
+          toolkit: "salesforce",
+          state: "connected",
+          alias: "Sales",
+          wordId: "field",
+        },
+        {
+          toolkit: "salesforce",
+          state: "connected",
+          alias: null,
+          wordId: null,
+        },
+      ],
+    },
+  });
+  const accounts = (id: string) =>
+    overview.apps
+      .find((item) => item.id === id)
+      ?.accounts.map((account) => [account.label, account.selector]);
+  expect(accounts("gmail")).toEqual([
+    ["work", "ca_1"],
+    ["grace@example.com", "ca_2"],
+    [null, "ca_3"],
+  ]);
+  expect(accounts("salesforce")).toEqual([
+    ["Sales", "field"],
+    [null, null],
+  ]);
+});
+
 // A Composio account's place in Composio's dashboard (decision F42, addendum
 // of 2026-10-11, #312): the app's page in the person's Composio
 // organization, which the dashboard has instead of a page of one account.
@@ -695,6 +933,7 @@ test("a Composio account links to its app's page in the person's Composio organi
           integration: "notion-com",
           label: null,
           state: "connected",
+          lasting: null,
         },
       ],
     },
@@ -721,6 +960,82 @@ test("a Composio account links to its app's page in the person's Composio organi
     ],
   ]);
   expect(accounts("notion")).toEqual([["direct", null]]);
+});
+
+// "Aplikace v Composiu" (decision F42, addendum of 2026-10-14): the Apps
+// section of the Composio organization this Environment works in, built by
+// the server like an account's `manage`, and only where Composio's accounts
+// count here.
+test("Aplikace v Composiu: the Apps of the person's Composio organization, only where Composio's accounts count", () => {
+  expect(composioAppsUrl("First")).toBe(
+    "https://dashboard.composio.dev/First/~/connect/apps",
+  );
+  expect(composioAppsUrl("R&D / Sales?#1")).toBe(
+    "https://dashboard.composio.dev/R%26D%20%2F%20Sales%3F%231/~/connect/apps",
+  );
+  // Unknown: the person's current organization, as for an account's page.
+  expect(composioAppsUrl(null)).toBe(
+    "https://dashboard.composio.dev/~/org/connect/apps",
+  );
+  for (const organization of ["First", "Žluťoučký kůň", null]) {
+    const url = new URL(composioAppsUrl(organization));
+    expect(url.origin).toBe("https://dashboard.composio.dev");
+    expect(url.search).toBe("");
+    expect(url.hash).toBe("");
+    // An account's page is the app's page below it.
+    expect(composioManageUrl(organization, "gmail")).toBe(
+      `${composioAppsUrl(organization)}/gmail`,
+    );
+  }
+  const apps = (input: Partial<MergeInput>) =>
+    mergeIntegrations({ ...base, ...input }).composio.apps;
+  expect(apps({ composioOrganization: "Žluťoučký kůň" })).toBe(
+    "https://dashboard.composio.dev/%C5%BDlu%C5%A5ou%C4%8Dk%C3%BD%20k%C5%AF%C5%88/~/connect/apps",
+  );
+  expect(apps({ composioOrganization: null })).toBe(
+    "https://dashboard.composio.dev/~/org/connect/apps",
+  );
+  // Composio not usable here: none, whatever the reason.
+  expect(apps({ policy: { allowed: false, source: "organization" } })).toBe(
+    null,
+  );
+  expect(apps({ composioReady: false })).toBeNull();
+  for (const state of [
+    "unavailable",
+    "unreadable",
+    "signed-out",
+    "organization",
+  ] as const)
+    expect(
+      apps({ composioOrganization: "First", composio: { state } }),
+    ).toBeNull();
+});
+
+test("a toolkit the catalog does not know is named from its slug, and agents still find it by the slug", () => {
+  expect(toolkitName("wispr_flow")).toBe("Wispr Flow");
+  expect(toolkitName("todoist")).toBe("Todoist");
+  expect(toolkitName("google-ads_v2")).toBe("Google Ads V2");
+  expect(toolkitName("_")).toBe("_");
+  const overview = mergeIntegrations({
+    ...base,
+    composio: {
+      state: "ok",
+      accounts: [
+        {
+          toolkit: "wispr_flow",
+          state: "connected",
+          alias: null,
+          wordId: "castle",
+        },
+      ],
+    },
+  });
+  expect(overview.apps.find((item) => item.id === "wispr_flow")).toMatchObject({
+    name: "Wispr Flow",
+    catalog: false,
+    connected: true,
+    path: { path: "composio", signIn: false },
+  });
 });
 
 // `link <toolkit> --list` as a fake runner answers it: the accounts of each
@@ -855,6 +1170,44 @@ test("a toolkit's only active account is named by `link <toolkit> --list`, and n
   ];
   expect(await nameComposioAccounts(quiet.env, "composio", none)).toBe(none);
   expect(quiet.calls).toEqual([]);
+});
+
+// Lazurio's build prints every alias itself (decision F42, addendum (3)):
+// where every account carries an id, no `link <toolkit> --list` runs at all;
+// a list without ids keeps the lookups of Composio's own CLI.
+test("with Lazurio's list every account is named by it, and no `link <toolkit> --list` runs", async () => {
+  const runner = listRunner({
+    gmail: [item("Other", "gmail-word")],
+    notion: [item("Docs", "notion-word")],
+  });
+  const names = createComposioNames(() => 0);
+  const accounts = [
+    // The only active account of its toolkit, without an alias: Composio's
+    // own list would leave its alias out and have it looked up.
+    account("gmail", { id: "ca_1" }),
+    account("notion", { id: "ca_2", alias: "Docs" }),
+    account("slack", { id: "ca_3", state: "expired" }),
+  ];
+  expect(
+    await nameComposioAccounts(runner.env, "composio", accounts, { names }),
+  ).toBe(accounts);
+  expect(runner.calls).toEqual([]);
+  expect(names.get("gmail", "gmail-word")).toBeUndefined();
+  // One entry without an id is no list of Lazurio's build: the lookups as
+  // before.
+  const mixed = listRunner({
+    gmail: [item("Work", "gmail-word")],
+    zoom: [item("Calls", "zoom-word")],
+  });
+  const named = await nameComposioAccounts(mixed.env, "composio", [
+    account("gmail", { id: "ca_1" }),
+    account("zoom"),
+  ]);
+  expect(named.map((entry) => entry.alias)).toEqual(["Work", "Calls"]);
+  expect(mixed.calls.map((call) => call.slice(1)).sort()).toEqual([
+    ["link", "gmail", "--list"],
+    ["link", "zoom", "--list"],
+  ]);
 });
 
 // Seven single accounts, as on a real account: never more than two lookups
@@ -1049,4 +1402,71 @@ test("forgetting one toolkit keeps what another toolkit's running lookup reads",
   expect((await reading).map((item) => item.alias)).toEqual(["Old", "Work"]);
   expect(names.get("salesforce", "salesforce-word")).toBeUndefined();
   expect(names.get("gmail", "gmail-word")).toBe("Work");
+});
+
+// Composio's update on Apps → Integrace (decision F42, addendum (b) of
+// 2026-10-14): offered only where Composio is on here and its row in
+// Settings → Tools offers the update to the build Lazurio pins
+// (`pinnedUpdateOffered`, read by the reading as `composioUpdate`).
+test("the update of Composio is offered only where Composio is on here and not the build Lazurio pins", () => {
+  const update = (input: Partial<MergeInput>) =>
+    mergeIntegrations({ ...base, ...input }).composio.update;
+  expect(update({ composioUpdate: true })).toBe(true);
+  // The build already, or an update that cannot work here.
+  expect(update({})).toBe(false);
+  expect(update({ composioUpdate: false })).toBe(false);
+  // An earlier Lazurio build (0.4.3-lazurio.1): not the pinned one, but it
+  // already removes without a prompt and names its accounts, which is all
+  // the line promises; only Settings → Tools offers its update (note of
+  // 2026-10-19).
+  expect(update({ composioUpdate: true, composioDisconnect: true })).toBe(
+    false,
+  );
+  // Composio off for agents, not installed or signed out: not ready.
+  expect(update({ composioUpdate: true, composioReady: false })).toBe(false);
+  // Not allowed here (root decision 0194).
+  expect(
+    update({
+      composioUpdate: true,
+      policy: { allowed: false, source: "organization" },
+    }),
+  ).toBe(false);
+  // Its organization cannot be told or its list read: Composio is still
+  // on here, and the update still helps.
+  expect(
+    update({ composioUpdate: true, composio: { state: "organization" } }),
+  ).toBe(true);
+  expect(
+    update({ composioUpdate: true, composio: { state: "unreadable" } }),
+  ).toBe(true);
+});
+
+test("an app only an agent's harness connects names its official server for agents and has no direct path (#1092)", () => {
+  const harness: IntegrationsCatalog = {
+    ...catalog,
+    apps: [
+      ...catalog.apps,
+      {
+        id: "figma",
+        name: { cs: "Figma", en: "Figma" },
+        description: { cs: "Návrhy.", en: "Designs." },
+        category: "other",
+        composio: "figma",
+        direct: {
+          integration: "figma-com-mcp",
+          kind: "mcp",
+          endpoint: "https://mcp.figma.example/mcp",
+          auth: "harness",
+          verified: "2026-12-05",
+        },
+        verified: "2026-12-05",
+      },
+    ],
+  };
+  expect(find({ catalog: harness }, "figma")).toMatchObject({
+    path: { path: "composio", signIn: false },
+    harness: "https://mcp.figma.example/mcp",
+  });
+  // Every other app has no such field.
+  expect(find({ catalog: harness }, "github")).not.toHaveProperty("harness");
 });

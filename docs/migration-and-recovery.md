@@ -20,7 +20,7 @@ preferences, upgrades tools or runs data migrations; content synchronization its
 never stashes, switches branches or resets.
 
 A working profile belongs to the individual Machine installation. Changing it here
-does not update any other Machine used by the same person. Profile transport or
+does not update any other Machine used by the same user. Profile transport or
 copy is outside this first capability; no automatic sync is part of upgrade.
 
 ## Shared local migration use case
@@ -90,7 +90,7 @@ still reference them.
 
 ## Common mutation discipline
 
-1. Identify Operator, Machine Owner and parent provider or hosting operator boundary. Check
+1. Identify the user, Machine Owner and parent provider or hosting operator boundary. Check
    exact filesystem/remote identity, platform capability and necessary live rights.
 2. Acquire one owner-controlled operation lock and capture expected current revision.
    A stale lock is not deleted on age alone; verify owner process and recovery state.
@@ -438,7 +438,7 @@ artifacts. There is no program rollback ([product update](update.md), change of
 is repaired forward, never by starting an old binary on incompatible data.
 
 Preferences schema 2 has two optional keys added after its first release: `tools`, the
-enabled catalog tools, and `toolNotes`, the operator's notes for agents on required or
+enabled catalog tools, and `toolNotes`, the user's notes for agents on required or
 enabled tools ([F18 and its addendum](decisions.md#f18--enabled-tools-of-the-environment)).
 The declared versions are unchanged, because the release reads every document written
 before it, and a Folder that enables nothing and notes nothing keeps byte-identical
@@ -447,6 +447,16 @@ older than that release refuse a Folder with a non-empty `tools` list or a `tool
 object (unknown field, fail closed, nothing rewritten). An installation that a
 release before 2026-09-28 rolled back below that release is repaired forward by
 returning to it.
+
+The generated-instructions manifest has schema 3 since the Folder carries agent skills
+([F14's addendum of 2026-10-14](decisions.md#f14--agent-manuals-live-in-the-lazurio-folder)):
+it owns the skill files in `.agents/skills/` and `.claude/skills/` too. The release declares `manifest: [2, 3]`, reads a schema 2
+manifest, and upgrades it in the next change of the generated Folder (the refresh
+after a hosting apply, or a profile or tools change), creating each new file only where
+nothing is at its path, and its directories only where they are absent. Older binaries refuse a schema 3 manifest (fail closed,
+nothing rewritten) and are repaired forward like the preferences above. The
+transaction journal moves to schema 4 with it: an output the change creates has no
+identity before it.
 
 A profile update renders deterministic output without host secrets. It changes only
 paths named in its ownership manifest, each matched to the expected old digest.
@@ -573,14 +583,14 @@ or ambiguous credentials and unattributed work.
 For each legacy shared workshop the owner chooses the target kind explicitly: a
 delivered team workspace (one OS account, brokered identity, no personal credentials,
 no Personalspace, changes through pull requests) or private workspaces, one per
-person. Inventory sessions, working copies, dirty branches, stashes, jobs,
+user. Inventory sessions, working copies, dirty branches, stashes, jobs,
 credentials and Organization-owned data with the authorized owner; do not inspect
 foreign Personalspace. Attribute work to its owner or Team instead of copying the
 shared directory to every seat.
 
 Provision targets using the existing infrastructure owner. On a private target,
-re-establish the Operator's identity through its provider flow; on a team target,
-establish only the brokered identity. Never clone another person's credentials, and
+re-establish the user's identity through its provider flow; on a team target,
+establish only the brokered identity. Never clone another user's credentials, and
 remove personal credentials and sessions found on a shared Machine through their
 owner rather than carrying them over. Preserve attributable drafts through authorized
 Git branches or explicit scoped data handoff. Verify, per kind: peer denial for files,
@@ -589,7 +599,7 @@ target, attribution of every change to the Team and revocation on GitHub blockin
 next provider operation. Disclose parent-operator access.
 
 Drain the old workshop, prevent concurrent writers, redirect only owner-approved
-entrypoints and verify the human/AI Colleague flows. After the agreed observation
+entrypoints and verify the human and bot flows. After the agreed observation
 and restore period, revoke old shared credentials through their owner, remove old
 routes/services and retire the old shared profile and docs in their owning repos.
 An unresolved attribution or restore test blocks decommission, not permission to

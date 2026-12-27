@@ -4,6 +4,7 @@ import type {
 } from "../modules/runtime-secrets";
 import type {
   Catalog,
+  CatalogGuestModule,
   CatalogModule,
   CatalogOrganization,
   CatalogRepository,
@@ -16,8 +17,19 @@ import {
   catalogOrganizationKey,
   selectCatalogOrganization,
 } from "../organizations/catalog-selection";
+import {
+  type CatalogService,
+  isCatalogService,
+  type ServiceKind,
+} from "../organizations/server-services";
 import type { MessageKey } from "./messages";
-import { modulePath, organizationPath, type PageRoute } from "./routes";
+import {
+  guestPath,
+  modulePath,
+  organizationPath,
+  type PageRoute,
+  repositoryPath,
+} from "./routes";
 
 type Copy = Readonly<Record<MessageKey, string>>;
 
@@ -25,9 +37,9 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // Launchpad home; the DOM lives in catalog-panel.ts. Every value from the
 // server is shown as text, never as markup. Teams are not shown at all
 // (decision F32): the catalog still carries them for the CLI. An
-// Organization has two sections: Workspace, every module of it, and
-// Productionspace, its production repositories read-only (F32 addendum of
-// 2026-10-03, final).
+// Organization has two sections: Workspace, every module of it that is on
+// this Environment (F32 addendum of 2026-10-15), and Productionspace, its
+// production repositories read-only (F32 addendum of 2026-10-03, final).
 
 const reasonKeys: Readonly<
   Record<OrganizationReason | PersonalspaceReason | ModuleReason, MessageKey>
@@ -41,6 +53,13 @@ const reasonKeys: Readonly<
   "organization-duplicate": "catalogReasonDuplicate",
   "personalspace-ambiguous": "catalogReasonPersonalspaceAmbiguous",
   "personalspace-unavailable": "catalogReasonPersonalspaceUnavailable",
+  "personalspace-foreign": "catalogReasonPersonalspaceForeign",
+  "personalspace-not-owned": "catalogReasonPersonalspaceNotOwned",
+  "personalspace-public": "catalogReasonPersonalspacePublic",
+  "github-signed-out": "catalogReasonGithubSignedOut",
+  "github-unavailable": "catalogReasonGithubUnavailable",
+  "github-identity-mismatch": "catalogReasonGithubIdentityMismatch",
+  "personalspace-unverified": "catalogReasonPersonalspaceUnverified",
   "declaration-conflict": "catalogReasonDeclaration",
   "module-unavailable": "catalogReasonModuleUnavailable",
   "explicit-apps-required": "catalogReasonExplicitApps",
@@ -64,11 +83,19 @@ const reasonKeys: Readonly<
   "preparation-toolchain-mismatch": "preparationReasonToolchainMismatch",
   "preparation-install-failed": "preparationReasonInstallFailed",
   "preparation-script-failed": "preparationReasonScriptFailed",
+  // Only a start or a build knows them (decision F62); the catalog never
+  // fetches.
+  "runtime-unavailable": "moduleReasonRuntimeUnavailable",
+  "runtime-integrity-failed": "moduleReasonRuntimeIntegrity",
+  "runtime-version-unknown": "moduleReasonRuntimeVersionUnknown",
+  "runtime-disk-full": "moduleReasonRuntimeDiskFull",
+  "runtime-unsupported-platform": "moduleReasonRuntimeUnsupported",
   "runtime-secret-unavailable": "moduleReasonRuntimeSecretUnavailable",
 };
 
 const secretReasonKeys: Readonly<Record<RuntimeSecretReason, MessageKey>> = {
   personalspace: "runtimeSecretPersonalspace",
+  "personal-environment": "runtimeSecretPersonalEnvironment",
   workstation: "runtimeSecretWorkstation",
   "no-vault-identity": "runtimeSecretNoVaultIdentity",
   "other-organization": "runtimeSecretOtherOrganization",
@@ -150,6 +177,27 @@ export function catalogStatus(
   };
 }
 
+// When the page reads the catalog again for a Personalspace group whose
+// holder is not decided yet.
+const personalspaceRereads = [1_000, 2_000, 4_000, 8_000, 16_000] as const;
+
+/** How long the page waits before it reads the catalog again because its
+ * Personalspace group is not decided yet (#186), for the `attempt`-th time
+ * in a row; null when it is decided or there is none, or after the last
+ * attempt. The catalog never waits for GitHub: before the Launchpad's first
+ * answer whose Personalspace this is the group is `personalspace-unverified`,
+ * and where GitHub did not answer it is asked again behind the next read. */
+export function personalspaceRereadMs(
+  catalog: Catalog,
+  attempt: number,
+): number | null {
+  const reason = catalog.personalspace?.reason;
+  return reason === "personalspace-unverified" ||
+    reason === "github-unavailable"
+    ? (personalspaceRereads[attempt] ?? null)
+    : null;
+}
+
 /** The Organization a route names, under the CLI's rule
  * (`selectCatalogOrganization`): its slug case-insensitively, otherwise its
  * directory name; undefined when missing or when the slug is ambiguous. */
@@ -182,6 +230,94 @@ export function moduleRoute(
   return key === null ? null : modulePath(key, module.module);
 }
 
+/** The page of one service repository of a candidate (root decision 0209
+ * point 6), or null as above, and for a repository without a service: a
+ * production repository has no page of its own (F32's final addendum). */
+export function repositoryRoute(
+  catalog: Catalog,
+  organization: CatalogOrganization,
+  repository: CatalogRepository,
+): string | null {
+  const key = catalogOrganizationKey(catalog, organization);
+  return key === null || repository.services === undefined
+    ? null
+    : repositoryPath(key, repository.slug);
+}
+
+/** A guest Module's overview (F67's addendum of 2026-11-01), or null for an
+ * Organization without a slug. */
+export function guestRoute(
+  catalog: Catalog,
+  organization: CatalogOrganization,
+  guest: CatalogGuestModule,
+): string | null {
+  const key = catalogOrganizationKey(catalog, organization);
+  return key === null
+    ? null
+    : guestPath(key, guest.homeOrganization, guest.module);
+}
+
+/** What a guest Module's overview says of it, in words. */
+export function guestFacts(
+  guest: CatalogGuestModule,
+  copy: Copy,
+): readonly CatalogFact[] {
+  return [
+    [
+      copy.appsGuestState,
+      guest.revoked === true
+        ? copy.appsGuestRevoked.replace("{home}", guest.homeOrganization)
+        : guest.checkedOut
+          ? copy.appsGuestCloned
+          : copy.appsGuestAbsent.replace("{home}", guest.homeOrganization),
+    ],
+    [copy.appsGuestHome, guest.homeOrganization],
+    [copy.catalogDirectory, guest.path],
+    [copy.catalogApps, copy.appsGuestApp],
+  ];
+}
+
+/** The services of a repository that have a page, in their order. */
+export const servicePages = (
+  repository: CatalogRepository,
+): readonly (CatalogService & { page: string })[] =>
+  (repository.services ?? []).flatMap((service) =>
+    service.page === null ? [] : [{ ...service, page: service.page }],
+  );
+
+/** The page of the service `id` of this Environment (root decision 0209
+ * point 6): its loopback address, or null where no repository of the
+ * catalog lists exactly one service of that id, or it has no page. */
+export function servicePageOf(catalog: Catalog, id: string): string | null {
+  const found = catalogGroups(catalog).flatMap((organization) =>
+    organization.repositories.flatMap((repository) =>
+      (repository.services ?? []).filter((service) => service.id === id),
+    ),
+  );
+  const [service] = found;
+  return found.length === 1 && service !== undefined ? service.page : null;
+}
+
+const serviceKindKeys: Readonly<Record<ServiceKind, MessageKey>> = {
+  http: "serviceKindHttp",
+  diagnostics: "serviceKindDiagnostics",
+  "public-entry": "serviceKindPublicEntry",
+  dns01: "serviceKindDns01",
+};
+
+export const serviceKindText = (service: CatalogService, copy: Copy): string =>
+  copy[serviceKindKeys[service.kind]];
+
+/** A service repository's one line: what its services are, each kind once,
+ * in their order. */
+export const servicesText = (
+  services: readonly CatalogService[],
+  copy: Copy,
+): string =>
+  [...new Set(services.map((service) => serviceKindText(service, copy)))].join(
+    " · ",
+  );
+
 /** What a catalog route shows; `ambiguous` when more than one candidate
  * declares the slug (their isolation, never one of them), `missing` when the
  * Folder does not have it. */
@@ -196,6 +332,18 @@ export function catalogSelection(
       organization: CatalogOrganization;
       module: CatalogModule;
     }>
+  /** A service repository's page (root decision 0209 point 6). */
+  | Readonly<{
+      kind: "repository";
+      organization: CatalogOrganization;
+      repository: CatalogRepository;
+    }>
+  /** A guest Module's overview (F67's addendum of 2026-11-01). */
+  | Readonly<{
+      kind: "guest";
+      organization: CatalogOrganization;
+      guest: CatalogGuestModule;
+    }>
   | Readonly<{
       kind: "ambiguous";
       candidates: readonly CatalogOrganization[];
@@ -206,6 +354,8 @@ export function catalogSelection(
     route.view === "settings" ||
     route.view === "files" ||
     route.view === "integrations" ||
+    route.view === "vault" ||
+    route.view === "memory" ||
     route.view === "marketplace"
   )
     return { kind: "overview" };
@@ -214,6 +364,30 @@ export function catalogSelection(
   const { organization } = selection;
   if (route.view === "organization")
     return { kind: "organization", organization };
+  if (route.view === "guest") {
+    // Any declared guest has its overview, also one not here (it says why);
+    // the home's login and the slot id as the catalog names them.
+    const guest = (organization.guests ?? []).find(
+      (entry) =>
+        entry.homeOrganization.toLowerCase() === route.home.toLowerCase() &&
+        entry.module === route.module,
+    );
+    return guest === undefined
+      ? { kind: "missing" }
+      : { kind: "guest", organization, guest };
+  }
+  if (route.view === "repository") {
+    // Only a repository with a service has a page, and only one entry of
+    // that slug may be it.
+    const found = organization.repositories.filter(
+      (entry) =>
+        entry.slug === route.repository && entry.services !== undefined,
+    );
+    const [repository] = found;
+    return repository === undefined || found.length !== 1
+      ? { kind: "missing" }
+      : { kind: "repository", organization, repository };
+  }
   const module = organization.modules.find(
     (entry) => entry.module === route.module,
   );
@@ -237,7 +411,10 @@ export type CatalogModuleEntry = Readonly<{
 }>;
 
 /** One production repository as the page lists it: no status dot, no
- * action, no page (F32 addendum of 2026-10-03). */
+ * action, no page (F32 addendum of 2026-10-03); in Služby serveru one with
+ * the services of this Environment, whose page it opens and which has a
+ * page of its own (root decision 0209 point 6, F32's addendum of
+ * 2026-10-24). */
 export type CatalogRepositoryEntry = Readonly<{
   repository: CatalogRepository;
   /** "Checked out" or "Not checked out", in words. */
@@ -245,8 +422,9 @@ export type CatalogRepositoryEntry = Readonly<{
 }>;
 
 /** One of the two sections of an Organization, in this order (F32 addendum
- * of 2026-10-03, final): Workspace, every module of it in the catalog's
- * order; Productionspace, its production repositories read-only in
+ * of 2026-10-03, final): Workspace, every module of it that is on this
+ * Environment in the catalog's order (F32 addendum of 2026-10-15);
+ * Productionspace, its production repositories read-only in
  * declaration order. Nothing else: where a module's repository sits in the
  * Organization is not something the Operator acts on. */
 export type CatalogSection =
@@ -254,13 +432,61 @@ export type CatalogSection =
       kind: "workspace";
       title: string;
       modules: readonly CatalogModuleEntry[];
+      /** The Organization's own tabs (decision F32's addendum of
+       * 2026-10-16), null when it shows none. */
+      tabs: readonly CatalogWorkspaceTab[] | null;
     }>
   | Readonly<{
       kind: "productionspace";
       title: string;
       repositories: readonly CatalogRepositoryEntry[];
+    }>
+  /** The guest Modules of one home Organization (decision F67's addendum of
+   * 2026-11-01): titled with the home Organization's GitHub login, after
+   * Productionspace, one section per home in declaration order, only those
+   * checked out here and readable. A guest this Environment's identity
+   * cannot read is never cloned, and one whose access was lost (`revoked`,
+   * from the last synchronization) is hidden though its checkout stays. */
+  | Readonly<{
+      kind: "guest";
+      title: string;
+      guests: readonly CatalogGuestModule[];
     }>;
 export type CatalogSectionKind = CatalogSection["kind"];
+
+/** One tab of an Organization's Workspace: its name and its modules that
+ * are on this Environment, in the catalog's order. */
+export type CatalogWorkspaceTab = Readonly<{
+  name: string;
+  modules: readonly CatalogModuleEntry[];
+}>;
+
+/** The Workspace's tabs as the page shows them (decision F32's addendum of
+ * 2026-10-16): the Organization's tabs in its order, each with its modules
+ * that are here in the catalog's order; a module the Organization put in no
+ * tab, or in a tab it named twice, is in the first tab. A tab without a
+ * module here is left out, and fewer than two tabs show none: the plain
+ * Workspace. Module ids the Organization names that are not here make no
+ * tile. */
+export function workspaceTabs(
+  declared: CatalogOrganization["workspaceTabs"],
+  modules: readonly CatalogModuleEntry[],
+): readonly CatalogWorkspaceTab[] | null {
+  if (declared === undefined || declared.length === 0) return null;
+  const tabOf = new Map<string, number>();
+  declared.forEach((tab, index) => {
+    for (const id of tab.modules) if (!tabOf.has(id)) tabOf.set(id, index);
+  });
+  const tabs = declared
+    .map((tab, index) => ({
+      name: tab.name,
+      modules: modules.filter(
+        (entry) => (tabOf.get(entry.module.module) ?? 0) === index,
+      ),
+    }))
+    .filter((tab) => tab.modules.length > 0);
+  return tabs.length < 2 ? null : tabs;
+}
 
 /** One group as the sidebar and the overview list it: an Organization, or
  * the Personalspace group after the Organizations (B11). */
@@ -269,15 +495,20 @@ export type CatalogGroupEntry = Readonly<{
   name: string;
   href: string | null;
   status: CatalogStatus;
-  /** Every module of the group exactly once, in the catalog's order (the
-   * declaration order of `module_slots`), whatever Teams declare it: an
-   * Environment is one workspace, and Teams are no presentation axis of the
-   * Launchpad (decision F32). */
+  /** Every module of the group that is on this Environment exactly once, in
+   * the catalog's order (the declaration order of `module_slots`), whatever
+   * Teams declare it: an Environment is one workspace, and Teams are no
+   * presentation axis of the Launchpad (decision F32). A declared module
+   * that was never materialized here (`absent`: this Environment's GitHub
+   * identity cannot read it, or it is not synchronized yet) is not listed:
+   * nobody sees a module they cannot open (F32 addendum of 2026-10-15, root
+   * decision 0179 point 5). */
   modules: readonly CatalogModuleEntry[];
   /** An Organization's sections that have something in them, in the order
    * Workspace, Productionspace: every module in Workspace, every production
    * repository in Productionspace. Null for the Personalspace group, which
-   * stays one list. */
+   * stays one section, shown in its own
+   * tabs where it declares them (root decision 0261). */
   sections: readonly CatalogSection[] | null;
 }>;
 
@@ -287,17 +518,29 @@ export function catalogGroupEntry(
   organization: CatalogOrganization,
   copy: Copy,
 ): CatalogGroupEntry {
-  const modules = organization.modules.map((module) => ({
-    module,
-    href: moduleRoute(catalog, organization, module),
-    status: catalogStatus(module, copy),
-  }));
+  const modules = organization.modules.flatMap((module) =>
+    module.absent === true
+      ? []
+      : [
+          {
+            module,
+            href: moduleRoute(catalog, organization, module),
+            status: catalogStatus(module, copy),
+          },
+        ],
+  );
   const repositories = organization.repositories.map((repository) => ({
     repository,
     checkout: repository.checkedOut
       ? copy.catalogCheckedOut
       : copy.catalogNotCheckedOut,
   }));
+  const homes = new Map<string, CatalogGuestModule[]>();
+  for (const guest of organization.guests ?? []) {
+    if (!guest.checkedOut || guest.revoked === true) continue;
+    const key = guest.homeOrganization.toLowerCase();
+    homes.set(key, [...(homes.get(key) ?? []), guest]);
+  }
   const sections =
     organization === catalog.personalspace
       ? null
@@ -309,6 +552,7 @@ export function catalogGroupEntry(
                   kind: "workspace" as const,
                   title: copy.catalogSectionWorkspace,
                   modules,
+                  tabs: workspaceTabs(organization.workspaceTabs, modules),
                 },
               ]),
           ...(repositories.length === 0
@@ -320,6 +564,11 @@ export function catalogGroupEntry(
                   repositories,
                 },
               ]),
+          ...[...homes.values()].map((guests) => ({
+            kind: "guest" as const,
+            title: guests[0]?.homeOrganization ?? "",
+            guests,
+          })),
         ];
   return {
     organization,
@@ -366,7 +615,8 @@ export function organizationFacts(
 
 /** What the module page says of it, its Teams not among them (F32), nor
  * the module's `issues`, whose one code is `teams-invalid`: a defect of the
- * Team membership the CLI's JSON still carries. */
+ * Team membership the CLI's JSON still carries, nor the catalog's resolution
+ * state, which tells a person nothing (F36's addendum of 2026-10-16). */
 export function moduleFacts(
   organization: CatalogOrganization,
   module: CatalogModule,
@@ -385,7 +635,45 @@ export function moduleFacts(
           ),
     ],
     [copy.catalogPath, module.path],
-    [copy.catalogState, module.state ?? copy.catalogNone],
+  ];
+}
+
+/** What a service repository's page says of it, "O repozitáři" (the
+ * wireframe's `RepositoryPage`, prototypes-lazurio #71): read-only, and its
+ * folder in the Organization where the Organization declares it; its GitHub
+ * page is the page's link beside these. */
+export function repositoryFacts(
+  repository: CatalogRepository,
+  copy: Copy,
+): readonly CatalogFact[] {
+  return [
+    [copy.appsRepositoryAccess, copy.appsRepositoryReadOnly],
+    ...(repository.path === null
+      ? []
+      : ([[copy.appsRepositoryFolder, repository.path]] as CatalogFact[])),
+  ];
+}
+
+/** What a service's card says of it, "Služba": its name and what it is
+ * where it runs (`environment`, this Environment's name as the shell names
+ * it, "Služby serveru"; null before the shell document is read) and the
+ * address of its page where it has one, without the scheme. */
+export function serviceFacts(
+  service: CatalogService,
+  environment: string | null,
+  copy: Copy,
+): readonly CatalogFact[] {
+  return [
+    [copy.appsServiceName, service.id],
+    [copy.appsServiceKind, serviceKindText(service, copy)],
+    ...(environment === null
+      ? []
+      : ([[copy.appsServiceRunsIn, environment]] as CatalogFact[])),
+    ...(service.page === null
+      ? []
+      : ([
+          [copy.appsServicePage, service.page.replace(/^http:\/\//, "")],
+        ] as CatalogFact[])),
   ];
 }
 
@@ -420,7 +708,8 @@ function isModule(value: unknown): value is CatalogModule {
       entry.preparationRefused === true) &&
     (entry.display === undefined || isDisplay(entry.display)) &&
     (entry.url === undefined ||
-      (text(entry.url) && entry.url.startsWith("https://github.com/")))
+      (text(entry.url) && entry.url.startsWith("https://github.com/"))) &&
+    (entry.absent === undefined || entry.absent === true)
   );
 }
 // The default app's display text (decision F36): bounded strings only.
@@ -445,8 +734,39 @@ function isRepository(value: unknown): value is CatalogRepository {
   const entry = value as Record<string, unknown>;
   return (
     text(entry.slug) &&
-    text(entry.path) &&
+    orNull(entry.path) &&
     typeof entry.checkedOut === "boolean" &&
+    (entry.url === null ||
+      (text(entry.url) && entry.url.startsWith("https://github.com/"))) &&
+    // Služby serveru's services (root decision 0209 point 6): at most the
+    // schema's 32, each with a loopback page or none.
+    (entry.services === undefined ||
+      (Array.isArray(entry.services) &&
+        entry.services.length > 0 &&
+        entry.services.length <= 32 &&
+        entry.services.every(isCatalogService)))
+  );
+}
+// A guest Module as the catalog lists it (decision F67 point 5): its name
+// and icon only, never its app's description (addendum of 2026-11-22).
+function isGuest(value: unknown): value is CatalogGuestModule {
+  if (!value || typeof value !== "object") return false;
+  const entry = value as Record<string, unknown>;
+  return (
+    text(entry.organization) &&
+    text(entry.module) &&
+    text(entry.path) &&
+    text(entry.homeOrganization) &&
+    /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/.test(
+      entry.homeOrganization,
+    ) &&
+    entry.guest === true &&
+    typeof entry.checkedOut === "boolean" &&
+    (entry.display === undefined ||
+      (isDisplay(entry.display) &&
+        (entry.display as Record<string, unknown>).description ===
+          undefined)) &&
+    (entry.revoked === undefined || entry.revoked === true) &&
     (entry.url === null ||
       (text(entry.url) && entry.url.startsWith("https://github.com/")))
   );
@@ -479,7 +799,44 @@ function isOrganization(value: unknown): value is CatalogOrganization {
     Array.isArray(entry.modules) &&
     entry.modules.every(isModule) &&
     Array.isArray(entry.repositories) &&
-    entry.repositories.every(isRepository)
+    entry.repositories.every(isRepository) &&
+    (entry.guests === undefined ||
+      (Array.isArray(entry.guests) && entry.guests.every(isGuest))) &&
+    (entry.workspaceTabs === undefined ||
+      (Array.isArray(entry.workspaceTabs) &&
+        entry.workspaceTabs.length <= 12 &&
+        entry.workspaceTabs.every(isWorkspaceTab)))
+  );
+}
+function isWorkspaceTab(value: unknown): boolean {
+  if (!value || typeof value !== "object") return false;
+  const tab = value as Record<string, unknown>;
+  return (
+    text(tab.name) &&
+    tab.name.length > 0 &&
+    [...tab.name].length <= 40 &&
+    Array.isArray(tab.modules) &&
+    tab.modules.length <= 500 &&
+    tab.modules.every(
+      (id) => typeof id === "string" && /^[a-z0-9][a-z0-9-]{0,62}$/.test(id),
+    )
+  );
+}
+
+/** Služby serveru's services group as the core writes it: in the shape of an
+ * Organization with a slug, an empty directory, no GitHub binding (so nobody
+ * is offered to found a module in it) and no modules, every repository a
+ * service repository. */
+function isServicesGroup(value: unknown): value is CatalogOrganization {
+  if (!isOrganization(value)) return false;
+  return (
+    value.directory === "" &&
+    value.organization !== null &&
+    value.organization.length > 0 &&
+    value.forgeLogin === undefined &&
+    value.modules.length === 0 &&
+    value.repositories.length > 0 &&
+    value.repositories.every((entry) => entry.services !== undefined)
   );
 }
 
@@ -490,7 +847,17 @@ export function parseCatalog(input: unknown): Catalog | null {
   return value.kind === "catalog" &&
     Array.isArray(value.organizations) &&
     value.organizations.every(isOrganization) &&
-    (value.personalspace === undefined || isOrganization(value.personalspace))
+    (value.personalspace === undefined ||
+      isOrganization(value.personalspace)) &&
+    // Služby serveru's services group (root decision 0209 point 6): no
+    // directory, no modules, only service repositories.
+    (value.serverServices === undefined ||
+      isServicesGroup(value.serverServices))
     ? (value as Catalog)
     : null;
 }
+
+/** The catalog with each guest GitHub refused at its last read marked
+ * `revoked`; it lives with the catalog core (src/organizations/catalog.ts),
+ * which every consumer of the catalog shares. */
+export { withGuestAccess } from "../organizations/guest-access";

@@ -136,7 +136,14 @@ test.skipIf(process.platform === "win32")(
       );
       const after = await snapshot(folder);
       expect(Object.keys(after).sort()).toEqual(
-        [...Object.keys(before), ".lazurio", "AGENTS.md", "manual"].sort(),
+        [
+          ...Object.keys(before),
+          ".agents",
+          ".claude",
+          ".lazurio",
+          "AGENTS.md",
+          "manual",
+        ].sort(),
       );
       for (const name of Object.keys(before))
         expect(after[name]).toEqual(before[name]);
@@ -227,6 +234,8 @@ test.skipIf(process.platform === "win32")(
 );
 
 for (const entry of [
+  ".agents",
+  ".claude",
   "AGENTS.md",
   "CLAUDE.md",
   "lazurio",
@@ -238,7 +247,7 @@ for (const entry of [
     async () => {
       const { parent, folder } = await setup();
       try {
-        if (entry === "lazurio" || entry === "manual")
+        if (["lazurio", "manual", ".agents", ".claude"].includes(entry))
           await mkdir(join(folder, entry));
         else await writeFile(join(folder, entry), "resident content");
         const before = await snapshot(folder);
@@ -266,21 +275,48 @@ test.skipIf(process.platform === "win32")(
         await initializeHandoverFolder(folder, sources.organization),
       ).toEqual(initialized("organization"));
       const state = await snapshot(join(folder, ".lazurio"));
-      // Another Machine (a Team, another host) is refused …
+      // Another Machine (a Team, another name) is refused …
       expect(
         await refusal(initializeHandoverFolder(folder, sources.team)),
       ).toEqual({ code: "binding-changed", entry: ".lazurio" });
+      // Another kind, name, Owner or tailnet node is another Machine (#759).
+      for (const another of [
+        { ...bindings.organization, name: "another-vm" },
+        {
+          ...bindings.organization,
+          owner: {
+            ...organizationOwner(bindings.organization),
+            organization: "another-organization",
+          },
+        },
+        {
+          ...bindings.organization,
+          network: { headscaleHostname: "another-node" },
+        },
+      ])
+        expect(
+          await refusal(
+            initializeHandoverFolder(folder, {
+              ...sources.organization,
+              machine: another,
+            }),
+          ),
+        ).toEqual({ code: "binding-changed", entry: ".lazurio" });
+      // … while the same Machine moved to another host (a server move, #759)
+      // stays adopted: the host is where it runs, not which Machine it is.
       expect(
-        await refusal(
-          initializeHandoverFolder(folder, {
-            ...sources.organization,
-            machine: {
-              ...bindings.organization,
-              host: { ...bindings.organization.host, id: "another-host" },
-            },
-          }),
-        ),
-      ).toEqual({ code: "binding-changed", entry: ".lazurio" });
+        await initializeHandoverFolder(folder, {
+          ...sources.organization,
+          machine: {
+            ...bindings.organization,
+            host: { ...bindings.organization.host, id: "another-host" },
+          },
+        }),
+      ).toEqual({
+        kind: "already-adopted",
+        revision: 1,
+        preset: initialized("organization").preset,
+      });
       // … while the same Machine re-applied by Machines (new document digest,
       // a declared assignment, derived relationships) stays adopted as it is.
       expect(
@@ -359,6 +395,7 @@ for (const stop of [
   "manual-directory",
   "instructions",
   "manual",
+  "skills",
   "preferences",
   "manifest",
   "layout",
@@ -532,6 +569,8 @@ test.skipIf(process.platform === "win32")(
     for (const [machine, name] of [
       [bindings.assignedOperator, "hosted-organization-personal"],
       [bindings.assignedTeam, "hosted-organization-team"],
+      // Služby serveru (root decision 0209) take the Team preset.
+      [bindings.services, "hosted-organization-team"],
     ] as const) {
       const { parent, folder } = await setup({ personalspace: "empty" });
       try {
@@ -578,7 +617,7 @@ test.skipIf(process.platform === "win32")(
             "hosted-organization-team",
             "hosted-organization-steward",
           ],
-          next: "Pass --preset: this handover names a Team but no owner.assignment, so it does not say whether the Remote Environment is assigned to one operator or shared; the Lazurio Machines resident role passes it from the owner infrastructure.",
+          next: "Pass --preset: this handover names a Team but no owner.assignment, so it does not say whether the Remote Environment is assigned to one user or shared; the Lazurio Machines resident role passes it from the owner infrastructure.",
         }),
       );
       expect(blocked.code).toBe(2);
@@ -672,9 +711,11 @@ test.skipIf(process.platform === "win32")(
         const document = await readFile(join(folder, "AGENTS.md"), "utf8");
         expect(document).toContain("`hosted-organization-steward`");
         expect(document).toContain(
-          "persona's own GitHub user account, a bot account",
+          "own GitHub user account of the Organization's Henry, a bot account",
         );
-        expect(document).toContain("## Persona bot team");
+        expect(document).toContain(
+          "## The bot team of the Organization's Henry",
+        );
         const manual = await readFile(
           join(folder, "manual", "this-machine.md"),
           "utf8",
@@ -933,7 +974,7 @@ test.skipIf(process.platform === "win32")(
         kind: "recovered",
         revision: 1,
       });
-      expect((await readdir(join(folder, "manual"))).sort()).toHaveLength(7);
+      expect((await readdir(join(folder, "manual"))).sort()).toHaveLength(9);
     } finally {
       await rm(parent, { recursive: true, force: true });
     }

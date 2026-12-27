@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { viewEnvironmentId } from "../src/browser/contract/pure";
 import {
   parseShell,
   parseShellAccount,
@@ -14,7 +15,6 @@ import {
   maxIdentityFrames,
   parseEmbeddedIdentity,
   parseEnvironmentIdentity,
-  viewEnvironmentId,
 } from "../src/shell/identity-protocol";
 import { mergeAccount } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
@@ -24,6 +24,7 @@ import {
   type EnvironmentIdentity,
   elementIdentity,
   environmentIdentity,
+  identityOrganization,
   identityText,
   titleWithIdentity,
   viewIdentity,
@@ -154,24 +155,55 @@ const acmeMark = {
   initials: "AW",
 } as const;
 
+// The badge of the Organization a person's work Environment belongs to, on
+// their photo's corner (F39's addendum of 2026-11-16).
+const acmeBadge = { name: "Acme Works", avatar, initials: "AW" } as const;
+
+// A person's photo (F36's addendum of 2026-11-03): the GitHub account's.
+const janaPhoto = {
+  kind: "person",
+  name: "jana",
+  avatar: "https://github.com/jana.png?size=96",
+  initials: "JA",
+  organization: acmeBadge,
+} as const;
+
 describe("one identity names an Environment", () => {
-  test("a work Environment: its Organization's mark, its kind's name and its person", () => {
+  test("a work Environment assigned to a person: their photo and name, its kind under it (F36's addendum of 2026-11-03)", () => {
     const shell = parsed(acmeDocument());
+    // Without the person's name, their login.
     expect(environmentIdentity(shell, "vm-01.acme", cs)).toEqual({
       id: "vm-01.acme",
-      name: "Pracovní",
-      who: "@jana",
-      glyph: acmeMark,
+      name: "jana",
+      who: "Pracovní Prostředí",
+      glyph: janaPhoto,
     });
-    expect(environmentIdentity(shell, "vm-01.acme", en)?.name).toBe("Work");
+    expect(environmentIdentity(shell, "vm-01.acme", en)?.who).toBe(
+      "Work Environment",
+    );
+    // With it, the name and its initials where the photo does not load.
+    const named = parsed(
+      acmeDocument({
+        environments: [
+          { ...acmeDocument().environments[0], assigneeName: "Jana Nováková" },
+        ],
+      }),
+    );
+    expect(environmentIdentity(named, "vm-01.acme", cs)).toEqual({
+      id: "vm-01.acme",
+      name: "Jana Nováková",
+      who: "Pracovní Prostředí",
+      glyph: { ...janaPhoto, name: "Jana Nováková", initials: "JN" },
+    });
   });
 
   test("a personal Environment: your initials, never an Organization", () => {
     const shell = parsed(acmeDocument());
     expect(environmentIdentity(shell, "jana", cs)).toEqual({
       id: "jana",
-      name: "Osobní",
-      who: "jen tvůj",
+      name: "Buddy",
+      // Buddy is the kind's short name, so no kind line repeats it.
+      who: "",
       glyph: { kind: "initials", text: "JA" },
     });
     // Without the person's initials, the kind's icon.
@@ -189,13 +221,15 @@ describe("one identity names an Environment", () => {
     expect(environmentIdentity(shell, "vm-02.acme", cs)).toEqual({
       id: "vm-02.acme",
       name: "Team Sales",
-      who: "sdílený Teamem",
+      who: "Týmové Prostředí",
       glyph: acmeMark,
     });
     expect(environmentIdentity(shell, "vm-03.acme", en)).toEqual({
       id: "vm-03.acme",
+      // An automated Environment is a work one (F28's addendum of
+      // 2026-10-18).
       name: "Steward",
-      who: "automation",
+      who: "Work Environment",
       glyph: acmeMark,
     });
   });
@@ -218,8 +252,9 @@ describe("one identity names an Environment", () => {
     );
     expect(environmentIdentity(shell, "local", cs)).toEqual({
       id: "local",
+      // Your own computer has no kind: it is your computer.
       name: "Studio",
-      who: "tento počítač",
+      who: "Váš počítač",
       glyph: { kind: "icon", icon: "laptop" },
     });
     // Opened for one Organization (`space`), its mark.
@@ -237,21 +272,29 @@ describe("one identity names an Environment", () => {
   test("the person's account renames it through the merge, in its language only, and names Environments the page does not know", () => {
     const local = parsed(acmeDocument());
     const merged = mergeAccount(local, accountOf("cs"));
+    // A name of its own wins over the person's; the photo says whose it is,
+    // and the head says what it is, never the Dashboard's line.
     expect(environmentIdentity(merged, "vm-01.acme", cs)).toEqual({
       id: "vm-01.acme",
       name: "Prodej",
-      who: "Jana a Petr",
-      glyph: acmeMark,
+      who: "Pracovní Prostředí",
+      glyph: janaPhoto,
     });
     expect(environmentIdentity(merged, "vm-04.acme", cs)).toEqual({
       id: "vm-04.acme",
-      name: "Pracovní",
-      who: "@petr",
-      glyph: acmeMark,
+      name: "petr",
+      who: "Pracovní Prostředí",
+      glyph: {
+        kind: "person",
+        name: "petr",
+        avatar: "https://github.com/petr.png?size=96",
+        initials: "PE",
+        organization: acmeBadge,
+      },
     });
-    // An account in another language keeps the kind's words.
+    // An account in another language keeps no name of its own.
     const other = mergeAccount(local, accountOf("en"));
-    expect(environmentIdentity(other, "vm-01.acme", cs)?.name).toBe("Pracovní");
+    expect(environmentIdentity(other, "vm-01.acme", cs)?.name).toBe("jana");
     // Without the account, the page does not know the other one.
     expect(environmentIdentity(local, "vm-04.acme", cs)).toBeNull();
   });
@@ -275,10 +318,10 @@ describe("one identity names an Environment", () => {
     const shell = parsed(acmeDocument());
     const identity = environmentIdentity(shell, "vm-01.acme", cs);
     expect(titleWithIdentity("Inbox (3)", identity)).toBe(
-      "Inbox (3) — Acme Works · Pracovní · @jana",
+      "Inbox (3) — Acme Works · jana · Pracovní Prostředí",
     );
     expect(titleWithIdentity("", identity)).toBe(
-      "Acme Works · Pracovní · @jana",
+      "Acme Works · jana · Pracovní Prostředí",
     );
     expect(titleWithIdentity("Inbox (3)", null)).toBe("Inbox (3)");
     expect(titleWithIdentity("", null)).toBe("");
@@ -291,14 +334,172 @@ describe("one identity names an Environment", () => {
       if (found === null) throw new Error("listed");
       return found;
     };
+    // A person's Environment: the person, and the Organization of the
+    // badge on their photo (F39's addendum of 2026-11-16).
     expect(identityText(identity("vm-01.acme"))).toBe(
-      "Acme Works · Pracovní · @jana",
+      "Acme Works · jana · Pracovní Prostředí",
     );
-    expect(identityText(identity("jana"))).toBe("Osobní · jen tvůj");
+    expect(identityText(identity("jana"))).toBe("Buddy");
+    expect(identityText(identity("vm-02.acme"))).toBe(
+      "Acme Works · Team Sales · Týmové Prostředí",
+    );
     // An Organization's Dashboard names it once.
     expect(
       identityText({ glyph: acmeMark, name: "Acme Works", who: "Dashboard" }),
     ).toBe("Acme Works · Dashboard");
+  });
+});
+
+// Matěj, 2026-11-16 (F39's addendum): in the Environment browser's bar he saw
+// that it is his work Environment, not whose Organization's. An icon is
+// enough: the Organization's badge on the person's photo, as a chat app
+// marks its workspace; its name in the tooltip and the accessible name.
+describe("the Organization's badge on a person's photo", () => {
+  const glyphOf = (shell: Shell, id: string) =>
+    environmentIdentity(shell, id, cs)?.glyph;
+
+  test("only a person's work Environment carries it; personal, Team and Automated ones are as they were", () => {
+    const shell = parsed(acmeDocument());
+    expect(glyphOf(shell, "vm-01.acme")).toEqual(janaPhoto);
+    for (const id of ["jana", "vm-02.acme", "vm-03.acme"])
+      expect(glyphOf(shell, id)).not.toHaveProperty("organization", acmeBadge);
+    expect(glyphOf(shell, "jana")?.kind).toBe("initials");
+    expect(glyphOf(shell, "vm-02.acme")).toEqual(acmeMark);
+    expect(glyphOf(shell, "vm-03.acme")).toEqual(acmeMark);
+  });
+
+  test("without the Organization's avatar its initials; in no Organization's space, the photo alone", () => {
+    const bare = parsed(
+      acmeDocument({
+        organizations: [{ ...acmeDocument().organizations[0], avatar: null }],
+      }),
+    );
+    expect(glyphOf(bare, "vm-01.acme")).toEqual({
+      ...janaPhoto,
+      organization: { ...acmeBadge, avatar: null },
+    });
+    // In a space that is no Organization's, there is none to show.
+    const glyph = environmentIdentity(
+      parsed(acmeDocument()),
+      "vm-01.acme",
+      cs,
+      "personal",
+    )?.glyph;
+    expect(glyph).toEqual({
+      kind: "person",
+      name: "jana",
+      avatar: "https://github.com/jana.png?size=96",
+      initials: "JA",
+    });
+    expect(glyph).not.toHaveProperty("organization");
+  });
+
+  test("a long name is whole in words, the badge keeps its initials", () => {
+    const long = "Acme Works International Holding and Subsidiaries Group";
+    const shell = parsed(
+      acmeDocument({
+        organizations: [{ ...acmeDocument().organizations[0], name: long }],
+      }),
+    );
+    const identity = environmentIdentity(shell, "vm-01.acme", cs);
+    expect(identity?.glyph).toEqual({
+      ...janaPhoto,
+      organization: { name: long, avatar, initials: "AW" },
+    });
+    if (identity === undefined || identity === null) throw new Error("listed");
+    expect(identityText(identity)).toBe(`${long} · jana · Pracovní Prostředí`);
+    expect(identityOrganization(identity)).toBe(long);
+    // Never twice where the name already is the Organization's.
+    expect(identityOrganization({ ...identity, name: long })).toBeNull();
+  });
+
+  // Contract v1 only grows (F50 point 3): the badge is an optional member.
+  test("a newer app's answer reads in an older view as the photo alone", () => {
+    // The person glyph as views read it before 2026-11-16, verbatim: it
+    // takes the members it knows and leaves the rest.
+    const olderPerson = (value: Record<string, unknown>) =>
+      typeof value.name === "string" &&
+      (value.avatar === null || typeof value.avatar === "string") &&
+      typeof value.initials === "string"
+        ? {
+            kind: "person",
+            name: value.name,
+            avatar: value.avatar,
+            initials: value.initials,
+          }
+        : null;
+    const sent = JSON.parse(
+      JSON.stringify(
+        environmentIdentity(parsed(acmeDocument()), "vm-01.acme", cs),
+      ),
+    );
+    expect(sent.glyph.organization).toEqual(acmeBadge);
+    expect(olderPerson(sent.glyph)).toEqual({
+      kind: "person",
+      name: "jana",
+      avatar: "https://github.com/jana.png?size=96",
+      initials: "JA",
+    });
+  });
+
+  test("an older app's answer reads in a newer view as the photo alone", () => {
+    const older = {
+      id: "vm-01.acme",
+      name: "jana",
+      who: "Pracovní Prostředí",
+      glyph: {
+        kind: "person" as const,
+        name: "jana",
+        avatar: "https://github.com/jana.png?size=96",
+        initials: "JA",
+      },
+    };
+    const read = parseEnvironmentIdentity(older);
+    expect(read).toEqual(older);
+    expect(read?.glyph).not.toHaveProperty("organization");
+    expect(parseEmbeddedIdentity(JSON.stringify(older))).toEqual(older);
+  });
+
+  test("the badge crosses the wire and the view's page as itself, and only as display words and a shell address", () => {
+    const identity = environmentIdentity(
+      parsed(acmeDocument()),
+      "vm-01.acme",
+      cs,
+    );
+    if (identity === null) throw new Error("listed");
+    expect(
+      parseEnvironmentIdentity(JSON.parse(JSON.stringify(identity))),
+    ).toEqual(identity);
+    const hostile = {
+      ...identity,
+      glyph: {
+        ...janaPhoto,
+        organization: { ...acmeBadge, name: "</script><script>alert(1)" },
+      },
+    } as EnvironmentIdentity;
+    const text = identityJson(hostile);
+    expect(text).not.toContain("<");
+    expect(parseEmbeddedIdentity(text)).toEqual(hostile);
+    // A badge that is no badge leaves the person drawn without it.
+    const { organization: _badge, ...photoAlone } = janaPhoto;
+    for (const organization of [
+      null,
+      "Acme Works",
+      { ...acmeBadge, avatar: "http://example.com/a.png" },
+      { ...acmeBadge, avatar: "javascript:alert(1)" },
+      { ...acmeBadge, avatar: `${avatar}#x` },
+      { ...acmeBadge, name: "" },
+      { ...acmeBadge, name: "x".repeat(129) },
+      { ...acmeBadge, name: "line\nbreak" },
+      { ...acmeBadge, initials: "TOO-LONG!" },
+      { name: "Acme Works", initials: "AW" },
+    ]) {
+      const read = parseEnvironmentIdentity({
+        ...identity,
+        glyph: { ...janaPhoto, organization },
+      });
+      expect(read?.glyph).toEqual(photoAlone);
+    }
   });
 });
 
@@ -310,16 +511,16 @@ describe("<lazurio-environment>'s attributes", () => {
     expect(elementIdentity(shell, "", null)).toEqual(own);
     expect(elementIdentity(shell, "  ", null)).toEqual(own);
     expect(elementIdentity(shell, "VM-02.Acme ", null)?.id).toBe("vm-02.acme");
-    expect(elementIdentity(shell, "jana", null)?.name).toBe("Osobní");
+    expect(elementIdentity(shell, "jana", null)?.name).toBe("Buddy");
   });
 
   test("`lang` picks the words, else the document's language", () => {
     const shell = parsed(acmeDocument());
     expect(elementIdentity(shell, "vm-02.acme", "en")?.who).toBe(
-      "shared by the Team",
+      "Team Environment",
     );
     expect(elementIdentity(shell, "vm-02.acme", "de")?.who).toBe(
-      "sdílený Teamem",
+      "Týmové Prostředí",
     );
   });
 
@@ -374,9 +575,7 @@ describe("<lazurio-environment>'s attributes", () => {
       expect(elementIdentity(shell, value, null)).toBeNull();
     const dashboard = parsed(acmeDocument({ current: null }));
     expect(elementIdentity(dashboard, null, null)).toBeNull();
-    expect(elementIdentity(dashboard, "vm-01.acme", null)?.name).toBe(
-      "Pracovní",
-    );
+    expect(elementIdentity(dashboard, "vm-01.acme", null)?.name).toBe("jana");
   });
 });
 
@@ -425,7 +624,15 @@ describe("the identity on the wire and in the view's page", () => {
       glyph: acmeMark,
     };
     expect(parseEnvironmentIdentity(work)).toEqual(work);
+    // No second line where the name already says the kind (root decision
+    // 0170 addendum 2026-10-15): an empty who line is an identity too.
+    expect(parseEnvironmentIdentity({ ...work, who: "" })).toEqual({
+      ...work,
+      who: "",
+    });
     const refused: unknown[] = [
+      { ...work, who: undefined },
+      { ...work, who: null },
       null,
       "Pracovní",
       { ...work, id: "VM-01.acme" },
@@ -468,8 +675,10 @@ const fakeFrame = (parent: unknown) => {
 };
 const view = "https://browser.vm-01.acme.lazurio.io";
 const ask = { type: identityMessage.request };
+// The host's answer as the contract writes it, of v1 (F50 point 3).
 const reply = (identity: EnvironmentIdentity | null) => ({
   type: identityMessage.reply,
+  v: 1,
   identity,
 });
 
@@ -740,8 +949,8 @@ describe("the view takes an answer only from its parent about its own Environmen
     );
 
   test("from the parent on the origin the browser names, about this Environment or none", () => {
-    expect(accept(reply(own))).toEqual({ identity: own });
-    expect(accept(reply(null))).toEqual({ identity: null });
+    expect(accept(reply(own))).toEqual({ identity: own, majors: null });
+    expect(accept(reply(null))).toEqual({ identity: null, majors: null });
     expect(accept(reply(own), { fromParent: false })).toBeNull();
     expect(
       accept(reply(own), { origin: "https://t3code.vm-01.acme.lazurio.io" }),
@@ -751,7 +960,10 @@ describe("the view takes an answer only from its parent about its own Environmen
       accept(reply(environmentIdentity(shell, "vm-02.acme", cs))),
     ).toBeNull();
     expect(accept(reply(own), { own: null })).toBeNull();
-    expect(accept(reply(null), { own: null })).toEqual({ identity: null });
+    expect(accept(reply(null), { own: null })).toEqual({
+      identity: null,
+      majors: null,
+    });
     // Anything else.
     for (const data of [
       null,
@@ -766,13 +978,16 @@ describe("the view takes an answer only from its parent about its own Environmen
 
   test("where the browser names no parent, only from an app origin of an Environment", () => {
     for (const ancestor of [null, "null"]) {
-      expect(accept(reply(own), { ancestor })).toEqual({ identity: own });
+      expect(accept(reply(own), { ancestor })).toEqual({
+        identity: own,
+        majors: null,
+      });
       expect(
         accept(reply(own), {
           ancestor,
           origin: "https://launchpad.vm-01.acme.lazurio.io",
         }),
-      ).toEqual({ identity: own });
+      ).toEqual({ identity: own, majors: null });
       for (const origin of [
         "https://evil.example",
         "http://t3code.jana.lazurio.io",

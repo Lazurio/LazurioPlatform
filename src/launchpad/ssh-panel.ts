@@ -43,7 +43,6 @@ export function createSshPanel(
     return element;
   };
   const status = find<HTMLParagraphElement>("#ssh-status");
-  const shared = find<HTMLParagraphElement>("#ssh-shared");
   const unsupported = find<HTMLParagraphElement>("#ssh-unsupported");
   const prompt = find<HTMLPreElement>("#ssh-prompt");
   const promptMissing = find<HTMLParagraphElement>("#ssh-prompt-missing");
@@ -126,6 +125,8 @@ export function createSshPanel(
               url: `${options.origin()}/settings/ssh`,
               alias: settings.alias,
               keyPath: settings.keyPath,
+              ...(settings.codex ? { desktopLink: settings.codex.url } : {}),
+              ...(settings.localProject ? { localProject: true } : {}),
             },
             copy,
           );
@@ -220,6 +221,12 @@ export function createSshPanel(
     ready.hidden = settings === null;
     config.textContent = settings?.config ?? "";
     knownHosts.textContent = settings?.knownHosts ?? "";
+    const desktop = find<HTMLAnchorElement>("#ssh-codex");
+    desktop.hidden = settings?.codex === undefined;
+    if (settings?.codex) desktop.href = settings.codex.url;
+    else desktop.removeAttribute("href");
+    find<HTMLElement>("#ssh-project-path").textContent =
+      settings?.codex?.projectPath ?? "";
     missing.hidden = computer === null || computer.state === "ready";
     if (computer === null || computer.state === "ready")
       missing.replaceChildren();
@@ -389,10 +396,6 @@ export function createSshPanel(
     /** Whether the section was read once. */
     get loaded() {
       return overview !== null || loading;
-    },
-    /** A Team Environment's devices are the whole Team's. */
-    shared(team: boolean) {
-      shared.hidden = !team;
     },
   });
 }

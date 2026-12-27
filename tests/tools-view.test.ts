@@ -1,14 +1,34 @@
 import { expect, test } from "bun:test";
+import {
+  composioNameStep,
+  composioSceneLabel,
+  composioScreen,
+} from "../src/launchpad/composio-scene";
 import { messages } from "../src/launchpad/messages";
 import {
   answerWithin,
-  checkedLine,
+  composioConnectedLine,
+  composioDialogView,
+  composioPollDelay,
+  composioPollMaxMs,
+  composioPollNext,
+  composioPollStartMs,
+  composioSignInText,
   connectionLine,
+  createLoginPoll,
   curatedActions,
   currentNotes,
+  ghCodeText,
+  gitIdentityNote,
   installOutcome,
+  type LoginView,
+  loginCancelOffered,
+  loginCloseAction,
   loginEndMessage,
+  loginFlowState,
   loginLink,
+  loginPollGivenUp,
+  loginPollGraceMs,
   loginProgress,
   loginStepOrder,
   loginSteps,
@@ -21,17 +41,23 @@ import {
   parseLoginState,
   parseToolsOverview,
   qrImageSource,
+  revealControl,
   signedInMessage,
   signInLine,
+  signInMode,
   sourceLink,
   sshOutcome,
   type ToolNotice,
   takesNote,
   teamInstallOutcome,
   toolChangeOutcome,
+  toolDescription,
   toolGroups,
+  toolGuideTargets,
   toolNoticeView,
   toolStatusView,
+  updateAction,
+  updateOutcome,
 } from "../src/launchpad/tools-view";
 import type { ToolOverview, ToolsOverview } from "../src/tools/overview";
 import { qrMatrix, qrSvg } from "../src/tools/qr";
@@ -67,6 +93,74 @@ const catalog = [
   tool({ name: "neon", command: "neon", tier: "optional", setup: "agent" }),
 ];
 
+test("gh's workflow scope (#823): the page reads it, and Allow CI changes shows only where it adds it", () => {
+  const copy = messages("en");
+  // The reading travels only as a boolean.
+  const reading = (workflow: unknown) =>
+    overview([
+      tool({
+        name: "gh",
+        command: "gh",
+        installed: true,
+        signIn: {
+          state: "signed-in",
+          account: "octo",
+          identity: "person",
+          workflow,
+        } as never,
+      }),
+    ]);
+  for (const workflow of [true, false])
+    expect(
+      parseToolsOverview(JSON.parse(JSON.stringify(reading(workflow)))),
+    ).toEqual(reading(workflow));
+  for (const broken of ["no", 1, null])
+    expect(parseToolsOverview(reading(broken))).toBeNull();
+  // A signed-in gh whose SSH key is linked: the button only without
+  // workflow, never where the scopes were not read.
+  const gh = (signIn: object) =>
+    tool({
+      name: "gh",
+      command: "gh",
+      installed: true,
+      signIn: {
+        state: "signed-in",
+        account: "octo",
+        identity: "person",
+        ssh: { state: "linked" },
+        ...signIn,
+      } as never,
+    });
+  expect(curatedActions(gh({ workflow: false }), copy)).toEqual({
+    primary: null,
+    logout: true,
+    linkSsh: false,
+    allowWorkflow: true,
+  });
+  expect(curatedActions(gh({ workflow: true }), copy).allowWorkflow).toBe(
+    false,
+  );
+  expect(curatedActions(gh({}), copy).allowWorkflow).toBe(false);
+  // SSH not linked: "Link SSH key" alone, which adds workflow too.
+  expect(
+    curatedActions(gh({ workflow: false, ssh: { state: "not-linked" } }), copy),
+  ).toMatchObject({ linkSsh: true, allowWorkflow: false });
+  // A Team Environment's gh offers no personal sign-in action.
+  expect(
+    curatedActions(gh({ workflow: false }), copy, true).allowWorkflow,
+  ).toBe(false);
+  // Another tool never.
+  expect(
+    curatedActions(
+      tool({
+        installed: true,
+        signIn: { state: "signed-in", workflow: false } as never,
+      }),
+      copy,
+    ).allowWorkflow,
+  ).toBe(false);
+});
+
 test("the page accepts the server's answer only in its exact form", () => {
   const valid = overview(catalog);
   expect(parseToolsOverview(JSON.parse(JSON.stringify(valid)))).toEqual(valid);
@@ -94,7 +188,13 @@ test("the page accepts the server's answer only in its exact form", () => {
       tools: [{ ...tool(), versionOutput: "raw", token: "x" }],
     }),
   ).toEqual(overview([tool()]));
+  // The Launchpad's older reading answered at once while it reads anew
+  // (tools-reading.ts) says so, and only with `true`.
+  const stale = { ...valid, stale: true as const };
+  expect(parseToolsOverview(JSON.parse(JSON.stringify(stale)))).toEqual(stale);
   for (const broken of [
+    { ...valid, stale: false },
+    { ...valid, stale: "yes" },
     null,
     [],
     "tools-status",
@@ -139,7 +239,10 @@ test("three groups in the order Required, Recommended, Optional, in both languag
     expect(
       groups.map((group) => group.tools.map((entry) => entry.name)),
     ).toEqual([["gh"], ["composio"], ["neon", "gogcli", "wacli"]]);
-    for (const group of groups) expect(group.note.length).toBeGreaterThan(0);
+    // Each tier's heading alone: what the tiers mean is the "?"'s
+    // (decision F56's addendum of 2026-10-18).
+    for (const group of groups)
+      expect(Object.hasOwn(group, "note")).toBe(false);
   }
   // A tier without a tool has no heading.
   expect(
@@ -239,6 +342,160 @@ test("one status line per tool: version and path, or not installed, and what to 
     notes: ["The version check failed: exit 7."],
     fix: false,
   });
+});
+
+// Lazurio's build of composio (decision F42, addendum (3)): a composio that
+// is not that build says so in its Details and offers "Update" where the
+// update can work, the person's click being the consent.
+test("a tool that is not the build Lazurio pins says so, and offers Update only where it can work", () => {
+  const installed = {
+    installed: true,
+    path: "/home/o/.local/bin/composio",
+    realPath: "/home/o/.composio/composio",
+    standardPath: true,
+    pinned: "0.4.3-lazurio.3",
+  } as const;
+  const stock = tool({ ...installed, version: "0.4.3" });
+  for (const locale of ["en", "cs"] as const) {
+    const copy = messages(locale);
+    expect(toolStatusView(stock, copy, true)).toEqual({
+      state: "attention",
+      headline: copy.toolsInstalled.replace("{version}", "0.4.3"),
+      path: "/home/o/.local/bin/composio → /home/o/.composio/composio",
+      notes: [copy.toolsNotPinned.replace("{pinned}", "0.4.3-lazurio.3")],
+      fix: false,
+    });
+    expect(updateAction(stock, copy)).toEqual({
+      label: copy.toolsUpdateAction,
+      named: copy.toolsUpdateActionNamed.replace("{name}", "composio"),
+    });
+    // The previous pin, Lazurio's own earlier build, is not the build
+    // Lazurio uses now either: the same note names the current one.
+    const previous = tool({ ...installed, version: "0.4.3-lazurio.1" });
+    expect(toolStatusView(previous, copy, true)).toMatchObject({
+      state: "attention",
+      notes: [copy.toolsNotPinned.replace("{pinned}", "0.4.3-lazurio.3")],
+    });
+    expect(updateAction(previous, copy)?.label).toBe(copy.toolsUpdateAction);
+    // Signed in or not: the update keeps the sign-in. A version that could
+    // not be read is not the pinned build either, and an older build of
+    // the fork is not it.
+    for (const other of [
+      tool({ ...installed, version: "0.4.3", signIn: { state: "signed-in" } }),
+      tool({ ...installed, versionError: "exit 7" }),
+      tool({ ...installed, version: "0.4.2-lazurio.1" }),
+    ])
+      expect(updateAction(other, copy)?.label).toBe(copy.toolsUpdateAction);
+    // The pinned build, a tool without a pin, one not installed, one
+    // elsewhere on PATH (never shadowed by a second copy), one this
+    // Environment does not offer, one the Organization does not allow, and
+    // a tool an agent sets up: no "Update".
+    for (const other of [
+      tool({ ...installed, version: "0.4.3-lazurio.3" }),
+      tool({
+        installed: true,
+        version: "0.4.3",
+        path: "/home/o/.local/bin/composio",
+        standardPath: true,
+      }),
+      tool({ pinned: "0.4.3-lazurio.3" }),
+      tool({ ...installed, version: "0.4.3", standardPath: false }),
+      tool({ ...installed, version: "0.4.3", offered: false }),
+      tool({
+        ...installed,
+        version: "0.4.3",
+        organization: { allowed: false },
+      }),
+      tool({ ...installed, version: "0.4.3", setup: "agent" }),
+    ])
+      expect(updateAction(other, copy)).toBeNull();
+    expect(
+      toolStatusView(
+        tool({ ...installed, version: "0.4.3-lazurio.3" }),
+        copy,
+        true,
+      ),
+    ).toMatchObject({ state: "ready", notes: [] });
+    // What the update answered, in one sentence; why it failed in Details.
+    expect(
+      updateOutcome(
+        {
+          kind: "tool-updated",
+          tool: "composio",
+          after: { version: "0.4.3-lazurio.3" },
+          changed: true,
+        },
+        "composio",
+        copy,
+      ),
+    ).toEqual({
+      kind: "updated",
+      reload: false,
+      message: copy.toolsUpdatedNow
+        .replace("{name}", "composio")
+        .replace("{version}", "0.4.3-lazurio.3"),
+    });
+    expect(
+      updateOutcome(
+        {
+          kind: "tool-update-failed",
+          tool: "composio",
+          output: "verify: version-mismatch",
+        },
+        "composio",
+        copy,
+      ),
+    ).toEqual({
+      kind: "failed",
+      reload: false,
+      message: copy.toolsUpdateFailed,
+      detail: copy.toolsUpdateFailedDetail.replace(
+        "{reason}",
+        "verify: version-mismatch",
+      ),
+    });
+    expect(
+      updateOutcome({ kind: "blocked", reason: "busy" }, "composio", copy),
+    ).toEqual({
+      kind: "blocked",
+      reload: false,
+      message: copy.toolsInstallBusy,
+    });
+    expect(updateOutcome("<html>", "composio", copy)).toMatchObject({
+      kind: "failed",
+      message: copy.toolsFailed,
+    });
+    // The notice on the row says the same from the answer it got.
+    expect(
+      toolNoticeView(
+        {
+          name: "composio",
+          revision: 4,
+          act: {
+            kind: "update",
+            answer: {
+              kind: "tool-update-failed",
+              tool: "composio",
+              output: "download: http-404",
+            },
+          },
+          undo: null,
+        },
+        stock,
+        copy,
+      ).message,
+    ).toBe(copy.toolsUpdateFailed);
+  }
+  expect([
+    messages("en").toolsUpdateAction,
+    messages("cs").toolsUpdateAction,
+  ]).toEqual(["Update", "Aktualizovat"]);
+  // The page takes the pin from the server's answer, only as text.
+  const answer = { ...overview([stock]) };
+  expect(parseToolsOverview(answer)?.tools[0]?.pinned).toBe("0.4.3-lazurio.3");
+  expect(
+    parseToolsOverview({ ...answer, tools: [{ ...stock, pinned: 4 }] }),
+  ).toBeNull();
 });
 
 test("a request carries the full next selection, sorted, without required tools", () => {
@@ -484,7 +741,7 @@ test("the main view of Nástroje says nothing technical; what support needs stay
       change({ kind: "blocked", reason: "stale-revision" }),
       change({ kind: "blocked", reason: "drift", path: "manual/x.md" }),
       change({ kind: "blocked", reason: "incomplete-state" }),
-      change({ kind: "blocked", reason: "custom-composition-unavailable" }),
+      change({ kind: "blocked", reason: "revision-exhausted" }),
       change(null),
       ...["removed", "kept-not-lazurio", "not-removed", "no-key"].map((state) =>
         logoutOutcome(
@@ -514,19 +771,13 @@ test("the main view of Nástroje says nothing technical; what support needs stay
         copy,
       ),
     ];
-    const header = checkedLine(new Date(2026, 9, 9, 14, 5), locale, copy);
-    expect(
-      header.startsWith(locale === "cs" ? "Zjištěno v" : "Checked at"),
-    ).toBe(true);
     // A switched-on tool that is not installed says when agents start
     // using it, in plain words.
     expect(connectionLine(tool({ enabled: true }), copy).text).toBe(
       copy.toolsEnabledNotInstalled.replace("{name}", "composio"),
     );
     for (const said of [
-      header,
       copy.toolsLoadFailed,
-      copy.toolsMcpText,
       connectionLine(tool({ enabled: true }), copy).text,
       ...outcomes.map((outcome) => outcome.message),
     ]) {
@@ -538,7 +789,7 @@ test("the main view of Nástroje says nothing technical; what support needs stay
     for (const kept of [
       "manual/x.md",
       "lazurio profile-resume",
-      "custom-composition-unavailable",
+      "revision-exhausted",
       "lazurio recover",
       print,
       "tool-exit",
@@ -593,6 +844,7 @@ test("the sign-in line and the curated action follow what the probe said", () =>
       primary: { mode: "install", label: copy.toolsInstallAction },
       logout: false,
       linkSsh: false,
+      allowWorkflow: false,
     });
     for (const signIn of [
       undefined,
@@ -608,13 +860,19 @@ test("the sign-in line and the curated action follow what the probe said", () =>
         primary: { mode: "login", label: copy.toolsSignInAction },
         logout: false,
         linkSsh: false,
+        allowWorkflow: false,
       });
     expect(
       curatedActions(
         { ...installed, signIn: { state: "signed-in", account: "octo" } },
         copy,
       ),
-    ).toEqual({ primary: null, logout: true, linkSsh: false });
+    ).toEqual({
+      primary: null,
+      logout: true,
+      linkSsh: false,
+      allowWorkflow: false,
+    });
     // gh signed in: "· SSH key linked" or "· not linked" with "Link SSH key".
     const gh = tool({ name: "gh", command: "gh", installed: true });
     const withSsh = (state: "linked" | "not-linked" | "unknown") => ({
@@ -633,6 +891,12 @@ test("the sign-in line and the curated action follow what the probe said", () =>
     expect(curatedActions(withSsh("linked"), copy).linkSsh).toBe(false);
     expect(curatedActions(withSsh("not-linked"), copy).linkSsh).toBe(true);
     expect(curatedActions(withSsh("unknown"), copy).linkSsh).toBe(true);
+    expect(
+      curatedActions(
+        { ...gh, signIn: { state: "signed-in", account: "octo" } },
+        copy,
+      ).linkSsh,
+    ).toBe(true);
     for (const agent of [
       tool({ setup: "agent" }),
       tool({ setup: "agent", installed: true, signIn: { state: "signed-in" } }),
@@ -641,6 +905,7 @@ test("the sign-in line and the curated action follow what the probe said", () =>
         primary: null,
         logout: false,
         linkSsh: false,
+        allowWorkflow: false,
       });
   }
 });
@@ -737,7 +1002,7 @@ test("the steps say installing, waiting for you, linking the SSH key, signed in,
     mode: "install" | "login" | "ssh",
     phase: Parameters<typeof loginSteps>[1],
     at: "installing" | "waiting" | "linking" = "waiting",
-    tool = "composio",
+    tool = "wacli",
     refresh = false,
   ) =>
     loginSteps(loginStepOrder({ mode, tool, refresh }), phase, at, copy).map(
@@ -797,6 +1062,357 @@ test("the steps say installing, waiting for you, linking the SSH key, signed in,
     "Linking the SSH key:done",
     "SSH key linked:done",
   ]);
+  // Composio's dialog draws no steps, while it installs, waits for the
+  // browser or is signed in (decision F42 addendum (2), note of 2026-10-17).
+  for (const phase of ["installing", "waiting", "signed-in", "failed"] as const)
+    expect(states("install", phase, "waiting", "composio")).toEqual([]);
+});
+
+// Composio's sign-in dialog after the sign-in (decision F42, addendum (2)
+// of 2026-10-13, note of 2026-10-17): one view per answer of
+// /api/tools/composio/organizations.
+test("Composio's dialog: create, rename, one sentence or connected, from the organizations' answer", () => {
+  const copy = messages("cs");
+  const named = (
+    state: string,
+    organizations = [
+      { id: "org_1", name: "jana_workspace", current: true },
+      { id: "org_2", name: "Acme", current: false },
+    ],
+  ) => ({
+    kind: "composio-organizations",
+    organizations,
+    organization: { name: "Lazurio Example Organization", state },
+  });
+  // The name as Composio accepts it (note of 2026-10-17: "Only letters,
+  // numbers, and underscores allowed."): the one the person types there and
+  // reads in Composio, never "Lazurio Example Organization".
+  expect(
+    composioDialogView(named("missing"), "jana@example.com", copy),
+  ).toEqual({ kind: "create", name: "LazurioExampleOrganization" });
+  expect(
+    composioDialogView(named("ambiguous"), "jana@example.com", copy),
+  ).toEqual({ kind: "rename", name: "LazurioExampleOrganization" });
+  expect(
+    composioDialogView(named("elsewhere"), "jana@example.com", copy),
+  ).toEqual({
+    kind: "problem",
+    message:
+      "Composio se nepodařilo přepnout do vaší organizace „LazurioExampleOrganization“.",
+  });
+  // A name with nothing Composio accepts is never asked for.
+  expect(
+    composioDialogView(
+      {
+        kind: "composio-organizations",
+        organizations: [{ id: "org_1", name: "jana_workspace", current: true }],
+        organization: { name: "Пример", state: "missing" },
+      },
+      "jana@example.com",
+      copy,
+    ),
+  ).toEqual({ kind: "problem", message: copy.toolsComposioOrgUnverified });
+  // The organization of the line is the one the answer marks current after
+  // the switch, as Composio names it, never the one the sign-in named.
+  const matched = composioDialogView(
+    named("matches", [
+      { id: "org_1", name: "jana_workspace", current: false },
+      { id: "org_2", name: "lazurio example organization", current: true },
+    ]),
+    "jana@example.com",
+    copy,
+  );
+  expect(matched).toEqual({
+    kind: "connected",
+    account: "jana@example.com",
+    organization: "lazurio example organization",
+    choices: null,
+  });
+  if (matched.kind !== "connected") throw new Error("not connected");
+  expect(composioConnectedLine(matched)).toBe(
+    "jana@example.com · lazurio example organization",
+  );
+  // Unverified keeps the refusal, in one sentence.
+  expect(
+    composioDialogView(
+      {
+        kind: "composio-organizations",
+        organizations: [],
+        organization: { name: null, state: "unverified" },
+      },
+      null,
+      copy,
+    ),
+  ).toEqual({ kind: "problem", message: copy.toolsComposioOrgUnverified });
+  // An answer that cannot be read is one sentence too.
+  for (const answer of [
+    null,
+    "<html>",
+    { kind: "composio-organizations-failed", reason: "unreadable" },
+  ])
+    expect(composioDialogView(answer, "jana@example.com", copy)).toEqual({
+      kind: "problem",
+      message: copy.toolsComposioOrgUnavailable,
+    });
+  // Where the person chooses: connected, the choice only among several.
+  const personal = (organizations: unknown[]) => ({
+    kind: "composio-organizations",
+    organizations,
+    organization: null,
+    personal: true,
+  });
+  expect(
+    composioDialogView(
+      personal([{ id: "org_1", name: "jana_workspace", current: true }]),
+      "jana@example.com",
+      copy,
+    ),
+  ).toEqual({
+    kind: "connected",
+    account: "jana@example.com",
+    organization: "jana_workspace",
+    choices: null,
+  });
+  const several = composioDialogView(
+    personal([
+      { id: "org_1", name: "jana_workspace", current: true },
+      { id: "org_2", name: "Northwind", current: false },
+    ]),
+    null,
+    copy,
+  );
+  expect(several).toEqual({
+    kind: "connected",
+    account: null,
+    organization: "jana_workspace",
+    choices: [
+      { id: "org_1", label: "jana_workspace", current: true },
+      { id: "org_2", label: "Northwind", current: false },
+    ],
+  });
+  if (several.kind !== "connected") throw new Error("not connected");
+  expect(composioConnectedLine(several)).toBe("jana_workspace");
+  // No organization current is never connected: an empty list, or ones none
+  // of which is current, personal or named alike. The dialog keeps reading.
+  const none = {
+    kind: "problem" as const,
+    message: copy.toolsComposioOrgUnavailable,
+  };
+  for (const answer of [
+    personal([]),
+    personal([{ id: "org_1", name: "jana_workspace", current: false }]),
+    personal([
+      { id: "org_1", name: "jana_workspace", current: false },
+      { id: "org_2", name: "Northwind", current: false },
+    ]),
+    named("matches", []),
+    named("matches", [
+      { id: "org_2", name: "Lazurio Example Organization", current: false },
+    ]),
+  ]) {
+    const view = composioDialogView(answer, "bob@example.com", copy);
+    expect(view).toEqual(none);
+    expect(composioPollNext(view, { open: true, hidden: false })).toBe("read");
+  }
+});
+
+test("in a Team Environment Nástroje names the Team's Composio account, elsewhere the person's own (decision F42, note of 2026-10-19)", () => {
+  const cs = messages("cs");
+  const en = messages("en");
+  // The row's sentence: the reading's `sharedEnvironment` chooses it.
+  expect(toolDescription(tool(), cs, true)).toBe(
+    "Snadná cesta k mnoha aplikacím přes Composio, s týmovým účtem Composia. Aplikace připojíte v Aplikacích → Napojení.",
+  );
+  expect(toolDescription(tool(), en, true)).toBe(
+    "An easy way to many apps through Composio, with the Team's Composio account. You connect the apps in Apps → Integrations.",
+  );
+  for (const shared of [false, undefined])
+    expect(toolDescription(tool(), cs, shared)).toBe(
+      "Snadná cesta k mnoha aplikacím přes Composio, s vaším vlastním účtem. Aplikace připojíte v Aplikacích → Napojení.",
+    );
+  // Only Composio's sentence differs; gh's stays the same in either.
+  expect(toolDescription(tool({ name: "gh" }), cs, true)).toBe(
+    toolDescription(tool({ name: "gh" }), cs, false),
+  );
+  // The sign-in dialog's line before the person signs in to Composio.
+  expect(composioSignInText(cs, true)).toBe(
+    "Přihlaste se do Composia v prohlížeči týmovým účtem Composia, ne osobním.",
+  );
+  expect(composioSignInText(en, true)).toBe(
+    "Sign in to Composio in your browser with the Team's Composio account, not a personal one.",
+  );
+  expect(composioSignInText(cs, false)).toBe(
+    "Přihlaste se do Composia v prohlížeči.",
+  );
+  expect(composioSignInText(en, false)).toBe(
+    "Sign in to Composio in your browser.",
+  );
+});
+
+test("gh's code on the Automated Environment is confirmed with the persona's account (F27's addendum of 2026-10-30)", () => {
+  const cs = messages("cs");
+  const en = messages("en");
+  expect(ghCodeText(cs, "login", true)).toBe(
+    "Zkopírujte kód a na GitHubu ho potvrďte účtem Henryho Organizace, ne svým.",
+  );
+  expect(ghCodeText(en, "install", true)).toBe(
+    "Copy the code and confirm it on GitHub with the account of the Organization's Henry, not your own.",
+  );
+  for (const mode of ["install", "login"] as const) {
+    expect(ghCodeText(cs, mode, false)).toBe(cs.toolsLoginGhText);
+    expect(ghCodeText(en, mode, false)).toBe(en.toolsLoginGhText);
+  }
+  // The scope refresh of "Link SSH key" keeps its own line.
+  for (const persona of [true, false])
+    expect(ghCodeText(cs, "ssh", persona)).toBe(cs.toolsLoginRefreshText);
+});
+
+test("Composio's dialog reads again calmly while the person works in Composio, and stops once connected, closed or hidden", () => {
+  expect(composioPollDelay(0)).toBe(composioPollStartMs);
+  expect(composioPollStartMs).toBe(4_000);
+  expect([1, 2, 3, 4].map(composioPollDelay)).toEqual([
+    6_000, 9_000, 13_500, 20_250,
+  ]);
+  expect(composioPollDelay(5)).toBe(composioPollMaxMs);
+  expect(composioPollDelay(50)).toBe(30_000);
+  const open = { open: true, hidden: false };
+  for (const view of [
+    { kind: "create", name: "Acme" },
+    { kind: "rename", name: "Acme" },
+    { kind: "problem", message: "x" },
+  ] as const) {
+    expect(composioPollNext(view, open)).toBe("read");
+    expect(composioPollNext(view, { open: true, hidden: true })).toBe("pause");
+    expect(composioPollNext(view, { open: false, hidden: false })).toBe("stop");
+  }
+  const connected = {
+    kind: "connected",
+    account: null,
+    organization: "Acme",
+    choices: null,
+  } as const;
+  expect(composioPollNext(connected, open)).toBe("stop");
+  expect(composioPollNext(connected, { open: true, hidden: true })).toBe(
+    "stop",
+  );
+});
+
+// The drawing of Composio's dashboard (decision F42, note of 2026-10-17),
+// matched again to the dashboard on 2026-10-19: the card at the bottom left
+// is the person's own (their name and current organization), and it opens a
+// menu whose top row, "Organization" with the current one, opens the list
+// with "Create Org". The drawing went from a card straight to the list; it
+// now draws the menu as its own step, so the name is the fifth.
+test("the drawing goes through the person's menu: FOR YOU, the account, Organization, Create Org, then the name", () => {
+  expect(composioSceneLabel(messages("cs"), "LazurioExampleOrganization")).toBe(
+    "V Composiu: 1. FOR YOU, 2. váš účet vlevo dole, 3. Organization, 4. Create Org, 5. jméno LazurioExampleOrganization a Create organization.",
+  );
+  expect(composioSceneLabel(messages("en"), "LazurioExampleOrganization")).toBe(
+    "In Composio: 1. FOR YOU, 2. your account at the bottom left, 3. Organization, 4. Create Org, 5. the name LazurioExampleOrganization and Create organization.",
+  );
+  // The dialog's name box carries the number of the step it belongs to.
+  expect(composioNameStep).toBe(5);
+  // Composio's own words, as its dashboard writes them; the person and the
+  // organizations are fictional, the current one last.
+  expect(composioScreen).toMatchObject({
+    forYou: "FOR YOU",
+    organization: "Organization",
+    logOut: "Log out",
+    findOrg: "Find Org...",
+    createOrg: "Create Org",
+    person: "Jana",
+    organizations: ["Acme", "Northwind", "jana_workspace"],
+  });
+});
+
+test("the Git identity of a gh sign-in is read only in its exact form and becomes one sentence for people", () => {
+  const signedIn = (gitIdentity: unknown) =>
+    parseLoginState({
+      kind: "signed-in",
+      tool: "gh",
+      account: "octocat",
+      gitIdentity,
+    });
+  const identity = {
+    name: "The Octocat",
+    email: "583231+octocat@users.noreply.github.com",
+  };
+  const set = signedIn({
+    state: "set",
+    fields: ["user.name", "user.email"],
+    identity,
+  });
+  expect(set).toMatchObject({ gitIdentity: { state: "set", identity } });
+  expect(gitIdentityNote(set as LoginView, messages("cs"))).toEqual({
+    set: true,
+    message:
+      "Vaše commity v tomto Prostředí ponesou jméno The Octocat <583231+octocat@users.noreply.github.com>.",
+  });
+  const unset = signedIn({
+    state: "not-set",
+    reason: "viewer-unavailable",
+    missing: ["user.email"],
+  });
+  expect(gitIdentityNote(unset as LoginView, messages("en"))).toEqual({
+    set: false,
+    message: messages("en").toolsGitIdentityNotSet,
+  });
+  // One field written (git had the other): no name is claimed.
+  expect(
+    gitIdentityNote(
+      signedIn({ state: "set", fields: ["user.email"], identity }) as LoginView,
+      messages("en"),
+    ),
+  ).toEqual({ set: true, message: messages("en").toolsGitIdentityCompleted });
+  // A partial write is read exactly and is "not set" for people.
+  const partial = signedIn({
+    state: "set",
+    fields: ["user.name"],
+    identity,
+    incomplete: { reason: "write-failed", missing: ["user.email"] },
+  });
+  expect(partial).toMatchObject({
+    gitIdentity: {
+      fields: ["user.name"],
+      incomplete: { reason: "write-failed", missing: ["user.email"] },
+    },
+  });
+  expect(gitIdentityNote(partial as LoginView, messages("en"))).toEqual({
+    set: false,
+    message: messages("en").toolsGitIdentityNotSet,
+  });
+  // Present needs no word, and neither does a sign-in without the step.
+  expect(
+    gitIdentityNote(
+      signedIn({ state: "present" }) as LoginView,
+      messages("en"),
+    ),
+  ).toBeNull();
+  expect(
+    gitIdentityNote(signedIn(undefined) as LoginView, messages("en")),
+  ).toBeNull();
+  for (const gitIdentity of [
+    { state: "set", fields: ["user.signingkey"], identity },
+    { state: "set", fields: ["user.name"] },
+    { state: "set", fields: [], identity },
+    {
+      state: "set",
+      fields: ["user.name"],
+      identity,
+      incomplete: { reason: "secret", missing: ["user.email"] },
+    },
+    {
+      state: "set",
+      fields: ["user.name"],
+      identity,
+      incomplete: { reason: "write-failed", missing: [] },
+    },
+    { state: "not-set", reason: "secret" },
+    { state: "not-set", reason: "write-failed", missing: "user.name" },
+    { state: "maybe" },
+    "set",
+  ])
+    expect(signedIn(gitIdentity)).toBeNull();
 });
 
 test("the SSH outcome of a gh sign-in is read only in its exact form and becomes plain sentences", () => {
@@ -879,6 +1495,15 @@ test("the SSH outcome of a gh sign-in is read only in its exact form and becomes
     expect(
       sshOutcome({ kind: "signed-in", tool: "composio" }, copy),
     ).toBeNull();
+    // A gh sign-in that says nothing of the key is not a plain success:
+    // not linked, as far as this Launchpad knows (Pablo's review of #524).
+    expect(
+      sshOutcome({ kind: "signed-in", tool: "gh", account: "octocat" }, copy),
+    ).toEqual({
+      linked: false,
+      message: copy.toolsSshNotLinkedDone.replace("{account}", "octocat"),
+      detail: copy.toolsSshFailureUnverified,
+    });
     expect(
       loginEndMessage(
         { kind: "failed", tool: "gh", reason: "not-signed-in" },
@@ -1024,33 +1649,24 @@ test("install, login end, organizations and logout answers become one sentence e
         .replace("{name}", "composio")
         .replace("{account}", "a@b.c (Org)"),
     );
+    // The select names the organizations; the current one is its value.
     expect(
-      organizationChoices(
-        {
-          kind: "composio-organizations",
-          organizations: [
-            { id: "org_1", name: "First", current: true },
-            { id: "org_2", name: "Second", current: false },
-          ],
-        },
-        copy,
-      ),
+      organizationChoices({
+        kind: "composio-organizations",
+        organizations: [
+          { id: "org_1", name: "First", current: true },
+          { id: "org_2", name: "Second", current: false },
+        ],
+      }),
     ).toEqual([
-      {
-        id: "org_1",
-        label: copy.toolsComposioOrgCurrent.replace("{name}", "First"),
-        current: true,
-      },
+      { id: "org_1", label: "First", current: true },
       { id: "org_2", label: "Second", current: false },
     ]);
     expect(
-      organizationChoices(
-        {
-          kind: "composio-organizations",
-          organizations: [{ id: "a b", name: "x", current: true }],
-        },
-        copy,
-      ),
+      organizationChoices({
+        kind: "composio-organizations",
+        organizations: [{ id: "a b", name: "x", current: true }],
+      }),
     ).toBeNull();
     expect(
       logoutOutcome(
@@ -1072,6 +1688,46 @@ test("install, login end, organizations and logout answers become one sentence e
       detail: copy.toolsSignOutFailedDetail.replace("{reason}", "tool-exit"),
     });
   }
+});
+
+// The end-to-end test of 2026-10-19: "Odpojit" on Composio's card said
+// "composio: odhlášeno v tomto Prostředí. Poskytovatel přihlášení eviduje…".
+// The sentence stands on the tool's own card, so it names no tool id, and
+// it says in plain words what happened, for every tool alike.
+test("a sign-out says what happened in the person's words, without the tool's id", () => {
+  const answers = [
+    [{ kind: "logged-out", revocation: "local-only" }, "composio"],
+    [{ kind: "logged-out", revocation: "local-only" }, "gh"],
+    [{ kind: "logged-out", revocation: "remote" }, "wacli"],
+    [{ kind: "logout-failed", reason: "tool-exit" }, "gh"],
+  ] as const;
+  for (const locale of ["cs", "en"] as const) {
+    const copy = messages(locale);
+    for (const [answer, name] of answers) {
+      const { message } = logoutOutcome(answer, name, copy);
+      expect(message).not.toContain(name);
+      expect(message).not.toContain("{");
+      expect(message.charAt(0)).toBe(message.charAt(0).toUpperCase());
+    }
+  }
+  expect(
+    logoutOutcome(
+      { kind: "logged-out", revocation: "local-only" },
+      "composio",
+      messages("cs"),
+    ).message,
+  ).toBe(
+    "Odpojeno v tomto Prostředí. Ve vašem účtu u poskytovatele zůstane přístup povolený, dokud ho tam nezrušíte.",
+  );
+  expect(
+    logoutOutcome(
+      { kind: "logged-out", revocation: "local-only" },
+      "composio",
+      messages("en"),
+    ).message,
+  ).toBe(
+    "Disconnected in this Environment. Your account with the provider keeps the access allowed until you remove it there.",
+  );
 });
 
 test("a note request carries the full next set of notes, sorted; a draft is checked like the Folder state", () => {
@@ -1302,4 +1958,406 @@ test("a tool signed in before the sign-in says so, in both languages", () => {
     ).toBe(copy.toolsLoginAlreadySignedIn.replace("{name}", "wacli"));
     expect(copy.toolsLoginAlreadySignedIn).not.toBe(copy.toolsLoginSignedIn);
   }
+});
+
+// What the guide of Nástroje's "?" can point at (decision F56's addendum (2)
+// of 2026-10-18; Pablo's review of #503): a sign-in or a connection someone
+// made, and a switch the person can move; nothing where there is none, so
+// the guide leaves those steps out.
+test("the guide's targets on connecting and on the switch are only what a person can use there", () => {
+  const en = messages("en");
+  const signedIn = {
+    installed: true,
+    signIn: { state: "signed-in", account: "a@example.com" },
+  } as const;
+  const gh = tool({ name: "gh", command: "gh", tier: "required", ...signedIn });
+  const targets = (tools: readonly ToolOverview[], brokered = false) =>
+    toolGuideTargets(toolGroups(tools, en), en, brokered);
+  // A sign-in to make: its button, and the first switch.
+  expect(
+    targets([
+      gh,
+      tool({ installed: true }),
+      tool({ name: "wacli", command: "wacli", tier: "optional" }),
+    ]),
+  ).toEqual({
+    connect: { tool: "composio", part: "action" },
+    agents: { tool: "composio" },
+  });
+  // Adding and connecting counts too.
+  expect(targets([tool()]).connect).toEqual({
+    tool: "composio",
+    part: "action",
+  });
+  // Everything connected: the first connection made, as its line says it.
+  expect(
+    targets([
+      gh,
+      tool(signedIn),
+      tool({ name: "wacli", command: "wacli", tier: "optional", ...signedIn }),
+    ]),
+  ).toEqual({
+    connect: { tool: "gh", part: "state" },
+    agents: { tool: "composio" },
+  });
+  // A Team Environment: gh works as the Organization's identity and signs
+  // nobody in; a team account connected here is the connection.
+  expect(targets([gh, tool(signedIn)], true)).toEqual({
+    connect: { tool: "composio", part: "state" },
+    agents: { tool: "composio" },
+  });
+  // A Team Environment with gh alone: nothing to connect, no switch.
+  expect(targets([gh], true)).toEqual({ connect: null, agents: null });
+  // gh missing on a Team Environment is installed only, never signed in.
+  expect(
+    targets([tool({ name: "gh", command: "gh", tier: "required" })], true),
+  ).toEqual({ connect: null, agents: null });
+  // A tool the Organization does not allow: neither connected nor switched
+  // here.
+  expect(
+    targets([tool({ ...signedIn, organization: { allowed: false } })]),
+  ).toEqual({ connect: null, agents: null });
+  // The vault's and Executor's rows, an agent's tool and a tool not offered
+  // here are none of a person's sign-ins.
+  expect(
+    targets([
+      tool({ name: "bitwarden", command: "bw", installed: true }),
+      tool({ name: "executor", command: "executor", tier: "required" }),
+      tool({ name: "neon", command: "neon", setup: "agent" }),
+      tool({ name: "wacli", command: "wacli", offered: false }),
+    ]).connect,
+  ).toBeNull();
+  expect(targets([])).toEqual({ connect: null, agents: null });
+});
+
+// #515 (F19's addendum of 2026-10-19): Nástroje never draws gh connected in
+// the success colour while this Environment does not reach GitHub over SSH
+// as its account, and it names a key it could not verify.
+test("Nástroje: gh connected but SSH not working is not drawn as connected, and an unverified key is named", () => {
+  for (const locale of ["en", "cs"] as const) {
+    const copy = messages(locale);
+    const gh = (state: "linked" | "not-linked" | "unknown", brokered = false) =>
+      connectionLine(
+        tool({
+          name: "gh",
+          command: "gh",
+          tier: "required",
+          installed: true,
+          signIn: { state: "signed-in", account: "octo", ssh: { state } },
+        }),
+        copy,
+        brokered,
+      );
+    const who = copy.toolsSignedInAs.replace("{account}", "octo");
+    // Only a working link is "signed-in", the success colour of the line.
+    expect(gh("linked")).toEqual({ text: who, state: "signed-in", ssh: null });
+    expect(gh("not-linked")).toEqual({
+      text: who,
+      state: "incomplete",
+      ssh: copy.toolsSshNotLinked,
+    });
+    expect(gh("unknown")).toEqual({
+      text: who,
+      state: "unverified",
+      ssh: copy.toolsSshUnknown,
+    });
+    // A Team Environment works through Lazurio for GitHub: its line names
+    // that, never a person's key.
+    expect(gh("not-linked", true).ssh).toBe(copy.toolsSshTeam);
+    // A signed-in gh whose status has no SSH part (its shape allows that) is
+    // not known to work either: never the success colour (Pablo's review of
+    // #524). A Team Environment's and another tool's line stay as they are.
+    const withoutSsh = (name: string, brokered = false) =>
+      connectionLine(
+        tool({
+          name,
+          command: name,
+          installed: true,
+          signIn: { state: "signed-in", account: "octo" },
+        }),
+        copy,
+        brokered,
+      );
+    expect(withoutSsh("gh")).toEqual({
+      text: who,
+      state: "unverified",
+      ssh: copy.toolsSshUnknown,
+    });
+    expect(withoutSsh("gh", true)).toMatchObject({
+      state: "signed-in",
+      ssh: null,
+    });
+    expect(withoutSsh("composio")).toMatchObject({
+      state: "signed-in",
+      ssh: null,
+    });
+  }
+  expect(messages("cs").toolsSshNotLinked).toBe("SSH klíč nepropojený");
+  expect(messages("cs").toolsSshUnknown).toBe("SSH klíč neověřený");
+});
+
+// #515: Začínáme, the line in Apps and a start request open GitHub's
+// sign-in by `signInMode`: for a signed-in gh whose SSH does not work here
+// that is its SSH link.
+test("opening a tool's sign-in from outside its row: its flow, or the SSH link of a signed-in gh", () => {
+  const copy = messages("cs");
+  const gh = (signIn?: ToolOverview["signIn"], installed = true) =>
+    tool({
+      name: "gh",
+      command: "gh",
+      tier: "required",
+      installed,
+      ...(signIn === undefined ? {} : { signIn }),
+    });
+  expect(signInMode(gh(undefined, false), copy)).toBe("install");
+  expect(signInMode(gh({ state: "signed-out" }), copy)).toBe("login");
+  expect(
+    signInMode(
+      gh({ state: "signed-in", account: "o", ssh: { state: "not-linked" } }),
+      copy,
+    ),
+  ).toBe("ssh");
+  expect(
+    signInMode(
+      gh({ state: "signed-in", account: "o", ssh: { state: "linked" } }),
+      copy,
+    ),
+  ).toBeNull();
+  // Without an SSH part it is not known to work: its SSH link (Pablo's
+  // review of #524).
+  expect(signInMode(gh({ state: "signed-in", account: "o" }), copy)).toBe(
+    "ssh",
+  );
+  // A Team Environment's gh is never signed in from here.
+  expect(signInMode(gh(undefined, false), copy, true)).toBeNull();
+  expect(signInMode(gh({ state: "signed-out" }), copy, true)).toBeNull();
+  expect(signInMode(tool({ installed: true }), copy)).toBe("login");
+});
+
+// Matěj 2026-10-28: Integrace's card for an app its tool connects, and
+// Začínáme, open Settings → Tools at the tool's row where its sign-in cannot
+// open in place; the control a person acts on next takes the focus.
+test("Settings → Tools opened for one tool focuses what is left to do: the sign-in, the setup, else the switch", () => {
+  const copy = messages("cs");
+  const wacli = (overrides: Partial<ToolOverview>) =>
+    tool({ name: "wacli", command: "wacli", tier: "optional", ...overrides });
+  // Not installed, or signed out: its sign-in (with the installation).
+  expect(revealControl(wacli({ installed: false }), copy)).toBe("curated");
+  expect(
+    revealControl(
+      wacli({ installed: true, signIn: { state: "signed-out" } }),
+      copy,
+    ),
+  ).toBe("curated");
+  // Installed and signed in, only off for agents: its switch.
+  expect(
+    revealControl(
+      wacli({ installed: true, signIn: { state: "signed-in", account: "1" } }),
+      copy,
+    ),
+  ).toBe("toggle");
+  // Working and on: nothing left to do there.
+  expect(
+    revealControl(
+      wacli({
+        installed: true,
+        enabled: true,
+        signIn: { state: "signed-in", account: "1" },
+      }),
+      copy,
+    ),
+  ).toBeNull();
+  // A tool an agent sets up: "Připojit s pomocí agenta".
+  expect(
+    revealControl(
+      tool({ name: "neon", command: "neon", setup: "agent", tier: "optional" }),
+      copy,
+    ),
+  ).toBe("agent");
+  // gh signed in without a working SSH key: "Link SSH key".
+  expect(
+    revealControl(
+      tool({
+        name: "gh",
+        command: "gh",
+        tier: "required",
+        installed: true,
+        signIn: {
+          state: "signed-in",
+          account: "o",
+          ssh: { state: "not-linked" },
+        },
+      }),
+      copy,
+    ),
+  ).toBe("link-ssh");
+  // Not offered here: no switch to turn on, and no sign-in.
+  expect(revealControl(wacli({ offered: false }), copy)).toBeNull();
+  // The Organization does not allow it: no sign-in, and its switch does not
+  // move (the row disables it by the same rule): nothing to act on, also
+  // where it is installed and signed in (Pablo's review of #709).
+  expect(
+    revealControl(
+      wacli({ installed: true, organization: { allowed: false } }),
+      copy,
+    ),
+  ).toBeNull();
+  expect(
+    revealControl(
+      wacli({
+        installed: true,
+        signIn: { state: "signed-in", account: "1" },
+        organization: { allowed: false },
+      }),
+      copy,
+    ),
+  ).toBeNull();
+  // Allowed by the Organization explicitly: as without its word.
+  expect(
+    revealControl(
+      wacli({
+        installed: true,
+        signIn: { state: "signed-in", account: "1" },
+        organization: { allowed: true },
+      }),
+      copy,
+    ),
+  ).toBe("toggle");
+});
+
+// #516 (F19's addendum of 2026-10-19): closing the shared sign-in dialog (its
+// ×, Escape) never ends a sign-in that runs; it detaches it. Only "Zrušit"
+// cancels, offered only while a code, link or QR code waits for the person.
+test("closing the sign-in dialog detaches a running sign-in and ends nothing; Zrušit only while a code waits", () => {
+  expect(loginCloseAction("waiting")).toBe("detach");
+  expect(loginCloseAction("linking")).toBe("detach");
+  for (const phase of ["confirm", "installing", "signed-in", "failed"] as const)
+    expect([phase, loginCloseAction(phase)]).toEqual([phase, "close"]);
+  expect(loginCancelOffered({ phase: "waiting", challenge: true })).toBe(true);
+  // Starting, before the code: nothing to cancel yet; the SSH key's steps
+  // after the code: no cancel at all.
+  expect(loginCancelOffered({ phase: "waiting", challenge: false })).toBe(
+    false,
+  );
+  for (const phase of [
+    "confirm",
+    "installing",
+    "linking",
+    "signed-in",
+    "failed",
+  ] as const)
+    expect(loginCancelOffered({ phase, challenge: true })).toBe(false);
+  for (const locale of ["en", "cs"] as const) {
+    const copy = messages(locale);
+    // While the sign-in finishes, the dialog never says it is connected: it
+    // says it finishes, and that the window may be closed.
+    const linking = loginProgress(
+      {
+        kind: "pending",
+        tool: "gh",
+        session: "0".repeat(32),
+        expiresAt: "2026-10-19T12:00:00.000Z",
+        step: "ssh-key",
+      },
+      copy,
+    );
+    expect(linking).toEqual({
+      status: copy.toolsLoginLinking,
+      detail: copy.toolsLoginFinishingDetail,
+    });
+    expect(linking.status).not.toMatch(/Připojeno|Connected/);
+  }
+  expect(messages("cs").toolsLoginLinking).toBe("Dokončuji připojení…");
+  expect(messages("cs").toolsLoginFinishingDetail).toBe(
+    "Okno můžete zavřít, Lazurio připojení dokončí samo.",
+  );
+  expect(messages("cs").toolsLoginCancel).toBe("Zrušit");
+  expect(messages("en").toolsLoginCancel).toBe("Cancel");
+});
+
+// #516: a poll that gets no answer ends nothing; the page asks again until
+// the session's own end has surely passed. Začínáme sees a sign-in the page
+// runs as waiting for the person or finishing.
+test("a missed poll ends nothing until the session's own end has passed; a running sign-in waits or finishes", () => {
+  const end = Date.parse("2026-10-19T12:15:00.000Z");
+  expect(loginPollGivenUp(end, end - 1_000)).toBe(false);
+  expect(loginPollGivenUp(end, end + loginPollGraceMs)).toBe(false);
+  expect(loginPollGivenUp(end, end + loginPollGraceMs + 1)).toBe(true);
+  expect(loginPollGivenUp(null, end + 3_600_000)).toBe(false);
+  expect(loginFlowState("waiting")).toBe("waiting");
+  expect(loginFlowState("linking")).toBe("finishing");
+  for (const phase of ["confirm", "installing", "signed-in", "failed"] as const)
+    expect(loginFlowState(phase)).toBeNull();
+});
+
+// #516, the Integrace thread's note: a session answers its end only once, so
+// the sign-in the dialog holds has one poll loop across its window hiding
+// and showing again. Showing it again while a poll is under way starts no
+// second one; that poll's answer, the end included, comes once.
+test("one poll loop per sign-in: showing it again while a poll is under way asks once, and its end comes once", async () => {
+  const timers: { action: () => void; ms: number }[] = [];
+  const asked: ((value: unknown) => void)[] = [];
+  const answers: unknown[] = [];
+  const loop = createLoginPoll({
+    ask: () =>
+      new Promise((resolve) =>
+        asked.push((value) => resolve({ answered: true, value })),
+      ),
+    answered: (answer) =>
+      answers.push(answer.answered ? answer.value : "no answer"),
+    setTimer: (action, ms) => {
+      const timer = { action, ms };
+      timers.push(timer);
+      return timer;
+    },
+    clearTimer: (timer) => {
+      const index = timers.indexOf(timer as (typeof timers)[number]);
+      if (index !== -1) timers.splice(index, 1);
+    },
+  });
+  const fire = () => timers.shift()?.action();
+  // The first poll after the interval; a second schedule plans nothing more.
+  loop.schedule();
+  loop.schedule();
+  expect(timers.map((timer) => timer.ms)).toEqual([2_000]);
+  fire();
+  expect(asked).toHaveLength(1);
+  // The window hides and shows again while that poll is under way: no
+  // second poll.
+  loop.now();
+  loop.schedule();
+  expect(timers).toEqual([]);
+  expect(asked).toHaveLength(1);
+  // Its answer, the end, comes once.
+  asked[0]?.({ kind: "signed-in", tool: "gh" });
+  await Bun.sleep(0);
+  expect(answers).toEqual([{ kind: "signed-in", tool: "gh" }]);
+  // Showing it again between polls asks at once, in place of the planned one.
+  loop.schedule();
+  loop.now();
+  expect(timers.map((timer) => timer.ms)).toEqual([0]);
+  fire();
+  expect(asked).toHaveLength(2);
+  // Stopped (a new start, Zrušit, the end): an answer under way counts for
+  // nothing, and nothing is planned again.
+  loop.stop();
+  asked[1]?.({ kind: "none", tool: "gh" });
+  await Bun.sleep(0);
+  expect(answers).toHaveLength(1);
+  loop.schedule();
+  loop.now();
+  expect(timers).toEqual([]);
+  // A failed request is no answer, which the dialog asks again after.
+  const failing = createLoginPoll({
+    ask: () => Promise.reject(new Error("offline")),
+    answered: (answer) => answers.push(answer.answered ? "answer" : "none"),
+    setTimer: (action) => {
+      action();
+      return null;
+    },
+    clearTimer: () => undefined,
+  });
+  failing.schedule();
+  await Bun.sleep(0);
+  expect(answers.at(-1)).toBe("none");
 });

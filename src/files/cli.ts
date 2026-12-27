@@ -18,22 +18,24 @@ import {
   isRefused,
   openDocuments,
 } from "./documents";
-import { filesUrlPath } from "./rules";
+import { type FilesPlace, filesPlaces, filesUrlPath } from "./rules";
 
 /** `lazurio files link <path>`: the link an agent hands the Operator for a
- * file or folder in the Documents folder (decision F35). The same rules and
- * Documents adapter as the Launchpad's Files page; it records nothing. */
+ * file or folder in the Documents folder (decision F35), or in the Downloads
+ * folder (its addendum of 2026-12-03). The same rules and adapter as the
+ * Launchpad's Files page; it records nothing. */
 export const filesHelp = `files link <path> [--folder <absolute Folder>] [--json]
   The link to a file or folder in the Documents folder of this account
-  (~/Documents), for the Operator. The path is absolute or relative to the
-  current directory and must exist inside ~/Documents; a name starting with a
-  dot is never served. In a Remote Environment with a recorded entry it
-  prints <Launchpad origin>/files/<path>: the link opens in the Operator's
-  browser behind the Environment's sign-in and downloads the file (a folder
-  opens on the Files page). Without an entry it prints the absolute path: on
-  a workstation the file is already on the Operator's computer. A path
-  outside ~/Documents, hidden or missing is refused: save or copy the file
-  into ~/Documents/<task>/ first. --json prints {kind: "files-link", hosted,
+  (~/Documents) or in its Downloads folder (~/Downloads), for the user. The
+  path is absolute or relative to the current directory and must exist
+  inside one of them; a name starting with a dot is never served. In a
+  Remote Environment with a recorded entry it prints <Launchpad
+  origin>/files/<path>, or /downloads/<path> for ~/Downloads: the link opens
+  in the user's browser behind the Environment's sign-in and downloads the
+  file (a folder opens on the Files page). Without an entry it prints the
+  absolute path: on a workstation the file is already on the user's
+  computer. A path outside both folders, hidden or missing is refused: save
+  or copy the file into ~/Documents/<task>/ first. --json prints {kind: "files-link", hosted,
   url} or {kind: "files-link", hosted, path}, and {kind: "blocked", reason}
   when refused. The Folder (for the entry) is found as for lazurio doctor.
   Exit status: 0 a link or path, 2 refused or usage, 1 failure.`;
@@ -50,7 +52,7 @@ const explanations: Readonly<Record<"cs" | "en", Record<LinkRefusal, string>>> =
   {
     en: {
       "outside-documents":
-        "The path is not inside ~/Documents. Save or copy the file into ~/Documents/<task>/ first, then run lazurio files link again.",
+        "The path is not inside ~/Documents or ~/Downloads. Save or copy the file into ~/Documents/<task>/ first, then run lazurio files link again.",
       "path-hidden":
         "A name on the path starts with a dot: hidden files and folders are never served. Save the file under a visible name in ~/Documents/<task>/.",
       "path-invalid":
@@ -66,15 +68,15 @@ const explanations: Readonly<Record<"cs" | "en", Record<LinkRefusal, string>>> =
     },
     cs: {
       "outside-documents":
-        "Cesta neleží v ~/Documents. Nejdřív soubor ulož nebo zkopíruj do ~/Documents/<úkol>/ a pak spusť lazurio files link znovu.",
+        "Cesta neleží v ~/Documents ani v ~/Downloads. Nejdřív soubor uložte nebo zkopírujte do ~/Documents/<úkol>/ a pak spusťte lazurio files link znovu.",
       "path-hidden":
-        "Jméno v cestě začíná tečkou: skryté soubory a složky se nikdy nezpřístupňují. Ulož soubor pod viditelným jménem do ~/Documents/<úkol>/.",
+        "Jméno v cestě začíná tečkou: skryté soubory a složky se nikdy nezpřístupňují. Uložte soubor pod viditelným jménem do ~/Documents/<úkol>/.",
       "path-invalid":
-        "Jméno v cestě nejde zpřístupnit (řídicí znak, oddělovač nebo příliš dlouhé jméno). Ulož soubor pod obyčejným jménem do ~/Documents/<úkol>/.",
+        "Jméno v cestě nejde zpřístupnit (řídicí znak, oddělovač nebo příliš dlouhé jméno). Uložte soubor pod obyčejným jménem do ~/Documents/<úkol>/.",
       "not-found":
-        "Na téhle cestě nic není. Nejdřív soubor ulož do ~/Documents/<úkol>/.",
+        "Na této cestě nic není. Nejdřív soubor uložte do ~/Documents/<úkol>/.",
       "not-regular":
-        "Tohle není soubor ani složka. Zpřístupňují se jen soubory a složky v ~/Documents.",
+        "Toto není soubor ani složka. Zpřístupňují se jen soubory a složky v ~/Documents.",
       "not-directory": "Není to složka.",
       "not-file": "Není to soubor.",
       "documents-unavailable":
@@ -84,16 +86,16 @@ const explanations: Readonly<Record<"cs" | "en", Record<LinkRefusal, string>>> =
 
 const notes = {
   hosted: {
-    en: "Hand this link to the Operator instead of the path: it opens in their browser behind this Environment's sign-in and downloads the file (a folder opens on the Files page).",
-    cs: "Předej Operátorovi tenhle odkaz místo cesty: otevře se mu v prohlížeči za přihlášením tohohle Environmentu a soubor stáhne (složka se otevře na stránce Soubory).",
+    en: "Hand this link to the user instead of the path: it opens in their browser behind this Environment's sign-in and downloads the file (a folder opens on the Files page).",
+    cs: "Předej uživateli tento odkaz místo cesty: otevře se mu v prohlížeči za přihlášením tohoto Prostředí a soubor stáhne (složka se otevře na stránce Soubory).",
   },
   local: {
     en: "This Environment has no hosted entry: the file is already on this computer, at this path.",
-    cs: "Tenhle Environment nemá hostovaný vstup: soubor už je na tomhle počítači, na téhle cestě.",
+    cs: "Toto Prostředí nemá hostovaný vstup: soubor už je na tomto počítači, na této cestě.",
   },
   remote: {
     en: "This Remote Environment records no hosted entry yet, so there is no browser link: the file lies at this path here.",
-    cs: "Tenhle Remote Environment zatím nemá zaznamenaný hostovaný vstup, takže odkaz do prohlížeče neexistuje: soubor leží tady na téhle cestě.",
+    cs: "Toto Prostředí zatím nemá zaznamenaný hostovaný vstup, takže odkaz do prohlížeče neexistuje: soubor leží tady na této cestě.",
   },
 } as const;
 
@@ -157,32 +159,49 @@ export async function runFilesCommand(
             }),
       });
     const absolute = resolve(context.cwd, target);
-    const documents = await openDocuments(
-      {
-        home: accountHome(context.env, context.platform),
-        platform: context.platform,
-        folder,
-      },
-      { create: false },
-    );
-    if (isRefused(documents))
-      return refuse(
-        documents.refusal === "not-found"
-          ? "outside-documents"
-          : documents.refusal,
-      );
-    // Where the path really leads, then whether that is inside ~/Documents
-    // and visible, by the same rules the Files page applies to a request.
+    const host = {
+      home: accountHome(context.env, context.platform),
+      platform: context.platform,
+      folder,
+    };
+    // Where the path really leads, then in which served folder that lies,
+    // visible, by the same rules the Files page applies to a request.
     let real: string;
     try {
       real = await realpath(absolute);
     } catch {
-      return refuse("not-found");
+      // As before: no usable Documents folder is said first.
+      const documents = await openDocuments(host, { create: false });
+      return refuse(
+        isRefused(documents) && documents.refusal !== "not-found"
+          ? documents.refusal
+          : "not-found",
+      );
     }
-    const resolved = await documentAt(documents, real);
-    if (isRefused(resolved)) return refuse(resolved.refusal);
+    let found: Readonly<{
+      place: FilesPlace;
+      segments: readonly string[];
+    }> | null = null;
+    let unusable: LinkRefusal | null = null;
+    for (const place of filesPlaces) {
+      const opened = await openDocuments(host, { create: false, place });
+      if (isRefused(opened)) {
+        if (place === "documents" && opened.refusal !== "not-found")
+          unusable = opened.refusal;
+        continue;
+      }
+      const resolved = await documentAt(opened, real);
+      if (!isRefused(resolved)) {
+        found = { place, segments: resolved.segments };
+        break;
+      }
+      // Inside this folder, but not served (hidden, refused, special).
+      if (resolved.refusal !== "outside-documents")
+        return refuse(resolved.refusal);
+    }
+    if (found === null) return refuse(unusable ?? "outside-documents");
     if (entry !== null) {
-      const url = `${entry.externalOrigin}${filesUrlPath(resolved.segments)}`;
+      const url = `${entry.externalOrigin}${filesUrlPath(found.segments, found.place)}`;
       return Object.freeze({
         code: exitOk,
         ...(json

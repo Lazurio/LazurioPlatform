@@ -1,14 +1,19 @@
 import type { Server, ServerWebSocket } from "bun";
 import type { EnvironmentIdentity } from "../../shell/view";
+import { hubRequestOf } from "../contract/platform";
+import {
+  browserViewUrl,
+  isStrip,
+  navigableAddress,
+  viewEnvironmentId,
+  viewFrameAncestors,
+  viewPath,
+  viewPathTab,
+} from "../contract/pure";
 import { viewScript } from "./bundle" with { type: "macro" };
 import { browserSocketUrl, type CdpConnection, connectCdp } from "./cdp";
-import { isStrip } from "./holds";
-import {
-  BrowserHub,
-  type HubSeams,
-  navigableAddress,
-  type Viewer,
-} from "./hub";
+import { maxUploadBytes, readUpload, type Upload } from "./files";
+import { BrowserHub, type HubSeams, type Viewer } from "./hub";
 import { viewPage } from "./page";
 import { parseClientMessage } from "./protocol";
 
@@ -37,7 +42,6 @@ export type ViewServiceOptions = Readonly<{
 type SocketData = { targetId: string; viewer: Viewer | null };
 
 const script = viewScript();
-const maxUploadBytes = 256 * 1024 * 1024;
 
 /** How long a page waits for its Environment's identity: the Launchpad's
  * page waits as long for its boot document. */
@@ -75,46 +79,6 @@ export function pageIdentitySource(
   };
 }
 
-/** `frame-ancestors` for the view: the Environment's own origins, the
- * siblings of the view's host (`https://*.<vm>.<org>.lazurio.io`), and the
- * T3 Code or Launchpad of another Environment that asks for the page, named by
- * the request's `Referer` (root decision 0191, addendum of 2026-10-09). No
- * other page frames it: the gateway's sign-in still decides who sees it, and
- * this keeps the views out of other Organizations' apps. A host with fewer
- * than three labels (a test on localhost) is framed by itself only. */
-export function frameAncestors(
-  origin: string,
-  referer?: string | null,
-): string {
-  const host = new URL(origin).hostname;
-  const labels = host.split(".");
-  if (labels.length < 3) return "'self'";
-  const siblings = labels.slice(1).join(".");
-  const shell = appShellOrigin(referer);
-  return shell === null || new URL(shell).hostname.endsWith(`.${siblings}`)
-    ? `'self' https://*.${siblings}`
-    : `'self' https://*.${siblings} ${shell}`;
-}
-
-/** The apps that frame views of the Environment browser in their right panel:
- * T3 Code and the Launchpad of an Environment on lazurio.io. */
-const APP_SHELL =
-  /^https:\/\/(?:t3code|launchpad)\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+lazurio\.io$/;
-
-/** The origin of `referer` when it is such an app, else null. */
-export function appShellOrigin(
-  referer: string | null | undefined,
-): string | null {
-  if (!referer) return null;
-  let url: URL;
-  try {
-    url = new URL(referer);
-  } catch {
-    return null;
-  }
-  return APP_SHELL.test(url.origin) ? url.origin : null;
-}
-
 export function pageHeaders(
   origin: string,
   referer?: string | null,
@@ -132,7 +96,7 @@ export function pageHeaders(
       `connect-src 'self' ${socket}`,
       "base-uri 'none'",
       "form-action 'none'",
-      `frame-ancestors ${frameAncestors(origin, referer)}`,
+      `frame-ancestors ${viewFrameAncestors(origin, referer)}`,
     ].join("; "),
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
@@ -149,10 +113,12 @@ const json = (body: unknown, status = 200) =>
     },
   });
 
-const livePath = /^\/t\/([0-9A-Fa-f]{32})\/live$/;
-const filesPath = /^\/t\/([0-9A-Fa-f]{32})\/files$/;
-const viewPath = /^\/t\/([0-9A-Fa-f]{32})$/;
-const tabsPath = /^\/\.lazurio\/tabs(?:\/([0-9A-Fa-f]{32})\/(close|restore))?$/;
+/** The tab a path of one remote tab's view names, `/t/<id>` followed by
+ * `suffix`: the view's own path (`viewPathTab`), its id in either case, given
+ * in upper case (decision F50, C1). A request is routed by its path alone;
+ * its query is not read here. */
+const tabOfPath = (path: string, suffix: "/live" | "/files"): string | null =>
+  path.endsWith(suffix) ? viewPathTab(path.slice(0, -suffix.length)) : null;
 const maxTabsBodyBytes = 8 * 1024;
 
 export type RequestDecision =
@@ -166,6 +132,8 @@ export type RequestDecision =
   | Readonly<{ kind: "open" }>
   | Readonly<{ kind: "close"; targetId: string }>
   | Readonly<{ kind: "restore"; targetId: string }>
+  | Readonly<{ kind: "sleep"; targetId: string }>
+  | Readonly<{ kind: "wake"; targetId: string }>
   | Readonly<{ kind: "refused"; status: number; error: string }>;
 
 /** What a request is, after the Host and Origin checks (F39 point 8).
@@ -192,8 +160,10 @@ export function classifyRequest(
     return request.host === own.host || loopback
       ? { kind: "health" }
       : { kind: "refused", status: 421, error: "wrong-host" };
-  const tabs = tabsPath.exec(path);
-  if (tabs !== null) {
+  // A tab is named by its id in either case (decision F50, C1); any other
+  // segment is no path of these requests (the contract's `hubRequestOf`).
+  const hub = hubRequestOf(path);
+  if (hub !== null) {
     // The Launchpad's requests (F47 point 6): through the gateway, which
     // sends the view's own host, they do not exist. Pages in the
     // Environment's own browser reach the loopback too, and a browser always
@@ -201,28 +171,25 @@ export function classifyRequest(
     if (!loopback) return { kind: "refused", status: 404, error: "not-found" };
     if (request.origin !== null || (request.fetchSite ?? null) !== null)
       return { kind: "refused", status: 403, error: "browser-request" };
-    const targetId = tabs[1]?.toUpperCase();
-    if (targetId === undefined) {
+    if (hub.kind === "tabs") {
       if (request.method === "GET") return { kind: "tabs" };
       if (request.method === "POST") return { kind: "open" };
       return { kind: "refused", status: 405, error: "method-not-allowed" };
     }
     if (request.method !== "POST")
       return { kind: "refused", status: 405, error: "method-not-allowed" };
-    return tabs[2] === "close"
-      ? { kind: "close", targetId }
-      : { kind: "restore", targetId };
+    return { kind: hub.kind, targetId: hub.targetId };
   }
   if (request.host !== own.host)
     return { kind: "refused", status: 421, error: "wrong-host" };
   const sameOrigin = request.origin === own.origin;
-  const live = livePath.exec(path);
+  const live = tabOfPath(path, "/live");
   if (live !== null) {
     if (request.method !== "GET" || !request.upgrade)
       return { kind: "refused", status: 426, error: "upgrade-required" };
     if (!sameOrigin)
       return { kind: "refused", status: 403, error: "wrong-origin" };
-    return { kind: "live", targetId: (live[1] as string).toUpperCase() };
+    return { kind: "live", targetId: live };
   }
   if (path === "/api/tabs") {
     if (request.method !== "POST")
@@ -231,17 +198,17 @@ export function classifyRequest(
       return { kind: "refused", status: 403, error: "wrong-origin" };
     return { kind: "create" };
   }
-  const files = filesPath.exec(path);
+  const files = tabOfPath(path, "/files");
   if (files !== null) {
     if (request.method !== "POST")
       return { kind: "refused", status: 405, error: "method-not-allowed" };
     if (!sameOrigin)
       return { kind: "refused", status: 403, error: "wrong-origin" };
-    return { kind: "files", targetId: (files[1] as string).toUpperCase() };
+    return { kind: "files", targetId: files };
   }
   if (request.method !== "GET" && request.method !== "HEAD")
     return { kind: "refused", status: 405, error: "method-not-allowed" };
-  if (path === "/" || viewPath.test(path)) return { kind: "page" };
+  if (path === "/" || viewPathTab(path) !== null) return { kind: "page" };
   if (path === "/assets/view.js") return { kind: "script" };
   return { kind: "refused", status: 404, error: "not-found" };
 }
@@ -253,7 +220,12 @@ export type ViewService = Readonly<{
 }>;
 
 export function startViewService(options: ViewServiceOptions): ViewService {
-  const hub = new BrowserHub(options.hub);
+  // This Environment's own names (C3) for the pages only the person's own
+  // browser opens (C20), from the view's origin.
+  const hub = new BrowserHub({
+    ...options.hub,
+    environment: options.hub.environment ?? viewEnvironmentId(options.origin),
+  });
   const identity =
     options.identity === undefined
       ? async () => null
@@ -280,10 +252,13 @@ export function startViewService(options: ViewServiceOptions): ViewService {
         case "refused":
           return json({ error: decision.error }, decision.status);
         case "health":
+          // `github`: whom the browser's github.com sign-in names, a public
+          // login or null (#504); `lazurio doctor` says it.
           return json(
             {
               ok: hub.connected,
               browser: hub.connected ? "connected" : "unreachable",
+              github: hub.githubLogin,
             },
             hub.connected ? 200 : 503,
           );
@@ -323,23 +298,21 @@ export function startViewService(options: ViewServiceOptions): ViewService {
           const id = await hub.createTab(size);
           return id === null
             ? json({ error: "browser-unreachable" }, 503)
-            : json({ id, view: `/t/${id}` }, 201);
+            : json({ id, view: viewPath(id) }, 201);
         }
         case "files": {
           const token = new URL(request.url).searchParams.get("token") ?? "";
           if (!/^[0-9a-f]{24}$/.test(token))
             return json({ error: "invalid-request" }, 400);
-          let files: File[];
+          let upload: Upload | null;
           try {
-            const form = await request.formData();
-            files = form
-              .getAll("file")
-              .filter((value): value is File => value instanceof File);
+            upload = readUpload(await request.formData());
           } catch {
-            return json({ error: "invalid-request" }, 400);
+            upload = null;
           }
+          if (upload === null) return json({ error: "invalid-request" }, 400);
           const done = await hub
-            .upload(decision.targetId, token, files)
+            .upload(decision.targetId, token, upload)
             .catch(() => false);
           return done
             ? new Response(null, { status: 204 })
@@ -365,10 +338,14 @@ export function startViewService(options: ViewServiceOptions): ViewService {
             (strip !== null && !isStrip(strip))
           )
             return json({ error: "invalid-request" }, 400);
-          const id = await hub.openTab(url, strip);
-          return id === null
-            ? json({ error: "browser-unreachable" }, 503)
-            : json({ id, view: `${options.origin}/t/${id}` }, 201);
+          const opened = await hub.openTab(url, strip);
+          if (opened === null)
+            return json({ error: "browser-unreachable" }, 503);
+          const view = browserViewUrl(options.origin, opened.id);
+          // A tab of the strip that shows the page already (decision F57).
+          return opened.reused
+            ? json({ id: opened.id, view, reused: true }, 200)
+            : json({ id: opened.id, view }, 201);
         }
         case "close": {
           // While the hub does not know the browser's targets it changes
@@ -386,6 +363,26 @@ export function startViewService(options: ViewServiceOptions): ViewService {
           return hub.restore(decision.targetId)
             ? json({ restored: true })
             : json({ error: "nothing-to-restore" }, 409);
+        case "sleep": {
+          // Uspat (decision F57): never a tab someone views or an agent
+          // works in; 409 says why it stays awake.
+          if (!hub.ready) return json({ error: "browser-unreachable" }, 503);
+          const outcome = await hub.sleepTab(decision.targetId);
+          return outcome.kind === "asleep"
+            ? json({ sleeping: true })
+            : outcome.kind === "not-found"
+              ? json({ error: "not-found" }, 404)
+              : json({ error: outcome.reason }, 409);
+        }
+        case "wake":
+          // Probudit (decision F57), and a tab that ended but is remembered
+          // opens again under its id (F57's addendum of 2026-11-03).
+          if (!hub.ready) return json({ error: "browser-unreachable" }, 503);
+          if (!hub.canWake(decision.targetId))
+            return json({ error: "not-found" }, 404);
+          return (await hub.wakeTab(decision.targetId))
+            ? json({ awake: true })
+            : json({ error: "browser-unreachable" }, 503);
         case "live": {
           // Upgraded even for a tab that is gone: the page can read a
           // message, not the status of a refused handshake (`open`).
@@ -413,6 +410,8 @@ export function startViewService(options: ViewServiceOptions): ViewService {
           close: () => ws.close(1000, "closed"),
           size: null,
           resize: true,
+          picture: "standard",
+          acks: false,
         };
         ws.data.viewer = viewer;
         if (hub.attach(ws.data.targetId, viewer)) return;
@@ -447,7 +446,7 @@ export function startViewService(options: ViewServiceOptions): ViewService {
   });
   hub.start();
   options.log(
-    `people's view of the Environment browser on 127.0.0.1:${server.port} for ${options.origin}`,
+    `users' view of the Environment browser on 127.0.0.1:${server.port} for ${options.origin}`,
   );
   return Object.freeze({
     server,

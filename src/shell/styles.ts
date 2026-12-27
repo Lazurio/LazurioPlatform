@@ -17,10 +17,10 @@ import { identityCss } from "./identity-styles";
 // flow of the page has one. Nothing here reaches the host page, and the host
 // page's styles do not reach in.
 
-/** The width the rail takes, one step of the design system's grid
- * (`--lz-grid-step`, `lz-rail`); the host lays its content beside it with
- * `padding-left: var(--lazurio-rail-width, 0px)`. 72 px until F36's addendum
- * of 2026-10-06. */
+/** The width the rail takes, its edge toward the app included, one step of
+ * the design system's grid (`--lz-grid-step`, `lz-rail`); the host lays its
+ * content beside it with `padding-left: var(--lazurio-rail-width, 0px)`.
+ * 72 px until F36's addendum of 2026-10-06. */
 export const railWidth = "64px";
 
 /** The list of Environments: under the picker (one space) and as the ⌘⇧E
@@ -31,7 +31,7 @@ export const railWidth = "64px";
  * the name and, quieter beside it, who it is for; the current one has the
  * quiet surface and the check. The jump's Organization heads are
  * `lz-menu__head`. */
-const switcherCss = `
+export const switcherCss = `
 dialog.switcher-dialog, .switcher-box {
   --shell-host-muted: color-mix(in oklab, var(--shell-overlay-ink) 62%, var(--lazurio-overlay));
   --shell-host-line: color-mix(in oklab, var(--shell-overlay-ink) 14%, var(--lazurio-overlay));
@@ -68,10 +68,19 @@ dialog.switcher-dialog::backdrop { background: rgb(0 0 0 / 25%); }
 .switcher-row { display: flex; width: 100%; align-items: center; gap: 10px; padding: 7px 8px; border-radius: var(--lz-radius-sm); color: var(--shell-ink); line-height: normal; text-decoration: none; }
 .switcher-row:hover, .switcher-head:hover, .is-cursor { background: var(--shell-entry-hover); }
 .switcher-row[aria-current="page"], .switcher-head[aria-current="page"] { background: var(--shell-selected); }
-.switcher-glyph { display: grid; width: 20px; height: 20px; flex: none; place-items: center; color: var(--shell-ink-muted); font-size: 10px; font-weight: var(--lz-weight-akce); }
-.switcher-copy { display: flex; min-width: 0; align-items: baseline; gap: 8px; }
-.switcher-name { flex: none; font-size: 14px; font-weight: var(--lz-weight-akce); white-space: nowrap; }
-.switcher-who { min-width: 0; overflow: hidden; color: var(--shell-ink-muted); font-size: 13px; line-height: 1.45; text-overflow: ellipsis; white-space: nowrap; }
+.switcher-glyph { display: grid; width: 24px; height: 24px; flex: none; place-items: center; color: var(--shell-ink-muted); font-size: 10px; font-weight: var(--lz-weight-akce); }
+/* A person's photo (F36's addendum of 2026-11-03): round, the size of the glyph. */
+.switcher-glyph .person-mark { width: 24px; height: 24px; font-size: 10px; }
+/* Buddy's picture on the personal Environment's line (F36's addendum of 2026-11-05). */
+.switcher-glyph .org-mark { width: 24px; height: 24px; font-size: 10px; }
+/* The name and, under it, whom it is for (F36's addendum of 2026-11-03):
+   neither is cut; a long one wraps. */
+.switcher-copy { display: flex; min-width: 0; flex-direction: column; gap: 1px; }
+.switcher-name { font-size: 14px; font-weight: var(--lz-weight-akce); overflow-wrap: anywhere; }
+.switcher-who { color: var(--shell-ink-muted); font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+/* The headings of an Organization's Environments: Lidé, Týmy, Organizace. */
+.switcher-subtitle { padding: 10px 8px 2px; color: var(--shell-ink-muted); font-size: 11px; font-weight: var(--lz-weight-akce); letter-spacing: 0.02em; text-transform: uppercase; }
+.switcher-title + .switcher-subtitle, .switcher-head + .switcher-subtitle, .switcher-group > .switcher-subtitle:first-child { padding-top: 4px; }
 .switcher-check { display: inline-flex; flex: none; align-items: center; margin-left: auto; color: var(--shell-ink); }
 .switcher-empty { margin: 12px 0 0; padding: 6px 8px; color: var(--shell-ink-muted); font-size: 13px; line-height: 1.5; }
 .switcher-foot { display: flex; flex: none; align-items: center; gap: 14px; padding: 8px 14px; border-top: 1px solid var(--shell-line); color: var(--shell-ink-muted); font-size: 12px; line-height: normal; white-space: nowrap; }
@@ -83,13 +92,20 @@ export const railCss = `${hostTokens}
 ${baseCss}
 ${switcherCss}
 /* The rail is the host's surface, paper without roles like the app's column
-   (design-system-lazurio#59), and draws no edge toward the app beside it
-   (Matěj 2026-10-04): no border, no shadow, no line. */
+   (design-system-lazurio#59). On its edge toward the app it draws one
+   hairline in the host's line (Matěj 2026-10-17, amending root decision 0187
+   point 2, by which it drew none since 2026-10-04): the role every app maps
+   from its own theme, T3 Code from its sidebar's border and MausBot from its
+   skin's hairline, the design system's line where a host sets no roles. So
+   the line follows light, dark and every theme in every app, and
+   a host draws none of its own on that side. It lies inside the rail's own
+   width, so the app beside it keeps its place, and it is an inset line, not
+   a border: a host's border colour on the rail (T3 Code's sidebar scope,
+   which the rail joins, sets one) never reaches it. */
 :host {
   --shell-surface: var(--lazurio-surface, var(--lz-paper));
-  --shell-host-tip-sub: color-mix(in srgb, var(--lazurio-surface) 70%, transparent);
 }
-:host { position: fixed; inset: 0 auto 0 0; z-index: 40; display: block; width: ${railWidth}; background: var(--shell-surface); }
+:host { position: fixed; inset: 0 auto 0 0; z-index: 40; display: block; width: ${railWidth}; background: var(--shell-surface); box-shadow: inset -1px 0 0 var(--shell-line); }
 nav { display: flex; height: 100%; flex-direction: column; align-items: center; gap: 4px; padding: 12px 0; }
 /* One corner family (prototypes-lazurio#11): every item is 40 px with
    radius-md around a 32 px mark with radius-sm, so the corners are
@@ -105,6 +121,10 @@ nav { display: flex; height: 100%; flex-direction: column; align-items: center; 
    page you are on: the design system's selected look (B3), the quiet surface
    with a hairline, as the space you are in has it. */
 .home[aria-current="page"] { background: var(--shell-selected); box-shadow: inset 0 0 0 1px var(--shell-line-strong); }
+/* The round marks (the logo's disc, the account's photo) take a round
+   surface under the pointer, in focus and while open: the surface follows
+   the mark's shape (prototypes-lazurio, Anna 2026-10-19). */
+.home, .account { border-radius: 50%; }
 .divider { width: 24px; height: 1px; margin: 4px 0; flex: none; background: var(--shell-line); }
 .scroll { display: flex; width: 100%; min-height: 0; flex: 1; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 10px; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
 .scroll::-webkit-scrollbar { display: none; }
@@ -122,14 +142,21 @@ nav { display: flex; height: 100%; flex-direction: column; align-items: center; 
 .space[aria-current="true"] .org-mark, .space[aria-current="true"] .initials { box-shadow: inset 0 0 0 1px var(--shell-mark-line), 0 0 0 3px var(--shell-selected), 0 0 0 4px var(--shell-line-strong); }
 .add { width: 32px; height: 32px; margin: 4px 0; border: 1px dashed var(--shell-line); border-radius: var(--lz-radius-sm); }
 .account .avatar { display: grid; width: 28px; height: 28px; place-items: center; overflow: hidden; border-radius: 50%; background: var(--shell-inverse); color: var(--shell-inverse-ink); font-size: 11px; font-weight: var(--lz-weight-akce); object-fit: cover; }
+.account[aria-expanded="true"] { background: var(--shell-selected); }
+/* The account's menu (F36's addendum of 2026-10-16, the wireframe's menu of
+   the account): the list under the picker's look, one line per entry, beside
+   the account. A popover the browser opens and closes; closed it takes no
+   room, whatever the list's own display says. */
+.account-menu { width: 240px; }
+.account-menu:not(:popover-open) { display: none; }
+.account-menu .switcher-list { padding: 6px; }
 /* With nobody signed in (F36's addendum of 2026-10-06) the sign-in key stands
    at the foot, where a person's account stands, in the items' colours. */
 .sign-in { margin-top: auto; }
-/* The rail's label floats above the page: the one shadow. */
+/* The rail's label floats above the page: the one shadow. It is the item's
+   name alone, one line (F36's addendum of 2026-10-16). */
 .tip { position: fixed; z-index: 60; display: grid; max-width: 260px; padding: 6px 10px; border-radius: var(--lz-radius-sm); background: var(--shell-inverse); color: var(--shell-inverse-ink); font-size: 13px; line-height: 1.3; pointer-events: none; transform: translateY(-50%); box-shadow: var(--lz-shadow-float); }
 .tip strong { font-weight: 600; }
-.tip span { color: var(--shell-host-tip-sub, rgb(255 255 255 / 70%)); font-size: 12px; }
-.tip span:empty { display: none; }
 `;
 
 export const columnHeadCss = `${hostTokens}
@@ -146,6 +173,13 @@ ${identityCss}
 .pick:hover { background: var(--shell-hover); }
 .pick[aria-expanded="true"] { background: var(--shell-selected); }
 /* Its glyph, name and who line: the identity's drawing (above). */
+/* So a person's name of about twenty characters and "Pracovní Prostředí"
+   under it fit the 264 px column (F36's addendum of 2026-11-03): the glyph's
+   box is its 24 px mark, the gaps are 8 px, and a longer name wraps to a
+   second line before it is cut; the button's title holds the whole of it. */
+.pick { gap: var(--lz-space-8); padding-inline: var(--lz-space-8) var(--lz-space-4); }
+.pick .identity-glyph { width: var(--lz-space-24); height: var(--lz-space-24); }
+.pick .identity-name { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; overflow-wrap: anywhere; white-space: normal; }
 .pick > svg { flex: none; color: var(--shell-ink-muted); transition: transform 0.15s; }
 .pick[aria-expanded="true"] > svg { transform: rotate(180deg); }
 /* The gear (lz-button--quiet lz-button--icon): a square of the grid's
@@ -156,19 +190,30 @@ ${identityCss}
 .gear[aria-current="page"] { background: var(--shell-selected); }
 nav.switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: var(--lz-radius-md); background: var(--shell-control); }
 .tab { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; border-radius: calc(var(--lz-radius-md) - 2px); color: var(--shell-ink-muted); font-size: 11px; font-weight: 550; line-height: normal; text-decoration: none; }
+/* A label wider than its third of the column ends in "…" instead of
+   running over its neighbour: "Automatizace" in Inter at 11 px does not
+   fit a narrow column (Anna 2026-11-23). The tab's title keeps the name. */
+.tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 a.tab:hover { color: var(--shell-ink); }
 .tab[aria-current="page"] { background: var(--shell-raised); box-shadow: var(--shell-raised-shadow); color: var(--shell-ink); }
 .tab[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
-/* The line under the switch until the Environment is usable (root decision
-   0188): one sentence and its buttons, in the host's colours; a stopped
-   preparation in the danger colour. */
-.setup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 10px; border: 1px solid var(--shell-line); border-radius: var(--lz-radius-md); color: var(--shell-ink); font-size: 12.5px; line-height: 1.35; }
-.setup > svg { flex: none; color: var(--shell-ink-muted); }
-.setup-text { flex: 1 1 calc(100% - 26px); min-width: 0; }
-.setup-links { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-left: 24px; }
-.setup-link { color: var(--shell-ink); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
-.setup[data-tone="failed"] { border-color: color-mix(in oklab, var(--lz-danger) 55%, transparent); }
-.setup[data-tone="failed"] > svg { color: var(--lz-danger); }
+/* The quiet prompt under the switch while the Environment lacks a basic
+   (root decision 0201 point 2): one line on the column's control surface,
+   in the host's colours, that opens Začínáme. */
+.setup-prompt { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: var(--lz-radius-md); background: var(--shell-control); color: var(--shell-ink); font-size: 12.5px; font-weight: 550; line-height: 1.35; text-decoration: none; }
+.setup-prompt:hover { background: var(--shell-hover); }
+.setup-prompt > svg { flex: none; color: var(--shell-ink-muted); }
+.setup-prompt-text { flex: 1 1 auto; min-width: 0; }
+/* The quiet notice under the switch on a public Environment (decision F55,
+   the design system's lz-notice--quiet): the dot carries the colour, never a
+   band; the words in the column's muted ink, as small as the prompt's. */
+.public-notice { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 6px 4px 2px; color: var(--shell-ink-muted); font-size: 12px; font-weight: 450; line-height: 1.4; }
+.public-notice::before { content: ""; flex: none; width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; background: var(--lz-warning); }
+.public-notice-text { flex: 1 1 auto; min-width: 0; }
+/* Its link to the terms: the same muted ink, underlined, the picker's ink
+   under the pointer. */
+.public-notice-terms { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.public-notice-terms:hover { color: var(--shell-ink); }
 /* A dark host without colour roles (data-host-tone="dark", from
    --lazurio-host-tone or the host's background): no frame, light text, a
    translucent hover. A role the host sets wins. The marks and the list
@@ -181,6 +226,7 @@ a.tab:hover { color: var(--shell-ink); }
   --shell-control: var(--lazurio-control, rgb(255 255 255 / 0.06));
   --shell-raised: var(--lazurio-raised, rgb(255 255 255 / 0.12));
   --shell-raised-shadow: none;
+  --shell-badge-ring: var(--lazurio-surface, #1c1c1e);
 }
 /* A narrow host (a fork's icon-only sidebar): the glyphs alone. */
 :host { container-type: inline-size; }
@@ -190,7 +236,12 @@ a.tab:hover { color: var(--shell-ink); }
   .pick .identity-text, .pick > svg { display: none; }
   nav.switch { grid-template-columns: 1fr; }
   .tab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-  .setup { display: none; }
+  .setup-prompt-text, .setup-prompt > svg:last-child { display: none; }
+  .setup-prompt { justify-content: center; }
+  .public-notice { justify-content: center; }
+  .public-notice-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  /* No link the keyboard would reach where nothing shows it. */
+  .public-notice-terms { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .pick > svg { transition: none; } }
 `;

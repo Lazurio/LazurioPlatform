@@ -1,13 +1,24 @@
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { catalogChecks } from "../doctor/doctor";
 import { inspectCanonicalInventory } from "../organizations/canonical-inventory";
 import { locatePersonalspace } from "../organizations/personalspace";
 import { readOrganizationDocuments } from "../organizations/read-documents";
 import { rootApplicationPaths } from "../organizations/repository-slots";
-import { resolveOrganizationRootDocuments } from "../organizations/root-resolution";
+import {
+  resolveOrganizationRoot,
+  resolveOrganizationRootDocuments,
+} from "../organizations/root-resolution";
 import { githubRemoteCoordinate } from "../providers/git-checkout";
-import type { ContentGitHub, GitHubViewer, ViewerAnswer } from "./github";
+import { githubCommitIdentity } from "./commit-identity";
+import {
+  anonymousGitHub,
+  type ContentGitHub,
+  type GitHubRepository,
+  type GitHubViewer,
+  type ViewerAnswer,
+} from "./github";
 import { type ContentHost, catalogOf, readFolderKind } from "./host";
+import { observeLimit } from "./limit-scope";
 import { tryContentLock } from "./lock";
 import {
   ensureCheckoutDirectories,
@@ -16,20 +27,44 @@ import {
 } from "./materialize";
 import {
   type ContentFailure,
+  type ContentFailureCause,
   type ContentItemRef,
   type ContentRefusal,
   type ContentScope,
   type ContentStep,
+  type ContentWarningCode,
   contentScope,
+  handoverRoot,
+  type RootPin,
+  repositoryPattern,
   type StepKey,
   sameRepository,
   scopeAdmits,
 } from "./model";
-import { resolveOrganizationRootRepository } from "./organization-root";
 import {
+  canonicalRoot,
+  matchesIds,
+  type RootIds,
+  type RootResolution,
+  resolveAnonymousRoot,
+  resolveOrganizationRootRepository,
+} from "./organization-root";
+import {
+  gbrainCommitMessage,
+  isTemplateCheckout,
+  personalspaceCommitMessage,
+  personalspaceIdentityFiles,
+  personalspaceOwnerOf,
+  templateOwnerPlaceholder,
+} from "./personalspace-bootstrap";
+import { dataMountOf, provideRepository } from "./provide";
+import {
+  type BranchRules,
   classifySlotAccess,
   type OrganizationRole,
   type RepositoryPermission,
+  type RoleVerification,
+  rootBranchRules,
   verifyOrganizationRole,
 } from "./role";
 import {
@@ -46,19 +81,26 @@ import {
 // no start, health check, status read or product update triggers it, and it
 // never changes the installed product. Existing repositories are never
 // fetched, switched or reset here; that is synchronization, a separate
-// operation (docs/content-sync.md).
+// operation (docs/content-sync.md). On a public Environment (the scope's
+// `github` anonymous, decision F55's addendum of 2026-10-17) the same steps
+// run without any GitHub identity: no gh account, no read of GitHub's API,
+// the Module Reader's scope, and every clone over anonymous HTTPS with no
+// credential helper, in an isolated git (`anonymousGitEnvironment`); nothing
+// is created, granted or pushed there.
+
+type NamedRoot = string | RootPin;
 
 export type InstallRequest = Readonly<{
   /** Absent: everything this Environment holds. */
   items?: readonly ContentItemRef[] | undefined;
-  /** The operator's explicit `<owner>/<repository>` root of an Organization
-   * the Folder does not hold yet, by lowercase GitHub login (the CLI's
-   * `--root`). */
-  roots?: Readonly<Record<string, string>> | undefined;
+  /** The operator's explicit root by lowercase GitHub login, optionally
+   * pinned to independently recorded IDs for installation or recovery. */
+  roots?: Readonly<Record<string, NamedRoot>> | undefined;
   /** The role the caller asks for in an Organization, by lowercase GitHub
-   * login: `admin` for the CLI's bare form, `builder`, `steward` or
-   * `reader` for its `--role`; absent (the Launchpad), the role is resolved
-   * live. Either way GitHub must confirm it. */
+   * login: `organization-owner` for the CLI's bare form,
+   * `module-contributor`, `module-maintainer` or `module-reader` for its
+   * `--role`; absent (the Launchpad), the role is resolved live. Either way
+   * GitHub must confirm it. */
   roles?: Readonly<Record<string, OrganizationRole>> | undefined;
 }>;
 
@@ -68,7 +110,7 @@ export type ContentPlan =
       kind: "planned";
       scope: Extract<ContentScope, { allowed: true }>;
       items: readonly ContentItemRef[];
-      roots: Readonly<Record<string, string>>;
+      roots: Readonly<Record<string, NamedRoot>>;
       roles: Readonly<Record<string, OrganizationRole>>;
     }>;
 
@@ -106,6 +148,8 @@ export type ItemOutcome = Readonly<{
   role?: OrganizationRole;
   repositories?: readonly RepositoryOutcome[];
   preparations?: readonly PreparationOutcome[];
+  /** A succeeded item's warnings; the steps' details name the next step. */
+  warnings?: readonly ContentWarningCode[];
 }>;
 
 export type InstallResult =
@@ -113,7 +157,16 @@ export type InstallResult =
       kind: "content-install";
       state: "succeeded" | "failed";
       items: readonly ItemOutcome[];
+      /** The stop to show: the first one known without GitHub's rate limit,
+       * else the first one the limit caused. */
       failure?: ContentFailure;
+      /** Every item GitHub's rate limit stopped (#1223), also behind an
+       * unrelated stop that `failure` shows: what runs again once GitHub
+       * answers. */
+      waiting?: readonly ContentItemRef[];
+      /** Every stop of the run, the first of each item, in their order:
+       * each item's own stop stays shown (Pablo's review of #1224). */
+      stops?: readonly ContentFailure[];
     }>
   | Readonly<{ kind: "not-allowed"; reason: ContentRefusal }>
   | Readonly<{ kind: "busy" }>;
@@ -133,9 +186,11 @@ export async function planContentInstall(
   host: ContentHost,
 ): Promise<ContentPlan> {
   let scope: ContentScope;
+  let pin: RootPin | undefined;
   try {
     const kind = await readFolderKind(folder);
     scope = contentScope(kind.preset, kind.machine);
+    pin = handoverRoot(kind.machine);
   } catch {
     return { kind: "not-allowed", reason: "folder-unreadable" };
   }
@@ -160,9 +215,28 @@ export async function planContentInstall(
       add({ kind: "organization", login: scope.organizations.only });
     if (scope.personalspace) add({ kind: "personalspace" });
   }
-  const roots: Record<string, string> = {};
+  const roots: Record<string, NamedRoot> = Object.create(null);
   for (const [login, root] of Object.entries(request.roots ?? {}))
-    roots[login.toLowerCase()] = root;
+    roots[login.toLowerCase()] =
+      typeof root === "string" ? root : Object.freeze({ ...root });
+  // Apps and unattended recovery supply no flags. An explicit CLI name
+  // may confirm the handover, but never weaken or replace its IDs.
+  if (pin) {
+    if (typeof scope.organizations !== "object")
+      return { kind: "not-allowed", reason: "not-for-this-environment" };
+    const login = scope.organizations.only.toLowerCase();
+    const named = roots[login];
+    if (
+      named !== undefined &&
+      (typeof named === "string"
+        ? !sameRepository(named, pin.repository)
+        : !sameRepository(named.repository, pin.repository) ||
+          named.organizationId !== pin.organizationId ||
+          named.repositoryId !== pin.repositoryId)
+    )
+      return { kind: "not-allowed", reason: "root-binding-conflict" };
+    roots[login] = pin;
+  }
   const roles: Record<string, OrganizationRole> = {};
   for (const [login, role] of Object.entries(request.roles ?? {}))
     roles[login.toLowerCase()] = role;
@@ -201,29 +275,49 @@ export async function runContentInstall(
   onStep: StepListener,
   host: ContentHost,
 ): Promise<Extract<InstallResult, { kind: "content-install" }>> {
-  let viewer: Promise<ViewerAnswer> | undefined;
+  let viewer:
+    | Promise<Readonly<{ value: ViewerAnswer; limited: boolean }>>
+    | undefined;
+  const observedViewer = () => {
+    viewer ??= observeLimit(() => host.github.viewer());
+    return viewer as NonNullable<typeof viewer>;
+  };
   const context: RunContext = {
     folder,
     host,
     scope: plan.scope,
     roots: plan.roots,
     roles: plan.roles,
-    viewer: () => {
-      viewer ??= host.github.viewer();
-      return viewer;
-    },
+    viewer: async () => (await observedViewer()).value,
+    viewerLimited: async () => (await observedViewer()).limited,
+    anonymous: plan.scope.github === "anonymous",
   };
   const outcomes: ItemOutcome[] = [];
+  // The first stop known without the limit, the first the limit caused,
+  // and every item the limit stopped: none of them is lost behind another.
   let failure: ContentFailure | undefined;
+  let limited: ContentFailure | undefined;
+  const waiting: ContentItemRef[] = [];
+  const stops: ContentFailure[] = [];
   for (const item of plan.items) {
     const steps = stepper(item, (step) => {
-      if (step.state === "failed" && failure === undefined)
-        failure = Object.freeze({
+      if (step.state === "failed") {
+        const stop = Object.freeze({
           item: step.item,
           key: step.key,
           code: step.code ?? "operation-failed",
           detail: step.detail ?? "",
+          ...(step.cause === undefined ? {} : { cause: step.cause }),
         });
+        if (!stops.some((entry) => sameItem(entry.item, step.item)))
+          stops.push(stop);
+        if (stop.cause === undefined) failure ??= stop;
+        else {
+          limited ??= stop;
+          if (!waiting.some((entry) => sameItem(entry, step.item)))
+            waiting.push(step.item);
+        }
+      }
       onStep(step);
     });
     let outcome: ItemOutcome;
@@ -240,22 +334,42 @@ export async function runContentInstall(
     }
     outcomes.push(outcome);
   }
+  const shown = failure ?? limited;
   return Object.freeze({
     kind: "content-install",
-    state: failure === undefined ? "succeeded" : "failed",
+    state: shown === undefined ? "succeeded" : "failed",
     items: Object.freeze(outcomes),
-    ...(failure === undefined ? {} : { failure }),
+    ...(shown === undefined ? {} : { failure: shown }),
+    ...(waiting.length === 0 ? {} : { waiting: Object.freeze(waiting) }),
+    ...(stops.length === 0 ? {} : { stops: Object.freeze(stops) }),
   });
 }
+
+/** The cause a failure carries when GitHub's rate limit stopped the very
+ * operation that failed. */
+const limitCause = (limited: boolean): ContentFailureCause | undefined =>
+  limited ? { kind: "github-rate-limit" } : undefined;
 
 type RunContext = Readonly<{
   folder: string;
   host: ContentHost;
   scope: Extract<ContentScope, { allowed: true }>;
-  roots: Readonly<Record<string, string>>;
+  roots: Readonly<Record<string, NamedRoot>>;
   roles: Readonly<Record<string, OrganizationRole>>;
   viewer: () => Promise<ViewerAnswer>;
+  /** Whether GitHub refused the viewer's own request for its rate limit. */
+  viewerLimited: () => Promise<boolean>;
+  /** A public Environment's run (`scope.github` anonymous): `host.github` is
+   * never asked; every clone goes through `anonymousGitHub`. */
+  anonymous: boolean;
 }>;
+
+/** The Git remote of a repository for this run: this Environment's sign-in,
+ * or on a public Environment anonymous HTTPS without any credential helper. */
+const remoteOf = async (context: RunContext, fullName: string) =>
+  context.anonymous
+    ? anonymousGitHub.remote(fullName)
+    : await context.host.github.remote(fullName);
 
 type Stepper = ReturnType<typeof stepper>;
 
@@ -267,6 +381,7 @@ function stepper(item: ContentItemRef, emit: (step: ContentStep) => void) {
     state: ContentStep["state"],
     detail?: string,
     code?: string,
+    cause?: ContentFailureCause,
   ) => {
     current = key;
     emit(
@@ -276,6 +391,7 @@ function stepper(item: ContentItemRef, emit: (step: ContentStep) => void) {
         state,
         ...(detail === undefined ? {} : { detail }),
         ...(code === undefined ? {} : { code }),
+        ...(cause === undefined ? {} : { cause }),
       }),
     );
   };
@@ -284,8 +400,13 @@ function stepper(item: ContentItemRef, emit: (step: ContentStep) => void) {
     running: (key: StepKey) => event(key, "running"),
     done: (key: StepKey, detail?: string) => event(key, "done", detail),
     skipped: (key: StepKey, detail?: string) => event(key, "skipped", detail),
-    fail: (key: StepKey, code: string, detail: string): ItemOutcome => {
-      event(key, "failed", detail, code);
+    fail: (
+      key: StepKey,
+      code: string,
+      detail: string,
+      cause?: ContentFailureCause,
+    ): ItemOutcome => {
+      event(key, "failed", detail, code, cause);
       return { item, state: "failed" };
     },
   };
@@ -309,6 +430,7 @@ async function signedIn(
         key,
         "github-unavailable",
         "gh could not reach GitHub or is not installed",
+        limitCause(await context.viewerLimited()),
       );
 }
 
@@ -320,54 +442,126 @@ const relative = (folder: string, path: string) =>
 
 // ---- Organization ----------------------------------------------------------
 
-/** Verifies an Organization root's own declaration in the clone before it
- * is published: canonical documents that resolve, an Organization (not a
- * template) bound to `login`, and a declared `root_repository`, when there
- * is one, naming exactly the cloned repository. */
-function rootDeclaration(login: string, repository: string) {
-  return async (checkout: string): Promise<string | null> => {
-    const documents = await readOrganizationDocuments(checkout);
-    if (documents.kind !== "documents-observed")
-      return "root-declaration-invalid";
-    const resolution = resolveOrganizationRootDocuments(documents);
-    if (
-      ["missing", "legacy", "conflict"].includes(resolution.state) ||
-      documents.canonical.kind !== "present" ||
-      documents.modules.kind !== "present"
-    )
-      return "root-declaration-invalid";
-    let inventory: ReturnType<typeof inspectCanonicalInventory>;
-    try {
-      inventory = inspectCanonicalInventory(
-        documents.canonical.value,
-        documents.modules.value,
-      );
-    } catch {
-      return "root-declaration-invalid";
-    }
-    const canonical = inventory.canonical as Readonly<Record<string, unknown>>;
-    if (canonical.kind !== "organization") return "organization-template";
-    const organization = canonical.organization as Readonly<
-      Record<string, Readonly<Record<string, unknown>>>
-    >;
-    const owner = organization.forge_binding?.locator;
-    const root = (
-      canonical.root_repository as Readonly<Record<string, unknown>> | null
-    )?.locator;
-    // The same criterion as discovery (`declaresRoot`): a commit that does
-    // not name this repository its root is never published (review of #183).
-    if (
-      typeof owner !== "string" ||
-      owner.toLowerCase() !== login.toLowerCase() ||
-      typeof root !== "string" ||
-      !sameRepository(root, repository)
-    )
-      return "root-declaration-mismatch";
-    return null;
+/** The repository GitHub answered for at access time. A verified
+ * declaration must still agree with it before any child is installed. */
+type RootCheck = Readonly<{
+  live: GitHubRepository | null;
+  requireIds: boolean;
+}>;
+
+function matchesBinding(
+  declared: ReturnType<typeof canonicalRoot>,
+  repository: string | null,
+  check: RootCheck,
+) {
+  if (!declared?.ids) return !check.requireIds;
+  return (
+    repository !== null &&
+    sameRepository(declared.repository, repository) &&
+    matchesIds(declared.ids, check.live)
+  );
+}
+
+/** An Organization root's own declaration in the clone: canonical documents
+ * that resolve, an Organization (not a template) bound to `login`, and a
+ * declared `root_repository` naming exactly the cloned repository; the
+ * `root` it declares, as it spells it, or why not. */
+async function readRootDeclaration(
+  login: string,
+  repository: string,
+  checkout: string,
+  check?: RootCheck,
+): Promise<
+  Readonly<{ refused: string }> | Readonly<{ root: string; ids?: RootIds }>
+> {
+  const refused = (code: string) => ({ refused: code });
+  const documents = await readOrganizationDocuments(checkout);
+  if (documents.kind !== "documents-observed")
+    return refused("root-declaration-invalid");
+  const resolution = resolveOrganizationRootDocuments(documents);
+  if (
+    ["missing", "legacy", "conflict"].includes(resolution.state) ||
+    documents.canonical.kind !== "present" ||
+    documents.modules.kind !== "present"
+  )
+    return refused("root-declaration-invalid");
+  let inventory: ReturnType<typeof inspectCanonicalInventory>;
+  try {
+    inventory = inspectCanonicalInventory(
+      documents.canonical.value,
+      documents.modules.value,
+    );
+  } catch {
+    return refused("root-declaration-invalid");
+  }
+  if (inventory.canonical.kind !== "organization")
+    return refused("organization-template");
+  const declared = canonicalRoot(inventory.canonical);
+  if (
+    !declared ||
+    declared.repository.split("/")[0]?.toLowerCase() !== login.toLowerCase() ||
+    !sameRepository(declared.repository, repository) ||
+    (check && !matchesBinding(declared, repository, check))
+  )
+    return refused("root-declaration-mismatch");
+  return {
+    root: declared.repository,
+    ...(declared.ids && { ids: declared.ids }),
   };
 }
 
+/** Verifies an Organization root's own declaration in the clone before it
+ * is published (`readRootDeclaration`): a failure code, or null. */
+async function rootDeclaration(
+  checkout: string,
+  login: string,
+  repository: string,
+  github: ContentGitHub,
+  check?: RootCheck,
+): Promise<string | null> {
+  const declared = await readRootDeclaration(
+    login,
+    repository,
+    checkout,
+    check,
+  );
+  if ("refused" in declared) return declared.refused;
+  if (!check || !declared.ids) return null;
+  // The name can change hands during the clone, even if the new
+  // repository serves a copy of the exact same declaration.
+  const [owner, name] = repository.split("/") as [string, string];
+  const current = await github.repository(owner, name);
+  if (current.kind === "unavailable") return "github-unavailable";
+  if (current.kind === "missing" || !current.repository.readable)
+    return "root-denied";
+  return sameRepository(current.repository.fullName, repository) &&
+    matchesIds(declared.ids, current.repository)
+    ? null
+    : "root-declaration-mismatch";
+}
+
+/** The name a public Environment publishes its root under: the repository
+ * name its verified declaration spells (decision F55's addendum of
+ * 2026-10-17), as GitHub spells it for every member's install, not the
+ * handover's lowercase slug the request was named by. Asked only after
+ * `rootDeclaration` verified the same clone; it differs from the requested
+ * name by letter case only (`sameRepository`). */
+function declaredRootName(login: string, repository: string) {
+  return async (checkout: string): Promise<string> => {
+    const declared = await readRootDeclaration(login, repository, checkout);
+    if ("refused" in declared)
+      throw new Error("The root's declaration changed after its verification");
+    return declared.root.split("/")[1] as string;
+  };
+}
+
+const bindingMismatch =
+  "check the root declaration and the Organization and repository IDs against GitHub before retrying";
+
 const failureDetails: Readonly<Record<string, string>> = {
+  "github-unavailable":
+    "GitHub did not answer when the cloned root was verified",
+  "root-denied": "the cloned root is no longer readable on GitHub",
   "destination-invalid": "the destination is not a directory of this Folder",
   "clone-failed": "git clone failed; GitHub access or the network refused it",
   "checkout-unexpected":
@@ -380,7 +574,7 @@ const failureDetails: Readonly<Record<string, string>> = {
   "organization-template": "the repository is a template, not an Organization",
 };
 
-type Child = Readonly<{
+export type Child = Readonly<{
   path: string;
   segments: readonly string[];
   repository: string | null;
@@ -389,6 +583,10 @@ type Child = Readonly<{
   excluded?: "excluded" | "excluded_by_role_scope";
   /** A slot (or one above it) whose access declaration is malformed. */
   unclassified?: true;
+  /** A repository database mount (`repository_db_mount`): cloned on its
+   * declared branch, and only when its module (`parent`) is materialized or
+   * present in the same install. */
+  data?: Readonly<{ parent: string; branch: string }>;
 }>;
 
 const record = (value: unknown): Readonly<Record<string, unknown>> =>
@@ -397,17 +595,22 @@ const record = (value: unknown): Readonly<Record<string, unknown>> =>
     : {};
 
 // The declared children content installation materializes (decision F33,
-// 1.1 point 4): workspace modules, the root-level applications
-// (`mission-control`, `design-system`) and the Production Space
-// repositories. `infra` and repository databases (`mission-control/db`,
-// `workspace/<module>/db`) are the Organization's own bootstrap (B7) and are
-// left out. The role scope comes first, as the resident applies it
+// 1.1 point 4): workspace modules, guest Modules of another Organization
+// (`workspace/<Home>_GEN3/<module>`, DEV-6694) as any workspace module, the
+// root-level applications (`mission-control`, `design-system`), the
+// Production Space repositories and the declared data mount of a module
+// (`materialization: "repository_db_mount"` at `mission-control/db`,
+// `workspace/<module>/db` or a guest's `…/<module>/db`, launchpad-parity
+// B7), on its declared branch and only below a module that is there after
+// the same install. `infra` and a database slot declared
+// otherwise are left out. The role scope comes first, as the resident applies it
 // (`R:lazurio/runtime/lazurio-update-lib.mjs`, restricted slot policy): a
-// restricted (Admin-only) slot and every slot below one are in scope only for
-// a verified Admin, and are otherwise `excluded_by_role_scope`; a slot whose
+// restricted (Organization Owner only) slot and every slot below one are in
+// scope only for a verified Organization Owner, and are otherwise
+// `excluded_by_role_scope`; a slot whose
 // access declaration (its own or one above it) is malformed is never
 // materialized, for any role. Neither asks GitHub anything.
-function declaredChildren(
+export function declaredChildren(
   inventory: ReturnType<typeof inspectCanonicalInventory>,
   restricted: "include" | "exclude",
 ): Child[] {
@@ -452,6 +655,17 @@ function declaredChildren(
     const kind =
       slot.scope === "productionspace" ? "productionspace" : "module";
     const access = boundary(slot.path);
+    const mount = dataMountOf(declaration);
+    // Only the data mount of a module: a workspace module, a guest Module
+    // (whose path names its home) or a root-level application directly
+    // above it.
+    const data =
+      mount !== null &&
+      (rootApplicationPaths.has(mount.parent) ||
+        /^workspace\/[^/]+$/.test(mount.parent) ||
+        slot.home !== undefined)
+        ? Object.freeze({ parent: mount.parent, branch: mount.branch })
+        : undefined;
     children.push(
       Object.freeze({
         path: slot.path,
@@ -462,9 +676,10 @@ function declaredChildren(
           ? { unclassified: true as const }
           : access === "restricted" && restricted === "exclude"
             ? { excluded: "excluded_by_role_scope" as const }
-            : !module && kind !== "productionspace"
+            : !module && kind !== "productionspace" && data === undefined
               ? { excluded: "excluded" as const }
               : {}),
+        ...(data === undefined ? {} : { data }),
       }),
     );
   }
@@ -480,6 +695,8 @@ async function materializeChild(
   root: string,
   child: Child,
   context: RunContext,
+  /** The slots this install found present or materialized so far. */
+  available: ReadonlySet<string>,
 ): Promise<RepositoryOutcome> {
   const where = {
     path: child.path,
@@ -492,48 +709,21 @@ async function materializeChild(
       reason: "access-classification-unknown",
     };
   if (child.excluded !== undefined) return { ...where, result: child.excluded };
+  // A data mount whose module is not here: its module provides it at its
+  // own preparation once it is (launchpad-parity B7).
+  if (child.data !== undefined && !available.has(child.data.parent))
+    return { ...where, result: "excluded" };
   if (child.repository === null) return { ...where, result: "no-repository" };
-  const parentSegments = child.segments.slice(0, -1);
-  const name = child.segments.at(-1) as string;
-  const destination = join(root, ...child.segments);
-  // A present destination is reported, never entered or changed.
-  const observed = await context.host.git.inspect(destination);
-  if (observed.kind === "checkout")
-    return sameRepository(observed.repository, child.repository)
-      ? { ...where, result: "present" }
-      : { ...where, result: "blocked", reason: "destination-occupied" };
-  const [owner, repositoryName] = child.repository.split("/") as [
-    string,
-    string,
-  ];
-  const access = await context.host.github.repository(owner, repositoryName);
-  if (
-    access.kind === "missing" ||
-    (access.kind === "observed" && !access.repository.readable)
-  )
-    return { ...where, result: "denied", reason: "repository-denied" };
-  if (access.kind !== "observed")
-    return { ...where, result: "unavailable", reason: "github-unavailable" };
-  let parent: string;
-  try {
-    parent = await ensureCheckoutDirectories(root, parentSegments);
-  } catch {
-    return { ...where, result: "blocked", reason: "destination-invalid" };
-  }
-  const remote = await context.host.github.remote(access.repository.fullName);
-  const result = await materializeRepository({
-    parent,
-    name,
+  const outcome = await provideRepository({
+    root,
+    path: child.path,
     repository: child.repository,
-    url: remote.url,
-    credentialHelper: remote.credentialHelper,
+    branch: child.data?.branch,
+    fillEmptyDirectory: child.data !== undefined,
     git: context.host.git,
+    github: context.anonymous ? "anonymous" : context.host.github,
   });
-  if (result.kind === "materialized")
-    return { ...where, result: "materialized" };
-  if (result.kind === "occupied")
-    return { ...where, result: "blocked", reason: "destination-occupied" };
-  return { ...where, result: "failed", reason: result.code };
+  return { ...where, ...outcome };
 }
 
 function childrenSummary(outcomes: readonly RepositoryOutcome[]): string {
@@ -566,6 +756,238 @@ function childrenSummary(outcomes: readonly RepositoryOutcome[]): string {
     .join("; ");
 }
 
+/** What the access step established: where the root is, and the role that
+ * scopes the install. */
+type Access = Readonly<{
+  resolution: Extract<RootResolution, { kind: "present" | "resolved" }>;
+  /** The root repository, or null for a root present without an origin. */
+  rootRepository: string | null;
+  check?: RootCheck;
+  role: Extract<RoleVerification, { kind: "verified" }>;
+}>;
+
+/** The failure of a root resolution that names no root to install. */
+function unusableRoot(
+  login: string,
+  resolution: Extract<
+    RootResolution,
+    { kind: "ambiguous-in-folder" | "failed" }
+  >,
+  steps: Stepper,
+  limited = false,
+): ItemOutcome {
+  return resolution.kind === "ambiguous-in-folder"
+    ? steps.fail(
+        "access",
+        "organization-ambiguous",
+        `more than one directory in organizations/ binds ${login}: ${resolution.directories.join(", ")}`,
+      )
+    : steps.fail(
+        "access",
+        resolution.code,
+        resolution.detail,
+        // Only GitHub not answering the lookup, and only when the limit
+        // refused one of its requests.
+        resolution.code === "github-unavailable"
+          ? limitCause(limited)
+          : undefined,
+      );
+}
+
+/** How the root was found, for the access step's line. */
+const foundBy = (resolution: Access["resolution"]) =>
+  resolution.kind === "resolved"
+    ? ` (${resolution.source === "explicit" ? "named" : resolution.source === "name-candidate" ? "by name" : resolution.source === "scan" ? "by scan" : "from the Dashboard"})`
+    : "";
+
+/** The access of a public Environment (root decision 0204 point 5, decision
+ * F55's addendum of 2026-10-17): no GitHub identity, so no account, no read
+ * of GitHub's API and no role GitHub confirms. The Organization is read
+ * anonymously as a Module Reader: restricted slots are excluded as for every
+ * Module Reader. Only `module-reader` is asked for; any other role cannot be
+ * confirmed here and fails closed. */
+async function anonymousAccess(
+  login: string,
+  context: RunContext,
+  steps: Stepper,
+): Promise<Access | ItemOutcome> {
+  const { folder, host } = context;
+  const requested = context.roles[login.toLowerCase()] ?? null;
+  if (requested !== null && requested !== "module-reader")
+    return steps.fail(
+      "access",
+      "role-unverified",
+      `the role ${requested} in ${login} could not be verified: this public Environment has no GitHub identity and installs only as a Module Reader${requested === "organization-owner" ? "; name it with --role module-reader" : ""}`,
+    );
+  const root = context.roots[login.toLowerCase()];
+  if (typeof root === "object")
+    return steps.fail(
+      "access",
+      "root-declaration-mismatch",
+      "a pinned root needs a GitHub identity to verify both IDs",
+    );
+  const resolution = await resolveAnonymousRoot({
+    folder,
+    login,
+    catalog: await catalogOf(host, folder),
+    git: host.git,
+    root,
+  });
+  if (resolution.kind === "ambiguous-in-folder" || resolution.kind === "failed")
+    return unusableRoot(login, resolution, steps);
+  const rootRepository = resolution.repository;
+  const alternatives =
+    resolution.kind === "resolved" ? (resolution.alternatives ?? []) : [];
+  steps.done(
+    "access",
+    `anonymously (module-reader, restricted slots excluded); root ${rootRepository === null ? "present in this Folder" : [rootRepository, ...alternatives].join(", then ")}${foundBy(resolution)}`,
+  );
+  return {
+    resolution,
+    rootRepository,
+    role: { kind: "verified", role: "module-reader", restricted: "exclude" },
+  };
+}
+
+/** The access through this Environment's gh account: the account, the root
+ * GitHub answers for, and the person's live role GitHub confirms. */
+async function accountAccess(
+  login: string,
+  context: RunContext,
+  steps: Stepper,
+): Promise<Access | ItemOutcome> {
+  const { folder, host } = context;
+  const viewer = await signedIn(context, steps, "access");
+  if (isOutcome(viewer)) return viewer;
+  const catalog = await catalogOf(host, folder);
+  const root = context.roots[login.toLowerCase()];
+  const pin = typeof root === "object" ? root : undefined;
+  const looked = await observeLimit(() =>
+    resolveOrganizationRootRepository({
+      folder,
+      login,
+      catalog,
+      git: host.git,
+      github: host.github,
+      root: typeof root === "object" ? root.repository : root,
+    }),
+  );
+  const resolution = looked.value;
+  if (resolution.kind === "ambiguous-in-folder" || resolution.kind === "failed")
+    return unusableRoot(login, resolution, steps, looked.limited);
+  let rootRepository = resolution.repository;
+  const declaredIds =
+    resolution.kind === "resolved" ? resolution.ids : undefined;
+  let live: GitHubRepository | null = null;
+  let accessLimited = false;
+  let rootPermission: RepositoryPermission | null = null;
+  let branchRules: BranchRules = "unknown";
+  if (rootRepository !== null) {
+    const [owner, name] = rootRepository.split("/") as [string, string];
+    const observed = await observeLimit(() =>
+      host.github.repository(owner, name),
+    );
+    const access = observed.value;
+    accessLimited = observed.limited;
+    if (access.kind === "unavailable")
+      return steps.fail(
+        "access",
+        "github-unavailable",
+        "GitHub did not answer for the root repository",
+        limitCause(accessLimited),
+      );
+    if (access.kind === "missing" || !access.repository.readable)
+      return steps.fail(
+        "access",
+        "root-denied",
+        `${rootRepository} does not exist or ${viewer.login} cannot read it`,
+      );
+    // GitHub answers a renamed Organization's root through a redirect,
+    // under its new login: still this Organization's root when a root of
+    // the Folder declares this login or the new one with that Organization
+    // id (#1281). Never by the login alone, which anyone may take after a
+    // rename.
+    const answeredOwner = access.repository.owner;
+    const sameOrganization =
+      answeredOwner.login.toLowerCase() === login.toLowerCase() ||
+      catalog.organizations.some(
+        (entry) =>
+          entry.forgeOrganizationId === answeredOwner.databaseId &&
+          [login, answeredOwner.login].some(
+            (name) => entry.forgeLogin?.toLowerCase() === name.toLowerCase(),
+          ),
+      );
+    const scope = context.scope.organizations;
+    if (
+      !sameOrganization ||
+      (typeof scope === "object" &&
+        scope.organizationId !== undefined &&
+        scope.organizationId !== answeredOwner.databaseId)
+    )
+      return steps.fail(
+        "access",
+        "root-owner-mismatch",
+        `${access.repository.fullName} does not belong to ${login}`,
+      );
+    live = access.repository;
+    if (
+      (declaredIds && !matchesIds(declaredIds, live)) ||
+      (pin &&
+        (!matchesIds(pin, live) ||
+          !sameRepository(pin.repository, live.fullName) ||
+          (resolution.kind === "resolved" && !declaredIds)))
+    )
+      return steps.fail("access", "root-declaration-mismatch", bindingMismatch);
+    rootRepository = live.fullName;
+    rootPermission = access.repository.permission;
+    branchRules = await rootBranchRules(
+      access.repository,
+      rootPermission,
+      host.github.branchRules?.bind(host.github),
+      context.roles[login.toLowerCase()] ?? null,
+    );
+  }
+  // The person's live role decides the scope; nothing starts without one.
+  // A Module Maintainer or Module Contributor is confirmed by the root's
+  // permission alone; an Organization Owner, a Module Reader and a live
+  // resolution also need the membership.
+  const requested = context.roles[login.toLowerCase()] ?? null;
+  const asked =
+    requested === "module-maintainer" || requested === "module-contributor"
+      ? { value: { kind: "none" } as const, limited: false }
+      : await observeLimit(() => host.github.membership(login));
+  const membership = asked.value;
+  const role = verifyOrganizationRole({
+    requested,
+    membership,
+    rootPermission,
+    rootBranchRules: branchRules,
+  });
+  // Only the CLI's bare form asks for `organization-owner`; its agent learns
+  // there that the narrower roles are named with --role (the Launchpad's
+  // prompt for Chat names the bare command).
+  if (role.kind === "unverified")
+    return steps.fail(
+      "access",
+      "role-unverified",
+      `${requested === null ? "no Organization role" : `the role ${requested}`} of ${viewer.login} in ${login} could not be verified: ${role.detail}${requested === "organization-owner" ? "; without --role this is the Organization Owner's installation: name the role GitHub confirms with --role module-maintainer, --role module-contributor or --role module-reader" : ""}`,
+      // The limit's only where the verdict rests on GitHub not answering
+      // alone, never beside a defect known without it (no write
+      // permission), and only when the limit refused that very request.
+      limitCause(role.unanswered === true && (asked.limited || accessLimited)),
+    );
+  steps.done(
+    "access",
+    `as ${viewer.login} (${role.role}${role.restricted === "exclude" ? ", restricted slots excluded" : ""}); root ${rootRepository ?? "present in this Folder"}${foundBy(resolution)}`,
+  );
+  return {
+    resolution,
+    rootRepository,
+    role,
+    check: { live, requireIds: !!(pin || declaredIds) },
+  };
+}
+
 async function installOrganization(
   item: Extract<ContentItemRef, { kind: "organization" }>,
   context: RunContext,
@@ -575,131 +997,115 @@ async function installOrganization(
   const login = item.login;
   // access
   steps.running("access");
-  const viewer = await signedIn(context, steps, "access");
-  if (isOutcome(viewer)) return viewer;
-  const resolution = await resolveOrganizationRootRepository({
-    folder,
-    login,
-    catalog: await catalogOf(host, folder),
-    git: host.git,
-    github: host.github,
-    root: context.roots[login.toLowerCase()],
-  });
-  if (resolution.kind === "ambiguous-in-folder")
-    return steps.fail(
-      "access",
-      "organization-ambiguous",
-      `more than one directory in organizations/ binds ${login}: ${resolution.directories.join(", ")}`,
-    );
-  if (resolution.kind === "failed")
-    return steps.fail("access", resolution.code, resolution.detail);
-  let rootRepository = resolution.repository;
-  let rootPermission: RepositoryPermission | null = null;
-  if (rootRepository !== null) {
-    const [owner, name] = rootRepository.split("/") as [string, string];
-    const access = await host.github.repository(owner, name);
-    if (access.kind === "unavailable")
-      return steps.fail(
-        "access",
-        "github-unavailable",
-        "GitHub did not answer for the root repository",
-      );
-    if (access.kind === "missing" || !access.repository.readable)
-      return steps.fail(
-        "access",
-        "root-denied",
-        `${rootRepository} does not exist or ${viewer.login} cannot read it`,
-      );
-    if (access.repository.owner.login.toLowerCase() !== login.toLowerCase())
-      return steps.fail(
-        "access",
-        "root-owner-mismatch",
-        `${access.repository.fullName} does not belong to ${login}`,
-      );
-    rootRepository = access.repository.fullName;
-    rootPermission = access.repository.permission;
-  }
-  // The person's live role decides the scope; nothing starts without one.
-  // A Steward or Builder is confirmed by the root's permission alone; an
-  // Admin, a Reader and a live resolution also need the membership.
-  const requested = context.roles[login.toLowerCase()] ?? null;
-  const membership =
-    requested === "steward" || requested === "builder"
-      ? ({ kind: "none" } as const)
-      : await host.github.membership(login);
-  const role = verifyOrganizationRole({
-    requested,
-    membership,
-    rootPermission,
-  });
-  // Only the CLI's bare form asks for `admin`; its agent learns there that
-  // the narrower roles are named with --role (the Launchpad's prompt for
-  // Chat names the bare command).
-  if (role.kind === "unverified")
-    return steps.fail(
-      "access",
-      "role-unverified",
-      `${requested === null ? "no Organization role" : `the role ${requested}`} of ${viewer.login} in ${login} could not be verified: ${role.detail}${requested === "admin" ? "; without --role this is the Admin installation: name the role GitHub confirms with --role steward, --role builder or --role reader" : ""}`,
-    );
-  const found =
-    resolution.kind === "resolved"
-      ? ` (${resolution.source === "explicit" ? "named" : resolution.source === "name-candidate" ? "by name" : resolution.source === "scan" ? "by scan" : "from the Dashboard"})`
-      : "";
-  steps.done(
-    "access",
-    `as ${viewer.login} (${role.role}${role.restricted === "exclude" ? ", restricted slots excluded" : ""}); root ${rootRepository ?? "present in this Folder"}${found}`,
-  );
+  const access = context.anonymous
+    ? await anonymousAccess(login, context, steps)
+    : await accountAccess(login, context, steps);
+  if (isOutcome(access)) return access;
+  const { resolution, role } = access;
+  let rootRepository = access.rootRepository;
   // root
   steps.running("root");
   let directory: string;
   if (resolution.kind === "present") {
     directory = resolution.directory;
+    // A root here that resolves conflict is repaired in place, never
+    // installed over or completed from its declaration (#1094).
+    const resolved = await resolveOrganizationRoot(directory).catch(() => null);
+    if (resolved?.kind === "root-resolved" && resolved.state === "conflict")
+      return steps.fail(
+        "root",
+        "organization-conflict",
+        `${relative(folder, directory)} resolves conflict (${resolved.issues.join(", ") || "unreadable documents"}); run lazurio organization check in it${resolved.issues.length === 1 && resolved.issues[0] === "canonical_projection_hash_invalid" ? ", and lazurio organization check --write rewrites the projection digest" : ""}, then bring the fix to its main by a pull request or fast-forward it from GitHub`,
+      );
     steps.done("root", `present at ${relative(folder, directory)}`);
   } else {
-    const repository = rootRepository as string;
-    const name = repository.split("/")[1] as string;
-    if (!isDestinationName(name))
-      return steps.fail(
-        "root",
-        "destination-invalid",
-        failureDetails["destination-invalid"] as string,
-      );
-    let parent: string;
-    try {
-      parent = await ensureCheckoutDirectories(folder, ["organizations"]);
-    } catch {
-      return steps.fail(
-        "root",
-        "destination-invalid",
-        "organizations/ is not a directory of this Folder",
-      );
+    // A public Environment tries its further name candidates (GEN4, then
+    // GEN3, LZD-0041 G1) when a clone fails or does not declare itself the
+    // root; every other source names exactly one repository.
+    const tried = [
+      rootRepository as string,
+      ...(context.anonymous && resolution.kind === "resolved"
+        ? (resolution.alternatives ?? [])
+        : []),
+    ];
+    let result: Awaited<ReturnType<typeof materializeRepository>> | null = null;
+    let verificationLimited = false;
+    for (const [index, repository] of tried.entries()) {
+      const name = repository.split("/")[1] as string;
+      if (!isDestinationName(name))
+        return steps.fail(
+          "root",
+          "destination-invalid",
+          failureDetails["destination-invalid"] as string,
+        );
+      let parent: string;
+      try {
+        parent = await ensureCheckoutDirectories(folder, ["organizations"]);
+      } catch {
+        return steps.fail(
+          "root",
+          "destination-invalid",
+          "organizations/ is not a directory of this Folder",
+        );
+      }
+      const remote = await remoteOf(context, repository);
+      result = await materializeRepository({
+        parent,
+        name,
+        repository,
+        url: remote.url,
+        credentialHelper: remote.credentialHelper,
+        git: host.git,
+        verify: async (checkout) => {
+          const verified = await observeLimit(() =>
+            rootDeclaration(
+              checkout,
+              login,
+              repository,
+              host.github,
+              access.check,
+            ),
+          );
+          verificationLimited = verified.limited;
+          return verified.value;
+        },
+        ...(context.anonymous
+          ? { finalName: declaredRootName(login, repository) }
+          : {}),
+      });
+      rootRepository = repository;
+      const next = index + 1 < tried.length;
+      if (
+        next &&
+        result.kind === "failed" &&
+        (result.code === "clone-failed" ||
+          result.code === "root-declaration-mismatch")
+      )
+        continue;
+      break;
     }
-    const remote = await host.github.remote(repository);
-    const result = await materializeRepository({
-      parent,
-      name,
-      repository,
-      url: remote.url,
-      credentialHelper: remote.credentialHelper,
-      git: host.git,
-      verify: rootDeclaration(login, repository),
-    });
+    if (result === null) throw new Error("No root candidate was tried");
     if (result.kind === "occupied")
       return steps.fail(
         "root",
         "destination-occupied",
-        `organizations/${name} exists and was left untouched`,
+        `organizations/${(rootRepository as string).split("/")[1]} exists and was left untouched`,
       );
     if (result.kind === "failed")
       return steps.fail(
         "root",
         result.code,
-        failureDetails[result.code] ?? "materialization failed",
+        result.code === "root-declaration-mismatch" && access.check
+          ? bindingMismatch
+          : (failureDetails[result.code] ?? "materialization failed"),
+        result.code === "github-unavailable"
+          ? limitCause(verificationLimited)
+          : undefined,
       );
     directory = result.directory;
     steps.done(
       "root",
-      `materialized organizations/${name} at ${result.commit.slice(0, 12)}`,
+      `materialized organizations/${basename(directory)} at ${result.commit.slice(0, 12)}`,
     );
   }
   const base = {
@@ -733,9 +1139,29 @@ async function installOrganization(
       ...base,
     };
   }
+  const declaration = canonicalRoot(inventory.canonical);
+  if (
+    (context.roots[login.toLowerCase()] !== undefined &&
+      (!declaration ||
+        !resolution.repository ||
+        !sameRepository(declaration.repository, resolution.repository))) ||
+    (access.check &&
+      !matchesBinding(declaration, resolution.repository, access.check))
+  )
+    return steps.fail("modules", "root-declaration-mismatch", bindingMismatch);
   const repositories: RepositoryOutcome[] = [];
-  for (const child of declaredChildren(inventory, role.restricted))
-    repositories.push(await materializeChild(directory, child, context));
+  const available = new Set<string>();
+  for (const child of declaredChildren(inventory, role.restricted)) {
+    const outcome = await materializeChild(
+      directory,
+      child,
+      context,
+      available,
+    );
+    if (outcome.result === "materialized" || outcome.result === "present")
+      available.add(child.path);
+    repositories.push(outcome);
+  }
   steps.done("modules", childrenSummary(repositories));
   // preparation: the modules this run materialized, by the module core
   steps.running("preparation");
@@ -810,10 +1236,21 @@ async function installOrganization(
       ),
       ...outcome,
     };
-  const checks = catalogChecks({ kind: "catalog", organizations: [entry] });
+  // A module whose repository GitHub refused this identity is not shared
+  // with the person, a note and no warning (issue #946), as one its role
+  // excludes.
+  const denied = new Set(
+    repositories
+      .filter((entry) => entry.result === "denied")
+      .map((entry) => entry.path),
+  );
+  const checks = catalogChecks(
+    { kind: "catalog", organizations: [entry] },
+    (_directory, path) => denied.has(path),
+  );
   const organizationCheck = checks.find((check) => check.id === "organization");
   const warnings = checks.filter(
-    (check) => check.id === "module" && check.outcome !== "ok",
+    (check) => check.id === "module" && check.outcome === "warn",
   ).length;
   const modules = checks.filter((check) => check.id === "module").length;
   if (organizationCheck?.outcome !== "ok")
@@ -842,12 +1279,14 @@ async function findOnGitHub(
   steps: Stepper,
 ): Promise<{ repository: string; create: boolean } | ItemOutcome> {
   const name = personalspaceRepositoryName(viewer.login);
-  const answer = await github.repository(viewer.login, name);
+  const found = await observeLimit(() => github.repository(viewer.login, name));
+  const answer = found.value;
   if (answer.kind === "unavailable")
     return steps.fail(
       "find",
       "github-unavailable",
       "GitHub did not answer for the Personalspace repository",
+      limitCause(found.limited),
     );
   if (answer.kind === "observed") {
     const repository = answer.repository;
@@ -869,12 +1308,16 @@ async function findOnGitHub(
   // Absent under its name: before creating one, make sure no repository of
   // the person was created from the template under another name (a renamed
   // repository, or a login renamed after it was created).
-  const derived = await github.templateDerived(personalspaceTemplate);
+  const listed = await observeLimit(() =>
+    github.templateDerived(personalspaceTemplate),
+  );
+  const derived = listed.value;
   if (derived === "unavailable")
     return steps.fail(
       "find",
       "github-unavailable",
       "GitHub did not list the account's repositories",
+      limitCause(listed.limited),
     );
   if (derived.length > 0)
     return steps.fail(
@@ -911,6 +1354,8 @@ async function installPersonalspace(
       `gh works as ${viewer.login}, not as the owner of this Environment`,
     );
   let repository: string | null = null;
+  // The checkout this run created, or null for an existing Personalspace.
+  let createdCheckout: string | null = null;
   if (located.kind === "owner") {
     // Only the account's own, private Personalspace counts (review of
     // #183); anything else fails closed and is left untouched.
@@ -930,6 +1375,13 @@ async function installPersonalspace(
     const [owner, name] = repository.split("/") as [string, string];
     if (found.create) {
       steps.running("create");
+      // What the template's bootstrap needs after the creation is asked
+      // first: a creation that could not be set up is not started.
+      const ready = await host.personalspace.ready(
+        folder,
+        githubCommitIdentity(viewer),
+      );
+      if (!ready.ok) return steps.fail("create", ready.code, ready.detail);
       const created = await host.github.generate(
         personalspaceTemplate,
         owner,
@@ -993,7 +1445,22 @@ async function installPersonalspace(
         failureDetails[result.code] ?? "materialization failed",
       );
     steps.done("clone", `cloned into personalspace/${name}`);
+    if (found.create) {
+      createdCheckout = result.directory;
+      const failed = await setUpCreated(
+        result.directory,
+        repository,
+        viewer,
+        context,
+        steps,
+      );
+      if (failed !== null) return failed;
+    }
   }
+  const warnings =
+    createdCheckout === null
+      ? await reportExisting(folder, repository, viewer, steps)
+      : [];
   steps.running("check");
   const now = await locatePersonalspace(folder);
   const observed =
@@ -1014,5 +1481,123 @@ async function installPersonalspace(
     state: "succeeded",
     repository: observed.repository,
     directory: relative(folder, now.directory),
+    ...(warnings.length === 0 ? {} : { warnings: Object.freeze(warnings) }),
   };
+}
+
+/** The template's bootstrap in the Personalspace this run has just created
+ * and cloned, then the commit and push of what it wrote (decision F9,
+ * addendum of 2026-10-14). The failed outcome, or null when it is set up. */
+async function setUpCreated(
+  checkout: string,
+  repository: string,
+  viewer: GitHubViewer,
+  context: RunContext,
+  steps: Stepper,
+): Promise<ItemOutcome | null> {
+  const { folder, host } = context;
+  const where = relative(folder, checkout);
+  steps.running("bootstrap");
+  if (
+    !(await isTemplateCheckout(checkout, personalspaceTemplate)) ||
+    !(await host.personalspace.clean(checkout))
+  )
+    return steps.fail(
+      "bootstrap",
+      "personalspace-template-unexpected",
+      `${where} is not a clean checkout of ${personalspaceTemplate}, so its bootstrap was not run; ${repository} is created and cloned but does not name its owner`,
+    );
+  const displayName = viewer.name ?? viewer.login;
+  const again = `bun run bootstrap -- --login ${viewer.login} --display-name ${JSON.stringify(displayName)} --apply`;
+  const ran = await host.personalspace.run(checkout, {
+    login: viewer.login,
+    displayName,
+  });
+  if (!ran.ok)
+    return steps.fail(
+      "bootstrap",
+      "personalspace-bootstrap-failed",
+      `the template's bootstrap failed (${ran.detail}). ${repository} is created and cloned into ${where} but does not name its owner on GitHub; nothing was committed or pushed and nothing was removed. Fix the cause, run \`${again}\` in ${where} (it reuses a gbrain repository and clone it already made), then commit and push what it changed as its manual/bootstrap-personalspace.md, step 7, says`,
+    );
+  const owner = await personalspaceOwnerOf(checkout);
+  if (
+    owner.kind !== "named" ||
+    owner.login.toLowerCase() !== viewer.login.toLowerCase() ||
+    owner.gbrain === null ||
+    !repositoryPattern.test(owner.gbrain)
+  )
+    return steps.fail(
+      "bootstrap",
+      "personalspace-bootstrap-failed",
+      `the template's bootstrap finished, but ${where} does not name ${viewer.login} its owner with a gbrain repository; nothing was committed or pushed`,
+    );
+  steps.done(
+    "bootstrap",
+    `named ${viewer.login} (${displayName}) its owner; ${owner.gbrain} is private and cloned into ${where}/gbrain`,
+  );
+  steps.running("push");
+  const own = await host.personalspace.publish(
+    checkout,
+    personalspaceIdentityFiles,
+    personalspaceCommitMessage,
+    (await host.github.remote(repository)).credentialHelper,
+    githubCommitIdentity(viewer),
+  );
+  if (!own.ok)
+    return steps.fail(
+      "push",
+      `personalspace-${own.stage}-failed`,
+      `${own.detail}. ${where} names its owner but ${repository} does not yet: commit and push ${personalspaceIdentityFiles.join(" and ")} there`,
+    );
+  const gbrain = await host.personalspace.publish(
+    join(checkout, "gbrain"),
+    [".gitignore"],
+    gbrainCommitMessage,
+    (await host.github.remote(owner.gbrain)).credentialHelper,
+    githubCommitIdentity(viewer),
+  );
+  if (!gbrain.ok)
+    return steps.fail(
+      "push",
+      `gbrain-${gbrain.stage}-failed`,
+      `${gbrain.detail}. ${repository} names its owner; ${where}/gbrain/.gitignore is not in ${owner.gbrain} yet: commit and push it there`,
+    );
+  steps.done(
+    "push",
+    `pushed the owner to ${repository} and gbrain/.gitignore to ${owner.gbrain}`,
+  );
+  return null;
+}
+
+/** An existing Personalspace is never set up here: its `main` is the
+ * person's Publication and the bootstrap would run code of a repository this
+ * run did not create. `bootstrap` is skipped with what was found, and one
+ * that still holds the template's placeholders gets the next step. */
+async function reportExisting(
+  folder: string,
+  repository: string | null,
+  viewer: GitHubViewer,
+  steps: Stepper,
+): Promise<ContentWarningCode[]> {
+  const located = await locatePersonalspace(folder);
+  if (located.kind !== "owner") return [];
+  const where = relative(folder, located.directory);
+  const owner = await personalspaceOwnerOf(located.directory);
+  if (owner.kind === "named") {
+    steps.skipped("bootstrap", `${where} names its owner ${owner.login}`);
+    return [];
+  }
+  if (owner.kind === "unreadable") {
+    steps.skipped(
+      "bootstrap",
+      `${where} has no readable personal.gen3.json and modules.manifest.json of the template; nothing was changed`,
+    );
+    return [];
+  }
+  const displayName = viewer.name ?? viewer.login;
+  steps.skipped(
+    "bootstrap",
+    `${where} still holds the template's placeholders (${templateOwnerPlaceholder}): it was created without the template's bootstrap. Its main is the user's, so nothing was changed. Next step: in a task worktree of it (personalspace/.worktrees/<task>) run \`bun run bootstrap -- --login ${viewer.login} --display-name ${JSON.stringify(displayName)} --apply\`, commit ${personalspaceIdentityFiles.join(" and ")} and open a pull request into ${repository ?? `${viewer.login}/${personalspaceRepositoryName(viewer.login)}`}; it creates the private gbrain repository when it is missing (the template's manual/bootstrap-personalspace.md)`,
+  );
+  return ["personalspace-placeholders"];
 }

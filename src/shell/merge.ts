@@ -1,8 +1,10 @@
 import {
   type AccountVisit,
   dashboardSlug,
+  environmentIdOf,
   type Shell,
   type ShellAccount,
+  type ShellBuddy,
   type ShellEnvironment,
   type ShellOrganization,
 } from "./contract";
@@ -17,7 +19,9 @@ import {
 // - This Environment is the local document's: `current`, its entry and its
 //   apps. An account entry with the id of a local one is not added; the local
 //   entry stands in its place and takes only the account's display name,
-//   its "who" line and `offline`, which the local document never carries.
+//   its "who" line, `offline` and the assigned person's name
+//   (`assigneeName`, where the account names the same assignee), which the
+//   local document never carries.
 // - The account adds the other Environments and spaces, in its order (the
 //   same in every Environment the person opens); local Environments the
 //   account does not list come first.
@@ -33,17 +37,61 @@ import {
 //   they are, and the account's Organization, its Environments and its last
 //   Environment are left out. Never a guess, never two spaces of one slug.
 // - The account's words (`name`, `who`) are shown only when the account
-//   speaks the local document's language: the Dashboard words them by the
-//   browser's `Accept-Language`, the elements by the profile's locale. In
-//   another language every Environment is named as without the account (its
-//   label or kind, in the local language); ids, apps, spaces, `offline` and
-//   the last Environments stay.
+//   speaks the local document's language. The Dashboard words them by the
+//   request's `Accept-Language`, the elements speak the profile's locale, and
+//   the page's read asks in that locale (account.ts, F37's addendum of
+//   2026-11-03), so a fresh answer speaks it. This rule stays as the guard
+//   for every other answer: an account this origin remembered in another
+//   language, a read asked without the language, or a profile whose language
+//   changed while the page was open. In another language every Environment
+//   is named as without the account (its label or kind, in the local
+//   language); ids, apps, spaces, `offline`, the assigned person's name (a
+//   name, in no language) and the last Environments stay.
 // - The operator is the account's: the person signed in at the browser,
 //   whom a Team or another person's work Environment does not know.
 // - The locale and the Dashboard's addresses stay the local document's.
+// - Buddy's bubble (decision F60, `mergedBuddy`): on the person's own
+//   Osobní Prostředí its document's, else the account's where it names that
+//   same Environment; on a work or Team Environment only the account's,
+//   which the Dashboard gives only where Buddy may show (root decision 0210
+//   point 6); never on your computer or a page that is no Environment's (the
+//   Dashboard has no Buddy, 0210's addendum of 2026-10-20 point 1), and
+//   never from another Environment's own document.
 
 const canonical = (slug: string): string =>
   dashboardSlug(slug) ?? slug.toLowerCase();
+
+/** Buddy's bubble on the page of `local`, the person's `account` merged in
+ * (decision F60): the rule above, whatever either document carries. */
+export function mergedBuddy(
+  local: Shell,
+  account: ShellAccount | null,
+): ShellBuddy | undefined {
+  const current =
+    local.current === null
+      ? undefined
+      : local.environments.find((entry) => entry.id === local.current);
+  if (current === undefined || current.kind === "workstation") return undefined;
+  if (current.kind === "personal") {
+    if (
+      local.buddy !== undefined &&
+      environmentIdOf(local.buddy.origin) === current.id
+    )
+      return local.buddy;
+    const named = account?.buddy;
+    return named !== undefined && environmentIdOf(named.origin) === current.id
+      ? named
+      : undefined;
+  }
+  return account?.buddy;
+}
+
+/** The document with exactly `buddy` as its bubble. */
+function withBuddy(shell: Shell, buddy: ShellBuddy | undefined): Shell {
+  if (shell.buddy === buddy) return shell;
+  const { buddy: _buddy, ...rest } = shell;
+  return Object.freeze(buddy === undefined ? rest : { ...rest, buddy });
+}
 
 /** The Dashboard slugs more than one entry of a list reduces to. */
 function ambiguousSlugs(
@@ -72,7 +120,8 @@ export function mergeAccount(
   local: Shell,
   account: ShellAccount | null,
 ): Shell {
-  if (account === null) return local;
+  const buddy = mergedBuddy(local, account);
+  if (account === null) return withBuddy(local, buddy);
 
   const ambiguous = ambiguousSlugs(local.organizations, account.organizations);
   const sameLanguage = account.locale === local.locale;
@@ -134,16 +183,21 @@ export function mergeAccount(
   }
   const unlisted = local.environments.filter((entry) => !listed.has(entry.id));
 
+  const { buddy: _local, ...document } = local;
   return Object.freeze({
-    ...local,
+    ...document,
     operator: account.operator,
     environments: Object.freeze([...unlisted, ...environments]),
     organizations: Object.freeze([...organizations, ...onlyLocal]),
+    ...(buddy === undefined ? {} : { buddy }),
   });
 }
 
 /** A local entry with the account's words for it: its display name, its
- * "who" line and whether it is off, where the local entry has none. */
+ * "who" line, whether it is off and the name of the person it is assigned
+ * to, where the local entry has none. The person's name only where the
+ * account names the same assignee (F36's addendum of 2026-11-03): the local
+ * document says who it is assigned to. */
 function described(
   own: ShellEnvironment,
   account: ShellEnvironment,
@@ -151,11 +205,23 @@ function described(
   const name = own.name ?? account.name;
   const who = own.who ?? account.who;
   const offline = own.offline ?? account.offline;
-  if (name === own.name && who === own.who && offline === own.offline)
+  const assigneeName =
+    own.assigneeName ??
+    (own.assignee !== null &&
+    account.assignee?.toLowerCase() === own.assignee.toLowerCase()
+      ? account.assigneeName
+      : undefined);
+  if (
+    name === own.name &&
+    who === own.who &&
+    offline === own.offline &&
+    assigneeName === own.assigneeName
+  )
     return own;
   return Object.freeze({
     ...own,
     ...(name === undefined ? {} : { name }),
+    ...(assigneeName === undefined ? {} : { assigneeName }),
     ...(who === undefined ? {} : { who }),
     ...(offline === undefined ? {} : { offline }),
   });

@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import {
+  appendFile,
   chmod,
   lstat,
   mkdir,
@@ -16,6 +17,10 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { brainPaths, brainPin, releaseCommand } from "../src/brain/pin";
+import { renderBrainUnits } from "../src/brain/units";
+import { contentLockDirectory } from "../src/content/host";
+import { recordSync, type SyncEntry } from "../src/content/sync-record";
 import {
   type DoctorContext,
   exitAttention,
@@ -35,7 +40,9 @@ import {
 } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
+import { instructionTemplateRevision } from "../src/folder/render";
 import { machineBinding } from "../src/machine/binding";
+import { refreshMachineFolder } from "../src/machine/cli";
 import { parseMachineContext } from "../src/machine/context";
 import { exitBroken } from "../src/recover/cli";
 import type { ToolRunner } from "../src/tools/status";
@@ -48,8 +55,11 @@ import {
   writePersonalspaceModule,
 } from "./fixtures/catalog-folder";
 import { executorWorld } from "./fixtures/fake-executor";
+import { githubHostKeys, realSshKeygen } from "./fixtures/fake-login-tools";
+import { renderedBy } from "./fixtures/folder-refresh";
 import { handoverEntry } from "./fixtures/machine-bindings";
 import organizationContext from "./fixtures/machine-context.json";
+import { runChild } from "./fixtures/run-child";
 import { commitOf, executable, target } from "./fixtures/update-world";
 
 // `lazurio doctor`: every check against a temporary install base, HOME and
@@ -157,6 +167,14 @@ const toolRun: ToolRunner = async (command) => {
   };
 };
 
+// "type base64" of this home's key, as GitHub lists it.
+const publicKeyOf = async (home: string) =>
+  (await readFile(join(home, ".ssh", "id_ed25519.pub"), "utf8"))
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .join(" ");
+
 // Any command but the fixture executable's self-check is refused.
 const processRun =
   (world: World): ProcessRunner =>
@@ -194,6 +212,8 @@ function context(
       }),
       machineContext: options.machineContext ?? (async () => null),
       health: options.health ?? (async () => ({ kind: "none" })),
+      // A Folder read again by recover (#1400) never waits in a test.
+      sleep: async () => {},
     },
   };
 }
@@ -321,6 +341,50 @@ async function tree(directory: string): Promise<string[]> {
   ).then((lines) => lines.sort());
 }
 
+test("a recorded synchronization: a blocked checkout needs attention with its Organization and place, a merely behind one is none", async () => {
+  const world = await createWorld();
+  await writeOrganization(world.folder, "alpha", {
+    slug: "alpha",
+    state: "current",
+    modules: [{ id: "web" }],
+  });
+  const locks = contentLockDirectory(world.base);
+  await mkdir(locks, { recursive: true, mode: 0o700 });
+  const at = new Date().toISOString();
+  const entry = (path: string, result: SyncEntry["result"], reason?: string) =>
+    ({
+      organization: "alpha",
+      root: "organizations/alpha",
+      path,
+      kind: path === "." ? "root" : "module",
+      branch: "main",
+      result,
+      ...(reason === undefined ? {} : { reason }),
+      at,
+    }) as const;
+  await recordSync(
+    locks,
+    world.folder,
+    [entry(".", "current"), entry("workspace/web", "blocked", "dirty")],
+    { replace: "all" },
+    at,
+  );
+  const result = await doctor(world);
+  expect(result.json.verdict).toBe("attention");
+  expect(
+    result.json.checks.filter(
+      (check: DoctorCheck) => check.id === "content-sync",
+    ),
+  ).toEqual([
+    {
+      id: "content-sync",
+      outcome: "warn",
+      reason: "sync-dirty",
+      context: { organization: "alpha", file: "workspace/web" },
+    },
+  ]);
+});
+
 test("a healthy Environment: ok, exit 0, every group, the same answer in both forms, nothing written", async () => {
   const world = await createWorld();
   await writeOrganization(world.folder, "alpha", {
@@ -342,6 +406,7 @@ test("a healthy Environment: ok, exit 0, every group, the same answer in both fo
     "template-revision ok",
     "folder-state ok",
     "machine-binding skipped not-hosted",
+    "folder-top-level ok",
     "tool gh ok",
     "tool composio ok",
     // The Environment vault is offered in a Remote Environment on Linux
@@ -350,16 +415,25 @@ test("a healthy Environment: ok, exit 0, every group, the same answer in both fo
     "tool wacli skipped not-enabled",
     "tool gogcli skipped not-enabled",
     "tool neon skipped not-enabled",
-    // Executor has its own check; a computer is its second wave (F44).
+    // Executor has its own check (F44).
     "executor skipped not-offered",
+    "brain skipped not-offered",
     "catalog ok",
     "organization alpha ok",
     "module alpha/web ok",
+    // No synchronization of the checkouts recorded yet (decision F9's
+    // amendment of 2026-10-24).
+    "content-sync skipped never-synced",
     "launchpad-unit skipped no-user-manager",
     "launchpad-health skipped not-supervised",
     "machine-entry skipped not-hosted",
     "codex-app-server skipped no-user-manager",
+    "chat-defaults skipped not-hosted",
     "environment-browser skipped no-user-manager",
+    "browser-payment-cards skipped no-user-manager",
+    "computer-use skipped no-user-manager",
+    "chatgpt-apps skipped not-hosted",
+    "access-service skipped not-hosted",
   ]);
   expect(find(result.json, "tool", "gh")).toEqual({
     id: "tool",
@@ -380,6 +454,29 @@ test("a healthy Environment: ok, exit 0, every group, the same answer in both fo
     lines.some((line) => /^ {2}ok\s+module\s+alpha\/web$/.test(line)),
   ).toBe(true);
   expect(lines.at(-1)).toBe("Read only; nothing was changed.");
+});
+
+test("a Folder an older template revision rendered needs attention for agents, also while its refresh is blocked", async () => {
+  // `lazurio update` refreshes it itself (F17's addendum of 2026-10-30);
+  // doctor keeps naming one it could not, never the command a person runs.
+  const world = await createWorld();
+  await renderedBy(world.folder, "base-instructions-8");
+  const needed: DoctorCheck = {
+    id: "folder-refresh",
+    outcome: "warn",
+    reason: "folder-refresh-needed",
+    context: {
+      recorded: "base-instructions-8",
+      product: instructionTemplateRevision,
+    },
+  };
+  const result = await doctor(world);
+  expect(result.json.verdict).toBe("attention");
+  expect(find(result.json, "folder-refresh")).toEqual(needed);
+  expectSameAnswer(result.human, result.json);
+  // An edited generated file blocks the refresh: still needed, still named.
+  await appendFile(join(world.folder, "AGENTS.md"), "My own rule.\n");
+  expect(find((await doctor(world)).json, "folder-refresh")).toEqual(needed);
 });
 
 test("a pending Folder transaction is broken: exit 3, the tools still read", async () => {
@@ -403,6 +500,55 @@ test("a pending Folder transaction is broken: exit 3, the tools still read", asy
   expect(result.human.split("\n")[0]).toBe(
     "Lazurio doctor: broken; lazurio recover prepares the repair.",
   );
+});
+
+// A Folder rendered by a newer template, with an output this version does
+// not render, named like private content (#782, #787 review).
+const privateLikeKeys = [".agents/skills/examplePrivateValue/SKILL.md"];
+async function renderedByANewerTemplate(folder: string) {
+  const instructions = join(folder, ".lazurio", "instructions.json");
+  const recorded = JSON.parse(await readFile(instructions, "utf8"));
+  await writeFile(
+    instructions,
+    JSON.stringify({
+      ...recorded,
+      templateRevision: "base-instructions-999999",
+      outputs: {
+        ...recorded.outputs,
+        [privateLikeKeys[0] as string]: "c".repeat(64),
+      },
+    }),
+    { mode: 0o600 },
+  );
+}
+const refusalContext = {
+  condition: "unknown-output",
+  file: "instructions.json",
+  area: "agents-skills",
+  recorded: "base-instructions-999999",
+};
+
+test("an unreadable Folder state: Doctor names its condition, in JSON and in words, never a recorded key", async () => {
+  const world = await createWorld();
+  await renderedByANewerTemplate(world.folder);
+  const result = await doctor(world);
+  expect(result.code).toBe(exitBroken);
+  expect(find(result.json, "folder-state")).toEqual({
+    id: "folder-state",
+    outcome: "fail",
+    reason: "folder-state-unreadable",
+    context: {
+      ...refusalContext,
+      product: instructionTemplateRevision,
+      newer: true,
+    },
+  });
+  expectTierOne(result.stdout, world);
+  expectSameAnswer(result.human, result.json);
+  for (const key of [...privateLikeKeys, "examplePrivateValue"]) {
+    expect([key, result.stdout.includes(key)]).toEqual([key, false]);
+    expect([key, result.human.includes(key)]).toEqual([key, false]);
+  }
 });
 
 test("a Folder state without its lock is not given one: taking the lock would create it", async () => {
@@ -472,6 +618,190 @@ test("a missing required tool fails, a missing recommended one needs attention",
   expectTierOne(missingComposio.stdout, world);
   expectSameAnswer(missingComposio.human, missingComposio.json);
 });
+
+// #515 (F19's addendum of 2026-10-19): with --sign-in, gh signed in while
+// this Environment does not reach GitHub over SSH as that account needs
+// attention; a working link is ok. The status runs the sign-in's own proof
+// (GitHub's host keys and ssh -T), answered here by the fake runner.
+test.skipIf(process.platform === "win32" || realSshKeygen === null)(
+  "--sign-in: gh signed in without a working SSH link needs attention, a working one is ok",
+  async () => {
+    const world = await createWorld({
+      tools: ["gh", "composio", "ssh", "ssh-keygen"],
+    });
+    let greeted: string | null = null;
+    const signedIn: ToolRunner = async (command) => {
+      const name = command[0]?.split("/").at(-1);
+      const args = command.slice(1).join(" ");
+      if (name === "gh" && args === "auth status --json hosts")
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            hosts: {
+              "github.com": [
+                {
+                  state: "success",
+                  active: true,
+                  login: "octo",
+                  tokenSource: "keyring",
+                  scopes: "repo, read:org, admin:public_key",
+                },
+              ],
+            },
+          }),
+          stderr: "",
+        };
+      if (name === "gh" && args.startsWith("api user/keys"))
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify(
+            greeted === null
+              ? []
+              : [{ id: 7, key: await publicKeyOf(world.home), title: "x" }],
+          ),
+          stderr: "",
+        };
+      if (name === "gh" && args.startsWith("api meta"))
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify(githubHostKeys),
+          stderr: "",
+        };
+      if (name === "ssh")
+        return greeted === null
+          ? {
+              exitCode: 255,
+              stdout: "",
+              stderr: "git@github.com: Permission denied (publickey).",
+            }
+          : {
+              exitCode: 1,
+              stdout: "",
+              stderr: `Hi ${greeted}! You've successfully authenticated, but GitHub does not provide shell access.`,
+            };
+      return toolRun(command, 10_000, {});
+    };
+    // No key in this home: signed in, not linked.
+    const broken = await doctor(world, ["--sign-in"], { toolRun: signedIn });
+    expect(broken.code).toBe(exitAttention);
+    expect(find(broken.json, "tool", "gh")).toEqual({
+      id: "tool",
+      outcome: "warn",
+      reason: "ssh-not-linked",
+      context: {
+        tool: "gh",
+        tier: "required",
+        toolVersion: "2.63.0",
+        signIn: "signed-in",
+        ssh: "not-linked",
+      },
+    });
+    expectTierOne(broken.stdout, world);
+    expectSameAnswer(broken.human, broken.json);
+    // A key on the account that GitHub greets as octo: ok.
+    await mkdir(join(world.home, ".ssh"), { mode: 0o700 });
+    const made = await runChild(
+      [
+        realSshKeygen as string,
+        "-q",
+        "-t",
+        "ed25519",
+        "-N",
+        "",
+        "-C",
+        "test",
+        "-f",
+        join(world.home, ".ssh", "id_ed25519"),
+      ],
+      { env: { HOME: world.home } },
+    );
+    expect(made.exitCode).toBe(0);
+    greeted = "octo";
+    const working = await doctor(world, ["--sign-in"], { toolRun: signedIn });
+    expect(find(working.json, "tool", "gh")).toEqual({
+      id: "tool",
+      outcome: "ok",
+      context: {
+        tool: "gh",
+        tier: "required",
+        toolVersion: "2.63.0",
+        signIn: "signed-in",
+        ssh: "linked",
+      },
+    });
+    // Another account greets: attention again.
+    greeted = "someone-else";
+    const other = await doctor(world, ["--sign-in"], { toolRun: signedIn });
+    expect(find(other.json, "tool", "gh")?.reason).toBe("ssh-not-linked");
+    // Without --sign-in nothing is probed and nothing is said about it.
+    expect(find((await doctor(world)).json, "tool", "gh")?.outcome).toBe("ok");
+  },
+  30_000,
+);
+
+// #1223: with --sign-in, gh whose token check GitHub refuses for the
+// account's used-up rate limit is signed in and needs attention as
+// `github-rate-limited`, never as a missing sign-in; no key list, meta or
+// ssh is asked meanwhile.
+test.skipIf(process.platform === "win32")(
+  "--sign-in: gh refused for GitHub's rate limit is signed in and rate-limited",
+  async () => {
+    const world = await createWorld({
+      tools: ["gh", "composio", "ssh", "ssh-keygen"],
+    });
+    const asked: string[] = [];
+    const limited: ToolRunner = async (command) => {
+      const name = command[0]?.split("/").at(-1);
+      const args = command.slice(1).join(" ");
+      if (name === "gh" && args === "auth status --json hosts")
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            hosts: {
+              "github.com": [
+                {
+                  state: "error",
+                  error:
+                    "HTTP 403: API rate limit exceeded for user ID 583231. (https://api.github.com/)",
+                  active: true,
+                  login: "octo",
+                  tokenSource: "keyring",
+                },
+              ],
+            },
+          }),
+          stderr: "",
+        };
+      if (name === "gh" && args === "api rate_limit")
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            resources: { core: { remaining: 0, reset: 1_795_471_566 } },
+          }),
+          stderr: "",
+        };
+      if (name === "gh" || name === "ssh") asked.push(`${name} ${args}`);
+      return toolRun(command, 10_000, {});
+    };
+    const answer = await doctor(world, ["--sign-in"], { toolRun: limited });
+    expect(answer.code).toBe(exitAttention);
+    expect(find(answer.json, "tool", "gh")).toMatchObject({
+      outcome: "warn",
+      reason: "github-rate-limited",
+      context: { tool: "gh", signIn: "signed-in" },
+    });
+    expect(
+      asked.filter(
+        (call) =>
+          call.startsWith("gh api") ||
+          call.startsWith("ssh ") ||
+          call === "ssh",
+      ),
+    ).toEqual([]);
+    expectSameAnswer(answer.human, answer.json);
+  },
+  30_000,
+);
 
 test("a module that is not executable needs attention with its typed reason", async () => {
   const world = await createWorld();
@@ -577,6 +907,51 @@ test("the Personalspace's modules are never named or counted (launchpad-parity B
 });
 
 test.skipIf(process.platform === "win32")(
+  "hosted: a top-level entry the Folder does not own is reported, a workstation's own files are not",
+  async () => {
+    // Decision F10's addendum of 2026-11-03: such an entry no longer stops a
+    // refresh, so doctor names it instead.
+    const hosted = await createWorld({ hosted: true });
+    const clean = await doctor(hosted);
+    expect(find(clean.json, "folder-top-level")).toEqual({
+      id: "folder-top-level",
+      outcome: "ok",
+    });
+    await mkdir(join(hosted.folder, "drafts"));
+    await writeFile(join(hosted.folder, "poznámky.txt"), "not Lazurio's");
+    const foreign = await doctor(hosted);
+    expect(foreign.code).toBe(exitAttention);
+    expect(find(foreign.json, "folder-top-level")).toEqual({
+      id: "folder-top-level",
+      outcome: "warn",
+      reason: "foreign-entries",
+      context: { entries: 2, entry: "drafts" },
+    });
+    expectSameAnswer(foreign.human, foreign.json);
+    // A top level that cannot be listed is unknown, never `ok` (Pablo's
+    // review of #817); root lists any directory, so it is not tried there.
+    if (process.getuid?.() !== 0) {
+      await chmod(hosted.folder, 0o300);
+      try {
+        expect(find((await doctor(hosted)).json, "folder-top-level")).toEqual({
+          id: "folder-top-level",
+          outcome: "warn",
+          reason: "top-level-unreadable",
+        });
+      } finally {
+        await chmod(hosted.folder, 0o700);
+      }
+    }
+    const workstation = await createWorld();
+    await writeFile(join(workstation.folder, "notes.txt"), "the person's own");
+    expect(find((await doctor(workstation)).json, "folder-top-level")).toEqual({
+      id: "folder-top-level",
+      outcome: "ok",
+    });
+  },
+);
+
+test.skipIf(process.platform === "win32")(
   "hosted: the recorded binding against the live handover, by reason only",
   async () => {
     const world = await createWorld({ hosted: true });
@@ -623,6 +998,107 @@ test.skipIf(process.platform === "win32")(
         expect(result.human).not.toContain(digest);
       }
       expect(result.stdout).not.toContain("other-vm");
+      expectTierOne(result.stdout, world);
+      expectSameAnswer(result.human, result.json);
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "hosted: an Owner Organization the handover names by another login is another Machine without the same recorded id, whatever its organization_key (F10, addendum 2026-11-27)",
+  async () => {
+    const world = await createWorld({ hosted: true });
+    // The Folder recorded `example` without an Organization id; the
+    // handover now names `exampleorg`, its organization_key `ExampleOrg`.
+    const relabelled = (organizationKey: string) => ({
+      ...handoverDocument(),
+      owner: {
+        ...handoverDocument().owner,
+        organization: "exampleorg",
+        organization_key: organizationKey,
+      },
+    });
+    const live = (document: unknown) => async () => ({
+      context: document as never,
+      digest: digestOf(document),
+    });
+    const results = [];
+    for (const key of ["ExampleOrg", "AnotherOrg"]) {
+      const result = await doctor(world, [], {
+        machineContext: live(relabelled(key)),
+      });
+      expect(find(result.json, "machine-binding")?.reason).toBe(
+        "machine-identity-changed",
+      );
+      results.push(result);
+    }
+    const document = relabelled("ExampleOrg");
+    await expect(
+      refreshMachineFolder(
+        world.folder,
+        machineBinding(
+          parseMachineContext(Buffer.from(JSON.stringify(document))),
+          digestOf(document),
+        ),
+        undefined,
+        "ExampleOrg",
+      ),
+    ).rejects.toThrow();
+    for (const result of results) {
+      expect(result.stdout).not.toContain("exampleorg");
+      expectTierOne(result.stdout, world);
+      expectSameAnswer(result.human, result.json);
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "hosted: a handover rewritten only where nothing renders is the refresh's to record by its digest, then the binding is ok (#111)",
+  async () => {
+    const world = await createWorld({ hosted: true });
+    // A later Machines apply rewrote only `installed`: the Folder renders
+    // the same bytes, but the binding names an earlier handover.
+    const document = {
+      ...handoverDocument(),
+      installed: {
+        ...handoverDocument().installed,
+        recorded_at: "2026-11-12T06:17:00Z",
+      },
+    };
+    const live = async () => ({
+      context: document as never,
+      digest: digestOf(document),
+    });
+    const pending = await doctor(world, [], { machineContext: live });
+    expect(find(pending.json, "machine-binding")).toEqual({
+      id: "machine-binding",
+      outcome: "warn",
+      reason: "handover-changed",
+    });
+    const machine = machineBinding(
+      parseMachineContext(Buffer.from(JSON.stringify(document))),
+      digestOf(document),
+    );
+    expect(await refreshMachineFolder(world.folder, machine)).toMatchObject({
+      code: 0,
+      result: { kind: "refreshed", bindingRebound: "handover-digest" },
+    });
+    const rebound = await doctor(world, [], { machineContext: live });
+    expect(find(rebound.json, "machine-binding")).toEqual({
+      id: "machine-binding",
+      outcome: "ok",
+      context: { machineKind: "workspace-vm" },
+    });
+    // The same handover again: nothing to record, and the binding stays ok.
+    expect(await refreshMachineFolder(world.folder, machine)).toEqual({
+      code: 0,
+      result: { kind: "unchanged" },
+    });
+    const settled = await doctor(world, [], { machineContext: live });
+    expect(find(settled.json, "machine-binding")?.outcome).toBe("ok");
+    for (const result of [pending, rebound, settled]) {
+      expect(result.stdout).not.toContain(digestOf(document));
+      expect(result.human).not.toContain(digestOf(document));
       expectTierOne(result.stdout, world);
       expectSameAnswer(result.human, result.json);
     }
@@ -712,7 +1188,7 @@ test("usage: options of this command only, once, an absolute Folder", async () =
     expect([args, output.code, output.stderr]).toEqual([
       args,
       2,
-      "Usage: doctor [--folder <absolute Folder>] [--sign-in] [--json]",
+      "Usage: doctor [--folder <absolute Folder>] [--sign-in] [--routes] [--json]",
     ]);
   }
 });
@@ -1055,6 +1531,117 @@ test("Executor: warn until it is set up, ok once it runs, never broken", async (
     await executor.close();
   }
 }, 30_000);
+
+// The person's brain (plan LZD-0033 R11a): its own check in the tools group,
+// read through `lazurio brain status` and the keys Lazurio handed over,
+// never the brain's owner credential; `warn` with its state, never `fail`.
+test("the brain: ok running the pin with working keys, warn otherwise, skipped before Machines hand it over", async () => {
+  const world = await createWorld();
+  const root = await mkdtemp(join(tmpdir(), "doctor-brain-"));
+  const paths = brainPaths(join(root, "home"));
+  await mkdir(paths.units, { recursive: true });
+  await mkdir(join(paths.brain, "serve"), { recursive: true });
+  await writeFile(join(paths.brain, "config.json"), "{}");
+  // Lazurio's own unit is exactly what it writes, with search by meaning.
+  await writeFile(
+    join(paths.units, "gbrain.service"),
+    renderBrainUnits(releaseCommand(paths, brainPin.commit), true)[
+      "gbrain.service"
+    ] ?? "",
+  );
+  const tokens = { l: "l".repeat(32), e: "e".repeat(32), p: "p".repeat(32) };
+  for (const [path, token] of [
+    [paths.launchpadKey, tokens.l],
+    [paths.executorKey, tokens.e],
+    [paths.probeKey, tokens.p],
+  ] as const)
+    await writeFile(
+      path,
+      JSON.stringify({ url: "http://127.0.0.1:3131", token }),
+    );
+  const handover = join(root, "brain-handover");
+  await writeFile(handover, "");
+  // Search by meaning switched on, its model answering.
+  await mkdir(join(paths.state, ".."), { recursive: true });
+  await writeFile(
+    paths.state,
+    JSON.stringify({
+      meaning: {
+        provider: "llama-server:nomic-embed-text-v1.5",
+        dimensions: 768,
+        at: "2026-11-19T00:00:00Z",
+      },
+    }),
+  );
+  const live = {
+    model: true,
+    version: brainPin.version,
+    working: new Set(Object.values(tokens)),
+  };
+  const brainHost = {
+    async context() {
+      return { kind: "supported" } as const;
+    },
+    paths,
+    globalUnits: join(root, "etc-systemd-user"),
+    handover,
+    async health() {
+      return live.version;
+    },
+    async meaning() {
+      return live.model;
+    },
+    http: async (
+      _method: "GET" | "POST",
+      _url: string,
+      _body?: unknown,
+      headers?: Readonly<Record<string, string>>,
+    ) => ({
+      status: live.working.has(
+        (headers?.authorization ?? "").replace("Bearer ", ""),
+      )
+        ? 200
+        : 401,
+      body: "{}",
+    }),
+  };
+  const read = async () => {
+    const output = await runDoctorCommand(
+      ["--base", world.base, "--folder", world.folder, "--json"],
+      { ...context(world), brainHost },
+    );
+    return find(JSON.parse(output.stdout ?? ""), "brain");
+  };
+  expect(await read()).toEqual({
+    id: "brain",
+    outcome: "ok",
+    // The fork release's suffix (`-lazurio.2`) is not carried, only the numbers.
+    context: {
+      toolVersion: brainPin.version.split(/[-+]/, 1)[0] ?? brainPin.version,
+    },
+  });
+  // Without the model the memory answers by words only: warn.
+  live.model = false;
+  expect(await read()).toMatchObject({
+    outcome: "warn",
+    reason: "brain-keyword-only",
+  });
+  live.model = true;
+  live.working.delete(tokens.e);
+  expect(await read()).toMatchObject({ outcome: "warn", reason: "brain-key" });
+  live.version = "0.60.315.0";
+  expect(await read()).toEqual({
+    id: "brain",
+    outcome: "warn",
+    reason: "brain-outdated",
+    context: { toolVersion: "0.60.315.0" },
+  });
+  await rm(handover);
+  expect(await read()).toMatchObject({
+    outcome: "skipped",
+    reason: "brain-waits-machines",
+  });
+});
 
 test("Executor where it is not offered or the handover cannot be read: skipped with the reason", async () => {
   const world = await createWorld();

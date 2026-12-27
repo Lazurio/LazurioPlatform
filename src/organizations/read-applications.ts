@@ -1,7 +1,7 @@
 import { lstat } from "node:fs/promises";
 import { join } from "node:path";
 import { inspectCheckoutDirectory } from "../folder/owned-directory";
-import { object, parseModuleManifest, text } from "../modules/manifest";
+import { array, object, parseModuleManifest, text } from "../modules/manifest";
 import { readModuleApplication } from "../modules/read-application";
 import {
   type CheckoutReason,
@@ -156,6 +156,28 @@ export async function observeOrganizationApplications(
     const conflicted = new Set(
       inventory.inventory.issues.flatMap((issue) => issue.indices),
     );
+    // The inventory issues that implicate a slot declaring home_organization,
+    // whatever their code: an invalid guest declaration, but also an orphan
+    // guest database or a guest slug collision, which would otherwise only
+    // drop the guest from the catalog without a word (DEV-6694).
+    const declaredGuests = new Set(
+      array(inventory.modules.module_slots).flatMap((declaration, index) =>
+        declaration !== null &&
+        typeof declaration === "object" &&
+        Object.hasOwn(declaration, "home_organization")
+          ? [index]
+          : [],
+      ),
+    );
+    const guestIssues = [
+      ...new Set(
+        inventory.inventory.issues
+          .filter((issue) =>
+            issue.indices.some((index) => declaredGuests.has(index)),
+          )
+          .map((issue) => issue.code),
+      ),
+    ];
     const entries = [];
     // The declared productionspace repositories (root decision 0041), which
     // the catalog lists read-only and never as modules, in declaration order.
@@ -168,12 +190,30 @@ export async function observeOrganizationApplications(
         ? []
         : [Object.freeze({ id: slot.id, path: slot.path })],
     );
+    // The declared guest Modules (root decision 0221, DEV-6694): Modules of
+    // another Organization mounted in this one's `workspace/`, which the
+    // catalog lists read-only with their home Organization, like a
+    // productionspace repository. Never a module of this Organization: their
+    // `lazurio.module.json` names their home, so it is never read, compared
+    // or started here. Same exclusions as above.
+    const guests = inventory.inventory.slots.flatMap((slot) =>
+      slot?.home === undefined ||
+      slot.nestedDatabase ||
+      slot.id === null ||
+      conflicted.has(slot.index)
+        ? []
+        : [Object.freeze({ id: slot.id, path: slot.path, home: slot.home })],
+    );
     for (const slot of inventory.inventory.slots) {
       // A workspace slot is a module; a root-level application slot is one
       // only when it carries a module manifest (decision F24), never by its
-      // directory alone. Other root slots and productionspace never are.
+      // directory alone. Other root slots, productionspace and guest Modules
+      // never are.
       if (!slot) continue;
-      const workspace = slot.scope === "workspace" && !slot.nestedDatabase;
+      const workspace =
+        slot.scope === "workspace" &&
+        !slot.nestedDatabase &&
+        slot.home === undefined;
       const application =
         slot.scope === "root" &&
         rootApplicationPaths.has(slot.path) &&
@@ -257,6 +297,11 @@ export async function observeOrganizationApplications(
           : ("inspection-only" as const),
         entries: Object.freeze(entries),
         repositories: Object.freeze(repositories),
+        // Only where declared, so every other observation stays as it was.
+        ...(guests.length === 0 ? {} : { guests: Object.freeze(guests) }),
+        ...(guestIssues.length === 0
+          ? {}
+          : { guestIssues: Object.freeze(guestIssues) }),
         issues: inventory.inventory.issues,
         warnings: inventory.warnings,
       }),
@@ -406,4 +451,61 @@ export async function observeModuleDirectory(
     defaultApp: module.default_app,
     apps: Object.freeze(apps),
   });
+}
+
+/** What a shared Module is named and drawn by (decision F67, addendum of
+ * 2026-11-22): the same as an own module's, its default app's title and
+ * icon. Its declaration is read and judged as `observeModuleDirectory`
+ * judges an own module's, for its default app only: `lazurio.module.json`
+ * and the app's `package.json` under the checkout rule, the whole manifest
+ * through `parseModuleManifest` (so `default_app` is one of `apps`), the
+ * app's run declaration through the same reader, its `company` and `module`
+ * the manifest's. Of all that only the name and the icon are kept: no
+ * description, no run plan, listener, lease, script, secret or slot. Where
+ * an own module would not stand (no checkout, a refused or changing
+ * declaration, an empty title), there is none, and the shared Module keeps
+ * its slot's id. Never throws. */
+export type SharedModuleDisplay = Readonly<{
+  id: string;
+  title: string;
+  icon?: string;
+  tags: readonly string[];
+}>;
+
+export async function observeSharedModuleDisplay(
+  path: string,
+): Promise<SharedModuleDisplay | undefined> {
+  try {
+    const before = await inspectCheckoutDirectory(path);
+    const manifest = await readCheckoutJson(join(path, "lazurio.module.json"));
+    const module = parseModuleManifest(manifest);
+    if (module.default_app === null) return undefined;
+    const app = await readModuleApplication(path, module.default_app);
+    if (
+      app.kind !== "declared-runtime-plan" ||
+      app.runtime.company !== module.company ||
+      app.runtime.module !== module.id
+    )
+      return undefined;
+    const { id, title, icon, tags } = appDisplay(app.runtime);
+    const after = await inspectCheckoutDirectory(path);
+    if (
+      before.dev !== after.dev ||
+      before.ino !== after.ino ||
+      organizationDocumentHash(manifest) !==
+        organizationDocumentHash(
+          await readCheckoutJson(join(path, "lazurio.module.json")),
+        )
+    )
+      return undefined;
+    if (title.trim() === "") return undefined;
+    return Object.freeze({
+      id,
+      title,
+      ...(icon === undefined ? {} : { icon }),
+      tags,
+    });
+  } catch {
+    return undefined;
+  }
 }

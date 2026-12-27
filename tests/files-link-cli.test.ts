@@ -96,7 +96,7 @@ test.skipIf(!posix)(
       code: 0,
       stdout: url,
       stderr:
-        "Hand this link to the Operator instead of the path: it opens in their browser behind this Environment's sign-in and downloads the file (a folder opens on the Files page).",
+        "Hand this link to the user instead of the path: it opens in their browser behind this Environment's sign-in and downloads the file (a folder opens on the Files page).",
     });
     expect(await link(context, file, "--folder", folder, "--json")).toEqual({
       code: 0,
@@ -118,6 +118,50 @@ test.skipIf(!posix)(
       (await link(context, "latest.docx", "--folder", folder)).stdout,
     ).toBe(url);
     expect((await readdir(home, { recursive: true })).sort()).toEqual(before);
+  },
+);
+
+// F35's addendum of 2026-12-03: the Downloads folder is served too, under
+// `/downloads`, by the same rules.
+test.skipIf(!posix)(
+  "a file in ~/Downloads gets its link under /downloads; a hidden one there is refused",
+  async () => {
+    const { home, folder, context } = await world("hosted");
+    const downloads = join(home, "Downloads");
+    await mkdir(join(downloads, ".incoming"), { recursive: true });
+    await writeFile(join(downloads, "Faktura 2026 (2).pdf"), "pdf");
+    await writeFile(
+      join(downloads, ".incoming", "409aa574-bed8-425a-9d07-82ddc49deadf"),
+      "x",
+    );
+    expect(
+      (
+        await link(
+          context,
+          join(downloads, "Faktura 2026 (2).pdf"),
+          "--folder",
+          folder,
+        )
+      ).stdout,
+    ).toBe(`${origin}/downloads/Faktura%202026%20%282%29.pdf`);
+    expect((await link(context, downloads, "--folder", folder)).stdout).toBe(
+      `${origin}/downloads`,
+    );
+    expect(
+      (
+        await link(
+          context,
+          join(downloads, ".incoming", "409aa574-bed8-425a-9d07-82ddc49deadf"),
+          "--folder",
+          folder,
+          "--json",
+        )
+      ).stdout,
+    ).toBe(JSON.stringify({ kind: "blocked", reason: "path-hidden" }));
+    // A Documents link is still the Documents' even with ~/Downloads there.
+    expect((await link(context, ".", "--folder", folder)).stdout).toBe(
+      `${origin}/files`,
+    );
   },
 );
 
@@ -150,7 +194,7 @@ test.skipIf(!posix)(
       (await link(context, join(home, "elsewhere.txt"), "--folder", folder))
         .stderr,
     ).toBe(
-      "Files link refused (outside-documents): The path is not inside ~/Documents. Save or copy the file into ~/Documents/<task>/ first, then run lazurio files link again.",
+      "Files link refused (outside-documents): The path is not inside ~/Documents or ~/Downloads. Save or copy the file into ~/Documents/<task>/ first, then run lazurio files link again.",
     );
     const fifo = join(documents, "pipe");
     const child = Bun.spawn(["mkfifo", fifo]);
@@ -215,10 +259,10 @@ test.skipIf(!posix)(
     const { folder, documents, context } = await world("hosted", "cs");
     const file = join(documents, "Úkol 42", "Zpráva (final).docx");
     expect((await link(context, file, "--folder", folder)).stderr).toBe(
-      "Předej Operátorovi tenhle odkaz místo cesty: otevře se mu v prohlížeči za přihlášením tohohle Environmentu a soubor stáhne (složka se otevře na stránce Soubory).",
+      "Předej uživateli tento odkaz místo cesty: otevře se mu v prohlížeči za přihlášením tohoto Prostředí a soubor stáhne (složka se otevře na stránce Soubory).",
     );
     expect((await link(context, "/", "--folder", folder)).stderr).toBe(
-      "Files link refused (outside-documents): Cesta neleží v ~/Documents. Nejdřív soubor ulož nebo zkopíruj do ~/Documents/<úkol>/ a pak spusť lazurio files link znovu.",
+      "Files link refused (outside-documents): Cesta neleží v ~/Documents ani v ~/Downloads. Nejdřív soubor uložte nebo zkopírujte do ~/Documents/<úkol>/ a pak spusťte lazurio files link znovu.",
     );
   },
 );

@@ -1,5 +1,5 @@
 import type { MachineBinding } from "../folder/machine-binding";
-import type { PresetName } from "../folder/presets";
+import { githubIdentity, type PresetName } from "../folder/presets";
 
 // Content installation (decision F9, addendum of 2026-10-04; root decision
 // 0188): the explicit operation that puts an Environment's content into its
@@ -13,6 +13,10 @@ import type { PresetName } from "../folder/presets";
 //   the Organization of the handover, never a Personalspace;
 // - `hosted-organization-team`: content the
 //   hosting prepares; this operation reports them and does nothing there.
+// A public Environment (root decision 0204, decision F55's addendum of
+// 2026-10-17), whatever its preset, has no GitHub identity: it holds only the
+// Organization of its handover, read anonymously as a reader, never a
+// Personalspace.
 // Nothing here grants access: GitHub decides at every operation boundary.
 
 /** What one install request names. */
@@ -44,6 +48,7 @@ export type ContentItem =
  * hosting prepares), `not-for-this-environment` (an item its kind never
  * holds), `folder-unreadable` (the Folder's state could not be read). */
 export type ContentRefusal =
+  | "root-binding-conflict"
   | "prepared-by-hosting"
   | "not-for-this-environment"
   | "folder-unreadable";
@@ -62,7 +67,18 @@ export const organizationSteps = [
   "preparation",
   "check",
 ] as const;
-export const personalspaceSteps = ["find", "create", "clone", "check"] as const;
+/** `bootstrap` and `push` run only for a Personalspace the run created (the
+ * template's own bootstrap, then the commit and push of what it wrote,
+ * decision F9's addendum of 2026-10-14); for any other one `bootstrap` is
+ * reported skipped with what it found. */
+export const personalspaceSteps = [
+  "find",
+  "create",
+  "clone",
+  "bootstrap",
+  "push",
+  "check",
+] as const;
 export type StepKey =
   | (typeof organizationSteps)[number]
   | (typeof personalspaceSteps)[number];
@@ -87,6 +103,8 @@ export const contentFailureCodes = [
   "root-declaration-invalid",
   "root-declaration-mismatch",
   "organization-unreadable",
+  // a root here that resolves conflict (LazurioPlatform#1094)
+  "organization-conflict",
   // materialization of one repository
   "destination-occupied",
   "destination-invalid",
@@ -105,12 +123,28 @@ export const contentFailureCodes = [
   "create-failed",
   "personalspace-not-private",
   "create-not-ready",
+  // the template's bootstrap of a Personalspace this run creates (asked
+  // before it creates anything: Bun and a Git identity)
+  "personalspace-toolchain-missing",
+  "git-identity-missing",
+  "personalspace-template-unexpected",
+  "personalspace-bootstrap-failed",
+  "personalspace-commit-failed",
+  "personalspace-push-failed",
+  "gbrain-commit-failed",
+  "gbrain-push-failed",
   "check-failed",
   // the operation itself
   "content-busy",
   "operation-failed",
 ] as const;
 export type ContentFailureCode = (typeof contentFailureCodes)[number];
+
+/** What a succeeded item may still carry: `personalspace-placeholders`, a
+ * Personalspace that holds the template's placeholders and is left as it is
+ * (its `bootstrap` step says the next step). */
+export const contentWarningCodes = ["personalspace-placeholders"] as const;
+export type ContentWarningCode = (typeof contentWarningCodes)[number];
 
 export type ContentStep = Readonly<{
   item: ContentItemRef;
@@ -120,6 +154,22 @@ export type ContentStep = Readonly<{
   /** Only on a failed step: a `contentFailureCodes` member, or for the
    * Organization `check` the catalog's reason (`organization-conflict`, …). */
   code?: string;
+  /** Only on a failed step that GitHub's rate limit stopped: the operation
+   * that failed had a request of its own refused for the limit. */
+  cause?: ContentFailureCause;
+}>;
+
+/** Why a step stopped, where the run saw it: GitHub refused a request of
+ * the very operation that failed for a rate limit (#1223, `observeLimit`),
+ * with the limit GitHub's `rate_limit` names at the end of the run (`limit`,
+ * `reset`). A step whose failure is also known without GitHub (no write
+ * permission, a public Personalspace…) carries none. Začínáme waits for the
+ * limit and runs the stopped items once more after it only by this cause,
+ * never by reading a failure's text (Pablo's review of #1224). */
+export type ContentFailureCause = Readonly<{
+  kind: "github-rate-limit";
+  limit?: "hourly" | "secondary";
+  reset?: string;
 }>;
 
 export type ContentFailure = Readonly<{
@@ -127,7 +177,29 @@ export type ContentFailure = Readonly<{
   key: StepKey;
   code: string;
   detail: string;
+  cause?: ContentFailureCause;
 }>;
+
+/** A named root and both immutable GitHub IDs from the recorded handover. */
+export type RootPin = Readonly<{
+  repository: string;
+  organizationId: string;
+  repositoryId: string;
+}>;
+
+export function handoverRoot(
+  machine: MachineBinding | null,
+): RootPin | undefined {
+  const owner = machine?.owner;
+  if (owner?.kind !== "organization" || !owner.rootRepository) return undefined;
+  if (owner.organizationId === undefined)
+    throw new Error("Missing root owner ID");
+  return Object.freeze({
+    repository: owner.rootRepository.locator,
+    organizationId: String(owner.organizationId),
+    repositoryId: String(owner.rootRepository.repositoryId),
+  });
+}
 
 /** What the Folder's recorded preset admits. */
 export type ContentScope =
@@ -137,11 +209,23 @@ export type ContentScope =
       /** `folder`: the Organizations the Folder holds, and any other one an
        * install names; `none`: no Organization; otherwise exactly this
        * GitHub login (the handover's Organization). */
-      organizations: "folder" | "none" | Readonly<{ only: string }>;
+      organizations:
+        | "folder"
+        | "none"
+        | Readonly<{ only: string; organizationId?: number }>;
       personalspace: boolean;
       /** The person a personal Remote Environment belongs to: its
-       * Personalspace must be theirs. */
-      personalOwner: Readonly<{ githubId: number }> | null;
+       * Personalspace must be theirs. `githubId: null` is a free personal
+       * Environment's owner without a verified GitHub account (root
+       * decision 0216): no GitHub account is theirs, so none holds or
+       * installs its Personalspace. Null only where no owner restricts it
+       * (a workstation, an Organization's Environment). */
+      personalOwner: Readonly<{ githubId: number | null }> | null;
+      /** `anonymous` only on a public Environment (`githubIdentity` none):
+       * no gh account, no role GitHub confirms and no read of GitHub's API;
+       * the Organization is cloned over anonymous HTTPS without any
+       * credential helper, as a reader. Absent everywhere else. */
+      github?: "anonymous";
     }>;
 
 /** The scope of an Environment from its recorded preset and Machine binding
@@ -150,6 +234,19 @@ export function contentScope(
   preset: PresetName,
   machine: MachineBinding | null,
 ): ContentScope {
+  // A public Environment, by the entry its binding records: its own
+  // Organization only, anonymously; nothing of a person.
+  if (githubIdentity(preset, machine) === "none")
+    return Object.freeze({
+      allowed: true,
+      organizations:
+        machine?.owner.kind === "organization"
+          ? Object.freeze({ only: machine.owner.organization })
+          : "none",
+      personalspace: false,
+      personalOwner: null,
+      github: "anonymous",
+    });
   switch (preset) {
     case "local":
       return Object.freeze({
@@ -163,19 +260,30 @@ export function contentScope(
         allowed: true,
         organizations: "none",
         personalspace: true,
+        // A free Environment's owner (root decision 0216) by the GitHub
+        // account the receipt verified; without one, an owner no GitHub
+        // account matches, never no owner.
         personalOwner:
           machine?.owner.kind === "principal"
             ? Object.freeze({ githubId: machine.owner.githubId })
-            : null,
+            : machine?.owner.kind === "account"
+              ? Object.freeze({ githubId: machine.owner.github?.id ?? null })
+              : null,
       });
     case "hosted-organization-personal":
     case "hosted-organization-steward":
+    case "hosted-organization-sensitive":
       // A work Environment holds the Organization of its handover only. A
       // binding without one (impossible for this preset) admits nothing.
       return machine?.owner.kind === "organization"
         ? Object.freeze({
             allowed: true,
-            organizations: Object.freeze({ only: machine.owner.organization }),
+            organizations: Object.freeze({
+              only: machine.owner.organization,
+              ...(machine.owner.organizationId === undefined
+                ? {}
+                : { organizationId: machine.owner.organizationId }),
+            }),
             personalspace: false,
             personalOwner: null,
           })

@@ -2,21 +2,20 @@ import { expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initializeHandoverFolder } from "../src/folder/initialize-folder";
+import {
+  initializeFolder,
+  initializeHandoverFolder,
+} from "../src/folder/initialize-folder";
 import { parseMachineBinding } from "../src/folder/machine-binding";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import { publicEntry } from "../src/launchpad/chat";
-import {
-  mausbotHref,
-  mausbotPairLink,
-  parseEntryAnswer,
-} from "../src/launchpad/chat-view";
+import { mausbotHref, parseEntryAnswer } from "../src/launchpad/chat-view";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import {
-  issueMausbotLink,
   mausbotPairing,
-  mausbotPairUrl,
+  mausbotPairingPath,
+  mintMausbotPairing,
 } from "../src/launchpad/mausbot";
 import { startLaunchpad } from "../src/launchpad/server";
 import { shellDocument } from "../src/launchpad/shell-document";
@@ -35,10 +34,14 @@ import {
 } from "./fixtures/machine-bindings";
 import organization from "./fixtures/machine-context.json";
 import personal from "./fixtures/machine-context-personal.json";
+import { freePort } from "./fixtures/ports";
 
 // Lazurio MausBot from the Platform Launchpad (DEV-6632): the handover's
 // optional `entry.mausbot`, its binding projection, the pairing call against
-// OpenMausBot's `POST /api/auth/pairing` on loopback, the route and the page.
+// OpenMausBot's `POST /api/auth/pairing` on loopback, MausBot's self-pairing
+// route and the page. Since the addendum of 2026-10-31 to the decision of
+// 2026-10-17 the Launchpad's click mints nothing and follows the plain
+// origin.
 
 const host = "workspace.example.lazurio.io";
 const mausbotOrigin = `https://mausbot.${host}`;
@@ -169,7 +172,7 @@ function fakeMausbot(
   };
 }
 
-test("the pairing call: OpenMausBot's own API on loopback, and the code only in the fragment of /pair", async () => {
+test("the pairing call: OpenMausBot's own API on loopback, and the code alone", async () => {
   const fake = fakeMausbot(() =>
     Response.json({
       id: "p1",
@@ -180,14 +183,8 @@ test("the pairing call: OpenMausBot's own API on loopback, and the code only in 
     }),
   );
   try {
-    const link = await issueMausbotLink(fake.entry);
-    expect(link).toEqual({
-      kind: "mausbot-link",
-      url: `${mausbotOrigin}/pair#code=${code}`,
-    });
-    expect(mausbotPairUrl(mausbotOrigin, code)).toBe(
-      `${mausbotOrigin}/pair#code=${code}`,
-    );
+    const link = await mintMausbotPairing(fake.entry);
+    expect(link).toEqual({ kind: "mausbot-pairing", code });
     expect(fake.seen).toHaveLength(1);
     const [request] = fake.seen;
     expect(request?.method).toBe("POST");
@@ -232,7 +229,7 @@ test("a refused, malformed or slow pairing answers one reason, never the code", 
   for (const [name, answer] of Object.entries(failures)) {
     const fake = fakeMausbot(answer);
     try {
-      const link = await issueMausbotLink(fake.entry);
+      const link = await mintMausbotPairing(fake.entry);
       expect([name, link]).toEqual([
         name,
         { kind: "blocked", reason: "mausbot-pairing-failed" },
@@ -251,7 +248,7 @@ test("a refused, malformed or slow pairing answers one reason, never the code", 
   );
   try {
     const started = Date.now();
-    expect(await issueMausbotLink(slow.entry, 100)).toEqual({
+    expect(await mintMausbotPairing(slow.entry, 100)).toEqual({
       kind: "blocked",
       reason: "mausbot-unreachable",
     });
@@ -262,7 +259,7 @@ test("a refused, malformed or slow pairing answers one reason, never the code", 
   // Nothing listens on the port.
   const gone = fakeMausbot(() => new Response(""));
   gone.stop();
-  expect(await issueMausbotLink(gone.entry)).toEqual({
+  expect(await mintMausbotPairing(gone.entry)).toEqual({
     kind: "blocked",
     reason: "mausbot-unreachable",
   });
@@ -270,23 +267,11 @@ test("a refused, malformed or slow pairing answers one reason, never the code", 
   // No MausBot recorded: nothing is called.
   const without = bindings.organizationEntry.entry;
   if (without === undefined) throw new Error("The fixture has an entry");
-  expect(await issueMausbotLink(without)).toEqual({
+  expect(await mintMausbotPairing(without)).toEqual({
     kind: "blocked",
     reason: "mausbot-pairing-failed",
   });
 });
-
-const freePort = () => {
-  const probe = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response(""),
-  });
-  const port = probe.port;
-  probe.stop(true);
-  if (port === undefined) throw new Error("The probe listens on a port");
-  return port;
-};
 
 async function hostedLaunchpad(mausbotPort: number | null) {
   const parent = await realpath(
@@ -338,15 +323,34 @@ async function hostedLaunchpad(mausbotPort: number | null) {
     "sec-fetch-site": "same-origin",
     "content-type": "application/json",
   };
+  // MausBot's web client asking on its own origin, as the gateway forwards
+  // it here (Machines `ingress.ts` `shellRoute`): the Launchpad's Host, the
+  // session cookie alone and the browser's own Fetch Metadata of a script's
+  // fetch.
+  const ownFetch = {
+    ...valid,
+    "sec-fetch-site": "same-origin",
+    "sec-fetch-mode": "cors",
+    "sec-fetch-dest": "empty",
+  };
   return {
     entry: () => fetch(`${base}/api/entry`, { headers: valid }),
-    pair: (headers: Record<string, string> = sameOrigin) =>
-      fetch(`${base}/api/mausbot/pair`, {
+    // A POST the page's own way, to `path`: the click's former pairing
+    // route, or any other.
+    post: (path: string, headers: Record<string, string> = sameOrigin) =>
+      fetch(`${base}${path}`, {
         method: "POST",
         headers,
         body: "{}",
       }),
+    selfPair: (
+      headers: Record<string, string> = ownFetch,
+      init: RequestInit = {},
+      path = mausbotPairingPath,
+    ) => fetch(`${base}${path}`, { headers, ...init }),
+    base,
     valid,
+    ownFetch,
     async close() {
       await app.close();
       await rm(parent, { recursive: true, force: true });
@@ -355,7 +359,7 @@ async function hostedLaunchpad(mausbotPort: number | null) {
 }
 
 test.skipIf(process.platform === "win32")(
-  "hosted: /api/entry names MausBot's origin and POST /api/mausbot/pair answers a pairing link, behind the gateway's admission",
+  "hosted: /api/entry names MausBot's origin, and the Launchpad's click mints nothing: POST /api/mausbot/pair answers as any unknown route does",
   async () => {
     let paired = 0;
     const server = Bun.serve({
@@ -374,24 +378,26 @@ test.skipIf(process.platform === "win32")(
       expect(entry.entry.mausbotOrigin).toBe(mausbotOrigin);
       // The loopback port stays on the server.
       expect(JSON.stringify(entry)).not.toContain(String(port));
+      // The Automate entry: the recorded origin as it is.
       expect(mausbotHref(parseEntryAnswer(entry))).toBe(mausbotOrigin);
-      // A state-changing request needs the same-origin proof.
-      expect((await hosted.pair(hosted.valid)).status).toBe(401);
+      // The click's former route is gone, with or without the same-origin
+      // proof: what any unknown route answers, and MausBot is never asked.
+      for (const headers of [undefined, hosted.valid]) {
+        const removed = await hosted.post("/api/mausbot/pair", headers);
+        const unknown = await hosted.post("/api/mausbot/unknown", headers);
+        const removedText = await removed.text();
+        expect([removed.status, removedText]).toEqual([
+          unknown.status,
+          await unknown.text(),
+        ]);
+        expect(removedText).not.toContain(code);
+      }
+      const removed = await hosted.post("/api/mausbot/pair");
+      expect([removed.status, await removed.json()]).toEqual([
+        404,
+        { error: "not-found" },
+      ]);
       expect(paired).toBe(0);
-      const answer = await hosted.pair();
-      const body = await answer.json();
-      expect([answer.status, body]).toEqual([
-        200,
-        { kind: "mausbot-link", url: `${mausbotOrigin}/pair#code=${code}` },
-      ]);
-      expect(mausbotPairLink(body, mausbotOrigin)).toBe(body.url);
-      expect(paired).toBe(1);
-      server.stop(true);
-      const refused = await hosted.pair();
-      expect([refused.status, await refused.json()]).toEqual([
-        409,
-        { kind: "blocked", reason: "mausbot-unreachable" },
-      ]);
     } finally {
       server.stop(true);
       await hosted.close();
@@ -407,8 +413,14 @@ test.skipIf(process.platform === "win32")(
       const entry = await (await hosted.entry()).json();
       expect(Object.keys(entry.entry)).not.toContain("mausbotOrigin");
       expect(mausbotHref(parseEntryAnswer(entry))).toBeNull();
-      const answer = await hosted.pair();
+      const answer = await hosted.post("/api/mausbot/pair");
       expect([answer.status, await answer.json()]).toEqual([
+        404,
+        { error: "not-found" },
+      ]);
+      // Nor MausBot's self-pairing.
+      const self = await hosted.selfPair();
+      expect([self.status, await self.json()]).toEqual([
         404,
         { error: "not-found" },
       ]);
@@ -418,7 +430,7 @@ test.skipIf(process.platform === "win32")(
   },
 );
 
-test("the page shows MausBot only for a recorded origin, and accepts a pairing link only on it", () => {
+test("the page shows MausBot only for a recorded origin, and its Automate entry is that origin as it is", () => {
   const entry = {
     launchpadOrigin: `https://launchpad.${host}`,
     t3codeOrigin: `https://t3code.${host}`,
@@ -441,34 +453,6 @@ test("the page shows MausBot only for a recorded origin, and accepts a pairing l
     ).toBeNull();
   expect(mausbotHref(null)).toBeNull();
 
-  const link = `${mausbotOrigin}/pair#code=${code}`;
-  expect(
-    mausbotPairLink({ kind: "mausbot-link", url: link }, mausbotOrigin),
-  ).toBe(link);
-  for (const url of [
-    `https://mausbot.other.lazurio.io/pair#code=${code}`,
-    `${mausbotOrigin}/pair?code=${code}`,
-    `${mausbotOrigin}/pair?x=1#code=${code}`,
-    `${mausbotOrigin}/other#code=${code}`,
-    `${mausbotOrigin}/pair#token=${code}`,
-    `${mausbotOrigin}/pair#code=abcd`,
-    `${mausbotOrigin}/pair`,
-    `https://user@mausbot.${host}/pair#code=${code}`,
-  ])
-    expect([
-      url,
-      mausbotPairLink({ kind: "mausbot-link", url }, mausbotOrigin),
-    ]).toEqual([url, null]);
-  // A Chat answer is not a MausBot answer.
-  expect(
-    mausbotPairLink({ kind: "chat-link", url: link }, mausbotOrigin),
-  ).toBeNull();
-  expect(
-    mausbotPairLink(
-      { kind: "blocked", reason: "mausbot-unreachable" },
-      mausbotOrigin,
-    ),
-  ).toBeNull();
   // The server's projection: the origin only, never the loopback port.
   const recorded = binding(handover()).entry ?? null;
   expect(publicEntry(recorded)).toEqual(withMausbot);
@@ -502,3 +486,258 @@ test("the page's MausBot entry is Automate in the switch next to Chat (decision 
     ["automate", `${mausbotOrigin}/`],
   ]);
 });
+
+// A fake OpenMausBot for the hosted routes: it counts the pairings it mints
+// and answers as `mode` says.
+function countingMausbot() {
+  const state = { minted: 0, mode: "ok" as "ok" | "refuse" };
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      if (
+        request.method !== "POST" ||
+        new URL(request.url).pathname !== mausbotPairing.path ||
+        JSON.parse(await request.text()).label !== mausbotPairing.label
+      )
+        return new Response("unexpected", { status: 400 });
+      state.minted += 1;
+      return state.mode === "ok"
+        ? Response.json({ code, credential: "omb_secret_credential" })
+        : Response.json({ code }, { status: 500 });
+    },
+  });
+  const port = server.port;
+  if (port === undefined) throw new Error("The fake listens on a port");
+  return { state, port, stop: () => server.stop(true) };
+}
+
+test("the self-pairing mints through one call: the code alone, or the reason", async () => {
+  const fake = countingMausbot();
+  try {
+    const entry =
+      binding(handover(20000, fake.port)).entry ?? (undefined as never);
+    expect(await mintMausbotPairing(entry)).toEqual({
+      kind: "mausbot-pairing",
+      code,
+    });
+    expect(fake.state.minted).toBe(1);
+    fake.state.mode = "refuse";
+    const refused = await mintMausbotPairing(entry);
+    expect(refused).toEqual({
+      kind: "blocked",
+      reason: "mausbot-pairing-failed",
+    });
+    expect(JSON.stringify(refused)).not.toContain(code);
+  } finally {
+    fake.stop();
+  }
+  const without = bindings.organizationEntry.entry;
+  if (without === undefined) throw new Error("The fixture has an entry");
+  expect(await mintMausbotPairing(without)).toEqual({
+    kind: "blocked",
+    reason: "mausbot-pairing-failed",
+  });
+});
+
+test.skipIf(process.platform === "win32")(
+  "hosted: MausBot's own fetch gets its pairing, exactly the JSON and no-store, and the Launchpad's click no longer mints one",
+  async () => {
+    const fake = countingMausbot();
+    const hosted = await hostedLaunchpad(fake.port);
+    try {
+      const answer = await hosted.selfPair();
+      expect([answer.status, answer.redirected]).toEqual([200, false]);
+      expect(answer.headers.get("cache-control")).toBe("no-store");
+      expect(answer.headers.get("content-type")).toStartWith(
+        "application/json",
+      );
+      // Byte for byte: nothing else of MausBot's answer is passed on.
+      expect(await answer.text()).toBe(
+        `{"kind":"mausbot-pairing","code":"${code}"}`,
+      );
+      expect(fake.state.minted).toBe(1);
+      // The Launchpad's click no longer mints: its former route is gone,
+      // and MausBot is not asked again.
+      const clicked = await hosted.post("/api/mausbot/pair");
+      expect([clicked.status, await clicked.json()]).toEqual([
+        404,
+        { error: "not-found" },
+      ]);
+      expect(fake.state.minted).toBe(1);
+      // A refused pairing: the reason, never the code.
+      fake.state.mode = "refuse";
+      const failed = await hosted.selfPair();
+      const failedText = await failed.text();
+      expect([failed.status, JSON.parse(failedText)]).toEqual([
+        409,
+        { kind: "blocked", reason: "mausbot-pairing-failed" },
+      ]);
+      expect(failedText).not.toContain(code);
+      // Nothing listening on the loopback port.
+      fake.stop();
+      const gone = await hosted.selfPair();
+      expect([gone.status, await gone.json()]).toEqual([
+        409,
+        { kind: "blocked", reason: "mausbot-unreachable" },
+      ]);
+    } finally {
+      fake.stop();
+      await hosted.close();
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "hosted: the MausBot self-pairing answers only an admitted page's own fetch: every other request mints nothing",
+  async () => {
+    const fake = countingMausbot();
+    const hosted = await hostedLaunchpad(fake.port);
+    try {
+      const { valid, ownFetch, selfPair } = hosted;
+      // Unadmitted: no session, a session the gateway refuses, or MausBot's
+      // own Host (the gateway must send the Launchpad's).
+      const { cookie: _, ...withoutCookie } = ownFetch;
+      for (const [headers, reason] of [
+        [withoutCookie, "cookie-missing"],
+        [
+          { ...ownFetch, cookie: "__Secure-lazurio-workspace=expired" },
+          "auth-denied",
+        ],
+        [{ ...ownFetch, host: new URL(mausbotOrigin).host }, "host-mismatch"],
+      ] as const) {
+        const denied = await selfPair(headers);
+        const text = await denied.text();
+        expect([reason, denied.status, JSON.parse(text)]).toEqual([
+          reason,
+          401,
+          { error: "denied", reason },
+        ]);
+        expect(text).not.toContain(code);
+      }
+      // Admitted, but not a page's own fetch: no Fetch Metadata at all,
+      // another site, a sibling of the Environment, a typed address, a
+      // navigation on MausBot's own origin (a link, a bookmark), a
+      // subresource and speculative loads.
+      for (const headers of [
+        valid,
+        { ...ownFetch, "sec-fetch-site": "cross-site" },
+        { ...ownFetch, "sec-fetch-site": "same-site" },
+        {
+          ...valid,
+          "sec-fetch-site": "none",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-dest": "document",
+        },
+        {
+          ...valid,
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "navigate",
+          "sec-fetch-dest": "document",
+        },
+        { ...ownFetch, "sec-fetch-mode": "no-cors", "sec-fetch-dest": "image" },
+        { ...ownFetch, "sec-purpose": "prefetch" },
+        { ...ownFetch, purpose: "prefetch" },
+        {
+          ...valid,
+          "sec-fetch-site": "same-origin",
+          "sec-fetch-mode": "navigate",
+          "sec-purpose": "prefetch;prerender",
+        },
+      ]) {
+        const refused = await selfPair(headers);
+        const text = await refused.text();
+        expect([headers, refused.status, JSON.parse(text)]).toEqual([
+          headers,
+          403,
+          { error: "not-allowed" },
+        ]);
+        expect(text).not.toContain(code);
+      }
+      // A query, a HEAD and any other method: not the request either.
+      const query = await selfPair(ownFetch, {}, `${mausbotPairingPath}?x=1`);
+      expect([query.status, await query.json()]).toEqual([
+        400,
+        { error: "invalid-request" },
+      ]);
+      const head = await selfPair(ownFetch, { method: "HEAD" });
+      expect(head.status).toBe(405);
+      const posted = await selfPair(
+        {
+          ...ownFetch,
+          origin: `https://launchpad.${host}`,
+          "content-type": "application/json",
+        },
+        { method: "POST", body: "{}" },
+      );
+      expect([posted.status, await posted.json()]).toEqual([
+        405,
+        { error: "method-not-allowed" },
+      ]);
+      expect(fake.state.minted).toBe(0);
+      // Any other path beside it is no pairing: the page's static listener
+      // answers it.
+      const neighbour = await fetch(`${hosted.base}/.lazurio/mausbot/other`, {
+        headers: valid,
+      });
+      expect(neighbour.status).toBe(404);
+      expect(fake.state.minted).toBe(0);
+    } finally {
+      fake.stop();
+      await hosted.close();
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "workstation: no entry, so no MausBot self-pairing: refused without the token, absent with it",
+  async () => {
+    const parent = await realpath(
+      await mkdtemp(join(tmpdir(), "launchpad-mausbot-local-")),
+    );
+    const folder = join(parent, "Lazurio");
+    await initializeFolder(folder, {
+      os: executionOs(process.platform),
+      access: "local",
+      purpose: "human",
+      locale: "en",
+      detail: "concise",
+      coordination: "direct",
+    });
+    const app = await startLaunchpad(
+      folder,
+      undefined,
+      undefined,
+      undefined,
+      {},
+      {
+        path: parent,
+        home: parent,
+        platform: process.platform,
+        run: async () => "timeout",
+      },
+    );
+    try {
+      const url = new URL(app.url);
+      const token = url.hash.slice(1);
+      const ownFetch = {
+        "Sec-Fetch-Site": "same-origin",
+        "Sec-Fetch-Mode": "cors",
+      };
+      const unadmitted = await fetch(new URL(mausbotPairingPath, url), {
+        headers: ownFetch,
+      });
+      expect(unadmitted.status).toBe(403);
+      const self = await fetch(new URL(mausbotPairingPath, url), {
+        headers: { ...ownFetch, Authorization: `Bearer ${token}` },
+      });
+      expect([self.status, await self.json()]).toEqual([
+        404,
+        { error: "not-found" },
+      ]);
+    } finally {
+      await app.close();
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);

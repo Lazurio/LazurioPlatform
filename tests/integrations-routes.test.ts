@@ -1,9 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runIntegrationsCommand } from "../src/integrations/cli";
 import type { IntegrationsOverview } from "../src/integrations/model";
+import { composioBuild } from "../src/tools/composio-build";
 import { embeddedIdentity } from "../src/update/identity";
 import {
   captureConsole,
@@ -97,13 +98,20 @@ test("one reading: the catalog with one path per app, tool and Executor and Comp
               alias: null,
               word_id: "river",
             },
-            // A toolkit the catalog does not know is listed all the same.
             {
               id: "ca_3",
               toolkit: "todoist",
               status: "ACTIVE",
               alias: null,
               word_id: "stone",
+            },
+            // A toolkit the catalog does not know is listed all the same.
+            {
+              id: "ca_4",
+              toolkit: "wispr_flow",
+              status: "ACTIVE",
+              alias: null,
+              word_id: "meadow",
             },
           ],
         },
@@ -144,6 +152,13 @@ test("one reading: the catalog with one path per app, tool and Executor and Comp
       ready: true,
       // This composio removes an account only after a prompt.
       disconnect: false,
+      // It is Composio's own CLI, not the build Lazurio pins, in the
+      // standard path: the page offers its update.
+      update: true,
+      // "Aplikace v Composiu": the Apps of the person's Composio organization.
+      apps: "https://dashboard.composio.dev/First/~/connect/apps",
+      // A computer's Folder: the person chooses the organization.
+      organization: null,
     });
     // gh is signed in: GitHub goes through its tool.
     expect(app_("github")).toMatchObject({
@@ -175,7 +190,24 @@ test("one reading: the catalog with one path per app, tool and Executor and Comp
       connected: false,
       accounts: [{ state: "expired" }],
     });
-    // Not in the catalog, connected in Composio: listed by its toolkit.
+    // Not in the catalog, connected in Composio: listed by its toolkit,
+    // named from it (decision F42, addendum of 2026-10-14) and connected.
+    expect(app_("wispr_flow")).toMatchObject({
+      name: "Wispr Flow",
+      catalog: false,
+      connected: true,
+      path: { path: "composio", signIn: false },
+      accounts: [
+        {
+          path: "composio",
+          selector: "meadow",
+          state: "connected",
+          manage:
+            "https://dashboard.composio.dev/First/~/connect/apps/wispr_flow",
+        },
+      ],
+    });
+    // Connected in Composio, the catalog's own app.
     expect(app_("todoist")?.accounts).toEqual([
       {
         path: "composio",
@@ -195,6 +227,7 @@ test("one reading: the catalog with one path per app, tool and Executor and Comp
         target: "https://invoices.example.test/mcp",
         state: "connected",
         tools: 6,
+        lasting: null,
       },
     ]);
     expect(value.page).toBeNull();
@@ -259,10 +292,14 @@ test("Executor that is not this account's never gets the token, and the page sti
   const { value } = await overview(app);
   expect(value.sources.executor).toBe("unavailable");
   expect(value.sources.tools).toBe("ok");
-  // GitHub still goes through gh; Notion has no account, its path stays.
+  // GitHub still goes through gh; Notion lists no account and its path
+  // stays, but whether Executor holds one was not read: unknown, never "not
+  // connected" (decision F42, addendum of 2026-10-27).
   expect(value.apps.find((item) => item.id === "github")?.connected).toBe(true);
   expect(value.apps.find((item) => item.id === "notion")).toMatchObject({
-    connected: false,
+    path: { path: "direct" },
+    connected: null,
+    unknown: "executor-unavailable",
     accounts: [],
   });
   expect(world.executor.calls).toEqual([]);
@@ -277,12 +314,21 @@ test("an Executor that is down and one without a token file are explicit, never 
     executor: "unreadable",
     composio: "unavailable",
   });
+  // GitHub: gh signed out, no company app for its direct path, Composio
+  // not installed: nothing here connects it, which was all read.
   expect(value.apps.find((item) => item.id === "github")).toMatchObject({
     connected: false,
   });
-  // Down is not gone: Notion keeps its direct path.
-  expect(value.apps.find((item) => item.id === "notion")?.path).toEqual({
-    path: "direct",
+  expect(value.apps.find((item) => item.id === "github")?.unknown).toBe(
+    undefined,
+  );
+  // Down is not gone: Notion keeps its direct path, and whether Executor
+  // holds its account is unknown, not "not connected" (decision F42,
+  // addendum of 2026-10-27).
+  expect(value.apps.find((item) => item.id === "notion")).toMatchObject({
+    path: { path: "direct" },
+    connected: null,
+    unknown: "executor-unreadable",
   });
 });
 
@@ -653,6 +699,398 @@ test("an OAuth flow the person does not finish, or cancels, ends without a conne
   expect(world.executor.connections).toEqual([]);
 });
 
+// A direct sign-in in the person's own browser (decision F42, addendum of
+// 2026-10-13): on a Remote Environment the Launchpad registers its own
+// address with an authorization server that takes it and hands the server's
+// return to Executor's callback; the Environment browser stays for a server
+// that returns only to Executor on localhost.
+const returnAddress =
+  "https://launchpad.workspace.example.lazurio.io/api/integrations/oauth/callback";
+const environmentView = `https://browser.workspace.example.lazurio.io/t/${"0".repeat(32)}`;
+
+async function remote(
+  locale: "cs" | "en" = "en",
+): Promise<Awaited<ReturnType<typeof setup>> & { opened: string[] }> {
+  const opened: string[] = [];
+  const context = await setup(
+    { composio: false },
+    {
+      locale,
+      seams: {
+        oauthCallback: returnAddress,
+        environmentBrowser: async (url) => {
+          opened.push(url);
+          return { view: environmentView };
+        },
+      },
+    },
+  );
+  context.world.executor.probes.set("https://mcp.linear.app/mcp", {
+    requiresOAuth: true,
+  });
+  return { ...context, opened };
+}
+
+async function settled(
+  app: Awaited<ReturnType<typeof setup>>["app"],
+  session: string,
+): Promise<unknown> {
+  let progress: unknown = null;
+  for (let tries = 0; tries < 50; tries += 1) {
+    progress = await (
+      await app.post("/api/integrations/poll", { session })
+    ).json();
+    if ((progress as { kind: string }).kind !== "pending") break;
+    await Bun.sleep(50);
+  }
+  return progress;
+}
+
+const registeredFor = (world: IntegrationsWorld) =>
+  world.executor.calls
+    .filter((call) => call.path === "/api/oauth/clients/register-dynamic")
+    .map((call) => (call.body as { redirectUri: string }).redirectUri);
+
+const handedOn = (world: IntegrationsWorld) =>
+  world.executor.calls.filter((call) =>
+    call.path.startsWith("/api/oauth/callback"),
+  );
+
+test("on a Remote Environment a direct sign-in opens in the person's own browser and returns to the Launchpad", async () => {
+  const { world, app, opened } = await remote();
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "linear", name: "Work" })
+  ).json()) as { kind: string; session: string; url?: string; view?: string };
+  // An address for a window of the person's browser, not the Environment
+  // browser's view.
+  expect(started).toEqual({
+    kind: "authorize",
+    session: expect.any(String),
+    url: "https://auth.example.test/authorize?state=state1",
+  });
+  expect(opened).toEqual([]);
+  // The client is registered with the Launchpad's own address, and the flow
+  // returns there.
+  expect(registeredFor(world)).toEqual([returnAddress]);
+  expect(
+    world.executor.calls.find((call) => call.path === "/api/oauth/start")?.body,
+  ).toMatchObject({ redirectUri: returnAddress, name: "work" });
+  // The server returns the person's browser with what it adds of its own.
+  const back = await app.get(
+    "/api/integrations/oauth/callback?state=state1&code=codeCanary0001&scope=read&iss=https%3A%2F%2Fauth.example.test",
+  );
+  expect(back.status).toBe(200);
+  expect(back.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(back.headers.get("referrer-policy")).toBe("no-referrer");
+  expect(back.headers.get("cache-control")).toBe("no-store");
+  const page = await back.text();
+  expect(page).toContain(
+    "Linear is connected. You can close this window and go back to Lazurio.",
+  );
+  expect(page).not.toContain("codeCanary0001");
+  expect(page).not.toContain("<script");
+  // Executor's callback got exactly what it reads, with the token.
+  expect(handedOn(world)).toEqual([
+    {
+      method: "GET",
+      path: "/api/oauth/callback?state=state1&code=codeCanary0001",
+      authorized: true,
+      body: null,
+    },
+  ]);
+  expect(await settled(app, started.session)).toEqual({
+    kind: "connected",
+    app: "linear",
+  });
+  expect(
+    (await overview(app)).value.apps.find((item) => item.id === "linear"),
+  ).toMatchObject({
+    connected: true,
+    accounts: [{ label: "Work", state: "connected" }],
+  });
+  // A reload hands nothing on again and still says how it went.
+  const again = await app.get(
+    "/api/integrations/oauth/callback?state=state1&code=codeCanary0001",
+  );
+  expect(again.status).toBe(200);
+  expect(await again.text()).toContain("Linear is connected.");
+  expect(handedOn(world)).toHaveLength(1);
+});
+
+test("a sign-in the person refuses at the server returns to the Launchpad and ends without a connection", async () => {
+  const { world, app } = await remote("cs");
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "linear" })
+  ).json()) as { session: string };
+  const back = await app.get(
+    "/api/integrations/oauth/callback?state=state1&error=access_denied&error_description=The%20person%20said%20no",
+  );
+  expect(back.status).toBe(200);
+  const page = await back.text();
+  expect(page).toContain('<html lang="cs">');
+  expect(page).toContain(
+    "Přihlášení k aplikaci Linear se nepodařilo dokončit. Vraťte se do Lazuria a zkuste to znovu.",
+  );
+  expect(handedOn(world).map((call) => call.path)).toEqual([
+    "/api/oauth/callback?state=state1&error=access_denied&error_description=The+person+said+no",
+  ]);
+  expect(await settled(app, started.session)).toEqual({
+    kind: "ended",
+    reason: "failed",
+  });
+  expect(world.executor.connections).toEqual([]);
+});
+
+test("a server that registers only loopback addresses keeps the sign-in in the Environment browser", async () => {
+  const { world, app, opened } = await remote();
+  world.executor.authorizationServer.loopbackOnly = true;
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "linear" })
+  ).json()) as { kind: string; session: string; view?: string };
+  expect(started).toEqual({
+    kind: "authorize",
+    session: expect.any(String),
+    view: environmentView,
+  });
+  expect(opened).toEqual(["https://auth.example.test/authorize?state=state1"]);
+  // Refused for the Launchpad's address, registered for Executor's own.
+  expect(registeredFor(world)).toEqual([
+    returnAddress,
+    "http://localhost:4789/api/oauth/callback",
+  ]);
+  expect(
+    world.executor.calls.find((call) => call.path === "/api/oauth/start")?.body,
+  ).not.toHaveProperty("redirectUri");
+  // Its state never returns through the Launchpad.
+  const back = await app.get(
+    "/api/integrations/oauth/callback?state=state1&code=codeCanary0002",
+  );
+  expect(back.status).toBe(400);
+  expect(await back.text()).toContain(
+    "This sign-in is no longer valid. Start connecting again in Lazurio.",
+  );
+  expect(handedOn(world)).toEqual([]);
+  // Executor's own callback finishes it, as before.
+  world.executor.finish("state1", true);
+  expect(await settled(app, started.session)).toEqual({
+    kind: "connected",
+    app: "linear",
+  });
+});
+
+test("a provider that refuses to register Lazurio's client says so with its answer, not as a connection that could not start (#1092)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await remote();
+    world.executor.authorizationServer.refusesRegistration = true;
+    // Executor 1.6.11's words for Figma's plain 403 (2026-12-05).
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden";
+    const refused = await app.post("/api/integrations/connect", {
+      app: "linear",
+    });
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 403 },
+    });
+    // Both addresses were offered, and nothing was started.
+    expect(registeredFor(world)).toEqual([
+      returnAddress,
+      "http://localhost:4789/api/oauth/callback",
+    ]);
+    expect(
+      world.executor.calls.some((call) => call.path === "/api/oauth/start"),
+    ).toBe(false);
+    const journal = console.text();
+    expect(journal).toContain("registration-refused");
+    expect(journal).toMatch(/providerStatus[^0-9]+403/);
+    // The provider's own words stay out of the journal.
+    expect(journal).not.toContain("Forbidden");
+
+    // An answer with an OAuth error says its code.
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: registration_not_supported \u2014 Only pre-registered MCP trusted partners are allowed.";
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { error: "registration_not_supported" },
+    });
+    expect(console.text()).not.toContain("trusted partners");
+
+    // Every address tried counts: the Launchpad's address failing for now
+    // (503) and the loopback one refused for good (`invalid_redirect_uri`)
+    // is no lasting refusal, since the first may work again.
+    world.executor.authorizationServer.refusalMessages = [
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 503 \u2014 Service Unavailable",
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: invalid_redirect_uri \u2014 Only https redirect URIs",
+    ];
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 503 },
+    });
+    // Two lasting refusals report the last one.
+    world.executor.authorizationServer.refusalMessages = [
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 403 \u2014 Forbidden",
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: invalid_redirect_uri \u2014 Only https redirect URIs",
+    ];
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { error: "invalid_redirect_uri" },
+    });
+
+    // A provider that fails for now (503) is passed on as it is: the card,
+    // not the route, decides that it may clear.
+    world.executor.authorizationServer.refusalMessage =
+      "Dynamic Client Registration failed: Dynamic Client Registration failed: Dynamic Client Registration endpoint returned status 503 \u2014 Service Unavailable";
+    expect(
+      await (
+        await app.post("/api/integrations/connect", { app: "linear" })
+      ).json(),
+    ).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+      provider: { status: 503 },
+    });
+  } finally {
+    console.restore();
+  }
+});
+
+test("the person's own browser is preferred to a client ID metadata document, which keeps the Environment browser alone", async () => {
+  const both = await remote();
+  both.world.executor.authorizationServer.metadataDocument = true;
+  const own = (await (
+    await both.app.post("/api/integrations/connect", { app: "linear" })
+  ).json()) as { url?: string };
+  expect(own.url).toBe("https://auth.example.test/authorize?state=state1");
+  expect(registeredFor(both.world)).toEqual([returnAddress]);
+  expect(
+    both.world.executor.calls.some(
+      (call) => call.path === "/api/oauth/clients",
+    ),
+  ).toBe(false);
+
+  const only = await remote();
+  only.world.executor.authorizationServer.registration = false;
+  only.world.executor.authorizationServer.metadataDocument = true;
+  const local = (await (
+    await only.app.post("/api/integrations/connect", { app: "linear" })
+  ).json()) as { view?: string };
+  expect(local.view).toBe(environmentView);
+  expect(registeredFor(only.world)).toEqual([]);
+  expect(
+    only.world.executor.calls.find((call) => call.path === "/api/oauth/clients")
+      ?.body,
+  ).toMatchObject({
+    clientId: "https://executor.sh/api/oauth/client-id-metadata/local.json",
+  });
+});
+
+test("a return no sign-in here waits for is refused without reaching Executor", async () => {
+  const { world, app } = await remote();
+  await app.post("/api/integrations/connect", { app: "linear" });
+  for (const query of [
+    "code=codeCanary0003",
+    "state=state9&code=codeCanary0003",
+    "state=state1&state=state1&code=codeCanary0003",
+    `state=state1&code=${"c".repeat(8 * 1024 + 1)}`,
+  ]) {
+    const answer = await app.get(`/api/integrations/oauth/callback?${query}`);
+    expect(answer.status).toBe(400);
+    expect(await answer.text()).toContain("This sign-in is no longer valid.");
+  }
+  expect(
+    (
+      await app.post("/api/integrations/oauth/callback", {
+        state: "state1",
+        code: "codeCanary0003",
+      })
+    ).status,
+  ).toBe(405);
+  // A cancelled sign-in no longer takes its return either.
+  const second = (await (
+    await app.post("/api/integrations/connect", { app: "linear" })
+  ).json()) as { session: string };
+  await app.post("/api/integrations/cancel", { session: second.session });
+  const late = await app.get(
+    "/api/integrations/oauth/callback?state=state2&code=codeCanary0003",
+  );
+  expect(late.status).toBe(200);
+  expect(await late.text()).toContain("This sign-in is no longer valid.");
+  expect(handedOn(world)).toEqual([]);
+});
+
+test("a sign-in cancelled while its return proves Executor's listener is never handed on", async () => {
+  const { world, app } = await remote();
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "linear" })
+  ).json()) as { session: string };
+  const hold = world.holdListener();
+  const proofs = async (count: number) => {
+    for (let tries = 0; tries < 500 && hold.held() < count; tries += 1)
+      await Bun.sleep(10);
+    expect(hold.held()).toBeGreaterThanOrEqual(count);
+  };
+  // The long poll waits at the proof, then the return does (Pablo's review
+  // of #368: the cancel came between the proofs and the request).
+  await proofs(1);
+  const back = app.get(
+    "/api/integrations/oauth/callback?state=state1&code=codeCanary0005",
+  );
+  await proofs(2);
+  // The cancel ends the sign-in at once, then waits at the proof itself.
+  const cancelled = app.post("/api/integrations/cancel", {
+    session: started.session,
+  });
+  await proofs(3);
+  hold.release();
+  const page = await back;
+  expect(page.status).toBe(200);
+  expect(await page.text()).toContain("This sign-in is no longer valid.");
+  expect(await (await cancelled).json()).toEqual({ kind: "cancelled" });
+  expect(handedOn(world)).toEqual([]);
+  expect(await settled(app, started.session)).toEqual({
+    kind: "ended",
+    reason: "cancelled",
+  });
+  expect(world.executor.connections).toEqual([]);
+});
+
+test("a return Executor cannot take ends the sign-in, and the page says so", async () => {
+  const { world, app } = await remote();
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "linear" })
+  ).json()) as { session: string };
+  await world.executor.stop();
+  const back = await app.get(
+    "/api/integrations/oauth/callback?state=state1&code=codeCanary0004",
+  );
+  expect(back.status).toBe(200);
+  expect(await back.text()).toContain(
+    "The sign-in to Linear could not be finished.",
+  );
+  expect(await settled(app, started.session)).toEqual({
+    kind: "ended",
+    reason: "failed",
+  });
+});
+
 test("through Composio: the link only for the request that asked, then connected; never journaled", async () => {
   const console = captureConsole();
   try {
@@ -694,6 +1132,98 @@ test("through Composio: the link only for the request that asked, then connected
   } finally {
     console.restore();
   }
+});
+
+// A cancel says only what it did (#1424, Pablo's review of #1562): a
+// Composio sign-in whose account turned active before the cancel is
+// connected, not cancelled, and one that had already ended answers how; a
+// session it ended answers `cancelled`; an unknown one is refused.
+test("cancelling a sign-in that already connected or ended answers how it ended, not cancelled", async () => {
+  const { world, app } = await setup({}, { tools: ["composio"] });
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "salesforce" })
+  ).json()) as { session: string };
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "pending" });
+  // Finished in Composio after the last poll, before the cancel.
+  await setAccountStatus(world.home, "ca_101", "ACTIVE");
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "salesforce" });
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "salesforce" });
+  // Cancelled once, a second cancel answers how it ended (a second
+  // account of the toolkit needs a name).
+  const again = (await (
+    await app.post("/api/integrations/connect", {
+      app: "salesforce",
+      name: "Druhý",
+    })
+  ).json()) as { session: string };
+  expect(typeof again.session).toBe("string");
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: again.session })
+    ).json(),
+  ).toEqual({ kind: "cancelled" });
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: again.session })
+    ).json(),
+  ).toEqual({ kind: "ended", reason: "cancelled" });
+  const unknown = await app.post("/api/integrations/cancel", {
+    session: "0".repeat(32),
+  });
+  expect(unknown.status).toBe(404);
+});
+
+// Pablo's second review of #1562: where Composio's accounts cannot be read
+// at the cancel, the sign-in may have connected, so nothing is cancelled
+// (503, the page keeps following it); once they can be read again, an
+// account that turned active meanwhile is connected.
+test("a cancel whose Composio check fails cancels nothing, and the sign-in connects once Composio answers again", async () => {
+  const { world, app } = await setup({}, { tools: ["composio"] });
+  const started = (await (
+    await app.post("/api/integrations/connect", { app: "salesforce" })
+  ).json()) as { session: string };
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "pending" });
+  // Finished in Composio, but Composio cannot be read at the cancel.
+  await setAccountStatus(world.home, "ca_101", "ACTIVE");
+  const state = join(world.home, ".fake-composio", "state.json");
+  const kept = await readFile(state, "utf8");
+  await writeFile(state, "{ not json");
+  const refused = await app.post("/api/integrations/cancel", {
+    session: started.session,
+  });
+  expect(refused.status).toBe(503);
+  expect(await refused.json()).toEqual({
+    kind: "blocked",
+    reason: "composio-unreadable",
+  });
+  expect(
+    await (
+      await app.post("/api/integrations/poll", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "pending" });
+  // Composio answers again: the account is connected, never cancelled.
+  await writeFile(state, kept);
+  expect(
+    await (
+      await app.post("/api/integrations/cancel", { session: started.session })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "salesforce" });
 });
 
 // A Composio sign-in nobody finishes is no account (decision F42, addendum
@@ -852,6 +1382,59 @@ test("a second Composio account needs a name, and a name in use is refused befor
       call.includes("--no-wait"),
     ),
   ).toEqual([]);
+});
+
+// A toolkit the catalog does not know is listed from Composio's accounts
+// (decision F42, addendum of 2026-10-14), and its card offers another
+// account: connecting it links that toolkit by its slug, with the same name
+// rules as a catalog app's (#534: it ended in "app-unknown").
+test("another account of a toolkit the catalog does not know connects by its toolkit, with the same name rules", async () => {
+  const { world, app } = await setup(
+    {
+      composio: {
+        accounts: [
+          {
+            id: "ca_7",
+            toolkit: "wispr_flow",
+            status: "ACTIVE",
+            alias: "Work",
+            word_id: "meadow",
+          },
+        ],
+      },
+    },
+    { tools: ["composio"] },
+  );
+  const post = async (body: unknown) => {
+    const answer = await app.post("/api/integrations/connect", body);
+    return { status: answer.status, value: await answer.json() };
+  };
+  expect(await post({ app: "wispr_flow" })).toEqual({
+    status: 409,
+    value: { kind: "blocked", reason: "name-required" },
+  });
+  expect(await post({ app: "wispr_flow", name: "work" })).toEqual({
+    status: 409,
+    value: { kind: "blocked", reason: "name-taken" },
+  });
+  const started = await post({ app: "wispr_flow", name: "Bob's test, #2" });
+  expect(started.value).toMatchObject({ kind: "authorize" });
+  expect(started.status).toBe(200);
+  expect(started.value).toMatchObject({ kind: "authorize" });
+  expect(
+    (await composioCalls(world.home)).filter((call) =>
+      call.includes("--no-wait"),
+    ),
+  ).toEqual([
+    [
+      "link",
+      "wispr_flow",
+      "--no-wait",
+      "--no-browser",
+      "--alias",
+      "Bob's test, #2",
+    ],
+  ]);
 });
 
 // Names and the way to Composio's dashboard (decision F42, addendum of
@@ -1132,6 +1715,8 @@ test("Composio not signed in: the card's path asks for its sign-in first", async
   );
   const { value } = await overview(app);
   expect(value.sources.composio).toBe("signed-out");
+  // Signed out: the page asks for the sign-in, not for the update.
+  expect(value.composio.update).toBe(false);
   expect(value.apps.find((item) => item.id === "salesforce")?.path).toEqual({
     path: "composio",
     signIn: true,
@@ -1236,6 +1821,217 @@ test("disconnecting needs an explicit confirmation; Executor's account goes, Com
     await (await app.post("/api/integrations/disconnect", composio)).json(),
   ).toEqual({ kind: "disconnected" });
   expect((await readComposioState(world.home)).accounts).toEqual([]);
+});
+
+// Lazurio's build of Composio's CLI (decision F42, addendum (3)): its list
+// names every account (the alias, else the provider's identity) and gives
+// its id, so the reading runs no `link <toolkit> --list` at all, and
+// "Odpojit" removes an account by that id without a prompt.
+test("Lazurio's build: names from the list without a lookup, and Odpojit removes by the account's id", async () => {
+  const { parent, world, app } = await setup(
+    {
+      composio: {
+        lazurioBuild: true,
+        removeYes: true,
+        accounts: [
+          {
+            id: "ca_1",
+            toolkit: "gmail",
+            status: "ACTIVE",
+            alias: "work",
+            word_id: "castle",
+            display_name: "ada@example.com",
+          },
+          // A toolkit's only account without an alias: its identity names it.
+          {
+            id: "ca_2",
+            toolkit: "notion",
+            status: "ACTIVE",
+            alias: null,
+            word_id: "cloud",
+            display_name: "grace@example.com",
+          },
+          {
+            id: "ca_3",
+            toolkit: "slack",
+            status: "ACTIVE",
+            alias: "Team",
+            word_id: "river",
+          },
+          // Neither an alias nor an identity: "účet".
+          {
+            id: "ca_4",
+            toolkit: "slack",
+            status: "ACTIVE",
+            alias: null,
+            word_id: "stone",
+          },
+          {
+            id: "ca_5",
+            toolkit: "salesforce",
+            status: "EXPIRED",
+            alias: null,
+            word_id: "field",
+            display_name: "sales@example.com",
+          },
+        ],
+      },
+    },
+    { tools: ["composio"] },
+  );
+  const lookups = async () =>
+    (await composioCalls(world.home)).filter((call) => call.includes("--list"));
+  const accounts = (value: IntegrationsOverview, id: string) =>
+    value.apps
+      .find((item) => item.id === id)
+      ?.accounts.map((account) => [
+        account.label,
+        account.selector,
+        account.state,
+      ]);
+  const { value } = await overview(app);
+  expect(accounts(value, "gmail")).toEqual([["work", "ca_1", "connected"]]);
+  expect(accounts(value, "notion")).toEqual([
+    ["grace@example.com", "ca_2", "connected"],
+  ]);
+  expect(accounts(value, "slack")).toEqual([
+    ["Team", "ca_3", "connected"],
+    [null, "ca_4", "connected"],
+  ]);
+  expect(accounts(value, "salesforce")).toEqual([
+    ["sales@example.com", "ca_5", "expired"],
+  ]);
+  expect(value.composio.disconnect).toBe(true);
+  // It is the build Lazurio pins: no update offered (decision F42, addendum
+  // (b) of 2026-10-14).
+  expect(value.composio.update).toBe(false);
+  expect(await lookups()).toEqual([]);
+  // `lazurio integrations list --json` carries the same names and ids, and
+  // reads no name either.
+  const cli = await runIntegrationsCommand(
+    ["list", "--json", "--folder", join(parent, "Lazurio")],
+    {
+      identity: embeddedIdentity(),
+      platform: process.platform,
+      env: { PATH: world.path, HOME: world.home },
+      executable: process.execPath,
+      executorEndpoint: world.executorHost(),
+      executorPresent: true,
+    },
+  );
+  expect(cli.code).toBe(0);
+  const listed = JSON.parse(cli.stdout ?? "") as IntegrationsOverview;
+  expect(listed.composio.update).toBe(false);
+  const text = await runIntegrationsCommand(
+    ["list", "--folder", join(parent, "Lazurio")],
+    {
+      identity: embeddedIdentity(),
+      platform: process.platform,
+      env: { PATH: world.path, HOME: world.home },
+      executable: process.execPath,
+      executorEndpoint: world.executorHost(),
+      executorPresent: true,
+    },
+  );
+  expect(text.stdout).not.toContain("Composio should be updated");
+  for (const id of ["gmail", "notion", "slack", "salesforce"])
+    expect(accounts(listed, id)).toEqual(accounts(value, id));
+  expect(await lookups()).toEqual([]);
+  // "Odpojit" names the account by its id and removes it without a prompt.
+  const removed = await app.post("/api/integrations/disconnect", {
+    app: "gmail",
+    path: "composio",
+    account: "ca_1",
+    confirm: true,
+  });
+  expect(await removed.json()).toEqual({ kind: "disconnected" });
+  expect(
+    (await composioCalls(world.home)).filter(
+      (call) =>
+        call[0] === "connections" &&
+        call[1] === "remove" &&
+        !call.includes("--help"),
+    ),
+  ).toEqual([["connections", "remove", "ca_1", "--yes"]]);
+  expect(
+    (await readComposioState(world.home)).accounts.map((account) => account.id),
+  ).toEqual(["ca_2", "ca_3", "ca_4", "ca_5"]);
+  // Where the list gives ids, a word id names no account here.
+  const byWord = await app.post("/api/integrations/disconnect", {
+    app: "notion",
+    path: "composio",
+    account: "cloud",
+    confirm: true,
+  });
+  expect(byWord.status).toBe(409);
+  expect(await byWord.json()).toEqual({
+    kind: "blocked",
+    reason: "account-unknown",
+  });
+  expect((await readComposioState(world.home)).accounts).toHaveLength(4);
+  // After the change the reading again names everything from the list.
+  expect(accounts((await overview(app)).value, "notion")).toEqual([
+    ["grace@example.com", "ca_2", "connected"],
+  ]);
+  expect(await lookups()).toEqual([]);
+});
+
+// An Environment still on Lazurio's earlier build, 0.4.3-lazurio.1 (decision
+// F42, note of 2026-10-19): Settings → Tools reads it as not the build
+// Lazurio pins and offers the update there; Integrace asks for nothing,
+// since that build already disconnects and names accounts, which is all its
+// line and the agents' line say the update brings.
+test("an earlier Lazurio build: the update stays in Settings → Tools, Integrace and agents are not asked for it", async () => {
+  const { parent, world, app } = await setup(
+    {
+      composio: {
+        lazurioBuild: true,
+        removeYes: true,
+        version: "0.4.3-lazurio.1",
+        accounts: [
+          {
+            id: "ca_1",
+            toolkit: "gmail",
+            status: "ACTIVE",
+            alias: "work",
+            word_id: "castle",
+            display_name: "ada@example.com",
+          },
+        ],
+      },
+    },
+    { tools: ["composio"] },
+  );
+  const status = (await (await app.post("/api/tools/status", {})).json()) as {
+    tools: { name: string }[];
+  };
+  expect(status.tools.find((tool) => tool.name === "composio")).toMatchObject({
+    installed: true,
+    version: "0.4.3-lazurio.1",
+    pinned: composioBuild.version,
+    standardPath: true,
+  });
+  expect(composioBuild.version).not.toBe("0.4.3-lazurio.1");
+  const { value } = await overview(app);
+  expect(value.composio.ready).toBe(true);
+  expect(value.composio.disconnect).toBe(true);
+  expect(value.composio.update).toBe(false);
+  expect(
+    value.apps.find((item) => item.id === "gmail")?.accounts[0]?.label,
+  ).toBe("work");
+  const text = await runIntegrationsCommand(
+    ["list", "--folder", join(parent, "Lazurio")],
+    {
+      identity: embeddedIdentity(),
+      platform: process.platform,
+      env: { PATH: world.path, HOME: world.home },
+      executable: process.execPath,
+      executorEndpoint: world.executorHost(),
+      executorPresent: true,
+    },
+  );
+  expect(text.code).toBe(0);
+  expect(text.stdout).not.toContain("Composio should be updated");
 });
 
 async function noKey(
@@ -1437,6 +2233,273 @@ test("Vlastní: a server at a URL with a Bearer token and two headers; the value
   }
 });
 
+test("Vlastní: a sign-in that cannot start removes the server again and says why (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://records.example-org.lazurio.app/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: true });
+    world.executor.authorizationServer.registration = true;
+    world.executor.authorizationServer.metadataDocument = false;
+    world.executor.authorizationServer.refusesRegistration = true;
+    const add = () =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Records",
+        url: endpoint,
+        headers: [],
+      });
+    const first = await add();
+    expect(await first.json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+    });
+    // The server was written, then removed: nothing half-saved stays, and
+    // the same save again is refused for the same reason, not its name.
+    expect(bodiesOf(world, "POST", "/api/mcp/servers")).toHaveLength(1);
+    expect(world.executor.integrations).toEqual([]);
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "registration-refused",
+    });
+    // The journal says which step and that the server was removed.
+    const journal = console.text();
+    expect(journal).toContain("custom-add");
+    expect(journal).toContain("registration-refused");
+    expect(journal).toMatch(/step[^a-z]+sign-in/);
+    expect(journal).toMatch(/error[^A-Za-z]+OAuthRegisterDynamicError/);
+    expect(journal).toMatch(/server[^a-z]+removed/);
+    const { value } = await overview(app);
+    expect(value.custom).toEqual([]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: an account that cannot be created removes the server again; one that cannot be removed is said so (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://mcp.open.example.test/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: false });
+    world.executor.failures.connections = true;
+    const add = () =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Open",
+        url: endpoint,
+        headers: [],
+      });
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "connect-failed",
+    });
+    expect(world.executor.integrations).toEqual([]);
+    // The journal names the step and Executor's error, never a value.
+    let journal = console.text();
+    expect(journal).toMatch(/step[^a-z]+connection/);
+    expect(journal).toMatch(/status[^0-9]+500/);
+    expect(journal).toMatch(/error[^A-Za-z]+ConnectionCreateError/);
+    // When the server cannot be removed again either, the answer says so
+    // and the server is listed as not connected, never "Connected".
+    world.executor.failures.serverRemoval = true;
+    expect(await (await add()).json()).toEqual({
+      kind: "blocked",
+      reason: "added-unconnected",
+    });
+    journal = console.text();
+    expect(journal).toMatch(/server[^a-z]+kept/);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "open", state: "unconnected" }]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: an Executor that stops answering after the write is said with the server it may leave, on add and on change (#1345)", async () => {
+  const { world, app } = await setup({ composio: false });
+  const tokenFile = join(
+    world.home,
+    ".executor",
+    "server-control",
+    "auth.json",
+  );
+  const token = await readFile(tokenFile, "utf8");
+  // From the named call on, this Environment has no Executor to ask.
+  const goneAfter = (method: string, path: string) => {
+    world.executor.failures.after = async (m, p) => {
+      if (m === method && p === path) await rm(tokenFile, { force: true });
+    };
+  };
+  const back = async () => {
+    world.executor.failures.after = null;
+    await writeFile(tokenFile, token, { mode: 0o600 });
+  };
+  const first = "https://mcp.away.example.test/mcp";
+  const second = "https://mcp.away-two.example.test/mcp";
+  world.executor.probes.set(first, { requiresOAuth: false });
+  world.executor.probes.set(second, { requiresOAuth: false });
+  goneAfter("POST", "/mcp/servers");
+  expect(
+    await (
+      await app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Away",
+        url: first,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "blocked", reason: "added-uncertain" });
+  await back();
+  // Once Executor answers again, the server is there without an account.
+  const { value } = await overview(app);
+  expect(value.custom).toMatchObject([{ id: "away", state: "unconnected" }]);
+  // A change that loses Executor after its config was written.
+  await app.post("/api/integrations/custom/remove", {
+    id: "away",
+    confirm: true,
+  });
+  expect(
+    await (
+      await app.post("/api/integrations/custom/add", {
+        type: "http",
+        name: "Away",
+        url: first,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "connected", app: "away" });
+  goneAfter("POST", "/mcp/servers/away/config");
+  expect(
+    await (
+      await app.post("/api/integrations/custom/update", {
+        id: "away",
+        type: "http",
+        name: "Away",
+        url: second,
+        headers: [],
+      })
+    ).json(),
+  ).toEqual({ kind: "blocked", reason: "changed-executor-unavailable" });
+  await back();
+});
+
+test("Vlastní: a write whose answer is lost is said as uncertain and never removed by a guess (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const endpoint = "https://mcp.lost.example.test/mcp";
+    world.executor.probes.set(endpoint, { requiresOAuth: false });
+    world.executor.failures.writeAnswerLost = true;
+    expect(
+      await (
+        await app.post("/api/integrations/custom/add", {
+          type: "http",
+          name: "Lost",
+          url: endpoint,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "blocked", reason: "added-uncertain" });
+    // Nothing was removed: the server Executor wrote is still there, and
+    // the journal says the outcome is not known.
+    expect(world.executor.integrations.map((item) => item.slug)).toEqual([
+      "lost",
+    ]);
+    expect(bodiesOf(world, "POST", "/api/connections")).toEqual([]);
+    const journal = console.text();
+    expect(journal).toMatch(/step[^a-z]+write/);
+    expect(journal).toMatch(/error[^a-z]+not-json/);
+    expect(journal).toMatch(/server[^a-z]+unknown/);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "lost", state: "unconnected" }]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: a lost answer to the account's creation or to the removal is uncertain, and an account that may exist is never removed (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const add = (name: string, url: string) =>
+      app.post("/api/integrations/custom/add", {
+        type: "http",
+        name,
+        url,
+        headers: [],
+      });
+    // The account is created, its answer lost: the server is not removed,
+    // and it is listed connected.
+    const created = "https://mcp.created.example.test/mcp";
+    world.executor.probes.set(created, { requiresOAuth: false });
+    world.executor.failures.connectionAnswerLost = true;
+    expect(await (await add("Created", created)).json()).toEqual({
+      kind: "blocked",
+      reason: "added-uncertain",
+    });
+    expect(bodiesOf(world, "DELETE", "/api/mcp/servers/created")).toEqual([]);
+    const { value } = await overview(app);
+    expect(value.custom).toMatchObject([{ id: "created", state: "connected" }]);
+    expect(console.text()).toMatch(/server[^a-z]+unknown/);
+    // The account is refused, then the removal goes through but its answer
+    // is lost: uncertain, never "saved, remove it".
+    world.executor.failures.connectionAnswerLost = false;
+    world.executor.failures.connections = true;
+    world.executor.failures.removalAnswerLost = true;
+    const removed = "https://mcp.removed.example.test/mcp";
+    world.executor.probes.set(removed, { requiresOAuth: false });
+    expect(await (await add("Removed", removed)).json()).toEqual({
+      kind: "blocked",
+      reason: "added-uncertain",
+    });
+    expect(world.executor.integrations.map((item) => item.slug)).toEqual([
+      "created",
+    ]);
+  } finally {
+    console.restore();
+  }
+});
+
+test("Vlastní: a change whose account cannot be created again journals its step (#1345)", async () => {
+  const console = captureConsole();
+  try {
+    const { world, app } = await setup({ composio: false });
+    const first = "https://mcp.first.example.test/mcp";
+    const second = "https://mcp.second.example.test/mcp";
+    world.executor.probes.set(first, { requiresOAuth: false });
+    world.executor.probes.set(second, { requiresOAuth: false });
+    expect(
+      await (
+        await app.post("/api/integrations/custom/add", {
+          type: "http",
+          name: "Moving",
+          url: first,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "connected", app: "moving" });
+    world.executor.failures.connections = true;
+    expect(
+      await (
+        await app.post("/api/integrations/custom/update", {
+          id: "moving",
+          type: "http",
+          name: "Moving",
+          url: second,
+          headers: [],
+        })
+      ).json(),
+    ).toEqual({ kind: "blocked", reason: "connect-failed" });
+    const journal = console.text();
+    expect(journal).toContain("custom-update");
+    expect(journal).toMatch(/step[^a-z]+connection/);
+    expect(journal).toMatch(/error[^A-Za-z]+ConnectionCreateError/);
+  } finally {
+    console.restore();
+  }
+});
+
 test("Vlastní: a server at a URL without keys that needs a sign-in starts it", async () => {
   const { world, app } = await setup({ composio: false });
   const endpoint = "https://mcp.signin.example.test/mcp";
@@ -1458,6 +2521,102 @@ test("Vlastní: a server at a URL without keys that needs a sign-in starts it", 
   expect(bodiesOf(world, "POST", "/api/oauth/start")).toMatchObject([
     { integration: "sign_in", name: "default", newConnection: true },
   ]);
+});
+
+test("Vlastní: an Application's connection signed in without offline_access is told and connects again on the same account (#1076)", async () => {
+  const { world, app } = await setup({ composio: false });
+  const endpoint = "https://records.example-org.lazurio.app/mcp";
+  world.executor.probes.set(endpoint, { requiresOAuth: true });
+  // Signed in before the Application offered a lasting sign-in.
+  world.executor.authorizationServer.grantedScope =
+    "example-org--apps-01-applications-mcp";
+  const added = (await (
+    await app.post("/api/integrations/custom/add", {
+      type: "http",
+      name: "Records",
+      url: endpoint,
+      headers: [],
+    })
+  ).json()) as { kind: string; session: string };
+  expect(added.kind).toBe("authorize");
+  world.executor.finish("state1", true);
+  expect(await settled(app, added.session)).toMatchObject({
+    kind: "connected",
+  });
+  let reading = (await overview(app)).value;
+  expect(reading.custom).toMatchObject([
+    { id: "records", state: "connected", lasting: false },
+  ]);
+
+  // "Připojit znovu": the same account, signed in anew, asks for what the
+  // Application offers now.
+  world.executor.authorizationServer.grantedScope =
+    "example-org--applications offline_access";
+  const again = await app.post("/api/integrations/custom/reconnect", {
+    id: "records",
+  });
+  expect(again.status).toBe(200);
+  const started = (await again.json()) as { kind: string; session: string };
+  expect(started.kind).toBe("authorize");
+  const starts = bodiesOf(world, "POST", "/api/oauth/start");
+  expect(starts).toHaveLength(2);
+  expect(starts[1]).toMatchObject({ integration: "records", name: "default" });
+  expect(starts[1]).not.toHaveProperty("newConnection");
+  world.executor.finish("state2", true);
+  expect(await settled(app, started.session)).toMatchObject({
+    kind: "connected",
+  });
+  reading = (await overview(app)).value;
+  expect(reading.custom).toMatchObject([
+    { id: "records", state: "connected", lasting: true },
+  ]);
+  expect(
+    world.executor.connections.filter((item) => item.integration === "records"),
+  ).toHaveLength(1);
+});
+
+test("Vlastní: another server's connection is never told to last, and one without a sign-in is not connected again", async () => {
+  const { world, app } = await setup({ composio: false });
+  const endpoint = "https://mcp.signin.example.test/mcp";
+  world.executor.probes.set(endpoint, { requiresOAuth: true });
+  world.executor.authorizationServer.grantedScope = "read";
+  const added = (await (
+    await app.post("/api/integrations/custom/add", {
+      type: "http",
+      name: "Sign In",
+      url: endpoint,
+      headers: [],
+    })
+  ).json()) as { session: string };
+  world.executor.finish("state1", true);
+  await settled(app, added.session);
+  expect((await overview(app)).value.custom).toMatchObject([
+    { id: "sign_in", state: "connected", lasting: null },
+  ]);
+  // A server with keys has nothing to sign in again.
+  world.executor.probes.set("https://keys.example.test/mcp", {
+    requiresOAuth: false,
+  });
+  await app.post("/api/integrations/custom/add", {
+    type: "http",
+    name: "Keys",
+    url: "https://keys.example.test/mcp",
+    bearer: "tokenCanary00000000",
+    headers: [],
+  });
+  const refused = await app.post("/api/integrations/custom/reconnect", {
+    id: "keys",
+  });
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({
+    kind: "blocked",
+    reason: "account-unknown",
+  });
+  expect(bodiesOf(world, "POST", "/api/oauth/start")).toHaveLength(1);
+  const invalid = await app.post("/api/integrations/custom/reconnect", {
+    id: "../x",
+  });
+  expect(invalid.status).toBe(400);
 });
 
 test("Vlastní: an edit keeps what it does not change; changing a key sends every key again", async () => {
@@ -1864,6 +3023,17 @@ test("Vlastní: what the form refuses, the route refuses before Executor is aske
 test("`lazurio integrations list --json` answers what the route answers", async () => {
   const { parent, world, app } = await setup(
     {
+      composio: {
+        accounts: [
+          {
+            id: "ca_1",
+            toolkit: "wispr_flow",
+            status: "ACTIVE",
+            alias: null,
+            word_id: "meadow",
+          },
+        ],
+      },
       executorSeed: {
         integrations: [notion],
         connections: [
@@ -1910,9 +3080,23 @@ test("`lazurio integrations list --json` answers what the route answers", async 
   // Its only account's sign-in expired: not connected, but the agent sees
   // that the person has to sign in again.
   expect(text.stdout).toContain(
-    "Not working (the person signs in again on the card):\n  Notion (notion) — directly (Executor) · expired",
+    "Not working (the user signs in again on the card):\n  Notion (notion) — directly (Executor) · expired",
   );
   expect(text.stdout).toContain("GitHub (github) — through gh");
+  // An app the catalog does not know, by its name and its toolkit, and
+  // where the person connects such apps (decision F42, addendum of
+  // 2026-10-14).
+  expect(text.stdout).toContain("  Wispr Flow (wispr_flow) — through Composio");
+  expect(text.stdout).toContain(
+    "An app the catalog does not list is connected by the user in Composio (https://dashboard.composio.dev/First/~/connect/apps); it then shows here.",
+  );
+  // Composio's own CLI, not the build Lazurio pins: the person updates it;
+  // an agent only on their instruction (decision F42, addendum (b) of
+  // 2026-10-14).
+  expect(value.composio.update).toBe(true);
+  expect(text.stdout).toContain(
+    "Composio should be updated: the user does it in the Launchpad under Settings → Tools (Update); until then accounts cannot be disconnected from here and some have no name. Do not update it yourself unless they ask you to.",
+  );
   // A wrong invocation is a usage error.
   expect(
     (

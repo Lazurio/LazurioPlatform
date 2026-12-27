@@ -8,6 +8,14 @@ same day. Q7 was not put to him and was implemented as recommended (the field is
 dropped). The analysis below is kept as written; what is implemented, and what is
 not, is the state paragraph of F21.
 
+**Note of 2026-11-01.** Since 2026-11-01 numbered decisions are cited from this
+repository's [decision register](decision-register.md), and the rules an agent
+follows are the generated Folder's. On that day the citations of the Lazurio Root
+that state a rule in force (C.3, E.2 and E.3) were redirected to the register and
+the Folder; nothing else in the analysis changed. The Root's
+`manual/decision-register.md` lines that A.2 and I list are where those GEN3
+records stood on 2026-09-28, and amending them is GEN3 work.
+
 ## Recommendation
 
 1. **Remove program rollback.** `lazurio update rollback`, `--auto`,
@@ -22,7 +30,7 @@ not, is the state paragraph of F21.
    one action: start a repair agent with a prepared assignment and the evidence.
 4. **One core, two surfaces, one static fallback.** `lazurio recover` and the
    recovery page call the same use case. When the executable cannot run at all, the
-   hosted gateway serves a static page that sends the operator to T3 Code.
+   hosted gateway serves a static page that sends the user to T3 Code.
 5. **Every entry into Recovery mode ends on GitHub** as a sanitized issue (root
    decision 0163), repaired or not (Q2, decided 2026-09-28). Each such issue closes
    only with a regression test. The automatic issue goes to the public product
@@ -30,9 +38,10 @@ not, is the state paragraph of F21.
    journal tail and any free text stay on the Machine until the repair agent attaches
    them after reading them (Q4, decided 2026-09-28 by delegation; E.1, E.3).
 6. **Gates force quality.** Journeys on disposable Ubuntu and macOS runners against
-   the real release candidate, a canary stage of 8 hours on every hosted Machine of
-   the pilot Organization (Q5, decided 2026-09-28), and a release job that refuses a
-   final tag without them.
+   the real release candidate, a canary stage on every hosted Machine of the pilot
+   Organization that ends in a recorded smoke test's green light (Q5, decided
+   2026-09-28 as 8 hours; changed 2026-10-31, root decision 0166 addendum), and a
+   release job that refuses a final tag without them.
 7. **Machines follows the same rule** (Q6, decided 2026-09-28): an apply completes or
    does not start, and never returns to an earlier release as a way of repair.
    Defects are repaired by a new release that passes staged rings (G.4, G.5; a
@@ -41,7 +50,7 @@ not, is the state paragraph of F21.
 The price: a release that passes every gate and still fails on one Machine leaves
 that Machine's Launchpad in Recovery mode until a fixed release. Staged releases keep
 the number of such Machines narrow: a defect that passes the gates meets the pilot
-Organization first (G.3, G.5). T3 Code, the operator's tools, the Folder and the
+Organization first (G.3, G.5). T3 Code, the user's tools, the Folder and the
 repositories keep working; none of them depends on the Launchpad process. Matěj
 chose this ("No back doors for rollback!").
 
@@ -101,7 +110,7 @@ state as a way of repair. Each row gets one disposition.
 | CLI help: "static lazurio-rollback.service its OnFailure= starts", "otherwise the previous version is selected again", `update rollback [--auto]` | `src/update/cli.ts:59-61`, `:64-66`, `:76-81`, `:315` | Rewrite with the new flow; add `recover` |
 | Generated manual, hosted "Updates on this Machine": "`lazurio update rollback` returns to the previous version after a failed update" | `src/folder/manual.ts:726-727` | Replace by a "Recovery mode" section (D); template revision `base-instructions-10` |
 | Generated manual, workstation "Product update": the rollback line, and "`activation-failed` (…; it was undone)", "`rollback-unavailable`", "which the next `lazurio update` or `lazurio update rollback` undoes" | `src/folder/manual.ts:768-769`, `:779-780` | Same |
-| Update contract: exceptions needing a person, invariants, exact version, state table, activation, reconcile table, rollback paragraph, error list, evidence list | `docs/update.md:24-26`, `:54-60`, `:137-140`, `:184-189`, `:239-250`, `:257-299`, `:344`, `:381-383` | Rewrite (slice 1) |
+| Update contract: exceptions needing the user's intervention, invariants, exact version, state table, activation, reconcile table, rollback paragraph, error list, evidence list | `docs/update.md:24-26`, `:54-60`, `:137-140`, `:184-189`, `:239-250`, `:257-299`, `:344`, `:381-383` | Rewrite (slice 1) |
 | Release cycle: "rolls back", "An explicit rollback selects the retained previous version", "Rollback is permitted only with…", native qualification list | `docs/release-cycle.md:3`, `:33-35`, `:43-45`, `:142-146` | Rewrite; G adds the gates |
 | Migration and recovery: "Product upgrade and profile rollback", rollback support checked before activation, "Before a program rollback below that release…", "Profile rollback is a new checked activation" | `docs/migration-and-recovery.md:220`, `:434-438`, `:448-449`, `:457-458` | Rename and reword; profile "rollback" is a forward change to earlier choices and stays as such |
 | Architecture: boundary 1 owns "rollback", "retained rollback version" | `ARCHITECTURE.md:148`, `:180` | Reword to "activation and Recovery mode", "the active version" |
@@ -120,7 +129,7 @@ state as a way of repair. Each row gets one disposition.
 used it); refuse before it changes anything (verify, self-check, probe, then switch);
 never go below the version floor. The product must not, automatically or on request,
 return to an earlier version, executable or state **after the new one became
-observable**, that is, once a CLI invocation, a restarted Launchpad or a person could
+observable**, that is, once a CLI invocation, a restarted Launchpad or a user could
 run it and it could write. Before that point cleanup is atomicity; after it the only
 direction is forward: complete, repair, or a newer release. A downgrade refusal
 (row 14) is the mirror image: it keeps "no way back" true when a stale pin asks.
@@ -180,11 +189,11 @@ The page is never served without the gateway's admission.
 | --- | --- | --- | --- |
 | What serves | The product executable, a minimal server path that needs no Folder | A tiny static server in its own unit, or the gateway serving a static page | Nothing; `lazurio recover` prints prompt and bundle |
 | Depends on | The executable starting (R1, R2, R3 covered; R4 not) | Variant 2a: a second program and runtime that must not share the product's faults, i.e. not the product binary. Variant 2b: the gateway (Caddy + oauth2-proxy), already present on hosted Machines | The executable running as CLI, and someone at a shell or in an agent chat |
-| Operator on a hosted Machine | Opens the usual Launchpad URL and sees the recovery page | 2a: a second port behind the gateway; 2b: the usual URL answers the static page when the Launchpad upstream is down | Must already be in T3 Code and know to ask |
-| Operator on a workstation | `lazurio launchpad` prints the recovery URL | 2a: a second supervised process on macOS, which the product does not have; 2b: no gateway | The agent that started the Launchpad reads the result |
+| User on a hosted Machine | Opens the usual Launchpad URL and sees the recovery page | 2a: a second port behind the gateway; 2b: the usual URL answers the static page when the Launchpad upstream is down | Must already be in T3 Code and know to ask |
+| User on a workstation | `lazurio launchpad` prints the recovery URL | 2a: a second supervised process on macOS, which the product does not have; 2b: no gateway | The agent that started the Launchpad reads the result |
 | Build cost | Medium: a recovery server path, page, health semantics, the `recover` use case | 2a: high and against the contract ("Do not create … a second app supervisor", `AGENTS.md`); 2b: low, but in Machines | Low |
 | Test cost | Unit tests per R-check plus a native drill under the unit | 2a: a second artifact to qualify per target; 2b: one gateway test | Unit tests |
-| "Only start an agent" | Yes: the page has one action | 2b: yes, a static link to T3 Code and a fixed prompt | Yes, but the operator does not see it |
+| "Only start an agent" | Yes: the page has one action | 2b: yes, a static link to T3 Code and a fixed prompt | Yes, but the user does not see it |
 
 **Recommended: 1 + 3 on one core, 2b as the hosted fallback.** The use case
 `collectRecovery` returns the failed check, the bundle and the prompt; `lazurio
@@ -211,9 +220,10 @@ the next Open after repair. "Start a repair agent":
   ([pingdotgg/t3code#12504](https://github.com/pingdotgg/t3code/pull/12504),
   [#13576](https://github.com/pingdotgg/t3code/pull/13576)). Once the `Lazurio/t3code`
   fork carries it, the button opens the new thread directly (slice 7).
-- **Workstation.** The same copy action into the agent app the operator uses. Codex
+- **Workstation.** The same copy action into the user's agent app. Codex
   and Claude Code accept an initial prompt (`codex "<prompt>"`, `claude "<prompt>"`),
-  but the product does not ask a person to open a terminal (root `AGENTS.md`).
+  but the product does not ask a user to open a terminal (the Folder's
+  `manual/working-here.md`, Safe habits).
   Copying the prompt is enough for now (Q3, decided 2026-09-28); revisit when T3 Code
   can start a thread from outside.
 
@@ -232,12 +242,12 @@ stop rule. It exists in `cs` and `en`; the English text:
 > 1. Read the current state yourself: `lazurio recover --json`. If `lazurio` does not
 >    run, follow `manual/troubleshooting.md`, section "Recovery mode", in the Lazurio
 >    Folder: it lists what to collect by hand.
-> 2. Name the cause to the operator in two sentences before you change anything.
+> 2. Name the cause to the user in two sentences before you change anything.
 > 3. **On your own you may:** run read-only commands; `lazurio update` to a release
 >    newer than the active one; `lazurio install --service systemd-user --folder
 >    <Folder>` to converge the units; `lazurio folder-resume` or `profile-resume` to
 >    finish an interrupted Folder change; restart `lazurio-launchpad.service`.
-> 4. **Only on the operator's explicit instruction in this chat:** deleting, moving or
+> 4. **Only on the user's explicit instruction in this chat:** deleting, moving or
 >    editing files in the Folder, `organizations/`, `personalspace/` or the install
 >    base; retiring an interrupted Folder change; changes of tools, sign-ins or keys;
 >    `sudo`.
@@ -245,23 +255,23 @@ stop rule. It exists in `cs` and `en`; the English text:
 >    older executable anywhere; edit `bin/lazurio` or `update/high-water` by hand;
 >    delete update state to get past `state-invalid`; print a secret.
 > 6. **Success is proven:** `lazurio recover --json` answers `healthy` and the
->    Launchpad page loads normally. Tell the operator what was wrong and what you
+>    Launchpad page loads normally. Tell the user what was wrong and what you
 >    changed.
 > 7. **Record it on GitHub either way.** Search the issues of `Lazurio/LazurioPlatform`
 >    for `<fingerprint>`. An open match gets a comment with
 >    `lazurio recover --issue-body`; otherwise create an issue with it. That body
 >    carries only structured fields and has passed Lazurio's deterministic gate; show
->    the operator exactly what you sent. The journal tail and any other free text
+>    the user exactly what you sent. The journal tail and any other free text
 >    (`lazurio recover --attachment`) stay on this Machine: attach them as a comment
 >    only when the fix needs them, after you have read them and the same gate has
 >    passed them; when you are not sure they are public-safe, do not attach them. If
->    the gate refuses the body, do not send it: hand it to the operator. Without a
->    GitHub sign-in or network, give the operator the prepared body and its link.
-> 8. If no release repairs it, tell the operator that the Launchpad stays in Recovery
+>    the gate refuses the body, do not send it: hand it to the user. Without a
+>    GitHub sign-in or network, give the user the prepared body and its link.
+> 8. If no release repairs it, tell the user that the Launchpad stays in Recovery
 >    mode until a fixed release, and that T3 Code, the tools and the repositories are
 >    not affected. Stop there; work around nothing.
 
-The manual lets an agent run `lazurio update` only when the operator asks
+The manual lets an agent run `lazurio update` only when the user asks
 (`src/folder/manual.ts:714-715`); pressing "Start a repair agent" is that request,
 bounded to moving forward. An issue follows even a successful local repair because a
 state the product could not handle, whoever caused it, is a missing test (Q2, decided
@@ -269,7 +279,7 @@ state the product could not handle, whoever caused it, is a missing test (Q2, de
 
 Step 7 follows Q4, decided on Matěj's delegation on 2026-09-28 (E.3): the
 automatic issue is structured only; free text leaves the Machine only as the agent's
-attachment after reading, and the Operator does not confirm.
+attachment after reading, and the user does not confirm.
 
 ## E. The evidence bundle for GitHub
 
@@ -326,8 +336,8 @@ issue it lacks:
    structured fields; in the tail, a run equal to a known product commit or artifact
    digest is kept.
 3. **A residual check that fails closed.** If any known private value survives,
-   `--issue-body` (or `--attachment`) refuses and the agent hands the body to the operator (root
-   `manual/github-issues.md:75-78`).
+   `--issue-body` (or `--attachment`) refuses and the agent hands the body to the user
+   (decision 0163; the Folder's `manual/working-here.md`, Open questions).
 4. **Journal-sized bounds.** 80 lines and 8 KB for the tail; the body under 6 KB so it
    fits a prefilled issue link.
 
@@ -337,13 +347,14 @@ body; it is also part of J6.
 
 ### E.3 Who approves, what leaves the Machine (Q4, decided)
 
-Root decision 0163 lets the agent file an issue after a duplicate check and
-sanitization without asking (`manual/decision-register.md:99`,
-`manual/github-issues.md:55-60`). The operator sees what leaves: the page shows the
+Decision 0163 ([decision register](decision-register.md)) lets the agent file an
+issue after a duplicate check and sanitization without asking (the Folder's
+`manual/working-here.md`, Open questions). The user sees what leaves: the page shows the
 exact sanitized bundle, and the agent shows the body in the chat in the turn it sends
-it. Closing and prioritizing stay with the Operator. The product's public repository
-is `Lazurio/LazurioPlatform` (Issues enabled); the root routing table
-(`manual/github-issues.md:16`) needs a row for it.
+it. Closing and prioritizing stay with the user. The product's public repository
+is `Lazurio/LazurioPlatform` (Issues enabled); the Folder's routing names it for
+Lazurio itself (`manual/lazurio.md`, Who is responsible for what), and the GEN3
+Root's routing table (`manual/github-issues.md:16`) does not yet.
 
 **Decision, 2026-09-28, taken on Matěj's delegation: variant (a), narrowed.**
 The automatic issue goes to the public product repository and carries only the
@@ -352,7 +363,7 @@ of failed checks, unit state, Folder and template revisions, after the determini
 gate. The journal tail and any free text never leave the Machine automatically: they
 stay in the local recovery bundle and reach the issue only when the repair agent
 attaches them after reading them under the sanitizer (tier 2). The deterministic gate
-is the hard rule for both tiers. The operator does not confirm and sees the exact body
+is the hard rule for both tiers. The user does not confirm and sees the exact body
 that left the Machine. No new intake service is built; the private intake (c) is the
 fallback, revisited only if the structured issues prove insufficient for fixes.
 
@@ -365,7 +376,7 @@ from the structured facts; an attached tail that passes the gate and the reading
 still reaches everyone if both miss something; a Team Environment still has only the
 prefilled link (E.5).
 
-**What was considered.** Matěj had not decided whether the Operator confirms
+**What was considered.** Matěj had not decided whether the user confirms
 before an issue leaves the Machine; he suggested "some internal agent pass that goes
 through it before it is published" and asked for a recommendation. Three variants were
 compared; the table describes (a) as first proposed, with the free-text tail in the
@@ -374,7 +385,7 @@ automatic body.
 - **(a) Direct public issue.** After the deterministic gate of E.2 and the agent's
   reading, the agent files into `Lazurio/LazurioPlatform`. (The earlier
   recommendation.)
-- **(b) Direct public issue, confirmed.** As (a), and the operator confirms the body
+- **(b) Direct public issue, confirmed.** As (a), and the user confirms the body
   in the chat or on the page before it is sent.
 - **(c) Private intake, now the fallback.** The Machine never files into the public repository. It
   submits the body to a private intake of the product's maintainers: a private intake
@@ -383,18 +394,18 @@ automatic body.
   runs the deterministic gate once more and reads it for private content, reproduces
   or classifies the fault, and only then writes the public issue in its own words with
   the sanitized facts, the fingerprint and the link to the regression test. The
-  operator sees the exact body that left the Machine.
+  user sees the exact body that left the Machine.
 
 | | (a) Direct public | (b) Direct public, confirmed | (c) Private intake |
 |---|---|---|---|
-| What can leak, to whom | Whatever the gate and the agent's reading miss reaches everyone, at once and for good: a public issue is indexed and mirrored, its edit history stays visible, and only a repository admin can delete it | The same as (a), less what the operator recognizes. Operators rarely recognize a leaked path, hostname or Organization name, because it looks normal to them | Whatever the Machine's gate misses reaches the maintainers only. The public text is written by a maintainer-side agent from facts after a second deterministic pass and a reading, not pasted. The residue maintainers see must be covered by the product's statement to operators, and the intake needs a retention rule |
-| Cost to the operator | None | One read and one confirmation per entry into Recovery mode; with no operator present, nothing is filed, which weakens Q2 and 0163's "without asking" | None. The public issue appears only after the maintainer pass (hours or days); until then the operator has the intake receipt |
-| What must exist | The public repository (exists). Personal or Work Environment: the operator's `gh` sign-in can open an issue in any public repository. Team Environment: the Organization's bot is a GitHub App whose installation token reaches only the repositories of its own installation, so it cannot file into another organization's repository; the prefilled link of E.5 stays its path (**unverified** against the broker) | As (a), plus a confirmation step on the page and in the prompt | A private intake repository in the maintainers' organization; an intake endpoint that validates `lazurio.recovery.v1`, bounds size and rate, re-runs the gate, and files with a GitHub App installation token restricted to that one repository with Issues write, which never leaves the endpoint; the maintainer-side agent pass with its own instructions; the root routing row. The Machine needs no GitHub right at all, so Personal, Work and Team Environments and a Machine without a sign-in use the same path |
+| What can leak, to whom | Whatever the gate and the agent's reading miss reaches everyone, at once and for good: a public issue is indexed and mirrored, its edit history stays visible, and only a repository admin can delete it | The same as (a), less what the user recognizes. Users rarely recognize a leaked path, hostname or Organization name, because it looks normal to them | Whatever the Machine's gate misses reaches the maintainers only. The public text is written by a maintainer-side agent from facts after a second deterministic pass and a reading, not pasted. The residue maintainers see must be covered by the product's statement to users, and the intake needs a retention rule |
+| Cost to the user | None | One read and one confirmation per entry into Recovery mode; with no user present, nothing is filed, which weakens Q2 and 0163's "without asking" | None. The public issue appears only after the maintainer pass (hours or days); until then the user has the intake receipt |
+| What must exist | The public repository (exists). Personal or Work Environment: the user's `gh` sign-in can open an issue in any public repository. Team Environment: the Organization's bot is a GitHub App whose installation token reaches only the repositories of its own installation, so it cannot file into another organization's repository; the prefilled link of E.5 stays its path (**unverified** against the broker) | As (a), plus a confirmation step on the page and in the prompt | A private intake repository in the maintainers' organization; an intake endpoint that validates `lazurio.recovery.v1`, bounds size and rate, re-runs the gate, and files with a GitHub App installation token restricted to that one repository with Issues write, which never leaves the endpoint; the maintainer-side agent pass with its own instructions; the root routing row. The Machine needs no GitHub right at all, so Personal, Work and Team Environments and a Machine without a sign-in use the same path |
 | Duplicates | The agent searches the public issues for `rf-<fingerprint>` (E.4) | The same | The Machine searches the public issues for the fingerprint and still submits (every entry is recorded, Q2); the endpoint or the maintainer pass groups intake issues by fingerprint, one intake issue per fault with occurrences as comments; a public issue exists once per fault |
 
-Why (c) is not a direct write from the Machine: GitHub lets a person open an issue in
+Why (c) is not a direct write from the Machine: GitHub lets a user open an issue in
 a private repository only with at least read access, and read access shows every
-other operator's intake issue, so granting it to operators would leak between them.
+other user's intake issue, so granting it to users would leak between them.
 A Team bot's installation token reaches only its own installation; installing the
 same App on the maintainers' organization and handing such a token to a Machine would
 again show the whole intake to every admitted member. The token must therefore stay
@@ -429,7 +440,7 @@ platform, unit state); a tier-2 attachment is a separate comment by the agent.
 - **No sign-in** (always so on a Team Environment, `docs/decisions.md:832-836`):
   `recover` prints a prefilled link
   `https://github.com/Lazurio/LazurioPlatform/issues/new?title=…&body=…` for the
-  operator's own browser, and the body as text. The link carries the tier-1 body
+  user's own browser, and the body as text. The link carries the tier-1 body
   only; tier-2 free text is never put into a link. (The Team bot cannot file into
   another organization's repository, E.3; **unverified** against the broker.)
 - **No network:** no agent runs either. The page shows the bundle to copy and
@@ -503,7 +514,9 @@ use. The gates in G exist for exactly these.
 ### G.1 What exists
 
 Pull requests run lint, typecheck, unit tests, the public guard and the proof smoke
-on `ubuntu-24.04` and `macos-14` (`.github/workflows/check.yml:11-28`,
+on `ubuntu-24.04`. The same check on `macos-15` runs on every push to `main` and on a
+manual run of `check.yml` (the way to see it on a branch before it merges); on a pull
+request the macOS job is skipped and reports as passed (`.github/workflows/check.yml`,
 `package.json:8`). A tag re-runs that check, builds each target on its own runner,
 attests, applies the ordering gate and waits for the `release` environment's reviewer
 (`.github/workflows/release.yml:61-120`). Native update qualification is a hand-run
@@ -518,7 +531,7 @@ canary.
 
 **Journeys against the real release candidate.** `qualify.yml` runs when a
 prerelease `vX.Y.Z-rc.N` is published, on GitHub-hosted runners (a fresh VM with
-`sudo` each run): `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-14`, through the real
+`sudo` each run): `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-15`, through the real
 Release and Sigstore path, not the fixture origin.
 
 **Linux means Ubuntu in the first phase** (Matěj, 2026-09-28). The journeys run
@@ -553,7 +566,8 @@ a successful `qualify.yml` run of an RC whose commit equals the final tag's, or
 differs only under `docs/evidence/`. Otherwise the draft is deleted and nothing is
 published, like the ordering gate.
 
-**Canary stage.** 8 hours on every hosted Machine of the pilot Organization (G.3).
+**Canary stage.** Every hosted Machine of the pilot Organization on the candidate,
+then the recorded smoke test's green light (G.3; 8 hours until 2026-10-31).
 
 **Every recovery issue ends with a regression test.** The issue template sets the
 label `recovery` and asks for the fingerprint. The PR that closes it adds
@@ -563,35 +577,55 @@ fixture there, so the drill grows with each field failure. The release job lists
 
 **A fast lane is a requirement, the canary is not its variable.** Without rollback
 a broken Machine waits for a fix. The RC→final path (J1–J6 plus review) should fit in
-one working hour; the canary stage of a fix release is the same 8 hours on the same
-Machines (root decision 0166 point 6 gives no exception). A shorter canary for a
-named release exists only as Matěj's recorded decision in the register,
-never as a line in an evidence PR. The time a fix needs is therefore the fix lane's
-own plus 8 hours, and the Recovery mode of D is what covers the Machine meanwhile.
+one working hour; the canary stage of a fix release is the same stage on the same
+Machines, ending in a smoke test (root decision 0166 point 6 and its addendum of
+2026-10-31 give no exception). The gate changes only by Matěj's recorded decision
+in the register, never by a line in an evidence PR. The time a fix needs is
+therefore the fix lane's own plus Ring 0 and the smoke test, and the Recovery mode
+of D is what covers the Machine meanwhile.
 
-### G.3 Canary stage: 8 hours on every Machine of the pilot Organization
+<a id="g3-canary-stage-8-hours-on-every-machine-of-the-pilot-organization"></a>
+
+### G.3 Canary stage: every Machine of the pilot Organization, then the smoke test
 
 Decided by Matěj on 2026-09-28 (Q5), replacing the earlier proposal of 24
 hours on one Environment.
 
+**Changed on 2026-10-31 (root decision 0166, addendum 2026-10-31):** the 8-hour
+window is replaced by one recorded end-to-end smoke test on the candidate. Once
+every in-scope Machine runs the candidate healthy, a thread signs in as a test
+account of the pilot Organization (its Organization Owner or an Organization Member), checks the main path and
+gives the green light; that ends the stage. The record is `lazurio.canary.v2`
+([release cycle](release-cycle.md#qualification-and-the-canary)). Matěj accepted
+that slow failures (memory growth, timers, nightly jobs) are then caught in use,
+under Recovery mode and fix-forward. Every candidate from version 0.1.19 on needs
+the smoke record; a candidate cut before this change keeps the 8 hours its own tree
+checks.
+
 **What "every Machine of the pilot Organization" means for the release job.** After
 `qualify.yml` passed, the candidate is rolled by its exact tag to the stage's
-Machines. **Scope confirmed by Matěj on 2026-09-28:** the work VMs of the
-pilot Organization plus the personal VMs of its Operators. Each is rolled through
+Machines. **Scope confirmed on 2026-09-28, amended by root decision 0204 point 7
+on 2026-10-16:** the pilot Organization is LazurioExampleOrganization, the
+public reference Organization; the stage covers every one of its Environments as
+the work VMs, plus at least one personal VM of a user, outside it because it
+has no personal Environment. Each is rolled through
 the path that pins its release: the Organization's owner overlay for work VMs, the
 personal lane's pin for personal VMs (Plan, Permit and apply per Machine, the existing
 path). Root decision 0166 point 6 requires both groups, so the rebuild of the
-operators' personal VMs on Ubuntu 24.04 (G.2, parity slice M6) comes BEFORE the first
-canary stage: the stage does not start until every in-scope Machine, work VMs and the
-operators' personal VMs alike, runs the candidate, and no final release passes with a
-personal VM missing from the count. A Machine that cannot take the candidate blocks
+users' personal VMs on Ubuntu 24.04 (G.2, parity slice M6) comes BEFORE the first
+canary stage: the stage does not start until every in-scope Machine runs the
+candidate, and no final release passes without a personal VM in the count. A
+Machine that cannot take the candidate blocks
 the stage. Narrowing the scope is Matěj's decision recorded in the
-register, never a line the `release` reviewer accepts. The 8 hours start when the
+register, never a line the `release` reviewer accepts. The stage starts when the
 last of these Machines runs the candidate, proven by its `lazurio update status
---json` (`active` equals the candidate) and a healthy Launchpad. The pilot Organization is
-Matěj's choice and is named only in private owner records, never here.
+--json` (`active` equals the candidate) and a healthy Launchpad. Which personal VM
+takes part is the reviewer's to state, by its opaque id only. Rollouts and restarts
+in the pilot Organization need no consent or window, and the next ring follows
+only after browser acceptance there
+([release cycle, Canary](release-cycle.md#qualification-and-the-canary)).
 
-**What is observed during the 8 hours**, on every Machine:
+**What is observed during the stage**, on every Machine:
 
 - the checks R1–R5: no Machine enters Recovery mode, and `lazurio recover --json`
   answers `healthy` at the start and at the end;
@@ -599,20 +633,23 @@ Matěj's choice and is named only in private owner records, never here.
   and `NRestarts` of the unit does not grow except by deliberate restarts;
 - no Recovery issue filed in the public repository whose structured body names the
   candidate;
-- module starts: modules the operators use start and open through the Launchpad or
+- module starts: the modules users work with start and open through the Launchpad or
   `lazurio module open`. Until the Platform Launchpad serves hosted Machines
   ([Launchpad parity](launchpad-parity.md)), the resident Launchpad still starts
   modules there, and the stage observes the Platform's CLI (`update status`,
   `self-check`, `recover`) and the resident's module starts;
 - real work, including a Folder refresh and a Launchpad restart on at least one
-  Machine.
+  Machine;
+- since 2026-10-31, the smoke test: the main path as the test account (sign-in,
+  the Launchpad and its Apps, a module started and opened, the chat), ending in the
+  green light.
 
 **What ends the stage early.** Any Machine entering Recovery mode on the candidate; a
 Recovery issue naming it; the unit restarting on its own; a module that started
-before the candidate and does not start under it; an operator of the pilot
+before the candidate and does not start under it; a user of the pilot
 Organization reporting a regression. The candidate is then not promoted. Its
 Machines stay on it (no rollback) and receive the fix as a new candidate, which
-re-enters at the first ring (G.5) and starts a new 8 hours.
+re-enters at the first ring (G.5) and starts a new stage.
 
 **Who promotes, by which evidence.** The final tag is cut at the candidate's commit
 (the release job already requires the same commit, G.2). The evidence PR adds
@@ -631,7 +668,12 @@ moves to the remaining Organizations in steps.
 
 Decided by Matěj on 2026-09-28 (Q6): "no rollback" binds Machines too. An
 apply completes or does not start; it never returns to an earlier release as a way of
-repair. Applied to Machines, this is a proposal for a **separate Machines decision**;
+repair. One thing is not a rollback (decisions 0166 and 0205, addendum
+2026-11-15): when an apply stops a running Environment to change its memory or
+processor and does not confirm the result in time, the host tries to write back the
+values this one change replaced and to start the Environment; releases and disk data
+are never touched and the cause is repaired forward. The attempt can fail, and then
+the Environment's actual state is read back from the host, not assumed. Applied to Machines, this is a proposal for a **separate Machines decision**;
 nothing below exists in Machines today unless cited as such.
 
 **What stays, because it is not rollback** (B's rule: nothing is restored after the
@@ -687,13 +729,15 @@ ring exists today.
 | Ring | Who | Enters when |
 |---|---|---|
 | 0 | The qualification ring: `qualify.yml` on runners, and a disposable local Ubuntu VM applied by the Machines playbook ([Launchpad parity](launchpad-parity.md), C.5) | A release candidate of either repository is published |
-| 1 | Every hosted Machine of the pilot Organization | Ring 0 passed; the 8 hours of G.3 |
-| 2 … n | The remaining Organizations in steps, for example one further Organization, then the rest | The previous ring's evidence is merged |
+| 1 | Every Environment of the pilot Organization, LazurioExampleOrganization, and at least one user's personal VM (G.3; root decision 0204 point 7); the Machines, T3 Code and MausBot runbooks call it Ring 0 | Ring 0 passed; the stage of G.3 and its smoke test's green light |
+| 2 … n | The remaining Organizations in steps, for example one further Organization, then the rest | The previous ring's evidence is merged; after ring 1 also its browser acceptance (root decision 0178) |
 
 **What promotes a release from one ring to the next:** every apply in the ring
 `completed` with a green readback; no Machine of the ring in Recovery mode on that
-release; no Recovery or Machines failure issue naming it; the ring's time elapsed
-(8 hours for ring 1; the later rings' times are the Machines decision's). The
+release; no Recovery or Machines failure issue naming it; and the ring's own gate:
+for ring 1 the smoke test's green light, with no minimum window (root decision 0166,
+addendum 2026-10-31); for the later rings the gate, a time included, that the
+Machines decision sets. The
 evidence is a file in the repository's evidence ledger, and the next ring's owner
 overlay change cites it. Organizations' owners keep the Permit for their Machines;
 a ring marks a release eligible, it does not push it.
@@ -701,8 +745,8 @@ a ring marks a release eligible, it does not push it.
 **A defect found in a ring** stops that release's promotion. The Machines that run it
 stay on it, with the evidence, and are not rolled back; the defect is repaired by a
 new release that re-enters at ring 0 and passes every ring again up to the failing
-one. The fast lane of G.2 applies to the path, not to the ring times: a fix release
-passes ring 1 for the same 8 hours, and a shorter time for a named release exists
+one. The fast lane of G.2 applies to the path, not to the ring gates: a fix release
+passes ring 1 by the same stage and smoke test, and a change of that gate exists
 only as Matěj's recorded decision, never as a line in the evidence.
 
 ## H. Migration of existing installations
@@ -739,7 +783,7 @@ Order is not critical: once vN is active nothing writes a marker, so a leftover
 rollback unit, run by the old `previous` binary, finds no switched marker and does
 nothing (`src/update/activation.ts:177-193`). Step 3 removes the manual back door
 (`previous/lazurio update rollback`) at the first mutating command run by vN or later:
-the operator's next `lazurio update`, or a Machines apply whose staged pin is vN or
+the user's next `lazurio update`, or a Machines apply whose staged pin is vN or
 later (an older staged binary runs its own code and is refused `below-floor`).
 
 `update status` reports `legacyRollbackState: true` until the migration ran, like
@@ -750,7 +794,7 @@ can then produce the state.
 **What the Machines role must stop expecting** (texts in A.2): a `previous` version
 after `updated`, "its owner rolled back" as a reason for `ahead`, and "exactly the
 high-water version re-activates it after a rollback". After vN the active version
-equals the floor unless the selector is damaged, so `ahead` means only "the operator
+equals the floor unless the selector is damaged, so `ahead` means only "the user
 updated beyond the pin". New for Machines: `activation-unhealthy` from `install` is a
 Recovery-mode finding with the bundle in the readback, never a retry; the gateway's
 static page for the Launchpad host (C.2, 2b); and its own rule without rollback
@@ -885,7 +929,7 @@ proposed:
   **Decided 2026-09-28:** yes, "otherwise the repair never becomes a test".
 - **Q3 — Workstation: is "copy the prompt into your agent app" enough?** **Decided
   2026-09-28:** yes for now; revisit when T3 Code can start a thread from outside.
-- **Q4 — Operator confirmation before an issue leaves the Machine?** **Decided
+- **Q4 — User confirmation before an issue leaves the Machine?** **Decided
   2026-09-28 on Matěj's delegation:** no confirmation; variant (a) narrowed
   (E.3). The automatic issue in the public repository carries only structured fields
   after the deterministic gate; the journal tail and free text stay on the Machine
@@ -893,7 +937,9 @@ proposed:
   private intake (c), which this shaping had recommended, is the fallback if the
   structured issues prove insufficient for fixes.
 - **Q5 — Canary soak?** **Decided 2026-09-28:** 8 hours on every hosted Machine of the
-  pilot Organization (G.3), not 24 hours on one Environment.
+  pilot Organization (G.3), not 24 hours on one Environment. **Changed 2026-10-31**
+  (root decision 0166, addendum 2026-10-31): no window; the stage ends in one recorded
+  smoke test as a test account of the pilot Organization and its green light.
 - **Q6 — Does "no rollback" bind Machines too?** Its resident and T3 release trees
   restore a previous tree after a failed activation (Machines
   `native-release.py:146-192`). **Decided 2026-09-28:** yes. What stays, what goes,

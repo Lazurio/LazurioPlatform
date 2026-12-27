@@ -1,6 +1,6 @@
 # Hosted entry: admission versus identity
 
-> **Approved target update, 2026-10-06 (root 0192):** [Account and Environment access](environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
+> **Approved target update, 2026-10-06 (root 0192, since 2026-11-14 decisions 0245, 0246 and 0247):** [Account and Environment access](environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Organization Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
 
 Status: **accepted direction of Matěj (2026-09-19); the adapter for the hosted
 VM path is implemented (`src/launchpad/hosted-trust.ts`, the entry recorded on the
@@ -20,7 +20,7 @@ Three questions are kept apart. Each has exactly one owner.
 | Question | Owner | Platform's part |
 | --- | --- | --- |
 | May this browser reach the workspace? (**admission**) | The hosted gateway delivered with the Machine | Revalidate the browser session against the gateway's configured auth endpoint |
-| Which named person uses the managed service? (**service identity**) | Lazurio Account (OIDC), optional | Log in only when a named person or managed-service enrollment is needed |
+| Which named user uses the managed service? (**service identity**) | Lazurio Account (OIDC), optional | Log in only when a named user or managed-service enrollment is needed |
 | May this operation touch this repository? (**access**) | GitHub, the only access authority | Live check at the operation boundary through the workspace's provider identity |
 
 ## Admission
@@ -35,12 +35,38 @@ uses; Platform preserves it rather than inventing a header contract.
 
 Admission failure, an unreachable auth endpoint, a redirect to an unexpected origin or
 a malformed answer all deny. Admission answers "this session may enter this
-workspace"; it names no Operator for provider operations and grants no repository
+workspace"; it names no user for provider operations and grants no repository
 right.
+
+**The admitted session's user** ([F11's amendments of 2026-10-14 and
+2026-10-16](decisions.md#f11--hosted-admission-is-not-identity)). The endpoint's own
+answer to that revalidation names the session's user in two headers. The Environment
+gateway's oauth2-proxy runs with `set_xauthrequest = true`: `X-Auth-Request-User`
+carries its user claim, the identity provider's `sub`, the Lazurio account's immutable
+id; `X-Auth-Request-Preferred-Username` carries the ID token's `preferred_username`,
+which for the gateway's client is the Keycloak username, the user's Lazurio username
+(root decision 0203 point 4). Caddy strips only `X-Auth-Request-Access-Token` from the
+bare hostname's `/oauth2/*`. The Launchpad accepts only a lowercase UUID as the
+subject, and as the username only one value of 3 to 39 lowercase letters and digits
+with single dashes between them, never shaped like a UUID and never a service
+account's (`service-account-…`); anything else is no username. It keeps both with the
+cached admission. A header of the request itself still names nobody: the Machines
+gateway removes every `X-Auth-Request-*` header from the browser's requests, and the
+Launchpad never reads one anyway. Their one use is the membership of the Environment's own
+vault, whose access is access to the Environment (root decision 0198 point 2, [F53's
+addendum of
+2026-10-14](decisions.md#f53-addendum-of-2026-10-14-nastavení--trezor-and-the-správci)
+and [its amendment of
+2026-10-16](decisions.md#f53-amendment-of-2026-10-16-the-address-of-the-lazurio-username)):
+the username is the user's address there, `<username>@account.lazurio.ai` (root
+decision 0203 point 5), and it is never derived from GitHub or from the subject. A
+session signed in before the user's Keycloak username became their Lazurio username
+still carries the old value, the account's id, which is no username, until it is
+signed in again.
 
 ## Lazurio Account
 
-Account login (OIDC) is added when the Launchpad needs a **named person** or
+Account login (OIDC) is added when the Launchpad needs a **named user** or
 **managed-service enrollment**, for example to show who is connected on a team
 workspace or to bind the Environment to a managed Dashboard. It identifies the service
 user. It does not admit a browser to a workspace, does not supply repository rights
@@ -120,6 +146,7 @@ Machine binding in the Folder, shown and never edited in the Launchpad.
 | T3 Code origin | `entry.t3code.external_origin` | `entry.t3codeOrigin` |
 | Lazurio MausBot origin and loopback port (optional) | `entry.mausbot.*` | `entry.mausbotOrigin`, `mausbotListenPort` |
 | Environment browser view origin and loopback port (optional, F38) | `entry.browser.*` | `entry.browserOrigin`, `browserListenPort` |
+| Buddy's origin (optional, only a personal VM, root decision 0210) | `entry.buddy.external_origin` | `entry.buddyOrigin` |
 | A module's origin | `entry.modules.origin_template` | `entry.moduleOriginTemplate`, filled by `moduleOrigin(template, moduleId)` |
 
 The Platform composes nothing but this one substitution: `moduleOrigin` fills the one
@@ -150,7 +177,7 @@ A short positive cache (2 minutes, keyed by the cookie's digest) bounds auth-end
 (upstream decision 0157). Denial is a redirect to the gateway's sign-in for top-level
 navigations and a 401 for fetches and sockets. No forwarded identity header, no other
 cookie, no `Host` is evidence. Admission says "this browser may enter this Machine"; who
-the person is comes from the Lazurio Account; what they may touch in a repository comes
+the user is comes from the Lazurio Account; what they may touch in a repository comes
 from GitHub (F11).
 
 **A chunked session is the same cookie.** oauth2-proxy splits a session larger than one
@@ -202,17 +229,19 @@ The Launchpad's Chat entry (slice P7, [contract](launchpad-development.md#chat-e
 opens T3 Code at the recorded `t3codeOrigin`, never at a name derived from the
 Launchpad's own hostname. `GET /api/entry` hands the page the entry's public parts
 (Launchpad origin, T3 Code origin, module origin rule) read-only, behind this admission;
-the auth endpoint, cookie name and port are not among them. On a click the server asks
-T3's own CLI (the launcher `t3` on its PATH) for a one-time pairing token and answers
-`<t3codeOrigin>/pair#token=…`, the resident's shape; the token rides only in the
-fragment of that navigation. The pairing route is a state-changing request under the
-same-origin rule above; a Launchpad without an entry has neither the link nor the
-route. T3 Code's own admission behind the gateway is unchanged (not in scope below).
-Lazurio MausBot is entered the same way when the entry records it
-([contract](launchpad-development.md#lazurio-mausbot-entry)): `mausbotOrigin` is in the
-public parts, the loopback port is not, and the code rides only in the fragment of
-`<mausbotOrigin>/pair`.
-The Environment browser's people's view ([F38](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway),
+the auth endpoint, cookie name and port are not among them. A click follows that
+origin as it is and asks the Launchpad for nothing on the way: T3 Code pairs the browser
+itself (below). Until the
+[addendum of 2026-10-31](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs)
+the click asked the server for a one-time pairing token (`POST /api/chat/pair`) and
+followed `<t3codeOrigin>/pair#token=…`, the resident's shape; that route is gone. A
+Launchpad without an entry has no link. T3 Code's own admission behind the gateway is
+unchanged (not in scope below). Lazurio MausBot is entered the same way when the entry
+records it ([contract](launchpad-development.md#lazurio-mausbot-entry)): `mausbotOrigin`
+is in the public parts, the loopback port is not, and a click follows the plain origin,
+where MausBot pairs itself as T3 Code does (since 2026-10-22, below); the click's
+`POST /api/mausbot/pair` is gone too.
+The Environment browser's users' view ([F38](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway),
 [F39](decisions.md#f39--the-peoples-view-of-the-environment-browser-one-tab-of-a-person-is-one-remote-tab))
 follows the same pattern: `browserOrigin` is in the public parts, the loopback port is
 not. `GET /.lazurio/browser.json` and the hand-over `GET /.lazurio/browser` answer, behind
@@ -222,6 +251,70 @@ Launchpad), the view's address of a session's tab, `<browserOrigin>/t/<target id
 view's only admission is the gateway's. Asked for a session that has no window yet,
 they open that session's window first, so a T3 thread's panel shows the thread's own tab
 (F38, addendum 2026-10-06).
+
+**T3 Code pairs itself (decision of the Organization Admin, 2026-10-17,
+[contract](launchpad-development.md#chat-entry)).** The Environment pairs every browser
+this admission lets in, whichever way it enters; since the addendum of 2026-10-31 it is
+the only way a browser is paired. T3 Code's
+web client asks for `GET /.lazurio/chat/pairing` on its own origin whenever it has no
+session, or only a legacy one. The gateway forwards the request as it forwards every
+`/.lazurio/*` read of the forks' origins (Machines `workloads/workspace-vm/ingress.ts`,
+`shellRoute`):
+
+- only `GET` and `HEAD`, after the gateway's own admission;
+- with the Launchpad's own `Host`;
+- with only the session cookie (whole or chunked), and without `Authorization`, `DPoP`
+  or an upgrade.
+
+The browser's other headers pass as they are, its Fetch Metadata among them; it sends
+no `Origin` with a same-origin `GET`. So this admission applies unchanged (Host
+equality, session revalidation), and the user it names labels the pairing. The route
+then answers only a page's own script fetch: `Sec-Fetch-Site: same-origin`,
+`Sec-Fetch-Mode` `cors` or `same-origin`, no prefetch. `same-origin` is relative to the
+page that fetches, T3 Code's or the Launchpad's own origin, so another site or a
+sibling hostname gets nothing. The gateway forwards the namespace on MausBot's origin
+too, so a MausBot page would pass the same rule: the same admitted user, in a
+first-party app of the same Environment. The route mints T3's operator pairing where
+T3 Code offers it, the standard one on a public
+Environment. It answers `{"kind":"chat-pairing","credential":"…","expiresAt":"…"}`
+with `Cache-Control: no-store`; the credential rides only in that response body, which
+the script of the same origin reads, never in a URL. It sits behind the
+whole-Environment admission: an app-only session
+([decision 0245](environment-access.md#platform-consumer-qualification)) must be refused
+here. T3 Code's own pairing page and its sessions stay T3's.
+
+**Buddy GEN4 (0210).** On a Personal Environment with a recorded
+`buddyOrigin`, Buddy's window opens a separate thread in the same Chat
+service. The [pairing handler](../src/launchpad/server.ts) uses the same
+[`mintChatPairing`](../src/launchpad/chat.ts) and `~/.t3` for both origins
+([F61](decisions.md#f61--buddys-chat-is-a-thread-of-the-environments-shared-t3-code)).
+
+This browser flow is separate from [native client pairing](native-chat-pairing.md)
+and [server links](t3-links.md). See [Chat and shared views](launchpad-development.md#chat-and-shared-views)
+before changing an origin or return address.
+
+**Buddy's gate ([F60's addendum of
+2026-11-09](decisions.md#f60-addendum-of-2026-11-09-buddys-bubble-only-once-he-runs-his-address-leads-to-začínáme)).**
+[`GET /.lazurio/buddy/gate`](../src/launchpad/buddy-gate.ts) answers `204` for
+Buddy GEN4 when the person has confirmed the names and the shared Chat
+service is active. Buddy needs no separate sign-in. Otherwise it sends `303` to
+`<Launchpad origin>/settings/start#lazurio-start=meet-buddy` with
+`Cache-Control: no-store`; where the entry names no Buddy or no origin of his window, `404`.
+It sits behind the whole-Environment admission like the rest of `/.lazurio/`, and a `HEAD` reads the same. On
+`buddy.<login>` the gateway asks it with Caddy's `forward_auth` for a top-level navigation
+(`Sec-Fetch-Dest: document`) before the request reaches the shared Chat service, and Caddy hands its
+`303` to the browser unchanged. If Chat does not answer, the gateway redirects
+the navigation to Getting started.
+
+**MausBot pairs itself the same way (addendum of 2026-10-22,
+[contract](launchpad-development.md#lazurio-mausbot-entry)).** MausBot's web client asks
+for `GET /.lazurio/mausbot/pairing` on its own origin whenever it has no session. The
+gateway forwards it exactly as above, so nothing of the gateway changes. The route has the
+same rule (only a page's own script fetch, behind the whole-Environment admission like the
+chat self-pairing) and answers `{"kind":"mausbot-pairing","code":"XXXX-XXXX-XXXX"}`
+with `Cache-Control: no-store`. The code rides only in that response body, and MausBot's
+client redeems it with MausBot's own API. MausBot's pairing form and its sessions stay
+MausBot's.
 
 ### Files links (decision F35)
 
@@ -234,7 +327,8 @@ a link opened from a chat signs in and then downloads. The link carries no token
 is no public, anonymous or time-limited link, and it opens only for someone who may sign
 in to the Environment. An upload (`POST /api/files/upload`) is a state-changing request
 under the same-origin rule above. The routes read and write only the Documents folder of
-the account the Launchpad runs as; a Launchpad without an entry serves the same page
+the account the Launchpad runs as, and its Downloads folder under `/downloads/<path>`
+(F35's addendum of 2026-12-03); a Launchpad without an entry serves the same page
 locally, and its downloads ride the session token instead.
 
 ### The adapter

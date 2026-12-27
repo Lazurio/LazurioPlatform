@@ -12,7 +12,7 @@
 // runtime directory, which starts with the Launchpad holding two tabs. A
 // close ends a tab after 8 s, Vrátit within them brings it back; × in the
 // panel's strip releases the Launchpad's hold; Zastavit stops a fake Module,
-// an address opens a fake tab. The
+// an address opens a fake tab, Aktualizovat runs a scripted update. The
 // view's origin is a synthetic https one that does not resolve, so a
 // standalone choice navigates to an address that does not load, and a tab's
 // frame in the Launchpad's panel shows the browser's own error page; inside
@@ -36,6 +36,11 @@
 // here; its other sections say they could not be read. `team` makes the
 // Environment a Team Environment (its note). Synthetic names only; stop it
 // with Ctrl-C.
+//
+// The disk and the processor (F47 point 7, its addendum of 2026-11-12) are
+// this machine's own readings (`processNewTabHost`), null off Linux;
+// `/preview/set?system=full` swaps them for a disk with 40 MB left and a
+// high 5-minute load, `system=real` back.
 import {
   mkdir,
   mkdtemp,
@@ -45,8 +50,13 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { holderFileText } from "../src/browser/people/holds";
-import type { TabFacts } from "../src/browser/people/hub";
+import type { TabFacts } from "../src/browser/contract/platform";
+import {
+  holderFileText,
+  targetIdOf,
+  viewPath,
+} from "../src/browser/contract/pure";
+import type { SyncEntry } from "../src/content/sync";
 import type { LaunchpadBoot } from "../src/launchpad/boot";
 import { withBoot } from "../src/launchpad/boot-document";
 import type { PublicEntry } from "../src/launchpad/chat";
@@ -56,11 +66,14 @@ import {
   createNewTabRoutes,
   type NewTabHost,
   newTabPageHeaders,
+  processNewTabHost,
 } from "../src/launchpad/new-tab-routes";
 import { pageRoutes } from "../src/launchpad/page";
 import type { ServiceManagerProcess } from "../src/modules/service-manager-process";
 import { readFolderCatalog } from "../src/organizations/catalog";
 import { parseShell, type Shell } from "../src/shell/contract";
+import { createUpdateJobs, updateEverything } from "../src/update/everything";
+import { embeddedIdentity } from "../src/update/identity";
 import { writeOrganization } from "../tests/fixtures/catalog-folder";
 
 const port = Number(process.argv[2] ?? 24620);
@@ -135,7 +148,13 @@ const entry: PublicEntry = {
   moduleOriginTemplate: `https://{module}.${base}`,
   browserOrigin: viewOrigin,
 };
-const boot: LaunchpadBoot = { locale, shell, catalog, entry };
+const boot: LaunchpadBoot = {
+  locale,
+  shell,
+  catalog,
+  entry,
+  vaultInApps: null,
+};
 
 // ---- The fake hub: the view's four loopback requests (F47 point 6) ----------
 
@@ -225,7 +244,7 @@ let next = 16;
 const closingTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const json = (body: unknown, status = 200) => Response.json(body, { status });
 // The failure switches of /preview/set.
-const switches = { hubDown: false, noBrowser: false };
+const switches = { hubDown: false, noBrowser: false, fullSystem: false };
 const hub = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
@@ -266,13 +285,15 @@ const hub = Bun.serve({
           heapUsed: megabytes(41),
         }),
       );
-      return json({ id: tab, view: `/t/${tab}` }, 201);
+      return json({ id: tab, view: viewPath(tab) }, 201);
     }
-    const action = /^\/\.lazurio\/tabs\/([0-9A-F]{32})\/(close|restore)$/.exec(
+    // A tab by its id in either case, as the hub takes it (decision F50, C1).
+    const action = /^\/\.lazurio\/tabs\/([^/]+)\/(close|restore)$/.exec(
       url.pathname,
     );
-    if (action !== null && request.method === "POST") {
-      const [, tab = "", what] = action;
+    const tab = targetIdOf(action?.[1]);
+    if (action !== null && tab !== null && request.method === "POST") {
+      const what = action[2];
       const known = tabs.get(tab);
       if (known === undefined) return json({ error: "not-found" }, 404);
       if (what === "close") {
@@ -306,17 +327,25 @@ const hub = Bun.serve({
 // shows those two, Přehled every tab.
 await writeFile(
   join(holders, "t3-x.json"),
-  holderFileText("t3-x", czech ? "Faktury za září" : "September invoices", [
-    { id: id(2), recordedAt: null },
-  ]),
+  holderFileText(
+    "t3-x",
+    czech ? "Faktury za září" : "September invoices",
+    [{ id: id(2), recordedAt: null }],
+    embeddedIdentity().version,
+  ),
   { mode: 0o600 },
 );
 await writeFile(
   join(holders, "launchpad.json"),
-  holderFileText("launchpad", "Launchpad", [
-    { id: id(3), recordedAt: null },
-    { id: id(2), recordedAt: null },
-  ]),
+  holderFileText(
+    "launchpad",
+    "Launchpad",
+    [
+      { id: id(3), recordedAt: null },
+      { id: id(2), recordedAt: null },
+    ],
+    embeddedIdentity().version,
+  ),
   { mode: 0o600 },
 );
 const running: ModuleUnit[] = [
@@ -358,15 +387,30 @@ const run: ServiceManagerProcess = async (program, args) => {
 // About 85 % of 7.75 GiB in use: the warn tone.
 const meminfo =
   "MemTotal:        8130000 kB\nMemFree:          410000 kB\nMemAvailable:    1219500 kB\n";
+const realSystem =
+  processNewTabHost(process.env, process.platform).system ?? null;
+const fullSystem = {
+  home: null,
+  volume: async () => ({
+    device: 1,
+    total: 60 * 1024 * megabytes(1),
+    free: megabytes(40),
+  }),
+};
 const host: NewTabHost = {
   runtimeDirectory: runtime,
   run,
   readFile: (path) =>
     path === "/proc/meminfo"
       ? Promise.resolve(meminfo)
-      : readFile(path, "utf8"),
+      : path === "/proc/loadavg" && switches.fullSystem
+        ? Promise.resolve("95.00 94.00 80.00 90/900 1\n")
+        : readFile(path, "utf8"),
   bootClock: async () => null,
   log: () => undefined,
+  get system() {
+    return switches.fullSystem ? fullSystem : realSystem;
+  },
 };
 const holder = launchpadHolderOf(runtime, {
   bootClock: async () => null,
@@ -382,14 +426,148 @@ const routes = createNewTabRoutes({
   browser: { origin: viewOrigin, listenPort: hub.port ?? 0 },
   holder,
   host,
+  catalog: async () => ({ kind: "catalog", organizations: [] }),
   modules: async () => running,
   headers,
 });
+// Aktualizovat (root decision 0212 point 7) over a scripted run of the real
+// composition: Deals gets a newer commit, fetched and built, which pins a Bun
+// that is fetched before its build (decision F62), and the pin of one more
+// moved app cannot be read; the Knowledgebase is up to date; Ceník's main
+// version has unfinished work; Lazurio is up to date. Each step takes a
+// moment, so the rows move.
+const step = () => Bun.sleep(900);
+const where = (path: string) =>
+  ({
+    organization: "Example",
+    root: "organizations/example_GEN3",
+    path,
+    kind: path === "." ? "root" : "module",
+    branch: "main",
+  }) as const;
+const answered = (
+  path: string,
+  extra: Partial<Pick<SyncEntry, "result" | "reason" | "from" | "to">> = {},
+): SyncEntry => ({
+  ...where(path),
+  result: "current",
+  at: new Date().toISOString(),
+  ...extra,
+});
+const updates = createUpdateJobs({
+  run: (onChange) =>
+    updateEverything(
+      {
+        content: async (progress) => {
+          const entries: SyncEntry[] = [];
+          for (const [path, entry] of [
+            [".", answered(".")],
+            [
+              "workspace/deals",
+              answered("workspace/deals", {
+                result: "fast-forwarded",
+                from: "1".repeat(40),
+                to: "9f3c2e1".padEnd(40, "0"),
+              }),
+            ],
+            ["workspace/knowledgebase", answered("workspace/knowledgebase")],
+            [
+              "workspace/pricebook",
+              answered("workspace/pricebook", {
+                result: "blocked",
+                reason: "dirty",
+              }),
+            ],
+          ] as const) {
+            progress({ ...where(path), step: "checking" });
+            await step();
+            if (entry.to !== undefined) {
+              progress({ ...where(path), step: "fetching", to: entry.to });
+              await step();
+            }
+            progress({ ...where(path), step: "done", entry });
+            entries.push(entry);
+          }
+          return {
+            kind: "content-sync" as const,
+            at: new Date().toISOString(),
+            organizations: ["Example"],
+            entries,
+          };
+        },
+        // The tools the Organization declares (decision F73), scripted: an
+        // installation of cargo that fails as one without the network
+        // would, and pnpm raised to its minimum.
+        organizationTools: async (onStep) => {
+          onStep("cargo", "installing", "1.89.0");
+          await step();
+          onStep("pnpm", "updating", "11.0.0");
+          await step();
+          return {
+            kind: "provisioned" as const,
+            items: [
+              {
+                tool: "cargo" as const,
+                minimum: "1.89.0",
+                result: "failed" as const,
+                stage: "install" as const,
+                reason: "exit-6",
+                detail: "curl: (6) Could not resolve host: sh.rustup.rs",
+                source: "https://rustup.rs",
+              },
+              {
+                tool: "pnpm" as const,
+                minimum: "11.0.0",
+                result: "updated" as const,
+                from: "10.33.0",
+                version: "12.21.0",
+                onPath: true,
+              },
+            ],
+          };
+        },
+        tools: {
+          pins: async () => ({ pins: ["bun@1.4.3"], unreadable: 1 }),
+          resolve: async () => {
+            await Bun.sleep(2_000);
+            return {
+              executable: process.execPath,
+              binDir: null,
+              source: "fetched" as const,
+            };
+          },
+        },
+        builds: async (progress) => {
+          const deals = {
+            organization: "example",
+            module: "deals",
+            app: "app/v1/package.json",
+          };
+          progress({
+            ...deals,
+            step: "building",
+            commit: "9f3c2e1".padEnd(40, "0"),
+          });
+          await Bun.sleep(2_500);
+          return [
+            { ...deals, result: "built", commit: "9f3c2e1".padEnd(40, "0") },
+          ];
+        },
+        product: async () => {
+          await step();
+          return { part: "product", result: "current", version: "0.1.12" };
+        },
+      },
+      onChange,
+    ),
+});
+
 // The same routes where the Environment has no browser.
 const withoutBrowser = createNewTabRoutes({
   browser: undefined,
   holder: null,
   host,
+  catalog: async () => ({ kind: "catalog", organizations: [] }),
   modules: async () => running,
   headers,
 });
@@ -425,7 +603,7 @@ const indexPage =
 <li><a href="/new-tab">/new-tab</a> – standalone, as Codex Desktop's browser opens it: strip <code>launchpad</code>, no tools, the address bar takes the focus; a choice navigates this window to the tab's (synthetic, unreachable) view.</li>
 <li><a href="/host">/host</a> – inside <code>&lt;lazurio-new-tab&gt;</code> with T3 Code's tools and the strip <code>t3-x</code>; choices are logged, never navigated.</li>
 </ul><p>Everything here is fake: five tabs, memory at about 85 %, two running Modules. A close ends a tab after 8 s; Vrátit within them brings it back.</p>
-<p>Failures: the view's hub is <strong>${switches.hubDown ? "down" : "up"}</strong> (<a href="/preview/set?hub=down">down</a> · <a href="/preview/set?hub=up">up</a>); the Environment has <strong>${switches.noBrowser ? "no browser" : "its browser"}</strong> (<a href="/preview/set?browser=none">none</a> · <a href="/preview/set?browser=present">present</a>).</p></body></html>`;
+<p>Failures: the view's hub is <strong>${switches.hubDown ? "down" : "up"}</strong> (<a href="/preview/set?hub=down">down</a> · <a href="/preview/set?hub=up">up</a>); the Environment has <strong>${switches.noBrowser ? "no browser" : "its browser"}</strong> (<a href="/preview/set?browser=none">none</a> · <a href="/preview/set?browser=present">present</a>); the disk and the processor are <strong>${switches.fullSystem ? "full" : "this machine's"}</strong> (<a href="/preview/set?system=full">full</a> · <a href="/preview/set?system=real">real</a>).</p></body></html>`;
 
 const hostPage = `<!doctype html><html lang="${locale}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Nová karta – in a host</title>
 <script type="module" src="/.lazurio/shell.js"></script>
@@ -502,6 +680,9 @@ const server = Bun.serve({
     if (url.pathname === "/preview/set" && request.method === "GET") {
       const hubState = url.searchParams.get("hub");
       const browserState = url.searchParams.get("browser");
+      const systemState = url.searchParams.get("system");
+      if (systemState === "full" || systemState === "real")
+        switches.fullSystem = systemState === "full";
       if (hubState === "down" || hubState === "up")
         switches.hubDown = hubState === "down";
       if (browserState === "none" || browserState === "present")
@@ -536,6 +717,10 @@ const server = Bun.serve({
         url,
         () => undefined,
       );
+    if (url.pathname === "/api/update/everything")
+      return request.method === "POST"
+        ? json({ kind: "update-everything", ...updates.start() }, 202)
+        : json({ kind: "update-everything", job: updates.latest() });
     // The Launchpad page's own first read: the profile of a hosted
     // Environment; everything else it asks is not served here.
     if (url.pathname === "/api/profile" && request.method === "POST")

@@ -7,6 +7,11 @@ import {
   moduleProcessEnvironment,
 } from "./application-environment";
 import type { ApplicationRunner } from "./application-runner";
+import {
+  createModuleBunResolver,
+  type ModuleBunResolver,
+  withModuleBun,
+} from "./bun-runtime";
 import { inspectBunToolchain, requireBunToolchain } from "./bun-toolchain";
 import {
   preflightDeclaredBunPreparation,
@@ -14,6 +19,10 @@ import {
 } from "./declared-bun-preparation";
 import { verifyInstallAuthority } from "./install-authority";
 import type { createApplicationLifecycle } from "./lifecycle";
+import {
+  organizationFilesPlace,
+  provideOrganizationFiles,
+} from "./organization-files";
 import { createOwnerOperations } from "./owner-operations";
 import { inspectPreparationBinding } from "./preparation-binding";
 import { parseProcessLaunch } from "./process-launch";
@@ -31,9 +40,22 @@ type Adapters = Parameters<typeof createApplicationLifecycle>[0];
 // Module scripts are trusted code under the selected local account, not sandboxed.
 export function localApplicationAdapters(input: {
   organizationDirectory: string;
+  /** The user's Bun (B2): what runs an App that pins none or pins it, and
+   * the Platform's static server. */
   bunExecutable: string;
+  /** The Bun an App pins, as its runtime (decision F62); by default the
+   * resolver of the account `environment.HOME` names, with `bunExecutable`
+   * as the user's Bun. */
+  resolveBun?: ModuleBunResolver;
   platformExecutable: string;
   environment: Record<string, string>;
+  // The proxy and certificate variables of the owner's process (#479): the
+  // preparation (install, prepare and check scripts) and the fetch of a
+  // pinned Bun reach the network with them. Never the started application:
+  // Bun's fetch would send its loopback calls to a sibling through the
+  // proxy too, unless `no_proxy` names loopback (F26 addendum of
+  // 2026-12-06).
+  network?: Readonly<Record<string, string>> | undefined;
   // The explicitly selected owner of running applications. Bounded preparation
   // subprocesses below always keep the guarded-process ownership instead.
   runner: ApplicationRunner;
@@ -61,6 +83,17 @@ export function localApplicationAdapters(input: {
   // not start (`no-vault-identity`).
   secretSource?: RuntimeSecretSource | undefined;
   personalspace?: boolean;
+  // The module's own data mounts (launchpad-parity B7), provided before its
+  // preparation and start, for an Organization's module and a Personalspace
+  // module alike (root decision 0261): given the module's directory, it
+  // clones an absent declared data repository, verifies a present one, and
+  // throws `RequiredSlotRefused` otherwise. None: nothing is provided (a
+  // composition without GitHub).
+  provideData?: (moduleDirectory: string) => Promise<void>;
+  // The Platform's static server of built apps (decision F58): its script
+  // and an empty Bun configuration, written beside the build cache. None:
+  // no app starts built here.
+  staticServer?: () => Promise<Readonly<{ script: string; config: string }>>;
 }): Adapters {
   // The one environment of every process started for a module here: the
   // preparation's install and scripts, the toolchain probe and the
@@ -72,6 +105,26 @@ export function localApplicationAdapters(input: {
     env: moduleProcessEnvironment(input.environment),
   });
   const platformExecutable = input.platformExecutable;
+  // Every path that runs an App's code (its start-time step, its
+  // preparation, its development script, its own server) resolves the Bun
+  // the App pins (decision F62); the static server below is the Platform's
+  // own process and stays on the user's Bun.
+  let resolver = input.resolveBun;
+  const resolveBun: ModuleBunResolver = (pinned) => {
+    if (resolver === undefined) {
+      const home = selected.env.HOME;
+      if (home === undefined || !home.startsWith("/"))
+        throw new Error("Explicit account home required");
+      resolver = createModuleBunResolver({
+        home,
+        userBun: selected.executable,
+        path: selected.env.PATH,
+        tmpdir: selected.env.TMPDIR,
+        network: input.network,
+      });
+    }
+    return resolver(pinned);
+  };
   const owners = createOwnerOperations();
   const coordination = input.coordination;
   if (input.runner.survivesOwnerExit !== (coordination !== undefined))
@@ -123,6 +176,9 @@ export function localApplicationAdapters(input: {
       );
       if (dirname(join(module.moduleDirectory, plan.package)) !== cwd)
         throw new Error("Application scope changed");
+      // The module's data before anything else of its preparation: a start
+      // or a preparation without it installs nothing.
+      await input.provideData?.(module.moduleDirectory);
       // A start whose required slot is not there installs nothing, nor one
       // whose required secret the vault cannot give it, as far as is known
       // without reading it (decision F46).
@@ -135,8 +191,9 @@ export function localApplicationAdapters(input: {
         applicationPackage: plan.package,
         organizationDirectory: selected.cwd,
         executable: selected.executable,
+        resolveBun,
         platformExecutable,
-        env: selected.env,
+        env: { ...input.network, ...selected.env },
         timeoutMs: 600_000,
         // The declared check supplies the module-owned postcondition (the
         // default preparation has none, decision F25). This additional check
@@ -157,7 +214,13 @@ export function localApplicationAdapters(input: {
     preflightPreparation: preflight(false),
     preflightCleanPreparation: preflight(false, true),
     preflightStartCheck: preflight(true),
-    async prepareLaunch(plan, cwd) {
+    // The app's development script, or with `production` its own server
+    // from `main` (decision F58, addendum of 2026-10-21): the same checks,
+    // siblings, origin and secrets, its `start_script` in production mode.
+    async prepareLaunch(plan, cwd, production) {
+      const server = plan.runtime.server;
+      if (production !== undefined && server === null)
+        throw new Error("Application without its own server");
       const module = await authorize(
         {
           company: plan.runtime.company,
@@ -177,11 +240,18 @@ export function localApplicationAdapters(input: {
         binding.authority.owner !== cwd
       )
         throw new Error("Application preparation changed");
+      // The App's own Bun (decision F62), checked once more as F25 checks
+      // the selected one, with its directory first on the App's PATH.
+      const bun = await resolveBun({
+        packageManager: binding.authority.packageManager,
+        owner: binding.authority.owner,
+      });
+      const base = withModuleBun(selected.env, bun);
       requireBunToolchain(
         await inspectBunToolchain({
-          executable: selected.executable,
+          executable: bun.executable,
           cwd,
-          env: selected.env,
+          env: base,
           packageManager: binding.authority.packageManager,
         }),
         cwd,
@@ -195,24 +265,100 @@ export function localApplicationAdapters(input: {
       // Read last, at every start: a value changed in the vault reaches the
       // app at its next start. Only the app's own process gets them.
       const secrets = await readRuntimeSecrets(secretInput(plan));
+      // The declared Organization files as a copy, never the checkout (H20).
+      const declaredFiles = plan.runtime.optional.organization_files;
+      const organizationFiles =
+        input.organizationRoot !== undefined && Array.isArray(declaredFiles)
+          ? await provideOrganizationFiles({
+              organizationRoot: input.organizationRoot,
+              place: organizationFilesPlace({
+                home: selected.env.HOME ?? "",
+                company: plan.runtime.company,
+                appId: plan.runtime.id,
+                organizationRoot: input.organizationRoot,
+                moduleDirectory: module.moduleDirectory,
+                appPackage: plan.package,
+              }),
+              files: declaredFiles,
+            })
+          : undefined;
       return {
-        executable: selected.executable,
+        executable: bun.executable,
         cwd,
-        args: ["--no-env-file", "run", plan.runtime.dev_script],
+        args: [
+          "--no-env-file",
+          "run",
+          production === undefined || server === null
+            ? plan.runtime.dev_script
+            : server.start_script,
+        ],
         env: applicationEnvironment({
-          base: selected.env,
+          base,
           plan,
           cwd,
           organizationRoot: input.organizationRoot,
           externalOrigin,
           siblings,
           secrets: secrets.variables,
+          organizationFiles,
+          production,
         }),
         ...(secrets.notProvided.length > 0
           ? { secretsNotProvided: secrets.notProvided }
           : {}),
       };
     },
+    // The static server as the app's one process (decision F58): the
+    // operator's Bun runs the Platform's script, never a script or a Bun
+    // configuration of the app, on the app's declared listener, with the
+    // started application's environment in production mode and none of the
+    // app's secrets or siblings (a static app declares none).
+    ...(input.staticServer === undefined
+      ? {}
+      : {
+          async prepareStaticLaunch(
+            plan: Parameters<NonNullable<Adapters["prepareStaticLaunch"]>>[0],
+            cwd: string,
+            serve: Parameters<NonNullable<Adapters["prepareStaticLaunch"]>>[2],
+          ) {
+            const module = await authorize(
+              {
+                company: plan.runtime.company,
+                module: plan.runtime.module,
+                package: plan.package,
+              },
+              "start",
+            );
+            if (dirname(join(module.moduleDirectory, plan.package)) !== cwd)
+              throw new Error("Application scope changed");
+            const built = plan.runtime.static;
+            if (built === null || input.staticServer === undefined)
+              throw new Error("Static application required");
+            const files = await input.staticServer();
+            return {
+              executable: selected.executable,
+              cwd,
+              args: [
+                "--no-env-file",
+                `--config=${files.config}`,
+                files.script,
+                "--served",
+                serve.served,
+                "--fallback",
+                built.fallback,
+              ],
+              env: {
+                ...applicationEnvironment({
+                  base: selected.env,
+                  plan,
+                  cwd,
+                  organizationRoot: input.organizationRoot,
+                }),
+                NODE_ENV: "production",
+              },
+            };
+          },
+        }),
     async coordinateMutation(selection, action, intent) {
       if (selection === null) {
         await owners.drain();

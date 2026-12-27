@@ -21,6 +21,7 @@ import {
   withFolderOperationLock,
   withFolderReadLock,
 } from "../src/folder/lock";
+import type { MachineBinding } from "../src/folder/machine-binding";
 import { executionOs } from "../src/folder/platform";
 import {
   type PresetName,
@@ -53,9 +54,12 @@ import { runTool, type ToolSignIn } from "../src/tools/status";
 import {
   ghIdentity,
   githubActionRefused,
+  publicGithubLogoutText,
+  publicGithubText,
   teamGithubLogoutText,
   teamGithubText,
 } from "../src/tools/team-github";
+import { writeOrganization } from "./fixtures/catalog-folder";
 import { fakeLoginTools, realSshKeygen } from "./fixtures/fake-login-tools";
 import { bindings } from "./fixtures/machine-bindings";
 
@@ -182,7 +186,12 @@ test("the Launchpad's Team gh row offers Sign out exactly for a person's account
     prompt: "Task: install.",
     ...(signIn === undefined ? {} : { signIn }),
   });
-  const none = { primary: null, linkSsh: false, logout: false };
+  const none = {
+    primary: null,
+    linkSsh: false,
+    allowWorkflow: false,
+    logout: false,
+  };
   expect(
     curatedActions(
       gh({
@@ -194,7 +203,12 @@ test("the Launchpad's Team gh row offers Sign out exactly for a person's account
       copy,
       true,
     ),
-  ).toEqual({ primary: null, linkSsh: false, logout: true });
+  ).toEqual({
+    primary: null,
+    linkSsh: false,
+    allowWorkflow: false,
+    logout: true,
+  });
   for (const signIn of [
     undefined,
     { state: "signed-out" },
@@ -208,6 +222,7 @@ test("the Launchpad's Team gh row offers Sign out exactly for a person's account
   expect(curatedActions({ ...gh(), installed: false }, copy, true)).toEqual({
     primary: { mode: "install-only", label: "Install" },
     linkSsh: false,
+    allowWorkflow: false,
     logout: false,
   });
   expect(
@@ -258,6 +273,7 @@ test("the Launchpad's Team gh row offers Sign out exactly for a person's account
     primary: { mode: "login", label: copy.toolsSignInAction },
     logout: false,
     linkSsh: false,
+    allowWorkflow: false,
   });
   // One wording: the page's sentence is the rule's text.
   expect(messages("en").toolsTeamGithub).toBe(teamGithubText.en);
@@ -282,10 +298,12 @@ test("the Launchpad's Team gh row offers Sign out exactly for a person's account
   });
 });
 
-// A Folder of one preset and a private home with fake gh and composio.
+// A Folder of one preset and a private home with fake gh and composio;
+// `machine` replaces the preset's fixture binding.
 async function environment(
   preset: PresetName,
   tools: Parameters<typeof fakeLoginTools>[1] = ["gh", "composio"],
+  machine?: MachineBinding,
 ) {
   const parent = await realpath(
     await mkdtemp(join(tmpdir(), "lazurio-team-github-")),
@@ -310,11 +328,12 @@ async function environment(
     await initializeHandoverFolder(folder, {
       preset,
       machine:
-        preset === "hosted-personal"
+        machine ??
+        (preset === "hosted-personal"
           ? bindings.personal
           : preset === "hosted-organization-personal"
             ? bindings.organization
-            : bindings.team,
+            : bindings.team),
       profile: presetProfile(preset, os),
     });
   }
@@ -389,6 +408,65 @@ test.skipIf(!posix)(
       expect(await team.ghCalls()).toBe("");
     } finally {
       await team.close();
+    }
+  },
+);
+
+test.skipIf(!posix)(
+  "on a public Team Environment gh is refused as on any Team, and the CLI says there is no GitHub identity",
+  async () => {
+    // Decision F55's addendum of 2026-10-17: the Team rule stays (P4), its
+    // wording says what a public Environment is.
+    const visitors = await environment(
+      "hosted-organization-team",
+      undefined,
+      bindings.teamPublic,
+    );
+    try {
+      const refused = await runToolsCommand(
+        ["login", "gh", "--json"],
+        visitors.context(),
+      );
+      expect(refused.code).toBe(2);
+      expect(refused.result).toEqual({
+        kind: "blocked",
+        reason: "team-environment",
+        tool: "gh",
+        action: "login",
+      });
+      const text = await runToolsCommand(["login", "gh"], visitors.context());
+      expect(text.code).toBe(2);
+      expect(text.text).toBe(publicGithubText.en);
+      expect(await visitors.ghCalls()).toBe("");
+      const key = await runToolsCommand(
+        ["login", "gh", "--ssh-key"],
+        visitors.context(),
+      );
+      expect(key.text).toBe(publicGithubText.en);
+      // Not signed in: nothing personal to sign out.
+      const logout = await runToolsCommand(
+        ["logout", "gh"],
+        visitors.context(),
+      );
+      expect(logout.code).toBe(2);
+      expect(logout.text).toBe(
+        `${publicGithubText.en} ${publicGithubLogoutText.en}`,
+      );
+      for (const locale of ["en", "cs"] as const) {
+        const prompt = await runToolsCommand(
+          ["prompt", "gh", "--locale", locale],
+          visitors.context(),
+        );
+        expect(prompt.text).toBe(
+          toolPrompt("gh", locale, {
+            team: true,
+            audience: "public",
+          }) as string,
+        );
+        expect(prompt.text).not.toContain("Lazurio for GitHub");
+      }
+    } finally {
+      await visitors.close();
     }
   },
 );
@@ -574,18 +652,29 @@ test.skipIf(!posix)(
       expect(await team.ghCalls()).not.toContain("auth logout");
       // The status names the kind, so the page can offer Sign out.
       const status = await call("/api/tools/status", { signIn: true });
-      expect(
-        (status.body.tools as Record<string, unknown>[])[0]?.signIn,
-      ).toMatchObject({
+      const appSignIn = (status.body.tools as Record<string, unknown>[])[0]
+        ?.signIn as Record<string, unknown> | undefined;
+      expect(appSignIn).toMatchObject({
         state: "signed-in",
         account: "lazurio-for-github[bot]",
         identity: "app",
       });
+      // An App's identity names no scopes: nothing is claimed about
+      // workflow, and no "Allow CI changes" can follow (#823).
+      expect(appSignIn?.workflow).toBeUndefined();
       await team.signIn("annavesela");
       const out = await call("/api/tools/logout", { tool: "gh" });
       expect(out.status).toBe(200);
       expect(out.body).toMatchObject({ kind: "logged-out", tool: "gh" });
-      // composio is not gh: its sign-in starts on a Team Environment.
+      // composio is not gh: its sign-in starts on a Team Environment, once
+      // its Organization is in the Folder (without it Composio's sign-in
+      // waits, composio-organization-absent.test.ts).
+      await writeOrganization(team.folder, "example", {
+        slug: "example",
+        state: "current",
+        modules: [],
+        displayName: "Příklad",
+      });
       const composio = await call("/api/tools/login/start", {
         tool: "composio",
       });
@@ -789,7 +878,12 @@ test.skipIf(!posix)(
           messages("en"),
           true,
         ),
-      ).toEqual({ primary: null, linkSsh: false, logout: false });
+      ).toEqual({
+        primary: null,
+        linkSsh: false,
+        allowWorkflow: false,
+        logout: false,
+      });
     } finally {
       await team.close();
     }
@@ -910,6 +1004,7 @@ test.skipIf(!posix)(
       expect(curatedActions(gh as ToolOverview, messages("en"), true)).toEqual({
         primary: null,
         linkSsh: false,
+        allowWorkflow: false,
         logout: false,
       });
       expect(signInLine(gh as ToolOverview, messages("en"), true)).toBe(
@@ -928,7 +1023,7 @@ test.skipIf(!posix)(
 
 const teamSentence = {
   en: "On a Team Environment (hosted-organization-team) do not sign in gh or link a key: the Environment works in GitHub through Lazurio for GitHub, set up by the Organization.",
-  cs: "V týmovém Environmentu (hosted-organization-team) gh nepřihlašuj a klíč nepropojuj: Environment pracuje v GitHubu přes Lazurio for GitHub, které nastavuje Organizace.",
+  cs: "V Týmovém Prostředí (hosted-organization-team) gh nepřihlašuj a klíč nepropojuj: Prostředí pracuje v GitHubu přes Lazurio for GitHub, které nastavuje Organizace.",
 };
 
 test("gh's prompt: the Team sentence where the kind is unknown, the Team target state instead of the sign-in on a Team Environment", () => {
@@ -943,7 +1038,7 @@ test("gh's prompt: the Team sentence where the kind is unknown, the Team target 
     expect(team).toContain(
       locale === "en"
         ? "Do not sign in gh or link a key: the Environment works in GitHub through Lazurio for GitHub, set up by the Organization."
-        : "gh nepřihlašuj a klíč nepropojuj: Environment pracuje v GitHubu přes Lazurio for GitHub, které nastavuje Organizace.",
+        : "gh nepřihlašuj a klíč nepropojuj: Prostředí pracuje v GitHubu přes Lazurio for GitHub, které nastavuje Organizace.",
     );
     expect(team).toContain("hosted-organization-team");
     // Tools without a Team target state keep their prompt.

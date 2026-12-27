@@ -6,8 +6,12 @@ import {
   updateError,
   updateErrorCodes,
 } from "./errors";
+import { versionOfTag } from "./identity";
 import { layout } from "./layout";
 import { type ProcessRunner, runProcess } from "./self-check";
+import { userUnitDirectory } from "./user-unit-directory";
+
+export { userUnitDirectory };
 
 /** The part of the OS service manager an activation needs, and nothing more
  * (docs/update.md "State on disk", "Activation"). A supervised installation is
@@ -35,19 +39,6 @@ export const updateUnit = "lazurio-update.service";
  * directories. `%h` is the home directory of the user running the service
  * manager (systemd.unit(5), "Specifiers"). */
 export const unitPath = "%h/.local/bin:/usr/local/bin:/usr/bin:/bin";
-
-/** Where user units live: `${XDG_CONFIG_HOME:-~/.config}/systemd/user`. */
-export function userUnitDirectory(
-  env: Readonly<Record<string, string | undefined>>,
-): string | undefined {
-  const config =
-    env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)
-      ? env.XDG_CONFIG_HOME
-      : env.HOME && isAbsolute(env.HOME)
-        ? join(env.HOME, ".config")
-        : undefined;
-  return config === undefined ? undefined : join(config, "systemd", "user");
-}
 
 /** The installer's user units on this Machine: where they live and how the
  * manager rereads them. Null where there is no systemd user manager to ask. */
@@ -78,6 +69,9 @@ export interface ServiceControl {
   restartLaunchpad(): Promise<void>;
   /** Version the running Launchpad reports, or null while it reports none. */
   launchpadVersion(): Promise<string | null>;
+  /** The digest of the entry the running Launchpad started with; null while
+   * it answers none, undefined where it does not report one (older). */
+  launchpadEntry?(): Promise<string | null | undefined>;
 }
 
 /** The variables a user-session service manager client needs, and no others. */
@@ -138,8 +132,23 @@ async function serviceOutput(
  */
 export type UpdateUnitState =
   | Readonly<{ kind: "absent" }>
-  | Readonly<{ kind: "running" }>
+  /** `target`: the version the run fetches (`updateTarget`), when its unit
+   * names one. */
+  | Readonly<{ kind: "running"; target?: string }>
   | Readonly<{ kind: "failed"; invocationId: string }>;
+
+/** The version a running update unit fetches. The unit is started without
+ * `--description`, so systemd-run describes it by its command line,
+ * `<selector> update --version v<version> --json --base <base>`
+ * (launchpad-activation.ts `updateCommand`); an older Launchpad's unit reads
+ * the same. Undefined when the description names no product version. */
+export function updateTarget(
+  description: string | undefined,
+): string | undefined {
+  const words = (description ?? "").split(/\s+/);
+  const at = words.indexOf("--version");
+  return at < 0 ? undefined : versionOfTag(words[at + 1]);
+}
 
 export async function observeUpdateUnit(
   input: ServiceCommand,
@@ -148,7 +157,7 @@ export async function observeUpdateUnit(
     "systemctl",
     "--user",
     "show",
-    "--property=LoadState,ActiveState,InvocationID",
+    "--property=LoadState,ActiveState,InvocationID,Description",
     "--",
     updateUnit,
   ]);
@@ -166,11 +175,17 @@ export async function observeUpdateUnit(
     return /^[0-9a-f]{32}$/.test(invocationId)
       ? Object.freeze({ kind: "failed" as const, invocationId })
       : null;
-  return ["active", "activating", "deactivating", "reloading"].includes(
-    active ?? "",
+  if (
+    !["active", "activating", "deactivating", "reloading"].includes(
+      active ?? "",
+    )
   )
-    ? Object.freeze({ kind: "running" as const })
-    : null;
+    return null;
+  const target = updateTarget(properties.get("Description"));
+  return Object.freeze({
+    kind: "running" as const,
+    ...(target === undefined ? {} : { target }),
+  });
 }
 
 /** The one stable error code a failed run of the update unit printed with
@@ -234,6 +249,25 @@ export async function launchpadHealth(base: string): Promise<string | null> {
     return response.ok && typeof body.version === "string"
       ? body.version
       : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The entry digest the running Launchpad reports beside its version;
+ * undefined where it reports none (an older release), null where it does not
+ * answer. */
+export async function launchpadHealthEntry(
+  base: string,
+): Promise<string | null | undefined> {
+  try {
+    const response = await fetch("http://launchpad/health", {
+      unix: layout(base).healthSocket,
+      signal: AbortSignal.timeout(2_000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { entry?: unknown };
+    return typeof body.entry === "string" ? body.entry : undefined;
   } catch {
     return null;
   }
@@ -321,6 +355,7 @@ export async function detectServiceControl(input: {
         throw new Error("Service restart failed");
     },
     launchpadVersion: () => launchpadHealth(input.base),
+    launchpadEntry: () => launchpadHealthEntry(input.base),
   });
 }
 

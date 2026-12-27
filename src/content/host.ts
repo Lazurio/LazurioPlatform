@@ -10,6 +10,10 @@ import { runTool } from "../tools/status";
 import { resolveInstallBase } from "../update/base";
 import { type ContentGit, gitEnvironmentOf, processContentGit } from "./git";
 import { type ContentGitHub, ghContentGitHub } from "./github";
+import {
+  type PersonalspaceBootstrap,
+  processPersonalspaceBootstrap,
+} from "./personalspace-bootstrap";
 
 // Where content installation runs: this Environment's GitHub sign-in, the
 // operator's git, the per-Folder lock and the module preparation of the
@@ -28,6 +32,9 @@ export type ContentHost = Readonly<{
   /** The declared preparation of one module, by `<Organization>/<module>`
    * (`lazurio module prepare`, decision F34). */
   prepare: (name: string) => Promise<PreparationAnswer>;
+  /** The template's bootstrap of a Personalspace this install creates, and
+   * the commit and push after it (decision F9, addendum of 2026-10-14). */
+  personalspace: PersonalspaceBootstrap;
   /** Test seam: the catalog core. */
   readCatalog?: (folder: string) => Promise<Catalog>;
 }>;
@@ -42,6 +49,30 @@ export const preparationAnswer = (
 
 /** The content locks of an install base. */
 export const contentLockDirectory = (base: string) => join(base, "content");
+
+/** gh and git of this process, from the operator's PATH and home: what the
+ * reads of the content core need (whose Personalspace this is, #186), with
+ * no install base. */
+export function processGitHubHost(
+  input: Readonly<{
+    env: Readonly<Record<string, string | undefined>>;
+    platform: string;
+    tools?: ToolsEnvironment | undefined;
+  }>,
+): Pick<ContentHost, "github" | "git"> {
+  const tools =
+    input.tools ?? toolsEnvironmentOf(input.env, input.platform, runTool);
+  return Object.freeze({
+    github: ghContentGitHub(tools),
+    git: processContentGit({
+      path: tools.path,
+      home: tools.home,
+      platform: tools.platform,
+      run: tools.run,
+      env: gitEnvironmentOf(input.env),
+    }),
+  });
+}
 
 /** The host of this process: gh and git from the operator's PATH and home,
  * the lock in the per-user install base of that home. */
@@ -66,16 +97,10 @@ export function processContentHost(
     });
   if (base === undefined) throw new Error("No per-user install base");
   return Object.freeze({
-    github: ghContentGitHub(tools),
-    git: processContentGit({
-      path: tools.path,
-      home: tools.home,
-      platform: tools.platform,
-      run: tools.run,
-      env: gitEnvironmentOf(input.env),
-    }),
+    ...processGitHubHost({ env: input.env, platform: input.platform, tools }),
     lockDirectory: contentLockDirectory(base),
     prepare: input.prepare,
+    personalspace: processPersonalspaceBootstrap(tools, input.env),
   });
 }
 

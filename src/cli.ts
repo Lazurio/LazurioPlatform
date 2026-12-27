@@ -1,12 +1,27 @@
 import { parseArgs } from "node:util";
-import { browserHelp, runBrowserCommand } from "./browser/cli";
+import { appsHelp, runAppsCommand } from "./agent-entry/cli";
+import { runBrainSetup } from "./brain/at-start";
+import { brainHelp, runBrainCommand } from "./brain/cli";
+import {
+  browserCommandWithoutNotice,
+  browserHelp,
+  runBrowserCommand,
+} from "./browser/cli";
 import { runViewService } from "./browser/people/serve";
+import { buddyHelp, runBuddyCommand } from "./buddy/cli";
+import { buddySignalProcess } from "./buddy/signal";
+import {
+  computerHelp,
+  runComputerCommand,
+  runComputerSession,
+} from "./computers/cli";
 import {
   ContentUsageError,
   contentHelp,
   isContentCommand,
   runContentCommand,
 } from "./content/cli";
+import { deviceHelp, runDeviceCommand } from "./device/cli";
 import { doctorHelp, runDoctorCommand } from "./doctor/cli";
 import { executorHelp, runExecutorCommand } from "./executor/cli";
 import { filesHelp, runFilesCommand } from "./files/cli";
@@ -14,7 +29,12 @@ import { FolderAdoptionError } from "./folder/handover-layout";
 import { initializeFolder } from "./folder/initialize-folder";
 import { inspectLegacyPaths } from "./folder/inspect-legacy-paths";
 import { inspectProfileChange } from "./folder/inspect-profile-change";
+import {
+  folderInstructionsHelp,
+  runFolderInstructionsCommand,
+} from "./folder/instructions-cli";
 import { inspectOutput } from "./folder/inventory";
+import { FolderOperationBusyError } from "./folder/lock";
 import {
   canonicalCheckoutDirectory,
   inspectOwnedDirectory,
@@ -45,6 +65,7 @@ import { startLaunchpad } from "./launchpad/server";
 import { createUpdatePill } from "./launchpad/update-pill";
 import {
   describeFolderAdoption,
+  folderBusyAnswer,
   MachineUsageError,
   machineHelp,
   runMachineCommand,
@@ -65,7 +86,18 @@ import {
   moduleHelp,
   runModuleCommand,
 } from "./modules/module-cli";
+import {
+  ModuleCreateUsageError,
+  moduleCreateHelp,
+  runModuleCreateCommand,
+} from "./modules/module-create-cli";
+import { type ModuleVerb, moduleVerbs } from "./modules/module-operations";
 import { processGuardCommand, runProcessGuard } from "./modules/process-guard";
+import {
+  ModuleReadinessUsageError,
+  moduleReadinessHelp,
+  runModuleReadinessCommand,
+} from "./modules/readiness-cli";
 import {
   createServiceManagerProcess,
   userManagerState,
@@ -76,32 +108,58 @@ import {
   createSystemdUserRunner,
 } from "./modules/systemd-user-runner";
 import {
+  CheckUsageError,
+  checkHelp,
+  runOrganizationCheckCommand,
+} from "./organizations/check-cli";
+import {
   CatalogUsageError,
   catalogHelp,
   runCatalogCommand,
 } from "./organizations/cli";
 import { inspectOrganizationConversion } from "./organizations/inspect-conversion";
 import { readOrganizationApplications } from "./organizations/read-applications";
+import {
+  RoleUsageError,
+  roleHelp,
+  runOrganizationRoleCommand,
+} from "./organizations/role-cli";
+import { routeHelp, runOrganizationRoute } from "./organizations/route";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
+import { runThemeCommand, themeHelp } from "./theme/cli";
 import { runToolsCommand, ToolsUsageError, toolsHelp } from "./tools/cli";
+import { openedView } from "./tools/sign-in-page";
+import { runTool } from "./tools/status";
 import {
   type CommandOutput,
   executorAtStart,
   installBase,
   noticeAfterCommand,
+  operatorFolder,
   processContext,
+  routesAtStart,
   runInstallCommand,
   runUpdateCommand,
   selfCheckCommand,
   updateEnvironment,
   updateHelp,
+  vaultAtStart,
   versionCommand,
 } from "./update/cli";
 import { selectActivator } from "./update/launchpad-activation";
+import { layout } from "./update/layout";
 import { detectServiceControl } from "./update/service-control";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
 
 // Update commands return their own typed output and stable exit status.
+/** A command whose output is a file's exact bytes (`lazurio device`): written
+ * as it is, without the newline console.log would add (#1419). */
+function emitExact(output: CommandOutput): number {
+  if (output.stdout) process.stdout.write(output.stdout);
+  if (output.stderr) process.stderr.write(output.stderr);
+  return output.code;
+}
+
 function emit(output: CommandOutput): number {
   if (output.stdout) console.log(output.stdout);
   if (output.stderr) console.error(output.stderr);
@@ -111,7 +169,8 @@ function emit(output: CommandOutput): number {
 // The installed Launchpad of this base answers the updater's health question
 // and serves the update pill on the same update core and service the CLI uses.
 // Where install and update only report Executor, it sets Executor up after
-// it starts (decision F44, addendum of 2026-10-11).
+// it starts (decision F44, addendum of 2026-10-11), and the Environment's own
+// vault where it needs it (decision F53).
 async function installedLaunchpad(explicitBase: string, folder: string) {
   const context = processContext();
   const base = installBase(context, explicitBase);
@@ -129,6 +188,32 @@ async function installedLaunchpad(explicitBase: string, folder: string) {
       }),
     }),
     executorAtStart: executorAtStart(context, base),
+    // The person's brain (plan LZD-0033 R11a): after Executor's setup at
+    // start, `lazurio brain setup` in a child process of this very
+    // executable; it decides itself whether this is a Personal Environment.
+    brainAtStart: () =>
+      runBrainSetup({
+        executable: context.executable,
+        run: runTool,
+        env: process.env,
+      }),
+    vaultAtStart: vaultAtStart(context, base),
+    // The Environment's routes from its home access service (root decision
+    // 0224), where the handover declares it.
+    routesAtStart: routesAtStart(context, base),
+    // The links between T3 Code servers along the Environment's edges (root
+    // decision 0157, amended 2026-11-17): exactly where it sets Executor up.
+    t3LinksAtStart: executorAtStart(context, base),
+    // The sign by Buddy GEN4's avatar (plan LZD-0033): the server follows it
+    // only where the entry names Buddy GEN4.
+    buddySignalAtStart: buddySignalProcess({
+      path: process.env.PATH,
+      home: process.env.HOME,
+      platform: process.platform,
+    }),
+    // ChatGPT's apps in the operator's Codex (decision F42's addendum of
+    // 2026-10-27): exactly where it sets Executor up.
+    codexAppsAtStart: executorAtStart(context, base),
   };
 }
 
@@ -272,6 +357,16 @@ export async function runCli(args: string[]): Promise<number> {
     return runGithubLauncher(args.slice(2));
   if (args[0] === "github" && args[1] === "credential")
     return runGithubCredential(args.slice(2));
+  // A person's computer for agents (decision F75): `mcp` speaks MCP on stdin
+  // and stdout until its agent leaves, never followed by the update notice,
+  // and ends the process itself since stdin may stay open.
+  if (args[0] === "computer" && args[1] === "mcp") {
+    const code = await runComputerSession(args.slice(1), processContext());
+    await new Promise<void>((resolve) =>
+      process.stdout.write("", () => resolve()),
+    );
+    process.exit(code);
+  }
   if (args[0] === "--version") return emit(versionCommand(args.slice(1)));
   if (args[0] === "self-check")
     return emit(await selfCheckCommand(args.slice(1)));
@@ -283,12 +378,27 @@ export async function runCli(args: string[]): Promise<number> {
     return emit(await runRecoverCommand(args.slice(1)));
   // Its answer already says whether an update is available.
   if (args[0] === "doctor") return emit(await runDoctorCommand(args.slice(1)));
+  // Only the requested payload or a closed error code, no update diagnostics.
+  if (
+    args[0] === "organization" &&
+    (args[1] === "directory" ||
+      args[1] === "target" ||
+      args[1] === "instructions")
+  ) {
+    const result = await runOrganizationRoute(args);
+    if (result.code === 0) console.log(result.stdout);
+    else console.error(result.stderr);
+    return result.code;
+  }
   const code = await runOtherCommand(args);
   // Every other command ends with the one-line notice (docs/update.md
   // "Surfaces"): from `last-check.json` only, on stderr, never the network.
+  // Not the browser commands that run inside other programs: the view
+  // service and the default browser (root decision 0201 point 5).
   if (
     args[0] !== "launchpad" &&
-    !(args[0] === "browser" && args[1] === "serve")
+    args[0] !== "device" &&
+    !(args[0] === "browser" && browserCommandWithoutNotice(args.slice(1)))
   ) {
     const notice = await noticeAfterCommand();
     if (notice) console.error(notice);
@@ -300,6 +410,13 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // The link alone on stdout; the notice follows on stderr.
   if (args[0] === "chat")
     return emit(await runChatCommand(args.slice(1), processContext()));
+  // Buddy's chat (decision F61), his state (decision F63) and his persona:
+  // JSON on stdout.
+  if (args[0] === "buddy")
+    return emit(await runBuddyCommand(args.slice(1), processContext()));
+  // The Environment's theme (root decision 0208): its JSON on stdout.
+  if (args[0] === "theme")
+    return emit(await runThemeCommand(args.slice(1), processContext()));
   // The Environment browser's people's view (decision F39): the service the
   // view unit runs until it is stopped.
   if (args[0] === "browser" && args[1] === "serve")
@@ -308,9 +425,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // its view.
   if (args[0] === "browser")
     return emit(await runBrowserCommand(args.slice(1), processContext()));
-  // The Environment vault (decision F43): `vault env` prints the shell
-  // exports alone on stdout, for `eval "$(lazurio vault env)"`; connect's
-  // steps and every refusal go to stderr.
+  // Colleagues' applications for agents (Lazurio Auth
+  // docs/agent-application-entry.md, plan LZD-0009 M9): the list through the
+  // Environment's relay, and one application opened in the thread's window
+  // of the Environment browser by its one-time hand-over.
+  if (args[0] === "apps")
+    return emit(await runAppsCommand(args.slice(1), processContext()));
+  // The Environment's vault (decisions F43, F53): `vault env` prints the
+  // shell exports alone on stdout, for `eval "$(lazurio vault env)"`;
+  // setup's steps and every refusal go to stderr.
   if (args[0] === "vault")
     return emit(
       await runVaultCommand(args.slice(1), {
@@ -318,6 +441,16 @@ async function runOtherCommand(args: string[]): Promise<number> {
         progress: (line) => console.error(line),
       }),
     );
+  // The agent on the user's own computer (LZD-0067): read-only context over
+  // SSH, the tool that every release updates.
+  if (args[0] === "device")
+    return emitExact(await runDeviceCommand(args.slice(1), processContext()));
+  // People's computers for agents (decision F75): the list and removal.
+  if (args[0] === "computer")
+    return emit(await runComputerCommand(args.slice(1), processContext()));
+  // The person's memory of a Personal Environment (plan LZD-0033 R11a).
+  if (args[0] === "brain")
+    return emit(await runBrainCommand(args.slice(1), processContext()));
   // Executor of a Remote Environment (decision F44): setup's steps go to
   // stderr, the state to stdout.
   if (args[0] === "executor")
@@ -360,6 +493,16 @@ async function runOtherCommand(args: string[]): Promise<number> {
         cwd: process.cwd(),
       }),
     );
+  // The person's own instructions for agents (root decision 0233): the
+  // answer on stdout, a wrong invocation with the help on stderr. Without
+  // --folder it speaks about the Environment's own Folder, found as
+  // `lazurio integrations` finds it.
+  if (args[0] === "folder")
+    return emit(
+      await runFolderInstructionsCommand(args.slice(1), {
+        defaultFolder: () => operatorFolder(processContext()),
+      }),
+    );
   if (args[0] === "machine") {
     try {
       // folder-refresh restarts this base's supervised Launchpad when it
@@ -373,8 +516,22 @@ async function runOtherCommand(args: string[]): Promise<number> {
             env: context.env,
           }),
         version: context.identity.version,
+        // Where a restart still owed is kept; without an install base none.
+        owed: (() => {
+          try {
+            return layout(installBase(context, undefined)).launchpadRestartOwed;
+          } catch {
+            return undefined;
+          }
+        })(),
       });
+      // Exactly one JSON object on stdout in every outcome (issue #655); a
+      // failure's text for people follows on stderr.
       console.log(JSON.stringify(result));
+      if (result.kind === "failed")
+        console.error(
+          "Folder operation failed. State may require recovery; no automatic retry or cleanup was performed.",
+        );
       return code;
     } catch (error) {
       // A wrong invocation is a usage error with the help text, not a failed
@@ -397,6 +554,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
         signal: interrupt.signal,
         // gh on a Team Environment: the hosted operator Folder's preset.
         hostedFolder: hostedOperatorFolder,
+        // The sign-in page of codex and claude on a Remote Environment opens
+        // as `lazurio browser open` opens a page (F19's addendum of
+        // 2026-10-15), in a T3 Code thread in its panel.
+        openPage: async (url) =>
+          openedView(
+            await runBrowserCommand(["open", "--json", url], processContext()),
+          ),
+        // A code of Claude's code page is typed only where a person types.
+        input: process.stdin.isTTY ? process.stdin : undefined,
       });
       if (text) console.log(text);
       return code;
@@ -408,10 +574,35 @@ async function runOtherCommand(args: string[]): Promise<number> {
       process.removeListener("SIGINT", onInterrupt);
     }
   }
-  if (
-    args[0] === "module" &&
-    ["start", "stop", "status", "logs"].includes(args[1] ?? "")
-  ) {
+  // A module of the person's own (decision F52): steps as they happen, then
+  // the report.
+  if (args[0] === "module" && args[1] === "create") {
+    try {
+      return await runModuleCreateCommand(
+        args,
+        { ...processContext(), cwd: process.cwd() },
+        (line) => console.log(line),
+      );
+    } catch (error) {
+      if (!(error instanceof ModuleCreateUsageError)) throw error;
+      console.error(`${error.message}\n${moduleCreateHelp}`);
+      return 2;
+    }
+  }
+  // Whether a Module is ready as an Application (decision 0249, #423).
+  if (args[0] === "module" && args[1] === "readiness") {
+    try {
+      const { code, text } = await runModuleReadinessCommand(args);
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof ModuleReadinessUsageError)) throw error;
+      console.error(`${error.message}\n${moduleReadinessHelp}`);
+      return 2;
+    }
+  }
+  // Every verb of the module lifecycle, `prepare` included (issue #114).
+  if (args[0] === "module" && moduleVerbs.includes(args[1] as ModuleVerb)) {
     try {
       const { code, text } = await runModuleCommand(args, processContext());
       console.log(text);
@@ -431,6 +622,31 @@ async function runOtherCommand(args: string[]): Promise<number> {
     } catch (error) {
       if (!(error instanceof ContentUsageError)) throw error;
       console.error(`${error.message}\n${contentHelp}`);
+      return 2;
+    }
+  }
+  if (args[0] === "organization" && args[1] === "check") {
+    try {
+      const { code, text } = await runOrganizationCheckCommand(args);
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof CheckUsageError)) throw error;
+      console.error(`${error.message}\n${checkHelp}`);
+      return 2;
+    }
+  }
+  if (args[0] === "organization" && args[1] === "role") {
+    try {
+      const { code, text } = await runOrganizationRoleCommand(
+        args,
+        processContext(),
+      );
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof RoleUsageError)) throw error;
+      console.error(`${error.message}\n${roleHelp}`);
       return 2;
     }
   }
@@ -520,22 +736,24 @@ profile-preview uses the same profile choices and --folder, plus required
 creates/removes only its operation lock. It does not apply the proposed change.
 Both profile commands accept optional --preset <name> to change the workspace preset
 within what the recorded Environment handover allows; omitted keeps the current preset.
+Both also accept --voice-file <UTF-8 text file> or --voice-default for the selected
+locale. Other language overrides are preserved. A custom text is limited to 8192 bytes.
 profile-update takes the same inputs as profile-preview and APPLIES the change:
 it replaces owned instructions/preferences/manifest and archives the transaction.
-In an installed Environment the Folder is the operator's ~/Lazurio; the change is applied
+In an installed Environment the Folder is the user's ~/Lazurio; the change is applied
 only after the preview and only at the expected revision.
 It refuses missing/unrecognized state, edits and pending recovery; it does not initialize a Folder.
-In a Remote Environment's Folder (adopted from its handover) a top-level entry other than
-organizations/, personalspace/, the two legacy launchpad files and the owned AGENTS.md,
-manual/ and .lazurio/ is refused by name (exit 2, folder-foreign-entry) before
-preparation, before every replacement and in profile-resume; the journal stays for a
-later resume. A workstation Folder keeps your own top-level files untouched.
+A top-level entry the Folder does not own (anything but organizations/, personalspace/,
+the two legacy launchpad files and the owned AGENTS.md, manual/, .agents/, .claude/ and
+.lazurio/) is never read, written or moved, and it stops no change, on a workstation and
+in a Remote Environment's Folder alike. In a Remote Environment lazurio update, update
+status and doctor name it, because work products belong in ~/Documents/<task>/.
 In a Remote Environment, machine folder-refresh re-renders the same owned files from the
 current handover through this same transaction, keeping the recorded profile.
 tools enable|disable <tool> --folder <Folder> --expected-revision <n> records which
 catalog tools agents are told to use and re-renders the same owned files through this
 same transaction, keeping the recorded preset and profile; a profile change or a
-refresh keeps the recorded tools. tools note <tool> records the operator's note for
+refresh keeps the recorded tools. tools note <tool> records the user's note for
 agents on a required or enabled tool the same way. It grants no access and installs
 nothing.
 --previous-digest is not accepted by either profile command.
@@ -544,6 +762,10 @@ resumes and finalizes an existing prepared update, or verifies its completed arc
 Target revision is the NEW revision, not the old expected revision of profile-update.
 It accepts no profile choices and never reclaims a stale lock or damaged journal.
 Exit status: 0 completed/unchanged/preview available, 2 blocked plan, 1 operation failure.
+A profile command on a Folder whose lock another Lazurio operation holds answers
+{"kind":"blocked","reason":"folder-busy","retryable":true} with exit 2, nothing changed;
+lazurio update runs profile-update with the recorded choices as its Folder refresh
+and retries that.
 folder-init uses the same profile choices with an ABSENT canonical --folder path.
 It creates a new Folder at revision 1; no revision/digest options are accepted.
 A failed initialization is retained for folder-resume, never automatically retried.
@@ -598,17 +820,28 @@ No files, locks, provider requests or applications are created. Output may conta
 private Organization metadata: keep it in the owning scope, not public logs.
 This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 blocked.`);
     console.log(catalogHelp);
+    console.log(roleHelp);
+    console.log(routeHelp);
+    console.log(checkHelp);
     console.log(contentHelp);
     console.log(moduleHelp);
+    console.log(moduleReadinessHelp);
     console.log(updateHelp);
     console.log(recoverHelp);
     console.log(doctorHelp);
     console.log(chatHelp);
+    console.log(buddyHelp);
+    console.log(themeHelp);
     console.log(browserHelp);
+    console.log(appsHelp);
     console.log(filesHelp);
+    console.log(folderInstructionsHelp);
     console.log(integrationsHelp);
     console.log(vaultHelp);
     console.log(executorHelp);
+    console.log(brainHelp);
+    console.log(computerHelp);
+    console.log(deviceHelp);
     console.log(githubHelp);
     console.log(machineHelp);
     return 0;
@@ -625,6 +858,8 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
       "bun-executable": { type: "string" },
       "application-runner": { type: "string" },
       profile: { type: "string" },
+      "voice-file": { type: "string" },
+      "voice-default": { type: "boolean" },
       "previous-digest": { type: "string" },
       "expected-revision": { type: "string" },
       "target-revision": { type: "string" },
@@ -636,6 +871,17 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
       coordination: { type: "string" },
     },
   });
+  if (
+    (values["voice-file"] !== undefined ||
+      values["voice-default"] !== undefined) &&
+    !["profile-preview", "profile-update"].includes(positionals[0] ?? "")
+  )
+    throw new Error("Voice options belong only to profile commands");
+  if (
+    values["voice-file"] !== undefined &&
+    values["voice-default"] !== undefined
+  )
+    throw new Error("Choose a voice file or restore default");
   const supplied = new Set<string>();
   for (const token of tokens) {
     if (token.kind !== "option") continue;
@@ -897,14 +1143,30 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
         : inspectProfileChange;
     let result: Awaited<ReturnType<typeof operation>>;
     try {
-      result = await operation(
-        folder,
-        Number(values["expected-revision"]),
-        values.preset === undefined
-          ? { profile }
-          : { preset: values.preset, profile },
-      );
+      result = await operation(folder, Number(values["expected-revision"]), {
+        profile,
+        ...(values.preset === undefined ? {} : { preset: values.preset }),
+        ...(values["voice-file"] !== undefined ||
+        values["voice-default"] === true
+          ? {
+              voice: {
+                locale: profile.locale,
+                text:
+                  values["voice-default"] === true
+                    ? null
+                    : await Bun.file(values["voice-file"] as string).text(),
+              },
+            }
+          : {}),
+      });
     } catch (error) {
+      // A Folder another Lazurio operation holds is a retryable refusal, as
+      // `machine folder-refresh` answers it: `lazurio update` runs this
+      // command as its refresh and retries it (F17's addendum of 2026-10-30).
+      if (error instanceof FolderOperationBusyError) {
+        console.log(JSON.stringify(folderBusyAnswer));
+        return 2;
+      }
       // A foreign top-level entry is a named refusal before any write.
       if (!(error instanceof FolderAdoptionError)) throw error;
       console.log(JSON.stringify(describeFolderAdoption(error)));

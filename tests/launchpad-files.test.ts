@@ -22,10 +22,11 @@ import {
 } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
-import { selectRange } from "../src/launchpad/files-routes";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
+import { selectRange } from "../src/launchpad/http-conditions";
 import { startLaunchpad } from "../src/launchpad/server";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
+import { freePort } from "./fixtures/ports";
 import { readZip, unzipTest } from "./fixtures/zip-reader";
 
 // The Files routes of the Launchpad (decision F35) over real HTTP: a local
@@ -38,17 +39,6 @@ const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
 });
-
-const freePort = () => {
-  const probe = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response(""),
-  });
-  const port = probe.port;
-  probe.stop(true);
-  return port;
-};
 
 async function homeOf(prefix: string) {
   const parent = await realpath(await mkdtemp(join(tmpdir(), prefix)));
@@ -259,6 +249,13 @@ test.skipIf(!posix)(
         { name: "Zpráva pro klienta.docx", kind: "file", size: 10 },
       ],
     });
+    const counted = await call("/api/files/list?contents=1");
+    expect(await counted.json()).toMatchObject({
+      entries: [
+        { name: "Úkol", contents: { files: 1, folders: 1 } },
+        { name: "poslední.docx", contents: null },
+      ],
+    });
     for (const [path, status, error] of [
       [`path=${q("../outside.txt")}`, 400, "path-invalid"],
       [`path=${q("/etc")}`, 400, "path-invalid"],
@@ -270,6 +267,7 @@ test.skipIf(!posix)(
       [`path=${q("poslední.docx")}`, 409, "not-directory"],
       ["path=a&path=b", 400, "query-invalid"],
       ["folder=x", 400, "query-invalid"],
+      ["contents=2", 400, "query-invalid"],
     ] as const) {
       const refused = await call(`/api/files/list?${path}`);
       expect([path, refused.status, await refused.json()]).toEqual([
@@ -831,3 +829,96 @@ test("one byte range or the whole file: malformed, multiple and other-version ra
   expect(pick("bytes=1-2", 'W/"a-1"')).toEqual({ kind: "full" });
   expect(pick("bytes=1-2", '"b-2"')).toEqual({ kind: "full" });
 });
+
+// F35's addendum of 2026-12-03: the Downloads folder is served beside the
+// Documents, by the same rules and behind the same admission, under
+// `/downloads` and with `place=downloads`; the Documents' requests stay.
+test.skipIf(!posix)(
+  "hosted: a Downloads link downloads behind the session; the hidden incoming folder is never served",
+  async () => {
+    const { home, base, host, session } = await hosted();
+    const downloads = join(home, "Downloads");
+    await mkdir(join(downloads, ".incoming"), { recursive: true });
+    await writeFile(join(downloads, "Faktura 2026.pdf"), "%PDF-1.4 x");
+    await writeFile(
+      join(downloads, ".incoming", "409aa574-bed8-425a-9d07-82ddc49deadf"),
+      "partial",
+    );
+    const link = `${base}/downloads/Faktura%202026.pdf`;
+    const admitted = await fetch(link, { headers: session });
+    expect(admitted.status).toBe(200);
+    expect(await admitted.text()).toBe("%PDF-1.4 x");
+    expect((await fetch(link, { headers: { host } })).status).toBe(401);
+    // The folder itself is the page; the hidden one is the page with 404.
+    const page = await fetch(`${base}/downloads`, { headers: session });
+    expect([page.status, page.headers.get("content-type")]).toEqual([
+      200,
+      expect.stringContaining("text/html"),
+    ]);
+    const hidden = await fetch(
+      `${base}/downloads/.incoming/409aa574-bed8-425a-9d07-82ddc49deadf`,
+      { headers: session },
+    );
+    expect(hidden.status).toBe(404);
+    expect(await hidden.text()).not.toContain("partial");
+  },
+);
+
+test.skipIf(!posix)(
+  "local: the Files API serves the Downloads folder with place=downloads: list, download, ZIP and upload",
+  async () => {
+    const { home, documents, call } = await local();
+    await mkdir(documents, { mode: 0o700 });
+    await writeFile(join(documents, "dokument.txt"), "doc");
+    const downloads = join(home, "Downloads");
+    await mkdir(join(downloads, ".incoming"), { recursive: true });
+    await writeFile(join(downloads, "Faktura.pdf"), "pdf");
+    const listing = await call("/api/files/list?place=downloads");
+    expect(listing.status).toBe(200);
+    const listed = (await listing.json()) as {
+      path: string;
+      entries: { name: string }[];
+    };
+    expect(listed.entries.map((entry) => entry.name)).toEqual(["Faktura.pdf"]);
+    // The Documents without `place`, as before.
+    const own = (await (await call("/api/files/list")).json()) as {
+      entries: { name: string }[];
+    };
+    expect(own.entries.map((entry) => entry.name)).toEqual(["dokument.txt"]);
+    const download = await call(
+      `/api/files/download?path=${q("Faktura.pdf")}&place=downloads`,
+    );
+    expect([download.status, await download.text()]).toEqual([200, "pdf"]);
+    const zip = await call("/api/files/zip?place=downloads");
+    expect([zip.status, zip.headers.get("content-type")]).toEqual([
+      200,
+      "application/zip",
+    ]);
+    // Named after its folder, not the Documents (Pablo's review of #1410).
+    expect(zip.headers.get("content-disposition")).toContain(
+      'filename="Downloads.zip"',
+    );
+    await zip.arrayBuffer();
+    const uploaded = await call(
+      `/api/files/upload?name=${q("Faktura.pdf")}&place=downloads`,
+      { method: "POST", body: "second" },
+    );
+    expect([uploaded.status, await uploaded.json()]).toEqual([
+      201,
+      { name: "Faktura (2).pdf", path: "Faktura (2).pdf", size: 6 },
+    ]);
+    expect((await readdir(downloads)).sort()).toEqual([
+      ".incoming",
+      "Faktura (2).pdf",
+      "Faktura.pdf",
+    ]);
+    // An unknown place, or one given twice, is refused.
+    for (const path of [
+      "/api/files/list?place=home",
+      "/api/files/list?place=downloads&place=documents",
+    ])
+      expect(await (await call(path)).json()).toEqual({
+        error: "query-invalid",
+      });
+  },
+);

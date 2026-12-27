@@ -1,5 +1,21 @@
 import { describe, expect, test } from "bun:test";
 import {
+  type AddressTarget,
+  addressBarTarget,
+  browserLanguage,
+  isTargetId,
+} from "../src/browser/contract/pure";
+import {
+  aloneAddress,
+  handOffNotice,
+  menuStep,
+  NoticeLine,
+  ownTabView,
+  pictureKey,
+  pictureOf,
+} from "../src/browser/people/bar";
+import { FramePump } from "../src/browser/people/frames";
+import {
   buttonBit,
   clampInto,
   clickCount,
@@ -16,15 +32,15 @@ import {
   wheelDelta,
 } from "../src/browser/people/input-map";
 import {
-  addressOf,
   type ClientMessage,
   decodeFrame,
   encodeFrame,
   type FrameHeader,
-  isTargetId,
   modifierBits,
   parseClientMessage,
 } from "../src/browser/people/protocol";
+import { viewStatus } from "../src/browser/people/status";
+import { cs, en, words } from "../src/browser/people/words";
 
 // The people's view of the Environment browser (decision F39): what the view
 // page sends for the person's pointer, keys and clipboard (point 6), and the
@@ -112,6 +128,153 @@ describe("the frame in the page area", () => {
     const edge = clampInto({ x: 1200, y: 0 }, drawn);
     expect(edge).toEqual({ x: 900, y: 40 });
     expect(mapPoint(edge, drawn, header)).toEqual({ x: 800, y: 0 });
+  });
+
+  // F39's addendum of 2026-10-13: Data saver's frames are two thirds of the
+  // page's CSS size. The page maps through the header's CSS sizes and the
+  // place the frame is drawn, so a smaller frame of the same page sends
+  // every click where a full frame sends it.
+  test("a Data saver frame, smaller than the page, maps the pointer as a full frame does", () => {
+    const at = (
+      area: { left: number; top: number; width: number; height: number },
+      frame: FrameHeader,
+      point: { x: number; y: number },
+    ) => {
+      const inner = containRect(area, frame);
+      return mapPoint(
+        point,
+        {
+          left: area.left + inner.left,
+          top: area.top + inner.top,
+          width: inner.width,
+          height: inner.height,
+        },
+        frame,
+      );
+    };
+    // A page area of 1200 × 750 CSS pixels under the bar: two thirds is
+    // exactly 800 × 500.
+    const area = { left: 0, top: 41, width: 1200, height: 750 };
+    const css = { deviceWidth: 1200, deviceHeight: 750 } as const;
+    const full = { ...header, ...css, width: 1200, height: 750 };
+    const saver = { ...header, ...css, width: 800, height: 500 };
+    for (const point of [
+      { x: 0, y: 41 },
+      { x: 600, y: 416 },
+      { x: 37.5, y: 703.25 },
+      { x: 1200, y: 791 },
+    ])
+      expect(at(area, saver, point)).toEqual(at(area, full, point));
+    expect(at(area, saver, { x: 600, y: 416 })).toEqual({ x: 600, y: 375 });
+    // Two thirds rounded to whole pixels (1281 × 721 → 854 × 481): the same
+    // place within a fraction of a CSS pixel, also on the edges and in the
+    // corners.
+    const odd = { left: 0, top: 41, width: 1281, height: 721 };
+    const oddCss = { deviceWidth: 1281, deviceHeight: 721 } as const;
+    for (const point of [
+      { x: 0.5, y: 41.5 },
+      { x: 640.5, y: 401.5 },
+      { x: 1280.5, y: 761.5 },
+      { x: 13, y: 755 },
+    ]) {
+      const exact = at(
+        odd,
+        { ...header, ...oddCss, width: 1281, height: 721 },
+        point,
+      );
+      const small = at(
+        odd,
+        { ...header, ...oddCss, width: 854, height: 481 },
+        point,
+      );
+      expect(exact).not.toBeNull();
+      expect(small).not.toBeNull();
+      expect(Math.abs((small?.x ?? 0) - (exact?.x ?? 0))).toBeLessThan(0.5);
+      expect(Math.abs((small?.y ?? 0) - (exact?.y ?? 0))).toBeLessThan(0.5);
+    }
+  });
+});
+
+describe("the bar (F39's addendum of 2026-10-13)", () => {
+  test("the picture quality is Data saver only when that is stored", () => {
+    expect(pictureKey).toBe("lazurio.view.picture");
+    expect(pictureOf("saver")).toBe("saver");
+    for (const value of [null, undefined, "", "standard", "Saver", "1", "hd"])
+      expect(pictureOf(value)).toBe("standard");
+  });
+
+  test("the menu's keys move the focus and wrap; other keys are left alone", () => {
+    expect(menuStep("ArrowDown", 0, 2)).toBe(1);
+    expect(menuStep("ArrowDown", 1, 2)).toBe(0);
+    expect(menuStep("ArrowUp", 1, 2)).toBe(0);
+    expect(menuStep("ArrowUp", 0, 2)).toBe(1);
+    expect(menuStep("Home", 1, 2)).toBe(0);
+    expect(menuStep("End", 0, 2)).toBe(1);
+    // Nothing focused yet: down to the first, up to the last.
+    expect(menuStep("ArrowDown", -1, 2)).toBe(0);
+    expect(menuStep("ArrowUp", -1, 2)).toBe(1);
+    for (const key of ["Enter", " ", "Escape", "Tab", "a"])
+      expect(menuStep(key, 0, 2)).toBeNull();
+    expect(menuStep("ArrowDown", -1, 0)).toBeNull();
+  });
+
+  test("Otevřít samostatně opens the view's own address only inside an app's frame", () => {
+    const origin = "https://browser.pilot.example.lazurio.io";
+    const tab = "0123456789ABCDEF0123456789ABCDEF";
+    expect(aloneAddress(true, origin, tab)).toBe(`${origin}/t/${tab}`);
+    // A view that is a tab of its own (a bare tab, a phone) has no button.
+    expect(aloneAddress(false, origin, tab)).toBeNull();
+    // Before the view has its tab there is nothing to open.
+    expect(aloneAddress(true, origin, null)).toBeNull();
+  });
+
+  // F50 point 2 (C8): the app takes a message only about a tab its view
+  // names in the contract's strict form. The view sent its own address,
+  // with whatever query, slash or lower-case id its page was opened by.
+  test("the view names its own tab to the app by the contract's view address, whatever its page's address says", () => {
+    const origin = "https://browser.vm-01.example.lazurio.io";
+    const tab = "0123456789ABCDEF0123456789ABCDEF";
+    expect(ownTabView(origin, tab, `/t/${tab.toLowerCase()}`)).toBe(
+      `${origin}/t/${tab}`,
+    );
+    expect(ownTabView(origin, null, `/t/${tab.toLowerCase()}`)).toBe(
+      `${origin}/t/${tab}`,
+    );
+    expect(ownTabView(origin, null, "/")).toBeNull();
+    expect(ownTabView(origin, null, "/t/not-a-tab")).toBeNull();
+  });
+
+  test("the bar's words are there in both languages", () => {
+    expect(browserLanguage("cs-CZ")).toBe("cs");
+    expect(browserLanguage("CS")).toBe("cs");
+    expect(browserLanguage("en-US")).toBe("en");
+    expect(browserLanguage("de-DE")).toBe("en");
+    expect(words).toEqual({ cs, en });
+    expect(Object.keys(cs).sort()).toEqual(Object.keys(en).sort());
+    for (const said of [cs, en])
+      for (const word of Object.values(said))
+        expect(word.trim().length).toBeGreaterThan(0);
+    const bar = (said: typeof cs) => ({
+      picture: said.picture,
+      pictureStandard: said.pictureStandard,
+      pictureSaver: said.pictureSaver,
+      pictureSaverHint: said.pictureSaverHint,
+      openAlone: said.openAlone,
+    });
+    expect(bar(cs)).toEqual({
+      picture: "Kvalita obrazu",
+      pictureStandard: "Standardní",
+      pictureSaver: "Úsporná",
+      pictureSaverHint: "nižší rozlišení pro pomalé připojení",
+      openAlone: "Otevřít samostatně",
+    });
+    expect(bar(en)).toEqual({
+      picture: "Picture quality",
+      pictureStandard: "Standard",
+      pictureSaver: "Data saver",
+      pictureSaverHint: "lower resolution for a slow connection",
+      openAlone: "Open in a new tab",
+    });
   });
 });
 
@@ -547,6 +710,17 @@ describe("the protocol", () => {
     expect(received?.jpeg).toEqual(jpeg);
   });
 
+  test("a frame carries its number in its tab, which the page acknowledges", () => {
+    const numbered = { ...header, seq: 7 };
+    expect(decodeFrame(encodeFrame(numbered, jpeg))?.header).toEqual(numbered);
+    // A service from before acknowledgements sends no number.
+    expect(decodeFrame(encodeFrame(header, jpeg))?.header.seq).toBeUndefined();
+    for (const seq of [0, -3, 1.5, "7", null])
+      expect(
+        decodeFrame(encodeFrame({ ...header, seq } as FrameHeader, jpeg)),
+      ).toBeNull();
+  });
+
   test("a truncated or malformed frame is refused", () => {
     const frame = encodeFrame(header, jpeg);
     const headLength = frame.length - jpeg.length - 4;
@@ -570,6 +744,44 @@ describe("the protocol", () => {
   test("every kind of message of the page is accepted", () => {
     const messages: ClientMessage[] = [
       { t: "hello", width: 1280, height: 720, dpr: 2, resize: true },
+      {
+        t: "hello",
+        width: 1280,
+        height: 720,
+        dpr: 2,
+        resize: false,
+        picture: "saver",
+      },
+      {
+        t: "hello",
+        width: 390,
+        height: 640,
+        dpr: 3,
+        resize: true,
+        picture: "standard",
+      },
+      { t: "picture", picture: "saver" },
+      { t: "picture", picture: "standard" },
+      // F39's addendum of 2026-10-13: the page acknowledges its frames.
+      {
+        t: "hello",
+        width: 1280,
+        height: 720,
+        dpr: 1,
+        resize: true,
+        acks: true,
+      },
+      {
+        t: "hello",
+        width: 1280,
+        height: 720,
+        dpr: 1,
+        resize: true,
+        acks: false,
+      },
+      { t: "ack", frame: 1 },
+      { t: "ack", frame: 4242 },
+      { t: "ack", frame: Number.MAX_SAFE_INTEGER },
       { t: "size", width: 390, height: 640, dpr: 3 },
       {
         t: "mouse",
@@ -649,6 +861,13 @@ describe("the protocol", () => {
       modifiers: 0,
     };
     const touch = { t: "touch", type: "touchStart", modifiers: 0 };
+    const hello = {
+      t: "hello",
+      width: 1280,
+      height: 720,
+      dpr: 2,
+      resize: true,
+    };
     for (const raw of [
       "not json",
       "[]",
@@ -657,6 +876,29 @@ describe("the protocol", () => {
       JSON.stringify({ t: "text", text: "x".repeat(1_000_001) }),
       JSON.stringify({ t: "text", text: "" }),
       JSON.stringify({ t: "hello", width: 1280, height: 720, dpr: 2 }),
+      // The picture quality is one of the two choices, or absent in `hello`.
+      ...[
+        "hd",
+        "Saver",
+        "",
+        null,
+        1,
+        true,
+        ["saver"],
+        { picture: "saver" },
+      ].flatMap((picture) => [
+        JSON.stringify({ ...hello, picture }),
+        JSON.stringify({ t: "picture", picture }),
+      ]),
+      JSON.stringify({ t: "picture" }),
+      // `acks` is a boolean; an ack names a frame by its number, from 1.
+      ...["true", 1, null, {}].map((acks) =>
+        JSON.stringify({ ...hello, acks }),
+      ),
+      ...[0, -1, 1.5, "1", null, true, [1], 2 ** 53, Number.NaN].map((frame) =>
+        JSON.stringify({ t: "ack", frame }),
+      ),
+      JSON.stringify({ t: "ack" }),
       JSON.stringify({ ...mouse, x: null }),
       JSON.stringify(mouse).replace('"x":1', '"x":NaN'),
       JSON.stringify({ ...mouse, x: 1e9 }),
@@ -690,20 +932,257 @@ describe("the protocol", () => {
       expect(isTargetId(value)).toBe(false);
   });
 
+  // The view's bar reads text as Nová karta's does, as Chrome's address bar
+  // (F50 point 2; the cases are the contract's vectors, address-bar.json).
   test("the address bar's text becomes an address or a search", () => {
-    expect(addressOf("example.com")).toBe("https://example.com/");
-    expect(addressOf(" localhost:3000 ")).toBe("http://localhost:3000/");
-    expect(addressOf("http://x.y/z")).toBe("http://x.y/z");
-    expect(addressOf("about:blank")).toBe("about:blank");
-    expect(addressOf("hello world")).toBe(
-      "https://www.google.com/search?q=hello%20world",
+    const view = "https://browser.vm-01.example.lazurio.io";
+    const page = (url: string): AddressTarget => ({ kind: "page", url });
+    expect(addressBarTarget("example.com", view)).toEqual(
+      page("https://example.com/"),
     );
-    // Never a script or a file of the Environment: a search for the text.
-    expect(addressOf("javascript:alert(1)")).toBe(
-      `https://www.google.com/search?q=${encodeURIComponent("javascript:alert(1)")}`,
+    expect(addressBarTarget(" localhost:3000 ", view)).toEqual(
+      page("http://localhost:3000/"),
     );
-    expect(addressOf("file:///etc/passwd")).toBe(
-      `https://www.google.com/search?q=${encodeURIComponent("file:///etc/passwd")}`,
+    expect(addressBarTarget("http://x.y/z", view)).toEqual(
+      page("http://x.y/z"),
     );
+    expect(addressBarTarget("about:blank", view)).toEqual(page("about:blank"));
+    expect(addressBarTarget("hello world", view)).toEqual(
+      page("https://www.google.com/search?q=hello%20world"),
+    );
+    // Never a script or a file of the Environment: another scheme is
+    // refused.
+    for (const typed of ["javascript:alert(1)", "file:///etc/passwd"])
+      expect(addressBarTarget(typed, view)).toEqual({
+        kind: "refused",
+        reason: "scheme",
+      });
+    // Nothing on a view host loads inside the Environment browser.
+    expect(addressBarTarget(`${view}/settings`, view)).toEqual({
+      kind: "refused",
+      reason: "view",
+    });
+    expect(addressBarTarget(view, view)).toEqual({ kind: "new-tab" });
+  });
+});
+
+// F39's addendum of 2026-10-13 (#370): the page acknowledges each frame it is
+// done with, so the service sends it no more than a few on the way. One
+// acknowledgement covers every frame before it.
+describe("the frames the page draws and acknowledges", () => {
+  /** A pump whose decoding the test resolves frame by frame. */
+  function pump() {
+    const shown: number[] = [];
+    const acked: number[] = [];
+    const log: string[] = [];
+    const decoding: {
+      seq: number | undefined;
+      resolve: (picture: string | null) => void;
+      reject: (error: Error) => void;
+    }[] = [];
+    const frames = new FramePump<number | undefined, string>({
+      decode: (seq) =>
+        new Promise((resolve, reject) =>
+          decoding.push({ seq, resolve, reject }),
+        ),
+      show: (picture, header) => {
+        if (picture === "throws") throw new Error("drawing failed");
+        shown.push(header.seq ?? 0);
+        log.push(`show ${header.seq}`);
+      },
+      ack: (frame) => {
+        acked.push(frame);
+        log.push(`ack ${frame}`);
+      },
+    });
+    const push = (seq: number | undefined) =>
+      frames.push({
+        header: seq === undefined ? header : { ...header, seq },
+        jpeg: seq,
+      });
+    // Lets the pump's awaits run.
+    const turn = () => new Promise((resolve) => setTimeout(resolve, 0));
+    return { push, decoding, shown, acked, log, turn };
+  }
+
+  test("a frame is acknowledged once it is drawn, not before", async () => {
+    const p = pump();
+    p.push(1);
+    await p.turn();
+    expect(p.acked).toEqual([]);
+    p.decoding[0]?.resolve("picture");
+    await p.turn();
+    expect(p.log).toEqual(["show 1", "ack 1"]);
+  });
+
+  test("while one decodes only the newest waits; the frames it replaced are acknowledged with it", async () => {
+    const p = pump();
+    p.push(1);
+    await p.turn();
+    p.push(2);
+    p.push(3);
+    p.push(4);
+    p.decoding[0]?.resolve("picture");
+    await p.turn();
+    // Frame 1 drawn; 2 and 3 never decoded; 4 decodes next.
+    expect(p.decoding.map((d) => d.seq)).toEqual([1, 4]);
+    expect(p.acked).toEqual([1]);
+    p.decoding[1]?.resolve("picture");
+    await p.turn();
+    expect(p.shown).toEqual([1, 4]);
+    expect(p.acked).toEqual([1, 4]);
+  });
+
+  test("a frame that cannot be decoded or drawn is acknowledged all the same, and the next one goes on", async () => {
+    const p = pump();
+    p.push(1);
+    await p.turn();
+    p.push(2);
+    p.decoding[0]?.resolve(null);
+    await p.turn();
+    p.push(3);
+    p.decoding[1]?.reject(new Error("not a JPEG"));
+    await p.turn();
+    p.decoding[2]?.resolve("throws");
+    await p.turn();
+    p.push(4);
+    await p.turn();
+    p.decoding[3]?.resolve("picture");
+    await p.turn();
+    expect(p.shown).toEqual([4]);
+    expect(p.acked).toEqual([1, 2, 3, 4]);
+  });
+
+  test("a frame without a number (a service from before acknowledgements) is drawn and not acknowledged", async () => {
+    const p = pump();
+    p.push(undefined);
+    await p.turn();
+    p.decoding[0]?.resolve("picture");
+    await p.turn();
+    expect(p.shown).toEqual([0]);
+    expect(p.acked).toEqual([]);
+  });
+
+  test("what the page sends for its acknowledgements is what the service accepts", () => {
+    for (const frame of [1, 2, 1_000_000])
+      expect(accepted({ t: "ack", frame })).toBe(true);
+    expect(
+      accepted({
+        t: "hello",
+        ...viewSize(1280, 760, 2),
+        resize: true,
+        picture: "saver",
+        acks: true,
+      }),
+    ).toBe(true);
+  });
+});
+
+describe("what the view says while no frame is drawn (#392)", () => {
+  const at = (
+    open: boolean,
+    drawn: boolean,
+    browserReconnecting = false,
+    ended = false,
+  ) => viewStatus({ ended, open, drawn, browserReconnecting });
+
+  test("connecting until the socket opens, loading until the tab paints, nothing once it has", () => {
+    expect(at(false, false)).toBe("connecting");
+    expect(at(true, false)).toBe("loading");
+    expect(at(true, true)).toBe("hidden");
+  });
+
+  test("the browser reconnecting is not a page that loads, across the outage and the recovery", () => {
+    // Connected to a known tab before its first frame, then the hub loses
+    // Chrome: the socket stays open and the hub says "reconnecting".
+    expect(at(true, false, true)).toBe("connecting");
+    // Chrome is back ("connected"), and the tab has still painted nothing.
+    expect(at(true, false, false)).toBe("loading");
+    // A frame drawn before the outage keeps the page; the banner says the rest.
+    expect(at(true, true, true)).toBe("hidden");
+  });
+
+  test("a closed socket says connecting, also over the last frame, and an ended view says nothing", () => {
+    expect(at(false, true)).toBe("connecting");
+    expect(at(false, true, true)).toBe("connecting");
+    expect(at(true, false, false, true)).toBe("hidden");
+    expect(at(false, false, true, true)).toBe("hidden");
+  });
+});
+
+// F39's addendum of 2026-10-18 (#504): the page of a person's Lazurio account
+// that the Environment browser's policy blocked is offered in their own
+// browser with one button, never opened inside. The service's address is
+// checked again here, so the button opens only an http or https address.
+describe("the hand-off to the person's own browser", () => {
+  test("offers the blocked page in the person's own browser, in their language", () => {
+    const url = "https://dashboard.lazurio.ai/environments";
+    expect(handOffNotice(url, cs)).toEqual({
+      text: "Tato stránka se otevře jen ve vašem prohlížeči.",
+      open: url,
+      button: "Otevřít ve vašem prohlížeči",
+      title: url,
+    });
+    expect(handOffNotice(url, en)).toEqual({
+      text: "This page opens only in your own browser.",
+      open: url,
+      button: "Open in your browser",
+      title: url,
+    });
+  });
+
+  test("shows nothing for an address the button must never open", () => {
+    for (const url of [
+      "javascript:alert(1)",
+      "file:///etc/passwd",
+      "chrome-error://chromewebdata/",
+      "https://user:secret@auth.lazurio.ai/",
+      "not an address",
+      "",
+      null,
+      42,
+    ])
+      expect(handOffNotice(url, cs), String(url)).toBeNull();
+  });
+});
+
+// F39's addendum of 2026-12-01: the notices above the page come one at a
+// time, and a downloaded file's offer never gets lost behind another notice,
+// so every file keeps its own button.
+describe("the notices for downloaded files", () => {
+  const note = (text: string, open: string | null = null) => ({
+    text,
+    open,
+    button: "b",
+    title: text,
+  });
+
+  test("offers wait their turn, and the one another notice replaced comes back first", () => {
+    const shown: string[] = [];
+    const line = new NoticeLine((found) => shown.push(found.text));
+    line.offer(note("a.pdf", "https://x/a"));
+    line.offer(note("b.pdf", "https://x/b"));
+    expect(shown).toEqual(["a.pdf"]);
+    // A hand-off takes a.pdf's place; a.pdf waits first in line again.
+    line.notice(note("hand-off", "https://dashboard.lazurio.ai/"));
+    expect(shown).toEqual(["a.pdf", "hand-off"]);
+    expect(line.dismissed()).toBe(true);
+    expect(line.dismissed()).toBe(true);
+    expect(line.dismissed()).toBe(false);
+    expect(shown).toEqual(["a.pdf", "hand-off", "a.pdf", "b.pdf"]);
+    // Nothing shown: the next offer shows at once.
+    line.offer(note("c.pdf", "https://x/c"));
+    expect(shown.at(-1)).toBe("c.pdf");
+  });
+
+  test("a notice that only says something is not put back", () => {
+    const shown: string[] = [];
+    const line = new NoticeLine((found) => shown.push(found.text));
+    line.notice(note("new tab"));
+    line.offer(note("a.pdf", "https://x/a"));
+    line.notice(note("start failed"));
+    expect(line.dismissed()).toBe(true);
+    expect(line.dismissed()).toBe(false);
+    expect(shown).toEqual(["new tab", "start failed", "a.pdf"]);
   });
 });

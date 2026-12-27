@@ -1,8 +1,31 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { type ActivatableTool, activatableTools } from "./catalog";
+import { userInfo } from "node:os";
+import type { Writable } from "node:stream";
+import {
+  type AiProvider,
+  type AiServices,
+  aiProviders,
+  aiSignInMs,
+  codexDeviceCode,
+  codexDevicePage,
+  isAiProvider,
+} from "./ai";
+import { converse, readClaude, readCodex } from "./ai-probe";
+import { activatableTools, findTool, type ToolEntry } from "./catalog";
+import { challengeUrl } from "./challenge-url";
 import { ghStatus } from "./gh-status";
+import { ensureGitIdentity, type GitIdentity } from "./git-identity";
 import { plainText } from "./redact";
+import {
+  createPageCapture,
+  loopbackAddress,
+  type PageCapture,
+  returnsToCli,
+  signInCode,
+  signInPageHosts,
+  signInPageOf,
+} from "./sign-in-page";
 import {
   ghAccount,
   hasKeyScope,
@@ -12,6 +35,7 @@ import {
   type SshContext,
   type SshKeyRemoval,
   type SshLink,
+  type SshProofs,
   type SshRunner,
   sshKeyScope,
 } from "./ssh-key";
@@ -22,18 +46,20 @@ import {
   type ToolProcessResult,
   type ToolRunner,
   type ToolSignIn,
+  workflowScope,
 } from "./status";
 
-/** The curated sign-in of a `setup: "launchpad"` catalog tool (decision F19).
- * One session per tool at a time, in memory, owned by the process that
- * started it (a `lazurio tools login` command or the Launchpad server). The
- * tool's own sign-in command runs as the current user with a minimal
- * environment; its output is parsed as it arrives and yields a challenge: a
- * URL to open (composio), a device code and its page (gh), a QR payload or a
- * pairing code (wacli). A challenge is sensitive while it is valid: it is
- * returned only to the holder of the session handle and never written to a
- * log, a file, the Folder or an error. The raw output of a tool never leaves
- * this module. */
+/** The curated sign-in of a `setup: "launchpad"` catalog tool (decision F19),
+ * and of the AI CLIs codex and claude (F19's addendum of 2026-10-15). One
+ * session per tool at a time, in memory, owned by the process that started
+ * it (a `lazurio tools login` command or the Launchpad server). The tool's
+ * own sign-in command runs as the current user with a minimal environment;
+ * its output is parsed as it arrives and yields a challenge: a URL to open
+ * (composio), a device code and its page (gh, and codex by code), a QR
+ * payload or a pairing code (wacli), the CLI's own sign-in page (codex,
+ * claude). A challenge is sensitive while it is valid: it is returned only
+ * to the holder of the session handle and never written to a log, a file,
+ * the Folder or an error. The raw output of a tool never leaves this module. */
 export type LoginChallenge =
   | Readonly<{ kind: "url"; url: string }>
   | Readonly<{ kind: "device-code"; url: string; code: string }>
@@ -43,7 +69,14 @@ export type LoginChallenge =
       phone: string;
       code: string;
       sequence: number;
-    }>;
+    }>
+  /** codex and claude: the CLI's sign-in page. `view`: where the
+   * Environment browser shows it (a Remote Environment); `url`: the page
+   * itself, which the CLI opened in the computer's own browser already (a
+   * workstation), for a person whose browser did not open. `code`: the page
+   * ends on a code the CLI waits for (Claude Code's code page), which the
+   * holder hands over with `code`. */
+  | Readonly<{ kind: "page"; view?: string; url?: string; code: boolean }>;
 
 export type LoginState =
   | Readonly<{ kind: "none"; tool: string }>
@@ -53,8 +86,10 @@ export type LoginState =
       /** The handle of the session: poll and cancel name it. */
       session: string;
       challenge?: LoginChallenge;
-      /** gh only: signed in, the SSH key of this Machine is being linked. */
-      step?: "ssh-key";
+      /** gh only: signed in, the SSH key of this Machine is being linked.
+       * codex and claude: signed in, the running services are asked to read
+       * the new sign-in. */
+      step?: "ssh-key" | "services";
       /** ISO time after which the session ends as `expired`. */
       expiresAt: string;
     }>
@@ -66,11 +101,27 @@ export type LoginState =
       /** gh only: whether `git clone git@github.com:…` works as `account`
        * (decision F19, addendum 2026-09-28). A gh sign-in always says it. */
       ssh?: SshLink;
+      /** gh only: the person's Git identity (`user.name`, `user.email`),
+       * found, set from the signed-in GitHub account where it was missing,
+       * or not set with its reason (decision F19, addendum 2026-10-14). */
+      gitIdentity?: GitIdentity;
       /** The tool was signed in before this session: it connected without
        * showing a challenge, and its probe confirmed it (#98). */
       already?: true;
+      /** codex and claude: what became of the running services that read
+       * the sign-in (root decision 0201 point 4). */
+      services?: AiServices;
     }>
   | Readonly<{ kind: "failed"; tool: string; reason: LoginFailure }>
+  /** codex and claude, refused before anything ran: a Remote Environment
+   * without its Environment browser, where the page could not return to the
+   * CLI; or an Organization that provides this particular CLI
+   * (root decisions 0201 and 0229). */
+  | Readonly<{
+      kind: "blocked";
+      tool: string;
+      reason: "no-environment-browser" | "organization-provided";
+    }>
   /** gh on a Team Environment (Matěj 2026-09-28): the Environment became
    * a Team one while the session ran, so it stopped before the next step
    * that changes the account or the Machine. */
@@ -83,12 +134,17 @@ export type LoginState =
   | Readonly<{ kind: "expired"; tool: string }>
   | Readonly<{ kind: "cancelled"; tool: string }>;
 
+export type SignedInState = Extract<LoginState, { kind: "signed-in" }>;
+
 export type LoginFailure =
   | "not-installed"
   | "unexpected-url"
   | "unexpected-output"
   | "tool-exit"
   | "not-confirmed"
+  /** wacli: WhatsApp refused or ended the link (`logged_out`) after a QR
+   * or pairing code was shown, so the pairing did not hold (#1457). */
+  | "revoked"
   | "invalid-phone"
   | "spawn-failed"
   | "not-signed-in"
@@ -97,7 +153,13 @@ export type LoginFailure =
   | "environment-unreadable"
   /** The tool ran but showed no challenge (link, code, QR or pairing code)
    * within the bound, so the session stopped and its process was killed. */
-  | "no-challenge";
+  | "no-challenge"
+  /** codex and claude: the Environment browser did not open the sign-in
+   * page, so the CLI was stopped. */
+  | "browser-unavailable"
+  /** codex: Codex did not answer whether the Organization provides the AI
+   * here, so the sign-in did not start (fail closed). */
+  | "provider-unknown";
 
 /** One line of the owner's journal about a curated sign-in: the tool and the
  * outcome, never the tool's output, a challenge or an account. */
@@ -130,6 +192,9 @@ export type ComposioOrganization = Readonly<{
   id: string;
   name: string;
   current: boolean;
+  /** When Composio created it (ISO 8601), where the CLI prints it: Lazurio's
+   * build from 0.4.3-lazurio.3 on (decision F42, addendum of 2026-10-26). */
+  createdAt?: string;
 }>;
 export type ComposioOrganizationsResult =
   | Readonly<{
@@ -155,15 +220,50 @@ export type ComposioSelectResult =
         | "unreadable";
     }>;
 
+/** Where the sign-in page of codex and claude opens (F19's addendum of
+ * 2026-10-15). */
+export type SignInPage =
+  /** The computer's own browser, which the CLI opens itself (a workstation):
+   * nothing is set for it. */
+  | Readonly<{ kind: "own" }>
+  /** A Remote Environment without its Environment browser: the page could
+   * not return to the CLI there, so the sign-in does not start. */
+  | Readonly<{ kind: "none" }>
+  /** The Environment browser: the page the CLI would open is taken from it
+   * and `open` opens it there, answering the address where the person sees
+   * it, or null when it could not open it now. */
+  | Readonly<{
+      kind: "environment";
+      open: (url: string) => Promise<Readonly<{ view: string }> | null>;
+    }>;
+
 export type LoginEnvironment = Readonly<{
   path: string | undefined;
   home: string | undefined;
   xdg?: Readonly<Record<string, string>> | undefined;
   platform: string;
+  /** System configuration root for isolated probes (defaults to /etc). */
+  systemConfigDir?: string;
   run: ToolRunner;
-  /** Test seams. */
+  /** codex and claude: where the sign-in page opens. Absent: the
+   * computer's own browser. */
+  signInPage?: SignInPage;
+  /** codex and claude, after the CLI's status confirmed the sign-in: what
+   * makes the running services read it again (root decision 0201 point 4),
+   * given every AI CLI signed in now. Absent: nothing is asked. */
+  reload?: (
+    tool: AiProvider,
+    signedIn: readonly AiProvider[],
+  ) => Promise<AiServices>;
+  /** Test seams. `codex-device`: codex's sign-in by code. */
   now?: () => number;
-  lifetimes?: Partial<Record<"gh" | "composio" | "wacli", number>>;
+  lifetimes?: Partial<
+    Record<"gh" | "composio" | "wacli" | AiProvider | "codex-device", number>
+  >;
+  /** codex and claude on a Remote Environment: how long the sign-in waits
+   * for the CLI to hand over the page it opens, once it printed one that
+   * does not return to it, before it opens the printed one (default 3 s). */
+  pageGraceMs?: number;
   /** How long `start` waits for the first challenge. */
   firstChallengeMs?: number;
   /** How long a sign-in may run without showing its first challenge before
@@ -175,6 +275,11 @@ export type LoginEnvironment = Readonly<{
   /** Where the owner journals the start and the end of each sign-in (the
    * Launchpad: its unit's journal). Absent: nothing is journaled. */
   journal?: (entry: LoginJournalEntry) => void;
+  /** Each sign-in that ends signed in, once, as it ends: with nobody
+   * polling it too, and before its holder can read the outcome (the
+   * Launchpad turns the tool's "Používají agenti" on there, decision F19's
+   * addendum of 2026-10-28). Absent: nothing follows. */
+  afterSignIn?: (outcome: SignedInState) => void;
   probeIntervalMs?: number;
   /** How long wacli's bootstrap sync may run on after pairing. */
   backgroundMs?: number;
@@ -187,14 +292,26 @@ export type LoginEnvironment = Readonly<{
    * sub-steps and the final "signed in". True: refused now. Absent: nothing
    * to re-check (a workstation). */
   refused?: (tool: string, action: "login" | "ssh-key") => Promise<boolean>;
+  /** The SSH proofs the status of this process keeps (decision F19,
+   * addendum 2026-10-19): a gh sign-in or sign-out that starts forgets them,
+   * and a link keeps what it proved, so the reading after it does not prove
+   * again. Absent: nothing is kept (the CLI). */
+  sshProofs?: SshProofs | undefined;
 }>;
 
 // The lifetimes of the documented flows: a GitHub device code is valid for
 // 15 minutes, a pending Composio login for 10, and WhatsApp pairing gets 5.
+// The AI CLIs wait on localhost for as long as they run; their sign-in gets
+// 10 minutes, as long as the Environment browser keeps a tab nobody views.
+// Codex's code for its sign-in by code is valid for 15 minutes, after which
+// Codex stops waiting for it.
 const defaultLifetimes = {
   gh: 15 * 60_000,
   composio: 10 * 60_000,
   wacli: 5 * 60_000,
+  codex: aiSignInMs.browser,
+  claude: aiSignInMs.browser,
+  "codex-device": aiSignInMs.device,
 };
 // A tool that shows nothing to act on for a minute is not starting its
 // sign-in: gh prints its code and composio its link at once, and wacli's
@@ -206,14 +323,22 @@ const defaultConnectedMs = 20_000;
 const probeTimeoutMs = 10_000;
 // Linking the SSH key after the sign-in: every step is bounded by 30 s.
 const sshLinkMs = 5 * 60_000;
+// The services after an AI sign-in: a unit restart and T3 Code's refresh,
+// whose own bound is a minute.
+const servicesMs = aiSignInMs.services;
+// Fresh CLI status before sign-in, bounded as GET /api/ai is.
+const providerReadMs = 10_000;
+const defaultPageGraceMs = 3_000;
 const maxCollected = 1024 * 1024;
 const maxLine = 16 * 1024;
 const maxPendingOutput = 4 * 1024 * 1024;
 
 const ghDevicePage = "https://github.com/login/device";
 
-/** The tools with a curated sign-in: the `launchpad` ones. */
-export function loginTool(name: string): ActivatableTool | undefined {
+/** The tools with a curated sign-in: the `launchpad` ones, and the AI CLIs
+ * (F19's addendum of 2026-10-15), which are no agent tools of the Folder. */
+export function loginTool(name: string): ToolEntry | undefined {
+  if (isAiProvider(name)) return findTool(name);
   const entry = activatableTools().find((tool) => tool.name === name);
   return entry?.activation.setup === "launchpad" &&
     ["gh", "composio", "wacli"].includes(name)
@@ -231,20 +356,7 @@ export function normalizePhone(input: string): string | undefined {
 }
 
 // Only an https URL on exactly the expected host becomes a challenge.
-export function challengeUrl(
-  candidate: string,
-  hosts: readonly string[],
-): string | undefined {
-  try {
-    const url = new URL(candidate);
-    if (url.protocol !== "https:" || url.username || url.password)
-      return undefined;
-    if (url.port !== "" || !hosts.includes(url.hostname)) return undefined;
-    return url.href;
-  } catch {
-    return undefined;
-  }
-}
+export { challengeUrl };
 
 type Streamed = Readonly<{
   child: ChildProcess;
@@ -253,16 +365,18 @@ type Streamed = Readonly<{
 }>;
 
 // One tool process in its own process group, so a cancel, an expiry or a
-// shutdown kills its helpers too.
+// shutdown kills its helpers too. Its input is a pipe only where the sign-in
+// hands it something (claude's code); otherwise it reads nothing.
 function spawnGroup(
   command: readonly string[],
   env: Readonly<Record<string, string>>,
+  input = false,
 ): Streamed {
   const [executable, ...args] = command;
   if (!executable) throw new Error("A command is required");
   const child = spawn(executable, args, {
     env: { ...env },
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio: [input ? "pipe" : "ignore", "pipe", "pipe"],
     detached: process.platform !== "win32",
     windowsHide: true,
   });
@@ -280,6 +394,8 @@ function spawnGroup(
     child.once("error", () => resolve(-1));
     child.once("close", (code, signal) => resolve(code ?? (signal ? -1 : 0)));
   });
+  // A process that ends without reading its input closes the pipe.
+  child.stdin?.on("error", () => undefined);
   return { child, exited, kill };
 }
 
@@ -288,8 +404,9 @@ function spawnLines(
   command: readonly string[],
   env: Readonly<Record<string, string>>,
   onLine: (line: string) => void,
+  input = false,
 ): Streamed {
-  const streamed = spawnGroup(command, env);
+  const streamed = spawnGroup(command, env, input);
   for (const stream of [streamed.child.stdout, streamed.child.stderr]) {
     let buffer = "";
     stream?.setEncoding("utf8");
@@ -361,7 +478,12 @@ type Session = {
   challenged: boolean;
   /** wacli reported `connected`: the probe decides from here, bounded. */
   connected?: boolean;
-  step?: "ssh-key";
+  step?: "ssh-key" | "services";
+  /** claude: the CLI's input, where a code from its code page goes. */
+  input?: Writable;
+  /** codex and claude on a Remote Environment: the stand-in for a browser
+   * that hands the CLI's page to this session. */
+  capture?: PageCapture;
   processes: Set<Streamed>;
   timers: Set<ReturnType<typeof setTimeout>>;
   finished?: Terminal;
@@ -371,6 +493,13 @@ type Session = {
   pendingBytes: number;
 };
 
+/** The scopes a sign-in of gh from Settings → Tools asks for: the key
+ * scope, so that gh can register the Machine's SSH key, and `workflow`, so
+ * that GitHub accepts a push that changes `.github/workflows/` (#823). A
+ * scope refresh asks for the same scopes, so that it also adds `workflow` to
+ * an older sign-in. */
+export const ghSignInScopes = [sshKeyScope, workflowScope].join(",");
+
 export function createLoginSessions(environment: LoginEnvironment) {
   const now = environment.now ?? Date.now;
   const lifetimes = { ...defaultLifetimes, ...environment.lifetimes };
@@ -379,28 +508,35 @@ export function createLoginSessions(environment: LoginEnvironment) {
   const finished = new Map<string, Session>();
   // wacli's bootstrap sync after pairing, left to its own idle exit.
   const background = new Set<Streamed>();
+  // The removal of an AI sign-in's private directory, until it is done.
+  const cleanups = new Set<Promise<void>>();
   let closed = false;
 
-  const processEnv = (): Record<string, string> => {
+  // The AI CLIs also get the account's name: Claude Code finds its sign-in
+  // in the macOS keychain by it (without it, it answers signed out).
+  const processEnv = (tool?: string): Record<string, string> => {
     const env: Record<string, string> = { NO_COLOR: "1" };
     if (environment.path) env.PATH = environment.path;
     if (environment.home) env.HOME = environment.home;
     for (const [name, value] of Object.entries(environment.xdg ?? {}))
       if (/^XDG_[A-Z_]+$/.test(name) && value) env[name] = value;
+    if (tool !== undefined && isAiProvider(tool))
+      try {
+        const { username } = userInfo();
+        env.USER = username;
+        env.LOGNAME = username;
+      } catch {}
     return env;
   };
-  const probeEnv = (): Record<string, string> => {
-    const { NO_COLOR: _, ...env } = processEnv();
+  const probeEnv = (tool?: string): Record<string, string> => {
+    const { NO_COLOR: _, ...env } = processEnv(tool);
     return env;
   };
-  const locate = (entry: ActivatableTool) =>
+  const locate = (entry: ToolEntry) =>
     resolveOnPath(entry.command, environment.path, environment.platform);
 
-  async function probe(
-    entry: ActivatableTool,
-    path: string,
-  ): Promise<ToolSignIn> {
-    const signInProbe = entry.activation.signInProbe;
+  async function probe(entry: ToolEntry, path: string): Promise<ToolSignIn> {
+    const signInProbe = entry.signInProbe;
     if (signInProbe === undefined) return { state: "unknown" };
     // gh: the JSON status first (gh-status.ts), with the kind of identity.
     if (entry.name === "gh")
@@ -418,7 +554,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
         await environment.run(
           [path, ...signInProbe.argv],
           probeTimeoutMs,
-          probeEnv(),
+          probeEnv(entry.name),
         ),
       );
     } catch {
@@ -442,6 +578,13 @@ export function createLoginSessions(environment: LoginEnvironment) {
         ? { reason: outcome.reason }
         : {}),
     });
+  // What follows a sign-in is its owner's; it never changes the outcome.
+  const followed = (outcome: Terminal) => {
+    if (outcome.kind !== "signed-in") return;
+    try {
+      environment.afterSignIn?.(outcome);
+    } catch {}
+  };
 
   const notify = (session: Session) => {
     session.sequence++;
@@ -462,9 +605,18 @@ export function createLoginSessions(environment: LoginEnvironment) {
     for (const running of session.processes)
       if (running !== keep) running.kill();
     session.processes.clear();
+    session.input?.destroy();
+    delete session.input;
+    if (session.capture !== undefined) {
+      const removed = session.capture.close().catch(() => undefined);
+      cleanups.add(removed);
+      void removed.then(() => cleanups.delete(removed));
+      delete session.capture;
+    }
     if (sessions.get(session.tool) === session) sessions.delete(session.tool);
     if (outcome.kind !== "cancelled") finished.set(session.tool, session);
     ended(session.tool, outcome);
+    followed(outcome);
     notify(session);
   }
   const fail = (session: Session, reason: LoginFailure) =>
@@ -525,12 +677,15 @@ export function createLoginSessions(environment: LoginEnvironment) {
   // "gone" when the session ended meanwhile for another reason.
   async function confirm(
     session: Session,
-    entry: ActivatableTool,
+    entry: ToolEntry,
     path: string,
     keep?: Streamed,
+    /** False once the caller no longer owns the session's outcome (a wacli
+     * run handed over to the next one): its probe then decides nothing. */
+    owned: () => boolean = () => true,
   ): Promise<"signed-in" | "not-yet" | "gone"> {
     const signIn = await probe(entry, path);
-    if (!current(session)) return "gone";
+    if (!current(session) || !owned()) return "gone";
     if (signIn.state !== "signed-in") return "not-yet";
     finish(
       session,
@@ -672,6 +827,23 @@ export function createLoginSessions(environment: LoginEnvironment) {
           ? { state: "not-linked", reason: "scope-missing", fallback: "agent" }
           : await linkSshKey(await sshContext(session, gh), signedIn.account);
     if (ssh === "gone" || !current(session)) return;
+    // The status of this process reads what the link proved.
+    if (ssh.state === "linked")
+      environment.sshProofs?.passed(ssh.key.fingerprint, signedIn.account);
+    else environment.sshProofs?.forget();
+    // The person's Git identity where git has none (decision F19, addendum
+    // 2026-10-14), whatever became of the key: commits need it either way.
+    // It asks the Team rule again right before it writes.
+    const gitIdentity = await ensureGitIdentity({
+      git: await resolveOnPath("git", environment.path, environment.platform),
+      gh,
+      account: signedIn.account,
+      run: sessionRunner(session),
+      proceed: () => mayProceed(session),
+    }).catch(
+      (): GitIdentity => ({ state: "not-set", reason: "config-unreadable" }),
+    );
+    if (gitIdentity === "gone" || !current(session)) return;
     // Before the final "signed in".
     if (!(await mayProceed(session))) return;
     finish(session, {
@@ -679,16 +851,14 @@ export function createLoginSessions(environment: LoginEnvironment) {
       tool: session.tool,
       account: signedIn.account,
       ssh,
+      gitIdentity,
     });
   }
 
-  async function startGh(
-    session: Session,
-    entry: ActivatableTool,
-    path: string,
-  ) {
-    // The documented device flow with the key scope in the same code, so the
-    // operator enters one code and gh may register the Machine's key.
+  async function startGh(session: Session, entry: ToolEntry, path: string) {
+    // The documented device flow with the key scope and `workflow` in the
+    // same code, so the operator enters one code, gh may register the
+    // Machine's key, and an agent may push a change of CI (#823).
     const exitCode = await ghDeviceFlow(session, [
       path,
       "auth",
@@ -699,7 +869,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
       "ssh",
       "--web",
       "--scopes",
-      sshKeyScope,
+      ghSignInScopes,
     ]);
     if (exitCode === undefined || !current(session)) return;
     if (exitCode !== 0) return fail(session, "tool-exit");
@@ -718,13 +888,17 @@ export function createLoginSessions(environment: LoginEnvironment) {
 
   // "Link SSH key" for a gh that is signed in already: steps 2 to 5, after a
   // scope refresh through the same kind of device-code session when the
-  // token cannot manage the account's keys (a gh signed in by hand).
+  // token cannot manage the account's keys (a gh signed in by hand), or has
+  // no `workflow` (a sign-in from before #823). The Tools row's "Allow CI
+  // changes" opens this same session.
   async function startGhLink(session: Session, path: string) {
     const run = sessionRunner(session);
     let signedIn = await ghAccount(run, path).catch(() => undefined);
     if (!current(session)) return;
     if (signedIn === undefined) return fail(session, "not-signed-in");
-    if (!hasKeyScope(signedIn.scopes)) {
+    const lacksWorkflow =
+      signedIn.scopes !== undefined && !signedIn.scopes.includes(workflowScope);
+    if (!hasKeyScope(signedIn.scopes) || lacksWorkflow) {
       // A scope refresh changes the account's token.
       if (!(await mayProceed(session))) return;
       const exitCode = await ghDeviceFlow(session, [
@@ -734,7 +908,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
         "--hostname",
         "github.com",
         "--scopes",
-        sshKeyScope,
+        ghSignInScopes,
       ]);
       if (exitCode === undefined || !current(session)) return;
       if (!(await mayProceed(session))) return;
@@ -742,13 +916,22 @@ export function createLoginSessions(environment: LoginEnvironment) {
         signedIn =
           (await ghAccount(run, path).catch(() => undefined)) ?? signedIn;
       if (!current(session)) return;
+      // A refresh asked for `workflow` ends in success only when the token
+      // has it now: a refresh that failed or was denied, or that did not
+      // grant the scope, is said as such, never as a sign-in whose CI
+      // pushes GitHub still refuses (#823, Pablo's review of #894).
+      if (lacksWorkflow) {
+        if (exitCode !== 0) return fail(session, "tool-exit");
+        if (signedIn.scopes?.includes(workflowScope) !== true)
+          return fail(session, "not-confirmed");
+      }
     }
     await linkAndFinish(session, path, signedIn);
   }
 
   async function startComposio(
     session: Session,
-    entry: ActivatableTool,
+    entry: ToolEntry,
     path: string,
   ) {
     // Step one prints the login URL and records a pending login in the
@@ -801,12 +984,20 @@ export function createLoginSessions(environment: LoginEnvironment) {
 
   async function startWacli(
     session: Session,
-    entry: ActivatableTool,
+    entry: ToolEntry,
     path: string,
     phone: string | undefined,
-  ) {
+    restarted = false,
+  ): Promise<void> {
     let sequence = 0;
     let signedIn = false;
+    // WhatsApp refused the session: wacli reports `logged_out`, stops with
+    // `reason: logged_out` and still exits 0 (#1457).
+    let loggedOut = false;
+    // Set when this run hands the session to the next one: its timers, its
+    // checks and any probe still in flight decide nothing from then on, so
+    // only the new run's process can be confirmed and kept (#1458 review).
+    let superseded = false;
     // `--events` gives NDJSON on stderr with the raw QR payload and the
     // pairing code; after pairing the same process runs the bootstrap sync
     // until it is idle for 30 s.
@@ -873,12 +1064,14 @@ export function createLoginSessions(environment: LoginEnvironment) {
               session,
               environment.connectedMs ?? defaultConnectedMs,
               () => {
-                if (current(session) && !session.challenged)
+                if (current(session) && !session.challenged && !superseded)
                   fail(session, "not-confirmed");
               },
             );
           session.connected = true;
           void check();
+        } else if (name === "logged_out") {
+          loggedOut = true;
         }
       }),
     );
@@ -886,17 +1079,20 @@ export function createLoginSessions(environment: LoginEnvironment) {
     // Paired means: the read-only status probe says authenticated. It runs
     // while a challenge is shown or after `connected`, one at a time.
     const check = async () => {
-      if (session.probing || !current(session) || signedIn) return;
+      if (session.probing || !current(session) || signedIn || superseded)
+        return;
       session.probing = true;
       try {
-        signedIn = (await confirm(session, entry, path, child)) === "signed-in";
+        signedIn =
+          (await confirm(session, entry, path, child, () => !superseded)) ===
+          "signed-in";
       } finally {
         session.probing = false;
       }
       if (signedIn) handOff();
     };
     const tick = () => {
-      if (!current(session)) return;
+      if (!current(session) || superseded) return;
       if (session.challenge !== undefined || session.connected === true)
         void check();
       later(session, environment.probeIntervalMs ?? 2_000, tick);
@@ -919,8 +1115,241 @@ export function createLoginSessions(environment: LoginEnvironment) {
     if (!current(session) || signedIn) return;
     // The process ended before a probe saw the pairing: ask once more.
     if ((await confirm(session, entry, path)) !== "not-yet") return;
-    if (current(session))
-      fail(session, exitCode === 0 ? "not-confirmed" : "tool-exit");
+    if (!current(session)) return;
+    if (loggedOut && !session.challenged && !restarted) {
+      // A session from before that WhatsApp no longer accepts (the device
+      // was removed on the phone): wacli deleted it on the way out, so one
+      // more run pairs afresh and shows its code in this same dialog.
+      superseded = true;
+      session.processes.delete(child);
+      delete session.connected;
+      return startWacli(session, entry, path, phone, true);
+    }
+    if (loggedOut) return fail(session, "revoked");
+    fail(session, exitCode === 0 ? "not-confirmed" : "tool-exit");
+  }
+
+  // The AI CLIs signed in now: `tool`, which its status just confirmed, and
+  // every other one whose own status says so. What T3 Code is asked to turn
+  // on (root decision 0201 point 3).
+  async function aiSignedIn(tool: AiProvider): Promise<AiProvider[]> {
+    const others = await Promise.all(
+      aiProviders
+        .filter((other) => other !== tool)
+        .map(async (other) => {
+          const entry = loginTool(other);
+          const path = entry && (await locate(entry));
+          return entry !== undefined &&
+            path !== undefined &&
+            (await probe(entry, path)).state === "signed-in"
+            ? other
+            : undefined;
+        }),
+    );
+    return aiProviders.filter(
+      (candidate) => candidate === tool || others.includes(candidate),
+    );
+  }
+
+  // codex and claude (F19's addendum of 2026-10-15): the CLI's own browser
+  // sign-in (`codex login`, `claude auth login`), the default; codex's
+  // sign-in by code is `startCodexByCode`. On a Remote Environment
+  // `BROWSER` is a private stand-in that hands the page the CLI opens to
+  // this session, which opens it in the Environment browser: the page
+  // returns to the CLI on 127.0.0.1 inside the Environment. A CLI that hands
+  // over nothing within a moment of printing a page that does not return to
+  // it (Claude Code's code page) gets the printed one opened, and its code
+  // taken over `code`. On a workstation nothing is set: the CLI opens the
+  // computer's own browser and the printed page is offered beside it. Signed
+  // in is what the CLI's own status confirms after it ended; then the running
+  // services are asked to read the sign-in (`aiSignInEnd`).
+  async function startAi(
+    session: Session,
+    entry: ToolEntry,
+    path: string,
+    tool: AiProvider,
+  ) {
+    const page = environment.signInPage ?? ({ kind: "own" } as const);
+    const capture =
+      page.kind === "environment" ? await createPageCapture() : undefined;
+    if (capture !== undefined) {
+      if (!current(session)) {
+        await capture.close();
+        return;
+      }
+      session.capture = capture;
+    }
+    const env = processEnv(tool);
+    if (capture !== undefined) env.BROWSER = capture.browser;
+    const grace = environment.pageGraceMs ?? defaultPageGraceMs;
+    let printed: string | undefined;
+    let printedAt = 0;
+    let deciding = false;
+    let opening = false;
+    // The page to open in the Environment browser: the one the CLI handed
+    // over, else the printed one once it returns to the CLI or the grace is
+    // over. Each address must be an official sign-in page.
+    const decide = async () => {
+      if (
+        page.kind !== "environment" ||
+        capture === undefined ||
+        deciding ||
+        opening ||
+        !current(session)
+      )
+        return;
+      deciding = true;
+      try {
+        let chosen: string | undefined;
+        for (const candidate of await capture.pages()) {
+          const accepted = signInPageOf(tool, candidate);
+          if (accepted === undefined) {
+            if (current(session)) fail(session, "unexpected-url");
+            return;
+          }
+          chosen ??= accepted;
+        }
+        if (
+          chosen === undefined &&
+          printed !== undefined &&
+          (returnsToCli(printed) || now() - printedAt >= grace)
+        )
+          chosen = printed;
+        if (chosen === undefined || !current(session)) return;
+        opening = true;
+        const opened = await page.open(chosen).catch(() => null);
+        if (!current(session)) return;
+        if (opened === null) return fail(session, "browser-unavailable");
+        setChallenge(session, {
+          kind: "page",
+          view: opened.view,
+          code: !returnsToCli(chosen),
+        });
+      } finally {
+        deciding = false;
+      }
+    };
+    const child = spawnLines(
+      [path, ...(tool === "codex" ? ["login"] : ["auth", "login"])],
+      env,
+      counted(session, (line) => {
+        if (session.challenge !== undefined || opening) return;
+        for (const match of line.matchAll(/https?:\/\/[^\s"'<>]+/g)) {
+          const candidate = match[0].replace(/[.,;:!?)]+$/, "");
+          // The CLI's own listener for the return (Codex prints it).
+          if (loopbackAddress(candidate)) continue;
+          const accepted = signInPageOf(tool, candidate);
+          if (accepted === undefined) return fail(session, "unexpected-url");
+          if (printed === undefined) {
+            printed = accepted;
+            printedAt = now();
+          }
+        }
+        if (printed === undefined) return;
+        if (page.kind === "environment") void decide();
+        else
+          setChallenge(session, {
+            kind: "page",
+            url: printed,
+            code: !returnsToCli(printed),
+          });
+      }),
+      tool === "claude",
+    );
+    track(session, child);
+    if (child.child.stdin) session.input = child.child.stdin;
+    if (page.kind === "environment") {
+      const tick = () => {
+        if (!current(session) || session.challenge !== undefined) return;
+        void decide();
+        later(session, 100, tick);
+      };
+      later(session, 100, tick);
+    }
+    await aiSignInEnd(session, entry, path, tool, child);
+  }
+
+  // ChatGPT's sign-in by code (root decision 0201 point 10, F19's addendum
+  // of 2026-10-21), the fallback where the page in the Environment browser
+  // cannot be finished: `codex login --device-auth`, without the stand-in
+  // BROWSER, since the person opens OpenAI's page on any device. Codex
+  // prints the page and the one-time code each on a line of its own,
+  // coloured even without a terminal (`counted` reads them plain). Only the
+  // exact page becomes the challenge, and any other address on a line of
+  // its own stops the CLI (`unexpected-url`); the code is the first line of
+  // a code's shape after the one that names it. Then the same end as the
+  // browser sign-in.
+  async function startCodexByCode(
+    session: Session,
+    entry: ToolEntry,
+    path: string,
+  ) {
+    let url: string | undefined;
+    let code: string | undefined;
+    let named = false;
+    const child = spawnLines(
+      [path, "login", "--device-auth"],
+      processEnv("codex"),
+      counted(session, (line) => {
+        if (session.challenge !== undefined) return;
+        if (/^https?:\/\/\S+$/.test(line)) {
+          if (challengeUrl(line, signInPageHosts.codex) !== codexDevicePage)
+            return fail(session, "unexpected-url");
+          url = codexDevicePage;
+        } else if (named && code === undefined && codexDeviceCode.test(line))
+          code = line;
+        else if (/one-time code/i.test(line)) named = true;
+        if (url !== undefined && code !== undefined)
+          setChallenge(session, { kind: "device-code", url, code });
+      }),
+    );
+    track(session, child);
+    await aiSignInEnd(session, entry, path, "codex", child);
+  }
+
+  // The end of an AI CLI's sign-in, by its page or by code: signed in is
+  // what the CLI's own status confirms after it exited 0.
+  async function aiSignInEnd(
+    session: Session,
+    entry: ToolEntry,
+    path: string,
+    tool: AiProvider,
+    child: Streamed,
+  ) {
+    const exitCode = await child.exited;
+    if (!current(session)) return;
+    session.processes.delete(child);
+    if (exitCode !== 0) return fail(session, "tool-exit");
+    const signIn = await probe(entry, path);
+    if (!current(session)) return;
+    if (signIn.state !== "signed-in") return fail(session, "not-confirmed");
+    // Signed in: the running services read the new sign-in (root decision
+    // 0201 point 4) before the session says so.
+    delete session.challenge;
+    session.input?.destroy();
+    delete session.input;
+    session.step = "services";
+    session.expiresAt = now() + servicesMs;
+    notify(session);
+    const reload = environment.reload;
+    const services =
+      reload === undefined
+        ? undefined
+        : await reload(tool, await aiSignedIn(tool)).catch(
+            (): AiServices => ({
+              t3: { state: "failed", reason: "refused" },
+            }),
+          );
+    if (!current(session)) return;
+    finish(session, {
+      kind: "signed-in",
+      tool,
+      ...(signIn.account === undefined ? {} : { account: signIn.account }),
+      ...(signIn.organization === undefined
+        ? {}
+        : { organization: signIn.organization }),
+      ...(services === undefined ? {} : { services }),
+    });
   }
 
   const state = (session: Session): LoginState => {
@@ -946,10 +1375,15 @@ export function createLoginSessions(environment: LoginEnvironment) {
 
   return {
     /** Starts the tool's sign-in, replacing a running session of the same
-     * tool, and waits briefly for the first challenge. */
+     * tool, and waits briefly for the first challenge. `deviceCode`:
+     * codex's sign-in by code instead of its browser sign-in. */
     async start(
       name: string,
-      options: Readonly<{ phone?: string; sshKey?: boolean }> = {},
+      options: Readonly<{
+        phone?: string;
+        sshKey?: boolean;
+        deviceCode?: boolean;
+      }> = {},
     ): Promise<LoginState> {
       const entry = loginTool(name);
       if (entry === undefined || closed)
@@ -958,6 +1392,10 @@ export function createLoginSessions(environment: LoginEnvironment) {
         throw new Error("Only wacli pairs with a phone number");
       if (options.sshKey === true && name !== "gh")
         throw new Error("Only gh links an SSH key");
+      // Claude has no sign-in by code; the catalog tools have their own.
+      if (options.deviceCode === true && name !== "codex")
+        throw new Error("Only codex signs in with a code");
+      const byCode = options.deviceCode === true;
       journal({ tool: name, event: "start" });
       // Ended before a session exists: journaled like every other end.
       const refused = (reason: LoginFailure): LoginState => {
@@ -969,10 +1407,39 @@ export function createLoginSessions(environment: LoginEnvironment) {
         options.phone === undefined ? undefined : normalizePhone(options.phone);
       if (options.phone !== undefined && phone === undefined)
         return refused("invalid-phone");
+      // codex and claude: refused before anything runs where the page could
+      // not return to the CLI, or where the Organization provides the AI.
+      if (isAiProvider(name)) {
+        const blocked = (
+          reason: "no-environment-browser" | "organization-provided",
+        ): LoginState => {
+          const outcome = { kind: "blocked", tool: name, reason } as const;
+          ended(name, outcome);
+          return outcome;
+        };
+        // By code the person opens OpenAI's page on any device: it needs no
+        // Environment browser.
+        if (!byCode && environment.signInPage?.kind === "none")
+          return blocked("no-environment-browser");
+        // Ask only the requested CLI, afresh. A cached page or the other
+        // provider's pool binding cannot decide this sign-in (0201, 0229).
+        const reading = await (name === "codex"
+          ? readCodex(environment, converse, providerReadMs)
+          : readClaude(environment, providerReadMs)
+        ).catch(() => ({ state: "unknown" }) as const);
+        if (reading.state === "provided")
+          return blocked("organization-provided");
+        if (reading.state === "unknown") return refused("provider-unknown");
+      }
       cancelRunning(name);
+      // A gh sign-in or link may change the account or the key: what the
+      // status kept no longer holds.
+      if (name === "gh") environment.sshProofs?.forget();
       const path = await locate(entry);
       if (path === undefined) return refused("not-installed");
-      const lifetime = lifetimes[name as keyof typeof lifetimes];
+      const lifetime = byCode
+        ? lifetimes["codex-device"]
+        : lifetimes[name as keyof typeof lifetimes];
       const session: Session = {
         id: randomBytes(16).toString("hex"),
         tool: name,
@@ -1009,8 +1476,11 @@ export function createLoginSessions(environment: LoginEnvironment) {
               session.connected === true ? "not-confirmed" : "no-challenge",
             );
         });
-      const flow =
-        name === "gh"
+      const flow = isAiProvider(name)
+        ? byCode
+          ? startCodexByCode(session, entry, path)
+          : startAi(session, entry, path, name)
+        : name === "gh"
           ? options.sshKey === true
             ? startGhLink(session, path)
             : startGh(session, entry, path)
@@ -1066,6 +1536,31 @@ export function createLoginSessions(environment: LoginEnvironment) {
       });
     },
 
+    /** claude's code page (F19's addendum of 2026-10-15): the code the page
+     * showed, handed to the waiting CLI as one line of its input, only while
+     * the session's page is one that ends on a code. Never stored, logged or
+     * answered. */
+    code(
+      name: string,
+      handle: string,
+      input: unknown,
+    ): "accepted" | "invalid-code" | "not-waiting" {
+      const running = sessions.get(name);
+      if (
+        running?.id !== handle ||
+        !current(running) ||
+        running.challenge?.kind !== "page" ||
+        !running.challenge.code ||
+        running.input === undefined ||
+        running.input.destroyed
+      )
+        return "not-waiting";
+      const code = signInCode(input);
+      if (code === undefined) return "invalid-code";
+      running.input.write(`${code}\n`);
+      return "accepted";
+    },
+
     cancel(name: string, handle: string): LoginState {
       const running = sessions.get(name);
       if (running?.id !== handle) {
@@ -1087,8 +1582,10 @@ export function createLoginSessions(environment: LoginEnvironment) {
     /** Runs the tool's own logout command and checks the result with its probe. */
     async logout(name: string): Promise<LogoutResult> {
       const entry = loginTool(name);
-      if (entry === undefined) throw new Error("Not a curated catalog tool");
+      if (entry === undefined || isAiProvider(name))
+        throw new Error("Not a curated catalog tool");
       cancelRunning(name);
+      if (name === "gh") environment.sshProofs?.forget();
       const path = await locate(entry);
       if (path === undefined)
         return { kind: "logout-failed", tool: name, reason: "not-installed" };
@@ -1230,12 +1727,13 @@ export function createLoginSessions(environment: LoginEnvironment) {
     /** Resolves when no process of this owner runs any more: the CLI waits
      * for wacli's bootstrap sync before it exits. */
     async settled(): Promise<void> {
-      await Promise.all(
-        [
+      await Promise.all([
+        ...[
           ...background,
           ...[...sessions.values()].flatMap((s) => [...s.processes]),
         ].map((child) => child.exited),
-      );
+        ...cleanups,
+      ]);
     },
 
     /** Drops every session and kills every process: the owner is ending. */
@@ -1246,7 +1744,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
       finished.clear();
       const running = [...background];
       for (const child of running) child.kill();
-      await Promise.all(running.map((child) => child.exited));
+      await Promise.all([...running.map((child) => child.exited), ...cleanups]);
     },
   };
 }
@@ -1254,7 +1752,11 @@ export function createLoginSessions(environment: LoginEnvironment) {
 export type LoginSessions = ReturnType<typeof createLoginSessions>;
 
 // `composio orgs list` prints one JSON array of `{ id, name,
-// is_selected_global_org }` on stdout when stdout is not a terminal.
+// is_selected_global_org }` on stdout when stdout is not a terminal; Lazurio's
+// build adds each one's `created_at` (decision F42, addendum of 2026-10-26).
+// A date that is missing or not a date is left out, never a reason to refuse
+// the list: then the account's default organization is not told, and the
+// person's choice stands.
 export function parseComposioOrganizations(
   stdout: string,
 ): readonly ComposioOrganization[] | undefined {
@@ -1277,6 +1779,7 @@ export function parseComposioOrganizations(
     const {
       id,
       name,
+      created_at: created,
       is_selected_global_org: selected,
     } = item as Record<string, unknown>;
     const label = signInLabel(name);
@@ -1287,7 +1790,18 @@ export function parseComposioOrganizations(
       organizations.some((entry) => entry.id === id)
     )
       return undefined;
-    organizations.push({ id, name: label, current: selected === true });
+    const createdAt =
+      typeof created === "string" &&
+      created.length <= 64 &&
+      !Number.isNaN(Date.parse(created))
+        ? created
+        : undefined;
+    organizations.push({
+      id,
+      name: label,
+      current: selected === true,
+      ...(createdAt === undefined ? {} : { createdAt }),
+    });
   }
   return organizations;
 }
