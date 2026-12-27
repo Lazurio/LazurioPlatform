@@ -45,7 +45,9 @@ const themeValues = Object.fromEntries(
 // `--lazurio-buddy-bottom`, and removed nothing; its addendum of 2026-10-25
 // added the property `--lazurio-buddy-clearance`, and removed nothing; F36's
 // addendum of 2026-11-17 added the font family "Inter Variable", and removed
-// nothing.
+// nothing; its addendum of 2026-12-26 added `<lazurio-screen>` with its
+// attributes and its event, and `screens` and `current` on
+// `<lazurio-tools>`, and removed nothing.
 
 test("the promised interface v1 is exactly this", () => {
   expect(JSON.parse(JSON.stringify(shellElementInterface))).toEqual({
@@ -57,8 +59,9 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-buddy": ["lang", "version"],
       "lazurio-new-tab": ["strip", "tools", "focus-address", "lang"],
       "lazurio-environment": ["environment", "lang", "space"],
-      "lazurio-tools": ["layout", "lang"],
+      "lazurio-tools": ["layout", "lang", "screens", "current"],
       "lazurio-profile": ["layout", "lang"],
+      "lazurio-screen": ["screen", "at", "lang"],
     },
     layouts: {
       "lazurio-tools": ["rows", "tiles"],
@@ -72,6 +75,7 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-new-tab",
       "lazurio-theme",
       "lazurio-guide",
+      "lazurio-screen",
     ],
     document: {
       "data-lazurio-shell": ["host"],
@@ -151,6 +155,7 @@ test("the elements keep every promised name", async () => {
   // is the one that names an Environment (F39's addendum of 2026-10-12).
   const newTab = await readFile("src/shell/new-tab-element.ts", "utf8");
   const environment = await readFile("src/shell/identity-element.ts", "utf8");
+  const screen = await readFile("src/shell/screen-element.ts", "utf8");
   const bubbleView = await readFile("src/shell/buddy-element.ts", "utf8");
   const observed = (className: string, text = source) => {
     const at = text.indexOf(`class ${className} `);
@@ -174,6 +179,8 @@ test("the elements keep every promised name", async () => {
     expect(observed("LazurioTools")).toContain(attribute);
   for (const attribute of shellElementInterface.elements["lazurio-profile"])
     expect(observed("LazurioProfile")).toContain(attribute);
+  for (const attribute of shellElementInterface.elements["lazurio-screen"])
+    expect(observed("LazurioScreen", screen)).toContain(attribute);
   for (const method of shellElementInterface.methods["lazurio-profile"])
     expect(source).toMatch(new RegExp(`^  ${method}\\(\\): `, "m"));
   for (const name of [
@@ -184,12 +191,15 @@ test("the elements keep every promised name", async () => {
     "lazurio-buddy",
     "lazurio-tools",
     "lazurio-profile",
+    "lazurio-screen",
   ])
     expect(source).toMatch(
       new RegExp(`customElements\\.define\\(\\s*"${name}",`),
     );
   for (const event of shellElementInterface.events)
-    expect(`${source}${newTab}`).toContain(`new CustomEvent("${event}"`);
+    expect(`${source}${newTab}${screen}`).toContain(
+      `new CustomEvent("${event}"`,
+    );
   // The rail width and the tone in the script, the colour roles in the
   // styles of both elements, where Buddy's launcher stands in the bubble's
   // (decision F60). The launcher's corner stays declared but is no longer

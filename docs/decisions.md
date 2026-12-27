@@ -7112,7 +7112,11 @@ download, a ZIP of a whole folder, and from the chat a link that opens in the br
      the page downloads through `/api/files/download` with it.
    - `GET /api/files/list?path=<folder>` answers `{ path, entries: [{ name, kind, size,
      modifiedAt }] }`, folders first, then names as people read them (numbers by value,
-     case and accents ignored); `size` is `null` for a folder.
+     case and accents ignored); `size` is `null` for a folder. *(Since F36's addendum of
+     2026-12-26: with `&contents=1` each entry also has `contents`, how many visible files
+     and folders a folder holds itself, `null` for a file, for a folder of more than 1,000
+     names and for one that cannot be read. The Files screen shows it; without the
+     parameter the answer is unchanged.)*
    - A download (`GET|HEAD /api/files/download?path=<file>` and the file case above;
      locally a `HEAD` needs the page's `Origin`, as every request but a `GET` does) is
      an attachment under the name it was asked for (through a link the link's name, as
@@ -9954,6 +9958,56 @@ handover permits it** (point 1), so no page changes without that permission.
 Verified in a real browser
 (`tests/shell-viewer-browser.test.ts`), by unit tests (`tests/shell-panel.test.ts`) and with
 a local build of the consumer (Lazurio/lazurio-chat#22) over synthetic data.
+
+### F36 addendum of 2026-12-26: a screen of the Platform inside Chat
+
+Apps, Files and Integrations of the Launchpad belong inside Lazurio Chat, as Settings does,
+and not on pages Chat leads away to. Two ways were built and compared: the Platform's page
+in a frame, and the Platform's component loaded into Chat's own page. An owner approved the
+frame on 2026-12-26, with the condition that it is proved on Files before more screens
+stand on it (Verified, below).
+
+1. **`<lazurio-screen screen at lang>`** (interface v1, additive) frames the Launchpad's
+   page `/screen/<name>` on the origin of the current Environment's Launchpad. `screen` is
+   one of `screenNames`, `at` a place inside it: one string whose meaning only the screen
+   knows, the empty one its start. The event `lazurio-screen` says where the screen wants to
+   go (`{kind: "navigate", at}`) or that Escape was not used in it (`{kind: "close"}`).
+2. **Chat owns the address, the history and the way back.** The page never touches either.
+   It asks, Chat changes its own address and sets `at` again. A folder is therefore one step
+   of one history, and a reload, a copied link and Back work as everywhere else in Chat.
+3. **The Platform owns the data, the access and what is drawn.** The page reads the
+   Launchpad same-origin. No message carries a session, a token, an address outside the
+   screen or anything of a conversation. Chat hands over the language, whether it is dark
+   and its colours under the names both have (`screenThemeRoles`), each checked before it is
+   used.
+4. **Only the Environment's own Chat may place a screen.** The page's `frame-ancestors`
+   names that origin alone, and the page answers only it. The page and its files exist only
+   where the handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere they
+   are 404. It loads nothing from other origins. The frame is sandboxed: no navigation of the app around
+   it, and a tab opened from it is a normal one.
+5. **Silence is said outside the frame.** A page that is not `ready` within 5 seconds of being
+   asked for, one of another protocol version and one that lost its session are covered by the
+   element's own words, with the way to open the page in a tab and to try again. A page is
+   `ready` once the code of its screen has loaded. Coming back from that tab
+   tries again by itself. A screen this release does not have is said in the same place, so a
+   newer Chat works over an older Platform; an older Chat over a newer Platform places no
+   screens and its panel leads to the Launchpad's pages as before.
+6. **A sensitive step gets a tab of its own**: signing in, a consent, a key or a password, a
+   payment, a removal that cannot be undone. The frame shows its state and leads there.
+7. **`<lazurio-tools screens current>`** takes the addresses of the screens the host draws
+   itself, on its own origin, and the one it shows. Its links to those lead inside the app.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The Platform's component in Chat's own page | No frame, its keys and its scroll are the app's. It also needs the Launchpad's API open to another origin, runs the Platform's code with Chat's session, and ties the releases of both together; rejected as the first choice, kept as the way out if the frame fails |
+| Writing the screens in Chat | A second Launchpad in a fork, with every rule and access check twice; rejected |
+| The frame keeps its own history | Back then walks two histories in an order no person can tell; rejected |
+
+Verified in a real browser by `tests/shell-screen-browser.test.ts` over a real hosted
+Launchpad on two origins, by unit tests (`tests/shell-screen.test.ts`,
+`tests/launchpad-web.test.ts`) and in the consumer (Lazurio/lazurio-chat#41). Not verified
+yet, and needed before a release: Safari on a Mac and an iPhone, Lazurio App, and the real
+gateway of an Environment.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
@@ -25402,3 +25456,38 @@ main took F73 for an Organization's tools (#992), so people's computers are F75.
   pairing's write and the removed computer stays removed.
 - `tests/computers-broker.test.ts`: commands with a password and a token leave only their exit
   codes in the history.
+
+## F76 — The Platform's web: new screens on the stack of T3 Code, in a package of their own
+
+**Approved by an owner on 2026-12-26 for the screens inside Lazurio Chat (Beta).** The
+Launchpad's pages are written by hand in DOM and CSS. The screens that show inside Chat
+(F36's addendum of 2026-12-26) must look and behave like the rest of it, and take its
+changes with it, so they are written anew instead of being moved.
+
+1. **One package, `apps/web`**, in this repository: React, Tailwind, Base UI, Effect atoms and
+   `gt-react`, at the versions of the T3 Code release Chat is built on. The Launchpad's core,
+   its API and its pure rules (`src/launchpad/*-view.ts`) stay where they are and are imported;
+   how the old pages draw is not carried over. There is no second core and no beta branch.
+2. **T3 Code's components are taken over, not rewritten.** `upstream.json` names each file with
+   its hash, the release and the commit; they keep their paths, are never edited here, and
+   `scripts/upstream.ts` takes the next release. A test compares the hashes. An adapted file is
+   listed as such. The licence is in the package (MIT, `LICENSE.t3code`).
+3. **Icons are Lazurio's own**, drawn for the target design. T3's components import
+   `lucide-react`; an alias gives them Lazurio's, and Lucide's only where there is none.
+4. **Built by Bun into the executable**, as the shell's script is, and loaded when a screen is
+   first asked for. Nothing is added to a page of today's Launchpad. The shell's script, which
+   every app loads, takes on only `<lazurio-screen>` and its protocol (9 kB, 2 kB compressed)
+   and stays free of React.
+5. **Each screen replaces one page of the Launchpad in time.** Until then both work over the
+   same API, and an Environment without Chat's own panel sees no change.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Go on in the Launchpad's hand-written DOM | No new dependencies. Every component of Chat would be drawn a second time and drift with each release of T3; rejected |
+| Move the old pages into the package | Two ways of drawing in one screen, and the old one never ends; rejected |
+| Vite as T3 Code has it | The same tool as Chat. A second bundler beside the one that already builds the shell and the executable, for no difference in the result; not now |
+| A package shared by Chat and the Platform | One copy of the components, and a release of one waits for the other; not before the copy proves to be a burden |
+
+Costs: 24 packages in the files a screen loads (their licences are served beside them), and
+the translation generator `gt` with its dependencies in development. Taking the way back is
+removing `apps/web`, the routes in `src/launchpad/web.ts` and the workspace.

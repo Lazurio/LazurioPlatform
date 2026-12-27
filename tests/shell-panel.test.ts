@@ -7,6 +7,7 @@ import {
 } from "../src/shell/contract";
 import { mergeAccount } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
+import { parseHostScreens } from "../src/shell/screen-protocol";
 import { panelTools } from "../src/shell/view";
 import { accountDocument } from "./fixtures/account-document";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
@@ -100,4 +101,34 @@ test("the panel's tools are the current Environment's own pages", () => {
   expect(panelTools(parsed({ current: null }), shellMessages("en"))).toEqual(
     [],
   );
+});
+
+test("a tool whose screen Chat draws itself leads to Chat's own address, the others stay", () => {
+  const tools = (screens: string | null) =>
+    panelTools(
+      parsed({ environments: [{ ...own, apps: { ...own.apps } }] }),
+      shellMessages("en"),
+      parseHostScreens(screens),
+    ).map(({ label, href }) => [label, href]);
+  const { apps } = own.apps;
+  expect(tools('{"files":"/lazurio/files"}').slice(0, 3)).toEqual([
+    ["Apps", apps],
+    ["Files", "/lazurio/files"],
+    ["Integrations", `${apps}integrations`],
+  ]);
+  // Anything but a path of the page's own origin is as if it were not there.
+  for (const wrong of [
+    null,
+    "",
+    "files",
+    "[]",
+    '{"files":"https://example.com/"}',
+    '{"files":"//example.com"}',
+    '{"files":"/\\\\example.com"}',
+    '{"files":"javascript:alert(1)"}',
+    '{"files":7}',
+    '{"unknown":"/lazurio/unknown"}',
+  ])
+    expect(tools(wrong)).toEqual(tools(null));
+  expect(tools(null)[1]).toEqual(["Files", `${apps}files`]);
 });
