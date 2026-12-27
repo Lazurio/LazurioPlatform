@@ -1326,6 +1326,8 @@ button.memory-icon { display: inline-grid; width: 30px; height: 30px; padding: 0
 .memory-icon .icon { width: 16px; height: 16px; }
 @media (hover: hover) and (pointer: fine) { .memory-icon:hover { background: var(--lz-gray-50); color: var(--lz-ink); } }
 .memory-icon:active { transform: scale(0.97); transition: transform 0.12s ease-out; }
+.memory-image-note { position: absolute; z-index: 1; right: 12px; bottom: 54px; max-width: calc(100% - 24px); margin: 0; padding: 8px 12px; border: 1px solid var(--lz-line); border-radius: 6px; background: var(--memory-paper); color: var(--fg); font-size: 13px; text-wrap: pretty; }
+.memory-image-note:empty { display: none; }
 .memory-count[hidden] { display: none; }
 .memory-count { position: absolute; left: 8px; bottom: 8px; margin: 0; padding: 2px 4px; border-radius: 4px; background: color-mix(in srgb, var(--memory-paper) 85%, transparent); color: var(--lz-ink-faint); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .memory-note { display: flex; min-width: 0; min-height: 0; flex-direction: column; border-left: 1px solid var(--lz-gray-100); background: var(--memory-paper); }
@@ -2200,7 +2202,8 @@ button.buddy-fix { font-size: 13px; }
 <button type="button" class="ghost memory-icon memory-gear" id="memory-gear" aria-controls="memory-settings" aria-expanded="false"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></button>
 <aside class="memory-set" id="memory-settings" hidden></aside>
 <p class="memory-nothing" id="memory-nothing" role="status" data-message="memoryNothingShown" hidden>No memory matches the filter.</p>
-<div class="memory-zoom"><button type="button" class="ghost memory-icon" id="memory-zoom-in"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button type="button" class="ghost memory-icon" id="memory-zoom-out"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><button type="button" class="ghost memory-icon" id="memory-zoom-fit"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button></div>
+<div class="memory-zoom"><button type="button" class="ghost memory-icon" id="memory-zoom-in"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button><button type="button" class="ghost memory-icon" id="memory-zoom-out"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button><button type="button" class="ghost memory-icon" id="memory-zoom-fit"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button><button type="button" class="ghost memory-icon" id="memory-image"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg></button></div>
+<p class="memory-image-note" id="memory-image-note" role="status"></p>
 <p class="memory-count" id="memory-count"></p>
 </div>
 <aside class="memory-note" id="memory-note" data-guide="memory-note" hidden></aside>
