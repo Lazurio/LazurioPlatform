@@ -121,7 +121,7 @@ function TemplateWindow({ offer }: Readonly<{ offer: MarketplaceOffer }>) {
   return (
     <span
       aria-hidden
-      className="flex aspect-[16/10] w-full flex-col bg-card bg-linear-135 from-primary to-primary/65 px-4.5 pt-4.5"
+      className="flex aspect-[16/10] w-full flex-col bg-card bg-linear-135 from-primary to-primary/65 px-4.5 pt-4.5 dark:from-primary/80 dark:to-primary/50"
     >
       <span className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-t-[0.625rem] bg-card shadow-lg">
         <span className="flex h-5 shrink-0 items-center gap-1 border-b px-2 text-[0.5625rem] text-muted-foreground">
@@ -133,7 +133,7 @@ function TemplateWindow({ offer }: Readonly<{ offer: MarketplaceOffer }>) {
           ))}
           <span className="mx-auto truncate font-medium">{offer.id}</span>
         </span>
-        <span className="grid min-h-0 flex-1 place-items-center bg-muted">
+        <span className="relative grid min-h-0 flex-1 place-items-center bg-muted">
           {src && src !== failed ? (
             <img
               src={src}
@@ -141,7 +141,7 @@ function TemplateWindow({ offer }: Readonly<{ offer: MarketplaceOffer }>) {
               loading="lazy"
               decoding="async"
               referrerPolicy="no-referrer"
-              className="size-full min-h-0 object-cover object-left-top dark:brightness-90"
+              className="absolute inset-0 size-full object-cover object-left-top dark:brightness-90"
               onError={() => setFailed(src)}
             />
           ) : (

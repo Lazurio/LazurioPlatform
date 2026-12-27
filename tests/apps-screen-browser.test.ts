@@ -654,12 +654,13 @@ test.skipIf(!runs)(
         `${card(second.id)}.querySelector('img').src.startsWith("https://raw.githubusercontent.com/")`,
       ),
     ).toBe(false);
-    // A card without its picture takes no less room than one with it.
-    expect(
-      await tab.frame(
-        `${card(second.id)}.offsetHeight === ${card(first.id)}.offsetHeight`,
-      ),
-    ).toBe(true);
+    // The picture's window takes the same room with the picture and without.
+    for (const { id } of [first, second])
+      expect(
+        await tab.frame(
+          `(({ width, height }) => width / height)(${card(id)}.firstElementChild.getBoundingClientRect())`,
+        ),
+      ).toBeCloseTo(1.6, 2);
   },
   60_000,
 );
