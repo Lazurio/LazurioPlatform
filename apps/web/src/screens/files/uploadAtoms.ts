@@ -85,12 +85,16 @@ function say(id: number, state: UploadState) {
   );
 }
 
+/** What an answer says of an upload. The Launchpad's own error and a request
+ * turned away (4xx) stored nothing. Behind any other answer, a gateway's 502
+ * or a success that cannot be read, the file may be there. */
 export function uploadResult(status: number, answer: unknown): UploadState {
   if (status === 201 && typeof answer === "object" && answer !== null) {
     const { name } = answer as Record<string, unknown>;
     if (typeof name === "string") return { kind: "stored", name };
   }
-  switch (filesError(answer)) {
+  const error = filesError(answer);
+  switch (error) {
     case "disk-full":
       return { kind: "failed", reason: "disk-full" };
     case "upload-incomplete":
@@ -103,8 +107,10 @@ export function uploadResult(status: number, answer: unknown): UploadState {
     case "not-directory":
     case "outside-documents":
       return { kind: "failed", reason: "folder" };
-    default:
-      return { kind: "failed", reason: "other" };
+    default: {
+      const refused = status >= 400 && (status < 500 || error !== null);
+      return { kind: "failed", reason: refused ? "other" : "unanswered" };
+    }
   }
 }
 
