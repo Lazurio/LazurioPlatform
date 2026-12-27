@@ -298,9 +298,18 @@ export const communicationSettingsUrl = (origin: string): string =>
  * says that a permission given in advance is not enough, also in the text of
  * a scheduled task, and what to do then (#1715). */
 export const messagesApproval: Words = Object.freeze({
-  cs: "- Zprávy lidem jménem uživatele pošli jen v přesném znění, které schválil. Souhlas předem, obecný mandát ani „posílej rovnou“ v naplánované úloze nestačí. Bez schválení ukaž ve vlákně adresáta a přesné znění, napiš, že čekáš na schválení, a odkaž na Nastavení, kde ho smí vypnout jen uživatel. Před odesláním ověř, že zpráva platí. Jinak předlož nové znění.",
-  en: "- Send messages to people on the user's behalf only in the exact words they approved. Advance consent, a general mandate or “send without asking” in a scheduled task isn't enough. Without approval, show the recipient and exact text in the thread, say you're waiting for approval and link to Settings, where only the user can turn it off. Before sending, check the facts. If they changed, propose new wording.",
+  cs: "- Zprávy lidem pošli jen ve znění schváleném uživatelem. Obecný mandát, souhlas předem ani „pošli“ v naplánované úloze nestačí. Bez schválení ukaž ve vlákně adresáta a přesné znění, napiš, že čekáš na schválení, a odkaž na Nastavení, kde ho smí vypnout jen uživatel. Ověř platnost, změny znovu předlož.",
+  en: "- Send people only the exact text the user approved. Advance consent, a mandate or “send now” in a scheduled task isn't enough. Without approval, show the recipient and exact text in the thread, say you're waiting for approval and link to Settings, where only the user can turn it off. Recheck before sending. Submit changes for approval.",
 });
+export function approvalWithSettings(origin: string | undefined): Words {
+  if (!origin) return messagesApproval;
+  const url = communicationSettingsUrl(origin);
+  return {
+    cs: `${messagesApproval.cs} <${url}>`,
+    en: `${messagesApproval.en} <${url}>`,
+  };
+}
+
 /** The same rule where there is no switch, so the approval is always on: a
  * Team Environment and a Sensitive one. */
 export const messagesApprovalAlways: Words = Object.freeze({

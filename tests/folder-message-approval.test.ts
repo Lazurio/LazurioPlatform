@@ -13,6 +13,7 @@ import { renderBuddyAgents } from "../src/folder/buddy-gen4";
 import { runFolderInstructionsCommand } from "../src/folder/instructions-cli";
 import type { MachineBinding } from "../src/folder/machine-binding";
 import {
+  approvalWithSettings,
   messagesApproval,
   messagesConsent,
   ownInstructionsAllowed,
@@ -129,6 +130,9 @@ posix(
       expect(after).toEqual(kept);
       for (const agents of [await f.chat(), await f.buddy()]) {
         expect(agents).toContain(messagesApproval[locale]);
+        expect(agents).toContain(
+          `${f.machine.entry?.externalOrigin}/settings/communication`,
+        );
         expect(agents).not.toContain(messagesConsent[locale]);
       }
       expect((await f.json("message-approval")).result).toMatchObject({
@@ -153,7 +157,9 @@ posix(
         revision: revision + 1,
         messagesWithoutApproval: true,
       });
-      const approval = messagesApproval[locale];
+      const approval = approvalWithSettings(f.machine.entry?.externalOrigin)[
+        locale
+      ];
       const consent = messagesConsent[locale];
       for (const [on, off] of [
         [chat, await f.chat()],
