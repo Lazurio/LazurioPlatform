@@ -3,6 +3,15 @@
   "ced45cf9cd0b2fef": "Zatím není hotové",
   "d1e37949be64f38d": "Zavřít",
   "3fa8f2db539948b2": "Načítám",
+  "dc78f34938e5ebe2": [
+    "Oblíbená aplikace: ",
+    [
+      "name"
+    ]
+  ],
+  "1de4c7cc84a53fc5": "Nová aplikace",
+  "bb9aa144448010f4": "Popište ji agentovi a ten připraví žádost pro Admina Organizace.",
+  "9f585fa4ec9c239f": "Popište ji a agent ji postaví s vámi.",
   "a2574f8f3909bcee": "Stáhnout",
   "8bbacd934c9c0f5a": "Vidíte jen začátek. Celý soubor si stáhněte.",
   "cc928c57a2ddec1a": "Soubor je prázdný.",
@@ -12,6 +21,35 @@
   "8f1f7fa05825af7f": "Složku se nepodařilo načíst.",
   "e4c2c55f50e86723": "Otevřít Soubory",
   "54aa046892677e0e": "Zkusit znovu",
+  "62d108a1c0910cf0": "Aplikace",
+  "9a84a86c93b7ce21": "Hledat aplikaci",
+  "a47b0908c3d827ed": "Aplikace se nepodařilo načíst.",
+  "9d7d067cc6f98991": "Aplikace se nepodařilo znovu načíst, takže přehled nemusí být aktuální.",
+  "7262226b77844e6a": "Zrušit hledání",
+  "9dc38be6e76ac2d9": "Hledání neodpovídá žádná aplikace.",
+  "91d323d2804be1f1": "Zatím tu není žádná Organizace, a proto ani aplikace.",
+  "942f3954475af38b": "Další v Aplikacích",
+  "2169c8a2b26b10cc": "Šablony aplikací",
+  "3625049ca3119da9": "Skilly",
+  "89a3785eaca40d44": "Osobní preference",
+  "042b498c58dc4402": "Trezor",
+  "78807d2cfb173b59": "Automatizace",
+  "cbc327ef10ca4302": "Načítám aplikace…",
+  "fa9f4f605b7c3e60": "Oblíbené",
+  "5bb94761835c3a6c": "Ostatní aplikace",
+  "15166c1be00d83be": "Nedostupné",
+  "c733130d468507cb": "Osobní preference se nepodařilo načíst.",
+  "d1e02e90c9a22b18": "Toto Prostředí nepatří jednomu člověku, a proto v něm osobní pokyny pro agenty nejsou.",
+  "08c69022a41754dc": "Tón agentů a to, co smějí odeslat jen s vaším schválením, nastavíte v Nastavení.",
+  "82d9625338708d43": "Otevřít Nastavení",
+  "8f8a9426a5f37c41": "Načíst uložené znění",
+  "f3d098bea18ce46d": "Zpět do Aplikací",
+  "0a085ac1cf9d4ed3": "Tady uvidíte, co vaši agenti umějí, a budete to moct zapnout nebo vypnout. Do té doby se zeptejte agenta v konverzaci.",
+  "4aa0229d97fef38d": "Otevřít Trezor",
+  "30ff214bd54f3904": "Trezor tu zatím není. Otevře se ve vlastní kartě.",
+  "41e0744a96dcde05": "Hotové aplikace, ze kterých můžete vyjít. Vybranou přidá agent a přizpůsobí ji vám.",
+  "82aba162b8b8fe61": "Šablony se nepodařilo načíst.",
+  "394a1166087ce6fd": "Zatím tu nejsou žádné šablony.",
   "e80ac53c256085a3": "Soubory",
   "3b89afbe41e33667": "Cesta ke složce",
   "4dc325190ba3628c": [
@@ -150,12 +188,188 @@
     ]
   ],
   "744985ab3a0d1e4e": "Zrušit",
+  "d35254d57d471af6": "Napojení",
+  "99dc2bc33b72657d": "Účty",
+  "b93d7d26051783d3": "Jak to funguje",
+  "fe39aead201acfe6": "Připojený účet používají všichni agenti tohoto Prostředí.",
+  "5bb63ca3e0077c3a": "Do Aplikace se přihlásíte svým účtem Lazurio. Přihlášení zůstává v tomto Prostředí.",
+  "cf28759a114cf4d7": [
+    "Připojuje se přímo: přihlásíte se u služby ",
+    [
+      "name"
+    ],
+    ". Přihlášení zůstává v tomto Prostředí."
+  ],
+  "671e005187e3bb8c": "Připojuje se přes Composio, službu jiné firmy, která přihlášení drží. Nejdřív se přihlásíte do Composia.",
+  "aac56a88ef5f31d2": "Připojuje se přes Composio, službu jiné firmy, která přihlášení drží.",
+  "d48c728e9a86e579": [
+    "Obsluhuje ji nástroj ",
+    [
+      "tool"
+    ],
+    " tohoto Prostředí. Přihlášení změníte v nástrojích."
+  ],
+  "714e8f10b64ff29a": [
+    "Připojuje se nástrojem ",
+    [
+      "tool"
+    ],
+    " tohoto Prostředí."
+  ],
+  "2415dbf39cc5d418": "Přihlašuje se přes firemní aplikaci, kterou Admin Organizace nastaví jednou pro všechny.",
+  "0f99e0f9a32ee7db": "Composio je služba jiné firmy. V Organizaci ho povoluje její Admin.",
+  "9298ad020fe55228": "V tomto Prostředí ji nemá co připojit.",
+  "739bc53e56694bf4": "Pouští k sobě jen vybrané programy. O připojení požádejte agenta v Claude Code nebo Codexu; tady vidět nebude.",
+  "23fff7018c58fda9": "Zápis funguje, jen když ji připojí agent v Claude Code nebo Codexu. To tady vidět nebude.",
+  "54696ff0d5fe1b8e": "Připojit",
+  "99d47886a56b92c6": "Přihlásíte se do něj jednou a další aplikace pak připojujete odsud.",
+  "01027413e2544f0c": "Provozuje ho jiná firma. Drží přihlášení k aplikacím, které přes něj připojíte.",
+  "b518ba7d2e786b3e": "Mít ho nemusíte. Ostatní aplikace se připojí i bez něj.",
+  "bcb402102ef893b9": "Co to je?",
+  "e5927c07a419c262": "Co je Composio?",
+  "beed6c22990cf939": [
+    "Služba, která propojí Lazurio s aplikacemi, které samo připojit neumí. Aplikací z tohoto seznamu přes ni jde: ",
+    [
+      "count"
+    ],
+    "."
+  ],
+  "1219b3daad464ccf": "Služba, která propojí Lazurio s aplikacemi, které samo připojit neumí, třeba Outlook, Slack nebo Trello.",
+  "1b6bcf7ef4d56e50": "Tady je vypnuté. V Organizaci ho povoluje její Admin.",
+  "10da7d087cc8511f": "Zavřít",
+  "0f44c2e0617bd9c2": "Účet bez názvu",
+  "efe494823426a7f9": "Přihlásit znovu",
+  "f7fb3d2fbe739eec": "Dokončit",
+  "c692c133fd042255": "Odpojit",
+  "86a99c2fdac34df7": "Spravovat",
+  "d49482589fd0dee7": "+ Účet",
+  "70a487ed4333624d": "Co je potřeba",
+  "1da469c629fc3dbf": "Připojit znovu",
+  "be53fcb88a74fd09": "Upravit",
+  "7c16da895b8f6c2a": "Aktualizovat",
+  "c67f4d709e4519f6": "Napojení se nepodařilo načíst.",
+  "5430f6b2fdc30446": "Otevřít Integrace",
+  "c5ffa9540cff7aa3": "Tato aplikace mezi napojeními není.",
+  "bb451a540ee6aba9": "Zkontrolovat napojení",
+  "d4fd34a7dc28ad2b": "Hledat aplikaci",
+  "41e06925933efc89": "Kontroluji napojení…",
+  "861ca0e8903bf8c9": "Napojení se nepodařilo načíst znovu. Vidíte jejich předchozí stav.",
+  "406334700447a3b2": "Nástroje tohoto Prostředí se nepodařilo načíst.",
+  "1a18538581271533": "Přímá napojení se nepodařilo načíst. Nová teď připojit nejde.",
+  "b413ea62842e2dfc": "Napojení přes Composio se nepodařilo načíst.",
+  "ef515d5620dec7df": "Nepodařilo se ověřit, které Aplikace Organizace smíte používat.",
+  "6ec964754de2f808": "Načítám napojení…",
+  "cb5e33098e07a648": [
+    "Nalezené aplikace: ",
+    [
+      "count"
+    ]
+  ],
+  "189f0ba3e3edc4ca": "Výsledky hledání",
+  "9a38adbf0fc9d21a": "Vaše napojení",
+  "a6945342bd129f76": "Teď nejde ověřit",
+  "757120ac52be1d5f": "Teď se nepodařilo zjistit, jestli jsou připojené. Co jste připojili, zůstává připojené.",
+  "5c6c9c1200507768": [
+    "Zobrazit všechny (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "7349dd9d050abcc2": "Co připojit?",
+  "83d3274ac358f073": "Přidat další",
+  "a2771901b7b37388": "Obor aplikací",
+  "f4f035037ac532aa": "Nenašli jste aplikaci?",
+  "43cdbce5d6c45699": "Pokud má MCP server, můžete ho přidat.",
+  "789bb57bf5468137": "Může ji mít Composio. Pokud má MCP server, můžete ho přidat.",
+  "1e0b748d31293258": "Vlastní MCP server teď přidat nejde: přímá napojení v tomto Prostředí nefungují.",
+  "53fc9eb17731638e": "Hledat v Composiu",
+  "d5018072aae29407": "Přidat vlastní MCP server",
+  "4059c17d167ecc56": "Aplikace vaší Organizace",
+  "a8a38d63c2ea61a0": "Pošta a kalendář",
+  "eabbcbffe1823d7f": "Komunikace",
+  "551e472731923f02": "Dokumenty a soubory",
+  "70ec804689c986a6": "Projekty a úkoly",
+  "483ab8e35e5cf3a4": "Obchod a CRM",
+  "9cf081dbd1cf227d": "Vývoj",
+  "01dbb550592e3abf": "Marketing",
+  "c383bd973a731291": "Finance",
+  "1ba73c78066f8f9d": "Ostatní",
+  "9b9d5d0fde9affc6": "Vlastní MCP servery",
+  "479399190a553894": "Organizace",
+  "87b9a691320a0874": "Pošta",
+  "2f0785ddbef95e07": "Dokumenty",
+  "ecba5df38e97ffdd": "Projekty",
+  "1753a59631047767": "Obchod",
+  "522719c640c15e2e": "Vlastní",
+  "e8a0a5d48277d3d9": [
+    [
+      "name"
+    ],
+    " · přihlášení vypršelo"
+  ],
+  "ff3140ce52a19808": [
+    [
+      "name"
+    ],
+    " · přihlášení není dokončené"
+  ],
+  "dd930d95f9993186": [
+    [
+      "name"
+    ],
+    " · nefunguje"
+  ],
+  "b18f0e7202215ea1": [
+    [
+      "name"
+    ],
+    " · teď nejde ověřit"
+  ],
+  "88cc9b4c88bd7f45": [
+    [
+      "name"
+    ],
+    " · navíc, nepoužívá se"
+  ],
+  "f3f59a25e91d8796": [
+    "Připojeno nástrojem ",
+    [
+      "tool"
+    ]
+  ],
+  "923433741e1c10a2": "Připojeno",
+  "649262eb5e1f6479": "Připojí ji agent v Claude Code nebo Codexu.",
+  "bcfb6cbce840a317": "Firemní aplikace u Googlu ještě není nastavená.",
+  "224032065eddb3ea": "Firemní aplikace u Microsoftu ještě není nastavená.",
+  "485282832937ffe2": "Její firemní aplikace ještě není nastavená.",
+  "a0a6f10d28354f6c": "Připojuje se přes Composio, které je tady vypnuté.",
+  "afaead660668424a": "Tady připojit nejde.",
+  "9052ec822facbcc8": "Přihlášení vypršelo",
+  "8163329a8cb5c22b": "Přihlášení není dokončené",
+  "6b99bc3635144af0": "Agenty k ní teď nejde připojit.",
+  "c4bc1878f175a6a3": "Agenti ji zatím nepoužívají.",
+  "94530ab1f90b94fa": "Připojeno, ale přihlášení vyprší",
+  "5ada4dd68270c9ff": "Přidáno",
+  "555a0a2d8f152b5f": [
+    "Připojeno · nástroje: ",
+    [
+      "count"
+    ]
+  ],
+  "3d7a303d3e2151e2": "Spouští se…",
+  "db330a304b3c7a17": "Nepřipojeno",
+  "f15e42c56390d9ad": "Nepodařilo se spustit",
+  "44e3b628023e51ae": "Připojeno. Aktualizujte ho, aby tu šly účty odpojovat.",
+  "aba5d5634bdb82a5": "Nepracuje v organizaci tohoto Prostředí.",
+  "28814cbc2ec70cd8": "Připojeno, ale agenti ho nepoužívají: v nástrojích je vypnuté.",
+  "2dce20e35519f7ec": "Služba, přes kterou připojíte další aplikace, třeba Outlook, Slack nebo Trello.",
+  "9aab4d009646cee6": "Služba pro další aplikace, třeba Outlook, Slack nebo Trello. Tady je vypnutá.",
   "f43086c5880f5b5d": "Účet Lazurio",
   "b333449442504dc9": "Otevřít účet",
   "c9fc001975c0a02d": "Účet se tu nepodařilo načíst",
   "1a94dd3c29003a13": "Jméno, přihlášení a přístupy najdete přímo v účtu.",
   "341c6c48269c64ad": "Jméno, fotku a e-mail změníte v účtu.",
-  "86a99c2fdac34df7": "Spravovat",
   "d0e591f300bfefff": "Přihlášení",
   "3bb18bfe8c40c689": "Jestli je propojené, ukáže účet.",
   "f5416717675d12c3": "Propojeno",
@@ -334,7 +548,6 @@
   "3865f110e2d5f351": "Agenti mohou pracovat v aplikacích na vašem počítači, když to na něm povolíte v Lazurio App.",
   "27ae01270db80aba": "Žádný počítač není připojený",
   "a12f88cbdbb4b89e": "Na schváleném počítači s macOS nebo Windows otevřete v Lazurio App část Agent Desktop a zapněte ovládání pro toto Prostředí.",
-  "923433741e1c10a2": "Připojený",
   "52a8b68a622d5f01": "Aktualizuje se, asi za minutu bude zpět",
   "c4955b010c0c6a0a": "Odpojený",
   "8185c9f442ef2d49": "zatím bez činnosti",
@@ -421,7 +634,6 @@
   "85178b3c3e34a8c8": "Neuloženo: téma se mezitím změnilo jinde. Vybrané je teď to aktuální.",
   "59c3dcd094abd5b4": "Neuloženo: veřejné Prostředí má téma pevné.",
   "9ed1ffa9a1465a02": "Téma se nepodařilo změnit. Zkuste to znovu.",
-  "042b498c58dc4402": "Trezor",
   "9f9cbf51eed8c70f": "Hesla a klíče, se kterými tady agenti pracují.",
   "25a0445632679593": "Dokončete své přihlášení do Trezoru",
   "706541a61980a051": "Pak můžete hesla přidávat a měnit.",
@@ -433,13 +645,11 @@
   "6e098f61a6c55f96": "Propojte svůj Bitwarden",
   "15129ddb97e2b040": "Agenti zatím používají starý trezor sítě. Po propojení vašeho Bitwardenu budou používat ten nový; co zůstane ve starém, si přenesete sami.",
   "d9e806a3d0a2cef0": "Agenti pak použijí hesla, která jim zpřístupníte. Dostanou vlastní účet a do toho vašeho nevidí.",
-  "54696ff0d5fe1b8e": "Propojit",
   "81c49e66cbd806ed": "Chcete hesla agentů vidět i ve svém Bitwardenu?",
   "ec8430692b38cb9e": "Bitwarden vám pošle pozvánku.",
   "06f4909e05e5f484": "Pozvat mě",
   "238fa53d0da2413a": "Odpojit Bitwarden",
   "aa115990b384952f": "Trezor i hesla v Bitwardenu zůstanou.",
-  "c692c133fd042255": "Odpojit",
   "64fbe3ce9c5230d6": "Žádosti agentů",
   "128bd0c1d295c8a0": "Co vyplníte, uloží se rovnou do Trezoru. Konverzace to neuvidí.",
   "c04c5d5f7847bdd6": "Vyplnit",
@@ -490,7 +700,6 @@
   "a30761262962bcae": "Trezor se zakládá.",
   "3f555ece6b84ccff": "Trezor teď neodpovídá.",
   "02e7f41392ef0035": "Přidat položku",
-  "4aa0229d97fef38d": "Otevřít Trezor",
   "e3f7f5dcd2a4c5fe": "Dokončit přihlášení",
   "676731f49095b052": "Vaše přihlášení zatím neobsahuje uživatelské jméno v Lazuriu, proto vás toto Prostředí nemůže přidat do svého Trezoru. Přihlaste se prosím znovu.",
   "f30b8d13ddecf2c9": "Trezor je připojený.",

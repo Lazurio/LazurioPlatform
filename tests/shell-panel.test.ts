@@ -116,6 +116,15 @@ test("a tool whose screen Chat draws itself leads to Chat's own address, the oth
     ["Files", "/lazurio/files"],
     ["Integrations", `${apps}integrations`],
   ]);
+  expect(
+    tools(
+      '{"apps":"/lazurio/apps","connections":"/lazurio/connections"}',
+    ).slice(0, 3),
+  ).toEqual([
+    ["Apps", "/lazurio/apps"],
+    ["Files", `${apps}files`],
+    ["Integrations", "/lazurio/connections"],
+  ]);
   // Anything but a path of the page's own origin is as if it were not there.
   for (const wrong of [
     null,

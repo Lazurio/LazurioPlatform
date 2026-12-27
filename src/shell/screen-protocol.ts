@@ -22,7 +22,12 @@ import { launchpadPageUrl, themeValue } from "./new-tab-protocol";
 // anything of the app's own content.
 
 /** The screens an app may place. */
-export const screenNames = ["files", "settings"] as const;
+export const screenNames = [
+  "files",
+  "apps",
+  "connections",
+  "settings",
+] as const;
 export type ScreenName = (typeof screenNames)[number];
 
 export const screenNameOf = (value: unknown): ScreenName | null =>

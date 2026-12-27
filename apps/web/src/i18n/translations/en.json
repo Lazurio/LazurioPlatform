@@ -3,6 +3,15 @@
   "ced45cf9cd0b2fef": "Not finished yet",
   "d1e37949be64f38d": "Close",
   "3fa8f2db539948b2": "Loading",
+  "dc78f34938e5ebe2": [
+    "Favourite: ",
+    [
+      "name"
+    ]
+  ],
+  "1de4c7cc84a53fc5": "New app",
+  "bb9aa144448010f4": "Describe it to an agent, who prepares a request for an Organization Admin.",
+  "9f585fa4ec9c239f": "Describe it and an agent builds it with you.",
   "a2574f8f3909bcee": "Download",
   "8bbacd934c9c0f5a": "Only the beginning is shown. Download the file to see all of it.",
   "cc928c57a2ddec1a": "The file is empty.",
@@ -12,6 +21,35 @@
   "8f1f7fa05825af7f": "The folder could not be read.",
   "e4c2c55f50e86723": "Open Files",
   "54aa046892677e0e": "Try again",
+  "62d108a1c0910cf0": "Apps",
+  "9a84a86c93b7ce21": "Search for an app",
+  "a47b0908c3d827ed": "Your apps could not be read.",
+  "9d7d067cc6f98991": "Your apps could not be read again, so what you see may be out of date.",
+  "7262226b77844e6a": "Clear the search",
+  "9dc38be6e76ac2d9": "No app matches the search.",
+  "91d323d2804be1f1": "There is no Organization here yet, so there are no apps.",
+  "942f3954475af38b": "More in Apps",
+  "2169c8a2b26b10cc": "App templates",
+  "3625049ca3119da9": "Skills",
+  "89a3785eaca40d44": "Personal preferences",
+  "042b498c58dc4402": "Vault",
+  "78807d2cfb173b59": "Automations",
+  "cbc327ef10ca4302": "Reading your apps…",
+  "fa9f4f605b7c3e60": "Favourites",
+  "5bb94761835c3a6c": "Other apps",
+  "15166c1be00d83be": "Unavailable",
+  "c733130d468507cb": "Your preferences could not be read.",
+  "d1e02e90c9a22b18": "This Environment does not belong to one person, so it keeps no personal instructions for agents.",
+  "08c69022a41754dc": "The tone of agents and what they send only with your approval are set in Settings.",
+  "82d9625338708d43": "Open Settings",
+  "8f8a9426a5f37c41": "Load what is saved",
+  "f3d098bea18ce46d": "Back to Apps",
+  "0a085ac1cf9d4ed3": "Here you will see what your agents can do and will be able to switch it on and off. Until then, ask an agent in a conversation.",
+  "4aa0229d97fef38d": "Open the vault",
+  "30ff214bd54f3904": "The vault is not here yet. It opens in a tab of its own.",
+  "41e0744a96dcde05": "Ready applications to start from. An agent adds the one you choose and adapts it to you.",
+  "82aba162b8b8fe61": "The templates could not be read.",
+  "394a1166087ce6fd": "There are no templates yet.",
   "e80ac53c256085a3": "Files",
   "3b89afbe41e33667": "Folder path",
   "4dc325190ba3628c": [
@@ -126,12 +164,188 @@
     ]
   ],
   "744985ab3a0d1e4e": "Cancel",
+  "d35254d57d471af6": "Integrations",
+  "99dc2bc33b72657d": "Accounts",
+  "b93d7d26051783d3": "How it works",
+  "fe39aead201acfe6": "All agents of this Environment use the connected account.",
+  "5bb63ca3e0077c3a": "You sign in to the Application with your Lazurio account. The sign-in stays in this Environment.",
+  "cf28759a114cf4d7": [
+    "It connects directly: you sign in at ",
+    [
+      "name"
+    ],
+    ". The sign-in stays in this Environment."
+  ],
+  "671e005187e3bb8c": "It connects through Composio, a service of another company, which holds the sign-in. You sign in to Composio first.",
+  "aac56a88ef5f31d2": "It connects through Composio, a service of another company, which holds the sign-in.",
+  "d48c728e9a86e579": [
+    "The tool ",
+    [
+      "tool"
+    ],
+    " of this Environment serves it. You change its sign-in in the tools."
+  ],
+  "714e8f10b64ff29a": [
+    "It connects with the tool ",
+    [
+      "tool"
+    ],
+    " of this Environment."
+  ],
+  "2415dbf39cc5d418": "It signs in through a company app, which an Admin of the Organization sets up once for everybody.",
+  "0f99e0f9a32ee7db": "Composio is a service of another company. In an Organization its Admin allows it.",
+  "9298ad020fe55228": "Nothing in this Environment connects it.",
+  "739bc53e56694bf4": "It lets in only selected programs. Ask an agent in Claude Code or Codex to connect it; it is not shown here.",
+  "23fff7018c58fda9": "Writing works only when an agent connects it in Claude Code or Codex. That is not shown here.",
+  "54696ff0d5fe1b8e": "Connect",
+  "99d47886a56b92c6": "You sign in to it once and then connect further apps from here.",
+  "01027413e2544f0c": "Another company runs it. It holds the sign-ins of the apps you connect through it.",
+  "b518ba7d2e786b3e": "You do not have to have it. The other apps connect without it.",
+  "bcb402102ef893b9": "What is it?",
+  "e5927c07a419c262": "What is Composio?",
+  "beed6c22990cf939": [
+    "A service that joins Lazurio with apps it cannot connect by itself. Apps of this list that go through it: ",
+    [
+      "count"
+    ],
+    "."
+  ],
+  "1219b3daad464ccf": "A service that joins Lazurio with apps it cannot connect by itself, such as Outlook, Slack or Trello.",
+  "1b6bcf7ef4d56e50": "It is off here. In an Organization its Admin allows it.",
+  "10da7d087cc8511f": "Close",
+  "0f44c2e0617bd9c2": "Account without a name",
+  "efe494823426a7f9": "Sign in again",
+  "f7fb3d2fbe739eec": "Finish",
+  "c692c133fd042255": "Disconnect",
+  "86a99c2fdac34df7": "Manage",
+  "d49482589fd0dee7": "+ Account",
+  "70a487ed4333624d": "What it needs",
+  "1da469c629fc3dbf": "Connect again",
+  "be53fcb88a74fd09": "Edit",
+  "7c16da895b8f6c2a": "Update",
+  "c67f4d709e4519f6": "The connections could not be read.",
+  "5430f6b2fdc30446": "Open Integrations",
+  "c5ffa9540cff7aa3": "This app is not among the integrations.",
+  "bb451a540ee6aba9": "Check the connections",
+  "d4fd34a7dc28ad2b": "Search apps",
+  "41e06925933efc89": "Checking the connections…",
+  "861ca0e8903bf8c9": "The connections could not be read again. You see how they stood before.",
+  "406334700447a3b2": "The tools of this Environment could not be read.",
+  "1a18538581271533": "Direct connections could not be read. New ones cannot be made now.",
+  "b413ea62842e2dfc": "Connections through Composio could not be read.",
+  "ef515d5620dec7df": "Which Applications of the Organization you may use could not be verified.",
+  "6ec964754de2f808": "Reading the connections…",
+  "cb5e33098e07a648": [
+    "Apps found: ",
+    [
+      "count"
+    ]
+  ],
+  "189f0ba3e3edc4ca": "Search results",
+  "9a38adbf0fc9d21a": "Your connections",
+  "a6945342bd129f76": "Cannot be verified now",
+  "757120ac52be1d5f": "Whether these are connected could not be told now. What you connected stays connected.",
+  "5c6c9c1200507768": [
+    "Show all (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "7349dd9d050abcc2": "What to connect?",
+  "83d3274ac358f073": "Add more",
+  "a2771901b7b37388": "Field of the apps",
+  "f4f035037ac532aa": "Did you not find an app?",
+  "43cdbce5d6c45699": "If it has an MCP server, you can add it.",
+  "789bb57bf5468137": "Composio may have it. If it has an MCP server, you can add it.",
+  "1e0b748d31293258": "An own MCP server cannot be added now: direct connections do not work in this Environment.",
+  "53fc9eb17731638e": "Search in Composio",
+  "d5018072aae29407": "Add an own MCP server",
+  "4059c17d167ecc56": "Your Organization's Applications",
+  "a8a38d63c2ea61a0": "Mail and calendar",
+  "eabbcbffe1823d7f": "Communication",
+  "551e472731923f02": "Documents and files",
+  "70ec804689c986a6": "Projects and tasks",
+  "483ab8e35e5cf3a4": "Sales and CRM",
+  "9cf081dbd1cf227d": "Development",
+  "01dbb550592e3abf": "Marketing",
+  "c383bd973a731291": "Finance",
+  "1ba73c78066f8f9d": "Other",
+  "9b9d5d0fde9affc6": "Your own MCP servers",
+  "479399190a553894": "Organization",
+  "87b9a691320a0874": "Mail",
+  "2f0785ddbef95e07": "Documents",
+  "ecba5df38e97ffdd": "Projects",
+  "1753a59631047767": "Sales",
+  "522719c640c15e2e": "Your own",
+  "e8a0a5d48277d3d9": [
+    [
+      "name"
+    ],
+    " · sign-in expired"
+  ],
+  "ff3140ce52a19808": [
+    [
+      "name"
+    ],
+    " · sign-in not finished"
+  ],
+  "dd930d95f9993186": [
+    [
+      "name"
+    ],
+    " · does not work"
+  ],
+  "b18f0e7202215ea1": [
+    [
+      "name"
+    ],
+    " · cannot be verified now"
+  ],
+  "88cc9b4c88bd7f45": [
+    [
+      "name"
+    ],
+    " · extra, not used"
+  ],
+  "f3f59a25e91d8796": [
+    "Connected with the tool ",
+    [
+      "tool"
+    ]
+  ],
+  "923433741e1c10a2": "Connected",
+  "649262eb5e1f6479": "An agent connects it in Claude Code or Codex.",
+  "bcfb6cbce840a317": "Google's company app is not set up yet.",
+  "224032065eddb3ea": "Microsoft's company app is not set up yet.",
+  "485282832937ffe2": "Its company app is not set up yet.",
+  "a0a6f10d28354f6c": "It connects through Composio, which is off here.",
+  "afaead660668424a": "It cannot be connected here.",
+  "9052ec822facbcc8": "Sign-in expired",
+  "8163329a8cb5c22b": "Sign-in not finished",
+  "6b99bc3635144af0": "Agents cannot be connected to it now.",
+  "c4bc1878f175a6a3": "Agents do not use it yet.",
+  "94530ab1f90b94fa": "Connected, but the sign-in will expire",
+  "5ada4dd68270c9ff": "Added",
+  "555a0a2d8f152b5f": [
+    "Connected · tools: ",
+    [
+      "count"
+    ]
+  ],
+  "3d7a303d3e2151e2": "Starting…",
+  "db330a304b3c7a17": "Not connected",
+  "f15e42c56390d9ad": "It could not be started",
+  "44e3b628023e51ae": "Connected. Update it, so that accounts can be disconnected here.",
+  "aba5d5634bdb82a5": "It does not work in the organization of this Environment.",
+  "28814cbc2ec70cd8": "Connected, but agents do not use it: it is off in the tools.",
+  "2dce20e35519f7ec": "A service through which you connect further apps, such as Outlook, Slack or Trello.",
+  "9aab4d009646cee6": "A service for further apps, such as Outlook, Slack or Trello. It is off here.",
   "f43086c5880f5b5d": "Lazurio account",
   "b333449442504dc9": "Open the account",
   "c9fc001975c0a02d": "The account could not be read here",
   "1a94dd3c29003a13": "Your name, sign-in and accesses are in the account itself.",
   "341c6c48269c64ad": "Your name, photo and e-mail are changed in the account.",
-  "86a99c2fdac34df7": "Manage",
   "d0e591f300bfefff": "Sign-in",
   "3bb18bfe8c40c689": "The account shows whether it is linked.",
   "f5416717675d12c3": "Linked",
@@ -310,7 +524,6 @@
   "3865f110e2d5f351": "Agents can work in the apps on your computer once you allow it in the Lazurio App on that computer.",
   "27ae01270db80aba": "No computer is connected",
   "a12f88cbdbb4b89e": "On an approved computer with macOS or Windows open Agent Desktop in the Lazurio App and turn on control for this Environment.",
-  "923433741e1c10a2": "Connected",
   "52a8b68a622d5f01": "Updating, back in about a minute",
   "c4955b010c0c6a0a": "Disconnected",
   "8185c9f442ef2d49": "no activity yet",
@@ -397,7 +610,6 @@
   "85178b3c3e34a8c8": "Not saved: the theme changed elsewhere meanwhile. The one chosen now is the current one.",
   "59c3dcd094abd5b4": "Not saved: a public Environment keeps its theme.",
   "9ed1ffa9a1465a02": "The theme could not be changed. Try again.",
-  "042b498c58dc4402": "Vault",
   "9f9cbf51eed8c70f": "Passwords and keys the agents work with here.",
   "25a0445632679593": "Complete your sign-in to the vault",
   "706541a61980a051": "Then you can add passwords and change them.",
@@ -409,13 +621,11 @@
   "6e098f61a6c55f96": "Connect your Bitwarden",
   "15129ddb97e2b040": "Agents use the network's old vault for now. Once you connect your Bitwarden they use the new one; what stays in the old one is yours to move.",
   "d9e806a3d0a2cef0": "Agents then use the passwords you make available to them. They get an account of their own and do not see into yours.",
-  "54696ff0d5fe1b8e": "Connect",
   "81c49e66cbd806ed": "Do you want to see the agents' passwords in your Bitwarden too?",
   "ec8430692b38cb9e": "Bitwarden sends you an invitation.",
   "06f4909e05e5f484": "Invite me",
   "238fa53d0da2413a": "Disconnect Bitwarden",
   "aa115990b384952f": "The vault and the passwords in Bitwarden stay.",
-  "c692c133fd042255": "Disconnect",
   "64fbe3ce9c5230d6": "Requests of agents",
   "128bd0c1d295c8a0": "What you fill in is saved straight to the vault. The conversation does not see it.",
   "c04c5d5f7847bdd6": "Fill in",
@@ -454,7 +664,6 @@
   "a30761262962bcae": "The vault is being created.",
   "3f555ece6b84ccff": "The vault does not answer now.",
   "02e7f41392ef0035": "Add an item",
-  "4aa0229d97fef38d": "Open the vault",
   "e3f7f5dcd2a4c5fe": "Complete the sign-in",
   "676731f49095b052": "Your sign-in does not carry your Lazurio username yet, so this Environment cannot add you to its vault. Sign in again, please.",
   "f30b8d13ddecf2c9": "The vault is connected.",
