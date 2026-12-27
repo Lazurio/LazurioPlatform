@@ -3,6 +3,7 @@ import { knownSkillNames } from "../folder/outputs";
 import { readListedSkill, readSkills, type Skill } from "../folder/read-skills";
 import type { Catalog } from "../organizations/catalog";
 import type { PersonalspaceHolder } from "../organizations/personalspace";
+import { skillText } from "./skill-text";
 import {
   type ListedSkill,
   type SkillAnswer,
@@ -17,9 +18,10 @@ import {
 // it serves the screens.
 //
 // - `GET /api/skills`: every group with the names and descriptions.
-// - `GET /api/skills/document?path=<file>`: one of them with its text. The
-//   path is one the list gives; it is looked for among the same homes and
-//   the same names, and never opened as it came.
+// - `GET /api/skills/document?path=<file>`: one of them with its text, read
+//   into what the page draws (skill-text.ts). The path is one the list gives;
+//   it is looked for among the same homes and the same names, and never
+//   opened as it came.
 
 const listPath = "/api/skills";
 const documentPath = "/api/skills/document";
@@ -98,7 +100,7 @@ export function createSkillsRoutes(
         managed:
           home.kind === "folder" &&
           (knownSkillNames as readonly string[]).includes(id),
-        text: read.text,
+        text: skillText(read.text, read.skill.name),
       };
     }
     return null;

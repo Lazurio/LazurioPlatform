@@ -25526,7 +25526,10 @@ screens.
    8 KiB, a link, and every name over the 200. One of them spoils no other.
 3. **`GET /api/skills/document?path=<path>`** answers one of them with its `text`, its `home` and
    whether Lazurio writes it (`managed`). The path is compared with those the homes list and is
-   never opened as it came; anything else is `404`.
+   never opened as it came; anything else is `404`. The `text` is a small tree the Launchpad reads
+   from the Markdown with Bun's own parser (`src/launchpad/skill-text.ts`): only known tags, HTML
+   as text, a link only to `http:` or `https:`, a picture as its description. A text deeper than
+   32 levels or of more than 10 000 elements is one block, as it is written.
 4. **Read-only, and only for the screens.** The checkout rule of F23 (real directories and
    regular files of the account, no link followed), no git, nothing written, no absolute path in
    an answer. GitHub is asked only whose the personal space is, as `GET /api/content` asks it
@@ -25542,9 +25545,12 @@ screens.
 | The text in the list | One route. 49 real skills are 347 KB of text and some 20 KB of names and descriptions, and the list is read again whenever the person comes back; rejected |
 | A field of `/api/catalog` | One read. The catalog is kept while its own directories do not change and is read on every page of the shell; the skills would slow and invalidate it; rejected |
 | Asking a harness for its list | Says exactly what one harness sees in one directory. Starts a process per home, differs between harnesses and gives no text; rejected |
-| A Markdown renderer for the text | Nicer to read. A new dependency that draws content of repositories; not now, the text is shown as text |
+| The Markdown as plain text | Nothing to read into. A long skill with tables and code is hard to read; replaced by the tree of point 3 |
+| A Markdown library in the page, or T3 Code's own | Draws more, such as coloured code. A new dependency, T3's with a WASM archive, that draws content of repositories in the page; rejected, the runtime the Launchpad already has reads it |
+| HTML from the Launchpad | Less code in the page. Needs `dangerouslySetInnerHTML` and a sanitizer; rejected |
 
 Verified by `tests/launchpad-skills.test.ts` over a real Folder, by
+`tests/launchpad-skill-text.test.ts` for the text and its bounds, by
 `tests/launchpad-web.test.ts` for whom and where they answer, by
 `apps/web/src/screens/apps/skillsView.test.ts` and in Chromium by
 `tests/apps-screen-browser.test.ts`.

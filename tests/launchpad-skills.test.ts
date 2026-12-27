@@ -121,7 +121,10 @@ posixTest(
         home: { kind: "module", name: "web" },
         skill: { path, name: "Check delivery" },
         managed: false,
-        text: "# Steps\n\n1. Read it.",
+        text: [
+          { tag: "h2", children: ["Steps"] },
+          { tag: "ol", children: [{ tag: "li", children: ["Read it."] }] },
+        ],
       });
       // What Lazurio writes says so.
       expect((await opened(".agents/skills/ui-craft/SKILL.md")).managed).toBe(
