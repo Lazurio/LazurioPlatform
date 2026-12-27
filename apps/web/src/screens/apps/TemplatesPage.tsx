@@ -1,10 +1,14 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { MarketplaceOffer } from "@lazurio/platform/launchpad/marketplace";
+import {
+  type MarketplaceOffer,
+  screenshotsFor,
+  screenshotUrl,
+} from "@lazurio/platform/launchpad/marketplace";
 import { stoneOf } from "@lazurio/platform/shell/stones";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { Notice } from "~/components/Notice";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
@@ -60,6 +64,30 @@ export function useTemplates(): Readonly<{
   };
 }
 
+/** Keep the same space for the template's stone when offline. */
+function TemplatePicture({ offer }: Readonly<{ offer: MarketplaceOffer }>) {
+  const shot = screenshotsFor(offer, localeOf(useLocale()))[0];
+  const src = shot ? screenshotUrl(offer, shot.path) : null;
+  const [failed, setFailed] = useState<string | null>(null);
+  return (
+    <span className="grid aspect-[16/10] w-full place-items-center overflow-hidden rounded-lg bg-muted">
+      {src && src !== failed ? (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          className="size-full object-cover object-left-top"
+          onError={() => setFailed(src)}
+        />
+      ) : (
+        <Stone src={stoneOf(offer.stone).src} className="size-13.5" />
+      )}
+    </span>
+  );
+}
+
 /** One card for each template; `link` is the whole card. */
 export function TemplateCards({
   offers,
@@ -81,11 +109,11 @@ export function TemplateCards({
               focusRing,
             ),
             <>
-              <Stone src={stoneOf(offer.stone).src} className="size-13.5" />
+              <TemplatePicture offer={offer} />
               <h3 className="wrap-anywhere mt-3.5 font-semibold text-base leading-5.5">
                 {offer.title[locale]}
               </h3>
-              <p className="mt-1 text-[0.8125rem] text-muted-foreground leading-4.5">
+              <p className="wrap-anywhere mt-1 text-[0.8125rem] text-muted-foreground leading-4.5">
                 {offer.summary[locale]}
               </p>
             </>,
@@ -121,7 +149,7 @@ export default function TemplatesPage({ titleRef }: ComponentProps<AppsPage>) {
                 <Icon
                   name="external"
                   size={15}
-                  className="absolute end-4 top-4 text-muted-foreground"
+                  className="absolute end-2 top-2 box-content rounded-full border bg-card p-1 text-muted-foreground"
                 />
                 <span className="sr-only">{gt`(opens in a new tab)`}</span>
               </a>

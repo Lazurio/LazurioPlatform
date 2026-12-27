@@ -2327,7 +2327,7 @@ export async function startLaunchpad(
               : url.pathname === newTabPagePath
                 ? newTabPageHeaders(entry)
                 : screenPagePaths.includes(url.pathname)
-                  ? screenPageHeaders(entry)
+                  ? screenPageHeaders(entry, url.pathname)
                   : {},
           );
         }
