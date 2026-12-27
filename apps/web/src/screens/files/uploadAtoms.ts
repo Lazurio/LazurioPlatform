@@ -85,18 +85,26 @@ function say(id: number, state: UploadState) {
   );
 }
 
-/** What the Launchpad answers with 503 before it takes a byte. */
-const turnedAway = ["closing", "documents-unavailable"];
+/** The Launchpad's refusals beside its 4xx, each with its status: it gives
+ * them before the file gets a name. */
+const refusals: Readonly<Record<string, number>> = {
+  closing: 503,
+  "documents-unavailable": 503,
+  "disk-full": 507,
+};
 
-/** What an answer says of an upload. A request turned away stored nothing.
- * Behind any other answer the file may be there: a gateway's 502, an error
- * of the Launchpad after the last byte, or a success that cannot be read. */
+/** What an answer says of an upload. A refusal means that nothing is
+ * stored. Behind any other answer the file may be there: a gateway's 502, an
+ * error of the Launchpad after the last byte, or a success that cannot be
+ * read. */
 export function uploadResult(status: number, answer: unknown): UploadState {
   if (status === 201 && typeof answer === "object" && answer !== null) {
     const { name } = answer as Record<string, unknown>;
     if (typeof name === "string") return { kind: "stored", name };
   }
   const error = filesError(answer);
+  if (!(status >= 400 && status < 500) && refusals[error ?? ""] !== status)
+    return { kind: "failed", reason: "unanswered" };
   switch (error) {
     case "disk-full":
       return { kind: "failed", reason: "disk-full" };
@@ -110,11 +118,8 @@ export function uploadResult(status: number, answer: unknown): UploadState {
     case "not-directory":
     case "outside-documents":
       return { kind: "failed", reason: "folder" };
-    default: {
-      const refused =
-        (status >= 400 && status < 500) || turnedAway.includes(error ?? "");
-      return { kind: "failed", reason: refused ? "other" : "unanswered" };
-    }
+    default:
+      return { kind: "failed", reason: "other" };
   }
 }
 
@@ -138,6 +143,11 @@ function next() {
   };
   request.open("POST", uploadPath(folder, file.name));
   request.setRequestHeader("Content-Type", "application/octet-stream");
+  // Once the last byte is sent, the file may be stored whatever happens here.
+  let sent = file.size === 0;
+  request.upload.addEventListener("load", () => {
+    sent = true;
+  });
   request.upload.addEventListener("progress", (event) => {
     if (event.lengthComputable && event.total > 0)
       say(id, {
@@ -156,7 +166,11 @@ function next() {
   request.addEventListener("error", () =>
     finish({ kind: "failed", reason: "unanswered" }),
   );
-  request.addEventListener("abort", () => finish({ kind: "cancelled" }));
+  request.addEventListener("abort", () =>
+    finish(
+      sent ? { kind: "failed", reason: "unanswered" } : { kind: "cancelled" },
+    ),
+  );
   request.send(file);
 }
 
