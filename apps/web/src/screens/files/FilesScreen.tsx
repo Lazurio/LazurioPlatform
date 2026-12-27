@@ -5,11 +5,12 @@ import { Page } from "~/components/Page";
 import { Stale } from "~/components/Stale";
 import { Skeleton } from "~/components/ui/skeleton";
 import { placeAtom } from "~/host/host";
-import { FilesNotice } from "./FilesNotice";
+import { FilesNotice, OldList } from "./FilesNotice";
 import { FilesPath } from "./FilesPath";
 import { FileView } from "./FileView";
 import { FolderView } from "./FolderView";
 import { shownFolderAtom } from "./filesAtoms";
+import { keepReading } from "./readingAgain";
 import { DropTarget, Uploads } from "./Uploads";
 
 /** Files: the Environment's Documents (decision F35), over the Launchpad's
@@ -34,6 +35,12 @@ export default function FilesScreen() {
     before.current = at;
   }, [at]);
 
+  const failed = shown?.failed === true;
+  useEffect(
+    () => (failed && at !== undefined ? keepReading(at) : undefined),
+    [failed, at],
+  );
+
   const root = shown === null || shown.folder.length === 0;
   return (
     <>
@@ -56,11 +63,14 @@ export default function FilesScreen() {
             {shown === null ? (
               <Skeleton className="h-8.5 animate-late rounded-lg" />
             ) : shown.state.kind === "loaded" ? (
-              <FolderView
-                key={at}
-                folder={shown.folder}
-                entries={shown.state.listing.entries}
-              />
+              <>
+                {failed ? <OldList at={shown.at} /> : null}
+                <FolderView
+                  key={at}
+                  folder={shown.folder}
+                  entries={shown.state.listing.entries}
+                />
+              </>
             ) : (
               <FilesNotice at={shown.at} kind={shown.state.kind} />
             )}

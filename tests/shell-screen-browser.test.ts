@@ -165,6 +165,8 @@ async function world() {
   const state = {
     signedIn: true,
     slow: false,
+    /** Whether the Launchpad does not answer behind the gateway. */
+    down: false,
     /** How long the gateway holds an answer, in ms. */
     held: (_path: string): number => 0,
     /** Resolves once the gateway may pass on the answer it already has. */
@@ -196,6 +198,8 @@ async function world() {
           status: 401,
           headers: { "content-security-policy": "frame-ancestors 'none'" },
         });
+      if (state.down)
+        return new Response("<h1>Bad gateway</h1>", { status: 502 });
       const headers = new Headers(request.headers);
       headers.set("host", `launchpad.${host}`);
       headers.set("cookie", cookie);
@@ -1082,6 +1086,65 @@ test.skipIf(!runs)(
     }
   },
   60_000,
+);
+
+test.skipIf(!runs)(
+  "a list that cannot be read again stays with what was searched in it, says so, and is read by itself once the Launchpad answers",
+  async () => {
+    const said = "nemusí být aktuální";
+    const words = () => it.frame("document.body.innerText");
+    const says = async (text: string) => String(await words()).includes(text);
+    const returns = () =>
+      it.frame(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+      );
+    const late = join(it.documents, folder, "mezitím.txt");
+    await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
+    await settles(place, folder);
+    await settles(() => it.frame(`${link(inner)} !== null`), true);
+    await it.frame(`(() => {
+      const field = document.querySelector('input[type=search]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, "e");
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.focus();
+    })()`);
+    const field = () =>
+      it.frame(
+        "document.activeElement.type === 'search' && document.activeElement.value",
+      );
+    it.state.down = true;
+    try {
+      await writeFile(late, "written meanwhile");
+      await Bun.sleep(2_100);
+      await returns();
+      await settles(() => says(said), true);
+      expect(await field()).toBe("e");
+      expect(await says("mezitím.txt")).toBe(false);
+
+      it.state.down = false;
+      await settles(() => says("mezitím.txt"), true, 30_000);
+      expect(await says(said)).toBe(false);
+      expect(await field()).toBe("e");
+
+      // A folder that is gone is no list to keep.
+      await rm(late);
+      await it.open(`${chat}/files`);
+      await mkdir(join(it.documents, "krátce"));
+      await writeFile(join(it.documents, "krátce", "tu.txt"), "here");
+      await it.open(`${chat}/files?at=${encodeURIComponent("krátce")}`);
+      await settles(() => says("tu.txt"), true);
+      await rm(join(it.documents, "krátce"), { recursive: true });
+      await Bun.sleep(2_100);
+      await returns();
+      await settles(() => says("Tato složka nebo soubor neexistuje."), true);
+      expect(await says("tu.txt")).toBe(false);
+    } finally {
+      it.state.down = false;
+      await rm(late, { force: true });
+      await rm(join(it.documents, "krátce"), { recursive: true, force: true });
+    }
+  },
+  90_000,
 );
 
 test.skipIf(!runs)(

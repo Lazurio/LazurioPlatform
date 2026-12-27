@@ -53,9 +53,17 @@ export function environmentChanged(): void {
   post({ type: screenMessage.changed });
 }
 
+/** Whether this page was left to the element, which covers it and loads it
+ * anew once the person can come back: it never shows anything again. */
+export const leftAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("host:left"),
+);
+
 /** What this page cannot say itself, the element says outside the frame:
  * the session ended, or the screen did not load. */
 export function leaveToHost(): void {
+  appAtomRegistry.set(leftAtom, true);
   post({ type: screenMessage.unavailable });
 }
 

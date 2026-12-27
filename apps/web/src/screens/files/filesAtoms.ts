@@ -8,7 +8,7 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { placeAtom } from "~/host/host";
+import { leftAtom, placeAtom } from "~/host/host";
 import { askLaunchpad, launchpadAtom, reading } from "~/host/launchpad";
 import {
   type FilesOrder,
@@ -23,6 +23,9 @@ export type FolderRead = Readonly<{
   at: string;
   folder: readonly string[];
   state: FilesState;
+  /** That the last reading failed: the state is what one before it said, or
+   * that there is none. */
+  failed?: true;
 }>;
 
 async function readFolder(
@@ -32,35 +35,40 @@ async function readFolder(
   const folder = folderOf(at);
   if (folder === null) return { at, folder: [], state: { kind: "missing" } };
   const response = await askLaunchpad(countedListPath(folder), { signal });
-  return {
-    at,
-    folder,
-    state: filesState(folder, response.ok, await response.json()),
-  };
+  const state = filesState(folder, response.ok, await response.json());
+  // The Launchpad's own refusal says what holds now. An error of it or of
+  // what stands before it says nothing about the folder.
+  const refused = response.status >= 400 && response.status < 500;
+  if (state.kind === "failed" && !refused)
+    throw new Error("The folder was not read");
+  return { at, folder, state };
 }
 
 /** A folder of the Documents. */
 export const folderAtom = Atom.family((at: string) =>
-  launchpadAtom(`files:folder:${at}`, (signal) =>
-    readFolder(at, signal).catch(
-      (): FolderRead => ({
-        at,
-        folder: folderOf(at) ?? [],
-        state: { kind: "failed" },
-      }),
-    ),
-  ),
+  launchpadAtom(`files:folder:${at}`, (signal) => readFolder(at, signal)),
 );
 
 /** The folder Chat's place names; while it is being read, the one shown
- * before it. */
+ * before it. A list stays when reading it again fails, unless the person was
+ * turned away. */
 export const shownFolderAtom = Atom.make((get): FolderRead | null => {
   const at = get(placeAtom);
   if (at === null) return null;
   const result = get(folderAtom(at));
-  return AsyncResult.isSuccess(result)
-    ? result.value
-    : Option.getOrNull(get.self<FolderRead | null>());
+  const read = Option.getOrNull(AsyncResult.value(result));
+  const unread: FolderRead = {
+    at,
+    folder: folderOf(at) ?? [],
+    state: { kind: "failed" },
+  };
+  if (get(leftAtom)) return unread;
+  if (AsyncResult.isFailure(result))
+    return {
+      ...(read?.state.kind === "loaded" ? read : unread),
+      failed: true,
+    };
+  return read ?? Option.getOrNull(get.self<FolderRead | null>());
 }).pipe(Atom.withLabel("files:shown"));
 
 /** How folders are ordered, for as long as the screen is open. */
@@ -94,8 +102,9 @@ export const listedFileAtom = Atom.family((at: string) =>
   Atom.make((get): FilesEntry | null | undefined => {
     const path = folderOf(at) ?? [];
     const beside = get(folderAtom(placeOf(path.slice(0, -1))));
-    if (!AsyncResult.isSuccess(beside)) return null;
-    const { state } = beside.value;
+    const read = Option.getOrNull(AsyncResult.value(beside));
+    if (read === null) return AsyncResult.isFailure(beside) ? undefined : null;
+    const { state } = read;
     return state.kind === "loaded"
       ? state.listing.entries.find(({ name }) => name === path.at(-1))
       : undefined;
