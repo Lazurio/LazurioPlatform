@@ -35,13 +35,11 @@ import { launchpadAtom } from "~/host/launchpad";
 import { ask, type Reading, taken, useReading } from "./readings";
 
 /** The Environment's own document, the one Chat's panel is drawn from. */
-export const shellAtom = launchpadAtom(
-  "settings:shell",
-  async (signal): Promise<Shell> => {
-    const { ok, value } = await ask("/.lazurio/shell.json", { signal });
-    return taken(ok ? parseShell(value) : null);
-  },
-);
+export async function readShell(signal: AbortSignal): Promise<Shell> {
+  const { ok, value } = await ask("/.lazurio/shell.json", { signal });
+  return taken(ok ? parseShell(value) : null);
+}
+export const shellAtom = launchpadAtom("settings:shell", readShell);
 
 /** The person's account; null where this Environment has no way to it or it
  * did not answer. It adds names and other Environments, so nothing waits

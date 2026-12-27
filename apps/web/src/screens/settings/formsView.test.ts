@@ -3,7 +3,13 @@ import {
   type OwnInstructionsView,
   reconcileOwnInstructions,
 } from "@lazurio/platform/launchpad/own-instructions-view";
-import { answered, parseDrafts, savedValue, written } from "./formsView";
+import {
+  answered,
+  edited,
+  parseDrafts,
+  savedValue,
+  written,
+} from "./formsView";
 
 test("a draft stays over what is saved, and says when that changed meanwhile", () => {
   expect(written("a", undefined)).toEqual({
@@ -36,20 +42,43 @@ test("a draft meets the saved text by the rule of the Launchpad's own form", () 
     maxBytes: 4096,
   });
   const texts = ["", "a", "b", "c"];
-  for (const saved of texts)
-    for (const base of texts)
-      for (const text of texts) {
-        const theirs = reconcileOwnInstructions(view(saved), {
-          saved: view(base),
-          text,
-          conflict: null,
-        });
-        const ours = written(saved, { base, text });
-        expect([ours.text, ours.conflict]).toEqual([
-          theirs.text,
-          theirs.conflict !== null,
-        ]);
-      }
+  for (const base of texts)
+    for (const meanwhile of texts)
+      for (const text of texts)
+        for (const saved of texts) {
+          // Written over `base`, while `meanwhile` was read, or not yet.
+          const theirs = reconcileOwnInstructions(view(saved), {
+            saved: view(meanwhile),
+            text,
+            conflict: meanwhile === base ? null : { base },
+          });
+          const before = {
+            text: "written",
+            base,
+            dirty: true,
+            conflict: meanwhile !== base,
+          };
+          const ours = written(saved, edited(before, text));
+          expect([ours.text, ours.conflict]).toEqual([
+            theirs.text,
+            theirs.conflict !== null,
+          ]);
+        }
+});
+
+test("a frame that knows an older saved text leaves the draft as it is", () => {
+  // Written over "answer", which this frame has not read yet.
+  const draft = { base: "answer", text: "write" };
+  expect(written("write", draft)).toMatchObject({ text: "write" });
+  expect(written("write", { ...draft, text: "write a" })).toMatchObject({
+    text: "write a",
+    base: "answer",
+  });
+  expect(written("answer", draft)).toEqual({
+    ...draft,
+    dirty: true,
+    conflict: false,
+  });
 });
 
 test("of a text that was saved only the one that left is dropped", () => {

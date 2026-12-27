@@ -93,14 +93,17 @@ export function together<A, B>(
 }
 
 /** Reads it anew and waits for the answer: after a save, what is shown is
- * what is saved. Whether it was read; a failure keeps the value before. */
+ * what is saved. Whether it was read, and what was read last; a failure keeps
+ * the value before. */
 export async function readAgain<A>(
   atom: Atom.Atom<AsyncResult.AsyncResult<A, unknown>>,
-): Promise<boolean> {
+): Promise<Readonly<{ read: boolean; last: A | undefined }>> {
   appAtomRegistry.refresh(atom);
-  return Exit.isSuccess(
-    await Effect.runPromiseExit(
-      AtomRegistry.getResult(appAtomRegistry, atom, { suspendOnWaiting: true }),
-    ),
+  const answer = await Effect.runPromiseExit(
+    AtomRegistry.getResult(appAtomRegistry, atom, { suspendOnWaiting: true }),
   );
+  return {
+    read: Exit.isSuccess(answer),
+    last: Option.getOrUndefined(AsyncResult.value(appAtomRegistry.get(atom))),
+  };
 }

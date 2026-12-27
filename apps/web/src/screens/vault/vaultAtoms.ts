@@ -1,3 +1,4 @@
+import { demoOnboarding } from "@lazurio/platform/launchpad/first-run";
 import {
   parseVaultMembership,
   parseVaultPage,
@@ -5,10 +6,14 @@ import {
 } from "@lazurio/platform/launchpad/vault-page-view";
 import { parseWaitingRequests } from "@lazurio/platform/launchpad/vault-requests-view";
 import { launchpadAtom } from "~/host/launchpad";
+import { readShell } from "../settings/environmentAtoms";
 import { ask, taken } from "../settings/readings";
 
-/** A public Environment without a vault answers its addresses as absent
- * (`withheldInPublic`): that is an answer, not a failed reading. */
+/** Whether an address of the vault is absent because the Environment is a
+ * public one without a vault (`withheldInPublic`): that is an answer, where
+ * anywhere else it is a failed reading. */
+const withheldHere = async (status: number, signal: AbortSignal) =>
+  status === 404 && demoOnboarding(await readShell(signal));
 const withheld: VaultPageModel = {
   status: { kind: "vault-status", state: "unsupported", reason: "no-tailnet" },
   setup: null,
@@ -24,10 +29,9 @@ export const vaultAtom = launchpadAtom("vault:page", async (signal) => {
     ask("/api/vault/membership", { body: {}, signal }).catch(() => null),
   ]);
   return {
-    model:
-      page.status === 404
-        ? withheld
-        : taken(page.ok ? parseVaultPage(page.value) : null),
+    model: (await withheldHere(page.status, signal))
+      ? withheld
+      : taken(page.ok ? parseVaultPage(page.value) : null),
     person: person?.ok === true ? parseVaultMembership(person.value) : null,
   };
 });
@@ -36,5 +40,7 @@ export const vaultAtom = launchpadAtom("vault:page", async (signal) => {
  * straight into the vault. */
 export const requestsAtom = launchpadAtom("vault:requests", async (signal) => {
   const { ok, status, value } = await ask("/api/vault/requests", { signal });
-  return status === 404 ? [] : taken(ok ? parseWaitingRequests(value) : null);
+  return (await withheldHere(status, signal))
+    ? []
+    : taken(ok ? parseWaitingRequests(value) : null);
 });

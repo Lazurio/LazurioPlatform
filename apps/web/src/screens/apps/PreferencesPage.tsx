@@ -5,6 +5,7 @@ import type { ComponentProps } from "react";
 import { Notice } from "~/components/Notice";
 import { OwnTab } from "~/components/OwnTab";
 import { SettingsSection } from "~/components/settings/settingsLayout";
+import { Button } from "~/components/ui/button";
 import { OwnInstructions } from "../settings/OwnInstructions";
 import { profileAtom } from "../settings/profileAtoms";
 import type { Profile } from "../settings/profileView";
@@ -53,9 +54,18 @@ function Instructions({
 }: Readonly<{ reading: Extract<Reading<Profile>, { state: "read" }> }>) {
   const gt = useGT();
   const saving = useSaving(reading);
-  return parseOwnInstructionsView(reading.value.ownInstructions)?.allowed ===
-    true ? (
-    <OwnInstructions saving={saving} />
+  const own = parseOwnInstructionsView(reading.value.ownInstructions);
+  if (own?.allowed === true) return <OwnInstructions saving={saving} />;
+  return own === null ? (
+    <Notice
+      action={
+        <Button variant="outline" onClick={reading.retry}>
+          {gt`Try again`}
+        </Button>
+      }
+    >
+      {gt`This could not be read.`}
+    </Notice>
   ) : (
     <Notice>
       {gt`This Environment does not belong to one person, so it keeps no personal instructions for agents.`}

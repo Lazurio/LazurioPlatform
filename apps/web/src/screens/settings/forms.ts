@@ -37,18 +37,34 @@ export const formsAtom = Atom.make<Forms>(
   ),
 ).pipe(Atom.keepAlive, Atom.withLabel("settings:forms"));
 
+/** Whether the browser kept the last change of a draft. */
+export const keptAtom = Atom.make(true).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("settings:drafts-kept"),
+);
+
 // Settings may stand over a page of Apps with the same form: what is written
 // in one frame is in the other.
 window.addEventListener("storage", (event) => {
   if (event.key !== storageKey) return;
   const drafts = storedDrafts();
   if (drafts === null) return;
-  appAtomRegistry.update(formsAtom, (forms) => {
-    const next: Record<string, Form | undefined> = {};
-    for (const name of new Set([...Object.keys(forms), ...Object.keys(drafts)]))
-      next[name] = { ...forms[name], draft: drafts[name] };
-    return next;
-  });
+  const forms = appAtomRegistry.get(formsAtom);
+  const names = [...new Set([...Object.keys(forms), ...Object.keys(drafts)])];
+  appAtomRegistry.set(
+    formsAtom,
+    Object.fromEntries(
+      names.map((name): [string, Form] => [
+        name,
+        { ...forms[name], draft: drafts[name] },
+      ]),
+    ),
+  );
+  // A draft begins over the saved text the other frame read and goes once it
+  // is saved: this frame may know an older one.
+  const begunOrGone = (name: string) =>
+    (forms[name]?.draft === undefined) !== (drafts[name] === undefined);
+  if (names.some(begunOrGone)) appAtomRegistry.refresh(profileAtom);
 });
 
 export function changeForm(name: string, next: (form: Form) => Form) {
@@ -66,7 +82,10 @@ export function changeForm(name: string, next: (form: Form) => Form) {
         storageKey,
         JSON.stringify(Object.fromEntries(drafts)),
       );
-  } catch {}
+    appAtomRegistry.set(keptAtom, true);
+  } catch {
+    appAtomRegistry.set(keptAtom, false);
+  }
 }
 
 export const isSending = (forms: Forms) =>
@@ -100,8 +119,6 @@ export async function saveForm(
       body: { ...body, expectedRevision: profile.revision },
     }).catch(() => null),
   );
-  const read = await readAgain(profileAtom);
-  changeForm(name, (form) =>
-    answered(form, refused, read ? undefined : profile),
-  );
+  const { read, last } = await readAgain(profileAtom);
+  changeForm(name, (form) => answered(form, refused, read ? undefined : last));
 }

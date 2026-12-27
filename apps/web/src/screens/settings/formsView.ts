@@ -11,15 +11,28 @@ export type Draft = Readonly<{ base: string; text: string }>;
  * writes, in another tab or by an agent's own hand; the draft is then in
  * `conflict` and is not saved before the person chooses, so a save never
  * replaces a text they have not seen. The rule is that of the Launchpad's
- * form (`reconcileOwnInstructions`, formsView.test.ts holds them together). */
-export function written(
-  saved: string,
-  draft: Draft | undefined,
-): Readonly<{ text: string; base: string; dirty: boolean; conflict: boolean }> {
-  if (draft === undefined || draft.text === saved || draft.text === draft.base)
+ * form (`reconcileOwnInstructions`, formsView.test.ts holds them together).
+ * Another frame may know an older saved text than the one that is written
+ * over: it shows what it knows and changes nothing of the draft. */
+export type Written = Readonly<{
+  text: string;
+  base: string;
+  dirty: boolean;
+  conflict: boolean;
+}>;
+export function written(saved: string, draft: Draft | undefined): Written {
+  if (draft === undefined || draft.text === saved)
     return { text: saved, base: saved, dirty: false, conflict: false };
   return { ...draft, dirty: true, conflict: draft.base !== saved };
 }
+
+/** The draft once the person changed the text: none where they are back at
+ * the saved one. In a conflict there is still a choice to make. */
+export const edited = (
+  { base, conflict }: Written,
+  text: string,
+): Draft | undefined =>
+  text === base && !conflict ? undefined : { base, text };
 
 /** One form: a text, or a choice that saves at once. */
 export type Form = Readonly<{

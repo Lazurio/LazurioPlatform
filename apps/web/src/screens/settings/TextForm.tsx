@@ -1,28 +1,23 @@
 import { useGT } from "gt-react";
-import { useEffect, useId, useRef } from "react";
+import { useId, useRef } from "react";
 import { SettingsRow } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
 import type { Refusal } from "./agentsView";
-import { type Draft, written } from "./formsView";
+import { type Draft, edited, written } from "./formsView";
 import type { Saving } from "./saving";
 
 /** The text saved under `at` with what the person writes over it; `read` is
  * what the profile says of it. */
 export function useText(saving: Saving, at: string, read: string) {
   const saved = saving.saved(at, read);
-  const { draft, sending } = saving.form(at);
-  const state = written(saved, draft);
-  // What was written is saved by now, by this page or another one.
-  const settled = draft !== undefined && !state.dirty && sending === undefined;
-  useEffect(() => {
-    if (settled) saving.settle(at);
-  });
+  const state = written(saved, saving.form(at).draft);
   return {
     ...state,
     at,
     saved,
     saving,
+    edit: (text: string) => saving.write(at, edited(state, text)),
     write: (draft: Draft | undefined) => saving.write(at, draft),
     save: (path: string, body: Readonly<Record<string, unknown>>) =>
       saving.save(at, state.text, path, body),
@@ -37,7 +32,7 @@ export function TextForm({
   count,
   rows,
   lang,
-  text: { text, base, dirty, conflict, saved, at, saving, write },
+  text: { text, dirty, conflict, saved, at, saving, edit, write },
   problem,
   save,
   preset,
@@ -56,14 +51,15 @@ export function TextForm({
   const gt = useGT();
   const ids = { hint: useId(), problem: useId() };
   const field = useRef<HTMLTextAreaElement>(null);
-  const { busy, stale } = saving;
+  const { busy, stale, kept } = saving;
   // Over a text that may not be the saved one there is nothing to save or to
   // go back to; what is being written stays.
   const locked = busy || stale;
   // A button that has done its work goes grey: the text takes the focus.
+  const done = () => field.current?.focus();
   const take = (next: Draft | undefined) => {
     write(next);
-    field.current?.focus();
+    done();
   };
   const said = saving.form(at).said !== undefined;
   return (
@@ -73,7 +69,7 @@ export function TextForm({
         onSubmit={(event) => {
           event.preventDefault();
           if (locked || !dirty || conflict || problem !== null) return;
-          void save().then(() => field.current?.focus());
+          void save().then(done);
         }}
       >
         <Textarea
@@ -85,7 +81,7 @@ export function TextForm({
           lang={lang}
           readOnly={busy}
           value={text}
-          onChange={(event) => write({ base, text: event.target.value })}
+          onChange={(event) => edit(event.target.value)}
         />
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -107,7 +103,10 @@ export function TextForm({
             size="sm"
             variant="ghost"
             disabled={busy || conflict || text === preset.text}
-            onClick={() => take({ base, text: preset.text })}
+            onClick={() => {
+              edit(preset.text);
+              done();
+            }}
           >
             {preset.label}
           </Button>
@@ -131,6 +130,11 @@ export function TextForm({
             />
           )}
         </div>
+        {dirty && !kept ? (
+          <p role="alert" className="text-warning-foreground text-xs">
+            {gt`The browser does not keep what you write here. Save it before you leave.`}
+          </p>
+        ) : null}
         {stale && (dirty || said) ? (
           <div
             role="alert"

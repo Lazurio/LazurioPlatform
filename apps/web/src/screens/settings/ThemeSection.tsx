@@ -43,10 +43,14 @@ function Stones({
   const gt = useGT();
   const here = useHere();
   const [pending, setPending] = useState<string | null>(null);
-  const [said, setSaid] = useState<Readonly<{
+  const [answer, setAnswer] = useState<Readonly<{
     theme: string;
     outcome: ThemeOutcome;
+    over: ThemeView | undefined;
   }> | null>(null);
+  // What a save said holds over the reading that was the last one then: a
+  // newer one says itself what the theme is.
+  const said = answer?.over === view ? answer : null;
   const words: Readonly<Record<ThemeOutcome, string>> = {
     saved: gt`Saved.`,
     changed: gt`Not saved: the theme changed elsewhere meanwhile. The one chosen now is the current one.`,
@@ -62,15 +66,15 @@ function Stones({
   async function choose(theme: string) {
     if (pending !== null || stale || theme === saved) return;
     setPending(theme);
-    setSaid(null);
+    setAnswer(null);
     const outcome = themeOutcome(
       await ask("/api/theme/set", {
         body: { theme, revision: view.revision },
       }).catch(() => null),
     );
-    await readAgain(themeAtom);
+    const { last } = await readAgain(themeAtom);
     setPending(null);
-    setSaid({ theme, outcome });
+    setAnswer({ theme, outcome, over: last });
   }
 
   return (

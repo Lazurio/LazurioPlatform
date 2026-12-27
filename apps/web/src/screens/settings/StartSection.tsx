@@ -69,7 +69,11 @@ function Steps({ here }: Readonly<{ here: Reading<Here> }>) {
       <SettingsSection title={gt`First steps`}>
         <SettingsRow
           title={gt`Nothing to set up`}
-          description={gt`This Environment has no first steps. Its Organization prepares it.`}
+          description={
+            preset === null
+              ? gt`This Environment has no first steps.`
+              : gt`This Environment has no first steps. Its Organization prepares it.`
+          }
         />
       </SettingsSection>
     );
