@@ -156,6 +156,8 @@ function UploadRow({ upload }: Readonly<{ upload: Upload }>) {
             return gt`There is not enough free space.`;
           case "interrupted":
             return gt`The upload was interrupted. Try again.`;
+          case "unanswered":
+            return gt`It could not be verified that the file was uploaded. Look in the folder before you upload it again.`;
           case "name":
             return gt`This name cannot be used here. Rename the file and try again.`;
           case "folder":

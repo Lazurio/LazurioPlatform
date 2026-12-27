@@ -21,7 +21,7 @@ They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind
 
 - **Chat owns the address, the history and the way back.** A screen shows the place in `placeAtom` and asks for another one with `PlaceLink` or `navigate`. It never touches `history` or `location`. A place is one string whose meaning only the screen knows; the empty one is where the screen starts.
 - **The Launchpad owns the data and the rules.** Read through `launchpadAtom` and `askLaunchpad`, with the parsers and pure rules of `src/launchpad/*-view.ts`. Where the API is not enough, extend it there and say why. Do not carry over how the old pages draw.
-- **The frame ends with every way to another part of Chat.** What has to wait for the person, a text they write or an upload that did not finish, stays in the tab (`~/host/tab`). What the Launchpad said never does.
+- **The frame ends with every way to another part of Chat.** What has to wait for the person, a text they write or an upload whose answer nobody heard, stays in the tab (`~/host/tab`). What the Launchpad said never does.
 - **Nothing acts on a place it does not show.** While the place Chat already names is read, what still stands goes into `Stale`: dimmed and out of reach.
 - **The frame stays on its screen.** A download is a link with `download`, so that a refusal never shows in the frame or adds a step to Chat's history.
 - **A sensitive step gets a tab of its own**, never the frame: a sign-in, a consent, a key or a password, a payment, a removal that cannot be undone. `OwnTab` leads to the Launchpad's page that takes it.

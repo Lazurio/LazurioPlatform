@@ -19,6 +19,8 @@ export type UploadState =
 export type UploadFailure =
   | "disk-full"
   | "interrupted"
+  /** Nobody said what became of it: it may be stored too. */
+  | "unanswered"
   | "name"
   | "folder"
   | "other";
@@ -35,13 +37,13 @@ export const pending = ({ state }: Upload): boolean =>
   state.kind === "queued" || state.kind === "sending";
 
 // The screen's frame goes away with the page Chat leaves, and an upload under
-// way ends with it. The tab remembers which ones did not finish, so that the
-// screen says it when it opens again.
+// way loses its answer. The tab remembers the names of those, one a line, so
+// that the screen says it when it opens again.
 const underWayKey = "lazurio:files:under-way";
 let ids = 0;
 
-function interrupted(): readonly Upload[] {
-  const names: string[] = JSON.parse(kept(underWayKey) ?? "[]");
+function unanswered(): readonly Upload[] {
+  const names = kept(underWayKey)?.split("\n") ?? [];
   keep(underWayKey, null);
   return names.map((name) => {
     ids += 1;
@@ -49,14 +51,14 @@ function interrupted(): readonly Upload[] {
       id: ids,
       name,
       folder: [],
-      state: { kind: "failed", reason: "interrupted" },
+      state: { kind: "failed", reason: "unanswered" },
     };
   });
 }
 
-/** Every upload since the screen opened, the oldest first, after those that
- * ended with it the last time. */
-export const uploadsAtom = Atom.make(interrupted()).pipe(
+/** Every upload since the screen opened, the oldest first, after those it
+ * left without an answer the last time. */
+export const uploadsAtom = Atom.make(unanswered()).pipe(
   Atom.keepAlive,
   Atom.withLabel("files:uploads"),
 );
@@ -66,7 +68,7 @@ function rememberUnderWay() {
     .get(uploadsAtom)
     .filter(pending)
     .map(({ name }) => name);
-  keep(underWayKey, names.length === 0 ? null : JSON.stringify(names));
+  keep(underWayKey, names.length === 0 ? null : names.join("\n"));
 }
 
 type Job = Readonly<{
@@ -116,13 +118,12 @@ function next() {
   const finish = (state: UploadState) => {
     running = null;
     say(id, state);
-    if (state.kind === "stored") {
-      rememberUnderWay();
-      appAtomRegistry.refresh(folderAtom(placeOf(folder)));
-    }
+    if (state.kind === "stored") rememberUnderWay();
     // Some browsers end the upload of a closing page before the page itself,
-    // which then never gets to a timer: what it did not finish stays known.
+    // which then never gets to a timer: what had no answer stays known.
     else setTimeout(rememberUnderWay);
+    // The folder says what became of an upload, whatever this one heard.
+    appAtomRegistry.refresh(folderAtom(placeOf(folder)));
     next();
   };
   request.open("POST", uploadPath(folder, file.name));
@@ -143,7 +144,7 @@ function next() {
     finish(uploadResult(request.status, answer));
   });
   request.addEventListener("error", () =>
-    finish({ kind: "failed", reason: "interrupted" }),
+    finish({ kind: "failed", reason: "unanswered" }),
   );
   request.addEventListener("abort", () => finish({ kind: "cancelled" }));
   request.send(file);
