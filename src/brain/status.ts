@@ -25,8 +25,11 @@ export type BrainUnsupportedReason =
   | "handover-unreadable"
   | "not-operator"
   /** A Work, Team or public Environment: the person's memory is only in a
-   * Personal Environment. */
+   * Personal Environment, and no coordinator's folder switches its own on. */
   | "not-personal"
+  /** A coordinator's folder switches its brain on and names no vault that
+   * can be used (`./coordinator.ts`). */
+  | "coordinator-vault"
   /** The Folder's state cannot be read right now: an update or another
    * change of the Folder may be writing it (#1214). Passing, never a
    * verdict on the kind of Environment. */

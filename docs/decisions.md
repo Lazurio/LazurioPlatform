@@ -2037,6 +2037,8 @@ one Machine).
   Control. Creating an issue is not a Publication that needs the user's mandate. `AGENTS.md`
   states this rule and the next one each in a short paragraph, and `manual/working-here.md` each
   in full, in its own section.
+  Since 2026-12-27 (0163) it assigns one where the Organization's `AGENTS.md` hands work over
+  that way, to one assignee.
 - **Take review findings with judgment (2026-09-28, decision 0163).** A real defect found in
   review is fixed at once. Trivia, speculation about a future change or a widening of the scope
   gets a factual objection on the pull request and a request for a verdict on the unchanged
@@ -2076,8 +2078,9 @@ one Machine).
      empty list, not an error. When the lookup still finds nobody, the agent files the issue
      without a mention and tells the user to pass the link to whoever manages the Organization;
      it never guesses. A mention, not an assignment: the issue mandate of decision 0163 still
-     forbids assigning except to escalate a missing right. The agent tells the user the issue's
-     URL and whom it mentioned. A change already in a worktree goes into the issue as a diff.
+     forbids assigning except to escalate a missing right (and since 2026-12-27 to hand work
+     over, above). The agent tells the user the issue's URL and whom it mentioned. A change
+     already in a worktree goes into the issue as a diff.
   4. **Never around the rights:** no fork, no push to another repository or under another
      identity.
   5. **The Team preset** follows the same rule: the Team's grant may be read only too (the
@@ -10022,6 +10025,24 @@ Launchpad on two origins, by unit tests (`tests/shell-screen.test.ts`,
 yet, and needed before a release: Safari on a Mac and an iPhone, Lazurio App, and the real
 gateway of an Environment.
 
+### F36 addendum of 2026-12-27: no other origin frames the Launchpad's own pages
+
+Point 4 of the addendum above says who may place a screen, and F47 point 1 who may place
+Nová karta. The Launchpad's other pages behind the gateway (Apps, Files, Settings,
+Integrations, Trezor) said nothing. Another site gets no session in a frame, the gateway's
+cookie is `SameSite=Lax`. A page on another host under the same registrable domain does,
+an application of any other Environment included: it could place the signed-in Launchpad in a
+frame and lead a click into it.
+
+Everything a hosted Launchpad answers therefore carries `Content-Security-Policy:
+frame-ancestors 'self'`, Recovery mode included. `/new-tab` and `/screen/*` replace it with
+their own lists, a downloaded file with its `sandbox`. No app of the Environment framed any
+other page: Chat, Automate and Buddy place Nová karta, Chat also a screen, and the view of a
+remote tab is on the browser's host with its own list (F39 point 8). The Launchpad on a
+person's own computer serves its pages as before; they do nothing without its token.
+
+Verified by `tests/launchpad-hosted.test.ts` and `tests/launchpad-recovery-page.test.ts`.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction
@@ -15220,6 +15241,37 @@ did not reach it. What follows is Executor's pattern, applied to the memory.
       archive wrote before stay until the person decides; removing them is
       a separate, irreversible step.
 
+**Addendum 2026-12-27 to point 1 (root decisions 0046 and 0169): a
+coordinator's own Brain.** Matěj decided on 2026-12-27 that the coordinator of
+an Organization's Environment has a Brain of its own from the start.
+`lazurio brain` therefore also runs there, and nothing else about the Brain
+moves out of the Personal Environment.
+
+- **Switched on by the coordinator's folder.** `~/Koordinator/coordinator.json`
+  names the vault under the member `personal.gen3.json` uses,
+  `gbrain.repository.github_repo`. It must be a private repository of the
+  Environment's Organization, never the root repository its handover names. No
+  file, or a file that names no vault, leaves the answer `not-personal` as it
+  was. A file that names a vault which cannot be used answers
+  `coordinator-vault`, so a mistake is not taken for a Brain that is off.
+  Taking the file away ends Lazurio's care and removes nothing: the server runs
+  on until a person stops it.
+- **Where.** Only an Environment that one account works in (the assignments
+  `operator` and `automation`). A Team, services, Sensitive or public
+  Environment, one whose handover states no assignment and a person's own
+  computer stay as they were, whatever that file says.
+- **The vault** is a checkout in the coordinator's folder
+  (`~/Koordinator/gbrain`), read and decided on as a person's. A Personalspace
+  is never read for it.
+- **No turn is waited for.** Point 6 waits for Buddy, and there is none. An
+  agent whose call meets a restart gets an error and calls again, as every
+  agent but Buddy does in a Personal Environment.
+- **The Folder's text does not change.** `personalMemoryHere` stays its only
+  gate, so the other agents of that Environment keep the rule that gbrain waits
+  for the user's instruction. They can reach the server Brain in Executor:
+  that the coordinator alone uses it is an instruction, not a permission.
+- **Apps → Brain** stays a page of a Personal Environment.
+
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Machines keep managing GBrain | Machines manage it only on free Environments; the interim installs on paid ones had no manager and no updates; rejected |
@@ -15233,6 +15285,7 @@ Verified by tests:
 - the keys against a stand-in of the admin API (`tests/brain-keys.test.ts`);
 - setup, including the handover mark and the conversation archive switched off: before a new brain's first start, with a short stop only while Buddy is idle, refused and tried again, and carried with copies (`tests/brain-setup.test.ts`);
 - the vault's decision, rebuild and way back (`tests/brain-vault.test.ts`);
+- a coordinator's Brain: every kind of Environment with and without its file, a refused vault, and its own vault instead of a Personalspace's (`tests/brain-coordinator.test.ts`, `tests/brain-vault.test.ts`);
 - the takeover with and without consent, the move, a refused pin, a server that does not stop, a stopped and an interrupted move, and `take-over` printing no key or path (`tests/brain-move.test.ts`);
 - the Launchpad's child process and the server Brain (`tests/brain-at-start.test.ts`);
 - the doctor check (`tests/doctor.test.ts`);

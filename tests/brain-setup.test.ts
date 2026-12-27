@@ -239,6 +239,24 @@ async function host(
 }
 
 describe("brain setup", () => {
+  test("a coordinator's vault read with the context is the one setup connects", async () => {
+    const { setupHost, paths } = await host();
+    // No Personalspace declares one, so the brain is local.
+    expect((await brainSetup(setupHost)).vault).toBe("local");
+    const declaration = {
+      state: "declared",
+      directory: join(paths.home, "Koordinator"),
+      repo: "Example/example-coordinator-gbrain",
+    } as const;
+    const vault = {
+      folder: join(paths.home, "Lazurio"),
+      gh: undefined,
+      declaration,
+    };
+    // Declared, and it waits for the account's sign-in to GitHub.
+    expect((await brainSetup({ ...setupHost, vault })).vault).toBe("waits");
+  });
+
   test("a Personal Environment without a brain gets the pinned release, a brain, Lazurio's units and the keys", async () => {
     const { setupHost, paths, calls } = await host();
     const result = await brainSetup(setupHost);
