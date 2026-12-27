@@ -1,7 +1,5 @@
 import {
-  type AccountFavourites,
   accountWriter,
-  createAccountFavourites,
   readAccount,
 } from "@lazurio/platform/launchpad/account";
 import { personalHolderOf } from "@lazurio/platform/launchpad/apps-view";
@@ -15,7 +13,6 @@ import { parseContentList } from "@lazurio/platform/launchpad/content-client";
 import {
   favoritesKey,
   parseFavorites,
-  toggleFavorite,
 } from "@lazurio/platform/launchpad/favorites";
 import type { CatalogOrganization } from "@lazurio/platform/organizations/catalog";
 import {
@@ -24,11 +21,18 @@ import {
 } from "@lazurio/platform/organizations/catalog-selection";
 import { readFrameAccount } from "@lazurio/platform/shell/account";
 import { parseShell } from "@lazurio/platform/shell/contract";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { askLaunchpad, launchpadAtom } from "~/host/launchpad";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import type { AppsSources, Roles } from "./appsView";
+import {
+  type AppsSources,
+  personFavourites,
+  type Roles,
+  verified,
+  withFavorite,
+} from "./appsView";
 
 /** What the page was served with: the first drawing is already the page. */
 const boot = parseBoot(document.getElementById(bootElementId)?.textContent);
@@ -128,15 +132,31 @@ const accountAtom = launchpadAtom("apps:account", () =>
 // --- Favourites, kept where the Launchpad keeps them: with the account by
 // the Organization, else in this browser under the same key.
 
+type Kept = ReturnType<typeof personFavourites> &
+  Readonly<{ login: string | null }>;
+
 let writing = 0;
-const accountFavoritesAtom = Atom.make((get): AccountFavourites | null => {
+const accountFavoritesAtom = Atom.make((get): Kept | null => {
   const account = Option.getOrNull(AsyncResult.value(get(accountAtom)));
-  const before = Option.getOrNull(get.self<AccountFavourites | null>());
-  // An answer older than a star being written would take it back.
-  if (writing > 0 && before !== null) return before;
-  return account === null
-    ? null
-    : createAccountFavourites(account.favourites, accountWriter());
+  const before = Option.getOrNull(get.self<Kept | null>());
+  if (account === null) return null;
+  // An answer older than a star being written would take it back; somebody
+  // else's stars are their own.
+  if (writing > 0 && before?.login != null && before.login === account.login)
+    return before;
+  const kept: Kept = {
+    login: account.login,
+    ...personFavourites(account.favourites, accountWriter(), async () => {
+      appAtomRegistry.refresh(accountAtom);
+      await Effect.runPromise(
+        AtomRegistry.getResult(appAtomRegistry, accountAtom, {
+          suspendOnWaiting: true,
+        }),
+      );
+      return appAtomRegistry.get(accountFavoritesAtom) === kept;
+    }),
+  };
+  return kept;
 }).pipe(Atom.keepAlive, Atom.withLabel("apps:account-favorites"));
 
 const changesAtom = Atom.make(0).pipe(
@@ -144,6 +164,8 @@ const changesAtom = Atom.make(0).pipe(
   Atom.withLabel("apps:favorite-changes"),
 );
 const changed = () => appAtomRegistry.update(changesAtom, (count) => count + 1);
+// Another tab keeps its stars in the same place.
+window.addEventListener("storage", changed);
 
 /** Whether the last star was not taken. */
 export const starRefusedAtom = Atom.make(false).pipe(
@@ -183,10 +205,12 @@ export const starsPending = (
   account: AppsSources["account"],
 ) => slugOf(organization) !== null && account === undefined;
 
-/** Stars or unstars at once; a star the account refuses is taken back. */
-export async function toggleStar(
+/** Stars or unstars at once, as the clicked star said it would; a star the
+ * account refuses is taken back. */
+export async function setStar(
   { organization }: CatalogGroupEntry,
   key: string,
+  wanted: boolean,
 ): Promise<void> {
   const slug = slugOf(organization);
   if (slug !== null && !accountRead()) return;
@@ -196,7 +220,9 @@ export async function toggleStar(
     try {
       localStorage.setItem(
         browserKey(organization),
-        JSON.stringify(toggleFavorite(browserFavorites(organization), key)),
+        JSON.stringify(
+          withFavorite(browserFavorites(organization), key, wanted),
+        ),
       );
     } catch {
       appAtomRegistry.set(starRefusedAtom, true);
@@ -205,11 +231,14 @@ export async function toggleStar(
     return;
   }
   writing += 1;
-  const written = favourites.toggle(slug, key);
+  const written = favourites.star(slug, key, wanted);
   changed();
   const taken = await written;
   writing -= 1;
-  if (!taken) appAtomRegistry.set(starRefusedAtom, true);
+  // Whoever signed in meanwhile is told nothing of another person's star.
+  const { login = null } = appAtomRegistry.get(accountFavoritesAtom) ?? {};
+  if (!taken && login === favourites.login)
+    appAtomRegistry.set(starRefusedAtom, true);
   changed();
   if (writing === 0) appAtomRegistry.refresh(accountAtom);
 }
@@ -221,6 +250,10 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
   if (catalog == null) return null;
   const known = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
     Option.getOrUndefined(AsyncResult.value(get(atom)));
+  const allowed = <A, E>(
+    atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
+    none: A,
+  ) => verified(get(atom), none);
   get(changesAtom);
   const account = known(accountAtom);
   const kept = get(accountFavoritesAtom);
@@ -242,7 +275,7 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
       !isPersonal(organization) &&
       organization.forgeLogin !== undefined
     )
-      roles.set(organization, known(rolesAtom(key)) ?? nobody);
+      roles.set(organization, allowed(rolesAtom(key), nobody));
   }
   return {
     catalog,
@@ -250,7 +283,7 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
     shell: boot?.shell ?? known(shellAtom) ?? null,
     account,
     holder:
-      catalog.personalspace === undefined ? null : (known(holderAtom) ?? null),
+      catalog.personalspace === undefined ? null : allowed(holderAtom, null),
     favorites: (group) => favorites.get(group.organization) ?? [],
     roles: (group) => roles.get(group.organization) ?? nobody,
   };

@@ -72,6 +72,10 @@ export const Overview: AppsPage = ({ titleRef }) => {
           (group) => groupFound(group, search) ?? [],
         );
   const searching = search.trim() !== "";
+  // Before the first checkout only the account knows of any app.
+  const waiting =
+    sources === null ||
+    (groups.length === 0 && !searching && sources.account === undefined);
 
   const onSearchKey = (event: KeyboardEvent) => {
     if (event.key === "Enter") {
@@ -111,12 +115,10 @@ export const Overview: AppsPage = ({ titleRef }) => {
         </Alert>
       ) : null}
       <div ref={list} className="@container mt-6 flex flex-1 flex-col gap-10">
-        {sources === null ? (
-          failed ? (
-            <Notice action={again}>{gt`Your apps could not be read.`}</Notice>
-          ) : (
-            <Waiting />
-          )
+        {sources === null && failed ? (
+          <Notice action={again}>{gt`Your apps could not be read.`}</Notice>
+        ) : waiting ? (
+          <Waiting />
         ) : (
           <>
             {failed ? (
