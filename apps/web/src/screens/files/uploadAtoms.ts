@@ -33,11 +33,51 @@ export type Upload = Readonly<{
 export const pending = ({ state }: Upload): boolean =>
   state.kind === "queued" || state.kind === "sending";
 
-/** Every upload since the screen opened, the oldest first. */
-export const uploadsAtom = Atom.make<readonly Upload[]>([]).pipe(
+// The screen's frame goes away with the page Chat leaves, and an upload under
+// way ends with it. The tab remembers which ones did not finish, so that the
+// screen says it when it opens again.
+const underWayKey = "lazurio:files:under-way";
+let ids = 0;
+
+function interrupted(): readonly Upload[] {
+  try {
+    const names: unknown = JSON.parse(
+      sessionStorage.getItem(underWayKey) ?? "[]",
+    );
+    sessionStorage.removeItem(underWayKey);
+    return (Array.isArray(names) ? names : [])
+      .filter((name) => typeof name === "string")
+      .map((name) => {
+        ids += 1;
+        return {
+          id: ids,
+          name,
+          folder: [],
+          state: { kind: "failed", reason: "interrupted" },
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+/** Every upload since the screen opened, the oldest first, after those that
+ * ended with it the last time. */
+export const uploadsAtom = Atom.make(interrupted()).pipe(
   Atom.keepAlive,
   Atom.withLabel("files:uploads"),
 );
+
+function rememberUnderWay() {
+  const names = appAtomRegistry
+    .get(uploadsAtom)
+    .filter(pending)
+    .map(({ name }) => name);
+  try {
+    if (names.length === 0) sessionStorage.removeItem(underWayKey);
+    else sessionStorage.setItem(underWayKey, JSON.stringify(names));
+  } catch {}
+}
 
 type Job = Readonly<{
   id: number;
@@ -46,7 +86,6 @@ type Job = Readonly<{
 }>;
 const queue: Job[] = [];
 let running: Readonly<{ id: number; request: XMLHttpRequest }> | null = null;
-let ids = 0;
 
 function say(id: number, state: UploadState) {
   appAtomRegistry.update(uploadsAtom, (uploads) =>
@@ -87,6 +126,7 @@ function next() {
   const finish = (state: UploadState) => {
     running = null;
     say(id, state);
+    rememberUnderWay();
     if (state.kind === "stored")
       appAtomRegistry.refresh(folderAtom(placeOf(folder)));
     next();
@@ -131,6 +171,7 @@ export function upload(files: readonly File[], folder: readonly string[]) {
       }),
     ),
   ]);
+  rememberUnderWay();
   queue.push(...jobs);
   next();
 }
@@ -144,6 +185,7 @@ export function cancelUpload(id: number) {
   if (place === -1) return;
   queue.splice(place, 1);
   say(id, { kind: "cancelled" });
+  rememberUnderWay();
 }
 
 /** Whether the last drop held a folder, which cannot be uploaded. */
