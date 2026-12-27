@@ -6,10 +6,11 @@ import {
   filesCrumbs,
   filesHref,
   filesState,
-  formatModified,
   formatSize,
   listPath,
+  modifiedFormat,
   placeLabel,
+  sameEntry,
   uploadOutcome,
   uploadPath,
   zipName,
@@ -30,6 +31,25 @@ type Upload = {
   text: string;
   request: XMLHttpRequest | null;
   readonly row: HTMLLIElement;
+};
+
+// The rows a folder shows at once when it opens: more than a screen holds.
+const firstRows = 100;
+
+/** A folder's list on the page: its entries, the rows drawn of them (all, or
+ * the first ones while the rest is to follow), and what else a row is
+ * written from; when any of that changes, the list is drawn anew. A row
+ * reads whether a download is a plain link only when it is clicked, so that
+ * is not here. */
+type DrawnList = {
+  readonly list: HTMLUListElement;
+  readonly folder: string;
+  readonly copy: Copy;
+  readonly locale: "cs" | "en";
+  readonly timeZone: string;
+  readonly row: (entry: FilesEntry) => HTMLLIElement;
+  entries: readonly FilesEntry[];
+  rows: readonly HTMLLIElement[];
 };
 
 // The Files page (decision F35): the Documents folder of this Environment,
@@ -89,6 +109,8 @@ export function createFilesPanel(
   let loading = false;
   let reads = 0;
   let note = "";
+  // The list on the page. Null while the page shows anything but a list.
+  let drawn: DrawnList | null = null;
   const uploads: Upload[] = [];
   let sending = false;
   let dragging = 0;
@@ -195,7 +217,11 @@ export function createFilesPanel(
     return link;
   };
 
-  function entryRow(entry: FilesEntry, folder: readonly string[]) {
+  function entryRow(
+    entry: FilesEntry,
+    folder: readonly string[],
+    modified: (iso: string) => string,
+  ) {
     const copy = options.copy();
     const locale = options.locale();
     const target = [...folder, entry.name];
@@ -220,11 +246,7 @@ export function createFilesPanel(
           ? copy.filesFolder
           : formatSize(entry.size ?? 0, locale),
       ),
-      element(
-        "span",
-        "files-modified",
-        formatModified(entry.modifiedAt, locale),
-      ),
+      element("span", "files-modified", modified(entry.modifiedAt)),
     );
     const action = element("span", "files-action");
     if (entry.kind === "file") {
@@ -252,17 +274,8 @@ export function createFilesPanel(
     return item;
   }
 
-  function listView(entries: readonly FilesEntry[], folder: readonly string[]) {
+  function listHead() {
     const copy = options.copy();
-    if (entries.length === 0)
-      return [
-        element(
-          "p",
-          "callout",
-          folder.length === 0 ? copy.filesEmptyRoot : copy.filesEmpty,
-        ),
-      ];
-    const list = element("ul", "card files-list");
     // Column names for sighted readers of a wide list; each row says the
     // same in its own text.
     const head = element("li", "row files-row files-head");
@@ -280,8 +293,77 @@ export function createFilesPanel(
       element("span", "files-action"),
     );
     head.append(headMain);
-    list.append(head, ...entries.map((entry) => entryRow(entry, folder)));
-    return [list];
+    return head;
+  }
+
+  /** The same folder read again: the rows of unchanged entries stay, and with
+   * them the row in focus and a selection. A large folder takes seconds to
+   * draw on a slow computer, and most readings change a row or none. */
+  function updateRows(of: DrawnList, entries: readonly FilesEntry[]) {
+    const next = new Map(entries.map((entry) => [entry.name, entry]));
+    const kept = new Map<string, HTMLLIElement>();
+    of.rows.forEach((row, index) => {
+      const entry = of.entries[index] as FilesEntry;
+      const now = next.get(entry.name);
+      if (now !== undefined && sameEntry(entry, now)) kept.set(entry.name, row);
+      else row.remove();
+    });
+    // After the head; a row already in its place is not touched.
+    let at = of.list.firstElementChild?.nextElementSibling ?? null;
+    of.rows = entries.map((entry) => {
+      const row = kept.get(entry.name) ?? of.row(entry);
+      if (row === at) at = row.nextElementSibling;
+      else of.list.insertBefore(row, at);
+      return row;
+    });
+    of.entries = entries;
+  }
+
+  /** Draws the rows still missing once the first ones are on the screen,
+   * all in one go: every further step would lay the whole list out again.
+   * Given up when the page or the folder was left meanwhile; the way back
+   * to the page asks again. A tab in the background paints nothing to wait
+   * for. */
+  function drawRest(of: DrawnList) {
+    if (of.rows.length === of.entries.length) return;
+    const rest = () => {
+      if (drawn !== of || !active()) return;
+      const missing = of.entries.slice(of.rows.length).map(of.row);
+      of.list.append(...missing);
+      of.rows = [...of.rows, ...missing];
+    };
+    if (document.hidden) rest();
+    else requestAnimationFrame(() => setTimeout(rest));
+  }
+
+  function drawList(entries: readonly FilesEntry[], folder: readonly string[]) {
+    const copy = options.copy();
+    const locale = options.locale();
+    const key = folderKey(folder);
+    const timeZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (
+      drawn !== null &&
+      drawn.folder === key &&
+      drawn.copy === copy &&
+      drawn.locale === locale &&
+      drawn.timeZone === timeZone
+    ) {
+      if (drawn.entries !== entries) updateRows(drawn, entries);
+      else drawRest(drawn);
+      return;
+    }
+    const modified = modifiedFormat(locale);
+    const row = (entry: FilesEntry) => entryRow(entry, folder, modified);
+    const list = element("ul", "card files-list");
+    // A folder just opened shows its first rows before the rest is drawn. One
+    // drawn anew (in another language) keeps its height, and so its place.
+    const rows = (
+      drawn?.folder === key ? entries : entries.slice(0, firstRows)
+    ).map(row);
+    list.append(listHead(), ...rows);
+    body.replaceChildren(list);
+    drawn = { list, folder: key, copy, locale, timeZone, row, entries, rows };
+    drawRest(drawn);
   }
 
   function render() {
@@ -289,7 +371,8 @@ export function createFilesPanel(
     if (active()) navLink.setAttribute("aria-current", "page");
     else navLink.removeAttribute("aria-current");
     refreshButton.disabled = loading;
-    if (path === null) return;
+    // Away from the page nothing below is seen; the way back draws it.
+    if (path === null || !active()) return;
     const folder = path;
     // The two folders the page serves, the one shown marked.
     places.setAttribute("aria-label", copy.filesPlaces);
@@ -324,12 +407,23 @@ export function createFilesPanel(
       ? zipPath(folder, place)
       : filesHref(folder, place);
     status.textContent = state === null && loading ? copy.filesLoading : note;
+    if (state?.kind === "loaded" && state.listing.entries.length > 0) {
+      drawList(state.listing.entries, folder);
+      return;
+    }
+    drawn = null;
     if (state === null) {
       body.replaceChildren();
       return;
     }
     if (state.kind === "loaded")
-      body.replaceChildren(...listView(state.listing.entries, folder));
+      body.replaceChildren(
+        element(
+          "p",
+          "callout",
+          folder.length === 0 ? copy.filesEmptyRoot : copy.filesEmpty,
+        ),
+      );
     else if (state.kind === "file") {
       const callout = element("div", "callout files-callout");
       const download = downloadLink(
