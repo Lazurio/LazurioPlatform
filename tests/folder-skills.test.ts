@@ -27,6 +27,8 @@ import {
   manifestOutputPaths,
   manualPaths,
   outputPaths,
+  recordedOutputPaths,
+  retiredOutputPaths,
   skillPaths,
 } from "../src/folder/outputs";
 import {
@@ -51,6 +53,7 @@ import {
   refreshFolder,
   resumeProfileUpdate,
 } from "../src/folder/update-profile";
+import { personalAdoptionSince } from "../src/launchpad/marketplace";
 import { messages } from "../src/launchpad/messages";
 import {
   initializeMachineFolder,
@@ -71,8 +74,6 @@ const codex = ".agents/skills/new-module/SKILL.md" as const;
 const claude = ".claude/skills/new-module/SKILL.md" as const;
 // The two skills from the Lazurio Root (decision F14, addendum of
 // 2026-11-01).
-const henryCodex = ".agents/skills/henry-review/SKILL.md" as const;
-const henryClaude = ".claude/skills/henry-review/SKILL.md" as const;
 const standardCodex = ".agents/skills/module-standard/SKILL.md" as const;
 const standardClaude = ".claude/skills/module-standard/SKILL.md" as const;
 const uiCraftCodex = ".agents/skills/ui-craft/SKILL.md" as const;
@@ -107,8 +108,6 @@ test("the skills are outputs after the manual, one file per harness, and a manif
   expect(skillPaths).toEqual([
     codex,
     claude,
-    henryCodex,
-    henryClaude,
     standardCodex,
     standardClaude,
     uiCraftCodex,
@@ -118,19 +117,43 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     ".agents/skills/automate/SKILL.md",
     ".claude/skills/automate/SKILL.md",
   ]);
-  expect(outputPaths).toEqual(["AGENTS.md", ...manualPaths, ...skillPaths]);
+  expect(manifestOutputPaths[8]).toEqual([
+    "AGENTS.md",
+    ...manualPaths,
+    codex,
+    claude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
+    standardCodex,
+    standardClaude,
+    uiCraftCodex,
+    uiCraftClaude,
+    ".agents/skills/admin-request/SKILL.md",
+    ".claude/skills/admin-request/SKILL.md",
+  ]);
   expect(manualPaths).not.toContain("manual/new-module.md" as never);
-  expect(manifestOutputPaths[7]).toEqual(outputPaths);
-  expect(manifestOutputPaths[6]).toEqual(
-    outputPaths.filter((path) => !path.includes("/automate/")),
+  expect(manifestOutputPaths[10]).toEqual(outputPaths);
+  const beforeAutomate = outputPaths.filter(
+    (path) => !path.includes("/automate/"),
+  );
+  expect(manifestOutputPaths[9]).toEqual(beforeAutomate);
+  expect(new Set(manifestOutputPaths[7])).toEqual(
+    new Set([...beforeAutomate, ...retiredOutputPaths]),
+  );
+  expect(new Set(manifestOutputPaths[6])).toEqual(
+    new Set([
+      ...beforeAutomate,
+      ".agents/skills/henry-review/SKILL.md",
+      ".claude/skills/henry-review/SKILL.md",
+    ]),
   );
   expect(manifestOutputPaths[5]).toEqual([
     "AGENTS.md",
     ...manualBeforeSchema6,
     codex,
     claude,
-    henryCodex,
-    henryClaude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
     standardCodex,
     standardClaude,
     uiCraftCodex,
@@ -147,14 +170,38 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     ...manualBeforeSchema6,
     codex,
     claude,
-    henryCodex,
-    henryClaude,
+    ".agents/skills/henry-review/SKILL.md",
+    ".claude/skills/henry-review/SKILL.md",
     standardCodex,
     standardClaude,
   ]);
   expect(manifestOutputPaths[2]).toEqual(["AGENTS.md", ...manualBeforeSchema6]);
-  expect(instructionManifestSchema).toBe(7);
-  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7]);
+  expect(instructionManifestSchema).toBe(10);
+  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+});
+
+test("creation checks the catalog first and routes an existing module to its own checkout on every preset", () => {
+  for (const journey of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(journey, locale);
+      const create = outputs[codex];
+      const standard = outputs[standardCodex];
+      const catalog = create.indexOf("lazurio module list");
+      expect(catalog).toBeGreaterThan(0);
+      expect(create.indexOf("`module-standard`")).toBeGreaterThan(catalog);
+      expect(create.indexOf("## 1.")).toBeGreaterThan(catalog);
+      expect(standard).toContain("`new-module`");
+      expect(standard).toContain(
+        locale === "cs"
+          ? "Nevytvářej druhý repozitář"
+          : "Do not create a second repository",
+      );
+      expect(standard).not.toContain("lazurio module create");
+      if (journey.preset === "hosted-personal") {
+        expect(create).not.toContain("admin-request");
+        expect(standard).not.toContain("admin-request");
+      }
+    }
 });
 
 test("every Environment renders the skill new-module in its locale, the same bytes for Codex and Claude Code: what a module is, the interview first, the agent's technical choices, the plan and the route its preset allows", () => {
@@ -366,13 +413,30 @@ test("the skill new-module explains a module in the shared words on every preset
       for (const phrase of [
         "repos/Lazurio/marketplace/contents/index.json",
         `.summary.${locale}`,
-        "`docs/adoption.md`",
         messages(locale).marketAdd,
       ])
         expect([phrase, text.includes(phrase)]).toEqual([
           phrase,
           organizations,
         ]);
+      // The release's guide wherever a template can be adopted: into an
+      // Organization, or into the personal space for the templates listed
+      // there (root decision 0261), which a personal-only preset names.
+      expect(text.includes("`docs/adoption.md`")).toBe(
+        organizations || personal,
+      );
+      // Every preset with a personal space names the templates it takes, the
+      // one with Organizations beside it (`local`) too, and none says that
+      // templates do not go there (root decision 0261).
+      for (const id of Object.keys(personalAdoptionSince))
+        expect([id, text.includes(`\`${id}\``)]).toEqual([id, personal]);
+      expect(
+        text.includes(
+          cs
+            ? "Do osobního prostoru šablony zatím nejdou"
+            : "Templates do not go into a personal space yet",
+        ),
+      ).toBe(false);
       expect(text).toContain(messages(locale).marketAppTemplates);
       // Who gets the module and the way of a person without the role, only
       // where the preset holds Organizations.
@@ -383,6 +447,8 @@ test("the skill new-module explains a module in the shared words on every preset
             "decisions 0186, 0232",
             "`admin-request`",
             "`manual/mechanisms.md`",
+            "Vlastnictví nedokládá jmenování Adminem",
+            "Pokud jmenování nelze ověřit nebo některá podmínka chybí, modul nezakládej",
             "obvykle do hodiny po merge slotu",
             "agent ho nepřečte; jméno z manifestu Organizace vidět může",
           ]
@@ -392,6 +458,8 @@ test("the skill new-module explains a module in the shared words on every preset
             "decisions 0186, 0232",
             "`admin-request`",
             "`manual/mechanisms.md`",
+            "Ownership does not prove an Admin appointment",
+            "If the appointment cannot be verified or any condition is unmet, do not create the module",
             "within an hour of the slot's merge",
             "the agent cannot read it; its name may still show in the Organization's manifest",
           ])
@@ -399,6 +467,11 @@ test("the skill new-module explains a module in the shared words on every preset
           phrase,
           organizations,
         ]);
+      expect(text).not.toContain(
+        cs
+          ? "dnes aktivní Vlastník Organizace"
+          : "today an active Organization Owner",
+      );
       expect(text).not.toContain(
         cs ? "ať ho založí Owner" : "suggest an Owner creates it",
       );
@@ -418,9 +491,12 @@ test("the skill module-standard says what the N of app/vN means and the skill ad
           : "`N` says not quality but where the data lives",
       );
       expect(outputs[standardCodex]).toContain("`docs/module-standard.md`");
-      const { description } = frontmatter(
-        outputs[".agents/skills/admin-request/SKILL.md"] ?? "",
-      );
+      const admin = outputs[".agents/skills/admin-request/SKILL.md"];
+      if (journey.preset === "hosted-personal") {
+        expect(admin).toBeUndefined();
+        continue;
+      }
+      const { description } = frontmatter(admin ?? "");
       for (const phrase of cs
         ? ["nový modul (s potvrzeným popisem)", "roli modulu"]
         : ["a new module (with a confirmed description)", "a Module role"])
@@ -514,7 +590,7 @@ test("the skill has the same sections in both languages on every preset", () => 
   }
 });
 
-test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 adds new-module and schema 4 owns every output", () => {
+test("each manifest recognizes exactly the skills shipped with its schema", () => {
   const digest = "a".repeat(64);
   const digests = (paths: readonly string[]) =>
     Object.fromEntries(paths.map((path) => [path, digest]));
@@ -543,14 +619,26 @@ test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 add
     ],
   ).toBe(digest);
   expect(
-    parseInstructionManifest(manifest(7, outputPaths)).outputs[
+    parseInstructionManifest(manifest(10, outputPaths)).outputs[
       ".claude/skills/automate/SKILL.md"
+    ],
+  ).toBe(digest);
+  expect(
+    parseInstructionManifest(manifest(7, manifestOutputPaths[7])).outputs[
+      ".claude/skills/oponentura/SKILL.md"
     ],
   ).toBe(digest);
   // Each schema has one set: no skills in a schema 2 manifest, only
   // new-module in a schema 3 manifest, no ui-craft in schema 4, no
-  // mechanisms.md, admin.md or admin-request in schema 5, no automate in
-  // schema 6, every output in schema 7, and no other schema.
+  // mechanisms.md, admin.md or admin-request in schema 5, no oponentura in
+  // schema 6 and no automate through schema 9.
+  expect(() => parseInstructionManifest(manifest(9, outputPaths))).toThrow();
+  expect(() =>
+    parseInstructionManifest(manifest(10, manifestOutputPaths[9])),
+  ).toThrow();
+  expect(
+    parseInstructionManifest(manifest(9, manifestOutputPaths[9])).schemaVersion,
+  ).toBe(9);
   expect(() => parseInstructionManifest(manifest(2, outputPaths))).toThrow();
   expect(() =>
     parseInstructionManifest(manifest(3, manifestOutputPaths[2])),
@@ -649,14 +737,18 @@ async function expectCurrent(folder: string) {
     machine: preferences.machine,
     profile: preferences.profile,
   });
-  for (const path of outputPaths)
-    expect(await readFile(join(folder, path), "utf8")).toBe(current[path]);
+  for (const path of outputPaths) {
+    const text = current[path];
+    if (text === undefined)
+      expect(await lstat(join(folder, path)).catch(() => null)).toBeNull();
+    else expect(await readFile(join(folder, path), "utf8")).toBe(text);
+  }
   const manifest = JSON.parse(
     await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
   );
-  expect(manifest.schemaVersion).toBe(7);
+  expect(manifest.schemaVersion).toBe(instructionManifestSchema);
   expect(manifest.templateRevision).toBe(instructionTemplateRevision);
-  expect(Object.keys(manifest.outputs)).toEqual([...outputPaths]);
+  expect(Object.keys(manifest.outputs)).toEqual(recordedOutputPaths(current));
 }
 
 test.skipIf(process.platform === "win32")(
@@ -669,13 +761,11 @@ test.skipIf(process.platform === "win32")(
         ".agents",
         ".agents/skills",
         ".agents/skills/new-module",
-        ".agents/skills/henry-review",
         ".agents/skills/module-standard",
         ".agents/skills/ui-craft",
         ".claude",
         ".claude/skills",
         ".claude/skills/new-module",
-        ".claude/skills/henry-review",
         ".claude/skills/module-standard",
         ".claude/skills/ui-craft",
       ])
@@ -964,26 +1054,15 @@ for (const stop of [
 // needs: the persona's review only through GitHub and only on the exact head,
 // and a module's secrets, siblings and built version as the Platform reads
 // them.
-test("henry-review and module-standard render on every preset with the same sections in both languages and the Platform's rules", () => {
+test("module-standard renders in both harnesses with the Platform's rules", () => {
   for (const journey of journeys) {
     const cs = rendered(journey, "cs");
     const en = rendered(journey, "en");
-    for (const [codexPath, claudePath, name] of [
-      [henryCodex, henryClaude, "henry-review"],
-      [standardCodex, standardClaude, "module-standard"],
-    ] as const)
-      for (const outputs of [cs, en]) {
-        expect(outputs[claudePath]).toBe(outputs[codexPath]);
-        expect(frontmatter(outputs[codexPath]).name).toBe(name);
-      }
-    const headings = (text: string) =>
-      text.split("\n").filter((line) => line.startsWith("#")).length;
-    for (const path of [henryCodex, standardCodex])
-      expect(headings(cs[path])).toBe(headings(en[path]));
     for (const outputs of [cs, en]) {
-      const henry = outputs[henryCodex];
-      expect(henry).toContain("--add-reviewer <login>");
-      expect(henry).toContain("headRefOid,reviews,commits");
+      expect(outputs[standardClaude]).toBe(outputs[standardCodex]);
+      expect(frontmatter(outputs[standardCodex] ?? "").name).toBe(
+        "module-standard",
+      );
       const standard = outputs[standardCodex];
       for (const rule of [
         "LAZURIO_RUNTIME_LISTENER_<ID>_HOST",
@@ -997,6 +1076,27 @@ test("henry-review and module-standard render on every preset with the same sect
         "Lazurio/LazurioPlatform",
       ])
         expect(standard).toContain(rule);
+    }
+  }
+});
+
+test("oponentura is retired everywhere and Organization skills are absent from hosted Personal Folders", () => {
+  for (const journey of journeys) {
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(journey, locale);
+      const personal = journey.preset === "hosted-personal";
+      for (const root of [".agents/skills", ".claude/skills"] as const) {
+        expect(outputs[`${root}/oponentura/SKILL.md`]).toBeUndefined();
+        expect(outputs[`${root}/admin-request/SKILL.md`] === undefined).toBe(
+          personal,
+        );
+        expect(outputs[`${root}/henry-review/SKILL.md`]).toBeUndefined();
+      }
+      if (!personal) continue;
+      for (const [path, text] of Object.entries(outputs)) {
+        if (path === "AGENTS.md" || path.startsWith("manual/"))
+          expect(text).not.toMatch(/admin-request|henry-review/);
+      }
     }
   }
 });

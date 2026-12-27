@@ -4,13 +4,14 @@ import {
   workspacePreset,
 } from "../folder/presets";
 import type { ShellSetup } from "../shell/contract";
+import type { TourBox } from "../shell/guide-placement";
 import type { AiState } from "../tools/ai";
 import type {
   ComposioHeld,
   ToolOverview,
   ToolsOverview,
 } from "../tools/overview";
-import type { ContentJob, ContentList } from "./content-client";
+import type { ContentJob, ContentList, ContentRef } from "./content-client";
 import {
   type ContentFact,
   contentFact,
@@ -36,7 +37,9 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // live facts only; nothing about them is stored. Until they exist the
 // onboarding shows on every page load: the tour points at the next missing
 // basic, Apps says it in one line and the shell's column keeps a quiet
-// prompt. "Dokončím později" puts the tour away for this view only. The
+// prompt. "Dokončím později" puts the tour away for this view only; on a
+// stop that leads to Buddy's step it also puts his step behind the other
+// basics in this browser (Matěj 2026-11-29, `putsOffBuddy`). The
 // browser keeps only where the introduction after the basics points. It runs
 // only where the Environment has the onboarding (`hasOnboarding`). A public
 // Environment (root decision 0204, decision F55) has none of it: nobody signs
@@ -136,6 +139,7 @@ export type GithubFact =
   | "incomplete"
   | "own-account"
   | "connected"
+  | "limited"
   | "unknown";
 
 type ToolsReading =
@@ -169,11 +173,36 @@ export function githubFact(
   if (signIn?.state === "signed-out") return "missing";
   if (signIn?.state !== "signed-in") return "unknown";
   if (ownAccount(signIn.account, responsible)) return "own-account";
+  // Signed in while GitHub's rate limit is used up (#1223): there, and
+  // nothing to sign in again; what needs GitHub waits for the reset.
+  if (signIn.limit !== undefined) return "limited";
   return signIn.ssh?.state === "linked"
     ? "connected"
     : signIn.ssh?.state === "not-linked"
       ? "incomplete"
       : "unknown";
+}
+
+/** When GitHub's used-up rate limit resets (an ISO time), null where GitHub
+ * did not say, undefined where gh is not limited (#1223). */
+export function githubLimitReset(
+  overview: ToolsReading,
+): string | null | undefined {
+  const github = overview?.tools.find((tool) => tool.name === "gh");
+  if (github?.signIn?.state !== "signed-in") return undefined;
+  const limit = github.signIn.limit;
+  return limit === undefined ? undefined : (limit.reset ?? null);
+}
+
+/** Which limit GitHub names for a limited gh (`GithubLimit.kind`), undefined
+ * where it names none or gh is not limited. */
+export function githubLimitKind(
+  overview: ToolsReading,
+): "hourly" | "secondary" | undefined {
+  const github = overview?.tools.find((tool) => tool.name === "gh");
+  return github?.signIn?.state === "signed-in"
+    ? github.signIn.limit?.kind
+    : undefined;
 }
 
 /** Whether GitHub itself refuses this Environment's key over SSH while the
@@ -187,6 +216,35 @@ export function githubRefused(overview: ToolsReading): boolean {
     github.signIn.ssh?.state === "unknown" &&
     github.signIn.ssh.reason === "refused"
   );
+}
+
+/** Whether a reading of the tools left GitHub's state unknown for a while
+ * only (#1520): gh there and signed in or about to be, but the reading
+ * could not tell (gh's check of its token or the SSH proof did not reach
+ * GitHub, or the reading failed), while no sign-in of this page runs.
+ * Začínáme says "Ověřuji…" then, and nothing else reads the tools again on
+ * a page left open, so the page reads GitHub again by itself
+ * (`createGithubRecheck`). Not where it stays unknown by design: a shared
+ * Environment's gh, a gh not installed, the key GitHub refuses
+ * (`githubRefused`), a reading of another Folder revision. */
+export function githubUnsettled(
+  overview: ToolsReading,
+  currentRevision: number | null,
+  responsible: string | null,
+  running: boolean,
+): boolean {
+  if (running || currentRevision === null) return false;
+  // The reading itself failed: read again.
+  if (overview === null) return true;
+  if (
+    overview.sharedEnvironment !== false ||
+    overview.revision !== currentRevision
+  )
+    return false;
+  const github = overview.tools.find((tool) => tool.name === "gh");
+  if (github === undefined || !github.installed || githubRefused(overview))
+    return false;
+  return githubFact(overview, currentRevision, responsible) === "unknown";
 }
 
 /** The GitHub account gh is signed in with, as the same reading names it. */
@@ -206,27 +264,38 @@ export function githubAccount(overview: ToolsReading): string | null {
  * 2026-10-26). `organization-absent` or `organization-unreadable` where the
  * Launchpad holds its sign-in, signed in or not, because the organization of
  * this Organization's Environment cannot be told yet (Tools' `held`): not
- * offered and not done. */
+ * offered and not done. Signed in, `checking` until the organizations'
+ * reading answered for this sign-in and `unknown` where it could not be read
+ * (#1423): the sign-in alone never says "Připojeno", since the organization
+ * it works in may still be missing. */
 export type ComposioFact =
   | "missing"
   | "unfinished"
   | "connected"
+  | "checking"
+  | "unknown"
   | "none"
   | ComposioHeld;
 
-/** `organization` is the rule of the last answer of
- * `/api/tools/composio/organizations` for this sign-in, null until read:
- * then the sign-in says it, as before. */
+/** What Začínáme knows of Composio's organizations for the sign-in of the
+ * moment: the rule of the last answer of `/api/tools/composio/organizations`,
+ * `unread` before an answer, `failed` where the last read could not be read. */
+export type ComposioOrganizationReading =
+  | OrganizationRuleView
+  | "unread"
+  | "failed";
+
 export function composioFact(
   overview: ToolsReading,
-  organization: OrganizationRuleView | null = null,
+  organization: ComposioOrganizationReading = "unread",
 ): ComposioFact {
   const composio = overview?.tools.find((tool) => tool.name === "composio");
   if (composio === undefined) return "none";
   if (composio.held !== undefined) return composio.held;
   if (composio.signIn?.state !== "signed-in") return "missing";
-  return organization === null ||
-    organization.kind === "chosen" ||
+  if (organization === "unread") return "checking";
+  if (organization === "failed") return "unknown";
+  return organization.kind === "chosen" ||
     ((organization.kind === "named" || organization.kind === "default") &&
       organization.state === "matches")
     ? "connected"
@@ -239,7 +308,8 @@ export function composioFact(
  * changed while it ran, the reader reads again for the new one, so a sign-in
  * that changes mid-read never keeps "Připojeno" (Pablo's review of #510).
  * `again` reads even when the sign-in already has an answer (Začínáme shown
- * again). */
+ * again, or Composio's dialog found it connected); a read that failed is
+ * read again whenever asked. */
 export function createComposioOrganizationReader(
   options: Readonly<{
     /** Composio's sign-in as the tools' reading names it; null signed out. */
@@ -251,30 +321,41 @@ export function createComposioOrganizationReader(
   }>,
 ): Readonly<{
   read: (again: boolean) => Promise<void>;
-  rule: () => OrganizationRuleView | null;
+  rule: () => ComposioOrganizationReading;
 }> {
-  let last: Readonly<{ signIn: string; rule: OrganizationRuleView }> | null =
-    null;
+  let last: Readonly<{
+    signIn: string;
+    rule: OrganizationRuleView | "failed";
+  }> | null = null;
   let reading = false;
+  // Asked again while a read for the same sign-in ran: its answer may be
+  // older than what asked, so one more read follows.
+  let asked = false;
   async function read(again: boolean): Promise<void> {
     const signIn = options.signIn();
-    if (signIn === null || reading || (!again && last?.signIn === signIn))
+    if (signIn === null) return;
+    if (reading) {
+      if (again) asked = true;
       return;
+    }
+    if (!again && last?.signIn === signIn && last.rule !== "failed") return;
     reading = true;
+    asked = false;
     let rule: OrganizationRuleView | null = null;
     try {
       rule = await options.read();
     } catch {}
     reading = false;
-    last = rule === null ? null : { signIn, rule };
+    last = { signIn, rule: rule ?? "failed" };
     options.changed();
     // The sign-in changed while this read ran: read for the one of now.
     if (options.signIn() !== signIn) await read(false);
+    else if (asked) await read(true);
   }
   return {
     read,
     rule: () =>
-      last !== null && last.signIn === options.signIn() ? last.rule : null,
+      last !== null && last.signIn === options.signIn() ? last.rule : "unread",
   };
 }
 
@@ -283,15 +364,17 @@ export function createComposioOrganizationReader(
 export type AiFact = AiState | "loading";
 
 /** Buddy's basic (decision F65; root decision 0210's night addendum point
- * 10), only where the Environment has him: his own ChatGPT sign-in as
- * Hermes's card says it, and whether the person confirmed his names in
- * "Seznamte se s Buddym". `loading` until `GET /api/buddy` answered. */
+ * 10), only where the Environment has him: whether he is Buddy GEN4, and
+ * whether the person confirmed his names in "Seznamte se s Buddym".
+ * `loading` until `GET /api/buddy` answered. */
 export type BuddyFact =
   | "loading"
   | Readonly<{
-      /** `not-needed` for Buddy GEN4, who has no sign-in of his own. */
-      signIn: "connected" | "none" | "unknown" | "not-needed";
-      /** Null where his reading failed: not known either way. */
+      /** `not-needed` for Buddy GEN4, who has no sign-in of his own;
+       * `unknown` where the reading names no Buddy GEN4. */
+      signIn: "unknown" | "not-needed";
+      /** Null where his reading failed, or while confirmed names wait for
+       * `~/Buddy` (`namesStep`): not known either way. */
       confirmed: boolean | null;
     }>;
 
@@ -304,9 +387,18 @@ export type TourFacts = Readonly<{
   ai: AiFact;
   github: GithubFact;
   content: ContentFact;
+  /** A plain Chat destination for an assigned member with working AI (0201). */
+  firstChat?: string | null;
+  /** GitHub's rate limit as read now, while `github` is `limited`: its
+   * reset (an ISO time), null where GitHub names none (#1223). */
+  githubLimitReset?: string | null | undefined;
   /** Buddy's basic where the Environment has Buddy (an Osobní Prostředí
    * whose entry names his origin); absent everywhere else. */
   buddy?: BuddyFact | undefined;
+  /** The person put Buddy's step off in this browser ("Dokončím později"
+   * on it, Matěj 2026-11-29): the other basics lead first, then his step
+   * again (`nextBasic`). Absent or false: his step leads, as F65 says. */
+  buddyLater?: boolean | undefined;
 }>;
 
 /** A public Environment's demo onboarding (root decision 0204's line on
@@ -377,28 +469,21 @@ export function aiHeldByBuddy(
   );
 }
 
-/** Buddy's basic: done only when he is signed in and the person confirmed
- * his names; missing when either is known not to be; not known while it
- * is read, or while his sign-in cannot be read with the names confirmed. */
+/** Buddy's basic: done when he is Buddy GEN4 and the person confirmed his
+ * names; missing when the names are known not to be; not known otherwise. */
 function buddyState(fact: BuddyFact): "done" | "missing" | "unknown" {
   if (fact === "loading") return "unknown";
-  const signedIn = fact.signIn === "connected" || fact.signIn === "not-needed";
-  if (signedIn && fact.confirmed === true) return "done";
-  if (fact.signIn === "none" || fact.confirmed === false) return "missing";
+  if (fact.signIn === "not-needed" && fact.confirmed === true) return "done";
+  if (fact.confirmed === false) return "missing";
   return "unknown";
 }
 
 /** What Buddy's step needs next before the person met him (decision F60's
- * addendum of 2026-10-26): `sign-in` until he is signed in, then
- * `introduce`; none once his names are confirmed (a later sign-out
- * included: his own window says that) or while that is not known. */
-export function buddyNextOf(
-  fact: BuddyFact,
-): "sign-in" | "introduce" | undefined {
+ * addendum of 2026-10-26): `introduce` while his names are not confirmed;
+ * none once they are, or while that is not known. */
+export function buddyNextOf(fact: BuddyFact): "introduce" | undefined {
   if (fact === "loading" || fact.confirmed !== false) return undefined;
-  return fact.signIn === "connected" || fact.signIn === "not-needed"
-    ? "introduce"
-    : "sign-in";
+  return "introduce";
 }
 
 /** One basic: done (provided ahead counts), missing, or not known. */
@@ -416,7 +501,7 @@ export function basicState(
         ? "missing"
         : "unknown";
   if (basic === "github")
-    return facts.github === "connected"
+    return facts.github === "connected" || facts.github === "limited"
       ? "done"
       : githubMissing(facts.github)
         ? "missing"
@@ -443,7 +528,8 @@ export function basicsDone(facts: TourFacts): number {
 }
 
 /** The first basic still missing, in the order Buddy (where he is) → AI →
- * GitHub → content; null when all are there (or the Environment has no
+ * GitHub → content, with Buddy's step put off AI → GitHub → content →
+ * Buddy; null when all are there (or the Environment has no
  * first run); undefined while one that decides it is not known yet. Buddy
  * and the AI before their first answer, an unknown GitHub and an unread
  * content wait; an AI that could not be read (`unknown`) is never claimed
@@ -451,10 +537,57 @@ export function basicsDone(facts: TourFacts): number {
  * sign-in cannot be read once his names are confirmed. */
 export function nextBasic(facts: TourFacts): Basic | null | undefined {
   if (!basicsOnboarding(facts)) return null;
-  if (facts.buddy !== undefined) {
-    if (facts.buddy === "loading") return undefined;
-    if (buddyState(facts.buddy) === "missing") return "buddy";
+  if (facts.buddy === undefined) return nextOther(facts);
+  if (facts.buddy === "loading") return undefined;
+  if (buddyState(facts.buddy) !== "missing") return nextOther(facts);
+  if (facts.buddyLater !== true) return "buddy";
+  // His step put off: the rest first, then his step again.
+  const other = nextOther(facts);
+  return other === null ? "buddy" : other;
+}
+
+/** Whether "Dokončím později" on the stop shown now puts Buddy's step off,
+ * rather than only putting the tour away for this view: while his step
+ * leads and it was not put off yet. Once the rest is done and his step
+ * leads again, it is put away for the view as every other basic. */
+export function putsOffBuddy(facts: TourFacts, step: TourStep): boolean {
+  return (
+    (step === "gear" || step === "settings-start" || step === "buddy") &&
+    facts.buddyLater !== true &&
+    nextBasic(facts) === "buddy"
+  );
+}
+
+/** Where this browser keeps that Buddy's step was put off, for one
+ * Environment (as the tour keeps its progress). */
+export const buddyLaterKey = (environment: string): string =>
+  `lazurio.buddy-later:${environment}`;
+
+/** Whether Buddy's step was put off here; false without storage to say. */
+export function buddyLaterIn(
+  storage: Pick<Storage, "getItem">,
+  environment: string,
+): boolean {
+  try {
+    return storage.getItem(buddyLaterKey(environment)) !== null;
+  } catch {
+    return false;
   }
+}
+
+/** Keeps that Buddy's step was put off; a refused storage keeps nothing,
+ * and his step then leads again on the next page load, as before. */
+export function keepBuddyLater(
+  storage: Pick<Storage, "setItem">,
+  environment: string,
+): void {
+  try {
+    storage.setItem(buddyLaterKey(environment), "1");
+  } catch {}
+}
+
+/** The first basic missing after Buddy's: the AI, GitHub, the content. */
+function nextOther(facts: TourFacts): Basic | null | undefined {
   if (facts.ai === "loading") return undefined;
   if (facts.ai === "missing") return "ai";
   const github = basicState(facts, "github");
@@ -586,7 +719,19 @@ export type TourTarget =
   | "tab-chat"
   | "tab-automate";
 
+export type FirstTask = Readonly<{ label: string; href: string }>;
+
+export function firstTask(
+  facts: Pick<TourFacts, "firstChat">,
+  copy: Copy,
+): { chat?: FirstTask } {
+  return facts.firstChat
+    ? { chat: { label: copy.startFirstTask, href: facts.firstChat } }
+    : {};
+}
+
 export type TourStop = Readonly<{
+  chat?: FirstTask;
   target: TourTarget;
   title: string;
   /** Why, in a few plain words; the whole bubble stays within about a
@@ -609,7 +754,7 @@ export function tourStop(
   step: TourStep,
   facts: Pick<
     TourFacts,
-    "preset" | "audience" | "ai" | "github" | "content" | "buddy"
+    "preset" | "audience" | "ai" | "github" | "content" | "buddy" | "firstChat"
   >,
   apps: Readonly<{ chat: boolean; automate: boolean }>,
   copy: Copy,
@@ -648,7 +793,14 @@ export function tourStop(
               copy.tourGearGithubPersonaTitle,
               copy.tourGearGithubPersonaText,
             )
-          : stop("gear", copy.tourGearGithubTitle, copy.tourGearGithubText);
+          : {
+              ...stop(
+                "gear",
+                copy.tourGearGithubTitle,
+                copy.tourGearGithubText,
+              ),
+              ...firstTask(facts, copy),
+            };
       if (failed)
         return stop("gear", copy.tourGearFailedTitle, copy.tourGearFailedText);
       return personal
@@ -663,13 +815,7 @@ export function tourStop(
       return stop("settings-start", copy.tourStartTitle, copy.tourStartText);
     case "buddy":
       // Buddy GEN4 has no sign-in of his own: only his names to tell.
-      return stop(
-        "start-buddy",
-        copy.tourBuddyTitle,
-        typeof facts.buddy === "object" && facts.buddy.signIn === "not-needed"
-          ? copy.tourBuddyGen4Text
-          : copy.tourBuddyText,
-      );
+      return stop("start-buddy", copy.tourBuddyTitle, copy.tourBuddyText);
     case "ai":
       return stop("start-ai", copy.tourAiTitle, copy.tourAiText);
     case "github":
@@ -679,7 +825,10 @@ export function tourStop(
             copy.tourGithubPersonaTitle,
             copy.tourGithubPersonaText,
           )
-        : stop("start-github", copy.tourGithubTitle, copy.tourGithubText);
+        : {
+            ...stop("start-github", copy.tourGithubTitle, copy.tourGithubText),
+            ...firstTask(facts, copy),
+          };
     case "prepare":
       if (failed)
         return stop(
@@ -752,10 +901,58 @@ export function tourStop(
  * Environment, whose basics are the Organization's) and on a public
  * Environment, whose visitors sign in to nothing, only a known missing
  * GitHub does. Null: it may start. */
-export type ContentBlock = "ai" | "github" | "unknown";
+export type ContentBlock = "ai" | "github" | "github-limit" | "unknown";
+
+/** Whether a stopped run stopped for GitHub's rate limit (#1223): only
+ * when the run itself recorded that cause at its stop (`cause` of the
+ * failure, set where GitHub refused one of its requests for the limit),
+ * never guessed from the failure's code or text. Any other stop, an older
+ * outage or a role GitHub denied included, keeps its own way forward
+ * (Pablo's review of #1224). */
+export function limitFailure(
+  content: ContentFact | undefined,
+  limitReset?: string | null | undefined,
+): boolean {
+  if (content?.state !== "failed") return false;
+  const cause = content.job.failure?.cause;
+  return (
+    cause?.kind === "github-rate-limit" && sameLimit(cause.reset, limitReset)
+  );
+}
+
+/** The items GitHub's rate limit stopped in the last run (`waiting` of the
+ * job, each by the cause its own failing operation recorded), tied to the
+ * limit read now; empty when none. They wait and run once more after the
+ * reset, also where another stop of the run is shown (Pablo's review of
+ * #1224). */
+export function limitWaiting(
+  content: ContentFact | undefined,
+  limitReset?: string | null | undefined,
+): readonly ContentRef[] {
+  if (content?.state !== "failed") return [];
+  const waiting = content.job.waiting;
+  return waiting !== undefined && sameLimit(waiting.cause.reset, limitReset)
+    ? waiting.items
+    : [];
+}
+
+// Tied to the limit it hit: a stop whose limit reset before the one read
+// now began (its reset over GitHub's hour of a window earlier) belongs to
+// an earlier limit.
+const sameLimit = (
+  stopped: string | undefined,
+  now: string | null | undefined,
+): boolean =>
+  stopped === undefined ||
+  typeof now !== "string" ||
+  Date.parse(stopped) >= Date.parse(now) - 60 * 60_000;
 
 export function contentBlockedBy(
-  facts: Pick<TourFacts, "preset" | "audience" | "ai" | "github">,
+  facts: Pick<TourFacts, "preset" | "audience" | "ai" | "github"> &
+    Readonly<{
+      content?: ContentFact;
+      githubLimitReset?: string | null | undefined;
+    }>,
 ): ContentBlock | null {
   if (!basicsOnboarding(facts))
     return facts.github === "missing" ? "github" : null;
@@ -763,6 +960,15 @@ export function contentBlockedBy(
   if (facts.ai === "loading") return "unknown";
   if (githubMissing(facts.github)) return "github";
   if (facts.github === "unknown") return "unknown";
+  // Signed in, but GitHub refuses requests until its rate limit resets
+  // (#1223): the content waits and starts by itself after it. A stop with
+  // another cause is shown as it is (Pablo's review of #1224).
+  if (
+    facts.github === "limited" &&
+    (facts.content?.state !== "failed" ||
+      limitFailure(facts.content, facts.githubLimitReset))
+  )
+    return "github-limit";
   return null;
 }
 
@@ -775,6 +981,10 @@ export type AutoStart = Readonly<{
   ai: boolean | null;
   github: boolean | null;
   armed: boolean;
+  /** The items GitHub's rate limit stopped, seen while it refused
+   * requests (#1223, `limitWaiting`): they run once more, those alone,
+   * when GitHub answers again (Pablo's review of #1224). */
+  limitStop?: readonly ContentRef[];
 }>;
 
 export const idleAutoStart: AutoStart = Object.freeze({
@@ -796,8 +1006,17 @@ export function autoStartStep(
   state: AutoStart,
   facts: TourFacts,
   running: boolean,
-): Readonly<{ state: AutoStart; start: boolean }> {
+): Readonly<{
+  state: AutoStart;
+  start: boolean;
+  /** What to start: the items the limit stopped; absent, everything. */
+  items?: readonly ContentRef[];
+}> {
   const known = (basic: "ai" | "github", before: boolean | null) => {
+    // GitHub refusing requests for its rate limit is not there for the
+    // content yet: its reset arrives as GitHub does, and the content starts
+    // then, as Začínáme says (#1223).
+    if (basic === "github" && facts.github === "limited") return false;
     const now = basicState(facts, basic);
     return now === "unknown" ? before : now === "done";
   };
@@ -806,14 +1025,46 @@ export function autoStartStep(
   const arrived =
     (state.ai === false && ai === true) ||
     (state.github === false && github === true);
-  const next = (armed: boolean): AutoStart =>
-    Object.freeze({ ai, github, armed });
-  if (!basicsOnboarding(facts)) return { state: next(false), start: false };
-  const armed = state.armed || arrived;
-  if (!armed) return { state: next(false), start: false };
   const content = facts.content.state;
-  if (content === "ready" || content === "none" || content === "failed")
+  // The items a limit stopped, seen while GitHub refused requests for it,
+  // kept while the content stays stopped.
+  const seen =
+    facts.github === "limited"
+      ? limitWaiting(facts.content, facts.githubLimitReset)
+      : [];
+  const stopped: readonly ContentRef[] =
+    content !== "failed"
+      ? []
+      : seen.length > 0
+        ? seen
+        : (state.limitStop ?? []);
+  const limitStop = stopped.length > 0;
+  const next = (armed: boolean, keep = limitStop): AutoStart =>
+    Object.freeze({
+      ai,
+      github,
+      armed,
+      ...(keep ? { limitStop: stopped } : {}),
+    });
+  if (!basicsOnboarding(facts))
+    return { state: next(false, false), start: false };
+  const armed = state.armed || arrived || limitStop;
+  if (!armed) return { state: next(false), start: false };
+  if (content === "ready" || content === "none")
     return { state: next(false), start: false };
+  if (content === "failed") {
+    // Any other stop is never started again by itself; the items a limit
+    // stopped run once more, those alone, as soon as GitHub answers again,
+    // also where another stop is shown.
+    if (!limitStop) return { state: next(false), start: false };
+    if (
+      running ||
+      facts.github === "limited" ||
+      contentBlockedBy(facts) !== null
+    )
+      return { state: next(true), start: false };
+    return { state: next(false, false), start: true, items: stopped };
+  }
   if (content !== "missing" || running || contentBlockedBy(facts) !== null)
     return { state: next(true), start: false };
   return { state: next(false), start: true };
@@ -856,7 +1107,9 @@ export function startDecision(
   if (request === "sign-in-gh") {
     if (facts.github === "unknown" || facts.ai === "loading") return "wait";
     if (facts.ai === "missing") return "open-ai";
-    return facts.github === "connected" || facts.github === "own-account"
+    return facts.github === "connected" ||
+      facts.github === "limited" ||
+      facts.github === "own-account"
       ? "drop"
       : "sign-in-gh";
   }
@@ -865,7 +1118,7 @@ export function startDecision(
   const blocked = contentBlockedBy(facts);
   if (blocked === "unknown") return "wait";
   if (blocked === "ai") return "open-ai";
-  if (blocked === "github") return "drop";
+  if (blocked === "github" || blocked === "github-limit") return "drop";
   return content === "missing" || content === "failed" ? "install" : "drop";
 }
 
@@ -989,6 +1242,19 @@ export function appsSetupLine(
         };
   }
   const content = facts.content;
+  // GitHub refuses requests until its rate limit resets (#1223): the
+  // content waits for it, and nothing is to try again or sign in before.
+  if (
+    (content.state === "failed" || content.state === "missing") &&
+    facts.running !== true &&
+    contentBlockedBy(facts) === "github-limit"
+  )
+    return {
+      tone: "info",
+      icon: "key",
+      text: copy.setupGithubLimit,
+      actions: [{ action: "open-start", label: copy.setupShow }],
+    };
   if (content.state === "failed") {
     const resolve = facts.resolve ?? "chat";
     const item = content.item;
@@ -1086,7 +1352,10 @@ export function shellSetup(
       : input.ai === "missing"
         ? { ai: "missing" as const }
         : {}),
-    github: input.github === "connected" ? "connected" : "missing",
+    github:
+      input.github === "connected" || input.github === "limited"
+        ? "connected"
+        : "missing",
   } as const;
   if (
     fact.state === "none" ||
@@ -1183,4 +1452,67 @@ export function readFragment(hash: string): Readonly<{
     if (part !== "") rest.push(part);
   }
   return { token: rest.join("&"), start };
+}
+
+// ---- Where the tour stands beside the right panel (#1519) -------------------
+
+/** A size in the window's pixels. */
+export type TourArea = Readonly<{ width: number; height: number }>;
+
+/** The part of the window the tour stands in: the window's visible area, or
+ * while the right panel (the Environment browser) is open the part left of
+ * its edge, where the rail, the column and the page stay in sight. The
+ * panel no longer puts the tour away (#1519: a new person signing in there
+ * lost the tour until they closed the panel); it only takes its room. */
+export function tourArea(
+  visible: TourArea,
+  panelEdge: number | null,
+): TourArea {
+  if (panelEdge === null || !Number.isFinite(panelEdge)) return visible;
+  return {
+    width: Math.max(0, Math.min(visible.width, Math.floor(panelEdge))),
+    height: visible.height,
+  };
+}
+
+/** The part of a ringed element's box that shows in `area`, below the
+ * page's sticky head when one stands over it (`head`, its bottom; 0
+ * without), or null when none of it does. The ring stands 5 px off the
+ * element, so a part cut by the head starts that far under it. */
+export function tourAnchor(
+  box: TourBox,
+  area: TourArea,
+  head: number,
+): TourBox | null {
+  const top = Math.max(box.top, head > 0 ? head + 5 : 0);
+  if (
+    box.right <= box.left ||
+    box.bottom <= box.top ||
+    box.right <= 0 ||
+    box.bottom <= top ||
+    box.left >= area.width ||
+    top >= area.height
+  )
+    return null;
+  return { left: box.left, top, right: box.right, bottom: box.bottom };
+}
+
+/** How the tour draws its stop now: at its element (`ring`; an element off
+ * screen keeps the bubble in the corner, as in a narrow window's column),
+ * or nothing while its element is not on the page. While the right panel is
+ * open it rings only an element beside the panel. One the panel covers (the
+ * sheet of a narrow window, the panel across all of the room) is
+ * `behind-panel`: the bubble stays in sight over the panel and says the
+ * guide goes on on the page under it, with a way back there, so the person
+ * never has to guess that the panel hides it (#1519, Pablo's review of
+ * #1521). */
+export type TourDraw = "ring" | "behind-panel";
+
+export function tourDraw(
+  found: boolean,
+  anchor: TourBox | null,
+  panelOpen: boolean,
+): TourDraw | null {
+  if (!found) return null;
+  return !panelOpen || anchor !== null ? "ring" : "behind-panel";
 }

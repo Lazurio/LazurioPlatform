@@ -11,7 +11,6 @@ import {
   newPersonalModulePrompt,
 } from "../src/launchpad/apps-view";
 import {
-  chatPromptsSince,
   chatTakesPromptsAt,
   createChatPromptCheck,
   t3Version,
@@ -206,41 +205,31 @@ test("the document: the brief in the person's language, opened in the Lazurio Fo
   ).toStartWith("/");
 });
 
-test("Chat takes a prompt by link only from the first fork release with the hand-off, per channel", () => {
-  expect(chatPromptsSince).toEqual({
-    stable: "0.0.45-lazurio.2",
-    preview: "0.0.45-preview.20261004.1",
-  });
+test("Chat takes a prompt by link on a Lazurio fork release, stable or preview", () => {
   for (const version of [
-    "0.0.45-lazurio.2",
-    "0.0.45-lazurio.10",
-    "0.0.46-lazurio.1",
-    "0.1.0-lazurio.1",
-    "0.0.45-preview.20261004.1",
-    "0.0.45-preview.20261101.1",
-    "0.0.46-preview.20261001.1",
-    "v0.0.45-lazurio.2",
+    "0.1.2-lazurio.3",
+    "0.1.10-lazurio.2",
+    "0.1.0-preview.20261019.2",
+    "v0.1.2-lazurio.3",
+    "1.0.0-lazurio.1",
   ])
     expect([version, chatTakesPromptsAt(version)]).toEqual([version, true]);
   for (const version of [
-    "0.0.45-lazurio.1",
-    "0.0.44-lazurio.9",
-    "0.0.45-preview.20261002.1",
-    "0.0.44-preview.20261101.1",
     // Vanilla upstream and anything else: no.
-    "0.0.45",
-    "0.0.46",
-    "0.0.45-nightly.20261101.1",
+    "0.1.2",
+    "0.1.2-nightly.20261101.1",
+    "0.1.2-lazurio",
+    "0.1.2-preview.2026101.1",
     "lazurio",
     "",
   ])
     expect([version, chatTakesPromptsAt(version)]).toEqual([version, false]);
-  expect(t3Version("t3 v0.0.45-lazurio.2\n")).toBe("0.0.45-lazurio.2");
-  expect(t3Version("0.0.46-preview.20261101.3")).toBe(
-    "0.0.46-preview.20261101.3",
+  expect(t3Version("t3 v0.1.2-lazurio.3\n")).toBe("0.1.2-lazurio.3");
+  expect(t3Version("0.1.3-preview.20261101.3")).toBe(
+    "0.1.3-preview.20261101.3",
   );
-  expect(t3Version("t3 v0.0.45")).toBe("0.0.45");
-  expect(t3Version("t3 v0.0.45-lazurio.2 v0.0.46-lazurio.1")).toBeNull();
+  expect(t3Version("t3 v0.1.2")).toBe("0.1.2");
+  expect(t3Version("t3 v0.1.2-lazurio.3 v0.1.3-lazurio.1")).toBeNull();
   expect(t3Version("something else")).toBeNull();
 });
 
@@ -284,7 +273,7 @@ posixTest(
   "the Environment's own t3 answers, kept five minutes; every failure is no",
   async () => {
     await withLauncher(
-      { exitCode: 0, stdout: "t3 v0.0.45-lazurio.2\n", stderr: "" },
+      { exitCode: 0, stdout: "t3 v0.1.2-lazurio.3\n", stderr: "" },
       async (check, calls, clock) => {
         expect(await check.accepted()).toBe(true);
         expect(await check.accepted()).toBe(true);
@@ -295,9 +284,8 @@ posixTest(
       },
     );
     for (const answer of [
-      { exitCode: 0, stdout: "t3 v0.0.45-lazurio.1\n", stderr: "" },
-      { exitCode: 0, stdout: "t3 v0.0.45\n", stderr: "" },
-      { exitCode: 1, stdout: "t3 v0.0.45-lazurio.2\n", stderr: "" },
+      { exitCode: 0, stdout: "t3 v0.1.2\n", stderr: "" },
+      { exitCode: 1, stdout: "t3 v0.1.2-lazurio.3\n", stderr: "" },
       { exitCode: 0, stdout: "not a version", stderr: "" },
       "timeout" as const,
       () => {
@@ -308,7 +296,7 @@ posixTest(
         expect(await check.accepted()).toBe(false);
       });
     await withLauncher(
-      { exitCode: 0, stdout: "t3 v0.0.45-lazurio.2\n", stderr: "" },
+      { exitCode: 0, stdout: "t3 v0.1.2-lazurio.3\n", stderr: "" },
       async (check, calls) => {
         expect(await check.accepted()).toBe(false);
         expect(calls).toEqual([]);
@@ -464,7 +452,7 @@ posixTest(
     // The catalogs the prompt route serves (marketplace-registry.ts).
     let served: readonly MarketplaceCatalog[] = [catalog];
     const release = "f".repeat(12);
-    const hosted = await hostedLaunchpad(true, "0.0.45-lazurio.2", registry);
+    const hosted = await hostedLaunchpad(true, "0.1.2-lazurio.3", registry);
     try {
       const { base, valid } = hosted;
       for (const seed of ["empty", "sample"]) {
@@ -606,7 +594,7 @@ posixTest(
       catalogs: () => [catalog],
     };
     const id = `request-presentations-empty-${"f".repeat(12)}`;
-    const member = await hostedLaunchpad(false, "0.0.45-lazurio.2", registry);
+    const member = await hostedLaunchpad(false, "0.1.2-lazurio.3", registry);
     try {
       const answer = await fetch(
         `${member.base}/.lazurio/prompts/${id}?org=example-org`,
@@ -632,7 +620,7 @@ posixTest(
     } finally {
       await member.close();
     }
-    const owner = await hostedLaunchpad(true, "0.0.45-lazurio.2", registry);
+    const owner = await hostedLaunchpad(true, "0.1.2-lazurio.3", registry);
     try {
       const refused = await fetch(
         `${owner.base}/.lazurio/prompts/${id}?org=example-org`,
@@ -649,7 +637,7 @@ posixTest(
 posixTest(
   "hosted: the prompt for the Organization's Owner, behind the gateway's admission, never cached",
   async () => {
-    const hosted = await hostedLaunchpad(true, "0.0.45-lazurio.2");
+    const hosted = await hostedLaunchpad(true, "0.1.2-lazurio.3");
     try {
       const { base, host, valid, folder, calls } = hosted;
       const path = `${base}/.lazurio/prompts/new-module?org=example-org`;
@@ -733,7 +721,7 @@ posixTest(
       fetch(`${hosted.base}/.lazurio/prompts/${id}?org=example-org`, {
         headers: hosted.valid,
       });
-    const member = await hostedLaunchpad(false, "0.0.45-lazurio.2");
+    const member = await hostedLaunchpad(false, "0.1.2-lazurio.3");
     try {
       const answer = await promptAt(member, "new-module-request");
       expect(answer.status).toBe(200);
@@ -763,7 +751,7 @@ posixTest(
     } finally {
       await member.close();
     }
-    const owner = await hostedLaunchpad(true, "0.0.45-lazurio.2");
+    const owner = await hostedLaunchpad(true, "0.1.2-lazurio.3");
     try {
       expect((await promptAt(owner, "new-module")).status).toBe(200);
       const refused = await promptAt(owner, "new-module-request");
@@ -794,7 +782,7 @@ posixTest(
   async () => {
     const open = await hostedLaunchpad(
       false,
-      "0.0.45-lazurio.2",
+      "0.1.2-lazurio.3",
       undefined,
       true,
     );
@@ -837,7 +825,7 @@ posixTest(
         body: JSON.stringify(body),
       });
     const description = "Chci přehled reklamací.";
-    const owner = await hostedLaunchpad(true, "0.0.45-lazurio.2");
+    const owner = await hostedLaunchpad(true, "0.1.2-lazurio.3");
     try {
       const kept = await leave(owner, {
         id: "new-module",
@@ -938,7 +926,7 @@ posixTest(
     } finally {
       await owner.close();
     }
-    const member = await hostedLaunchpad(false, "0.0.45-lazurio.2");
+    const member = await hostedLaunchpad(false, "0.1.2-lazurio.3");
     try {
       expect(
         (
@@ -976,9 +964,9 @@ posixTest(
 );
 
 posixTest(
-  "hosted: not an Owner, the same 404; an older T3 Code takes no prompt by link",
+  "hosted: not an Owner, the same 404; a vanilla upstream T3 Code takes no prompt by link",
   async () => {
-    const hosted = await hostedLaunchpad(false, "0.0.45-lazurio.1");
+    const hosted = await hostedLaunchpad(false, "0.1.2");
     try {
       const { base, valid } = hosted;
       const refused = await fetch(
@@ -1030,7 +1018,7 @@ posixTest(
               stdout:
                 command[1] === "api"
                   ? '{"state":"active","role":"admin"}'
-                  : "t3 v0.0.45-lazurio.2\n",
+                  : "t3 v0.1.2-lazurio.3\n",
               stderr: "",
             };
           },

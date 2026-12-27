@@ -1,7 +1,4 @@
-// The Machines pull request whose schema src/machine/lazurio-machine.v1.schema.json
-// is, as src/machine/schema-provenance.json names it: Buddy GEN4's member of
-// `entry.buddy` (plan LZD-0033, R2), `generation: 4` with Buddy's folder and
-// profile, the origin and port only while Buddy's own T3 is routed. Taken
-// byte for byte from its merge commit.
+// The Organization service catalog, copied from the source commit
+// recorded in src/machine/schema-provenance.json.
 export const vendoredSchemaPullRequest =
-  "https://github.com/HumanAndMachine-ai/Machines/pull/1398";
+  "https://github.com/HumanAndMachine-ai/Machines/pull/1899";

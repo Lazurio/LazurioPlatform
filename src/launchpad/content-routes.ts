@@ -39,7 +39,7 @@ import { BodyTooLarge, readJsonBody } from "./json-body";
 //   the identity's rights elsewhere.
 // An Organization's scope follows the person's role, which the request does
 // not carry: the core resolves it live from GitHub through gh (an active
-// Organization Owner's membership: the Organization Admin; `maintain` or
+// Organization Owner's membership for the full install; `maintain` or
 // `write` on the root repository: a Module Maintainer or Module Contributor;
 // or `read` on it with an active membership: a Module Reader) and fails
 // closed with `role-unverified` when GitHub confirms none. A public
@@ -147,7 +147,22 @@ export function createContentRoutes(
         // Only the Organization of the stop it is asked for; anything else
         // gets the same "no" without a question to GitHub.
         const last = jobs.latest();
-        const failure = last?.state === "failed" ? last.failure : undefined;
+        // That Organization's own stop among the job's (`failures`, one per
+        // item), as it shows on its row.
+        // Also while a run of other items is under way: the stop it
+        // carries shows on its row with its way forward (Pablo's review of
+        // #1224).
+        const failure =
+          last !== undefined && last.state !== "succeeded"
+            ? (
+                last.failures ??
+                (last.failure === undefined ? [] : [last.failure])
+              ).find(
+                (stop) =>
+                  stop.item.kind === "organization" &&
+                  stop.item.login.toLowerCase() === login.toLowerCase(),
+              )
+            : undefined;
         if (
           failure === undefined ||
           failure.item.kind !== "organization" ||

@@ -15,9 +15,34 @@ candidate proves itself before the switch, the switch is final, and a Launchpad
 that cannot start normally serves Recovery mode instead of exiting. The update
 **to** the first release without rollback is still performed by the old updater
 (see *Migration from releases with rollback*).
-Nothing is deployed to real clients on this codebase yet, so it is written
-without a compatibility burden. After the first client deployment every change
-to it must be compatible.
+The original design predated client deployments. Changes must preserve
+compatibility with installed clients.
+
+## Chat distributions
+
+The no-rollback rule above applies to the Platform executable. It does not
+remove the return to Chat Alpha required by
+[0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand).
+The current [Chat release channel](environment-browser.md#updating-the-forks)
+belongs to `Lazurio/t3code`. The planned `Lazurio/lazurio-chat` distribution
+will start from stable upstream with its history. No Platform update selects it.
+
+- For installation, update and return, select the distribution first. Check
+  its repository, release workflow and signer, tag, package, channel and
+  effective mirror, including any managed override. Compare
+  versions only within that distribution. Verify the digest and attestation
+  and reject substituted or older packages on update. A newer Alpha
+  stays on Alpha. Test equal version numbers and reject swapped artifacts or
+  signers. A shared version threshold or wildcard signer cannot distinguish them.
+- Qualify each consumer separately. Deliver required shell tokens before the
+  consuming Chat release (F36). Verify [entry and return](launchpad-development.md#chat-and-shared-views),
+  [one-way links](t3-links.md) and [pairing](native-chat-pairing.md) before
+  and after each switch. Demonstrate the next update and a return with work and data intact.
+- Keep the installed Lazurio App and its own update channel (0241, 0248).
+  The `Lazurio/lazurio-app-v2` installer is no longer the target. Neither
+  trying Beta nor returning authorizes a profile import or device key transfer. Keep Alpha maintained through the transition.
+  Archiving requires separate approval after the last verified move and
+  resolution of the return path.
 
 ## What Matěj asked for
 
@@ -969,7 +994,9 @@ module's or data repository's slot remote, the root's `root_repository.locator`;
 only where the root's declaration could not be read), a `data` item names its Module's path relative to the root in `parent`, and a shared
 Module's item and its data's name its home Organization in `home` (the slot's
 `home_organization`) and the shared Module's slot slug in `module` (its `slug`, else the
-last segment of its path; its own manifest stays unread). The fields are additive: an
+last segment of its path; the synchronization reads no manifest for it, and Nová karta's
+update view names its row as Apps names its tile, from the catalog: F67's addendum of
+2026-11-22). The fields are additive: an
 item of the Organization's own Module has neither `home` nor `module`, and a reader that
 does not know them reads the item as before. Nová karta's update view shows a row's
 repositories as its name's tooltip, never as its name. Each step of a repository under way carries
@@ -1037,7 +1064,24 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   is shown; it changes no state. `state-invalid` is shown with its path and offers no action. The page
   shows the pill only while an update is available or under way, after a failed
   update and with `state-invalid`; "up to date" and a running check show nothing
-  (Matěj 2026-09-28, as in T3 Code). A run in flight is "downloading" only while
+  (Matěj 2026-09-28, as in T3 Code). Apps shows the pill as one card in one place
+  (Lazurio/LazurioPlatform#1530): at the foot of the left column while the column
+  stands beside the page, otherwise (a narrow viewport, a hidden column) at the top
+  of the page, never both. It has four states a person reads: available (the
+  version, the running one, the release notes, Later and Update), updating
+  (starting, downloading and verifying, activating, or the restart that finishes
+  it; no action), done and failed (the error's code, selectable, Retry where the
+  pill offers it, and Close). Done is shown only when the running Lazurio is the
+  version this browser asked for, after the restart, never on the click. Later
+  turns the offer of that version into a quiet line at the column's foot for a
+  day, and Close does the same for a failure; then the card speaks again, and a
+  newer version speaks at once. A failed check is only a quiet line with its code,
+  since nothing was updated. The status says where its error comes from
+  (`errorSource`: `update` or `check`); `reinstall-required`, which a check finds,
+  is shown as a failure without Retry. What the browser remembers (Later, Close,
+  the update it started) stays in this browser on this Environment's origin;
+  without storage the card is shown in full and done is never claimed.
+  A run in flight is "downloading" only while
   the version it fetches is newer than the Launchpad. That version is read from the
   run's unit, which systemd-run describes by its command line
   (`… update --version v<version> …`), or kept by the child that runs it. While
@@ -1056,6 +1100,12 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   ([hosted entry](hosted-entry.md)); the pill and `POST /api/update/apply` pass the
   gateway's admission like every other request there. Other commands print a one-line notice from
   `last-check.json` and never touch the network for it.
+  After a real change of version `lazurio update` prints the new release's notes
+  (`notesUrl` in `--json`, from the verified manifest) and tells the agent to read
+  them, with those of any release skipped, and to tell the user what changed for them
+  and what to check: once an agent has updated, the pill with that link is gone. The
+  version that ran the update prints the line, so a release's own change to it is seen
+  only from the next update on.
 - <a id="the-folders-refresh"></a>**The Folder's refresh** ([F17's addendum of
   2026-10-30](decisions.md#f17--operator-tools-belong-to-the-operator-the-rollout-pins-the-baseline-and-repairs)).
   When the Folder records an older template revision than the active version renders,
@@ -1068,6 +1118,21 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
     Machine;
   - `lazurio profile-update` with the recorded choices at the current revision for
     every other Folder.
+
+  The two minutes bound a child that waits or hangs outside the Folder's
+  transaction; a child that is inside it when they run out (`.lazurio/transaction`
+  exists) is given another two minutes, as often as that holds, and never killed
+  there, because killing it leaves a prepared transaction that blocks the Folder and
+  the Launchpad (Lazurio/LazurioPlatform#1205). A prepared transaction that an earlier,
+  interrupted change left (its `prepared.json` marker present) is finished first, by
+  the active version's explicit recovery `lazurio profile-resume --folder <Folder>
+  --target-revision <the marker's nextRevision>`, which validates the whole journal and
+  the active files under the lock and refuses, changing nothing, when they do not
+  agree; on the hosted operator's Folder a restart of its Launchpad, which refused to
+  start on the pending transaction, is then owed and done by the refresh that follows.
+  A refusal is the outcome `failed` with the reason `transaction-pending`, and the
+  transaction stays for an explicit repair. An incomplete preparation without a marker
+  is not resumed here.
 
   The Folder is `--folder`, the supervised unit's, or on a hosted Machine the declared
   operator's from the handover; none known, nothing is refreshed. The updater learns the

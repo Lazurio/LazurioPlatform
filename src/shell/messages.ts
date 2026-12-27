@@ -22,6 +22,13 @@ export type ShellCopy = Readonly<{
    * sign-out (F36's addendum of 2026-10-16). */
   accountSettings: string;
   signOut: string;
+  /** Chat's own panel (F36's addendum of 2026-12-23): its tools, named as
+   * the Launchpad names those pages, the profile and its entries. */
+  tools: string;
+  files: string;
+  integrations: string;
+  profile: string;
+  environments: string;
   /** The name of an Environment without its own name, by kind: an
    * automated one is Pracovní, your own computer Váš počítač. */
   names: Readonly<Record<ShellEnvironmentKind, string>>;
@@ -115,14 +122,13 @@ export type ShellCopy = Readonly<{
    * browser's notices of Buddy GEN4's sign. */
   buddyNotices: string;
   buddyNoticesBlocked: string;
+  buddyNoticesAllow: string;
   buddyNoticeQuestion: string;
   buddyNoticeApproval: string;
   buddyNoticeFailed: string;
   buddyNoticeAnswered: string;
   buddyHello: string;
-  buddyNeedsSignIn: string;
   buddyNeedsMeeting: string;
-  buddySignIn: string;
   buddyMeet: string;
   buddyClose: string;
 }>;
@@ -145,6 +151,11 @@ const en: ShellCopy = {
   account: "Lazurio account",
   accountSettings: "Account settings",
   signOut: "Sign out",
+  tools: "Tools",
+  files: "Files",
+  integrations: "Integrations",
+  profile: "Profile",
+  environments: "Organizations and Environments",
   names: byKind((kind) => kindShort(kind, "en")),
   kinds: byKind((kind) => kindShort(kind, "en")),
   kindLabels: byKind((kind) => kindLabel(kind, "en")),
@@ -196,15 +207,14 @@ const en: ShellCopy = {
   buddyUnavailable: "Buddy cannot be reached right now",
   buddyNotices: "Show notifications",
   buddyNoticesBlocked: "The browser blocks notifications",
+  buddyNoticesAllow: "Allow notifications in the browser",
   buddyNoticeQuestion: "Buddy has a question for you.",
   buddyNoticeApproval: "Buddy is waiting for your approval.",
   buddyNoticeFailed: "Something went wrong. Have a look at Buddy.",
   buddyNoticeAnswered: "Buddy has answered.",
   buddyHello: "Hi, I'm your Buddy.",
-  buddyNeedsSignIn: "Sign me in to ChatGPT so I can answer you.",
   buddyNeedsMeeting:
     "Let's get to know each other, so I know what to call you.",
-  buddySignIn: "Sign Buddy in",
   buddyMeet: "Meet Buddy",
   buddyClose: "Close",
 };
@@ -218,6 +228,11 @@ const cs: ShellCopy = {
   account: "Lazurio účet",
   accountSettings: "Nastavení účtu",
   signOut: "Odhlásit",
+  tools: "Nástroje",
+  files: "Soubory",
+  integrations: "Napojení",
+  profile: "Profil",
+  environments: "Organizace a Prostředí",
   // The personal Environment is Buddy in the rail and the picker (root
   // decision 0207 point 1); in a sentence its kind stays Osobní.
   names: byKind((kind) =>
@@ -269,14 +284,13 @@ const cs: ShellCopy = {
   buddyUnavailable: "Buddy teď není dostupný",
   buddyNotices: "Zobrazovat oznámení",
   buddyNoticesBlocked: "Oznámení prohlížeč blokuje",
+  buddyNoticesAllow: "Povolit oznámení v prohlížeči",
   buddyNoticeQuestion: "Buddy se vás na něco ptá.",
   buddyNoticeApproval: "Buddy čeká na vaše svolení.",
   buddyNoticeFailed: "Něco se nepovedlo. Podívejte se k Buddymu.",
   buddyNoticeAnswered: "Buddy odpověděl.",
   buddyHello: "Ahoj, já jsem váš Buddy.",
-  buddyNeedsSignIn: "Abych vám mohl odpovídat, přihlaste mě k ChatGPT.",
   buddyNeedsMeeting: "Pojďme se seznámit, ať vím, jak vám mám říkat.",
-  buddySignIn: "Přihlásit Buddyho",
   buddyMeet: "Seznámit se",
   buddyClose: "Zavřít",
 };

@@ -12,10 +12,7 @@ import {
   FolderOperationBusyError,
   withFolderOperationLock,
 } from "../folder/lock";
-import {
-  assignedEnvironments,
-  type MachineBinding,
-} from "../folder/machine-binding";
+import { handoverRoutes, type MachineBinding } from "../folder/machine-binding";
 import { executionOs } from "../folder/platform";
 import {
   allowedPresets,
@@ -28,15 +25,25 @@ import {
 } from "../folder/presets";
 import { refreshFolder } from "../folder/update-profile";
 import {
-  type AccessServiceLocation,
-  accessServiceOf,
-} from "../ssh-access/access-service";
+  defaultNativeChatLeaseCheckUrl,
+  enforceNativeChatLeases,
+  isValidNativeChatOrganization,
+  type NativeChatRevokeSelector,
+  nativeChatLeaseIdPattern,
+  nativeChatUuidPattern,
+  resolveNativeChatLeaseCheckUrl,
+  revokeNativeChatLeases,
+} from "../launchpad/native-chat-pairing";
+import type { AccessServiceLocation } from "../ssh-access/access-service";
 import {
+  type EnvironmentRoute,
   type EnvironmentSshLocation,
+  recordedRoutes,
   writeEnvironmentRoutes,
 } from "../ssh-access/environments";
 import {
   commitRoutes,
+  declaredServiceOf,
   liveRoutesSource,
   type RoutesSeams,
   type RoutesWrite,
@@ -47,6 +54,7 @@ import {
   settleLiveLinkPairing,
   syncLiveT3Links,
 } from "../t3-links/live";
+import { toolsEnvironmentOf } from "../tools/overview";
 import { runTool } from "../tools/status";
 import { createAssignedFolderLayout, isAuthSourced } from "./assignment";
 import { machineBinding, ownerOrganizationKey } from "./binding";
@@ -71,7 +79,7 @@ import { readLinuxOperator } from "./operator";
 
 export const machineHelp = `machine inspect
 Read the root-issued /etc/lazurio/lazurio.machine.json on Linux only and print
-it as written, including its optional entry (how the gateway reaches the
+it without retired services, including its optional entry (how the gateway reaches the
 Launchpad, T3 Code and modules of this Remote Environment).
 Output contains private Environment/Organization context; do not publish it.
 The declaration grants no permissions, provider identity or access.
@@ -122,13 +130,15 @@ an older template revision is re-rendered in full when every generated file
 still matches its recorded digest.
 The Environment identity (kind, name, Owner, tailnet node) must be the one the
 Folder was adopted for; the host, assignment, relationships and the document
-digest follow the handover. One correction of the identity is recorded: on a
-work Environment whose Folder recorded the Owner Organization by another value,
-a handover that now names it by exactly owner.organization_key in lower case,
-with everything else in the identity the same, is the same Environment; the
-refresh records it and adds "bindingCorrected":"owner-organization" to its
-answer (folder-init on that Folder answers already-adopted with
-"bindingCorrection":"owner-organization" and writes nothing). Prints
+digest follow the handover. One correction of the identity is recorded: a
+rename of the Owner Organization on GitHub. On a work Environment, a handover
+that names the Owner Organization by another login with the same
+owner.organization_id as the Folder recorded, with everything else in the
+identity the same, is the same Environment; the refresh records it and adds
+"bindingCorrected":"owner-renamed" to its answer (folder-init on that Folder
+answers already-adopted with "bindingCorrection":"owner-renamed" and writes
+nothing). Without a recorded id a new login stays another Owner, whatever
+owner.organization_key says. Prints
 {"kind":"refreshed","revision":<n>} after one
 archived update transaction, or {"kind":"unchanged"} when the Folder already
 records the current handover's digest and it renders the same bytes (nothing
@@ -197,6 +207,13 @@ machine t3-link-settle --source <node>
 Right after a source's link attempt: the session that appeared for its code
 becomes that source's, by id, and its earlier sessions are revoked. Prints
 {"kind":"t3-link-settle","result":"settled"|"pending"|"refused"}.
+machine enforce-chat-leases [--revoke-legacy]
+Reconcile and enforce native Lazurio Chat pairing leases on this Environment
+(decision 0252): refreshes active leases from the loopback helper, revokes
+expired or refused native sessions bound by lease subject via t3 auth session
+revoke (including offline-wake expiry), and reports legacy >30-day sessions.
+machine revoke-chat-sessions (--lease <id> | --subject <uuid> | --organization <id> | --all)
+Immediately revoke bound native Lazurio Chat sessions matching the selector.
 Every outcome of folder-init, folder-refresh and inspect is exactly one JSON
 object on stdout; text for people goes to stderr. A Folder whose lock another
 Lazurio operation still holds after the adoption check waited answers
@@ -220,6 +237,11 @@ const machineOptions = {
   detail: { type: "string" },
   coordination: { type: "string" },
   source: { type: "string" },
+  lease: { type: "string" },
+  subject: { type: "string" },
+  organization: { type: "string" },
+  all: { type: "boolean" },
+  "revoke-legacy": { type: "boolean" },
 } as const;
 
 function parseMachineTokens(args: string[]) {
@@ -246,17 +268,45 @@ export function parseMachineArguments(args: string[]) {
     command !== "folder-refresh" &&
     command !== "t3-links" &&
     command !== "t3-link-pair" &&
-    command !== "t3-link-settle"
+    command !== "t3-link-settle" &&
+    command !== "enforce-chat-leases" &&
+    command !== "revoke-chat-sessions"
   )
     throw new MachineUsageError("Unknown lazurio machine command");
   const parsed = parseMachineTokens(options);
   const { values, tokens } = parsed;
+  const leaseOptionsUsed =
+    values.lease !== undefined ||
+    values.subject !== undefined ||
+    values.organization !== undefined ||
+    values.all === true;
+  const revokeSelectors = [
+    values.lease !== undefined,
+    values.subject !== undefined,
+    values.organization !== undefined,
+    values.all === true,
+  ].filter(Boolean).length;
   if (
     ((command === "inspect" || command === "t3-links") &&
       tokens.length !== 0) ||
     (command === "t3-link-pair" || command === "t3-link-settle"
       ? values.source === undefined || tokens.length !== 1
       : values.source !== undefined) ||
+    (command === "enforce-chat-leases"
+      ? tokens.some(
+          (token) => token.kind === "option" && token.name !== "revoke-legacy",
+        )
+      : values["revoke-legacy"] === true) ||
+    (command === "revoke-chat-sessions"
+      ? revokeSelectors !== 1 ||
+        tokens.length !== 1 ||
+        (values.lease !== undefined &&
+          !nativeChatLeaseIdPattern.test(values.lease)) ||
+        (values.subject !== undefined &&
+          !nativeChatUuidPattern.test(values.subject)) ||
+        (values.organization !== undefined &&
+          !isValidNativeChatOrganization(values.organization))
+      : leaseOptionsUsed) ||
     (command === "folder-refresh" &&
       tokens.some(
         (token) => token.kind === "option" && token.name !== "preset",
@@ -291,6 +341,15 @@ export function parseMachineArguments(args: string[]) {
     detail: value("detail") as "concise" | "technical" | undefined,
     coordination: value("coordination") as "direct" | "coordinator" | undefined,
     ...(values.source === undefined ? {} : { source: values.source }),
+    ...(values.lease === undefined ? {} : { lease: values.lease }),
+    ...(values.subject === undefined ? {} : { subject: values.subject }),
+    ...(values.organization === undefined
+      ? {}
+      : { organization: values.organization }),
+    ...(values.all === true ? { all: true as const } : {}),
+    ...(values["revoke-legacy"] === true
+      ? { revokeLegacy: true as const }
+      : {}),
   };
 }
 
@@ -305,6 +364,11 @@ export async function runMachineCommand(
     command,
     preset: requestedPreset,
     source: pairSource,
+    lease: revokeLease,
+    subject: revokeSubject,
+    organization: revokeOrganization,
+    all: revokeAll,
+    revokeLegacy,
     ...values
   } = parseMachineArguments(args);
   try {
@@ -368,6 +432,51 @@ export async function runMachineCommand(
               reason: "reason" in answer ? answer.reason : answer.result,
             },
           };
+    }
+    if (
+      command === "enforce-chat-leases" ||
+      command === "revoke-chat-sessions"
+    ) {
+      const operator = await readLinuxOperator();
+      const tools = {
+        ...toolsEnvironmentOf(process.env, process.platform),
+        home: operator.homedir,
+      };
+      const leaseCheckUrl =
+        resolveNativeChatLeaseCheckUrl({
+          envUrl: process.env.LAZURIO_NATIVE_CHAT_LEASE_CHECK_URL,
+          hostedNonPublic: true,
+        }) ?? defaultNativeChatLeaseCheckUrl;
+      const seams = {
+        tools,
+        now: Date.now,
+        uid: operator.uid,
+        leaseCheckUrl,
+      };
+      if (command === "enforce-chat-leases") {
+        const report = await enforceNativeChatLeases(seams, {
+          auditLegacy: true,
+          revokeLegacy: revokeLegacy === true,
+        });
+        const ok =
+          report.result === "enforced" || report.result === "closed-damaged";
+        return {
+          code: ok ? 0 : 1,
+          result: { kind: "enforce-chat-leases" as const, ...report },
+        };
+      }
+      const selector: NativeChatRevokeSelector = revokeAll
+        ? { all: true }
+        : revokeLease !== undefined
+          ? { leaseId: revokeLease }
+          : revokeSubject !== undefined
+            ? { subject: revokeSubject }
+            : { organization: revokeOrganization as string };
+      const report = await revokeNativeChatLeases(seams, selector);
+      return {
+        code: report.result === "revoked" ? 0 : 1,
+        result: { kind: "revoke-chat-sessions" as const, ...report },
+      };
     }
     // An auth-sourced handover resolves through its receipt, and only once
     // the receipt names a person (machine-assignment-pending before).
@@ -479,8 +588,8 @@ const machineContextNext = (code: MachineContextError["code"]) =>
   contextNext[code] ??
   "Ask the operator who hosts this Remote Environment to verify the handover; do not edit the identity file or reset product trust.";
 
-// What `machine inspect` prints: the validated handover exactly as written,
-// its optional `entry` included, and its digest. Context, never authority.
+// Inspection includes the validated handover after service projection and
+// the digest of the original bytes. Context, never authority.
 export function machineInspection(
   observed: Readonly<{ context: MachineHandover; digest: string }>,
 ) {
@@ -747,10 +856,13 @@ async function refreshAndRestart(
 //   0224, `accessServiceOf`), on any Machine: one synchronization with it
 //   (`syncEnvironmentRoutes`: the source key, its registration, the
 //   targets) and a try of each route it wrote (`testRoutes`),
-//   reported as `environmentRoutes`.
+//   reported as `environmentRoutes`. On a Work Environment the
+//   handover's own assigned peers are written beside its targets (decision
+//   F70, addendum of 2026-11-24; LazurioPlatform#1227).
 // - Otherwise the binding's own routes, exactly (decision F70, amendment of
-//   2026-11-03, point 6): a personal Machine's assigned peers (root decision
-//   0192, addendum of 2026-10-26), and on any other Machine none, so the
+//   2026-11-03, point 6): the assigned peers of a personal Machine (root
+//   decision 0192, addendum of 2026-10-26) or of a Work Environment (the
+//   sister-organization exception), and on any other Machine none, so the
 //   routes of a service whose declaration was removed go at once. Reported
 //   as `environmentSsh`; on a Machine other than a personal one only when
 //   there was something to remove or say.
@@ -759,6 +871,44 @@ async function refreshAndRestart(
 // still declares what this binding declares (`commitRoutes`, point 5): a
 // handover rewritten meanwhile is `superseded`, and its own refresh or the
 // Launchpad's next tick writes its routes.
+// While the service does not answer, what became of the routes the handover
+// declares itself (a Work Environment's assigned peers), read from what the
+// write did and what the files now record: a route without a deadline is the
+// handover's, one with a deadline the service's, which keeps its id until
+// then (`pruneEnvironmentRoutes`).
+async function ownRoutesOutcome(
+  own: readonly EnvironmentRoute[],
+  ssh: RoutesWrite,
+  location: EnvironmentSshLocation,
+): Promise<string> {
+  if (own.length === 0) return "";
+  if (ssh.kind === "blocked")
+    return ` The routes this Environment's handover declares itself were not written either: ${ssh.path} is ${ssh.reason === "file-foreign" ? "not Lazurio's file" : "not a plain file or directory of this account"}. Nothing was changed; move it away and refresh again.`;
+  if (ssh.kind !== "written" && ssh.kind !== "unchanged")
+    return " The routes this Environment's handover declares itself could not be written.";
+  const recorded = await recordedRoutes(location).catch(() => null);
+  if (recorded === null)
+    return " Whether the routes this Environment's handover declares itself were written could not be read back.";
+  const byId = new Map(recorded.map((route) => [route.environment, route]));
+  const ids = own.map((route) => route.environment);
+  const declared = ids.filter(
+    (id) => byId.has(id) && byId.get(id)?.validUntil === undefined,
+  );
+  const held = ids.filter((id) => byId.get(id)?.validUntil !== undefined);
+  const missing = ids.filter((id) => !byId.has(id));
+  return [
+    declared.length === 0
+      ? ""
+      : ` The routes this Environment's handover declares itself are written as declared: ${declared.join(", ")}.`,
+    held.length === 0
+      ? ""
+      : ` For ${held.join(", ")} the route the access service gave earlier stays until its deadline, in place of the handover's.`,
+    missing.length === 0
+      ? ""
+      : ` These routes of the handover were not written: ${missing.join(", ")}.`,
+  ].join("");
+}
+
 const recordsThisBinding: ReadonlySet<string> = new Set([
   "initialized",
   "refreshed",
@@ -772,7 +922,7 @@ export async function withEnvironmentSsh<
   result: Result,
   machine: MachineBinding,
   location: EnvironmentSshLocation,
-  service: AccessServiceLocation | null = accessServiceOf(machine),
+  service: AccessServiceLocation | null = declaredServiceOf(machine),
   seams: RoutesSeams,
 ) {
   if (!recordsThisBinding.has(result.kind)) return result;
@@ -788,15 +938,15 @@ export async function withEnvironmentSsh<
       console.error(supersededText);
     else if (environmentRoutes.targets !== "answered")
       console.error(
-        `The access service did not give this Environment its routes (${environmentRoutes.targets}); no route was added, and the recorded ones end at their deadline.`,
+        `The access service did not give this Environment its routes (${environmentRoutes.targets}); none of its routes was added, and those it gave earlier end at their deadline.${await ownRoutesOutcome(service.own ?? [], environmentRoutes.ssh, location)}`,
       );
     return { ...result, environmentRoutes };
   }
   const personal = machine.kind === "personal-vm";
-  // The binding's own routes (a personal Machine's assigned peers, none on
-  // any other), written only while the live handover declares exactly these
+  // The binding's own routes (the assigned peers of a personal Machine or a
+  // Work Environment, none on any other), written only while the live handover declares exactly these
   // (`RoutesSource`, point 5).
-  const own = assignedEnvironments(machine);
+  const own = handoverRoutes(machine);
   const environmentSsh: RoutesWrite = await commitRoutes(
     location,
     own,

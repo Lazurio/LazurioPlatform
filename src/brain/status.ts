@@ -25,8 +25,15 @@ export type BrainUnsupportedReason =
   | "handover-unreadable"
   | "not-operator"
   /** A Work, Team or public Environment: the person's memory is only in a
-   * Personal Environment. */
-  | "not-personal";
+   * Personal Environment, and no coordinator's folder switches its own on. */
+  | "not-personal"
+  /** A coordinator's folder switches its brain on and names no vault that
+   * can be used (`./coordinator.ts`). */
+  | "coordinator-vault"
+  /** The Folder's state cannot be read right now: an update or another
+   * change of the Folder may be writing it (#1214). Passing, never a
+   * verdict on the kind of Environment. */
+  | "folder-unreadable";
 
 export type BrainContext =
   | Readonly<{ kind: "supported" }>
@@ -39,8 +46,8 @@ export type BrainOwner =
   /** The interim installer's unit in ~/.config/systemd/user, running the
    * command in ~/.bun: taken over in place. */
   | "interim"
-  /** Machines' global unit on a free Environment (`workspace_hermes`):
-   * Machines' until they hand it over. */
+  /** Machines' global unit on a free Environment: Machines' until they hand
+   * it over. */
   | "machines"
   /** No unit at all. */
   | "absent"
@@ -127,7 +134,7 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-/** Machines' global unit: `workspace_hermes` runs the system command. */
+/** Machines' global unit runs the system command. */
 const machinesServe = /^ExecStart=.*\/usr\/local\/bin\/gbrain serve --http\b/m;
 
 /** Who runs the server unit: the person's own (`unitOwner`, exact), or else

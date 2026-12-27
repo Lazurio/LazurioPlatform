@@ -6,12 +6,12 @@ import { planOutputs } from "../src/folder/reconcile";
 import { automateLine } from "../src/folder/render";
 import { journeys } from "./fixtures/journeys";
 
-// The Folder's skill `automate` (decision F14, proposed addendum of
+// The Folder's skill `automate` (decision F14, addendum of
 // 2026-11-20): an automation is a bot of Lazurio MausBot with a routine or a
 // webhook in Automate, never a harness's scheduler or cron; a trial run only
 // on consent to run now; a webhook's secret never leaves the Environment.
 // The same bytes for Codex and Claude Code, in the Folder's locale. A Folder
-// of manifest schema 6 gains it by its next change, created only where
+// of manifest schema 9 gains it by its next change, created only where
 // nothing is at its path.
 
 const codex = ".agents/skills/automate/SKILL.md" as const;
@@ -147,16 +147,16 @@ test("AGENTS.md points to automate on an Organization's personal work Environmen
     }
 });
 
-test("a Folder of manifest schema 6 gains automate by its next change only where nothing is at its path", () => {
+test("a Folder of manifest schema 9 gains automate by its next change only where nothing is at its path", () => {
   const digest = "a".repeat(64);
   const previous = Object.fromEntries(
-    manifestOutputPaths[6].map((path) => [path, digest]),
+    manifestOutputPaths[9].map((path) => [path, digest]),
   );
   const desired = Object.fromEntries(
     outputPaths.map((path) => [path, digest]),
   ) as Record<(typeof outputPaths)[number], string>;
   expect(
-    outputPaths.filter((path) => !manifestOutputPaths[6].includes(path)),
+    outputPaths.filter((path) => !manifestOutputPaths[9].includes(path)),
   ).toEqual([codex, claude]);
   const observed = (skill: "absent" | "regular") =>
     Object.fromEntries(

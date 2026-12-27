@@ -15,7 +15,6 @@ import {
 } from "./buddy-place";
 import {
   buddyBubbleCss,
-  buddyLauncherClearance,
   buddyLauncherOffset,
   buddyLauncherSize,
   buddyPanelSize,
@@ -26,9 +25,13 @@ import { icon } from "./icons";
 // shadow root, made only when the page's document first names Buddy's origin
 // (buddy-bubble.ts decides what, this draws it). The launcher is a button
 // (`aria-expanded`, `aria-controls` the window) with Buddy's picture, which
-// his origin serves; where it does not load (no session at the Osobní
-// Prostředí in this browser, a network that does not reach it) the launcher
-// shows the neutral guide's mark. The window is one `<dialog>` that holds the
+// his origin serves. The bubble stays hidden until that picture loaded,
+// and goes again where a check says it no longer does (no session at the
+// Osobní Prostředí in this browser, a network that does not reach it, his
+// T3 Code not answering; F60's addendum of 2026-12-09); a hidden picture
+// still loads, and its load is what tells. Only before the meeting, where
+// the bubble shows without him, does the launcher fall back to the neutral
+// guide's mark. The window is one `<dialog>` that holds the
 // frame from its first open for as long as the origin stays: shown beside
 // the page as the panel (`show`), as a modal over it in full screen
 // (`showModal`, so the page behind is inert and Escape asks to return), and
@@ -37,9 +40,9 @@ import { icon } from "./icons";
 // is Escape or the frame's own control. The guide's layer stands after the
 // bubble in the same shadow root (guide-layer.ts); while Buddy is out of the
 // launcher presenting an explanation, the launcher waits empty (`data-away`,
-// decision F56's addendum (7) of 2026-10-25). While the launcher is
-// drawn the page keeps its corner free: `--lazurio-buddy-clearance` on the
-// document says how wide it is (decision F60's addendum of 2026-10-25).
+// decision F56's addendum (7) of 2026-10-25). The page keeps no room for
+// him: where he covers something, the person moves him (F60's addendum of
+// 2026-12-09 on #1016; `--lazurio-buddy-clearance` is no longer written).
 // Before the person met Buddy (F60's addendum of 2026-10-26) the launcher
 // carries a "1" and the window holds his hello and one action, a real link
 // to Začínáme, instead of the frame. While the Launchpad's dialog shows where
@@ -51,45 +54,18 @@ import { icon } from "./icons";
 // drag puts him anywhere on the window, and this app remembers the place; a
 // click opens his window as before, and the arrows move him while he has the
 // focus, Home back to his corner. Away from his corner he stands at the
-// `left` and `top` the place gives, his panel opens beside him, and the page
-// no longer keeps the corner free; in it everything is as before. While the
+// `left` and `top` the place gives and his panel opens beside him; in it
+// everything is as before. While the
 // Launchpad lifts him over its dialog he is not dragged.
 
 /** His window's name for assistive technology: his name, the same in every
  * language, also while the launcher says more. */
 const buddyWindowName = "Buddy";
 
-/** The property on the document that says how wide the launcher's corner
- * is, for a page whose controls reach it. */
-export const buddyClearanceProperty = "--lazurio-buddy-clearance";
-
-/** Whether the launcher is on the page: drawn, and its element not hidden
- * by the host (the standard `hidden`, interface v1), which the element's
- * styles honour with `display: none`. */
-export const launcherOnPage = (
-  model: BuddyBubbleModel | null,
-  host: Readonly<{ hidden: boolean | string }>,
-): boolean => model !== null && !host.hidden;
-
-/** Keeps `--lazurio-buddy-clearance` on the document while the launcher is
- * on the page in its corner, as the rail keeps `--lazurio-rail-width`:
- * written when it appears there and removed when it goes (its bubble gone,
- * its element hidden, or the person moved him away), never in between,
- * since the bubble watches the document's style for the colour scheme. */
-export function launcherClearance(
-  style: Pick<CSSStyleDeclaration, "setProperty" | "removeProperty">,
-): (drawn: boolean) => void {
-  let kept = false;
-  return (drawn) => {
-    if (drawn === kept) return;
-    kept = drawn;
-    if (drawn)
-      style.setProperty(buddyClearanceProperty, buddyLauncherClearance);
-    else style.removeProperty(buddyClearanceProperty);
-  };
-}
-
 export type BuddyBubbleView = Readonly<{
+  /** Checks now whether the page reaches Buddy's origin; the answer goes to
+   * the `reachability` option with the same `probe` (review of #1253). */
+  probe(probe: number): void;
   /** Draws the model; null removes the bubble (the shadow root stays, as
    * the guide's). */
   draw(model: BuddyBubbleModel | null): void;
@@ -102,11 +78,12 @@ export type BuddyBubbleView = Readonly<{
   home(): Readonly<{ x: number; y: number }> | null;
 }>;
 
-/** The one choice of the launcher's menu: its words, whether it is on,
- * whether it can be chosen, and what choosing it does. */
+/** A choice of the launcher's menu: its words, whether it is on (null for
+ * an action that is neither on nor off), whether it can be chosen, and what
+ * choosing it does. */
 export type BuddyMenuItem = Readonly<{
   label: string;
-  checked: boolean;
+  checked: boolean | null;
   disabled: boolean;
   select: () => void;
 }>;
@@ -159,6 +136,10 @@ function sway(figure: HTMLElement): void {
   );
 }
 
+/** How long his picture may take before the page counts Buddy's origin as
+ * unreachable (root decision 0210, addendum of 2026-11-25). */
+export const buddyReachMs = 3_000;
+
 export function createBuddyBubbleView(
   host: HTMLElement,
   options: Readonly<{
@@ -178,26 +159,37 @@ export function createBuddyBubbleView(
     /** This app's memory (`localStorage`), where his place is kept; null
      * keeps it for this page only. */
     store: Store | null;
-    /** The launcher's menu (right click, long press, the menu key): its one
-     * choice now, or null for no menu. */
-    menu?: () => BuddyMenuItem | null;
+    /** Whether the page reaches Buddy's origin, as his picture tells it:
+     * loaded, or failed or not there within `buddyReachMs` (root decision
+     * 0210, addendum of 2026-11-25). Absent, nobody listens. */
+    reachability?: (ok: boolean, probe?: number) => void;
+    /** The launcher's menu (right click, long press, the menu key): its
+     * choices now; none for no menu. */
+    menu?: () => readonly BuddyMenuItem[];
   }>,
 ): BuddyBubbleView {
   const logoUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(options.logo)}`;
   let parts: ReturnType<typeof build> | null = null;
   let frame: HTMLIFrameElement | null = null;
   let avatar: string | null = null;
-  const clearance = launcherClearance(host.ownerDocument.documentElement.style);
+  // Whether his picture said the page reaches his origin, told once per
+  // answer; the bound of the picture's wait.
+  let reachTimer: ReturnType<typeof setTimeout> | undefined;
+  let told: boolean | null = null;
+  const reached = (ok: boolean): void => {
+    clearTimeout(reachTimer);
+    if (told === ok) return;
+    told = ok;
+    options.reachability?.(ok);
+  };
   const win = host.ownerDocument.defaultView;
   const size = Object.freeze({
     width: buddyLauncherSize,
     height: buddyLauncherSize,
   });
-  // His place in this app, whether the launcher is on the page, the drag
-  // under way, and until when a click is the end of a drag rather than the
-  // person's.
+  // His place in this app, the drag under way, and until when a click is
+  // the end of a drag rather than the person's.
   let place: BuddyPlace = readBuddyPlace(options.store);
-  let onPage = false;
   let drag: {
     id: number;
     x: number;
@@ -231,10 +223,8 @@ export function createBuddyBubbleView(
     };
   };
 
-  /** Puts the launcher at his place, the panel beside him, and the page's
-   * clearance only while he is in his corner. */
+  /** Puts the launcher at his place and the panel beside him. */
   function applyPlace(): void {
-    clearance(onPage && place === "home");
     if (parts === null) return;
     const { launcher } = parts;
     if (place === "home") {
@@ -325,7 +315,6 @@ export function createBuddyBubbleView(
         if (Math.hypot(dx, dy) < buddyDragThreshold) return;
         drag.moved = true;
         launcher.dataset.drag = "";
-        clearance(false);
       }
       // He leans the way he is pulled, a little.
       const tilt = Math.max(
@@ -427,8 +416,12 @@ export function createBuddyBubbleView(
     picture.draggable = false;
     picture.addEventListener("error", () => {
       if (picture.src === logoUrl) return;
+      reached(false);
       launcher.dataset.fallback = "";
       picture.src = logoUrl;
+    });
+    picture.addEventListener("load", () => {
+      if (picture.src !== logoUrl) reached(true);
     });
     // Before the meeting his "1", after it Buddy GEN4's sign; the label
     // says either in words.
@@ -442,34 +435,45 @@ export function createBuddyBubbleView(
       if (performance.now() < swallowUntil) return;
       options.toggle();
     });
-    // The launcher's menu: one choice, above him, gone on a choice, on
+    // The launcher's menu: its choices, above him, gone on a choice, on
     // Escape and on a press anywhere else.
     const menu = document.createElement("div");
     menu.className = "menu";
     menu.setAttribute("role", "menu");
     menu.hidden = true;
-    const choice = document.createElement("button");
-    choice.type = "button";
-    choice.setAttribute("role", "menuitemcheckbox");
-    menu.append(choice);
-    let chosen: (() => void) | null = null;
+    let chosen: readonly (() => void)[] = [];
     const closeMenu = () => {
       if (menu.hidden) return;
       menu.hidden = true;
-      chosen = null;
+      chosen = [];
       document.removeEventListener("pointerdown", outside, true);
     };
     const outside = (event: PointerEvent) => {
       if (!event.composedPath().includes(menu)) closeMenu();
     };
+    const choices = (): HTMLButtonElement[] => [
+      ...menu.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"),
+    ];
     launcher.addEventListener("contextmenu", (event) => {
-      const item = options.menu?.() ?? null;
-      if (item === null) return;
+      const items = options.menu?.() ?? [];
+      if (items.length === 0) return;
       event.preventDefault();
-      choice.textContent = item.label;
-      choice.setAttribute("aria-checked", String(item.checked));
-      choice.disabled = item.disabled;
-      chosen = item.select;
+      menu.replaceChildren(
+        ...items.map((item, index) => {
+          const choice = document.createElement("button");
+          choice.type = "button";
+          if (item.checked === null) choice.setAttribute("role", "menuitem");
+          else {
+            choice.setAttribute("role", "menuitemcheckbox");
+            choice.setAttribute("aria-checked", String(item.checked));
+          }
+          choice.textContent = item.label;
+          choice.disabled = item.disabled;
+          choice.dataset.index = String(index);
+          return choice;
+        }),
+      );
+      chosen = items.map((item) => item.select);
       menu.hidden = false;
       // Beside the launcher where it stands now, moved or not.
       const at = buddyMenuPlace(
@@ -480,13 +484,24 @@ export function createBuddyBubbleView(
       menu.style.left = `${at.left}px`;
       menu.style.top = `${at.top}px`;
       document.addEventListener("pointerdown", outside, true);
-      choice.focus();
+      (choices()[0] ?? launcher).focus();
     });
-    choice.addEventListener("click", () => {
-      const select = chosen;
+    menu.addEventListener("click", (event) => {
+      const choice = (event.target as Element | null)?.closest("button");
+      if (choice === null || choice === undefined || choice.disabled) return;
+      const select = chosen[Number(choice.dataset.index)];
       closeMenu();
       launcher.focus();
       select?.();
+    });
+    menu.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      const all = choices();
+      // In the shadow root the document's active element is the host.
+      const from = all.findIndex((choice) => choice.matches(":focus"));
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      all[(from + step + all.length) % all.length]?.focus();
     });
     menu.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
@@ -532,8 +547,8 @@ export function createBuddyBubbleView(
     face.addEventListener("error", () => {
       if (face.src !== logoUrl) face.src = logoUrl;
     });
-    const hello = document.createElement("p");
-    hello.className = "meet-line";
+    const hello = document.createElement("h2");
+    hello.className = "meet-line meet-hello";
     const line = document.createElement("p");
     line.className = "meet-line";
     talk.append(face, hello, line);
@@ -610,9 +625,42 @@ export function createBuddyBubbleView(
   }
 
   return Object.freeze({
+    /** Checks again whether the page reaches Buddy's origin (review of
+     * #1253): a fresh load of his picture, past the browser's cache, within
+     * `buddyReachMs`. Its answer goes to `reachability` every time, and a
+     * reached origin brings his picture back to the launcher. */
+    probe(probe: number): void {
+      if (avatar === null || avatar === "") {
+        options.reachability?.(false, probe);
+        return;
+      }
+      let url: URL;
+      try {
+        url = new URL(avatar, host.ownerDocument.baseURI);
+      } catch {
+        options.reachability?.(false, probe);
+        return;
+      }
+      url.searchParams.set("lazurio-reach", String(Date.now()));
+      const image = new Image();
+      let settled = false;
+      const settle = (ok: boolean) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        told = ok;
+        if (ok && parts !== null && avatar !== null) {
+          delete parts.launcher.dataset.fallback;
+          parts.picture.src = avatar;
+        }
+        options.reachability?.(ok, probe);
+      };
+      const timer = setTimeout(() => settle(false), buddyReachMs);
+      image.addEventListener("load", () => settle(true));
+      image.addEventListener("error", () => settle(false));
+      image.src = url.href;
+    },
     draw(model: BuddyBubbleModel | null): void {
-      onPage = launcherOnPage(model, host);
-      clearance(onPage && place === "home");
       if (model === null) {
         parts?.bubble.remove();
         parts = null;
@@ -621,12 +669,20 @@ export function createBuddyBubbleView(
         return;
       }
       parts ??= build();
-      const { dialog, launcher, figure, picture, badge, meet } = parts;
+      const { bubble, dialog, launcher, figure, picture, badge, meet } = parts;
+      bubble.hidden = !model.shown;
       if (avatar !== model.launcher.avatar) {
         avatar = model.launcher.avatar;
         delete launcher.dataset.fallback;
         picture.src = avatar;
         meet.face.src = avatar;
+        // A picture that neither loads nor fails within the bound (a
+        // tailnet's address the page cannot reach) counts as unreachable.
+        told = null;
+        clearTimeout(reachTimer);
+        reachTimer = setTimeout(() => {
+          if (!picture.complete || picture.naturalWidth === 0) reached(false);
+        }, buddyReachMs);
       }
       launcher.setAttribute("aria-label", model.launcher.label);
       launcher.setAttribute("aria-expanded", String(model.launcher.expanded));
@@ -658,6 +714,7 @@ export function createBuddyBubbleView(
         meet.line.textContent = model.meeting.line;
         meet.action.textContent = model.meeting.action;
         meet.action.href = model.meeting.href;
+        meet.action.hidden = model.meeting.href === "";
         meet.close.setAttribute("aria-label", model.meeting.close);
         meet.close.title = model.meeting.close;
       }

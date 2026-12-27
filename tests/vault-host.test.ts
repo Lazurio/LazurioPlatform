@@ -175,6 +175,8 @@ test.skipIf(!posix || uid === 0)(
         collectionId: "6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
         fingerprint: "invented-fingerprint-phrase",
       });
+      // A person's pilot carries the name of the vault its person's own
+      // Bitwarden gets: they may end the pilot by connecting it.
       expect(await read(vms.personalPilot)).toEqual({
         kind: "pilot",
         vault: "https://vaultwarden.example.lazurio.io",
@@ -183,6 +185,7 @@ test.skipIf(!posix || uid === 0)(
         account: "vaultwarden@example.lazurio.io",
         environment: "personal",
         organization: null,
+        personalVault: "Osobní example",
       });
       await rm(pilot, { recursive: true });
       // Connected to its person's own Bitwarden: the agents' account in the
@@ -234,14 +237,121 @@ test.skipIf(!posix || uid === 0)(
         kind: "unsupported",
         reason: "connection-unreadable",
       });
-      expect(await read(vms.teamPilot)).toMatchObject({
+      // A Team's pilot is read exactly as before: nothing ends it here.
+      expect(await read(vms.teamPilot)).toEqual({
         kind: "pilot",
+        vault: "https://vaultwarden.example.lazurio.io",
+        host: "vaultwarden.example.lazurio.io",
+        address: "workspace.example.lazurio.io",
         account: "vaultwarden@workspace.example.lazurio.io",
         environment: "team",
         organization: "example",
       });
     } finally {
       for (const vm of Object.values(vms)) await vm.close();
+    }
+  },
+);
+
+/** The personal 0197 pilot's custody as F43 wrote it: its ready account
+ * and the recorded collection (invented values). */
+async function connectedPilot(directory: string) {
+  await custody(join(directory, "bw", "lazurio-account.json"), {
+    email: "vaultwarden@example.lazurio.io",
+    server: "https://vaultwarden.example.lazurio.io",
+    deviceIdentifier: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
+    masterPassword: "a".repeat(43),
+    createdAt: "2026-10-01T00:00:00.000Z",
+    clientId: "user.6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+    clientSecret: "a1b2c3d4e5f6a1b2",
+  });
+  await custody(join(directory, "bw", "lazurio-vault.json"), {
+    organizationId: "0b9e2f3a-5c1d-4e8f-9a7b-1c2d3e4f5a6b",
+    collectionId: "6a5f4e3d-2c1b-4a9f-8e7d-6c5b4a3f2e1d",
+    fingerprint: "invented-fingerprint-phrase",
+  });
+}
+
+test.skipIf(!posix || uid === 0)(
+  "a personal Environment's pilot that ended stays ended: its person's own Bitwarden, or waiting for it, never the pilot again, and a damaged record is never the pilot",
+  async () => {
+    const vm = await machine("personalPilot");
+    const team = await machine("teamPilot");
+    try {
+      const read = (on: Awaited<ReturnType<typeof machine>>) =>
+        readVaultContext({
+          folder: on.folder,
+          platform: "linux",
+          home: "/home/operator",
+          sources: on.sources(),
+          directory: on.directory,
+          connection: on.connection,
+        });
+      await connectedPilot(
+        vm.directory("vaultwarden.example.lazurio.io", "example.lazurio.io"),
+      );
+      expect(await read(vm)).toMatchObject({
+        kind: "pilot",
+        personalVault: "Osobní example",
+      });
+      const connection = join(vm.connection, "connection.json");
+      // Ended and connected: the person's own Bitwarden.
+      await custody(connection, {
+        region: "eu",
+        account: "agents.example+lazurio@example.com",
+        invitee: null,
+        pilot0197: "ended",
+      });
+      expect(await read(vm)).toMatchObject({
+        kind: "own",
+        vault: "https://vault.bitwarden.eu",
+        account: "agents.example+lazurio@example.com",
+        name: "Osobní example",
+        bitwarden: { region: "eu", invitee: null },
+      });
+      // Ended and disconnected: waiting for the person, though the pilot's
+      // files are still there.
+      await custody(connection, { pilot0197: "ended" });
+      expect(await read(vm)).toEqual({
+        kind: "needs-connection",
+        name: "Osobní example",
+      });
+      // A record that does not read is never the pilot.
+      for (const damaged of [
+        { pilot0197: "running" },
+        { pilot0197: true },
+        { pilot0197: "ended", region: "eu" },
+        {
+          region: "eu",
+          account: "agents.example+lazurio@example.com",
+          invitee: null,
+          pilot0197: "no",
+        },
+      ]) {
+        await custody(connection, damaged);
+        expect([damaged, await read(vm)]).toEqual([
+          damaged,
+          { kind: "unsupported", reason: "connection-unreadable" },
+        ]);
+      }
+      await writeFile(connection, "{");
+      expect(await read(vm)).toEqual({
+        kind: "unsupported",
+        reason: "connection-unreadable",
+      });
+      // A Team's pilot reads no personal record: an "ended" there changes
+      // nothing.
+      await custody(join(team.connection, "connection.json"), {
+        pilot0197: "ended",
+      });
+      expect(await read(team)).toMatchObject({
+        kind: "pilot",
+        environment: "team",
+      });
+      expect(await read(team)).not.toHaveProperty("personalVault");
+    } finally {
+      await vm.close();
+      await team.close();
     }
   },
 );

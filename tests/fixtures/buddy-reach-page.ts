@@ -1,0 +1,67 @@
+// A page for tests/shell-buddy-reach-browser.test.ts: Buddy's bubble and its
+// element wired as the shell wires them, with the reachability probe of
+// review #1253, on a page of its own. The test decides in the browser
+// whether Buddy's origin answers, and reads what the element draws through
+// `window.buddyTest`.
+import { createBuddyBubble } from "../../src/shell/buddy-bubble";
+import { createBuddyBubbleView } from "../../src/shell/buddy-element";
+
+const origin = "https://buddy.example.lazurio.io";
+const host = document.createElement("lazurio-buddy");
+document.body.append(host);
+
+const view = createBuddyBubbleView(host, {
+  logo: "<svg xmlns='http://www.w3.org/2000/svg'/>",
+  toggle: () => bubble.toggle(),
+  escape: () => bubble.escape(),
+  follow: () => {},
+  store: null,
+  reachability: (ok, probe) => bubble.reachability(ok, probe),
+});
+const bubble = createBuddyBubble({
+  origin: () => origin,
+  facts: () => ({
+    shell: {
+      locale: "cs",
+    } as never,
+    space: null,
+    active: null,
+    lang: "cs",
+    path: "/",
+    theme: "light",
+  }),
+  meeting: () => null,
+  frameWindow: () => view.frameWindow(),
+  session: null,
+  draw: (model) => view.draw(model),
+  focus: (target) => view.focus(target),
+  probe: (probe) => view.probe(probe),
+  guide: {
+    known: () => [],
+    playing: () => null,
+    tour: () => false,
+    kind: () => "work",
+    play: () => false,
+  },
+});
+
+const root = () => host.shadowRoot;
+Object.assign(window, {
+  buddyTest: {
+    click: () => root()?.querySelector<HTMLButtonElement>(".launcher")?.click(),
+    returned: () => bubble.returned(),
+    state: () => {
+      const launcher = root()?.querySelector<HTMLElement>(".launcher") ?? null;
+      const meet = root()?.querySelector<HTMLElement>(".meet") ?? null;
+      return {
+        layout: bubble.model()?.layout ?? null,
+        // On the page: drawn and taking room, as a person would see it.
+        launcherShown:
+          launcher !== null && launcher.getBoundingClientRect().width > 0,
+        card: meet !== null && meet.getBoundingClientRect().width > 0,
+        frames: root()?.querySelectorAll("iframe").length ?? 0,
+      };
+    },
+  },
+});
+bubble.update();

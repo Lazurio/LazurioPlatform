@@ -34,17 +34,54 @@ const en = {
   // The person's own instructions for agents (root decision 0233), below
   // the voice. The sizes are UTF-8 bytes; the tokens in braces are filled
   // by own-instructions-view.ts.
+  // The approval of messages to people (root decision 0233's addendum of
+  // 2026-12-24), drawn by message-approval-panel.ts above the instructions.
+  approvalTitle: "Messages to people",
+  approvalLabel: "Approve before sending",
+  approvalOn:
+    "On: before an agent sends a message to someone for you, it shows you the wording and waits for your approval.",
+  approvalOff:
+    "Off: agents may send messages to people without asking. It allows no merge, form, payment or access, and an Organization's stricter rule wins.",
+  approvalBuddy: "The same goes for Buddy.",
+  approvalSaved: "Saved. It holds for new agent conversations.",
+  approvalHeld:
+    "Off, but it does not hold yet: the combined agent instructions are too long, so agents still wait for your approval. Shorten your own instructions, the voice or your tool notes.",
+  approvalFailed:
+    "The change was not saved. The switch shows what is saved; try it again.",
+  approvalUnknown:
+    "It could not be checked what is saved, so the switch may show an old state. Reload the page.",
+  approvalContextLarge:
+    "Not saved: the combined agent instructions would be too long. Shorten your own instructions, the voice or your tool notes and try again.",
   ownTitle: "Own instructions for agents",
   ownHint:
     "Tell agents how to work with you: how to answer, what to ask about, what to always do. This grants nothing; where they conflict, Lazurio's and the Organization's rules win.",
+  // Where Buddy has his folder (#1710): the text above is the shared one,
+  // and each role has a form of its own under it.
+  ownHintShared: "Buddy and Lazurio Chat threads both get them.",
+  ownTitleBuddy: "Only for Buddy",
+  ownHintBuddy:
+    "Only Buddy, your partner, gets these, together with the shared instructions above.",
+  ownTitleChat: "Only for Lazurio Chat threads",
+  ownHintChat:
+    "Only Lazurio Chat threads, the agents who work for you, get these, together with the shared instructions above.",
+  ownHintNoRoles:
+    "No agent gets these now, because Buddy has no folder of his own here. You can remove them.",
   ownCount: "{bytes} of {maxBytes} bytes",
+  ownCountWithRole:
+    "{bytes} of {maxBytes} bytes, counted with the longer text for one role",
+  ownCountWithShared:
+    "{bytes} of {maxBytes} bytes, counted with the shared instructions",
   ownRemove: "Remove instructions",
   ownSaved:
     "Saved. The instructions are in the AGENTS.md of {this}; new agent conversations that read it get them.",
+  ownSavedBuddy: "Saved. Buddy gets them in new conversations.",
+  ownSavedChat: "Saved. New Lazurio Chat threads get them.",
   ownRemoved:
     "The own instructions are removed. New conversations no longer get them.",
   ownTooLong:
     "The text is longer than {maxBytes} bytes. Shorten it; an accented letter takes two bytes.",
+  ownTooLongTogether:
+    "The shared instructions and those for one role may take {maxBytes} bytes together. Shorten one of the two texts; an accented letter takes two bytes.",
   ownNotPlain:
     "Own instructions are plain text. Remove the control characters (other than tab and line ends), for example ones copied from a terminal.",
   ownBlank:
@@ -55,6 +92,8 @@ const en = {
     "With this text the combined agent instructions would be too long. Shorten the instructions, the voice or your tool notes and save again.",
   ownUnavailable:
     "{This} has no own instructions. Your own computer, a Personal Environment and a Work Environment assigned to one person have them. Load current settings.",
+  ownRoleUnavailable:
+    "Instructions for one role can't be saved {in this}, because Buddy has no folder of his own here. Load current settings.",
   // The saved text changed elsewhere while a draft was open: the person
   // chooses which text holds before anything is saved.
   ownConflict:
@@ -131,29 +170,33 @@ const en = {
     "Local application link available. Opening it does not prove functional acceptance.",
   appRemoteLink:
     "This address belongs to the Environment that runs the application. Remote browser access needs a qualified route.",
-  updateTitle: "Product update",
+  updateTitle: "Lazurio update",
   updateNotes: "Release notes",
-  updateUnknown: "Lazurio {running}.",
-  updateIdle: "Lazurio {running} is up to date.",
-  updateChecking: "Checking for a new version…",
-  updateAvailable: "Lazurio {latest} is available (running {running}).",
-  updateDownloading: "Downloading and verifying Lazurio {latest}…",
-  updateActivating:
-    "Activating Lazurio {latest}. The Launchpad restarts; applications keep running.",
-  updateRestart:
-    "Lazurio {active} is installed. Restart the Launchpad to finish the update.",
-  updateAction: "Update",
-  updateRetry: "Retry",
-  updateChecked: "Last verified check: {age} ago.",
-  updateNeverChecked: "No verified check yet.",
+  updateAvailable: "Lazurio {version} is available",
+  updateRunning: "Running {running}",
   updateStale:
-    "Last verified check: {age} ago. A newer release may be withheld from {this}.",
-  updateFailed:
-    "The update did not complete: {code}. The installed version keeps working; the same click retries.",
-  updateStateInvalid:
-    "Update state needs the user's intervention: {path}. Nothing is changed automatically.",
-  updateStarted: "Update started…",
-  updateRefused: "The update was not started; the state shown was refreshed.",
+    "Last verified check {age} ago. A newer release may be withheld from {this}.",
+  updateAction: "Update",
+  updateLater: "Later",
+  updateUpdating: "Updating to Lazurio {version}…",
+  updateStarting: "Starting the update…",
+  updateDownloading: "Downloading and verifying. You can keep working.",
+  updateActivating: "Switching over and restarting Lazurio. Apps keep running.",
+  updateInstalled: "Lazurio {version} is installed",
+  updateRestart: "Restart Lazurio to finish the update.",
+  updateDone: "Updated to Lazurio {version}",
+  updateDoneDetail: "Lazurio now runs the new version.",
+  updateFailedTitle: "Updating to Lazurio {version} failed",
+  updateFailedPlain: "The update failed",
+  updateFailedDetail: "Lazurio {running} keeps working.",
+  updateReinstall:
+    "Lazurio {running} keeps working. This release needs a newer installer: install Lazurio again.",
+  updateCode: "Code: {code}",
+  updateRetry: "Retry",
+  updateClose: "Close",
+  updateAttention: "Lazurio update needs attention",
+  updateStateInvalid: "Nothing changes automatically. Check {path}.",
+  updateCheckFailed: "Could not check for a new version",
   toolsTitle: "Tools",
   toolsSwitchLabel: "Used by agents",
   toolsSwitchNamed: "Used by agents: {name}",
@@ -372,6 +415,8 @@ const en = {
     "The tool ended without completing the sign-in. Try again; if it ends again, finish it with an agent.",
   toolsLoginFailureNotConfirmed:
     "The tool did not complete the sign-in: its status does not say signed in, so it was stopped. Try again; if it happens again, finish it with an agent.",
+  toolsLoginFailureRevoked:
+    "WhatsApp refused or ended the link right after pairing. On your phone, open WhatsApp, Settings, Linked devices; remove this device if it is listed there, then try again. If it happens again, finish it with an agent.",
   toolsLoginFailureSpawn:
     "The tool could not be started. Try again; if it does not start, finish it with an agent.",
   toolsLoginFailureNoChallenge:
@@ -393,6 +438,14 @@ const en = {
   toolsSshNotLinked: "SSH key not linked",
   toolsSshUnknown: "SSH key not verified",
   toolsSshRefused: "SSH key linked, GitHub refuses it now",
+  toolsGithubLimited:
+    "GitHub refuses requests for now: the hourly limit is used up",
+  toolsGithubLimitedUntil:
+    "GitHub refuses requests until {time}: the hourly limit is used up",
+  toolsGithubLimitedSecondary:
+    "GitHub refuses requests for a while: too many came at once",
+  toolsGithubLimitedOther:
+    "GitHub refuses requests for now because of its rate limit",
   toolsSshTeam: capitalized(teamGithubPhrase.en),
   toolsWorksAs: capitalized(teamGithubWorksAs.en),
   toolsLinkSshAction: "Link SSH key",
@@ -517,11 +570,8 @@ const en = {
   appsOpenAppNamed: "Open the app of {name} in a new tab",
   appsOpenAppNamedSame: "Open the app of {name}",
   appsOpenApplicationNamed: "Open the Application {name} in a new tab",
-  appsDevelopment: "Development version",
-  appsDevelopmentHint: "The state of main in {this}",
-  appsConnectAgents: "Connect to agents",
-  appsConnectAgentsHint:
-    "The Application's MCP server, for every agent of {this}",
+  appsDevelopment: "The version from {this}",
+  appsDevelopmentHint: "The module's app as it runs in {this}",
   appsNoApp: "No app",
   appsAbout: "About the module",
   appsLog: "App log",
@@ -600,6 +650,7 @@ const en = {
   // Shared applications (decision 0231, plan LZD-0009 M6): what colleagues
   // made available from their Work Environments, opened as applications,
   // never Modules; the roles by their names of decision 0234.
+  appsApplicationsTitle: "Applications",
   appsSharedTitle: "Shared applications",
   appsSharedOne: "{count} application",
   appsSharedFew: "{count} applications",
@@ -633,9 +684,6 @@ const en = {
   appsServiceKind: "Kind",
   appsServiceRunsIn: "Runs in",
   appsServicePage: "Service page",
-  serviceKindAiPool: "The Organization's AI pool",
-  serviceKindAiPoolPersonal: "Your AI pool",
-  serviceKindAiGateway: "AI gateway",
   serviceKindHttp: "The Organization's service",
   serviceKindDiagnostics: "Server diagnostics",
   serviceKindPublicEntry: "Public entry",
@@ -761,7 +809,19 @@ const en = {
   marketAddTitle: "Add {title} to an Organization",
   marketTarget: "Organization",
   marketTargetNone: "No Organization here is connected to GitHub yet.",
-  marketTargetPersonal: "For now, templates go into an Organization only.",
+  // An offer whose release does not adopt into the personal space yet (root
+  // decision 0261: only templates qualified there, marketplace.ts
+  // `personalAdoptionSince`).
+  marketTargetPersonal:
+    "For now, this template goes into an Organization only.",
+  marketAddPersonal: "Add to my personal space",
+  marketAddTitlePersonal: "Add {title} to your personal space",
+  marketTargetWhere: "Where",
+  marketTargetPersonalSpace: "Personal space",
+  marketWhatPersonal:
+    "In Chat, the agent prepares a private {title} module in your personal space with you, as repositories of your GitHub account. Before anything changes, it shows you the plan to approve.",
+  marketTakenPersonal:
+    "Your personal space already has a module named {module}. If it comes from this template, the release goes into it; otherwise the agent agrees another name with you.",
   marketStart: "Start with",
   marketWhat:
     "In Chat, the agent prepares a private {title} module for {name} with you. Before anything there changes, it shows you the plan to approve.",
@@ -784,6 +844,10 @@ const en = {
     "{title} changed in the meantime; this page shows it as it is now. Check it before you continue.",
   marketCopyFailed:
     "The brief could not be handed over. Open Chat and ask the agent to add {title} from the Marketplace.",
+  // The same brief for the personal space (root decision 0261): the holder
+  // founds the module, so no rights to check and no Teams.
+  marketAdoptPersonalPrompt:
+    "I want to add the app template {title} from the Lazurio Marketplace to my personal space (GitHub {login}).\nRelease: {repository} {tag}, commit {commit}, license {license}. Start with {seed}.\n\nFollow docs/adoption.md of exactly that commit, its part for the personal space. First check whether the name is free and the compatibility, and show me the plan to confirm. Create the module as a private repository of my account with `{create}`; {module} is the name the guide gives for the personal space. Show me the plan it prints, and only after I confirm it run the command with `--confirm <plan>` instead of `--dry-run`. Then merge the pinned commit into the module so it stays an ancestor and prepare everything as a pull request.\n\nIf my personal space already has this module from this template, never create a second one: take the release into it by merging the pinned commit as the template's docs/adoption.md and docs/extending.md say. Otherwise agree another name with me. Nothing goes into an Organization and nothing runs in production. Merge or activate nothing without my explicit instruction.",
   marketAdoptPrompt:
     "I want to add the app template {title} from the Lazurio Marketplace to my Organization {name} (GitHub {login}).\nRelease: {repository} {tag}, commit {commit}, license {license}. Start with {seed}.\n\nFollow docs/adoption.md of exactly that commit. First check my live rights in the Organization, whether the name {module} is free and the compatibility, and show me the plan to confirm. If the name is free, create the module as a private repository with `{create}`; for `--teams`, give the Teams you choose with me from the Organization's real list. Show me the plan it prints, and only after I confirm it run the command with `--confirm <plan>` instead of `--dry-run`. Then merge the pinned commit into the module so it stays an ancestor and prepare everything as a pull request.\n\nIf the Organization already has the module {module}, never create a second one. If it is this template, its former upstream or the template's origin, take the release into it by merging the pinned commit as the template's docs/adoption.md and docs/extending.md say; where it has another history, in one merge with `--allow-unrelated-histories`. Otherwise agree another name with me and create the module under it the same way.\n\nWhere my rights do not reach, prepare an exact request for whoever has them and work around nothing. Merge or activate nothing without my explicit instruction.",
   title: "Lazurio Launchpad",
@@ -922,6 +986,10 @@ const en = {
     "The app was not started: its data ({file}) could not be downloaded, because GitHub did not answer or another download is running. Start it again in a moment.",
   moduleReasonDataMountCloneFailed:
     "The app was not started: its data ({file}) could not be downloaded. The data repository may be empty or lack its branch; Lazurio does not create it. Ask an Organization Admin to check the data repository.",
+  // A personal module's data come only from the holder's own private
+  // repository (root decisions 0091 and 0261).
+  moduleReasonDataMountForeign:
+    "The app was not started: its data ({file}) are declared in a repository that is not your own private one, so Lazurio did not download them. Ask an agent in Chat to point the module at your own private data repository.",
   moduleReasonRuntimeSecretUnavailable:
     "The app was not started: it needs secrets that {this}'s vault did not give it. {secrets}. Values are never shown; add or fix the item named exactly like the secret in {this}'s vault and start again.",
   moduleSecretsNotProvided:
@@ -1154,12 +1222,11 @@ const en = {
   guideStartGithub: "After GitHub the modules download themselves",
   guideStartOptional: "Add the optional steps at any time",
   // Začínáme with Buddy (decision F65): his step first, then the agents' AI.
-  guideStartBuddy: "Buddy signs in on his own and introduces himself",
+  guideStartBuddy: "Buddy introduces himself",
   guideStartAiAgents: "The agents sign in to AI separately",
   // Nastavení → Buddy (decision F65).
-  guideBuddyState: "Whether Buddy works, and his own ChatGPT sign-in",
+  guideBuddyState: "Whether Buddy works",
   guideBuddyPersona: "What Buddy is called and what he calls you",
-  guideBuddyChannels: "Where else to write to Buddy: his Telegram bot",
   guideGeneralLanguage: "The language of the page and the agents",
   guideGeneralDetail: "How fully agents explain their work",
   guideGeneralCoordination: "Whether agents work alone or delegate",
@@ -1191,6 +1258,8 @@ const en = {
   guideRecoveryRepair: "An agent repairs it with the prepared prompt",
   guideRecoveryRepairSub: "or records the fault on GitHub",
   filesRoot: "Documents",
+  filesDownloads: "Downloads",
+  filesPlaces: "Folders",
   filesPath: "Folder path",
   filesUpload: "Upload files",
   filesZip: "Download folder (ZIP)",
@@ -1240,6 +1309,8 @@ const en = {
   setupGithubAction: "Connect GitHub",
   setupGithubBroken: "The GitHub connection does not work.",
   setupGithubReconnect: "Connect again",
+  setupGithubLimit:
+    "GitHub refuses requests for now because of its rate limit. The preparation starts by itself once it accepts them again.",
   setupGithubPersona:
     "The GitHub account of the Organization's Henry is not connected.",
   setupGithubOwnAccount:
@@ -1277,6 +1348,7 @@ const en = {
   tourStartText: "Every step in one place.",
   tourAiTitle: "Connect AI",
   tourAiText: "Sign in with your ChatGPT or Claude account.",
+  startFirstTask: "Start your first task in Chat",
   tourGithubTitle: "Connect GitHub",
   tourGithubText: "For access to your modules.",
   tourGithubPersonaTitle: "Connect Henry's account",
@@ -1301,11 +1373,12 @@ const en = {
   tourSettingsText: "Getting started is always here.",
   tourGearBuddyTitle: "First, meet Buddy",
   tourBuddyTitle: "Meet Buddy",
-  tourBuddyText: "Sign him in and tell him what to call you.",
-  tourBuddyGen4Text: "Tell him what to call you.",
+  tourBuddyText: "Tell him what to call you.",
   tourNext: "Next",
   tourDone: "Done",
   tourLater: "Finish later",
+  tourBehindPanel: "The guide continues on the page under the panel.",
+  tourBackToPage: "Back to the page",
   startTitle: "Getting started",
   startIntro: "{done} of {total} steps done.",
   startReady: "The Environment is ready.",
@@ -1326,6 +1399,9 @@ const en = {
   startChecking: "Checking…",
   startAiTitle: "Connect AI",
   startAiAfterBuddy: "Offered once you have met Buddy.",
+  startAiChatPath: "Lazurio Chat → Settings → Providers → Antigravity",
+  startAiOpenChat: "Open Lazurio Chat",
+  startAiRestricted: "Not allowed {in this}.",
   startAiOrganization: "Provided by your Organization.",
   startAiConnected: "Connected: {accounts}",
   startAiUnknown: "Could not check whether AI works here.",
@@ -1337,6 +1413,10 @@ const en = {
   startAiStarting: "Starting the sign-in…",
   startAiFinishPanel:
     "Finish signing in to {name} in the browser on the right.",
+  startAiChatgptPanel:
+    "Finish signing in to ChatGPT on the right. If the page stops responding, cancel and choose “Sign in with a code”.",
+  startAiCodeFallback:
+    "Use a code in your own browser to sign in to the same ChatGPT account.",
   startAiFinishOwn: "Finish signing in to {name} in your browser window.",
   startAiFinishing: "Signed in to {name}. Finishing…",
   startAiOpen: "Open the sign-in",
@@ -1372,6 +1452,10 @@ const en = {
     "Chat did not turn {provider} on. Check the providers in Chat's Settings.",
   startAiChatOff:
     "Chat did not turn {provider} on. Check the providers in Chat's Settings.",
+  startAiChatModel:
+    "You are signed in, but Chat's default model could not be set. New threads may start on another model; pick the model in Chat.",
+  startAiChatModelOf:
+    "You are signed in, but Chat's default model could not be set to {ai}. New threads may start on another model; pick the model in Chat.",
   startGithubTitle: "GitHub",
   startGithubConnected: "Connected as @{login}",
   startGithubConnectedPlain: "Connected",
@@ -1379,6 +1463,14 @@ const en = {
   startGithubRefused:
     "The SSH key is on your account, but GitHub refuses the connection now. GitHub most likely has an outage (githubstatus.com); try Check again in a while.",
   startGithubReconnect: "Connect again",
+  startGithubLimit:
+    "GitHub refuses requests for now because the hourly limit is used up. It resets by itself; there is nothing to connect again.",
+  startGithubLimitUntil:
+    "GitHub refuses requests for now because the hourly limit is used up. It resets at {time}; there is nothing to connect again.",
+  startGithubLimitSecondary:
+    "GitHub is refusing requests for a while because too many came at once. It usually passes within a few minutes; there is nothing to connect again.",
+  startGithubLimitOther:
+    "GitHub refuses requests for now because of its rate limit. It passes by itself; there is nothing to connect again.",
   startGithubPersona:
     "Not connected. The account of the Organization's Henry belongs here, not yours.",
   startGithubOwnAccount:
@@ -1394,6 +1486,7 @@ const en = {
   startContentBoth: "Download the Organizations and your personal space",
   startContentNone: "Content of {this}",
   startContentNothing: "There is nothing to download here.",
+  startContentGithubLimit: "Waits until GitHub accepts requests again.",
   startVaultGroup: "Passwords for agents",
   startVaultTitle: "Environment vault",
   startOpen: "Open",
@@ -1403,6 +1496,8 @@ const en = {
   startNotConnected: "Not connected",
   startUnfinished: "Not finished",
   startComposioWaiting: "Waiting for the Organization",
+  startComposioUnknown: "Could not be checked",
+  startComposioCheck: "Check",
   startFinish: "Finish",
   startSshTitle: "SSH from your own computer",
   startSshText: "A terminal and an editor on your computer.",
@@ -1430,64 +1525,21 @@ const en = {
   // Buddy in Začínáme and Nastavení → Buddy (decision F65; the wireframe of
   // prototypes-lazurio #90, BuddyMeet.tsx, Start.tsx and BuddySettings.tsx).
   // Lazurio's own words say "you" plainly; Buddy's own lines (buddySays*,
-  // buddyAsk*, buddyForms*, buddyTelegram*) are his, and in Czech follow how
+  // buddyAsk*, buddyForms*) are his, and in Czech follow how
   // he addresses the person (the Ty and Vy pairs). Never a code name,
   // a command or a reason code.
   buddyTitle: "Buddy",
   buddyStepTitle: "Meet Buddy",
-  buddyPartSignIn: "ChatGPT sign-in",
   buddyPartPersona: "Name",
-  buddySignInStarting: "Getting a code…",
-  buddySignInWaiting:
-    "Waiting for the sign-in, the code is valid for another {left}",
-  buddyCodeExpired: "The code expired.",
-  buddyRefused: "ChatGPT did not accept a sign-in by code.",
-  buddyRefusedHelpLabel: "What to do",
-  buddyRefusedHelp:
-    "A ChatGPT account allows a sign-in by code in the security settings of ChatGPT. For a work account, the admin of its ChatGPT workspace allows it. Then ask for a new code.",
-  buddyLost: "This code no longer works.",
-  buddyNoSubscription:
-    "This ChatGPT account has no subscription, and Buddy needs one. Sign him in with an account that has a ChatGPT subscription.",
-  buddyNoSubscriptionHelp:
-    "You take out a subscription in ChatGPT itself. Then sign Buddy in again, with this account or another one that already has a subscription.",
-  buddyModelMissing:
-    "This ChatGPT account's subscription is not enough for Buddy. Sign him in with another account.",
-  buddyModelMissingHelp:
-    "ChatGPT does not offer this account everything Buddy needs, even with its subscription. Sign Buddy in with another account with a ChatGPT subscription.",
-  buddyFailed: "The sign-in did not work.",
-  buddyNoAnswer: "Lazurio did not answer the sign-in.",
-  buddyOutdated: "Buddy needs an update before he can be signed in here.",
-  buddyRunning: "A sign-in is still running. Try again in a moment.",
-  buddyNotRunning: "Buddy is not running right now.",
-  buddyUnknown: "Could not check whether Buddy is signed in.",
   buddyNotYet: "Not yet",
   buddyPersonaVy: "{name}",
   buddyPersonaTy: "{name}",
-  // The person signs in, with their own account (the onboarding of
-  // 2026-10-28): "Sign in", step 1 names the subscription, and the code's
-  // step says what to do if ChatGPT does not take the code.
-  buddySignIn: "Sign in",
   buddyContinue: "Continue",
-  buddyCancel: "Cancel",
-  buddyNewCode: "New code",
-  buddySignInOther: "Sign in with another account",
-  buddySignInAgain: "Sign in again",
   buddyEdit: "Edit",
-  buddySignInWith: "Sign in with your ChatGPT account that has a subscription.",
-  buddyOpenButton: "Open ChatGPT",
-  buddyEnterCode: "Enter this code.",
-  buddyCodeSetting:
-    "If ChatGPT does not accept the code, turn on sign-in with a code in your ChatGPT security settings and click “{open}” again.",
-  buddyCodeLabel: "Code",
-  buddyCopy: "Copy",
-  buddyCopied: "Copied",
-  buddyHolds: "The code is valid for another {left}.",
-  buddyWaiting: "Waiting for the sign-in…",
-  buddyDone: "Done",
   buddyLater: "Not now",
   buddyDialogStep: "Step {n} of {total}",
   // His first meeting (decision F60's addendum of 2026-10-26; the prototype
-  // of prototypes-lazurio #92, buddy-meeting.ts): five beats in his own
+  // of prototypes-lazurio #92, buddy-meeting.ts): short beats in his own
   // words, then his questions. In English he has one address.
   buddyHelloVy: "Hi, I'm your Buddy.",
   buddyHelloTy: "Hi, I'm your Buddy.",
@@ -1497,19 +1549,13 @@ const en = {
   buddyHereTy: "I'm here for you.",
   buddyDoesVy: "I take care of what you need.",
   buddyDoesTy: "I take care of what you need.",
-  buddyDoesTrip: "Plan a trip",
-  buddyDoesFindVy: "Find what you're looking for",
-  buddyDoesFindTy: "Find what you're looking for",
-  buddyDoesMail: "Draft an e-mail",
-  buddyDoesSum: "Sum up a long text",
-  buddyBots: "I hand the work to bots and keep an eye on them.",
   buddyBotFlights: "Flights to Lisbon",
   buddyBotContract: "Contract summary",
   buddyBotWorking: "Working…",
   buddyBotDone: "Done",
   buddyMemoryVy: "I remember what we agreed on and what you like.",
   buddyMemoryTy: "I remember what we agreed on and what you like.",
-  buddyMemoryTitle: "Memory",
+  buddyMemoryTitle: "Brain",
   buddyMemoryInvoices: "Invoices by Friday",
   buddyMemoryShort: "Short answers",
   buddyMemoryMornings: "Mornings without meetings",
@@ -1528,16 +1574,23 @@ const en = {
   buddyPlaceTy: "I'm on every page and know where you are.",
   buddySignsVy: "When I need you, you'll see it here.",
   buddySignsTy: "When I need you, you'll see it here.",
+  buddyOnPhoneVy: "You'll find me on your phone too, at this address.",
+  buddyOnPhoneTy: "You'll find me on your phone too, at this address.",
   buddySignWaiting: "Buddy is waiting for you",
   buddySignAnswered: "Buddy has answered",
   buddySignFailed: "Buddy: something went wrong",
   buddyTourOpen: "Open Buddy",
+  // His notices under his signs (Matěj, 2026-11-21): on from the start, and
+  // how to turn them off. The blocked line is the shell's buddyNoticesBlocked.
+  buddyNoticesTurnOn: "Turn on notifications",
+  buddyNoticesHowOff:
+    "You can turn them off at any time in the menu at his figure (Show notifications).",
+  buddyNoticesAreOn:
+    "Notifications are on. You can turn them off in the menu at his figure (Show notifications).",
+  buddyNoticesBlockedHere: "The browser blocks notifications",
+  buddyNoticesUnknown:
+    "Could not find out whether notifications are on. You can check in the menu at his figure (Show notifications).",
   buddyTourAgain: "Watch the introduction",
-  buddyWhereVy: "You'll find me here, bottom right, in every app.",
-  buddyWhereTy: "You'll find me here, bottom right, in every app.",
-  buddyWhereTelegramVy: "And on Telegram too, if you like.",
-  buddyWhereTelegramTy: "And on Telegram too, if you like.",
-  buddyPhone: "Telegram",
   buddyBeatNext: "Next",
   buddyBeatBack: "Back",
   buddyBeatProgress: "{n} of {total}",
@@ -1557,18 +1610,6 @@ const en = {
   buddyFixDone: "Done",
   buddyNameLabel: "Buddy's name",
   buddyYouLabel: "Your name",
-  buddyTelegramAskVy: "Do you want to write to me on Telegram too?",
-  buddyTelegramAskTy: "Do you want to write to me on Telegram too?",
-  buddyTelegramHereVy:
-    "You can always write to me here in Lazurio too, at the bottom right.",
-  buddyTelegramHereTy:
-    "You can always write to me here in Lazurio too, at the bottom right.",
-  // What his bot answers an account it does not know yet: the person
-  // confirms on the page, and Hermes says nothing after that.
-  buddyTelegramPairVy:
-    "Hi, this is {name}. Please confirm in Lazurio that it's you, then write to me again.",
-  buddyTelegramPairTy:
-    "Hi, this is {name}. Please confirm in Lazurio that it's you, then write to me again.",
   buddySaveInvalidName: "This name cannot be used. Try writing it differently.",
   buddySaveInvalidYou:
     "Your name cannot be used like this. Try writing it differently.",
@@ -1581,15 +1622,8 @@ const en = {
   buddySaved: "Saved.",
   buddyStateGroup: "Status",
   buddyWorks: "Working",
-  buddyWaits: "Waiting for the sign-in",
   buddyStateNotRunning: "Buddy is not running right now",
   buddyStateUnknown: "Could not check",
-  buddyMenuLabel: "Sign-in options",
-  buddySignInShort: "Sign in",
-  buddySignOut: "Sign out",
-  buddySignOutTitle: "Sign Buddy out?",
-  buddySignOutText: "Buddy stops answering until you sign him in again.",
-  buddySignOutFailed: "Could not sign out right now. Try again.",
   buddyPersonaGroup: "Name",
   buddyNameRow: "Name",
   buddyAddressRow: "Address",
@@ -1597,67 +1631,6 @@ const en = {
   buddyAddressTyLabel: "Informal",
   buddyYouRow: "Your name",
   buddySave: "Save",
-  // Buddy on Telegram (decision F66; the wireframe's BuddyTelegram.tsx,
-  // prototypes-lazurio #90): his own bot from BotFather, in Nastavení →
-  // Buddy → Kanály, the step's optional part and "Connect Telegram". Lazurio's
-  // own words, plain; "token" only as BotFather says it to the person.
-  buddyPartTelegram: "Telegram (optional)",
-  buddyTelegramConnect: "Connect Telegram",
-  buddyChannelsGroup: "Channels",
-  telegramTitle: "Telegram",
-  telegramDialogTitle: "Connect Telegram",
-  telegramNone: "Not connected",
-  telegramStarting: "Connecting…",
-  telegramWaiting: "Waiting for your message",
-  telegramConnected: "Connected: @{bot}",
-  telegramConnectedPlain: "Connected",
-  telegramDisconnecting: "It disconnects once Buddy finishes what he is doing.",
-  telegramRefusedBot: "Telegram no longer accepts this bot. Connect it again.",
-  telegramConflict:
-    "Another program already uses this bot. Create a new one with BotFather.",
-  telegramFailed: "Telegram did not start. Try connecting it again.",
-  telegramUnknown: "Could not check",
-  telegramConnect: "Connect",
-  telegramContinue: "Continue",
-  telegramDisconnect: "Disconnect",
-  telegramDisconnectTitle: "Disconnect Telegram?",
-  telegramDisconnectText:
-    "Buddy stops answering on Telegram. You can connect it again any time.",
-  telegramDisconnectFailed: "Could not disconnect right now. Try again.",
-  telegramStepBotFather: "Create a bot with @BotFather.",
-  telegramGuideOpen: "Open BotFather in Telegram.",
-  telegramGuideNew: "Send it /newbot.",
-  telegramGuideName:
-    "Choose a name for the bot, then a username that ends in “bot”.",
-  telegramGuideToken: "BotFather sends you a token. Copy it.",
-  telegramOpenBotFather: "Open BotFather",
-  telegramBotCreated: "The bot is created",
-  telegramStepToken: "Paste the token BotFather sent you.",
-  telegramTokenLabel: "Token from BotFather",
-  telegramTokenKept: "The token stays with Buddy alone.",
-  telegramTokenShape:
-    "This is not a whole token. Copy the whole token from BotFather.",
-  telegramTokenRefused:
-    "Telegram does not know this token. Copy it from BotFather again.",
-  telegramUnreachable:
-    "Telegram is not answering right now. Try again in a moment.",
-  telegramSaveFailed: "Could not connect. Try again.",
-  telegramChecking: "Checking…",
-  telegramBack: "Back",
-  telegramStepStart: "Open your bot and press Start.",
-  telegramOpenBot: "Open @{bot}",
-  telegramFindBot: "Find your bot in Telegram by the name you gave it.",
-  telegramScan: "On your phone, scan the code with the camera.",
-  telegramQrLabel: "The address of your bot",
-  telegramWaitingMessage: "Waiting for your message…",
-  telegramIsItYou: "Is this your account: “{name}”?",
-  telegramIsItYouNoName: "Is this your account?",
-  telegramMany: "More people wrote to the bot. Choose your account.",
-  telegramYes: "Yes, that's me",
-  telegramApproved: "Done. Write to Buddy on Telegram.",
-  telegramApproveGone:
-    "This message is no longer valid. Press Start in your bot again.",
-  telegramApproveFailed: "Could not confirm. Try again.",
   contentTitle: "Content of {this}",
   contentPersonalspace: "Personal space",
   contentAbsent: "Not here yet",
@@ -1665,9 +1638,12 @@ const en = {
   contentRunning: "Downloading…",
   contentWaiting: "Next in line",
   contentStopped: "Stopped",
+  contentLimitWaiting: "Waiting until GitHub accepts requests again",
   contentBlocked: "Cannot be prepared now",
   contentDownloadAll: "Download all",
   contentNeedsGithub: "Starts by itself once GitHub is connected.",
+  contentNeedsGithubLimit:
+    "Starts by itself once GitHub accepts requests again.",
   contentNeedsAi: "Offered once AI is connected.",
   contentRefusedAi: "Connect AI in Getting started first.",
   contentNotAllowed: "{This} cannot prepare its content.",
@@ -1720,7 +1696,7 @@ const en = {
   preparePromptBody:
     "This is your task: do all of it now. I do not know the technical details and I rely on you to finish it; do not ask me about steps you can take yourself.\n1. Find the cause. Start from the state: `lazurio organization list --json`, `lazurio doctor`, and when the Organization is already in `organizations/`, `lazurio organization check` and `git status` in its root.\n2. Fix it {in this} yourself: checkouts, folders, `git pull --ff-only`, the `lazurio` commands.\n3. When the cause is in a repository (the Organization's root, for example), first check whether someone has fixed it on GitHub already; then only fast-forward the checkout (`git pull --ff-only`). Otherwise prepare the fix yourself as a pull request, following the rules of the Folder and of the Organization (`lazurio organization check --write` recomputes the projection digest). Merging it is a Publication: ask me for it with the question tool once the pull request is ready, and meanwhile finish everything that does not depend on it. Ask me too when you lack information or a choice that is mine.\n4. Finish the preparation with the same command Lazurio runs: `{command}`. When the Organization is here already and resolves cleanly, checking that `lazurio organization list` shows it is enough.\n5. Verify the result: `lazurio doctor`, and the tests of the modules that have them.\n6. At the end, tell me plainly, without technical details, what was wrong, what you did, what works now and whether you need anything from me.",
   toolsDescriptionGh:
-    "The connection to GitHub, where your modules are kept. Nothing works here without it.",
+    "Use GitHub to work with repositories and review changes.",
   toolsDescriptionComposio:
     "An easy way to many apps through Composio, with your own account. You connect the apps in Apps → Integrations.",
   // In a Team Environment Composio is signed in with the Team's Composio
@@ -1758,8 +1734,9 @@ const en = {
   vaultActionNamed: "{action}: bitwarden",
   vaultOpen: "Open the vault",
   vaultLoadFailed: "The vault's state could not be read.",
-  // Apps → Brain (plan LZD-0033 R11b; "Brain" is a working name, the code
-  // says memory): the map of what the agents remember about the person.
+  // Apps → Brain (plan LZD-0033 R11b; named the Brain toward people, not
+  // memory, Matěj 2026-11-28, task 574; the code says memory): the map of what
+  // the agents remember about the person.
   memoryTitle: "Brain",
   memoryFind: "Find a memory",
   memoryFindNone: "Nothing found",
@@ -1767,14 +1744,17 @@ const en = {
   memoryZoomIn: "Zoom in",
   memoryZoomOut: "Zoom out",
   memoryZoomFit: "Whole map",
+  memoryImage: "Save a picture without text",
+  memoryImageFile: "brain-map.png",
+  memoryImageFailed: "The picture could not be saved. Try again.",
   memoryLoading: "Reading the map…",
   memoryEmpty:
-    "The memory is empty so far. What the agents learn about you is saved here and shows on the map.",
-  memoryAbsent: "{This} has no memory yet.",
+    "The Brain is empty so far. What the agents learn about you is saved here and shows on the map.",
+  memoryAbsent: "{This} has no Brain yet.",
   memoryNoAccess:
-    "The map cannot read the memory of {this} yet. The next update gives it access; try again later.",
+    "The map cannot read the Brain of {this} yet. The next update gives it access; try again later.",
   memoryUnreachable:
-    "The memory is not answering right now. Try again in a moment.",
+    "The Brain is not answering right now. Try again in a moment.",
   memoryFailed: "The map could not be read. Try again.",
   memoryRetry: "Try again",
   memoryNodesOne: "{count} memory",
@@ -1898,6 +1878,8 @@ const en = {
   vaultConnectSubmitting: "Connecting…",
   vaultConnectKept: "These details stay only {in this}.",
   vaultConnectClientIdInvalid: "Copy the whole client_id.",
+  vaultConnectClientIdOrganization:
+    "This is an organization's API key. Copy the personal API key of the agents' account from Settings → Security → Keys → View API key.",
   vaultConnectClientSecretInvalid: "Copy the whole client_secret.",
   vaultConnectPasswordInvalid:
     "Enter the master password of the agents' account.",
@@ -1905,6 +1887,12 @@ const en = {
     "Bitwarden did not accept this API key; copy it again.",
   vaultConnectAccountRefused:
     "Bitwarden did not accept this account; check it in Bitwarden.",
+  // A refusal whose answer is known (#959): what Bitwarden answered, then
+  // what to do by it.
+  vaultConnectAccountRefusedAnswer:
+    "Bitwarden refused to sign this account in ({answer}). Sign in to Bitwarden's web vault with the agents' account, check that it opens without asking for anything more, and connect again.",
+  vaultConnectClientVersion:
+    "Bitwarden accepted the API key but not the version Lazurio connects with. Your account is not the problem; please report it as a Lazurio bug.",
   vaultConnectWrongPassword:
     "That is not the agents' account master password. Paste the client_secret and the password again.",
   vaultConnectOwnsOrganization:
@@ -1915,6 +1903,13 @@ const en = {
   vaultConnectConnected: "Your Bitwarden is connected already.",
   vaultConnectNotOffered: "{This} does not connect its own Bitwarden.",
   vaultConnectFailed: "Connecting did not work; try again.",
+  // A personal Environment's 0197 pilot (F53's proposed addendum of
+  // 2026-12-03): what ends, what stays, and the person's confirmation.
+  vaultConnectPilotLead:
+    "Agents {in this} still use the network's old vault. Once you connect your Bitwarden, they use only the new one. The items stay in the old vault and the agents don't move them: copy what they should keep using into the new vault yourself.",
+  vaultConnectPilotConfirm:
+    "I confirm the switch: the agents will use my Bitwarden, and I'll copy what I need from the old vault myself.",
+  vaultConnectPilotUnconfirmed: "First confirm the switch to your Bitwarden.",
   vaultConnectAction: "Connect",
   vaultPageConnected: "Your Bitwarden is connected.",
   vaultInviteTitle:
@@ -2193,6 +2188,8 @@ const en = {
   integrationsComposioNote:
     "Composio, a third-party service, makes this connection.",
   integrationsAccountName: "Account name (optional)",
+  integrationsAccountNameTip:
+    "The name tells your accounts apart later, so use the account's e-mail, for example.",
   integrationsAccountNameRequired: "Account name",
   integrationsAccountNameHint:
     "Another account of this app needs a name of its own.",
@@ -2202,6 +2199,8 @@ const en = {
   integrationsFinishInEnvironment:
     "Finish the sign-in in the Environment browser on the right.",
   integrationsWaiting: "Waiting for the sign-in…",
+  integrationsWindowClosed:
+    "The sign-in window was closed before the connection finished.",
   integrationsConnectedNow: "{app} is connected.",
   integrationsReturnTitle: "Sign-in",
   integrationsReturnConnected:
@@ -2216,7 +2215,35 @@ const en = {
     "Microsoft wants multi-factor authentication for {app}. Go back to Lazurio and sign in again in the Environment browser: there Microsoft guides you through it, or through setting up a verification method first.",
   integrationsReturnUnknown:
     "This sign-in is no longer valid. Start connecting again in Lazurio.",
+  integrationApplicationActivate: "Activate",
+  integrationApplicationPending: "Signing in…",
+  integrationApplicationLine: "Application of your Organization",
+  integrationApplicationUnsupported:
+    "This Application does not currently support connecting agents.",
+  integrationApplicationTeamTitle: "Activate {app} in the Team Environment?",
+  integrationApplicationTeam:
+    "Agents working for everyone in this Environment will use this account to access the Application.",
+  integrationApplicationRemove: "Remove from Integrations",
+  integrationApplicationRemoveTitle:
+    "Remove the connection to {app} ({account})?",
+  integrationApplicationRemoveText:
+    "You’re removing this connection for the entire Environment. Your saved sign-in will remain. Agents may still have access to the Application through another connection.",
+  integrationApplicationUnverified:
+    "Could not verify removal. Check the connection again.",
+  integrationApplicationUnavailable:
+    "Could not verify which Applications you can access.",
+  integrationApplicationReturn:
+    "Sign-in finished. Return to Integrations to check the connection.",
   integrationsConnectFailed: "The connection could not be started.",
+  integrationsRegistrationRefused:
+    "The sign-in service of {app} refused to register Lazurio as a client, so {app} cannot be connected directly, and trying again will not help. Ask your agent to find another way.",
+  integrationsRegistrationRefusedApp:
+    "The sign-in service of this app refused to register Lazurio as a client, so it cannot be connected directly, and trying again will not help. Ask your agent to find another way.",
+  integrationsRegistrationFailed:
+    "The sign-in service of {app} did not register Lazurio as a client this time, so the connection did not start. Try again in a while; when it fails again, tell your agent.",
+  integrationsRegistrationFailedApp:
+    "The sign-in service of this app did not register Lazurio as a client this time, so the connection did not start. Try again in a while; when it fails again, tell your agent.",
+  integrationsProviderAnswer: "The service answered: {answer}.",
   integrationsIntegrationConflict:
     "Executor holds another server under this app's name. You find it in Custom: remove it there and connect the app again.",
   integrationsStillFailing:
@@ -2228,7 +2255,9 @@ const en = {
     "Microsoft wants multi-factor authentication for {app}, which the sign-in did not complete. Sign in again.",
   integrationsSignInInEnvironment: "Sign in in the Environment browser",
   integrationsNameTaken: "This name is used by another account of the app.",
-  integrationsAccountUnnamed: "account",
+  integrationsAccountUnnamed: "an unnamed account",
+  integrationsAccountUnnamedTitle: "Unnamed account",
+  integrationsAccountUnnamedHint: "Name it in Composio: ⋯ → Manage in Composio",
   integrationsAccountExpired: "The sign-in expired",
   integrationsAccountPending:
     "Finish the connection in the browser, or disconnect the account",
@@ -2257,6 +2286,10 @@ const en = {
   integrationsComposioUpdated: "Composio is updated.",
   integrationsComposioUpdateFailed: "The update did not finish. Try again.",
   integrationsOpenComposio: "Open Composio",
+  integrationsHarnessWrite:
+    "Writing: your agent connects it in Claude Code or Codex; not shown here.",
+  integrationsHarnessOnly:
+    "Your agent connects it in Claude Code or Codex; not shown here.",
   integrationsMissingPath: "It cannot be connected here.",
   integrationsMissingTool: "The tool {tool} connects it.",
   integrationsOpenTools: "Open Tools",
@@ -2335,6 +2368,21 @@ const en = {
   integrationsMcpAdded: "The MCP server “{name}” is added.",
   integrationsMcpSaved: "The changes to “{name}” are saved.",
   integrationsMcpSaveFailed: "The MCP server could not be saved.",
+  integrationsMcpConnectFailed:
+    "The MCP server could not be connected, so it was not added. Try again; when it fails again, Lazurio's log says which step failed (custom-add).",
+  integrationsMcpRegistrationRefused:
+    "The sign-in service of this MCP server did not allow Lazurio to sign in, so the server was not added. For an Application of your Organization, pass this on to the Organization Admin; for another server, to whoever runs it.",
+  integrationsMcpRegistrationFailed:
+    "The sign-in service of this MCP server did not register Lazurio this time, so the server was not added. Try again in a while; when it fails again, Lazurio's log says which step failed (custom-add).",
+  integrationsMcpNotConnected: "Not connected",
+  integrationsMcpAddedUnconnected:
+    "The MCP server was saved, but it could not be connected, nor removed again. Remove it in the list of custom servers and add it again; Lazurio's log says which step failed (custom-add).",
+  integrationsMcpUpdateFailed:
+    "The change of the MCP server could not be finished. The server stays in the list of custom servers, but it may be changed in part and may not be connected: check it there. Lazurio's log says which step failed (custom-update).",
+  integrationsMcpAddedUncertain:
+    "Executor did not confirm how saving the MCP server ended: an answer was lost, or Executor stopped answering. Before you remove anything, look at the list of custom servers once Executor answers: listed as connected, it is done; listed as not connected, remove it and add it again; not listed, add it again.",
+  integrationsMcpChangedExecutorGone:
+    "Executor stopped answering in the middle of the change. The server may be changed in part and may not be connected: once Executor answers again, check it in the list of custom servers.",
   integrationsMcpGone: "This MCP server is no longer in Executor.",
   integrationsMcpInvalid: "Some of the fields are not right; check them.",
   integrationsMcpNameInvalid: "A name has at most 64 characters on one line.",
@@ -2366,7 +2414,7 @@ const en = {
   computerMotionCopy: "Copy the prompt",
   computerMotionOpen: "Open ChatGPT Desktop",
   computerMotionPaste: "Paste it to the agent",
-  computerMotionAdd: "Click Add to Codex",
+  computerMotionAdd: "Add the project",
   sshAdvanced: "Advanced: manual SSH setup",
   phoneTitle: "Phone",
   phoneLead: "Control the chats of {this} from the ChatGPT app.",
@@ -2428,7 +2476,9 @@ const en = {
   sshPromptUnavailable:
     "The prompt appears once the settings for your computer are known (below).",
   sshPromptText:
-    'Prepare this computer to connect to my Lazurio Environment "{alias}" over SSH, then give me the link to add its Lazurio Folder to ChatGPT Desktop (formerly Codex Desktop).\n\nThe Environment\'s page has its address, account and host key: {url}\n\n1. Use the key {keyPath} (on Windows {windowsKeyPath}). If it does not exist yet, create an ed25519 key. The private key never leaves this computer; only the .pub file does.\n2. On the page, under "Add a device", register its public key.\n3. Add the page\'s SSH settings and known_hosts line for {alias}. Leave other connections as they are. If the same entry already exists, use it; if a different one exists for {alias}, change nothing and tell me.\n4. Check that SSH works: ssh {alias} true\n5. After SSH succeeds, end your chat reply with this clickable Markdown link: [Add Lazurio to ChatGPT Desktop]({desktopLink}). Let me click it; do not add the project yourself or bypass an app security restriction. Explain that if the first click does not add the project, I can click the same link once again; this sometimes happens and is not a required double-click. After it succeeds, I should see the Lazurio folder in the left sidebar. If it is my only project of its Organization, I can simply name it after the Organization; for several Environments of one Organization add their kind, such as work and Team, and give a personal project its own personal label. Change only the display name, never the SSH alias or remote folder path. If the link still fails, guide me to add the exact alias and Folder path from the page in Settings → Connections → SSH myself.\n\nDo not switch the Tailscale profile. A registered key does not give network access; the network administrator allows that. Finally, tell me how the connection went.',
+    "Prepare this computer to connect to my Lazurio Environment \"{alias}\" over SSH and set up a local ChatGPT Desktop project (formerly Codex Desktop) for it.\n\nThe Environment's page has its address, account and host key: {url}\n\nRun every ssh and scp command and every write to ~/.ssh outside the ChatGPT Desktop sandbox right away, with my approval, not only after it fails: on Windows the sandbox cannot read ~/.ssh and has no network, so ssh reports \"Could not resolve hostname\" even when the connection works. Let me approve each such command on its own; do not propose a lasting approval of the ssh or scp prefix, because it would also let ssh -o ProxyCommand=…, which runs a program on this computer, out of the sandbox. You may recommend Full access for smoother work, but the setup must not depend on it: without it, continue with approvals.\n\n1. Use the key {keyPath} (on Windows {windowsKeyPath}). If it does not exist yet, create an ed25519 key. The private key never leaves this computer; only the .pub file does.\n2. On the page, under \"Add a device\", register its public key.\n3. Add the page's SSH settings and known_hosts line for {alias}. Leave other connections as they are. If the same entry already exists, use it; if a different one exists for {alias}, change nothing and tell me.\n4. Check that SSH works: ssh {alias} true\n5. The local project folder is ~/Lazurio-{alias} (on Windows %USERPROFILE%\\Lazurio-{alias}). If it does not exist, create it. If its AGENTS.md has the line lazurio-pripojeni revize and the alias {alias}, this is a repeated setup: keep everything in it. If it belongs to something else, change nothing in it and judge Lazurio-{alias}-2 the same way, then -3 and so on; use the first folder that does not exist or holds a repeated setup with the alias {alias}. Steps 6 and 7 work in that folder.\n6. Copy the project's AGENTS.md from the Environment as a file; do not retype it. First run ssh -n {alias} '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias {alias} --file', which prints the path of a file made for this call only, then scp {alias}:<printed path> <folder>/AGENTS.md. In a repeated setup copy it only when ssh -n {alias} '. ~/.profile >/dev/null 2>&1; lazurio device version' prints a higher kit revision than the line lazurio-pripojeni revize in the current file. Put nothing else into the folder.\n7. Ask me to add the folder as a project in ChatGPT Desktop (Add project, then choose the folder) and give me its exact path. If the computer has the codex app command, codex app \"<path>\" is enough. Do not rewrite ChatGPT Desktop's internal files. If it is my only project of its Organization, I can simply name it after the Organization; for several Environments of one Organization add their kind, such as work and Team, and give a personal project its own personal label. Change only the display name, never the folder or the SSH alias.\n8. Tell me to open a new chat in the project and write: \"Check where you work and show me the Integrations in the side panel. Connect nothing.\" The agent there reads the Environment's rules over SSH at every start, so later changes in the Environment reach it by themselves.\n\nOnly if I explicitly ask for a remote project instead of a local one (ChatGPT Desktop then works in the Environment's folder over SSH), skip steps 5 to 8 and end your chat reply with this clickable Markdown link: [Add Lazurio to ChatGPT Desktop]({desktopLink}). Let me click it; do not add the project yourself or bypass an app security restriction. Explain that if the first click does not add the project, I can click the same link once again; this sometimes happens and is not a required double-click. Change only the display name, never the SSH alias or remote folder path. If the link still fails, guide me to add the exact alias and Folder path from the page in Settings → Connections → SSH myself.\n\nDo not switch the Tailscale profile. A registered key does not give network access; the network administrator allows that. Finally, tell me how the connection went.",
+  sshPromptRemoteText:
+    'Prepare this computer to connect to my Lazurio Environment "{alias}" over SSH, then give me the link to add its Lazurio Folder to ChatGPT Desktop (formerly Codex Desktop).\n\nThe Environment\'s page has its address, account and host key: {url}\n\nRun every ssh and scp command and every write to ~/.ssh outside the ChatGPT Desktop sandbox right away, with my approval, not only after it fails: on Windows the sandbox cannot read ~/.ssh and has no network, so ssh reports "Could not resolve hostname" even when the connection works. Let me approve each such command on its own; do not propose a lasting approval of the ssh or scp prefix, because it would also let ssh -o ProxyCommand=…, which runs a program on this computer, out of the sandbox. You may recommend Full access for smoother work, but the setup must not depend on it: without it, continue with approvals.\n\n1. Use the key {keyPath} (on Windows {windowsKeyPath}). If it does not exist yet, create an ed25519 key. The private key never leaves this computer; only the .pub file does.\n2. On the page, under "Add a device", register its public key.\n3. Add the page\'s SSH settings and known_hosts line for {alias}. Leave other connections as they are. If the same entry already exists, use it; if a different one exists for {alias}, change nothing and tell me.\n4. Check that SSH works: ssh {alias} true\n5. After SSH succeeds, end your chat reply with this clickable Markdown link: [Add Lazurio to ChatGPT Desktop]({desktopLink}). Let me click it; do not add the project yourself or bypass an app security restriction. Explain that if the first click does not add the project, I can click the same link once again; this sometimes happens and is not a required double-click. After it succeeds, I should see the Lazurio folder in the left sidebar. If it is my only project of its Organization, I can simply name it after the Organization; for several Environments of one Organization add their kind, such as work and Team, and give a personal project its own personal label. Change only the display name, never the SSH alias or remote folder path. If the link still fails, guide me to add the exact alias and Folder path from the page in Settings → Connections → SSH myself.\n\nDo not switch the Tailscale profile. A registered key does not give network access; the network administrator allows that. Finally, tell me how the connection went.',
   sshDevicesTitle: "Your devices",
   sshDevicesNone: "No device has been added here yet.",
   sshAddedBy: "Added {date} by {who}",
@@ -2491,7 +2541,7 @@ const en = {
   sshRefusedName: "Give the device a name with letters or digits.",
   sshRefusedAddedBy:
     "The signed-in account could not be recorded. Reload the page and try again.",
-  sshCodexLink: "Add {this} to Codex",
+  sshCodexLink: "Add {this} to ChatGPT Desktop as a remote project",
   sshComputerTitle: "Settings for your computer",
   sshConfigLabel: "SSH config",
   sshConfigNote: "Add to ~/.ssh/config",
@@ -2511,9 +2561,9 @@ const en = {
   sshMissingUser: "{This}'s account has no name an SSH config can use.",
   computersTitle: "Computers for agents",
   computersLead:
-    "Agents {in this} work in the apps of a computer whose owner switched control on in Lazurio Agent Desktop.",
+    "Agents can use apps on your computer when you allow control for your Work Environment. Personal Environments do not support this yet.",
   computersEmpty:
-    "No computer is connected. Install Lazurio Agent Desktop on the computer and add {this} there.",
+    "No computer is connected. On an approved Mac or Windows PC, open Agent Desktop in Lazurio App and turn on control for your Work Environment.",
   computersConnected: "Connected",
   computersDisconnected: "Not connected",
   computersUpdating: "Updating, back in about a minute",
@@ -2549,16 +2599,49 @@ const cs: Record<MessageKey, string> = {
   voiceStale:
     "Nastavení se mezitím změnilo. Rozepsaný text zůstává. Načtěte aktuální nastavení, zkontrolujte text a uložte ho znovu.",
   voiceRefresh: "Načíst aktuální nastavení",
+  approvalTitle: "Zprávy lidem",
+  approvalLabel: "Schvalovat před odesláním",
+  approvalOn:
+    "Zapnuto: než agent za vás někomu odešle zprávu, ukáže vám její znění a počká na vaše schválení.",
+  approvalOff:
+    "Vypnuto: agenti smějí posílat zprávy lidem bez ptaní. Merge, formuláře, platby ani přístupy tím nepovolujete a přísnější pravidlo Organizace má přednost.",
+  approvalBuddy: "Totéž platí pro Buddyho.",
+  approvalSaved: "Uloženo. Platí pro nové konverzace agentů.",
+  approvalHeld:
+    "Vypnuto, ale zatím to neplatí: celé instrukce pro agenty jsou příliš dlouhé, takže agenti na vaše schválení dál čekají. Zkraťte vlastní pokyny, tón nebo poznámky k nástrojům.",
+  approvalFailed:
+    "Změna se neuložila. Přepínač ukazuje, co je uložené; zkuste to znovu.",
+  approvalUnknown:
+    "Nepodařilo se ověřit, co je uložené, přepínač proto může ukazovat starý stav. Načtěte stránku znovu.",
+  approvalContextLarge:
+    "Neuloženo: celé instrukce pro agenty by byly příliš dlouhé. Zkraťte vlastní pokyny, tón nebo poznámky k nástrojům a zkuste to znovu.",
   ownTitle: "Vlastní pokyny pro agenty",
   ownHint:
     "Řekněte agentům, jak s vámi mají pracovat: jak odpovídat, na co se ptát, co dělat vždy. Nic tím neudělujete; při střetu platí pravidla Lazuria a Organizace.",
+  ownHintShared: "Dostane je Buddy i vlákna Lazurio Chatu.",
+  ownTitleBuddy: "Jen pro Buddyho",
+  ownHintBuddy:
+    "Tyto pokyny dostane jen Buddy, váš parťák, spolu se společnými pokyny výš.",
+  ownTitleChat: "Jen pro vlákna Lazurio Chatu",
+  ownHintChat:
+    "Tyto pokyny dostanou jen vlákna Lazurio Chatu, agenti, kteří pro vás pracují, spolu se společnými pokyny výš.",
+  ownHintNoRoles:
+    "Tyto pokyny teď žádný agent nedostává, protože tu Buddy nemá vlastní složku. Můžete je odebrat.",
   ownCount: "{bytes} z {maxBytes} bajtů",
+  ownCountWithRole:
+    "{bytes} z {maxBytes} bajtů, počítáno s delším textem pro jednu roli",
+  ownCountWithShared:
+    "{bytes} z {maxBytes} bajtů, počítáno se společnými pokyny",
   ownRemove: "Odebrat pokyny",
   ownSaved:
     "Uloženo. Pokyny jsou v AGENTS.md {tohoto}; dostanou je nové konverzace agentů, které ho čtou.",
+  ownSavedBuddy: "Uloženo. Buddy je dostane v nových konverzacích.",
+  ownSavedChat: "Uloženo. Dostanou je nová vlákna Lazurio Chatu.",
   ownRemoved: "Vlastní pokyny jsou odebrané. Nové konverzace je už nedostanou.",
   ownTooLong:
     "Text je delší než {maxBytes} bajtů. Zkraťte ho; písmeno s diakritikou zabere dva bajty.",
+  ownTooLongTogether:
+    "Společné pokyny a pokyny pro jednu roli smějí mít dohromady {maxBytes} bajtů. Zkraťte jeden z obou textů; písmeno s diakritikou zabere dva bajty.",
   ownNotPlain:
     "Vlastní pokyny jsou prostý text. Odstraňte řídicí znaky (kromě tabulátoru a konce řádku), třeba zkopírované z terminálu.",
   ownBlank: "Text obsahuje jen mezery. Napište pokyny, nebo je odeberte.",
@@ -2568,6 +2651,8 @@ const cs: Record<MessageKey, string> = {
     "S tímto textem by celé instrukce pro agenty byly příliš dlouhé. Zkraťte pokyny, tón nebo poznámky k nástrojům a uložte znovu.",
   ownUnavailable:
     "{Toto} vlastní pokyny nemá. Má je váš počítač, Osobní Prostředí a Pracovní Prostředí přiřazené jednomu člověku. Načtěte aktuální nastavení.",
+  ownRoleUnavailable:
+    "Pokyny jen pro jednu roli {v tomto} uložit nejde, protože tu Buddy nemá vlastní složku. Načtěte aktuální nastavení.",
   ownConflict:
     "Uložené pokyny se mezitím změnily jinde, například je doplnil agent. Než uložíte, vyberte, které znění platí.",
   ownConflictSaved: "Uložené znění",
@@ -2641,29 +2726,34 @@ const cs: Record<MessageKey, string> = {
     "Lokální odkaz aplikace je připravený. Otevření samo neprokazuje její funkčnost.",
   appRemoteLink:
     "Tato adresa patří Prostředí, které aplikaci spouští. Vzdálené otevření vyžaduje ověřenou přístupovou cestu.",
-  updateTitle: "Aktualizace produktu",
+  updateTitle: "Aktualizace Lazuria",
   updateNotes: "Poznámky k vydání",
-  updateUnknown: "Lazurio {running}.",
-  updateIdle: "Lazurio {running} je aktuální.",
-  updateChecking: "Zjišťuje se nová verze…",
-  updateAvailable: "Je k dispozici Lazurio {latest} (běží {running}).",
-  updateDownloading: "Stahuje se a ověřuje Lazurio {latest}…",
-  updateActivating:
-    "Aktivuje se Lazurio {latest} a restartuje se; aplikace běží dál.",
-  updateRestart:
-    "Lazurio {active} je nainstalované. Aktualizaci dokončí restart Lazuria.",
-  updateAction: "Aktualizovat",
-  updateRetry: "Zkusit znovu",
-  updateChecked: "Poslední ověřená kontrola: před {age}.",
-  updateNeverChecked: "Zatím žádná ověřená kontrola.",
+  updateAvailable: "K dispozici je Lazurio {version}",
+  updateRunning: "Teď běží {running}",
   updateStale:
-    "Poslední ověřená kontrola: před {age}. Novější vydání může být {tomuto} zadržováno.",
-  updateFailed:
-    "Aktualizace se nedokončila: {code}. Nainstalovaná verze běží dál; stejné kliknutí ji zopakuje.",
-  updateStateInvalid:
-    "Stav aktualizace vyžaduje zásah uživatele: {path}. Automaticky se nic nemění.",
-  updateStarted: "Aktualizace spuštěna…",
-  updateRefused: "Aktualizace nebyla spuštěna; zobrazený stav byl obnoven.",
+    "Poslední ověřená kontrola před {age}. Novější vydání může být {tomuto} zadržováno.",
+  updateAction: "Aktualizovat",
+  updateLater: "Později",
+  updateUpdating: "Aktualizuje se na Lazurio {version}…",
+  updateStarting: "Aktualizace se spouští…",
+  updateDownloading: "Stahuje se a ověřuje. Můžete dál pracovat.",
+  updateActivating:
+    "Přepíná se na novou verzi a Lazurio se restartuje. Aplikace běží dál.",
+  updateInstalled: "Lazurio {version} je nainstalované",
+  updateRestart: "Aktualizaci dokončí restart Lazuria.",
+  updateDone: "Aktualizováno na Lazurio {version}",
+  updateDoneDetail: "Lazurio už běží v nové verzi.",
+  updateFailedTitle: "Aktualizace na Lazurio {version} se nepovedla",
+  updateFailedPlain: "Aktualizace se nepovedla",
+  updateFailedDetail: "Lazurio {running} běží dál.",
+  updateReinstall:
+    "Lazurio {running} běží dál. Toto vydání potřebuje novější instalátor: nainstalujte Lazurio znovu.",
+  updateCode: "Kód: {code}",
+  updateRetry: "Zkusit znovu",
+  updateClose: "Zavřít",
+  updateAttention: "Aktualizace Lazuria potřebuje zásah",
+  updateStateInvalid: "Automaticky se nic nemění. Zkontrolujte {path}.",
+  updateCheckFailed: "Nepodařilo se zjistit, jestli je nová verze",
   toolsTitle: "Nástroje",
   toolsSwitchLabel: "Používají agenti",
   toolsSwitchNamed: "Používají agenti: {name}",
@@ -2871,6 +2961,8 @@ const cs: Record<MessageKey, string> = {
     "Nástroj skončil, aniž by přihlášení dokončil. Zkuste to znovu; když skončí znovu, dokončete to s agentem.",
   toolsLoginFailureNotConfirmed:
     "Nástroj přihlášení nedokončil: jeho stav neříká, že je přihlášený, a proto se zastavil. Zkuste to znovu; když se to zopakuje, dokončete to s agentem.",
+  toolsLoginFailureRevoked:
+    "WhatsApp propojení hned po spárování odmítl nebo zrušil. V telefonu otevřete WhatsApp, Nastavení, Propojená zařízení; když tam toto zařízení je, odeberte ho a zkuste to znovu. Když se to zopakuje, dokončete to s agentem.",
   toolsLoginFailureSpawn:
     "Nástroj se nepodařilo spustit. Zkuste to znovu; když se nespustí, dokončete to s agentem.",
   toolsLoginFailureNoChallenge:
@@ -2892,6 +2984,13 @@ const cs: Record<MessageKey, string> = {
   toolsSshNotLinked: "SSH klíč nepropojený",
   toolsSshUnknown: "SSH klíč neověřený",
   toolsSshRefused: "SSH klíč propojený, GitHub ho teď odmítá",
+  toolsGithubLimited:
+    "GitHub teď odmítá požadavky, hodinový limit je vyčerpaný",
+  toolsGithubLimitedUntil:
+    "GitHub do {time} odmítá požadavky, hodinový limit je vyčerpaný",
+  toolsGithubLimitedSecondary:
+    "GitHub teď dočasně odmítá požadavky, přišlo jich příliš mnoho najednou",
+  toolsGithubLimitedOther: "GitHub teď odmítá požadavky kvůli svému limitu",
   toolsSshTeam: capitalized(teamGithubPhrase.cs),
   toolsWorksAs: capitalized(teamGithubWorksAs.cs),
   toolsLinkSshAction: "Propojit SSH klíč",
@@ -3014,10 +3113,8 @@ const cs: Record<MessageKey, string> = {
   appsOpenAppNamed: "Otevřít aplikaci modulu {name} v nové záložce",
   appsOpenAppNamedSame: "Otevřít aplikaci modulu {name}",
   appsOpenApplicationNamed: "Otevřít Aplikaci {name} v nové záložce",
-  appsDevelopment: "Vývojová verze",
-  appsDevelopmentHint: "Stav z main v {tomto}",
-  appsConnectAgents: "Připojit k agentům",
-  appsConnectAgentsHint: "MCP server Aplikace pro všechny agenty {tohoto}",
+  appsDevelopment: "Verze z {tohoto}",
+  appsDevelopmentHint: "Aplikace modulu, jak běží v {tomto}",
   appsNoApp: "Bez aplikace",
   appsAbout: "O modulu",
   appsLog: "Log aplikace",
@@ -3094,6 +3191,7 @@ const cs: Record<MessageKey, string> = {
   appsModuleAccess: "Přístup k modulu",
   appsMoveToTab: "Přesunout do karty",
   appsTabsEdit: "Upravit karty",
+  appsApplicationsTitle: "Aplikace",
   appsSharedTitle: "Sdílené aplikace",
   appsSharedOne: "{count} aplikace",
   appsSharedFew: "{count} aplikace",
@@ -3123,9 +3221,6 @@ const cs: Record<MessageKey, string> = {
   appsServiceKind: "Druh",
   appsServiceRunsIn: "Běží v",
   appsServicePage: "Stránka služby",
-  serviceKindAiPool: "AI pool Organizace",
-  serviceKindAiPoolPersonal: "Váš AI pool",
-  serviceKindAiGateway: "Brána AI",
   serviceKindHttp: "Služba Organizace",
   serviceKindDiagnostics: "Diagnostika serveru",
   serviceKindPublicEntry: "Veřejný vstup",
@@ -3238,7 +3333,15 @@ const cs: Record<MessageKey, string> = {
   marketAddTitle: "Přidat {title} do Organizace",
   marketTarget: "Organizace",
   marketTargetNone: "Žádná Organizace tady zatím není propojená s GitHubem.",
-  marketTargetPersonal: "Šablony zatím přidáte jen do Organizace.",
+  marketTargetPersonal: "Tuto šablonu zatím přidáte jen do Organizace.",
+  marketAddPersonal: "Přidat do osobního prostoru",
+  marketAddTitlePersonal: "Přidat {title} do osobního prostoru",
+  marketTargetWhere: "Kam",
+  marketTargetPersonalSpace: "Osobní prostor",
+  marketWhatPersonal:
+    "Agent s vámi v Chatu připraví soukromý modul {title} ve vašem osobním prostoru, jako repozitáře vašeho účtu na GitHubu. Než se cokoli změní, ukáže vám plán ke schválení.",
+  marketTakenPersonal:
+    "Váš osobní prostor už modul {module} má. Pochází-li z této šablony, vydání půjde do něj; jinak s vámi agent domluví jiný název.",
   marketStart: "Začít s",
   marketWhat:
     "Agent s vámi v Chatu připraví soukromý modul {title} pro Organizaci {name}. Než se v ní cokoli změní, ukáže vám plán ke schválení.",
@@ -3261,6 +3364,8 @@ const cs: Record<MessageKey, string> = {
   marketCopyFailed:
     "Zadání se nepodařilo předat. Otevřete Chat a požádejte agenta, ať přidá {title} z Marketplace.",
   // In Czech the person's own words to the agent, so tykání (0199).
+  marketAdoptPersonalPrompt:
+    "Chci přidat šablonu aplikace {title} z Marketplace Lazuria do svého osobního prostoru (GitHub {login}).\nVydání: {repository} {tag}, commit {commit}, licence {license}. Začni s {seed}.\n\nPostupuj podle docs/adoption.md přesně z tohoto commitu, podle jeho části pro osobní prostor. Nejdřív ověř, jestli je název volný, a kompatibilitu, a ukaž mi plán k potvrzení. Založ modul jako soukromý repozitář mého účtu příkazem `{create}`; {module} je název, který návod dává pro osobní prostor. Plán, který příkaz vypíše, mi ukaž a teprve po mém potvrzení příkaz spusť s `--confirm <plan>` místo `--dry-run`. Pak do modulu slouč připnutý commit tak, aby zůstal předkem, a všechno připrav jako pull request.\n\nKdyž můj osobní prostor tento modul z této šablony už má, druhý nikdy nezakládej: převezmi do něj vydání sloučením připnutého commitu podle docs/adoption.md a docs/extending.md šablony. Jinak se mnou domluv jiný název. Nic nejde do Organizace a nic neběží v produkci. Nic nemerguj ani neaktivuj bez mého výslovného pokynu.",
   marketAdoptPrompt:
     "Chci přidat šablonu aplikace {title} z Marketplace Lazuria do své Organizace {name} (GitHub {login}).\nVydání: {repository} {tag}, commit {commit}, licence {license}. Začni s {seed}.\n\nPostupuj podle docs/adoption.md přesně z tohoto commitu. Nejdřív živě ověř moje práva v Organizaci, jestli je název {module} volný a kompatibilitu, a ukaž mi plán k potvrzení. Je-li název volný, založ modul jako soukromý repozitář příkazem `{create}`; za `--teams` dej Teamy, které se mnou vybereš ze skutečného seznamu Organizace. Plán, který příkaz vypíše, mi ukaž a teprve po mém potvrzení příkaz spusť s `--confirm <plan>` místo `--dry-run`. Pak do modulu slouč připnutý commit tak, aby zůstal předkem, a všechno připrav jako pull request.\n\nKdyž Organizace modul {module} už má, druhý nikdy nezakládej. Je-li to tato šablona, její dřívější upstream nebo původ šablony, převezmi do něj vydání sloučením připnutého commitu podle docs/adoption.md a docs/extending.md šablony; má-li jinou historii, jedním sloučením s `--allow-unrelated-histories`. Jinak se mnou domluv jiný název a modul pod ním založ stejným postupem.\n\nKde moje práva nestačí, připrav přesnou žádost pro toho, kdo je má, a nic neobcházej. Nic nemerguj ani neaktivuj bez mého výslovného pokynu.",
   title: "Lazurio",
@@ -3397,6 +3502,8 @@ const cs: Record<MessageKey, string> = {
     "Aplikace nebyla spuštěna: její data ({file}) se nepodařilo stáhnout, protože GitHub neodpověděl nebo právě běží jiné stahování. Spusťte ji za chvíli znovu.",
   moduleReasonDataMountCloneFailed:
     "Aplikace nebyla spuštěna: její data ({file}) se nepodařilo stáhnout. Repozitář dat je možná prázdný nebo nemá svou větev; Lazurio ho nezakládá. Požádejte Admina Organizace, ať repozitář dat zkontroluje.",
+  moduleReasonDataMountForeign:
+    "Aplikace nebyla spuštěna: její data ({file}) jsou uvedená v repozitáři, který není váš vlastní soukromý, proto je Lazurio nestáhlo. Požádejte agenta v Chatu, ať modul nasměruje na váš vlastní soukromý repozitář dat.",
   moduleReasonRuntimeSecretUnavailable:
     "Aplikace nebyla spuštěna: potřebuje tajné údaje, které jí trezor {tohoto} nedal. {secrets}. Hodnoty se nikdy nezobrazují; v trezoru {tohoto} přidejte nebo opravte položku pojmenovanou přesně jako ten údaj a spusťte ji znovu.",
   moduleSecretsNotProvided:
@@ -3605,11 +3712,10 @@ const cs: Record<MessageKey, string> = {
   guideStartAi: "Nejdřív připojte svůj účet AI",
   guideStartGithub: "Po GitHubu se moduly stáhnou samy",
   guideStartOptional: "Volitelné kroky přidáte kdykoli",
-  guideStartBuddy: "Buddy se přihlásí vlastním účtem a představí se",
+  guideStartBuddy: "Buddy se vám představí",
   guideStartAiAgents: "Agenti se k AI přihlašují zvlášť",
-  guideBuddyState: "Jestli Buddy pracuje a jeho vlastní přihlášení k ChatGPT",
+  guideBuddyState: "Jestli Buddy pracuje",
   guideBuddyPersona: "Jak se Buddy jmenuje a jak vás oslovuje",
-  guideBuddyChannels: "Kde ještě Buddymu napíšete: jeho bot na Telegramu",
   guideGeneralLanguage: "Jazyk stránky i agentů",
   guideGeneralDetail: "Jak podrobně agenti vysvětlují svou práci",
   guideGeneralCoordination: "Jestli agenti pracují sami, nebo delegují",
@@ -3641,6 +3747,8 @@ const cs: Record<MessageKey, string> = {
   guideRecoveryRepair: "Opravu udělá agent podle připraveného promptu",
   guideRecoveryRepairSub: "nebo závadu zapíše na GitHub",
   filesRoot: "Dokumenty",
+  filesDownloads: "Stažené",
+  filesPlaces: "Složky",
   filesPath: "Cesta ke složce",
   filesUpload: "Nahrát soubory",
   filesZip: "Stáhnout složku (ZIP)",
@@ -3687,6 +3795,8 @@ const cs: Record<MessageKey, string> = {
   setupGithubAction: "Připojit GitHub",
   setupGithubBroken: "Připojení GitHubu nefunguje.",
   setupGithubReconnect: "Připojit znovu",
+  setupGithubLimit:
+    "GitHub teď kvůli svému limitu odmítá požadavky. Příprava se spustí sama, až je zase přijme.",
   setupGithubPersona: "Účet Henryho Organizace na GitHubu není připojený.",
   setupGithubOwnAccount:
     "Na GitHubu je přihlášený váš vlastní účet, sem patří účet Henryho Organizace.",
@@ -3722,6 +3832,7 @@ const cs: Record<MessageKey, string> = {
   tourStartText: "Všechny kroky na jednom místě.",
   tourAiTitle: "Připojte AI",
   tourAiText: "Přihlaste se svým účtem ChatGPT nebo Claude.",
+  startFirstTask: "Zadat první úkol v Chatu",
   tourGithubTitle: "Připojte GitHub",
   tourGithubText: "Pro přístup k vašim modulům.",
   tourGithubPersonaTitle: "Připojte účet Henryho",
@@ -3746,11 +3857,12 @@ const cs: Record<MessageKey, string> = {
   tourSettingsText: "Začínáme tu najdete kdykoli.",
   tourGearBuddyTitle: "Nejdřív se seznamte s Buddym",
   tourBuddyTitle: "Seznamte se s Buddym",
-  tourBuddyText: "Přihlaste ho a řekněte, jak vám má říkat.",
-  tourBuddyGen4Text: "Řekněte mu, jak vám má říkat.",
+  tourBuddyText: "Řekněte mu, jak vám má říkat.",
   tourNext: "Další",
   tourDone: "Hotovo",
   tourLater: "Dokončím později",
+  tourBehindPanel: "Průvodce pokračuje na stránce pod panelem.",
+  tourBackToPage: "Zpět na stránku",
   startTitle: "Začínáme",
   startIntro: "Hotovo {done} ze {total} kroků.",
   startReady: "Prostředí je připravené.",
@@ -3771,6 +3883,9 @@ const cs: Record<MessageKey, string> = {
   startChecking: "Ověřuji…",
   startAiTitle: "Připojit AI",
   startAiAfterBuddy: "Nabídne se po seznámení s Buddym.",
+  startAiChatPath: "Lazurio Chat → Nastavení → Poskytovatelé → Antigravity",
+  startAiOpenChat: "Otevřít Lazurio Chat",
+  startAiRestricted: "Není povoleno {v tomto}.",
   startAiOrganization: "Zajišťuje vaše Organizace.",
   startAiConnected: "Připojeno: {accounts}",
   startAiUnknown: "Nepodařilo se ověřit, jestli tu AI funguje.",
@@ -3781,6 +3896,10 @@ const cs: Record<MessageKey, string> = {
   startAiSignInClaude: "Přihlásit Claude",
   startAiStarting: "Spouštím přihlášení…",
   startAiFinishPanel: "Dokončete přihlášení k {name} v prohlížeči vpravo.",
+  startAiChatgptPanel:
+    "Dokončete přihlášení k ChatGPT vpravo. Pokud stránka nereaguje, zrušte přihlášení a zvolte „Přihlásit kódem“.",
+  startAiCodeFallback:
+    "Ve vlastním prohlížeči se přihlaste kódem ke stejnému účtu ChatGPT.",
   startAiFinishOwn: "Dokončete přihlášení k {name} v okně prohlížeče.",
   startAiFinishing: "Přihlášeno k {name}. Dokončuje se…",
   startAiOpen: "Otevřít přihlášení",
@@ -3814,6 +3933,10 @@ const cs: Record<MessageKey, string> = {
     "Chat nezapnul {provider}. Zkontrolujte poskytovatele v Nastavení Chatu.",
   startAiChatOff:
     "Chat nezapnul {provider}. Zkontrolujte poskytovatele v Nastavení Chatu.",
+  startAiChatModel:
+    "Přihlášení proběhlo, ale výchozí model Chatu se nepodařilo nastavit. Nová vlákna můžou začínat na jiném modelu; model vyberte v Chatu.",
+  startAiChatModelOf:
+    "Přihlášení proběhlo, ale výchozí model Chatu se nepodařilo nastavit na {ai}. Nová vlákna můžou začínat na jiném modelu; model vyberte v Chatu.",
   startGithubTitle: "GitHub",
   startGithubConnected: "Připojeno jako @{login}",
   startGithubConnectedPlain: "Připojeno",
@@ -3821,6 +3944,14 @@ const cs: Record<MessageKey, string> = {
   startGithubRefused:
     "SSH klíč na vašem účtu je, ale GitHub teď připojení odmítá. Nejspíš má výpadek (githubstatus.com); za chvíli zkuste Zkontrolovat znovu.",
   startGithubReconnect: "Připojit znovu",
+  startGithubLimit:
+    "GitHub teď odmítá požadavky, protože je vyčerpaný hodinový limit. Obnoví se sám, nic znovu nepřipojujte.",
+  startGithubLimitUntil:
+    "GitHub teď odmítá požadavky, protože je vyčerpaný hodinový limit. Obnoví se v {time}, nic znovu nepřipojujte.",
+  startGithubLimitSecondary:
+    "GitHub teď dočasně odmítá požadavky, protože jich přišlo příliš mnoho najednou. Obvykle to během pár minut samo přejde, nic znovu nepřipojujte.",
+  startGithubLimitOther:
+    "GitHub teď odmítá požadavky kvůli svému limitu. Přejde to samo, nic znovu nepřipojujte.",
   startGithubPersona: "Nepřipojeno. Sem patří účet Henryho Organizace, ne váš.",
   startGithubOwnAccount:
     "Je přihlášený váš vlastní účet @{login}. Sem patří účet Henryho Organizace.",
@@ -3835,6 +3966,7 @@ const cs: Record<MessageKey, string> = {
   startContentBoth: "Stáhnout Organizace a osobní prostor",
   startContentNone: "Obsah Prostředí",
   startContentNothing: "Tady není co stahovat.",
+  startContentGithubLimit: "Čeká, až GitHub znovu přijme požadavky.",
   startVaultGroup: "Hesla pro agenty",
   startVaultTitle: "Správce hesel Prostředí",
   startOpen: "Otevřít",
@@ -3844,6 +3976,8 @@ const cs: Record<MessageKey, string> = {
   startNotConnected: "Nepřipojeno",
   startUnfinished: "Nedokončeno",
   startComposioWaiting: "Čeká na Organizaci",
+  startComposioUnknown: "Nepodařilo se ověřit",
+  startComposioCheck: "Zkontrolovat",
   startFinish: "Dokončit",
   startSshTitle: "SSH z vlastního počítače",
   startSshText: "Terminál a editor ve vašem počítači.",
@@ -3863,51 +3997,12 @@ const cs: Record<MessageKey, string> = {
   startTourAgain: "Spustit znovu",
   buddyTitle: "Buddy",
   buddyStepTitle: "Seznamte se s Buddym",
-  buddyPartSignIn: "Přihlášení k ChatGPT",
   buddyPartPersona: "Jméno a oslovení",
-  buddySignInStarting: "Připravuji kód…",
-  buddySignInWaiting: "Čeká na přihlášení, kód platí ještě {left}",
-  buddyCodeExpired: "Kód vypršel.",
-  buddyRefused: "ChatGPT přihlášení kódem nepřijal.",
-  buddyRefusedHelpLabel: "Co s tím",
-  buddyRefusedHelp:
-    "Účet ChatGPT musí mít přihlášení kódem zapnuté v nastavení zabezpečení ChatGPT. U pracovního účtu ho povoluje admin jeho pracovního prostoru v ChatGPT. Pak si vyžádejte nový kód.",
-  buddyLost: "Tento kód už neplatí.",
-  buddyNoSubscription:
-    "Tento účet ChatGPT je bez předplatného a Buddy předplatné potřebuje. Přihlaste ho účtem s předplatným ChatGPT.",
-  buddyNoSubscriptionHelp:
-    "Předplatné si pořídíte přímo v ChatGPT. Potom Buddyho přihlaste znovu, tímto účtem nebo jiným, který předplatné už má.",
-  buddyModelMissing:
-    "Předplatné tohoto účtu ChatGPT Buddymu nestačí. Přihlaste ho jiným účtem.",
-  buddyModelMissingHelp:
-    "ChatGPT tomuto účtu nenabízí všechno, co Buddy potřebuje, i s jeho předplatným. Přihlaste Buddyho jiným účtem s předplatným ChatGPT.",
-  buddyFailed: "Přihlášení se nepovedlo.",
-  buddyNoAnswer: "Lazurio na přihlášení neodpovědělo.",
-  buddyOutdated: "Buddy potřebuje aktualizaci, než se tu dá přihlásit.",
-  buddyRunning: "Přihlášení ještě běží. Zkuste to za chvíli znovu.",
-  buddyNotRunning: "Buddy teď neběží.",
-  buddyUnknown: "Nepodařilo se ověřit, jestli je Buddy přihlášený.",
   buddyNotYet: "Zatím ne",
   buddyPersonaVy: "{name}, vyká vám",
   buddyPersonaTy: "{name}, tyká vám",
-  buddySignIn: "Přihlásit se",
   buddyContinue: "Pokračovat",
-  buddyCancel: "Zrušit",
-  buddyNewCode: "Nový kód",
-  buddySignInOther: "Přihlásit jiný účet",
-  buddySignInAgain: "Přihlásit znovu",
   buddyEdit: "Upravit",
-  buddySignInWith: "Přihlaste se svým účtem ChatGPT s předplatným.",
-  buddyOpenButton: "Otevřít ChatGPT",
-  buddyEnterCode: "Zadejte tento kód.",
-  buddyCodeSetting:
-    "Když ChatGPT kód nepřijme, zapněte si přihlášení kódem v nastavení zabezpečení ChatGPT a znovu klikněte na „{open}“.",
-  buddyCodeLabel: "Kód",
-  buddyCopy: "Kopírovat",
-  buddyCopied: "Zkopírováno",
-  buddyHolds: "Kód platí ještě {left}.",
-  buddyWaiting: "Čekám na přihlášení…",
-  buddyDone: "Hotovo",
   buddyLater: "Teď ne",
   buddyDialogStep: "Krok {n} ze {total}",
   buddyHelloVy: "Ahoj, já jsem váš Buddy.",
@@ -3918,19 +4013,13 @@ const cs: Record<MessageKey, string> = {
   buddyHereTy: "Jsem tu pro tebe.",
   buddyDoesVy: "Zařídím, co potřebujete.",
   buddyDoesTy: "Zařídím, co potřebuješ.",
-  buddyDoesTrip: "Naplánuju cestu",
-  buddyDoesFindVy: "Najdu, co hledáte",
-  buddyDoesFindTy: "Najdu, co hledáš",
-  buddyDoesMail: "Připravím e-mail",
-  buddyDoesSum: "Shrnu dlouhý text",
-  buddyBots: "Práci rozdám botům a pohlídám je.",
   buddyBotFlights: "Letenky do Lisabonu",
   buddyBotContract: "Shrnutí smlouvy",
   buddyBotWorking: "Pracuje…",
   buddyBotDone: "Hotovo",
   buddyMemoryVy: "Pamatuju si, na čem jsme se domluvili a co vám vyhovuje.",
   buddyMemoryTy: "Pamatuju si, na čem jsme se domluvili a co ti vyhovuje.",
-  buddyMemoryTitle: "Paměť",
+  buddyMemoryTitle: "Brain",
   buddyMemoryInvoices: "Faktury do pátku",
   buddyMemoryShort: "Stručné odpovědi",
   buddyMemoryMornings: "Ráno bez porad",
@@ -3946,16 +4035,21 @@ const cs: Record<MessageKey, string> = {
   buddyPlaceTy: "Jsem na každé stránce a vím, kde jsi.",
   buddySignsVy: "Když vás potřebuji, uvidíte to tady.",
   buddySignsTy: "Když tě potřebuju, uvidíš to tady.",
+  buddyOnPhoneVy: "Najdete mě i v telefonu, na této adrese.",
+  buddyOnPhoneTy: "Najdeš mě i v telefonu, na této adrese.",
   buddySignWaiting: "Buddy na vás čeká",
   buddySignAnswered: "Buddy odpověděl",
   buddySignFailed: "Buddy: něco se nepovedlo",
   buddyTourOpen: "Otevřít Buddyho",
+  buddyNoticesTurnOn: "Zapnout oznámení",
+  buddyNoticesHowOff:
+    "Vypnout je můžete kdykoli v nabídce u postavičky (Zobrazovat oznámení).",
+  buddyNoticesAreOn:
+    "Oznámení jsou zapnutá. Vypnout je můžete v nabídce u postavičky (Zobrazovat oznámení).",
+  buddyNoticesBlockedHere: "Oznámení prohlížeč blokuje",
+  buddyNoticesUnknown:
+    "Nepodařilo se zjistit, jestli jsou oznámení zapnutá. Ověříte to v nabídce u postavičky (Zobrazovat oznámení).",
   buddyTourAgain: "Přehrát představení",
-  buddyWhereVy: "Najdete mě tady vpravo dole, v každé aplikaci.",
-  buddyWhereTy: "Najdeš mě tady vpravo dole, v každé aplikaci.",
-  buddyWhereTelegramVy: "A když budete chtít, i na Telegramu.",
-  buddyWhereTelegramTy: "A když budeš chtít, i na Telegramu.",
-  buddyPhone: "Telegram",
   buddyBeatNext: "Další",
   buddyBeatBack: "Zpět",
   buddyBeatProgress: "{n} z {total}",
@@ -3975,14 +4069,6 @@ const cs: Record<MessageKey, string> = {
   buddyFixDone: "Hotovo",
   buddyNameLabel: "Jméno Buddyho",
   buddyYouLabel: "Vaše jméno",
-  buddyTelegramAskVy: "Chcete mi psát i na Telegramu?",
-  buddyTelegramAskTy: "Chceš mi psát i na Telegramu?",
-  buddyTelegramHereVy: "Psát mi můžete vždycky i tady v Lazuriu, vpravo dole.",
-  buddyTelegramHereTy: "Psát mi můžeš vždycky i tady v Lazuriu, vpravo dole.",
-  buddyTelegramPairVy:
-    "Dobrý den, tady {name}. Potvrďte prosím v Lazuriu, že jste to vy, a pak mi napište znovu.",
-  buddyTelegramPairTy:
-    "Ahoj, tady {name}. Potvrď prosím v Lazuriu, že jsi to ty, a pak mi napiš znovu.",
   buddySaveInvalidName: "Toto jméno nejde použít. Zkuste ho napsat jinak.",
   buddySaveInvalidYou:
     "Takhle vaše jméno nejde použít. Zkuste ho napsat jinak.",
@@ -3995,15 +4081,8 @@ const cs: Record<MessageKey, string> = {
   buddySaved: "Uloženo.",
   buddyStateGroup: "Stav",
   buddyWorks: "Pracuje",
-  buddyWaits: "Čeká na přihlášení",
   buddyStateNotRunning: "Buddy teď neběží",
   buddyStateUnknown: "Nepodařilo se ověřit",
-  buddyMenuLabel: "Možnosti přihlášení",
-  buddySignInShort: "Přihlásit",
-  buddySignOut: "Odhlásit",
-  buddySignOutTitle: "Odhlásit Buddyho?",
-  buddySignOutText: "Buddy přestane odpovídat, dokud ho znovu nepřihlásíte.",
-  buddySignOutFailed: "Odhlásit se teď nepovedlo. Zkuste to znovu.",
   buddyPersonaGroup: "Jméno a oslovení",
   buddyNameRow: "Jméno",
   buddyAddressRow: "Oslovení",
@@ -4011,63 +4090,6 @@ const cs: Record<MessageKey, string> = {
   buddyAddressTyLabel: "Tyká vám",
   buddyYouRow: "Vaše jméno",
   buddySave: "Uložit",
-  buddyPartTelegram: "Telegram (volitelné)",
-  buddyTelegramConnect: "Připojit Telegram",
-  buddyChannelsGroup: "Kanály",
-  telegramTitle: "Telegram",
-  telegramDialogTitle: "Připojit Telegram",
-  telegramNone: "Nepřipojeno",
-  telegramStarting: "Připojuje se…",
-  telegramWaiting: "Čeká na vaši zprávu",
-  telegramConnected: "Připojeno: @{bot}",
-  telegramConnectedPlain: "Připojeno",
-  telegramDisconnecting: "Odpojí se, až Buddy dokončí, co právě dělá.",
-  telegramRefusedBot: "Telegram tohoto bota už nepřijímá. Připojte ho znovu.",
-  telegramConflict:
-    "Tohoto bota už používá jiný program. Založte u BotFathera nového.",
-  telegramFailed: "Telegram se nepodařilo spustit. Zkuste ho připojit znovu.",
-  telegramUnknown: "Nepodařilo se ověřit",
-  telegramConnect: "Připojit",
-  telegramContinue: "Pokračovat",
-  telegramDisconnect: "Odpojit",
-  telegramDisconnectTitle: "Odpojit Telegram?",
-  telegramDisconnectText:
-    "Buddy přestane odpovídat na Telegramu. Připojit ho můžete kdykoli znovu.",
-  telegramDisconnectFailed: "Odpojit se teď nepovedlo. Zkuste to znovu.",
-  telegramStepBotFather: "Založte bota u @BotFather.",
-  telegramGuideOpen: "Otevřete v Telegramu BotFathera.",
-  telegramGuideNew: "Pošlete mu /newbot.",
-  telegramGuideName:
-    "Zvolte jméno bota a pak uživatelské jméno, které končí na „bot“.",
-  telegramGuideToken: "BotFather vám pošle token. Zkopírujte ho.",
-  telegramOpenBotFather: "Otevřít BotFather",
-  telegramBotCreated: "Bot je založený",
-  telegramStepToken: "Vložte token, který vám BotFather poslal.",
-  telegramTokenLabel: "Token od BotFathera",
-  telegramTokenKept: "Token zůstane jen u Buddyho.",
-  telegramTokenShape:
-    "Toto není celý token. Zkopírujte z BotFathera celý token.",
-  telegramTokenRefused:
-    "Telegram tento token nezná. Zkopírujte ho z BotFathera znovu.",
-  telegramUnreachable: "Telegram teď neodpovídá. Zkuste to za chvíli znovu.",
-  telegramSaveFailed: "Připojit se nepovedlo. Zkuste to znovu.",
-  telegramChecking: "Ověřuji…",
-  telegramBack: "Zpět",
-  telegramStepStart: "Otevřete svého bota a stiskněte Start.",
-  telegramOpenBot: "Otevřít @{bot}",
-  telegramFindBot:
-    "Najděte svého bota v Telegramu podle jména, které jste mu dali.",
-  telegramScan: "V telefonu naskenujte kód fotoaparátem.",
-  telegramQrLabel: "Adresa vašeho bota",
-  telegramWaitingMessage: "Čekám na vaši zprávu…",
-  telegramIsItYou: "Je to váš účet „{name}“?",
-  telegramIsItYouNoName: "Je to váš účet?",
-  telegramMany: "Botovi napsalo víc lidí. Vyberte svůj účet.",
-  telegramYes: "Ano, to jsem já",
-  telegramApproved: "Hotovo. Napište Buddymu do Telegramu.",
-  telegramApproveGone:
-    "Tato zpráva už neplatí. Stiskněte ve svém botovi znovu Start.",
-  telegramApproveFailed: "Potvrdit se nepovedlo. Zkuste to znovu.",
   contentTitle: "Obsah Prostředí",
   contentPersonalspace: "Osobní prostor",
   contentAbsent: "Ještě tu není",
@@ -4075,9 +4097,11 @@ const cs: Record<MessageKey, string> = {
   contentRunning: "Stahuji…",
   contentWaiting: "Na řadě",
   contentStopped: "Zastavilo se",
+  contentLimitWaiting: "Čeká, až GitHub znovu přijme požadavky",
   contentBlocked: "Teď to připravit nejde",
   contentDownloadAll: "Stáhnout vše",
   contentNeedsGithub: "Spustí se samo po připojení GitHubu.",
+  contentNeedsGithubLimit: "Spustí se samo, až GitHub znovu přijme požadavky.",
   contentNeedsAi: "Nabídne se po připojení AI.",
   contentRefusedAi: "Nejdřív připojte AI v Začínáme.",
   contentNotAllowed: "Tady se obsah připravit nedá.",
@@ -4129,8 +4153,7 @@ const cs: Record<MessageKey, string> = {
     "Organizace {name} (GitHub {login}) je {v tomto} stažená, ale Lazurio ji nespouští: její kořen v `organizations/` se rozliší jako `conflict` (dokumenty Organizace si odporují), takže se její moduly nespustí.",
   preparePromptBody:
     "Toto je tvůj úkol: udělej ho teď celý. Technické podrobnosti neznám a spoléhám na to, že to dotáhneš; na kroky, které zvládneš sám, se mě neptej.\n1. Zjisti příčinu. Začni stavem: `lazurio organization list --json`, `lazurio doctor`, a když Organizace v `organizations/` už je, `lazurio organization check` a `git status` v jejím kořeni.\n2. Oprav ji {v tomto} sám: checkouty, složky, `git pull --ff-only`, příkazy `lazurio`.\n3. Je-li příčina v repozitáři (třeba v kořeni Organizace), nejdřív ověř, jestli ji na GitHubu už někdo neopravil; pak checkout jen přetáhni (`git pull --ff-only`). Jinak opravu připrav sám jako pull request podle pravidel Folderu a Organizace (otisk projekce přepočítá `lazurio organization check --write`). Sloučení je Publikace: o tu mě požádej nástrojem na otázky, až bude pull request připravený, a do té doby dokonči všechno, co na něm nezávisí. Zeptej se mě i tehdy, když ti chybí údaj nebo volba, která patří mně.\n4. Dokonči přípravu stejným příkazem, jaký spouští Lazurio: `{command}`. Když Organizace už tu je a rozliší se čistě, stačí ověřit, že ji `lazurio organization list` ukazuje.\n5. Ověř výsledek: `lazurio doctor`, a u modulů, které mají testy, jejich testy.\n6. Na konci mi jednoduše a bez technických podrobností řekni, co bylo špatně, co jsi udělal, co teď funguje a jestli ode mě něco potřebuješ.",
-  toolsDescriptionGh:
-    "Připojení na GitHub, kde jsou uložené vaše moduly. Bez něj tu nic nefunguje.",
+  toolsDescriptionGh: "GitHub slouží k práci s repozitáři a kontrole změn.",
   toolsDescriptionComposio:
     "Snadná cesta k mnoha aplikacím přes Composio, s vaším vlastním účtem. Aplikace připojíte v Aplikacích → Napojení.",
   toolsDescriptionComposioTeam:
@@ -4173,13 +4196,16 @@ const cs: Record<MessageKey, string> = {
   memoryZoomIn: "Přiblížit",
   memoryZoomOut: "Oddálit",
   memoryZoomFit: "Celá mapa",
+  memoryImage: "Uložit obrázek bez textů",
+  memoryImageFile: "mapa-brainu.png",
+  memoryImageFailed: "Obrázek se nepodařilo uložit. Zkuste to znovu.",
   memoryLoading: "Načítám mapu…",
   memoryEmpty:
-    "Paměť je zatím prázdná. Co se o vás agenti dozvědí, uloží sem a objeví se to na mapě.",
-  memoryAbsent: "{V tomto} paměť zatím není.",
+    "Brain je zatím prázdný. Co se o vás agenti dozvědí, uloží sem a objeví se to na mapě.",
+  memoryAbsent: "{V tomto} Brain zatím není.",
   memoryNoAccess:
-    "Mapa k paměti {tohoto} zatím nemá přístup. Přidá ho příští aktualizace; zkuste to později.",
-  memoryUnreachable: "Paměť teď neodpovídá. Zkuste to za chvíli znovu.",
+    "Mapa k Brainu {tohoto} zatím nemá přístup. Přidá ho příští aktualizace; zkuste to později.",
+  memoryUnreachable: "Brain teď neodpovídá. Zkuste to za chvíli znovu.",
   memoryFailed: "Mapu se nepodařilo načíst. Zkuste to znovu.",
   memoryRetry: "Zkusit znovu",
   memoryNodesOne: "{count} vzpomínka",
@@ -4193,7 +4219,7 @@ const cs: Record<MessageKey, string> = {
     "Mapa vzpomínek. Kolečko myši nebo + a − přibližuje, šipky posouvají, 0 ukáže celou mapu.",
   memoryNoteClose: "Zavřít",
   memoryNoteLoading: "Načítám…",
-  memoryNoteMissing: "Tato vzpomínka už v paměti není.",
+  memoryNoteMissing: "Tato vzpomínka už v Brainu není.",
   memoryNoteFailed: "Vzpomínku se nepodařilo načíst. Zkuste to znovu.",
   memoryFacts: "Co si pamatuje",
   memorySettings: "Nastavení grafu",
@@ -4286,12 +4312,18 @@ const cs: Record<MessageKey, string> = {
   vaultConnectSubmitting: "Připojuje se…",
   vaultConnectKept: "Údaje zůstanou jen {v tomto}.",
   vaultConnectClientIdInvalid: "Zkopírujte celé client_id.",
+  vaultConnectClientIdOrganization:
+    "Toto je klíč API organizace. Zkopírujte osobní klíč API účtu pro agenty z Nastavení → Zabezpečení → Klíče → Zobrazit klíč API.",
   vaultConnectClientSecretInvalid: "Zkopírujte celé client_secret.",
   vaultConnectPasswordInvalid: "Zadejte hlavní heslo účtu pro agenty.",
   vaultConnectInvalidCredentials:
     "Bitwarden tento klíč API nepřijal, zkopírujte ho znovu.",
   vaultConnectAccountRefused:
     "Bitwarden tento účet nepřijal, zkontrolujte ho v Bitwardenu.",
+  vaultConnectAccountRefusedAnswer:
+    "Bitwarden přihlášení tohoto účtu odmítl ({answer}). Přihlaste se účtem pro agenty do webového trezoru Bitwardenu, ověřte, že se otevře bez dalších požadavků, a připojte ho znovu.",
+  vaultConnectClientVersion:
+    "Bitwarden klíč API přijal, ale nepřijal verzi, se kterou se Lazurio připojuje. Chyba není ve vašem účtu, nahlaste ji prosím jako chybu Lazuria.",
   vaultConnectWrongPassword:
     "Toto není hlavní heslo účtu pro agenty. Vložte znovu client_secret a heslo.",
   vaultConnectOwnsOrganization:
@@ -4302,6 +4334,11 @@ const cs: Record<MessageKey, string> = {
   vaultConnectConnected: "Váš Bitwarden už je připojený.",
   vaultConnectNotOffered: "{Toto} si vlastní Bitwarden nepřipojuje.",
   vaultConnectFailed: "Připojení se nepodařilo, zkuste to znovu.",
+  vaultConnectPilotLead:
+    "Agenti {v tomto} zatím používají starý trezor sítě. Po připojení vašeho Bitwardenu budou používat jen ten nový. Položky ve starém trezoru zůstanou a agenti je nepřenesou: co mají dál používat, si do nového trezoru přeneste sami.",
+  vaultConnectPilotConfirm:
+    "Potvrzuji přechod: agenti budou používat můj Bitwarden a potřebné položky ze starého trezoru si přenesu.",
+  vaultConnectPilotUnconfirmed: "Nejdřív potvrďte přechod na váš Bitwarden.",
   vaultConnectAction: "Připojit",
   vaultPageConnected: "Váš Bitwarden je připojený.",
   vaultInviteTitle: "Chcete hesla agentů vidět i ve svém Bitwardenu?",
@@ -4557,6 +4594,8 @@ const cs: Record<MessageKey, string> = {
   integrationsComposioNote:
     "Připojení zprostředkuje služba Composio, server třetí strany.",
   integrationsAccountName: "Název účtu (nepovinné)",
+  integrationsAccountNameTip:
+    "Podle názvu účty později rozlišíte, napište třeba e-mail účtu.",
   integrationsAccountNameRequired: "Název účtu",
   integrationsAccountNameHint:
     "Další účet téže aplikace potřebuje vlastní název.",
@@ -4566,6 +4605,8 @@ const cs: Record<MessageKey, string> = {
   integrationsFinishInEnvironment:
     "Dokončete přihlášení v prohlížeči Prostředí vpravo.",
   integrationsWaiting: "Čekám na přihlášení…",
+  integrationsWindowClosed:
+    "Okno s přihlášením se zavřelo dřív, než se připojení dokončilo.",
   integrationsConnectedNow: "Připojeno: {app}.",
   integrationsReturnTitle: "Přihlášení",
   integrationsReturnConnected:
@@ -4580,7 +4621,35 @@ const cs: Record<MessageKey, string> = {
     "Microsoft chce u aplikace {app} vícefázové ověření. Vraťte se do Lazuria a přihlaste se znovu v prohlížeči Prostředí: Microsoft vás tam provede ověřením, případně nejdřív nastavením ověřovací metody.",
   integrationsReturnUnknown:
     "Toto přihlášení už neplatí. Spusťte připojení znovu v Lazuriu.",
+  integrationApplicationActivate: "Aktivovat",
+  integrationApplicationPending: "Přihlašování…",
+  integrationApplicationLine: "Aplikace vaší Organizace",
+  integrationApplicationUnsupported:
+    "Tato Aplikace teď nepodporuje připojení agentů.",
+  integrationApplicationTeamTitle: "Aktivovat {app} v Týmovém Prostředí?",
+  integrationApplicationTeam:
+    "Pod tímto účtem budou s Aplikací pracovat agenti všech lidí v tomto Prostředí.",
+  integrationApplicationRemove: "Odebrat z Napojení",
+  integrationApplicationRemoveTitle:
+    "Odebrat připojení k Aplikaci {app} ({account})?",
+  integrationApplicationRemoveText:
+    "Odeberete toto připojení pro celé Prostředí. Uložené přihlášení se tím nezruší. Přes jiné připojení mohou mít agenti k Aplikaci dál přístup.",
+  integrationApplicationUnverified:
+    "Odebrání se nepodařilo ověřit. Zkontrolujte připojení znovu.",
+  integrationApplicationUnavailable:
+    "Nepodařilo se ověřit, ke kterým Aplikacím máte přístup.",
+  integrationApplicationReturn:
+    "Přihlášení skončilo. Vraťte se do Napojení a ověřte stav připojení.",
   integrationsConnectFailed: "Připojení se nepodařilo spustit.",
+  integrationsRegistrationRefused:
+    "Přihlašovací služba aplikace {app} odmítla zaregistrovat Lazurio jako klienta. Přímo se proto aplikace {app} připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu.",
+  integrationsRegistrationRefusedApp:
+    "Přihlašovací služba této aplikace odmítla zaregistrovat Lazurio jako klienta. Přímo se proto připojit nedá a opakování nepomůže. Napište agentovi, ať najde jinou cestu.",
+  integrationsRegistrationFailed:
+    "Přihlašovací služba aplikace {app} tentokrát Lazurio jako klienta nezaregistrovala, a tak se připojení nespustilo. Zkuste to za chvíli znovu; když to selže znovu, napište agentovi.",
+  integrationsRegistrationFailedApp:
+    "Přihlašovací služba této aplikace tentokrát Lazurio jako klienta nezaregistrovala, a tak se připojení nespustilo. Zkuste to za chvíli znovu; když to selže znovu, napište agentovi.",
+  integrationsProviderAnswer: "Služba odpověděla: {answer}.",
   integrationsIntegrationConflict:
     "V Executoru je pod jménem této aplikace jiný server. Najdete ho ve Vlastní: odeberte ho tam a aplikaci připojte znovu.",
   integrationsStillFailing:
@@ -4592,7 +4661,10 @@ const cs: Record<MessageKey, string> = {
     "Microsoft chce u aplikace {app} vícefázové ověření, které přihlášení nedokončilo. Přihlaste se znovu.",
   integrationsSignInInEnvironment: "Přihlásit v prohlížeči Prostředí",
   integrationsNameTaken: "Tento název už má jiný účet aplikace.",
-  integrationsAccountUnnamed: "účet",
+  integrationsAccountUnnamed: "účet bez názvu",
+  integrationsAccountUnnamedTitle: "Účet bez názvu",
+  integrationsAccountUnnamedHint:
+    "Pojmenujete ho v Composiu: ⋯ → Spravovat v Composiu",
   integrationsAccountExpired: "Přihlášení vypršelo",
   integrationsAccountPending:
     "Dokončete připojení v prohlížeči, nebo účet odpojte",
@@ -4621,6 +4693,10 @@ const cs: Record<MessageKey, string> = {
   integrationsComposioUpdated: "Composio je aktualizované.",
   integrationsComposioUpdateFailed: "Aktualizace nedoběhla. Zkuste to znovu.",
   integrationsOpenComposio: "Otevřít Composio",
+  integrationsHarnessWrite:
+    "Zápis připojí agent v Claude Code či Codexu, tady to neuvidíte.",
+  integrationsHarnessOnly:
+    "Připojí ji agent v Claude Code či Codexu, tady to neuvidíte.",
   integrationsMissingPath: "Tady se připojit nedá.",
   integrationsMissingTool: "Připojuje se nástrojem {tool}.",
   integrationsOpenTools: "Otevřít Nástroje",
@@ -4698,6 +4774,21 @@ const cs: Record<MessageKey, string> = {
   integrationsMcpAdded: "MCP server „{name}“ je přidaný.",
   integrationsMcpSaved: "Změny serveru „{name}“ jsou uložené.",
   integrationsMcpSaveFailed: "MCP server se nepodařilo uložit.",
+  integrationsMcpConnectFailed:
+    "MCP server se nepodařilo připojit, a tak se nepřidal. Zkuste to znovu; když to selže znovu, který krok selhal, je v logu Lazuria (custom-add).",
+  integrationsMcpRegistrationRefused:
+    "Přihlašovací služba tohoto MCP serveru Lazuriu přihlášení nepovolila, a tak se server nepřidal. U Aplikace vaší Organizace to předejte Adminovi Organizace, u jiného serveru jeho správci.",
+  integrationsMcpRegistrationFailed:
+    "Přihlašovací služba tohoto MCP serveru tentokrát Lazurio nezaregistrovala, a tak se server nepřidal. Zkuste to za chvíli znovu; když to selže znovu, který krok selhal, je v logu Lazuria (custom-add).",
+  integrationsMcpNotConnected: "Nepřipojeno",
+  integrationsMcpAddedUnconnected:
+    "MCP server se uložil, ale nepodařilo se ho připojit ani znovu odebrat. Odeberte ho v seznamu vlastních serverů a přidejte znovu; který krok selhal, je v logu Lazuria (custom-add).",
+  integrationsMcpUpdateFailed:
+    "Změnu MCP serveru se nepodařilo dokončit. Server zůstal v seznamu vlastních serverů, ale mohl se zčásti změnit a nemusí být připojený: zkontrolujte ho tam. Který krok selhal, je v logu Lazuria (custom-update).",
+  integrationsMcpAddedUncertain:
+    "Executor nepotvrdil, jak uložení MCP serveru dopadlo: odpověď se ztratila, nebo Executor přestal odpovídat. Než cokoli odeberete, podívejte se, až Executor odpovídá, do seznamu vlastních serverů: je-li tam server připojený, je hotovo; je-li tam nepřipojený, odeberte ho a přidejte znovu; není-li tam, přidejte ho znovu.",
+  integrationsMcpChangedExecutorGone:
+    "Executor přestal odpovídat uprostřed změny. Server se mohl zčásti změnit a nemusí být připojený: až Executor zase odpovídá, zkontrolujte ho v seznamu vlastních serverů.",
   integrationsMcpGone: "Tento MCP server už v Executoru není.",
   integrationsMcpInvalid: "Některé údaje nesedí, zkontrolujte je.",
   integrationsMcpNameInvalid: "Název má nejvýš 64 znaků na jednom řádku.",
@@ -4729,7 +4820,7 @@ const cs: Record<MessageKey, string> = {
   computerMotionCopy: "Zkopírujte prompt",
   computerMotionOpen: "Otevřete ChatGPT Desktop",
   computerMotionPaste: "Vložte ho agentovi",
-  computerMotionAdd: "Klikněte na Přidat do Codexu",
+  computerMotionAdd: "Přidejte projekt",
   sshAdvanced: "Pokročilé: ruční nastavení SSH",
   phoneTitle: "Telefon",
   phoneLead: "Chaty {tohoto} ovládáte z aplikace ChatGPT.",
@@ -4792,7 +4883,9 @@ const cs: Record<MessageKey, string> = {
   sshPromptUnavailable:
     "Prompt se objeví, jakmile budou známá nastavení pro váš počítač (níže).",
   sshPromptText:
-    "Připrav připojení tohoto počítače přes SSH k mému Prostředí „{alias}“ v Lazuriu a pak mi dej odkaz na přidání jeho složky Lazurio do ChatGPT Desktopu (dřív Codex Desktop).\n\nAdresu, účet a klíč hostu najdeš na stránce Prostředí: {url}\n\n1. Použij klíč {keyPath} (ve Windows {windowsKeyPath}). Když ještě neexistuje, vytvoř klíč ed25519. Soukromý klíč z počítače nikdy neodchází, ven smí jen soubor .pub.\n2. Na stránce v části „Přidat zařízení“ zaregistruj jeho veřejný klíč.\n3. Doplň nastavení SSH a řádek known_hosts ze stránky pro {alias}. Ostatní připojení nech, jak jsou. Když stejný záznam už existuje, použij ho; když pro {alias} existuje jiný, nic neměň a řekni mi to.\n4. Ověř, že SSH funguje: ssh {alias} true\n5. Po úspěšném testu SSH zakonči odpověď v chatu tímto klikacím Markdown odkazem: [Přidat Lazurio do ChatGPT Desktopu]({desktopLink}). Kliknutí nech na mně; projekt sám nepřidávej a neobcházej bezpečnostní omezení aplikace. Vysvětli mi, že pokud první kliknutí projekt nepřidá, mohu na stejný odkaz kliknout ještě jednou; občas se to stává, nejde o povinný dvojklik. Po úspěšném přidání mám vidět vlevo v seznamu projektů složku Lazurio. Je-li to můj jediný projekt jeho Organizace, mohu ho pojmenovat prostě názvem Organizace; více Prostředí téže Organizace odliším i druhem, třeba Pracovní a Týmové, a osobní projekt vlastním osobním označením. Mění se jen zobrazovaný název, nikdy SSH alias ani cesta ke vzdálené složce. Pokud odkaz stále nefunguje, proveď mě ručním přidáním přesného aliasu a cesty k Folderu ze stránky v Settings → Connections → SSH.\n\nProfil Tailscale nepřepínej. Zaregistrovaný klíč přístup do sítě nedává, povoluje ho ten, kdo síť spravuje. Nakonec mi napiš, jak připojení dopadlo.",
+    "Připrav připojení tohoto počítače přes SSH k mému Prostředí „{alias}“ v Lazuriu a k němu místní projekt v ChatGPT Desktopu (dřív Codex Desktop).\n\nAdresu, účet a klíč hostu najdeš na stránce Prostředí: {url}\n\nKaždý příkaz ssh a scp a každý zápis do ~/.ssh spusť rovnou mimo sandbox ChatGPT Desktopu, s mým schválením, ne až po chybě: ve Windows sandbox nečte ~/.ssh a nemá síť, takže ssh hlásí „Could not resolve hostname“, i když spojení funguje. Každý takový příkaz mi dej schválit zvlášť; trvalé schválení předpony ssh ani scp nenavrhuj, protože by mimo sandbox pustilo i ssh -o ProxyCommand=…, které spustí program na tomto počítači. Plný přístup mi můžeš doporučit pro pohodlnější práci, ale připojení na něm nesmí záviset: bez něj pokračuj se schvalováním.\n\n1. Použij klíč {keyPath} (ve Windows {windowsKeyPath}). Když ještě neexistuje, vytvoř klíč ed25519. Soukromý klíč z počítače nikdy neodchází, ven smí jen soubor .pub.\n2. Na stránce v části „Přidat zařízení“ zaregistruj jeho veřejný klíč.\n3. Doplň nastavení SSH a řádek known_hosts ze stránky pro {alias}. Ostatní připojení nech, jak jsou. Když stejný záznam už existuje, použij ho; když pro {alias} existuje jiný, nic neměň a řekni mi to.\n4. Ověř, že SSH funguje: ssh {alias} true\n5. Složka místního projektu je ~/Lazurio-{alias} (ve Windows %USERPROFILE%\\Lazurio-{alias}). Když neexistuje, vytvoř ji. Když už v ní je AGENTS.md s řádkem lazurio-pripojeni revize a aliasem {alias}, jde o opakované nastavení: nech v ní všechno, co tam je. Když patří k něčemu jinému, nic v ní neměň a stejně posuď Lazurio-{alias}-2, pak -3 a tak dál; použij první složku, která neexistuje, nebo jde o opakované nastavení s aliasem {alias}. Kroky 6 a 7 se týkají této složky.\n6. AGENTS.md projektu zkopíruj z Prostředí jako soubor, nepřepisuj ho. Nejdřív spusť ssh -n {alias} '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias {alias} --file', které vypíše cestu k souboru vytvořenému jen pro toto volání, pak scp {alias}:<vypsaná cesta> <složka>/AGENTS.md. Při opakovaném nastavení kopíruj, jen když ssh -n {alias} '. ~/.profile >/dev/null 2>&1; lazurio device version' vypíše vyšší revizi sady, než je v řádku lazurio-pripojeni revize stávajícího souboru. Nic jiného do složky nedávej.\n7. Požádej mě, ať v ChatGPT Desktopu přidám složku jako projekt (Přidat projekt, pak vybrat složku), a řekni mi její přesnou cestu. Pokud má počítač příkaz codex app, stačí codex app \"<cesta>\". Interní soubory ChatGPT Desktopu nepřepisuj. Je-li to můj jediný projekt jeho Organizace, mohu ho pojmenovat prostě názvem Organizace; více Prostředí téže Organizace odliším i druhem, třeba Pracovní a Týmové, a osobní projekt vlastním osobním označením. Mění se jen zobrazovaný název, nikdy složka ani SSH alias.\n8. Řekni mi, ať v projektu otevřu nový chat a napíšu: „Ověřte, kde pracujete, a ukažte mi Integrace v pravém panelu. Nic nepřipojujte.“ Agent v něm čte pravidla Prostředí přes SSH při každém startu, takže pozdější změny v Prostředí se k němu dostanou samy.\n\nJen když výslovně požádám o vzdálený projekt místo místního (ChatGPT Desktop pak pracuje přímo ve složce Prostředí přes SSH), kroky 5 až 8 vynech a odpověď v chatu zakonči tímto klikacím Markdown odkazem: [Přidat Lazurio do ChatGPT Desktopu]({desktopLink}). Kliknutí nech na mně; projekt sám nepřidávej a neobcházej bezpečnostní omezení aplikace. Vysvětli mi, že pokud první kliknutí projekt nepřidá, mohu na stejný odkaz kliknout ještě jednou; občas se to stává, nejde o povinný dvojklik. Mění se jen zobrazovaný název, nikdy SSH alias ani cesta ke vzdálené složce. Pokud odkaz stále nefunguje, proveď mě ručním přidáním přesného aliasu a cesty k Folderu ze stránky v Settings → Connections → SSH.\n\nProfil Tailscale nepřepínej. Zaregistrovaný klíč přístup do sítě nedává, povoluje ho ten, kdo síť spravuje. Nakonec mi napiš, jak připojení dopadlo.",
+  sshPromptRemoteText:
+    "Připrav připojení tohoto počítače přes SSH k mému Prostředí „{alias}“ v Lazuriu a pak mi dej odkaz na přidání jeho složky Lazurio do ChatGPT Desktopu (dřív Codex Desktop).\n\nAdresu, účet a klíč hostu najdeš na stránce Prostředí: {url}\n\nKaždý příkaz ssh a scp a každý zápis do ~/.ssh spusť rovnou mimo sandbox ChatGPT Desktopu, s mým schválením, ne až po chybě: ve Windows sandbox nečte ~/.ssh a nemá síť, takže ssh hlásí „Could not resolve hostname“, i když spojení funguje. Každý takový příkaz mi dej schválit zvlášť; trvalé schválení předpony ssh ani scp nenavrhuj, protože by mimo sandbox pustilo i ssh -o ProxyCommand=…, které spustí program na tomto počítači. Plný přístup mi můžeš doporučit pro pohodlnější práci, ale připojení na něm nesmí záviset: bez něj pokračuj se schvalováním.\n\n1. Použij klíč {keyPath} (ve Windows {windowsKeyPath}). Když ještě neexistuje, vytvoř klíč ed25519. Soukromý klíč z počítače nikdy neodchází, ven smí jen soubor .pub.\n2. Na stránce v části „Přidat zařízení“ zaregistruj jeho veřejný klíč.\n3. Doplň nastavení SSH a řádek known_hosts ze stránky pro {alias}. Ostatní připojení nech, jak jsou. Když stejný záznam už existuje, použij ho; když pro {alias} existuje jiný, nic neměň a řekni mi to.\n4. Ověř, že SSH funguje: ssh {alias} true\n5. Po úspěšném testu SSH zakonči odpověď v chatu tímto klikacím Markdown odkazem: [Přidat Lazurio do ChatGPT Desktopu]({desktopLink}). Kliknutí nech na mně; projekt sám nepřidávej a neobcházej bezpečnostní omezení aplikace. Vysvětli mi, že pokud první kliknutí projekt nepřidá, mohu na stejný odkaz kliknout ještě jednou; občas se to stává, nejde o povinný dvojklik. Po úspěšném přidání mám vidět vlevo v seznamu projektů složku Lazurio. Je-li to můj jediný projekt jeho Organizace, mohu ho pojmenovat prostě názvem Organizace; více Prostředí téže Organizace odliším i druhem, třeba Pracovní a Týmové, a osobní projekt vlastním osobním označením. Mění se jen zobrazovaný název, nikdy SSH alias ani cesta ke vzdálené složce. Pokud odkaz stále nefunguje, proveď mě ručním přidáním přesného aliasu a cesty k Folderu ze stránky v Settings → Connections → SSH.\n\nProfil Tailscale nepřepínej. Zaregistrovaný klíč přístup do sítě nedává, povoluje ho ten, kdo síť spravuje. Nakonec mi napiš, jak připojení dopadlo.",
   sshDevicesTitle: "Vaše zařízení",
   sshDevicesNone: "Zatím tu není přidané žádné zařízení.",
   sshAddedBy: "Přidáno {date}, účet {who}",
@@ -4854,7 +4947,7 @@ const cs: Record<MessageKey, string> = {
   sshRefusedName: "Pojmenujte zařízení písmeny nebo číslicemi.",
   sshRefusedAddedBy:
     "Přihlášený účet se nepodařilo zaznamenat. Načtěte stránku znovu a zkuste to ještě jednou.",
-  sshCodexLink: "Přidat {toto} do Codexu",
+  sshCodexLink: "Přidat {toto} do ChatGPT Desktopu jako vzdálený projekt",
   sshComputerTitle: "Nastavení pro váš počítač",
   sshConfigLabel: "SSH config",
   sshConfigNote: "Přidejte do ~/.ssh/config",
@@ -4874,9 +4967,9 @@ const cs: Record<MessageKey, string> = {
   sshMissingUser: "Účet {tohoto} nemá jméno, které by šlo použít v SSH config.",
   computersTitle: "Počítače pro agenty",
   computersLead:
-    "Agenti {v tomto} pracují v aplikacích počítače, na kterém jeho majitel zapnul ovládání v Lazurio Agent Desktop.",
+    "Agenti mohou pracovat v aplikacích na vašem počítači, když pro své Pracovní Prostředí povolíte ovládání. Pro Osobní Prostředí to zatím nejde.",
   computersEmpty:
-    "Žádný počítač není připojený. Nainstalujte na počítač Lazurio Agent Desktop a přidejte v něm {toto}.",
+    "Žádný počítač není připojený. Na schváleném počítači s macOS nebo Windows otevřete v Lazurio App část Agent Desktop a zapněte ovládání pro své Pracovní Prostředí.",
   computersConnected: "Připojený",
   computersDisconnected: "Odpojený",
   computersUpdating: "Aktualizuje se, asi za minutu bude zpět",

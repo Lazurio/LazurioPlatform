@@ -63,6 +63,7 @@ test("forward update: check, verify, download, self-check, switch; the switch is
     kind: "updated",
     from: "1.0.0",
     to: "1.1.0",
+    notesUrl: "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
     restartRequired: true,
     folderRefresh: null,
   });
@@ -534,6 +535,7 @@ test("supervised: self-check and Launchpad probe, switch, restart, health at the
     kind: "updated",
     from: "1.0.0",
     to: "1.1.0",
+    notesUrl: "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
     restartRequired: false,
     folderRefresh: null,
   });
@@ -691,4 +693,25 @@ test("nothing installed: every update command says so and creates no installatio
   ])
     expect(result).toMatchObject({ kind: "error", code: "not-installed" });
   expect(await readdir(world.root)).not.toContain("absent-base");
+});
+
+test("supervised: a prepared transaction in the unit's Folder is finished before the candidate's probe, even when --folder names another Folder", async () => {
+  world = await createWorld();
+  await world.release("1.1.0");
+  const service = fakeService(world.base, { folder: "/supervised/Folder" });
+  const { commands, run } = recordingRunner();
+  const resumed: string[] = [];
+  const environment = {
+    ...world.environment("1.0.0", { service, run }),
+    folder: "/explicit/Folder",
+    resumeFolder: async (folder: string) => {
+      // Before the probe: nothing has run yet.
+      expect(commands).toEqual([]);
+      resumed.push(folder);
+      return null;
+    },
+  };
+  expect((await performUpdate(environment)).kind).toBe("updated");
+  expect(resumed).toEqual(["/supervised/Folder", "/explicit/Folder"]);
+  expect(commands[0]?.slice(1, 2)).toEqual(["self-check"]);
 });

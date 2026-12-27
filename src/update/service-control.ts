@@ -9,6 +9,9 @@ import {
 import { versionOfTag } from "./identity";
 import { layout } from "./layout";
 import { type ProcessRunner, runProcess } from "./self-check";
+import { userUnitDirectory } from "./user-unit-directory";
+
+export { userUnitDirectory };
 
 /** The part of the OS service manager an activation needs, and nothing more
  * (docs/update.md "State on disk", "Activation"). A supervised installation is
@@ -36,19 +39,6 @@ export const updateUnit = "lazurio-update.service";
  * directories. `%h` is the home directory of the user running the service
  * manager (systemd.unit(5), "Specifiers"). */
 export const unitPath = "%h/.local/bin:/usr/local/bin:/usr/bin:/bin";
-
-/** Where user units live: `${XDG_CONFIG_HOME:-~/.config}/systemd/user`. */
-export function userUnitDirectory(
-  env: Readonly<Record<string, string | undefined>>,
-): string | undefined {
-  const config =
-    env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)
-      ? env.XDG_CONFIG_HOME
-      : env.HOME && isAbsolute(env.HOME)
-        ? join(env.HOME, ".config")
-        : undefined;
-  return config === undefined ? undefined : join(config, "systemd", "user");
-}
 
 /** The installer's user units on this Machine: where they live and how the
  * manager rereads them. Null where there is no systemd user manager to ask. */

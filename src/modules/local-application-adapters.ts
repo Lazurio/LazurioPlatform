@@ -19,6 +19,10 @@ import {
 } from "./declared-bun-preparation";
 import { verifyInstallAuthority } from "./install-authority";
 import type { createApplicationLifecycle } from "./lifecycle";
+import {
+  organizationFilesPlace,
+  provideOrganizationFiles,
+} from "./organization-files";
 import { createOwnerOperations } from "./owner-operations";
 import { inspectPreparationBinding } from "./preparation-binding";
 import { parseProcessLaunch } from "./process-launch";
@@ -45,6 +49,13 @@ export function localApplicationAdapters(input: {
   resolveBun?: ModuleBunResolver;
   platformExecutable: string;
   environment: Record<string, string>;
+  // The proxy and certificate variables of the owner's process (#479): the
+  // preparation (install, prepare and check scripts) and the fetch of a
+  // pinned Bun reach the network with them. Never the started application:
+  // Bun's fetch would send its loopback calls to a sibling through the
+  // proxy too, unless `no_proxy` names loopback (F26 addendum of
+  // 2026-12-06).
+  network?: Readonly<Record<string, string>> | undefined;
   // The explicitly selected owner of running applications. Bounded preparation
   // subprocesses below always keep the guarded-process ownership instead.
   runner: ApplicationRunner;
@@ -73,10 +84,11 @@ export function localApplicationAdapters(input: {
   secretSource?: RuntimeSecretSource | undefined;
   personalspace?: boolean;
   // The module's own data mounts (launchpad-parity B7), provided before its
-  // preparation and start: given the module's directory, it clones an absent
-  // declared data repository, verifies a present one, and throws
-  // `RequiredSlotRefused` otherwise. None: nothing is provided (a
-  // Personalspace module, a composition without GitHub).
+  // preparation and start, for an Organization's module and a Personalspace
+  // module alike (root decision 0261): given the module's directory, it
+  // clones an absent declared data repository, verifies a present one, and
+  // throws `RequiredSlotRefused` otherwise. None: nothing is provided (a
+  // composition without GitHub).
   provideData?: (moduleDirectory: string) => Promise<void>;
   // The Platform's static server of built apps (decision F58): its script
   // and an empty Bun configuration, written beside the build cache. None:
@@ -108,6 +120,7 @@ export function localApplicationAdapters(input: {
         userBun: selected.executable,
         path: selected.env.PATH,
         tmpdir: selected.env.TMPDIR,
+        network: input.network,
       });
     }
     return resolver(pinned);
@@ -165,8 +178,7 @@ export function localApplicationAdapters(input: {
         throw new Error("Application scope changed");
       // The module's data before anything else of its preparation: a start
       // or a preparation without it installs nothing.
-      if (input.organizationRoot !== undefined)
-        await input.provideData?.(module.moduleDirectory);
+      await input.provideData?.(module.moduleDirectory);
       // A start whose required slot is not there installs nothing, nor one
       // whose required secret the vault cannot give it, as far as is known
       // without reading it (decision F46).
@@ -181,7 +193,7 @@ export function localApplicationAdapters(input: {
         executable: selected.executable,
         resolveBun,
         platformExecutable,
-        env: selected.env,
+        env: { ...input.network, ...selected.env },
         timeoutMs: 600_000,
         // The declared check supplies the module-owned postcondition (the
         // default preparation has none, decision F25). This additional check
@@ -253,6 +265,23 @@ export function localApplicationAdapters(input: {
       // Read last, at every start: a value changed in the vault reaches the
       // app at its next start. Only the app's own process gets them.
       const secrets = await readRuntimeSecrets(secretInput(plan));
+      // The declared Organization files as a copy, never the checkout (H20).
+      const declaredFiles = plan.runtime.optional.organization_files;
+      const organizationFiles =
+        input.organizationRoot !== undefined && Array.isArray(declaredFiles)
+          ? await provideOrganizationFiles({
+              organizationRoot: input.organizationRoot,
+              place: organizationFilesPlace({
+                home: selected.env.HOME ?? "",
+                company: plan.runtime.company,
+                appId: plan.runtime.id,
+                organizationRoot: input.organizationRoot,
+                moduleDirectory: module.moduleDirectory,
+                appPackage: plan.package,
+              }),
+              files: declaredFiles,
+            })
+          : undefined;
       return {
         executable: bun.executable,
         cwd,
@@ -271,6 +300,7 @@ export function localApplicationAdapters(input: {
           externalOrigin,
           siblings,
           secrets: secrets.variables,
+          organizationFiles,
           production,
         }),
         ...(secrets.notProvided.length > 0

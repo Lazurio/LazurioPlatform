@@ -299,45 +299,24 @@ export function servicePageOf(catalog: Catalog, id: string): string | null {
 }
 
 const serviceKindKeys: Readonly<Record<ServiceKind, MessageKey>> = {
-  "ai-pool": "serviceKindAiPool",
-  "ai-gateway": "serviceKindAiGateway",
   http: "serviceKindHttp",
   diagnostics: "serviceKindDiagnostics",
   "public-entry": "serviceKindPublicEntry",
   dns01: "serviceKindDns01",
 };
 
-// A service listed in the Personalspace group is the person's own: a
-// Personal Environment's AI pool (root decision 0181, addendum of
-// 2026-11-05) is "Váš AI pool", never the Organization's.
-const personalServiceKindKeys: Readonly<
-  Partial<Record<ServiceKind, MessageKey>>
-> = { "ai-pool": "serviceKindAiPoolPersonal" };
-
-/** What a service is, in a person's words: "AI pool Organizace", or where
- * `personal` (it is listed in the Personalspace group) "Váš AI pool". */
-export const serviceKindText = (
-  service: CatalogService,
-  copy: Copy,
-  personal = false,
-): string =>
-  copy[
-    (personal ? personalServiceKindKeys[service.kind] : undefined) ??
-      serviceKindKeys[service.kind]
-  ];
+export const serviceKindText = (service: CatalogService, copy: Copy): string =>
+  copy[serviceKindKeys[service.kind]];
 
 /** A service repository's one line: what its services are, each kind once,
- * in their order ("Brána AI · AI pool Organizace"). */
+ * in their order. */
 export const servicesText = (
   services: readonly CatalogService[],
   copy: Copy,
-  personal = false,
 ): string =>
-  [
-    ...new Set(
-      services.map((service) => serviceKindText(service, copy, personal)),
-    ),
-  ].join(" · ");
+  [...new Set(services.map((service) => serviceKindText(service, copy)))].join(
+    " · ",
+  );
 
 /** What a catalog route shows; `ambiguous` when more than one candidate
  * declares the slug (their isolation, never one of them), `missing` when the
@@ -528,8 +507,8 @@ export type CatalogGroupEntry = Readonly<{
   /** An Organization's sections that have something in them, in the order
    * Workspace, Productionspace: every module in Workspace, every production
    * repository in Productionspace. Null for the Personalspace group, which
-   * stays one list (with a Personal Environment's own AI pool after its
-   * modules, root decision 0181's addendum of 2026-11-05). */
+   * stays one section, shown in its own
+   * tabs where it declares them (root decision 0261). */
   sections: readonly CatalogSection[] | null;
 }>;
 
@@ -676,7 +655,6 @@ export function repositoryFacts(
 }
 
 /** What a service's card says of it, "Služba": its name and what it is
- * (`personal` as for `serviceKindText`),
  * where it runs (`environment`, this Environment's name as the shell names
  * it, "Služby serveru"; null before the shell document is read) and the
  * address of its page where it has one, without the scheme. */
@@ -684,11 +662,10 @@ export function serviceFacts(
   service: CatalogService,
   environment: string | null,
   copy: Copy,
-  personal = false,
 ): readonly CatalogFact[] {
   return [
     [copy.appsServiceName, service.id],
-    [copy.appsServiceKind, serviceKindText(service, copy, personal)],
+    [copy.appsServiceKind, serviceKindText(service, copy)],
     ...(environment === null
       ? []
       : ([[copy.appsServiceRunsIn, environment]] as CatalogFact[])),
@@ -770,7 +747,8 @@ function isRepository(value: unknown): value is CatalogRepository {
         entry.services.every(isCatalogService)))
   );
 }
-// A guest Module as the catalog lists it (decision F67 point 5).
+// A guest Module as the catalog lists it (decision F67 point 5): its name
+// and icon only, never its app's description (addendum of 2026-11-22).
 function isGuest(value: unknown): value is CatalogGuestModule {
   if (!value || typeof value !== "object") return false;
   const entry = value as Record<string, unknown>;
@@ -784,6 +762,10 @@ function isGuest(value: unknown): value is CatalogGuestModule {
     ) &&
     entry.guest === true &&
     typeof entry.checkedOut === "boolean" &&
+    (entry.display === undefined ||
+      (isDisplay(entry.display) &&
+        (entry.display as Record<string, unknown>).description ===
+          undefined)) &&
     (entry.revoked === undefined || entry.revoked === true) &&
     (entry.url === null ||
       (text(entry.url) && entry.url.startsWith("https://github.com/")))
@@ -875,43 +857,7 @@ export function parseCatalog(input: unknown): Catalog | null {
     : null;
 }
 
-/** The catalog with each guest whose remote GitHub refused at its last
- * read marked `revoked` (decision F67's addendum of 2026-11-01): a guest
- * stays checked out after its access is lost, and Apps must not show it.
- * The refusal stands through runs that never read the remote (a blocked
- * root, a checkout blocked by its own state, GitHub not answering) until a
- * synchronization reads it again. Reads nothing itself. */
-export function withGuestAccess(
-  catalog: Catalog,
-  record:
-    | readonly Readonly<{
-        organization: string;
-        root: string;
-        path: string;
-        result: string;
-        unreadable?: true;
-      }>[]
-    | null,
-): Catalog {
-  if (record === null) return catalog;
-  // GitHub's last answer was a refusal: `denied`, or a later answer that
-  // never read the remote (`unreadable`); a run that reads it clears both.
-  const denied = new Set(
-    record
-      .filter((entry) => entry.result === "denied" || entry.unreadable === true)
-      .map((entry) => `${entry.root}\0${entry.path}`),
-  );
-  if (denied.size === 0) return catalog;
-  const mark = (organization: CatalogOrganization): CatalogOrganization =>
-    organization.guests === undefined
-      ? organization
-      : {
-          ...organization,
-          guests: organization.guests.map((guest) =>
-            denied.has(`organizations/${organization.directory}\0${guest.path}`)
-              ? { ...guest, revoked: true as const }
-              : guest,
-          ),
-        };
-  return { ...catalog, organizations: catalog.organizations.map(mark) };
-}
+/** The catalog with each guest GitHub refused at its last read marked
+ * `revoked`; it lives with the catalog core (src/organizations/catalog.ts),
+ * which every consumer of the catalog shares. */
+export { withGuestAccess } from "../organizations/guest-access";

@@ -21,10 +21,10 @@ import {
 import { binding, entries } from "./fixtures/machine-bindings";
 import personal from "./fixtures/machine-context-personal.json";
 
-// Buddy GEN3's archives live in `~/Buddy/archiv/` (plan LZD-0033 R6a),
-// inside Buddy GEN4's folder, whose files Lazurio writes after every change
-// of the Folder: initialization, a refresh and the writer itself leave every
-// archive there byte for byte, with its modes.
+// The user's own archive in `~/Buddy/archiv/` (plan LZD-0033) lies inside
+// Buddy's folder, whose files Lazurio writes after every change of the
+// Folder: initialization, a refresh and the writer itself leave everything
+// there byte for byte, with its modes.
 
 const posix = test.skipIf(process.platform === "win32");
 
@@ -76,7 +76,7 @@ async function snapshot(root: string): Promise<Record<string, string>> {
 }
 
 posix(
-  "initialization, a refresh and the writer of Buddy GEN4's folder leave ~/Buddy/archiv/ untouched",
+  "initialization, a refresh and the writer of Buddy's folder leave ~/Buddy/archiv/ untouched",
   async () => {
     const parent = await realpath(
       await mkdtemp(join(tmpdir(), "buddy-archiv-")),
@@ -86,9 +86,9 @@ posix(
       await mkdir(folder, { mode: 0o700 });
       await mkdir(join(folder, "organizations"), { mode: 0o700 });
       await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-      // An archive already there before the conversion.
+      // An archive already there before Lazurio first writes the folder.
       const archive = join(parent, "Buddy", "archiv");
-      const one = join(archive, "buddy-gen3-20261118T090807Z");
+      const one = join(archive, "older-20261118T090807Z");
       await mkdir(join(one, "attachments"), { recursive: true, mode: 0o700 });
       await writeFile(join(one, "manifest.json"), "{}\n", { mode: 0o600 });
       await writeFile(join(one, "records.jsonl"), '{"id":"x"}\n', {
@@ -97,6 +97,13 @@ posix(
       await writeFile(join(one, "attachments", "abc-AGENTS.md"), "bytes", {
         mode: 0o600,
       });
+      // Papers beside the conversations: a list and a copied subfolder.
+      await writeFile(join(archive, "tasks-20261118T090807Z.md"), "- one\n", {
+        mode: 0o600,
+      });
+      const papers = join(archive, "papers-20261118T090807Z");
+      await mkdir(papers, { mode: 0o700 });
+      await writeFile(join(papers, "jobs.json"), "[]\n", { mode: 0o600 });
       await writeFile(join(archive, "AGENTS.md"), "not Lazurio's", {
         mode: 0o644,
       });

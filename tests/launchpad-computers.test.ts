@@ -319,3 +319,17 @@ test("the list's line says what the person needs", () => {
   });
   expect(parseComputers({ kind: "other" })).toBeNull();
 });
+
+test("computer help and Connections point to Agent Desktop in Lazurio App", () => {
+  for (const [locale, limitation] of [
+    ["cs", "Osobní Prostředí"],
+    ["en", "Personal Environments"],
+  ] as const) {
+    const { computersLead, computersEmpty } = messages(locale);
+    expect(computersLead).toContain(limitation);
+    expect(computersEmpty).toContain("Lazurio App");
+    expect(computersEmpty).toContain("Agent Desktop");
+  }
+  expect(computerHelp).toContain("Agent Desktop in Lazurio App");
+  expect(computerHelp).toContain("Personal Environments");
+});

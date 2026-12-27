@@ -1,4 +1,10 @@
-import { browserStore, pageAccountJson, type Store } from "./account";
+import {
+  browserStore,
+  pageAccountJson,
+  readFrameAccount,
+  retryPageAccount,
+  type Store,
+} from "./account";
 import {
   type BuddyBubble,
   buddyMeeting,
@@ -8,11 +14,25 @@ import {
 import type { BuddyMenuItem } from "./buddy-element";
 import { type BuddyBubbleView, createBuddyBubbleView } from "./buddy-element";
 import {
+  browserNoticesSeams,
   buddyNoticePath,
+  buddyNoticesAskedKey,
   buddyViewingEveryMs,
   createBuddyNotifier,
+  createNoticesChoiceCache,
+  deliverBuddyNotice,
+  enableBuddyNotices,
+  parseBuddyClaimAnswer,
+  readLaunchpadNoticesChoice,
+  shouldAskBuddyNotices,
+  writeLaunchpadNoticesChoice,
 } from "./buddy-notice";
-import { type BuddyTheme, buddyAvatarSource } from "./buddy-protocol";
+import {
+  type BuddyTheme,
+  buddyAvatarSource,
+  buddyHostApplication,
+} from "./buddy-protocol";
+import { checkBuddySession, personActed } from "./buddy-session";
 import {
   buddySignalPath,
   parseBuddySignal,
@@ -28,8 +48,14 @@ import {
   type ShellSignedOut,
   shellSchema,
 } from "./contract";
-import { createDocumentReads, readShellDocumentJson } from "./document-read";
-import { installShellFonts } from "./fonts";
+import {
+  createDocumentReads,
+  readShellDocumentJson,
+  watchPageReturn,
+} from "./document-read";
+import { appVersionOf, pageFrame } from "./env-frame";
+import { installShellFonts, shellFontBaseOf } from "./fonts";
+import { createFrameLayer } from "./frame-element";
 import {
   createGuide,
   type GuideBuddy,
@@ -38,7 +64,7 @@ import {
   type GuideLayer,
 } from "./guide";
 import { createGuideLayer } from "./guide-layer";
-import { icon } from "./icons";
+import { icon, type ShellIcon } from "./icons";
 import {
   drawIdentity,
   environmentElement,
@@ -51,6 +77,9 @@ import { appOf, keptVisit, reportLast } from "./last";
 import { fillShell, type ShellCopy, shellMessages } from "./messages";
 import { newTabElement } from "./new-tab-element";
 import { registerGuide } from "./offline-guide";
+import { profileCss, toolsCss } from "./panel-styles";
+import { screenElement } from "./screen-element";
+import { parseHostScreens } from "./screen-protocol";
 import { accountSourceOf, createShellState } from "./state";
 import { columnHeadCss, railCss, railWidth } from "./styles";
 import { applyTabIcon } from "./tab-icon";
@@ -66,13 +95,17 @@ import {
   type ColumnSetupPrompt,
   columnHead,
   elementIdentity,
+  environmentName,
+  environmentSettingsHref,
   hereOf,
   identityOrganization,
   identityText,
   initialsOf,
+  panelTools,
   personalSpace,
   personalStandIn,
   type RailAccount,
+  type RailAccountEntry,
   railAccount,
   railHome,
   railSpaces,
@@ -152,6 +185,10 @@ import {
 // Environment is named (identity-protocol.ts), on every page that defines
 // the elements, so the view's bar says what the switcher says.
 //
+// `<lazurio-tools>` and `<lazurio-profile>` (F36's addendum of 2026-12-23)
+// are what a Chat with one left panel of its own places there instead of the
+// rail, off until the page's document permits them (`subscribePanel`).
+//
 // In the page's own document the shell declares only what interface v1
 // promises there (F36's addendum of 2026-10-13): the brand fonts' faces
 // (fonts.ts) and the design system's tokens on the root with the mark
@@ -182,6 +219,7 @@ const state = createShellState({
   source: () =>
     accountSourceOf(document.documentElement.dataset.lazurioAccount),
   read: pageAccountJson,
+  retry: retryPageAccount,
   report: reportLast,
   guide: registerGuide,
   tabIcon: applyTabIcon,
@@ -189,13 +227,88 @@ const state = createShellState({
 });
 let requested = false;
 
+// Only the local document speaks for Apps. The account, element language
+// overrides and the last rail left on screen after a failed read do not.
+type AppsLocale = Shell["locale"] | null;
+let appsLocale: AppsLocale = null;
+let pageAway = false;
+const languageChanges = new EventTarget();
+
+function publishAppsLocale(shell: Shell | ShellSignedOut | null): void {
+  const next =
+    !pageAway &&
+    shell?.schema === shellSchema &&
+    shell.current !== null &&
+    (shell.locale === "cs" || shell.locale === "en")
+      ? shell.locale
+      : null;
+  if (next === appsLocale) return;
+  appsLocale = next;
+  languageChanges.dispatchEvent(new Event("change"));
+}
+
+// Chat's own left panel (F36's addendum of 2026-12-23): ready only while the
+// local document permits it (`chatPanel`), by the same reads and losses as
+// the language of Apps. A departing page is not ready before the browser
+// keeps it, so what it restores shows nothing of the panel until its document
+// is read again.
+let panelReady = false;
+const panelChanges = new EventTarget();
+const permitsPanel = (shell: Shell | ShellSignedOut | null): boolean =>
+  shell?.schema === shellSchema &&
+  shell.chatPanel === true &&
+  !onBuddysOwnPage();
+
+function publishPanel(shell: Shell | ShellSignedOut | null): void {
+  const next = !pageAway && permitsPanel(shell);
+  if (next === panelReady) return;
+  panelReady = next;
+  panelChanges.dispatchEvent(new Event("change"));
+}
+
+/** Interface v1: whether `<lazurio-tools>` and `<lazurio-profile>` may draw,
+ * immediately and then on each change until unsubscribed. */
+export function subscribePanel(listener: (ready: boolean) => void): () => void {
+  const notify = () => listener(panelReady);
+  notify();
+  panelChanges.addEventListener("change", notify);
+  return () => panelChanges.removeEventListener("change", notify);
+}
+
+/** What the panel draws: the page's document merged with the account of
+ * whoever views the page now, and alone while that is not known. Never the
+ * account this origin remembered or the one from before the page was left:
+ * their Environments may no longer be this person's. */
+function panelShell(): Shell | null {
+  if (!panelReady) return null;
+  const { shell, viewer } = state.frame();
+  return viewer === null ? personsDocument() : shell;
+}
+
+/** Interface v1: the current value immediately, then each change until
+ * unsubscribed. A missing or no longer valid language is null. */
+export function subscribeAppsLocale(
+  listener: (locale: AppsLocale) => void,
+): () => void {
+  const notify = () => listener(appsLocale);
+  notify();
+  languageChanges.addEventListener("change", notify);
+  return () => languageChanges.removeEventListener("change", notify);
+}
+
+// A host handoff or a departing page supersedes even a read in flight.
+let documentGeneration = 0;
+
 /** Gives the elements the page's own document, which replaces the one
  * before; they redraw. `lazurio.shell.v1` (`parseShell`) is drawn merged with
  * the person's account once there is one; on a host's page with nobody signed
  * in, `lazurio.shell-signed-out.v1` (`parseShellSignedOut`) is drawn as the
  * logo and the sign-in key, and the column head draws nothing. */
 export function provideShell(shell: Shell | ShellSignedOut): void {
+  documentGeneration++;
   state.provideShell(shell);
+  publishAppsLocale(state.local());
+  publishPanel(state.local());
 }
 
 /** Gives the elements the person's account on a host's page (`<html
@@ -313,33 +426,65 @@ function requestDocument(): void {
 // failures retry within it, so a Launchpad that restarts as the page loads
 // no longer leaves the rail an empty column. One read at a time; a request
 // during a read is one more read after it, never lost.
+let requestedGeneration = 0;
 const documentReads = createDocumentReads(async () => {
+  const generation = requestedGeneration;
+  if (generation !== documentGeneration) return;
+  const declared = theme.current();
   const shell = parseShell(await readShellDocumentJson());
+  if (generation !== documentGeneration) return;
+  // Another tab declared a theme meanwhile, and this answer may be older.
+  if (shell !== null && theme.current() !== declared) return readDocument();
   // A page without its document still reads the account, whose `401`
   // re-enters the Environment to sign in again (state.ts).
   if (shell === null) state.documentUnavailable();
-  // Drawn again only when it says something else.
-  if (shell !== null && JSON.stringify(shell) !== JSON.stringify(state.local()))
-    provideShell(shell);
+  if (shell !== null) {
+    // Drawn again only when it says something else.
+    if (JSON.stringify(shell) !== JSON.stringify(state.local()))
+      state.provideShell(shell);
+    // The same document still names the theme, which another tab may have
+    // taken from this page meanwhile.
+    else theme.provide(shell.theme ?? null);
+  }
+  // Recovery may return exactly the document the rail still shows.
+  if (generation !== documentGeneration) return;
+  publishAppsLocale(shell);
+  // The panel offers only what the account answered since this return.
+  if (permitsPanel(shell) && !viewerAsked) askViewer();
+  publishPanel(shell);
 });
-const readDocument = (): void => documentReads.request();
+function readDocument(): void {
+  requestedGeneration = documentGeneration;
+  documentReads.request();
+}
 
-// The page's document again when the page is shown again (F36's addendum of
-// 2026-10-18): on `visibilitychange` to visible, on `focus`, on `pageshow`
-// from the back-forward cache and on `online`, never by a timer, so a change
-// of the Environment's theme (or of what it lacks) reaches a page without a
-// reload, and a page whose first read failed draws its rail. Only where the
-// elements read the document themselves and after their first read; none
-// within `rereadGapMs` of the last, since the events come together.
-const rereadGapMs = 1_000;
-let rereadAt = Number.NEGATIVE_INFINITY;
+// Whether the account was asked who views the page since it was last shown;
+// the page's first read asks by itself.
+let viewerAsked = true;
+function askViewer(): void {
+  viewerAsked = true;
+  void state.refreshFrame(readFrameAccount);
+}
+
+// The rail can retry a transient account failure even where the host
+// provides the shell document (the Launchpad, F37).
 function rereadDocument(): void {
-  if (!requested || document.documentElement.dataset.lazurioShell === "host")
-    return;
-  const now = Date.now();
-  if (now - rereadAt < rereadGapMs) return;
-  rereadAt = now;
-  readDocument();
+  viewerAsked = state.retryAccount();
+  if (
+    !viewerAsked &&
+    (permitsPanel(state.local()) ||
+      (bubbleHost !== null &&
+        !onBuddysOwnPage() &&
+        bubbleHost.getAttribute("version") !== "production"))
+  )
+    askViewer();
+  readDocumentAgain();
+}
+
+/** The document alone again, on a page that read it itself. */
+function readDocumentAgain(): void {
+  if (requested && document.documentElement.dataset.lazurioShell !== "host")
+    readDocument();
 }
 
 // The page's events that bring the theme (and the document) again: the
@@ -351,14 +496,19 @@ function watchEnvironmentTheme(): void {
   window.addEventListener("storage", (event) => {
     if (event.key === environmentTheme.cacheKey) theme.stored(event.newValue);
   });
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) rereadDocument();
+  window.addEventListener("pagehide", () => {
+    pageAway = true;
+    documentGeneration++;
+    publishAppsLocale(null);
+    publishPanel(null);
   });
-  window.addEventListener("focus", () => rereadDocument());
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) rereadDocument();
+    if (!event.persisted) return;
+    pageAway = false;
+    if (document.documentElement.dataset.lazurioShell === "host")
+      publishAppsLocale(state.local());
   });
-  window.addEventListener("online", () => rereadDocument());
+  watchPageReturn(document, window, rereadDocument);
 }
 
 // Where you last were in each space, in this browser: a click on a space in
@@ -429,7 +579,7 @@ abstract class ShellElement extends HTMLElement {
     this.root.adoptedStyleSheets = [sheet];
   }
   connectedCallback() {
-    this.unlisten ??= state.listen(() => this.render());
+    this.unlisten ??= this.follow(() => this.render());
     requestShell();
     this.render();
   }
@@ -439,6 +589,10 @@ abstract class ShellElement extends HTMLElement {
   }
   attributeChangedCallback() {
     if (this.isConnected) this.render();
+  }
+  /** What the element redraws on; returns the end of it. */
+  protected follow(changed: () => void): () => void {
+    return state.listen(changed);
   }
   /** The words in the `lang` attribute's language, else the document's. */
   protected copy(shell: Readonly<{ locale: Shell["locale"] }>): ShellCopy {
@@ -512,7 +666,7 @@ class Switcher {
   private widen: HTMLButtonElement | null = null;
   constructor(
     private readonly host: ShellElement,
-    private readonly shell: Shell,
+    private shell: Shell,
     private readonly copy: ShellCopy,
     private readonly options: {
       kind: SwitcherKind;
@@ -548,6 +702,12 @@ class Switcher {
     this.mark();
     if (this.field()) this.input.focus();
     else (this.links[this.cursor] ?? this.widen ?? this.box).focus();
+  }
+  /** The same list over another document, what was searched for kept. */
+  update(shell: Shell) {
+    this.shell = shell;
+    this.fill();
+    this.focus();
   }
   private field(): boolean {
     return this.search.parentNode === this.box;
@@ -709,6 +869,12 @@ class Switcher {
   }
 }
 
+const isJumpKey = (event: KeyboardEvent): boolean =>
+  event.shiftKey &&
+  !event.altKey &&
+  (event.metaKey || event.ctrlKey) &&
+  event.key.toLowerCase() === "e";
+
 // One rail at a time answers ⌘⇧E / Ctrl+Shift+E: the last one connected.
 // The keys are taken only when the jump opens: with nobody signed in, or
 // before the document arrives, there is none, and they stay the browser's.
@@ -718,17 +884,87 @@ function installShortcut() {
   if (shortcutInstalled) return;
   shortcutInstalled = true;
   document.addEventListener("keydown", (event) => {
-    if (
-      event.defaultPrevented ||
-      !event.shiftKey ||
-      event.altKey ||
-      !(event.metaKey || event.ctrlKey) ||
-      event.key.toLowerCase() !== "e"
-    )
-      return;
+    if (event.defaultPrevented || !isJumpKey(event)) return;
     if (jumpTarget === null || !jumpTarget.isConnected) return;
     if (jumpTarget.openJump()) event.preventDefault();
   });
+}
+
+/** Shows the list of every Environment in `dialog`, the focus in it. */
+function openSwitcher(
+  dialog: HTMLDialogElement,
+  host: ShellElement,
+  shell: Shell,
+  copy: ShellCopy,
+  at: Readonly<{ here: string | null; app: ShellApp }>,
+): Switcher {
+  const switcher = new Switcher(host, shell, copy, {
+    kind: "jump",
+    ...at,
+    close: () => dialog.close(),
+  });
+  dialog.replaceChildren(switcher.box);
+  if (!dialog.open) dialog.showModal();
+  switcher.focus();
+  return switcher;
+}
+
+/** The person's picture; their initials or the person icon where there is
+ * none or it does not load. */
+function accountPhoto(shell: Shell): HTMLElement {
+  const { avatar, initials } = shell.operator;
+  const standIn = () => {
+    const mark = element("span", "avatar");
+    if (initials !== null) mark.textContent = initials;
+    else mark.append(icon("user", 16));
+    return mark;
+  };
+  if (avatar === null) return standIn();
+  const picture = element("img", "avatar");
+  picture.alt = "";
+  picture.referrerPolicy = "no-referrer";
+  picture.src = avatar;
+  picture.addEventListener("error", () => picture.replaceWith(standIn()), {
+    once: true,
+  });
+  return picture;
+}
+
+/** An entry of the account (`railAccount`) as a line of a menu. The
+ * sign-out is a plain link, never announced, so the browser navigates to it
+ * whatever the host routes. */
+function accountRow(
+  host: ShellElement,
+  entry: RailAccountEntry,
+  settings: ShellIcon,
+  close: () => void,
+): HTMLAnchorElement {
+  const link = entry.announce
+    ? host.link(entry.href, "switcher-row")
+    : element("a", "switcher-row");
+  if (!entry.announce) link.href = entry.href;
+  link.dataset.entry = entry.kind;
+  link.append(
+    ...rowWords(entry.kind === "settings" ? settings : "logout", entry.label),
+  );
+  link.addEventListener("click", close);
+  return link;
+}
+
+/** A line of a menu: its glyph and its name. */
+function rowWords(glyph: ShellIcon, name: string): HTMLElement[] {
+  const mark = element("span", "switcher-glyph");
+  mark.append(icon(glyph, 16));
+  return [mark, element("span", "switcher-name", name)];
+}
+
+/** The dialog that list opens in; a click beside it closes it. */
+function switcherDialog(): HTMLDialogElement {
+  const dialog = element("dialog", "switcher-dialog");
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
+  return dialog;
 }
 
 export class LazurioRail extends ShellElement {
@@ -761,16 +997,10 @@ export class LazurioRail extends ShellElement {
   openJump(): boolean {
     const shell = state.drawn();
     if (shell === null || this.jump === null) return false;
-    const dialog = this.jump;
-    const switcher = new Switcher(this, shell, this.copy(shell), {
-      kind: "jump",
+    openSwitcher(this.jump, this, shell, this.copy(shell), {
       here: this.here(shell),
       app: this.stayIn(shell) ?? "apps",
-      close: () => dialog.close(),
     });
-    dialog.replaceChildren(switcher.box);
-    if (!dialog.open) dialog.showModal();
-    switcher.focus();
     return true;
   }
 
@@ -861,23 +1091,7 @@ export class LazurioRail extends ShellElement {
         : element("button", "item account");
     this.withTip(account, model.label);
     account.setAttribute("aria-label", model.label);
-    const photo = () => {
-      const mark = element("span", "avatar");
-      if (shell.operator.initials !== null)
-        mark.textContent = shell.operator.initials;
-      else mark.append(icon("user", 16));
-      return mark;
-    };
-    if (shell.operator.avatar !== null) {
-      const picture = element("img", "avatar");
-      picture.alt = "";
-      picture.referrerPolicy = "no-referrer";
-      picture.src = shell.operator.avatar;
-      picture.addEventListener("error", () => picture.replaceWith(photo()), {
-        once: true,
-      });
-      account.append(picture);
-    } else account.append(photo());
+    account.append(accountPhoto(shell));
     if (model.kind === "link") return { item: account, menu: null };
 
     const button = account as HTMLButtonElement;
@@ -887,18 +1101,10 @@ export class LazurioRail extends ShellElement {
     menu.popover = "auto";
     menu.setAttribute("aria-label", model.label);
     const list = element("div", "switcher-list");
-    for (const entry of model.entries) {
-      const link = entry.announce
-        ? this.link(entry.href, "switcher-row")
-        : element("a", "switcher-row");
-      if (!entry.announce) link.href = entry.href;
-      link.dataset.entry = entry.kind;
-      const glyph = element("span", "switcher-glyph");
-      glyph.append(icon(entry.kind === "settings" ? "settings" : "logout", 16));
-      link.append(glyph, element("span", "switcher-name", entry.label));
-      link.addEventListener("click", () => menu.hidePopover());
-      list.append(link);
-    }
+    for (const entry of model.entries)
+      list.append(
+        accountRow(this, entry, "settings", () => menu.hidePopover()),
+      );
     menu.append(list);
     button.popoverTargetElement = menu;
     // Beside the account, its foot level with the account's, never below
@@ -1040,15 +1246,282 @@ export class LazurioRail extends ShellElement {
       railAccount(shell, copy),
     );
 
-    const jump = element("dialog", "switcher-dialog");
-    jump.addEventListener("click", (event) => {
-      if (event.target === jump) jump.close();
-    });
+    const jump = switcherDialog();
     this.jump = jump;
 
     nav.append(home, search, element("div", "divider"), scroll, account);
     this.labelled(nav);
     this.root.replaceChildren(nav, jump, ...(menu === null ? [] : [menu]));
+  }
+}
+
+// Chat's own left panel (F36's addendum of 2026-12-23): the tools and the
+// profile a Chat places where it would otherwise keep the rail. Both draw
+// `panelShell` and nothing else, so nothing of theirs outlives the panel.
+abstract class PanelElement extends ShellElement {
+  protected override follow(changed: () => void): () => void {
+    const stop = state.listenFrame(changed);
+    panelChanges.addEventListener("change", changed);
+    return () => {
+      stop();
+      panelChanges.removeEventListener("change", changed);
+    };
+  }
+  /** What to draw now (`panelShell`). The panel stands where the rail and
+   * the column head report the last Environment used (S8, last.ts), so it
+   * does, as Chat. It asks only once the account answered: a report left
+   * waiting for the answer would be sent even if the panel went off first. */
+  protected panel(): Shell | null {
+    const shell = panelShell();
+    if (shell !== null && state.frame().viewer !== null)
+      state.report("chat", this.here(shell));
+    return shell;
+  }
+}
+
+export class LazurioTools extends PanelElement {
+  static observedAttributes = ["layout", "lang", "screens", "current"];
+  private drawn = "";
+  constructor() {
+    super(toolsCss);
+  }
+  protected render() {
+    const shell = this.panel();
+    const copy = shell === null ? null : this.copy(shell);
+    const tools =
+      shell === null || copy === null
+        ? []
+        : panelTools(
+            shell,
+            copy,
+            parseHostScreens(this.getAttribute("screens")),
+          );
+    // Links that did not change stay, and with them the focus.
+    const next = JSON.stringify(tools);
+    if (next === this.drawn) {
+      this.mark();
+      return;
+    }
+    this.drawn = next;
+    if (copy === null || tools.length === 0) {
+      this.root.replaceChildren();
+      return;
+    }
+    const nav = element("nav");
+    nav.setAttribute("aria-label", copy.tools);
+    for (const tool of tools) {
+      const link = this.link(tool.href, "tool");
+      if (tool.screen !== undefined) link.dataset.screen = tool.screen;
+      link.append(icon(tool.icon), element("span", undefined, tool.label));
+      nav.append(link);
+    }
+    this.root.replaceChildren(nav);
+    this.mark();
+  }
+  /** Marks the screen the host shows now (`current`). */
+  private mark() {
+    const current = this.getAttribute("current");
+    for (const link of this.root.querySelectorAll<HTMLElement>("[data-screen]"))
+      if (link.dataset.screen === current)
+        link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+  }
+}
+
+// The connected profiles, the last connected last. ⌘⇧E / Ctrl+Shift+E opens
+// the list in one of them: the one that has it open, else the last one the
+// page shows, since a dialog inside a hidden part of the page would not show.
+// Taken before the app sees the keys, and only when the list opens.
+const profiles = new Set<LazurioProfile>();
+let panelShortcutInstalled = false;
+function installPanelShortcut() {
+  if (panelShortcutInstalled) return;
+  panelShortcutInstalled = true;
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!panelReady || !isJumpKey(event)) return;
+      const connected = [...profiles].reverse();
+      const profile =
+        connected.find((entry) => entry.choosing) ??
+        connected.find((entry) => entry.checkVisibility());
+      if (!profile?.showEnvironments()) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    },
+    { capture: true },
+  );
+}
+
+/** The person and what is theirs: the Environment's Settings, the list of
+ * Environments, the account and the sign-out the gateway supplies. The menu
+ * and the list are modal dialogs, in the top layer above whatever drawer the
+ * host placed the element in, and keep their keys and clicks from it. */
+export class LazurioProfile extends PanelElement {
+  static observedAttributes = ["layout", "lang", "screens"];
+  private readonly button = element("button", "profile");
+  private readonly menu = element("dialog", "profile-menu");
+  private readonly picker = switcherDialog();
+  private switcher: Switcher | null = null;
+  private drawn = "";
+  constructor() {
+    super(profileCss);
+    this.button.type = "button";
+    this.button.setAttribute("aria-haspopup", "dialog");
+    this.button.setAttribute("aria-expanded", "false");
+    this.button.addEventListener("click", () => this.show());
+    this.menu.addEventListener("click", (event) => {
+      if (event.target === this.menu) this.menu.close();
+    });
+    // `close` arrives after the dialog may be open again.
+    this.menu.addEventListener("close", () =>
+      this.button.setAttribute("aria-expanded", String(this.menu.open)),
+    );
+    for (const dialog of [this.menu, this.picker])
+      for (const type of ["keydown", "keyup", "pointerdown", "click"])
+        dialog.addEventListener(type, (event) => event.stopPropagation());
+  }
+  override connectedCallback() {
+    profiles.add(this);
+    installPanelShortcut();
+    super.connectedCallback();
+  }
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    profiles.delete(this);
+    this.clear();
+  }
+
+  /** Whether this profile's list of Environments is open. */
+  get choosing(): boolean {
+    return this.picker.open;
+  }
+
+  /** Interface v1: opens the menu, beside the button where there is one. */
+  show(): void {
+    if (!this.isConnected || panelShell() === null || this.menu.open) return;
+    const { top, right, bottom, left, width } =
+      this.button.getBoundingClientRect();
+    if (width === 0) this.menu.removeAttribute("style");
+    else {
+      const above = top > window.innerHeight / 2;
+      const over = `${window.innerHeight - top + 6}px`;
+      const under = `${bottom + 6}px`;
+      // Its edge level with the button's, on the side with more room.
+      const side =
+        left + right > window.innerWidth
+          ? `${window.innerWidth - right}px`
+          : null;
+      this.menu.style.setProperty(
+        "--menu-inset",
+        `${above ? "auto" : under} ${side ?? "auto"} ${above ? over : "auto"} ${side === null ? `${left}px` : "auto"}`,
+      );
+      this.menu.style.setProperty(
+        "--menu-room",
+        `calc(100dvh - ${above ? over : under} - 12px)`,
+      );
+    }
+    this.menu.showModal();
+    this.button.setAttribute("aria-expanded", "true");
+  }
+
+  /** Interface v1: opens the list of every Environment, as ⌘⇧E does; false
+   * while there is none to open. */
+  showEnvironments(): boolean {
+    const shell = panelShell();
+    if (!this.isConnected || shell === null) return false;
+    if (this.picker.open) return true;
+    // The menu gives the focus back first, so the list returns it there.
+    this.menu.close();
+    this.switcher = openSwitcher(this.picker, this, shell, this.copy(shell), {
+      here: this.here(shell),
+      app: "chat",
+    });
+    return true;
+  }
+
+  private clear() {
+    this.drawn = "";
+    this.menu.close();
+    this.picker.close();
+    this.menu.replaceChildren();
+    this.picker.replaceChildren();
+    this.root.replaceChildren();
+  }
+
+  protected render() {
+    const shell = this.panel();
+    if (shell === null) {
+      this.clear();
+      return;
+    }
+    const screens = parseHostScreens(this.getAttribute("screens"));
+    const next = JSON.stringify([shell, this.getAttribute("lang"), screens]);
+    if (next === this.drawn) return;
+    this.drawn = next;
+    const copy = this.copy(shell);
+    const environment = currentEnvironment(shell);
+    const person = shell.operator.login ?? copy.account;
+    const words = () => {
+      const text = element("span", "profile-words");
+      text.append(element("span", "profile-name", person));
+      if (environment !== null)
+        text.append(
+          element("span", "profile-where", environmentName(environment, copy)),
+        );
+      return text;
+    };
+    this.button.setAttribute("aria-label", `${copy.profile}: ${person}`);
+    this.button.replaceChildren(accountPhoto(shell), words());
+
+    const close = () => this.menu.close();
+    const account = railAccount(shell, copy);
+    const rows: HTMLElement[] = [];
+    if (environment !== null) {
+      const settings = this.link(
+        environmentSettingsHref(environment, screens),
+        "switcher-row",
+      );
+      settings.append(...rowWords("settings", copy.settings[environment.kind]));
+      settings.addEventListener("click", close);
+      rows.push(settings);
+    }
+    const environments = element("button", "switcher-row");
+    environments.type = "button";
+    environments.setAttribute("aria-haspopup", "dialog");
+    environments.setAttribute(
+      "aria-keyshortcuts",
+      "Meta+Shift+E Control+Shift+E",
+    );
+    environments.append(...rowWords("building", copy.environments));
+    environments.addEventListener("click", () => this.showEnvironments());
+    rows.push(environments);
+    const theirs: readonly RailAccountEntry[] =
+      account.kind === "menu"
+        ? account.entries
+        : [
+            {
+              kind: "settings",
+              href: account.href,
+              label: copy.accountSettings,
+              announce: true,
+            },
+          ];
+    const own = theirs.map((entry) => accountRow(this, entry, "user", close));
+    const head = element("div", "profile-head");
+    head.append(accountPhoto(shell), words());
+    const list = element("div", "switcher-list");
+    list.append(head, ...rows, element("hr"), ...own);
+    // The account may answer while the menu or the list is open.
+    const at = [...this.menu.querySelectorAll("a, button")].indexOf(
+      this.root.activeElement as Element,
+    );
+    this.menu.setAttribute("aria-label", copy.profile);
+    this.menu.replaceChildren(list);
+    if (at >= 0) [...rows, ...own][at]?.focus();
+    if (this.picker.open) this.switcher?.update(shell);
+    if (this.button.parentNode === null)
+      this.root.replaceChildren(this.button, this.menu, this.picker);
   }
 }
 
@@ -1279,6 +1752,8 @@ export class LazurioColumnHead extends ShellElement {
         const href = tab.href;
         const anchor = element("a", "tab");
         anchor.href = href;
+        // The full name where a narrow column shortens the label to "…".
+        anchor.title = tab.label;
         anchor.dataset.app = tab.app;
         anchor.dataset.tour = `tab-${tab.app}`;
         if (tab.active) anchor.setAttribute("aria-current", "page");
@@ -1301,6 +1776,19 @@ export class LazurioColumnHead extends ShellElement {
     return nav;
   }
 }
+
+// Whether the person typed or clicked on this page yet: Buddy's session is
+// made by a top-level navigation only before that (buddy-session.ts).
+let pageInteracted = false;
+if (typeof document !== "undefined")
+  for (const type of ["pointerdown", "keydown"] as const)
+    document.addEventListener(
+      type,
+      () => {
+        pageInteracted = true;
+      },
+      { capture: true, once: true },
+    );
 
 /** This tab's `sessionStorage`, where it can be reached; null otherwise. */
 const sessionStore = (): Store | null => {
@@ -1337,28 +1825,46 @@ function pageTheme(element: Element): BuddyTheme {
  * to only while the frame exists. */
 // The person's choice of the browser's notices of Buddy GEN4's sign, on
 // this origin (each origin has its own permission).
-const noticesKey = "lazurio.buddy.notices";
-const noticesOn = (): boolean => {
+/** Whether this origin already asked the browser for notices once. */
+const noticesAsked = (): boolean => {
   try {
-    return browserStore()?.getItem(noticesKey) === "on";
+    return browserStore()?.getItem(buddyNoticesAskedKey) != null;
   } catch {
-    return false;
+    return true;
   }
 };
-const setNoticesOn = (on: boolean): void => {
+/** A name for this page among the tabs that say they view Buddy's window. */
+const pageTabName = (): string => {
   try {
-    if (on) browserStore()?.setItem(noticesKey, "on");
-    else browserStore()?.removeItem(noticesKey);
-  } catch {}
+    return crypto.randomUUID();
+  } catch {
+    return `${Date.now()}-${Math.random()}`.slice(0, 64);
+  }
 };
 /** The browser's permission for notices; null where it has none. */
 const notificationPermission = (): NotificationPermission | null =>
   typeof Notification === "undefined" ? null : Notification.permission;
 
+// The page's one frame layer, made on first use (frame-element.ts).
+let frames: ReturnType<typeof createFrameLayer> | null = null;
+const frameLayer = () => {
+  frames ??= createFrameLayer(document);
+  return frames;
+};
+
+/** The verified account's language, as the bubble's facts take it. */
+const viewerLocale = (
+  viewer: Readonly<{ locale: "cs" | "en" }> | null,
+): { locale?: "cs" | "en" } =>
+  viewer === null ? {} : { locale: viewer.locale };
+
 export class LazurioBuddy extends HTMLElement implements GuideElement {
-  // `hidden` too: the launcher's corner on the document follows it
-  // (`launcherOnPage`, F60's addendum of 2026-10-25).
-  static observedAttributes = ["lang", "hidden"];
+  // `hidden` too: the bubble redraws when the host hides or shows it.
+  // `version`: "staging"
+  // or "dev" on a Module's app, whose frame this element draws with Buddy
+  // (decision 0249's addendum of 2026-11-22, frame-element.ts).
+  static observedAttributes = ["lang", "hidden", "version"];
+  private unframe: (() => void) | null = null;
   private bubble: BuddyBubble | null = null;
   private view: BuddyBubbleView | null = null;
   private unfollow: (() => void) | null = null;
@@ -1368,23 +1874,70 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   private signalSource: EventSource | null = null;
   private liveSignal: ShellBuddySignal | null = null;
   private notifier: ReturnType<typeof createBuddyNotifier> | null = null;
+  // The person's choice for the Environment, as the Launchpad last said:
+  // read again whenever this page comes to the front (notices-choice.ts).
+  private readonly noticesChoice = createNoticesChoiceCache(
+    readLaunchpadNoticesChoice,
+    writeLaunchpadNoticesChoice,
+  );
   // While Buddy's window is in view here, the Launchpad hears so every
-  // `buddyViewingEveryMs`, and no tab on any origin tells a notice.
+  // `buddyViewingEveryMs`, and no tab on any origin tells a notice; this
+  // page's own name for it, so that leaving lets go of this view only.
   private viewingTimer: ReturnType<typeof setInterval> | null = null;
-  private readonly viewingChanged = () => this.followViewing();
+  private readonly tab = pageTabName();
+  private viewingSeq = 0;
+  // The last change the person saw in Buddy's window here.
+  private seenKey: string | null = null;
+  // Read once the browser settled the focus: a blur while the focus moves
+  // into Buddy's frame still leaves this page focused.
+  private readonly viewingChanged = () => {
+    setTimeout(() => {
+      if (document.visibilityState === "visible")
+        void this.noticesChoice.refresh();
+      this.followViewing();
+      this.bubble?.viewingChanged();
+    }, 0);
+  };
+
+  // Coming back to this page, perhaps from Buddy's own page where the
+  // person signed in: while Buddy is not available here the page asks
+  // again, and his bubble comes back on a yes (F60's addendum of
+  // 2026-12-09).
+  private readonly cameBack = () => {
+    if (document.visibilityState === "visible") this.bubble?.returned();
+  };
 
   connectedCallback() {
+    window.addEventListener("focus", this.cameBack);
+    document.addEventListener("visibilitychange", this.cameBack);
     const before = bubbleHost;
     bubbleHost = this;
     // One bubble a page: the element connected before lets go of it.
     if (before !== null && before !== this) before.follow();
     this.unfollow ??= state.listen(() => this.follow());
+    // The frame's changes include the viewer becoming verified, which an
+    // Application's page, with no shell document, takes Buddy's origin from
+    // (review of #1568): the bubble follows them too.
+    this.unframe ??= state.listenFrame(() => {
+      this.drawFrame();
+      this.follow();
+    });
+    // The frame needs the viewer's identity, so this element reads the
+    // account even where it stands alone (review of #1244).
+    state.requestAccount();
     guide.attach(this);
     this.follow();
+    this.drawFrame();
   }
   disconnectedCallback() {
+    window.removeEventListener("focus", this.cameBack);
+    document.removeEventListener("visibilitychange", this.cameBack);
     this.unfollow?.();
     this.unfollow = null;
+    this.unframe?.();
+    this.unframe = null;
+    // The frame goes with the element that carried it.
+    if (bubbleHost === this || bubbleHost === null) frameLayer().draw(null);
     this.stopSignal();
     if (bubbleHost === this) bubbleHost = null;
     this.follow();
@@ -1394,6 +1947,29 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     if (!this.isConnected) return;
     guide.changed();
     this.bubble?.changed();
+    this.drawFrame();
+  }
+
+  /** The frame of this page (env-frame.ts): its own Environment from the
+   * page's document, the viewer from the account; a Module's app is framed
+   * even before the document arrives, with its version alone. */
+  private drawFrame(): void {
+    const { shell, viewer } = state.frame();
+    const here = shell?.environments.find(
+      (environment) => environment.id === shell.current,
+    );
+    const lang = this.getAttribute("lang");
+    const locale = (lang ?? shell?.locale ?? "cs") === "en" ? "en" : "cs";
+    frameLayer().draw(
+      pageFrame(
+        onBuddysOwnPage(),
+        here,
+        viewer?.identity ?? null,
+        appVersionOf(this.getAttribute("version")),
+        locale,
+        state.documentMissing(),
+      ),
+    );
   }
 
   /** Whether this element shows Buddy's bubble now: it follows the origin
@@ -1459,6 +2035,10 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       event.preventDefault();
       return;
     }
+    // Buddy's own page in a new tab: this window stays open, so that coming
+    // back asks again whether he loads here (#1382).
+    if ((event.currentTarget as HTMLAnchorElement | null)?.target === "_blank")
+      return;
     if (plainClick(event) && target.origin === location.origin) {
       const announced = this.dispatchEvent(
         new CustomEvent("lazurio-navigate", {
@@ -1481,9 +2061,10 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     if (origin === null && this.bubble === null) return;
     this.bubble ??= createBuddyBubble({
       origin: () => this.origin(),
+      probe: (probe) => this.view?.probe(probe),
       facts: () => {
         const shell = state.drawn();
-        if (shell === null) return null;
+        if (shell === null && !this.onApplication()) return null;
         const head = document.querySelector("lazurio-column-head");
         return {
           shell,
@@ -1492,6 +2073,11 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
           lang: this.getAttribute("lang"),
           path: location.pathname,
           theme: pageTheme(this),
+          // An Organization's Application names no Environment (plan B2).
+          application: this.onApplication()
+            ? buddyHostApplication(location.origin)
+            : null,
+          ...viewerLocale(state.viewer()),
         };
       },
       // Buddy's step before the meeting, where the page is his own Osobní
@@ -1508,11 +2094,20 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
         if (model !== null)
           this.view ??= createBuddyBubbleView(this, {
             logo,
-            toggle: () => this.bubble?.toggle(),
+            toggle: () => {
+              this.askNoticesOnce();
+              this.bubble?.toggle();
+            },
             escape: () => this.bubble?.escape() ?? false,
             follow: (href, event) => this.followMeeting(href, event),
             store: browserStore(),
             menu: () => this.noticeMenu(),
+            reachability: (ok, probe) => {
+              this.bubble?.reachability(ok, probe);
+              // His picture did not load as the page came up: perhaps no
+              // session yet at his Osobní Prostředí (A10, buddy-session.ts).
+              if (!ok && probe === undefined) this.checkSession();
+            },
           });
         this.view?.draw(model);
         this.followViewing();
@@ -1523,6 +2118,8 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
         }
       },
       focus: (target) => this.view?.focus(target),
+      viewing: () =>
+        document.visibilityState === "visible" && document.hasFocus(),
       guide: {
         known: guide.known,
         playing: guide.attention.playing,
@@ -1558,10 +2155,10 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       this.bubble?.update();
     };
     this.notifier ??= createBuddyNotifier({
-      enabled: () => noticesOn() && notificationPermission() === "granted",
-      inView: () =>
-        document.visibilityState === "visible" &&
-        (this.bubble?.windowShown() ?? false),
+      // The choice is the Launchpad's to apply at the claim: a page that
+      // last heard it off still claims, and hears it on there.
+      enabled: () => notificationPermission() === "granted",
+      inView: () => this.windowInView(),
       claim: async (key) => {
         const answer = await fetch(buddyNoticePath, {
           method: "POST",
@@ -1569,16 +2166,16 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
           headers: { "content-type": "application/json" },
           body: JSON.stringify({ key }),
         });
-        if (!answer.ok) return false;
-        const value: unknown = await answer.json().catch(() => null);
-        return (
-          typeof value === "object" &&
-          value !== null &&
-          "notify" in value &&
-          value.notify === true
+        return parseBuddyClaimAnswer(
+          answer.ok ? await answer.json().catch(() => null) : null,
         );
       },
       show: (signal) => this.notice(signal),
+      // Said at once, and again with every view and its release.
+      seen: (key) => {
+        this.seenKey = key;
+        void deliverBuddyNotice(() => this.tell({ seen: key }));
+      },
     });
     // The stream's own events, never the window's messages.
     source.onmessage = (event) => {
@@ -1593,6 +2190,9 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     source.onerror = () => show(unavailableSignal);
     this.signalSource = source;
     document.addEventListener("visibilitychange", this.viewingChanged);
+    window.addEventListener("focus", this.viewingChanged);
+    window.addEventListener("blur", this.viewingChanged);
+    void this.noticesChoice.refresh();
   }
 
   private stopSignal(): void {
@@ -1601,61 +2201,152 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
     this.liveSignal = null;
     this.notifier = null;
     document.removeEventListener("visibilitychange", this.viewingChanged);
+    window.removeEventListener("focus", this.viewingChanged);
+    window.removeEventListener("blur", this.viewingChanged);
     this.followViewing();
   }
 
-  /** Says to the Launchpad that Buddy's window is in view here, at once and
-   * then on a beat, while it is and a sign is followed. */
-  private followViewing(): void {
-    const inView =
-      this.signalSource !== null &&
+  /** Whether the person is looking at Buddy's window here: the tab shows,
+   * the window is open, and this page or Buddy's frame in it has the focus.
+   * A window merely on screen behind another one holds no notice back
+   * (Lazurio/LazurioPlatform#1151). */
+  private windowInView(): boolean {
+    return (
       document.visibilityState === "visible" &&
-      (this.bubble?.windowShown() ?? false);
+      document.hasFocus() &&
+      (this.bubble?.windowShown() ?? false)
+    );
+  }
+
+  /** Tells the Launchpad `body` on Buddy's notices; true where it answered. */
+  private async tell(
+    body: Readonly<Record<string, unknown>>,
+    keepalive = false,
+  ): Promise<boolean> {
+    try {
+      const answer = await fetch(buddyNoticePath, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+        keepalive,
+      });
+      return answer.ok;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Says to the Launchpad that Buddy's window is in view here, at once and
+   * then on a beat, while it is and a sign is followed, and that it no
+   * longer is the moment the person leaves it. */
+  private followViewing(): void {
+    const inView = this.signalSource !== null && this.windowInView();
+    // The beat may miss one; the release is retried on the delivery pauses,
+    // as the beat that would carry what this tab saw has stopped. That is
+    // best effort: a release lost on every try lets the hold run out
+    // (`buddyViewingHoldMs`, the accepted limit of #1235).
+    const say = (viewing: boolean) => {
+      this.viewingSeq += 1;
+      const body = {
+        viewing,
+        tab: this.tab,
+        seq: this.viewingSeq,
+        ...(this.seenKey === null ? {} : { seen: this.seenKey }),
+      };
+      if (viewing) void this.tell(body);
+      else void deliverBuddyNotice(() => this.tell(body, true));
+    };
     if (inView && this.viewingTimer === null) {
-      const say = () =>
-        void fetch(buddyNoticePath, {
-          method: "POST",
-          credentials: "same-origin",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ viewing: true }),
-        }).catch(() => undefined);
-      say();
-      this.viewingTimer = setInterval(say, buddyViewingEveryMs);
+      say(true);
+      this.viewingTimer = setInterval(() => say(true), buddyViewingEveryMs);
     } else if (!inView && this.viewingTimer !== null) {
       clearInterval(this.viewingTimer);
       this.viewingTimer = null;
+      say(false);
     }
   }
 
   /** The launcher's menu where Buddy GEN4's sign is followed and the
-   * browser has notices: the person's choice on this origin. */
-  private noticeMenu(): BuddyMenuItem | null {
-    if (this.signalSource === null) return null;
+   * browser has notices: the Environment's choice, which the person can
+   * always turn off and on here, and this origin's permission beside it. */
+  private noticeMenu(): readonly BuddyMenuItem[] {
+    if (this.signalSource === null) return [];
     const permission = notificationPermission();
-    if (permission === null) return null;
+    if (permission === null) return [];
     const copy = shellMessages(this.pageLang());
+    const on = this.noticesChoice.current() === "on";
+    const items: BuddyMenuItem[] = [
+      Object.freeze({
+        label: copy.buddyNotices,
+        checked: on,
+        disabled: false,
+        select: () => {
+          if (on) void this.noticesChoice.set("off");
+          else void this.enableNotices();
+        },
+      }),
+    ];
+    // On, but the browser has not been asked on this origin yet.
+    if (on && permission === "default")
+      items.push(
+        Object.freeze({
+          label: copy.buddyNoticesAllow,
+          checked: null,
+          disabled: false,
+          select: () => void this.enableNotices(),
+        }),
+      );
     if (permission === "denied")
-      return Object.freeze({
-        label: copy.buddyNoticesBlocked,
-        checked: false,
-        disabled: true,
-        select: () => {},
-      });
-    const on = noticesOn() && permission === "granted";
-    return Object.freeze({
-      label: copy.buddyNotices,
-      checked: on,
-      disabled: false,
-      select: () => {
-        if (on) {
-          setNoticesOn(false);
-          return;
-        }
-        // The browser asks the person, on this choice of theirs.
-        void Notification.requestPermission().then((answer) => {
-          if (answer === "granted") setNoticesOn(true);
-        });
+      items.push(
+        Object.freeze({
+          label: copy.buddyNoticesBlocked,
+          checked: null,
+          disabled: true,
+          select: () => {},
+        }),
+      );
+    return items;
+  }
+
+  /** The person's click turns the notices on: the browser asks on this
+   * origin where it has not, and the choice is on for the Environment. */
+  private enableNotices(): Promise<boolean> {
+    return enableBuddyNotices({
+      ...browserNoticesSeams(browserStore()),
+      choose: async (choice) => {
+        if (!(await this.noticesChoice.set(choice)))
+          throw new Error("The choice was not saved");
       },
+    });
+  }
+
+  /** The launcher's click that opens Buddy's window asks the browser for
+   * notices once on this origin, where the person met him and the choice is
+   * on: the click is the gesture the browser needs. */
+  private askNoticesOnce(): void {
+    if (this.signalSource === null || (this.bubble?.windowShown() ?? true))
+      return;
+    if (
+      !shouldAskBuddyNotices({
+        permission: notificationPermission(),
+        choice: this.noticesChoice.known()
+          ? this.noticesChoice.current()
+          : null,
+        asked: noticesAsked(),
+        met:
+          buddyMeeting(
+            state.drawn(),
+            this.origin(),
+            this.getAttribute("lang"),
+          ) === null,
+      })
+    )
+      return;
+    // Opening Buddy is no choice: the browser is asked, the choice stays.
+    void enableBuddyNotices({
+      ...browserNoticesSeams(browserStore()),
+      choose: async () => undefined,
     });
   }
 
@@ -1693,12 +2384,49 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
       : (state.drawn()?.locale ?? "en");
   }
 
+  /** Once per page, when his picture failed: if his origin is reachable,
+   * makes his session as the Osobní Prostředí's Launchpad would (F60's
+   * addendum of 2026-12-10, A10). Not before Buddy's meeting. */
+  private sessionChecked = false;
+  private checkSession(): void {
+    const origin = this.origin();
+    if (this.sessionChecked || origin === null) return;
+    if (this.bubble?.model()?.meeting != null) return;
+    this.sessionChecked = true;
+    void checkBuddySession({
+      origin,
+      href: location.href,
+      topLevel: window.top === window,
+      interacted: () => personActed(document, navigator, pageInteracted),
+      fetch: (url, init) => fetch(url, init),
+      memory: browserStore(),
+      now: () => Date.now(),
+      go: (url) => location.assign(url),
+    }).then((outcome) => console.debug(`lazurio: Buddy's session ${outcome}`));
+  }
+
   /** Buddy's origin while this is the page's bubble; none on Buddy's own
    * page, where no Buddy is drawn inside Buddy. */
   private origin(): string | null {
-    return this.isConnected && bubbleHost === this && !onBuddysOwnPage()
-      ? (state.drawn()?.buddy?.origin ?? null)
+    if (!this.isConnected || bubbleHost !== this || onBuddysOwnPage())
+      return null;
+    const drawn = state.drawn();
+    if (drawn !== null) return drawn.buddy?.origin ?? null;
+    // An Organization's Application has no shell document: Buddy's origin
+    // comes from the person's verified account, only on a page its
+    // deliverer named the Application's (plan B2 of #1554).
+    return this.onApplication()
+      ? (state.viewer()?.buddy?.origin ?? null)
       : null;
+  }
+
+  /** Whether this is an Organization's Application's page, as its origin and
+   * its deliverer (`version="production"`) both say. */
+  private onApplication(): boolean {
+    return (
+      this.getAttribute("version") === "production" &&
+      buddyHostApplication(location.origin) !== null
+    );
   }
 
   /** The page's events the frame needs, while it exists: its messages, and
@@ -1809,8 +2537,10 @@ function answerFramedViews(): void {
  * theme this origin remembers are declared synchronously, before anything
  * waits: `/.lazurio/shell.js` calls this as it evaluates, before the app's
  * own module runs (F36's addendum of 2026-10-18). */
-export function defineShellElements(): void {
-  installShellFonts(document);
+export function defineShellElements(scriptUrl?: string): void {
+  // Beside the script where it is a `/.lazurio/shell.js` on another origin
+  // (a Module's app in DEV), on the page's own origin otherwise.
+  installShellFonts(document, shellFontBaseOf(scriptUrl));
   installShellTokens(document);
   theme.start();
   watchEnvironmentTheme();
@@ -1829,6 +2559,16 @@ export function defineShellElements(): void {
         request: requestDocument,
       }),
     );
+  if (!customElements.get("lazurio-screen"))
+    customElements.define(
+      "lazurio-screen",
+      screenElement({
+        shell: personsDocument,
+        listen: (changed) => state.listen(changed),
+        request: requestDocument,
+        reread: readDocumentAgain,
+      }),
+    );
   if (!customElements.get("lazurio-buddy"))
     customElements.define("lazurio-buddy", LazurioBuddy);
   if (!customElements.get("lazurio-environment"))
@@ -1845,5 +2585,9 @@ export function defineShellElements(): void {
         request: requestShell,
       }),
     );
+  if (!customElements.get("lazurio-tools"))
+    customElements.define("lazurio-tools", LazurioTools);
+  if (!customElements.get("lazurio-profile"))
+    customElements.define("lazurio-profile", LazurioProfile);
   answerFramedViews();
 }

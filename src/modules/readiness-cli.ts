@@ -10,13 +10,19 @@ export const moduleReadinessHelp = `module readiness <absolute module directory>
   Checks, without running anything and without the network, whether the
   Module is ready as an Application (decision 0249, docs/module-readiness.md):
   its generation V0-V4 by where its data are, its findings and its verdict.
-  no-application: a Module without an app (V0). not-ready: a blocker, the
-  Application cannot run from it. ready-for-trial: it can run, but live use
-  still needs something (CI, contract tests) or Git could not list the
-  committed files. ready-for-live: nothing found. Host conditions (a static build, sibling data, a sibling
+  no-application: a Module without an app (V0), or one whose app is only a
+  tool of the Environment ("application": false). not-ready: a blocker, the
+  Application cannot run from it (an app that relies on a person's
+  Environment among them). ready-for-trial: it can run, but live use
+  still needs CI or contract tests. Missing runtime evidence blocks a trial.
+  ready-for-live: nothing found. Host conditions (a static build, sibling data, a sibling
   API) are what the application host must support; they are listed apart
-  and do not lower the Module's verdict. It changes nothing: an agent fixes
-  the findings in the Module. Exit 0 unless the verdict is not-ready (1).`;
+  and do not lower the Module's verdict. Portability notes (move) name what
+  ties the Module to its space (its owner, an address or port written in
+  the code, an undeclared sibling) and would have to change before it
+  moves, for example from the personal space into an Organization; they do
+  not lower the verdict either. It changes nothing: an agent fixes the
+  findings in the Module. Exit 0 unless the verdict is not-ready (1).`;
 
 export class ModuleReadinessUsageError extends Error {}
 
@@ -28,6 +34,9 @@ export function describeReadiness(result: Readiness): string {
     ),
     ...result.hostConditions.map(
       (item) => `  host     ${item.id}: ${item.detail}`,
+    ),
+    ...result.portability.map(
+      (item) => `  move     ${item.id}: ${item.detail}`,
     ),
   ];
   return lines.join("\n");

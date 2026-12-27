@@ -1,7 +1,10 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { ActiveWork } from "../buddy/gateway-refresh";
 import type { ToolRunner } from "../tools/status";
+
+/** What a question about running work answered: Buddy GEN4's thread is
+ * idle, busy, or it could not be said. */
+export type ActiveWork = "idle" | "busy" | "unknown";
 
 // Whether Buddy GEN4 is in a turn (plan LZD-0033 R11a, Lazurio/LazurioPlatform
 // #1103). Buddy GEN4 is a thread of the person's shared T3 Code (`~/.t3`),

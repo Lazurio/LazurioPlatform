@@ -444,8 +444,8 @@ describe("where the page is and who may host it", () => {
       "https://mausbot.vm-01.example.lazurio.io",
     ]);
     // Buddy GEN4's window of this Environment hosts it too: his shared T3
-    // Code places Nová karta in its right panel there (#1128). Not Buddy
-    // GEN3 (no sign, no right panel), nor another Environment's Buddy.
+    // Code places Nová karta in its right panel there (#1128). Not a
+    // Buddy without a sign, nor another Environment's Buddy.
     const quiet = {
       state: "quiet",
       since: null,

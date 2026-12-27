@@ -1,7 +1,8 @@
 import { parse } from "node:path";
-import { ghStatus } from "../tools/gh-status";
+import { parseUniqueJson } from "../providers/unique-json";
+import { ghStatus, parseRateLimit, rateLimited } from "../tools/gh-status";
 import type { ToolsEnvironment } from "../tools/overview";
-import { resolveOnPath } from "../tools/status";
+import { type GithubLimit, resolveOnPath } from "../tools/status";
 import { githubLoginPattern, repositoryPattern } from "./model";
 import type {
   BranchRules,
@@ -45,6 +46,10 @@ export type ViewerAnswer =
 export type GitHubRepository = Readonly<{
   /** `<owner>/<name>` as GitHub spells it now. */
   fullName: string;
+  /** The repository's immutable id; it stays the same through a rename or
+   * transfer, and a redirect from an old `<owner>/<name>` answers it
+   * (#1281). Absent where an answer did not carry it. */
+  databaseId?: number;
   owner: Readonly<{ login: string; databaseId: number; kind: string }>;
   private: boolean;
   archived: boolean;
@@ -82,6 +87,14 @@ export type DeclarationAnswer =
 export type ContentGitHub = Readonly<{
   /** Who gh works as on this Environment. */
   viewer(): Promise<ViewerAnswer>;
+  /** How many of this adapter's requests GitHub refused for a rate limit
+   * so far (HTTP 403 or 429 whose answer names it, #1223), for diagnostics
+   * only: which operation the limit stopped is `observeLimit`'s
+   * (`limit-scope.ts`). */
+  rateLimitRefusals?(): number;
+  /** The limit GitHub's `rate_limit` names now (which GitHub does not
+   * count), or undefined when it does not answer. */
+  rateLimit?(): Promise<GithubLimit | undefined>;
   /** The OAuth scopes of this sign-in's token (`parseTokenScopes`). */
   tokenScopes(): Promise<readonly string[] | null>;
   repository(owner: string, name: string): Promise<RepositoryAnswer>;
@@ -102,6 +115,9 @@ export type ContentGitHub = Readonly<{
   organizationRepositories(
     organization: string,
   ): Promise<readonly string[] | "unavailable">;
+  /** Digest of exact repository identities and default branch tips. A
+   * missing or partial answer cannot replace reading declarations. */
+  declarationSnapshot?(repositories: readonly string[]): Promise<string | null>;
   /** Every Organization membership of the viewer this sign-in can see
    * (`GET user/memberships/orgs`), or `unavailable`. A 404 of `membership`
    * is also what a sign-in that cannot see the membership gets; a listing
@@ -116,7 +132,7 @@ export type ContentGitHub = Readonly<{
     | "unavailable"
   >;
   /** The Organization's active Owners as GitHub lists them to this identity
-   * (`GET orgs/<org>/members?role=admin`), without bot accounts, or
+   * (`GET orgs/<org>/members?role=admin`), regardless of account type, or
    * `unavailable`. Only `lazurio organization role` reads it (#866). */
   owners?(organization: string): Promise<readonly string[] | "unavailable">;
   /** The viewer's own repositories created from `template`, as
@@ -219,6 +235,26 @@ const record = (value: unknown): Record<string, unknown> | null =>
 
 /** The `status` of a GitHub API error document gh prints on stdout
  * (`{"message":"Not Found",…,"status":"404"}`), when it is one. */
+// Who hears that GitHub refused a request for its rate limit: the
+// operations of a content run (`limit-scope.ts`, which sets it on the
+// server). Nothing here creates an async context, so this module stays safe
+// in the page's bundle, which includes it through the Tools' views.
+let limitRefusal: () => void = () => {};
+
+/** Sets who hears GitHub's refusals for its rate limit (`limit-scope.ts`). */
+export function onLimitRefusal(listener: () => void): void {
+  limitRefusal = listener;
+}
+
+function errorMessage(stdout: string): string {
+  try {
+    const message = record(JSON.parse(stdout))?.message;
+    return typeof message === "string" ? message : "";
+  } catch {
+    return "";
+  }
+}
+
 function errorStatus(stdout: string): string | null {
   try {
     const status = record(JSON.parse(stdout))?.status;
@@ -346,8 +382,12 @@ export function parseRepository(stdout: string): GitHubRepository | null {
       typeof value?.archived !== "boolean"
     )
       return null;
+    const id = value?.id;
     return Object.freeze({
       fullName,
+      ...(typeof id === "number" && Number.isSafeInteger(id) && id > 0
+        ? { databaseId: id }
+        : {}),
       owner: Object.freeze({
         login: owner.login,
         databaseId: owner.id,
@@ -422,12 +462,15 @@ export function ghContentGitHub(
     options.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
   let located: Promise<string | undefined> | undefined;
+  // Requests GitHub refused for a rate limit (`rateLimitRefusals`).
+  let refusals = 0;
   const gh = () => {
     located ??= resolveOnPath("gh", environment.path, environment.platform);
     return located;
   };
   const env = () => {
     const value: Record<string, string> = {
+      ...environment.network,
       GH_PROMPT_DISABLED: "1",
       GH_NO_UPDATE_NOTIFIER: "1",
       NO_COLOR: "1",
@@ -458,10 +501,20 @@ export function ghContentGitHub(
       );
       if (result === "timeout") return { kind: "unavailable" };
       if (result.exitCode === 0) return { kind: "ok", stdout: result.stdout };
+      const status = errorStatus(result.stdout);
+      // GitHub's answer itself: its status and its message (gh prints the
+      // body of an API error on stdout).
+      if (
+        (status === "403" || status === "429") &&
+        rateLimited(`${status} ${errorMessage(result.stdout)}`)
+      ) {
+        refusals += 1;
+        limitRefusal();
+      }
       return {
         kind: "error",
         exitCode: result.exitCode,
-        status: errorStatus(result.stdout),
+        status,
         stdout: result.stdout,
         stderr: result.stderr,
       };
@@ -505,6 +558,11 @@ export function ghContentGitHub(
     return `repos/${fullName}`;
   };
   return Object.freeze({
+    rateLimitRefusals: () => refusals,
+    async rateLimit(): Promise<GithubLimit | undefined> {
+      const answer = await run(["api", "rate_limit"]);
+      return answer.kind === "ok" ? parseRateLimit(answer.stdout) : undefined;
+    },
     async viewer(): Promise<ViewerAnswer> {
       const answer = await run(["api", "user"]);
       if (answer.kind === "ok") {
@@ -608,6 +666,66 @@ export function ghContentGitHub(
         return { kind: "missing" };
       return { kind: "unavailable" };
     },
+    async declarationSnapshot(repositories) {
+      // The browser imports the viewer parser from this module. Keep hashing
+      // local to the server operation so it pulls in no Node polyfills.
+      const hash = new Bun.CryptoHasher("sha256");
+      for (let start = 0; start < repositories.length; start += 50) {
+        const names = repositories.slice(start, start + 50);
+        if (!names.every((name) => repositoryPattern.test(name))) return null;
+        const fields = names.map((full, i) => {
+          const [owner, name] = full.split("/");
+          return `r${i}:repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){id nameWithOwner isArchived defaultBranchRef{name target{oid}}}`;
+        });
+        const response = await run([
+          "api",
+          "graphql",
+          "--raw-field",
+          `query=query{${fields.join(" ")}}`,
+        ]);
+        if (response.kind !== "ok") return null;
+        try {
+          const answer = parseUniqueJson(response.stdout) as {
+            errors?: unknown;
+            data: Record<
+              string,
+              {
+                id: string;
+                nameWithOwner: string;
+                isArchived: boolean;
+                defaultBranchRef: { name: string; target: { oid: string } };
+              }
+            >;
+          };
+          if (answer.errors !== undefined) return null;
+          for (const [i, name] of names.entries()) {
+            const item = answer.data[`r${i}`];
+            if (
+              !item ||
+              item.nameWithOwner !== name ||
+              item.isArchived !== false ||
+              typeof item.id !== "string" ||
+              !item.id
+            )
+              return null;
+            const ref = item.defaultBranchRef;
+            if (
+              typeof ref.name !== "string" ||
+              !ref.name ||
+              typeof ref.target.oid !== "string" ||
+              !/^([a-f0-9]{40}|[a-f0-9]{64})$/.test(ref.target.oid)
+            )
+              return null;
+            hash.update(
+              JSON.stringify([name, item.id, ref.name, ref.target.oid]),
+            );
+          }
+        } catch {
+          return null;
+        }
+      }
+      return hash.digest("hex");
+    },
     async organizationRepositories(organization) {
       if (!githubLoginPattern.test(organization)) return "unavailable";
       const answer = await run([
@@ -659,11 +777,15 @@ export function ghContentGitHub(
         "--paginate",
         `orgs/${organization}/members?role=admin&per_page=100`,
         "--jq",
-        '.[] | select(.type != "Bot") | .login',
+        ".[] | .login",
       ]);
       if (answer.kind !== "ok") return "unavailable";
       const logins = answer.stdout.split("\n").filter((line) => line !== "");
-      return logins.every((login) => githubLoginPattern.test(login))
+      // Only account names can carry an App suffix. Keep Organization
+      // and repository validation unchanged.
+      return logins.every((login) =>
+        githubLoginPattern.test(login.replace(/\[bot\]$/, "")),
+      )
         ? Object.freeze(logins)
         : "unavailable";
     },

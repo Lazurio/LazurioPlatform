@@ -21,6 +21,7 @@ import {
   isContentCommand,
   runContentCommand,
 } from "./content/cli";
+import { deviceHelp, runDeviceCommand } from "./device/cli";
 import { doctorHelp, runDoctorCommand } from "./doctor/cli";
 import { executorHelp, runExecutorCommand } from "./executor/cli";
 import { filesHelp, runFilesCommand } from "./files/cli";
@@ -123,6 +124,7 @@ import {
   roleHelp,
   runOrganizationRoleCommand,
 } from "./organizations/role-cli";
+import { routeHelp, runOrganizationRoute } from "./organizations/route";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
 import { runThemeCommand, themeHelp } from "./theme/cli";
 import { runToolsCommand, ToolsUsageError, toolsHelp } from "./tools/cli";
@@ -150,6 +152,14 @@ import { detectServiceControl } from "./update/service-control";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
 
 // Update commands return their own typed output and stable exit status.
+/** A command whose output is a file's exact bytes (`lazurio device`): written
+ * as it is, without the newline console.log would add (#1419). */
+function emitExact(output: CommandOutput): number {
+  if (output.stdout) process.stdout.write(output.stdout);
+  if (output.stderr) process.stderr.write(output.stderr);
+  return output.code;
+}
+
 function emit(output: CommandOutput): number {
   if (output.stdout) console.log(output.stdout);
   if (output.stderr) console.error(output.stderr);
@@ -368,6 +378,18 @@ export async function runCli(args: string[]): Promise<number> {
     return emit(await runRecoverCommand(args.slice(1)));
   // Its answer already says whether an update is available.
   if (args[0] === "doctor") return emit(await runDoctorCommand(args.slice(1)));
+  // Only the requested payload or a closed error code, no update diagnostics.
+  if (
+    args[0] === "organization" &&
+    (args[1] === "directory" ||
+      args[1] === "target" ||
+      args[1] === "instructions")
+  ) {
+    const result = await runOrganizationRoute(args);
+    if (result.code === 0) console.log(result.stdout);
+    else console.error(result.stderr);
+    return result.code;
+  }
   const code = await runOtherCommand(args);
   // Every other command ends with the one-line notice (docs/update.md
   // "Surfaces"): from `last-check.json` only, on stderr, never the network.
@@ -375,6 +397,7 @@ export async function runCli(args: string[]): Promise<number> {
   // service and the default browser (root decision 0201 point 5).
   if (
     args[0] !== "launchpad" &&
+    args[0] !== "device" &&
     !(args[0] === "browser" && browserCommandWithoutNotice(args.slice(1)))
   ) {
     const notice = await noticeAfterCommand();
@@ -387,24 +410,10 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // The link alone on stdout; the notice follows on stderr.
   if (args[0] === "chat")
     return emit(await runChatCommand(args.slice(1), processContext()));
-  // Buddy's chat (decision F61), his state and his sign-in (decision F63):
-  // JSON on stdout; a running sign-in writes each state as it changes, and
-  // Ctrl-C cancels it.
-  if (args[0] === "buddy") {
-    const interrupt = new AbortController();
-    const onInterrupt = () => interrupt.abort();
-    if (args[1] === "sign-in") process.once("SIGINT", onInterrupt);
-    try {
-      return emit(
-        await runBuddyCommand(args.slice(1), {
-          ...processContext(),
-          signal: interrupt.signal,
-        }),
-      );
-    } finally {
-      process.removeListener("SIGINT", onInterrupt);
-    }
-  }
+  // Buddy's chat (decision F61), his state (decision F63) and his persona:
+  // JSON on stdout.
+  if (args[0] === "buddy")
+    return emit(await runBuddyCommand(args.slice(1), processContext()));
   // The Environment's theme (root decision 0208): its JSON on stdout.
   if (args[0] === "theme")
     return emit(await runThemeCommand(args.slice(1), processContext()));
@@ -432,6 +441,10 @@ async function runOtherCommand(args: string[]): Promise<number> {
         progress: (line) => console.error(line),
       }),
     );
+  // The agent on the user's own computer (LZD-0067): read-only context over
+  // SSH, the tool that every release updates.
+  if (args[0] === "device")
+    return emitExact(await runDeviceCommand(args.slice(1), processContext()));
   // People's computers for agents (decision F75): the list and removal.
   if (args[0] === "computer")
     return emit(await runComputerCommand(args.slice(1), processContext()));
@@ -808,6 +821,7 @@ private Organization metadata: keep it in the owning scope, not public logs.
 This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 blocked.`);
     console.log(catalogHelp);
     console.log(roleHelp);
+    console.log(routeHelp);
     console.log(checkHelp);
     console.log(contentHelp);
     console.log(moduleHelp);
@@ -827,6 +841,7 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
     console.log(executorHelp);
     console.log(brainHelp);
     console.log(computerHelp);
+    console.log(deviceHelp);
     console.log(githubHelp);
     console.log(machineHelp);
     return 0;

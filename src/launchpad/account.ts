@@ -14,7 +14,7 @@ import { parseFavorites } from "./favorites";
 // S18, F37's account namespace): `GET /.lazurio/account/environments` on this
 // Environment's own origin, which the Environment's gateway answers from the
 // Dashboard with the person's own token (`lazurio.account.v1`). Apps reads
-// four things of it: where module apps open (`preferences.openApps`), the
+// from it: where module apps open (`preferences.openApps`), the
 // favourites of this Environment's Organization (`favourites`, keyed by the
 // Organization slug), who is at the browser (`operator.login`) and the
 // applications colleagues made available to them (`sharedApplications`,
@@ -22,7 +22,7 @@ import { parseFavorites } from "./favorites";
 // takes whole (`parseShellAccount`): an invalid one names nobody and shares
 // nothing that is shown. Everything else in it (the spaces, the
 // Environments, the last one used) is the shell library's, which also makes
-// the page's one read cycle (`src/shell/account.ts`). Until the gateway relays the
+// the initial read cycle (`src/shell/account.ts`). Apps rechecks access on return to a hosted page. Until the gateway relays the
 // namespace the read fails (404) and Apps keeps today's behaviour: favourites
 // in this browser, apps in a new tab. Nothing here holds a token: the
 // requests are plain same-origin ones, and the gateway adds the person's

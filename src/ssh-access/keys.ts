@@ -529,7 +529,7 @@ export function removeDeviceKey(
   });
 }
 
-// A person's computer of the old SSH path (Lazurio Agent Desktop, contract
+// A person's computer of the old SSH path (retired client, contract
 // v0, decision F75 before its addendum of 2026-11-13): a key restricted to
 // one forced command,
 //

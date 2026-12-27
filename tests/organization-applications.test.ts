@@ -256,10 +256,20 @@ posixTest(
         expect(await request("prepare")).toEqual({ kind: "prepared" });
         expect(await request("status")).toEqual({ kind: "not-managed" });
         expect(await request("start")).toMatchObject({ kind: "started" });
-        expect(await request("status")).toMatchObject({
-          kind: "status",
-          observedHealthy: true,
-        });
+        // A status is one moment: the app has started but may not listen yet,
+        // and then it says so ("not-observed", #571). Wait, bounded, for the
+        // observation as `module-lifecycle.test.ts` does.
+        const deadline = performance.now() + 10_000;
+        let status = await request("status");
+        while (
+          status.kind === "status" &&
+          !status.observedHealthy &&
+          performance.now() < deadline
+        ) {
+          await Bun.sleep(50);
+          status = await request("status");
+        }
+        expect(status).toMatchObject({ kind: "status", observedHealthy: true });
         expect(await (await fetch(`http://127.0.0.1:${port}`)).text()).toBe(
           "fixture-ready",
         );

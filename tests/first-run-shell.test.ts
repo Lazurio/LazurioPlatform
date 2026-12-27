@@ -47,6 +47,7 @@ import { freePort } from "./fixtures/ports";
 
 const posixTest = test.skipIf(process.platform === "win32");
 const cs = messages("cs");
+const en = messages("en");
 const shellCs = shellMessages("cs");
 
 const workList = parseContentList({
@@ -705,7 +706,16 @@ const tool = (overrides: Partial<ToolOverview>): ToolOverview => ({
 
 test("Nástroje: one plain sentence per tool, connected or not, the version in its details", () => {
   expect(toolDescription(tool({ name: "gh" }), cs)).toBe(
-    "Připojení na GitHub, kde jsou uložené vaše moduly. Bez něj tu nic nefunguje.",
+    "GitHub slouží k práci s repozitáři a kontrole změn.",
+  );
+  expect(toolDescription(tool({ name: "gh" }), en)).toBe(
+    "Use GitHub to work with repositories and review changes.",
+  );
+  expect(toolDescription(tool({ name: "gh" }), cs, true)).toBe(
+    "GitHub slouží k práci s repozitáři a kontrole změn.",
+  );
+  expect(toolDescription(tool({ name: "gh" }), en, true)).toBe(
+    "Use GitHub to work with repositories and review changes.",
   );
   expect(toolDescription(tool({ name: "neon" }), cs)).toBe(
     "Připojení na databáze Neon, hlavně pro vývoj aplikací.",

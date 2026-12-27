@@ -33,6 +33,7 @@ import {
   planModuleScaffold,
   type ScaffoldLease,
   type ScaffoldTemplates,
+  type SlotDeclaration,
   scaffoldBunVersion,
 } from "./scaffold";
 import { moduleTemplates } from "./scaffold-templates";
@@ -119,13 +120,17 @@ export type ModuleCreateReport = {
    * never adopted), its slot, its mount and the engine the app depends on. */
   data: {
     repository: { full_name: string; private: true; create: boolean };
-    slot: DataSlot;
+    /** The data slot the run declares: the module's new one, or the
+     * declared root slot it founds (`mission-control/db`, #1436). */
+    slot: DataSlot | SlotDeclaration;
     mount: string;
     branch: string;
     schema: { name: string; version: string };
     engine: string;
   } | null;
-  slot: ModuleSlot | null;
+  /** The slot the run declares: the module's new one, or the declared
+   * root-level slot it founds (`mission-control`, `design-system`, #1436). */
+  slot: ModuleSlot | SlotDeclaration | null;
   lease: ScaffoldLease | null;
   files: { path: string; bytes: number; mode?: string }[];
   generated_by_install: string[];
@@ -513,6 +518,12 @@ export function planDigest(
       github: string;
       permission: string;
     }>[];
+    /** A declared root-level slot the module founds (#1436): the slots as
+     * the run writes them over the declared ones. */
+    founding?: Readonly<{
+      slot: SlotDeclaration;
+      data: SlotDeclaration | null;
+    }>;
   }>,
 ): string {
   const data = input.plan.data;
@@ -537,6 +548,7 @@ export function planDigest(
           organization: input.organization,
           grants: input.grants ?? [],
         }),
+    ...(input.founding === undefined ? {} : { founding: input.founding }),
     repository: input.repository,
     private: true,
     module: input.plan.module,

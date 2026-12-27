@@ -33,6 +33,7 @@ import {
 } from "../organizations/personalspace";
 import { observeModuleDirectory } from "../organizations/read-applications";
 import { checkoutRefusal } from "../providers/checkout-custody";
+import { networkEnvironmentOf } from "../tools/network-environment";
 import { toolsEnvironmentOf } from "../tools/overview";
 import { resolveOnPath, runTool } from "../tools/status";
 import { resolveInstallBase } from "../update/base";
@@ -160,6 +161,13 @@ export type ModuleHost = Readonly<{
   /** PATH of a started application. */
   path: string;
   tmpdir?: string | undefined;
+  /** The proxy and certificate variables of this process
+   * (`networkEnvironmentOf`, #479): a module's preparation and checks and
+   * the fetch of the Bun it pins reach the network the way this process
+   * does. Never the started application (F26 point 3) nor a build, whose
+   * environment `systemd-run` takes on its command line. Empty or absent:
+   * nothing of it. */
+  network?: Readonly<Record<string, string>> | undefined;
   /** The user manager's runtime directory (`XDG_RUNTIME_DIR`), on Linux. */
   runtimeDirectory: string | undefined;
   /** This executable: the session runner's process guard. */
@@ -244,6 +252,7 @@ export function processModuleHost(
     home,
     path,
     tmpdir: env.TMPDIR,
+    network: networkEnvironmentOf(env),
     runtimeDirectory,
     platformExecutable,
     runnerKind: () => {
@@ -691,6 +700,23 @@ export function createModuleOperations(input: {
           folder,
           personalspace ? holder : unverifiedPersonalspace,
         );
+  // One reading of the catalog for one pass over many apps (the Launchpad's
+  // sweep), instead of one per app: read when the pass first names an app,
+  // and once more, with the Personalspace decided, only when it names one of
+  // the Personalspace. It ends with the pass and is never kept: the next one reads
+  // anew, an app put to sleep is named again right before its stop, and every
+  // verb a person or the gateway asks for reads for itself.
+  const readCatalogOnce = (): typeof readCatalog => {
+    const readings = new Map<boolean, Promise<Catalog>>();
+    return (folder, personalspace) => {
+      let reading = readings.get(personalspace);
+      if (reading === undefined) {
+        reading = readCatalog(folder, personalspace);
+        readings.set(personalspace, reading);
+      }
+      return reading;
+    };
+  };
   const held = new Map<string, Lifecycle>();
   // Starts `ensure` has begun and not yet seen end, per app: a burst of
   // gateway subrequests (a page and its assets, the reloads of the
@@ -760,6 +786,7 @@ export function createModuleOperations(input: {
     operation: ModuleVerb,
     name: string,
     options: ModuleOptions,
+    read = readCatalog,
   ): Promise<Target | ModuleBlocked> {
     const parts = name.split("/");
     if (parts.length !== 2 || !parts[0] || !parts[1])
@@ -767,7 +794,7 @@ export function createModuleOperations(input: {
     const [organizationName, moduleName] = parts as [string, string];
     let catalog: Catalog;
     try {
-      catalog = await readCatalog(
+      catalog = await read(
         folder,
         organizationName.toLowerCase() === personalspaceName,
       );
@@ -988,12 +1015,22 @@ export function createModuleOperations(input: {
 
   // A module's own data mounts, as this Folder's Environment reads GitHub:
   // anonymously on a public Environment (decision F55's addendum of
-  // 2026-10-17), otherwise through its gh.
-  function provideModuleData(
+  // 2026-10-17), otherwise through its gh. A Personalspace module's by the
+  // same rule (root decision 0261), each cloned one the holder's own private
+  // repository, by the holder decided again now (#186, root decision 0091).
+  async function provideModuleData(
     dataMounts: DataMountHost,
     organizationDirectory: string,
     moduleDirectory: string,
+    personalspace: boolean,
   ) {
+    let owner: string | undefined;
+    if (personalspace) {
+      const decided = await holder(folder).catch(() => null);
+      if (decided?.kind !== "held")
+        throw new Error("Personalspace holder not decided");
+      owner = decided.login;
+    }
     return provideDataMounts({
       folder,
       organizationDirectory,
@@ -1004,6 +1041,7 @@ export function createModuleOperations(input: {
         const scope = contentScope(recorded.preset, recorded.machine);
         return scope.allowed && scope.github === "anonymous";
       },
+      ...(owner === undefined ? {} : { owner }),
     });
   }
 
@@ -1017,6 +1055,7 @@ export function createModuleOperations(input: {
         host.bunExecutable ?? join(host.home as string, ".local/bin/bun"),
       path: host.path,
       tmpdir: host.tmpdir,
+      network: host.network,
     });
     return resolver(pinned);
   };
@@ -1045,6 +1084,7 @@ export function createModuleOperations(input: {
         resolveBun,
         platformExecutable: host.platformExecutable,
         environment,
+        network: host.network,
         runner,
         ...(target.personalspace
           ? {
@@ -1058,7 +1098,7 @@ export function createModuleOperations(input: {
         ...(cacheRoot === undefined
           ? {}
           : { staticServer: () => staticServerFiles(cacheRoot) }),
-        ...(target.personalspace || host.dataMounts === undefined
+        ...(host.dataMounts === undefined
           ? {}
           : {
               provideData: (moduleDirectory: string) =>
@@ -1066,6 +1106,7 @@ export function createModuleOperations(input: {
                   host.dataMounts as DataMountHost,
                   organizationDirectory,
                   moduleDirectory,
+                  target.personalspace,
                 ),
             }),
         ...(kind === "systemd-user"
@@ -1207,17 +1248,19 @@ export function createModuleOperations(input: {
       ),
     );
 
-  // The other checkouts a build reads, by their Organization-relative path:
-  // the module's own data mounts and the slots its app requires. Null when
-  // the Organization manifest cannot be read. None for an app with its own
-  // server, which reads its data at run time: its key is the module's
-  // commit, so a data-only pull neither builds nor restarts it (decision
-  // F58, addendum of 2026-10-21).
+  // The other checkouts a build reads, by their path relative to the
+  // module's space: the module's own data mounts and, in an Organization,
+  // the slots its app requires (a Personalspace has none to check). Null
+  // when the manifest cannot be read. None for an app with its own server,
+  // which reads its data at run time: its key is the module's commit, so a
+  // data-only pull neither builds nor restarts it (decision F58, addendum of
+  // 2026-10-21). A Personalspace module's data key its build as an
+  // Organization's do (root decision 0261).
   async function buildInputs(
     target: Target,
     plan: Plan,
   ): Promise<BuildInput[] | null> {
-    if (target.personalspace || plan.runtime.server !== null) return [];
+    if (plan.runtime.server !== null) return [];
     const read = (host.builds as NonNullable<ModuleHost["builds"]>)
       .readCheckout;
     const paths = new Set<string>();
@@ -1225,13 +1268,15 @@ export function createModuleOperations(input: {
       for (const mount of await moduleDataMounts(
         target.organizationDirectory,
         target.moduleDirectory,
+        target.personalspace,
       ))
         if (mount !== null) paths.add(mount.path);
     } catch {
       return null;
     }
     const slots = plan.runtime.optional.required_module_slots;
-    if (Array.isArray(slots)) for (const slot of slots) paths.add(slot);
+    if (!target.personalspace && Array.isArray(slots))
+      for (const slot of slots) paths.add(slot);
     const inputs: BuildInput[] = [];
     for (const path of [...paths].sort()) {
       const head = await read(join(target.organizationDirectory, path), {
@@ -1535,10 +1580,11 @@ export function createModuleOperations(input: {
         `${state.organization}/${state.module}\0${state.app}`,
         state.app,
       );
+    const read = readCatalogOnce();
     let migrated = migrating;
     if (migrating) {
       try {
-        const catalog = await readCatalog(folder, false);
+        const catalog = await read(folder, false);
         for (const organization of catalog.organizations)
           for (const module of organization.modules)
             for (const app of module.apps)
@@ -1562,7 +1608,7 @@ export function createModuleOperations(input: {
       const [name, app] = key.split("\0") as [string, string];
       // An app of the move that cannot be named or read now keeps the move
       // pending, so that the next sweep tries it again.
-      const prepared = await prepare("build", name, { app });
+      const prepared = await prepare("build", name, { app }, read);
       if ("kind" in prepared) {
         if (recorded === undefined) migrated = false;
         continue;
@@ -1639,13 +1685,16 @@ export function createModuleOperations(input: {
     // Each Organization's declared siblings, read once per sweep and only
     // for an app due to sleep; unreadable keeps its apps awake.
     const siblings = new Map<string, Promise<ReadonlySet<string> | null>>();
+    const read = readCatalogOnce();
     for (const [key, seen] of [...inUse]) {
       const [name, app] = key.split("\0") as [string, string];
-      const prepared = await prepare("stop", name, { app });
-      if ("kind" in prepared) continue;
-      const { target, runner: kind, selection } = prepared;
-      const plan = await readModuleApplication(target.moduleDirectory, app)
-        .then((read) => (read.kind === "declared-runtime-plan" ? read : null))
+      const looked = await prepare("stop", name, { app }, read);
+      if ("kind" in looked) continue;
+      const checked = looked.target.moduleDirectory;
+      const plan = await readModuleApplication(checked, app)
+        .then((found) =>
+          found.kind === "declared-runtime-plan" ? found : null,
+        )
         .catch(() => null);
       if (plan === null) continue;
       // Unknown counts as in use.
@@ -1659,6 +1708,12 @@ export function createModuleOperations(input: {
         continue;
       }
       if (at - seen < sleepTimes.idleMs) continue;
+      // Due to sleep: named again by the catalog as it is now. One that is
+      // no longer the module whose connections were read is left running.
+      const prepared = await prepare("stop", name, { app });
+      if ("kind" in prepared) continue;
+      const { target, runner: kind, selection } = prepared;
+      if (target.moduleDirectory !== checked) continue;
       if (!target.personalspace && target.isDefaultApp) {
         const directory = target.organizationDirectory;
         if (!siblings.has(directory))
@@ -1775,10 +1830,12 @@ export function createModuleOperations(input: {
     operation: ModuleVerb,
     name: string,
     options: ModuleOptions,
+    /** The catalog the name is looked up in: read anew by default. */
+    read = readCatalog,
   ): Promise<Prepared | ModuleBlocked> {
     if (closing) return blocked(operation, "closing");
     if (host.home === undefined) return blocked(operation, "home-unknown");
-    const target = await resolve(operation, name, options);
+    const target = await resolve(operation, name, options, read);
     if ("kind" in target) return target;
     return owned(operation, target);
   }
@@ -2343,15 +2400,22 @@ export function createModuleOperations(input: {
     },
     /** What a running app of the catalog was started as (decision F58):
      * a built app's build and its commit, or its development script; for
-     * the overview of running Modules. Null when it cannot be named. */
+     * the overview of running Modules, which names them all by the one
+     * `catalog` it gives. Null when it cannot be named. */
     async served(
       name: string,
       app: string,
+      catalog?: Catalog,
     ): Promise<Readonly<{
       mode: "built" | "dev";
       commit: string | null;
     }> | null> {
-      const prepared = await prepare("status", name, { app });
+      const prepared = await prepare(
+        "status",
+        name,
+        { app },
+        catalog === undefined ? undefined : async () => catalog,
+      );
       if ("kind" in prepared) return null;
       const plan = await builtPlan(prepared.target);
       if (plan === null) return Object.freeze({ mode: "dev", commit: null });
@@ -2722,6 +2786,28 @@ export function createModuleOperations(input: {
      * none), an app could not be stopped, the service manager does not say
      * what runs, or something runs that no module of the Organization
      * declares, such as an app started before its declaration changed. */
+    /** The loopback address of a Module app's entrypoint, by the id the
+     * gateway ensures it by: where the Launchpad fetches a page it delivers
+     * in STAGING (src/launchpad/module-page.ts). From the catalog and the
+     * app's declaration only, never from a request; null for an unknown id
+     * or a declaration that cannot be read now. */
+    async entrypoint(
+      id: string,
+    ): Promise<Readonly<{ host: string; port: number }> | null> {
+      const target = await resolveId(id, Date.now() + ensureWaitMsDefault);
+      if ("kind" in target) return null;
+      const plan = await readModuleApplication(
+        target.moduleDirectory,
+        target.app,
+      ).catch(() => null);
+      if (plan?.kind !== "declared-runtime-plan") return null;
+      const listener = plan.listeners.find(
+        (candidate) => candidate.role === "entrypoint",
+      );
+      return listener === undefined
+        ? null
+        : Object.freeze({ host: listener.host, port: listener.port });
+    },
     async retire(login: string, path: string): Promise<boolean> {
       if (closing) return false;
       let kind: RunnerKind;

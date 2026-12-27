@@ -212,6 +212,8 @@ function context(
       }),
       machineContext: options.machineContext ?? (async () => null),
       health: options.health ?? (async () => ({ kind: "none" })),
+      // A Folder read again by recover (#1400) never waits in a test.
+      sleep: async () => {},
     },
   };
 }
@@ -737,6 +739,70 @@ test.skipIf(process.platform === "win32" || realSshKeygen === null)(
   30_000,
 );
 
+// #1223: with --sign-in, gh whose token check GitHub refuses for the
+// account's used-up rate limit is signed in and needs attention as
+// `github-rate-limited`, never as a missing sign-in; no key list, meta or
+// ssh is asked meanwhile.
+test.skipIf(process.platform === "win32")(
+  "--sign-in: gh refused for GitHub's rate limit is signed in and rate-limited",
+  async () => {
+    const world = await createWorld({
+      tools: ["gh", "composio", "ssh", "ssh-keygen"],
+    });
+    const asked: string[] = [];
+    const limited: ToolRunner = async (command) => {
+      const name = command[0]?.split("/").at(-1);
+      const args = command.slice(1).join(" ");
+      if (name === "gh" && args === "auth status --json hosts")
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            hosts: {
+              "github.com": [
+                {
+                  state: "error",
+                  error:
+                    "HTTP 403: API rate limit exceeded for user ID 583231. (https://api.github.com/)",
+                  active: true,
+                  login: "octo",
+                  tokenSource: "keyring",
+                },
+              ],
+            },
+          }),
+          stderr: "",
+        };
+      if (name === "gh" && args === "api rate_limit")
+        return {
+          exitCode: 0,
+          stdout: JSON.stringify({
+            resources: { core: { remaining: 0, reset: 1_795_471_566 } },
+          }),
+          stderr: "",
+        };
+      if (name === "gh" || name === "ssh") asked.push(`${name} ${args}`);
+      return toolRun(command, 10_000, {});
+    };
+    const answer = await doctor(world, ["--sign-in"], { toolRun: limited });
+    expect(answer.code).toBe(exitAttention);
+    expect(find(answer.json, "tool", "gh")).toMatchObject({
+      outcome: "warn",
+      reason: "github-rate-limited",
+      context: { tool: "gh", signIn: "signed-in" },
+    });
+    expect(
+      asked.filter(
+        (call) =>
+          call.startsWith("gh api") ||
+          call.startsWith("ssh ") ||
+          call === "ssh",
+      ),
+    ).toEqual([]);
+    expectSameAnswer(answer.human, answer.json);
+  },
+  30_000,
+);
+
 test("a module that is not executable needs attention with its typed reason", async () => {
   const world = await createWorld();
   await writeOrganization(world.folder, "alpha", {
@@ -939,11 +1005,11 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "hosted: an Owner Organization the handover now names by its lower-cased organization_key is the refresh's to record, then the binding is ok",
+  "hosted: an Owner Organization the handover names by another login is another Machine without the same recorded id, whatever its organization_key (F10, addendum 2026-11-27)",
   async () => {
     const world = await createWorld({ hosted: true });
-    // The Folder recorded `example`; the handover now names the
-    // Organization `exampleorg`, its organization_key `ExampleOrg`.
+    // The Folder recorded `example` without an Organization id; the
+    // handover now names `exampleorg`, its organization_key `ExampleOrg`.
     const relabelled = (organizationKey: string) => ({
       ...handoverDocument(),
       owner: {
@@ -956,23 +1022,19 @@ test.skipIf(process.platform === "win32")(
       context: document as never,
       digest: digestOf(document),
     });
-    const pending = await doctor(world, [], {
-      machineContext: live(relabelled("ExampleOrg")),
-    });
-    expect(find(pending.json, "machine-binding")).toEqual({
-      id: "machine-binding",
-      outcome: "warn",
-      reason: "handover-changed",
-    });
-    const foreign = await doctor(world, [], {
-      machineContext: live(relabelled("AnotherOrg")),
-    });
-    expect(find(foreign.json, "machine-binding")?.reason).toBe(
-      "machine-identity-changed",
-    );
+    const results = [];
+    for (const key of ["ExampleOrg", "AnotherOrg"]) {
+      const result = await doctor(world, [], {
+        machineContext: live(relabelled(key)),
+      });
+      expect(find(result.json, "machine-binding")?.reason).toBe(
+        "machine-identity-changed",
+      );
+      results.push(result);
+    }
     const document = relabelled("ExampleOrg");
-    expect(
-      await refreshMachineFolder(
+    await expect(
+      refreshMachineFolder(
         world.folder,
         machineBinding(
           parseMachineContext(Buffer.from(JSON.stringify(document))),
@@ -981,19 +1043,8 @@ test.skipIf(process.platform === "win32")(
         undefined,
         "ExampleOrg",
       ),
-    ).toMatchObject({
-      code: 0,
-      result: { kind: "refreshed", bindingCorrected: "owner-organization" },
-    });
-    const corrected = await doctor(world, [], {
-      machineContext: live(document),
-    });
-    expect(find(corrected.json, "machine-binding")).toEqual({
-      id: "machine-binding",
-      outcome: "ok",
-      context: { machineKind: "workspace-vm" },
-    });
-    for (const result of [pending, foreign, corrected]) {
+    ).rejects.toThrow();
+    for (const result of results) {
       expect(result.stdout).not.toContain("exampleorg");
       expectTierOne(result.stdout, world);
       expectSameAnswer(result.human, result.json);

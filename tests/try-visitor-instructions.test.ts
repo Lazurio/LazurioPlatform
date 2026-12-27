@@ -13,7 +13,10 @@ import { join } from "node:path";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import type { MachineBinding } from "../src/folder/machine-binding";
 import { visitorsChapter } from "../src/folder/manual";
-import { outputPaths } from "../src/folder/outputs";
+import {
+  recordedOutputEntries,
+  recordedOutputPaths,
+} from "../src/folder/outputs";
 import { executionOs } from "../src/folder/platform";
 import {
   type PresetName,
@@ -142,6 +145,10 @@ test("try-01's agents get the visitors' section whatever its Folder recorded, Wo
       const outputs = render(entry.preset, entry.machine, locale);
       const agents = section(outputs["AGENTS.md"], locale);
       const manual = section(outputs["manual/this-machine.md"], locale);
+      // Visitors have no Integrations page or Application status endpoint.
+      expect(outputs["AGENTS.md"]).not.toContain(
+        locale === "cs" ? "Při `off`" : "For `off`",
+      );
       // The same section, whatever the recorded preset or vault.
       seen.add(`${agents}\n\0\n${manual}`);
       for (const text of [agents, manual]) {
@@ -322,7 +329,7 @@ async function renderedBeforeTheSection(
   const path = join(folder, ".lazurio", "instructions.json");
   const manifest = JSON.parse(await readFile(path, "utf8"));
   const outputs: Record<string, string> = {};
-  for (const output of outputPaths) {
+  for (const output of recordedOutputPaths(manifest.outputs)) {
     const content = strip(
       output,
       await readFile(join(folder, output), "utf8"),
@@ -366,11 +373,11 @@ posixTest(
             ),
           ),
         );
-        for (const output of outputPaths)
+        for (const [output, text] of recordedOutputEntries(current))
           expect([
             output,
             await readFile(join(folder, output), "utf8"),
-          ]).toEqual([output, current[output]]);
+          ]).toEqual([output, text]);
         expect(
           section(await readFile(join(folder, "AGENTS.md"), "utf8"), "cs"),
         ).toContain(tryPreset.notice.terms.cs);

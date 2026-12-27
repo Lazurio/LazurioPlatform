@@ -78,11 +78,16 @@ for (const entry of register.split("\n### ").slice(1)) {
   if (/^\d{4}$/.test(number)) statusOf.set(number, status.trim());
 }
 
-test("every Environment renders the two chapters and the skill in both languages, with the same structure", () => {
+test("each Environment renders its applicable chapters and skill in both languages with the same structure", () => {
   for (const environment of environments) {
     const cs = rendered(environment, "cs");
     const en = rendered(environment, "en");
     for (const path of newOutputs) {
+      if (path.startsWith(".") && environment.preset === "hosted-personal") {
+        expect(cs[path]).toBeUndefined();
+        expect(en[path]).toBeUndefined();
+        continue;
+      }
       expect([environment.preset, path, typeof cs[path]]).toEqual([
         environment.preset,
         path,
@@ -166,7 +171,6 @@ test("the chapter explains modules, and no generated text says the product does 
         "`data/v2/`",
         "`<slug>-data`",
         "Dolt",
-        "`admin-request`",
         "`new-module`",
         "`docs/adoption.md`",
         "`lazurio organization sync`",
@@ -210,7 +214,24 @@ test("the chapter explains modules, and no generated text says the product does 
     }
 });
 
-test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.md, except on a public Environment", () => {
+test("a template's copy belongs to its target: the Organization's module, or in the personal space the person's own (root decision 0261)", () => {
+  for (const environment of environments)
+    for (const locale of ["cs", "en"] as const) {
+      const text = rendered(environment, locale)["manual/mechanisms.md"] ?? "";
+      expect(text).not.toContain(
+        locale === "cs"
+          ? "takže je to vždy vlastní modul Organizace"
+          : "so it is always the Organization's own module",
+      );
+      expect(text).toContain(
+        locale === "cs"
+          ? "v osobním prostoru osobní modul člověka, který nepatří žádné Organizaci"
+          : "in a personal space the person's own personal module, which belongs to no Organization",
+      );
+    }
+});
+
+test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.md, in writable Organization Environments", () => {
   for (const environment of environments) {
     const isPublic = "visitors" in environment;
     for (const locale of ["cs", "en"] as const) {
@@ -221,7 +242,7 @@ test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.m
       expect([environment.preset, locale, named]).toEqual([
         environment.preset,
         locale,
-        !isPublic,
+        !isPublic && environment.preset !== "hosted-personal",
       ]);
     }
   }

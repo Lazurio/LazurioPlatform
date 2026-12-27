@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { renderManual } from "../src/folder/manual";
 import { presetProfile } from "../src/folder/presets";
+import { renderOutputs } from "../src/folder/preview";
 import { planInstructions } from "../src/folder/reconcile";
 import { renderInstructions } from "../src/folder/render";
 import { journeys } from "./fixtures/journeys";
@@ -17,6 +18,11 @@ test("all launch journeys render both languages without undefined fragments", ()
       };
       const output = renderInstructions(input);
       expect(output).not.toContain("undefined");
+      expect(output).toContain(
+        locale === "cs"
+          ? "živá práva účtu bez ohledu na typ"
+          : "live grants for every account type",
+      );
       expect(output).toEqual(renderInstructions(input));
       expect(output).toContain(
         locale === "cs"
@@ -123,40 +129,49 @@ test("towards people the place is Prostředí in Czech and the Environment in En
     ).toBe(false);
 });
 
-test("relationships render only when the recorded binding carries them, one line per peer", () => {
+test("relationships: AGENTS.md points to the manual, which lists one line per peer", () => {
+  // The list grows with the Organization, so it lives only in the manual
+  // (Lazurio/LazurioPlatform#755, Matěj 2026-12-06).
   const profile = presetProfile("hosted-personal", "linux");
   const plain = renderInstructions({
     preset: "hosted-personal",
     machine: bindings.personal,
     profile,
   });
-  expect(plain).not.toContain("### Tailnet peers");
-  const related = renderInstructions({
+  expect(plain).not.toContain("section Relationships");
+  const relatedSource = {
     preset: "hosted-personal",
     machine: bindings.personalRelated,
     profile,
-  });
-  expect(related).toContain("### Tailnet peers");
+  } as const;
+  const related = renderInstructions(relatedSource);
   expect(related).toContain(
+    "are in `manual/this-machine.md`, section Relationships; Headscale enforces them, Lazurio does not.",
+  );
+  expect(related).not.toContain("example-laptop.tailnet.example.invalid");
+  const manual = renderOutputs(relatedSource)["manual/this-machine.md"];
+  expect(manual).toContain(
     "- `example-laptop` (client device, personal zone): SSH both ways with `example-laptop.tailnet.example.invalid`; no HTTPS.",
   );
-  expect(related).toContain(
+  expect(manual).toContain(
     "- `example-workspace` (work Remote Environment, work zone, Organization `example`): SSH from here to `example-workspace.tailnet.example.invalid` as `operator`; HTTPS `launchpad.example-workspace.example.lazurio.io`.",
   );
-  expect(related).toContain("Headscale enforces them, Lazurio does not.");
   expect(related).toMatchSnapshot();
-  const work = renderInstructions({
+  const workSource = {
     preset: "hosted-organization-personal",
     machine: bindings.related,
     profile: presetProfile("hosted-organization-personal", "linux", {
       locale: "cs",
     }),
-  });
-  expect(work).toContain("### Peers v tailnetu");
-  expect(work).toContain(
+  } as const;
+  const work = renderInstructions(workSource);
+  expect(work).toContain("jsou v `manual/this-machine.md`, oddíl Vztahy");
+  expect(work).not.toContain("example.tailnet.example.invalid");
+  const workManual = renderOutputs(workSource)["manual/this-machine.md"];
+  expect(workManual).toContain(
     "- `example` (osobní Remote Environment, osobní zóna): SSH sem z `example.tailnet.example.invalid` jako `operator`; bez HTTPS.",
   );
-  expect(work).toContain(
+  expect(workManual).toContain(
     "- `example-gateway` (Conglomerate Host, Organizace `example`): bez SSH; HTTPS `auth.example.lazurio.io`.",
   );
 });
@@ -398,12 +413,12 @@ test("only the Team's shared Environment asks for a team account before connecti
       const team = journey.preset === "hosted-organization-team";
       for (const sentence of locale === "cs"
         ? [
-            "i do samotného Composia týmový účet; osobní účet sem nepatří.",
-            "„Toto napojení bude sdílené celým Teamem, připojte proto v Integracích týmový účet. Svůj osobní Outlook si napojte ve svém Osobním Prostředí.“",
+            "Používej jen týmové účty, i v Composiu.",
+            "„Připojte v Integracích týmový účet, přístup získá celý Team. Osobní účet patří do Osobního Prostředí.“",
           ]
         : [
-            "including a team account for Composio itself; a personal account does not belong here.",
-            "“This connection will be shared by the whole Team, so connect a team account in Integrations. Connect your personal Outlook in your own Environment.”",
+            "Use only team accounts, including for Composio.",
+            "“Connect a team account in Integrations. The whole Team gets access. Use your Personal Environment for personal accounts.”",
           ])
         expect([journey.preset, locale, output.includes(sentence)]).toEqual([
           journey.preset,
@@ -411,4 +426,39 @@ test("only the Team's shared Environment asks for a team account before connecti
           team,
         ]);
     }
+});
+
+test("Chat and the files manual reserve Documents for personal use only in a private Personal Environment", () => {
+  for (const locale of ["cs", "en"] as const) {
+    const personal = bindings.personalEntry;
+    const visitor = {
+      ...personal,
+      entry: { ...personal.entry, audience: "public" },
+    };
+    for (const [preset, machine, applies] of [
+      ["hosted-personal", personal, true],
+      ["hosted-personal", visitor, false],
+      ["hosted-organization-personal", bindings.organizationEntry, false],
+      ["hosted-organization-team", bindings.teamEntry, false],
+      ["hosted-organization-team", bindings.teamPublic, false],
+    ] as const) {
+      const output = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      expect(
+        output["AGENTS.md"].includes(
+          locale === "cs"
+            ? "Dokumenty zde jsou jen pro osobní věci."
+            : "Documents here are personal only.",
+        ),
+      ).toBe(applies);
+      expect(
+        output["manual/this-machine.md"].includes(
+          locale === "cs" ? "jen pro osobní soubory" : "only to personal files",
+        ),
+      ).toBe(applies);
+    }
+  }
 });

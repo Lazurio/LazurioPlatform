@@ -28,32 +28,81 @@ Before state is available the page stays hidden, at most a second, and a hosted 
 is served in the Folder's language ([first paint](#the-shell-as-built-decision-f36));
 should the profile not be read, the page is in English.
 
-On 2026-09-13, real in-app browser interaction against a new temporary macOS fixture
-loaded revision 1, selected Czech instructions, previewed without writing, applied
-the selection and displayed revision 2 with apply disabled again. HTTP tests compare
-preview to the CLI's shared use case and verify update, stale revision, drift,
-unexpected Folder input and missing-token/cross-origin/Host denial. These tests use
-synthetic files only. No daily Environment was activated or migrated.
+## Chat and shared views
 
-The same panel was then served by the native compiled CLI with embedded assets.
-It loaded revision 2; a separate CLI update created revision 3, and the browser's
-Reload profile action displayed that revision. This confirms the shared state owner
-for that concrete local journey, not all concurrency or restart scenarios. The full
-host check passed 104 tests / 808 assertions; independent development review found
-no unresolved findings in this scope.
+**Current entry.** Use the [recorded Chat origin](hosted-entry.md#the-t3-code-link-chat)
+for this Environment. Lazurio Chat (Alpha) comes from `Lazurio/t3code`.
+[0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand) keeps it maintained and names a separate future distribution,
+Lazurio Chat (Beta), from `Lazurio/lazurio-chat`. There is no repository rename.
+Use **Lazurio Chat** for both in user-facing text. Older references to T3 Code
+describe upstream, existing identifiers or the interface at the time.
+See [Chat entry](#chat-entry) for pairing and [updates](update.md#chat-distributions)
+for the difference between updating Platform and changing distributions.
 
-The localized compiled panel was also exercised in the browser: English revision 3
-remained English through a Czech preview, confirmation produced Czech revision 4;
-changing another choice disabled the pending apply action, and a new preview plus
-confirmation returned to English at revision 5. This is a manual native macOS
-browser observation, not an automated multi-browser or three-OS localization gate.
+**Navigation and return.** The [shell as built](#the-shell-as-built-decision-f36)
+implements the rail and picker of [0179](decision-register.md#0179--one-lazurio-shell-a-rail-and-the-chat--apps--automate-switch-no-top-bar) and [0185](decision-register.md#0185--the-shells-second-iteration-the-rail-switches-spaces-and-the-column-header-chooses-the-environment). In the planned web Chat,
+one left panel combines navigation with Platform tools. Distinguish the
+active Environment from the target of a linked task. A preview or a reply
+from that target confers no rights. Chat keeps the thread, composer and
+one right panel. “+” opens New Tab with Applications and the available
+Browser, Terminal, Files and Changes actions. Keep the other contextual
+actions reachable by keyboard.
 
-This is an initial functional profile panel, not the completed Launchpad consumer.
-Visual/accessibility qualification, repeatable
-browser automation, remote-human access, restart/session behavior and installed
-native three-OS acceptance remain open. Module discovery/start/status/stop must still
-use the reviewed manifest and existing lifecycle owner; this panel implements none
-of them. The original bounded proof is unchanged and is not relabelled as a full UI.
+Platform supplies the available destinations, data, access checks and shared
+views for Organizations, Environments, Buddy, Applications, Documents and
+Integrations. A host such as Chat or Bots supplies context, opens a view and
+handles return without copying pages or adding outer navigation. Keep the [versioned shell interface](../src/shell/interface.ts)
+compatible or announce a new version first ([F36](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer)). [0237](decision-register.md#0237--one-source-of-the-shell-the-dashboard-loads-the-released-lazurio-shell-instead-of-keeping-its-own-copy) describes how
+the Dashboard is to consume the released shell. A shared view is a screen of
+the Platform in a frame: `<lazurio-screen>` places it, the host keeps the
+address and the history ([F36's addendum of 2026-12-26](decisions.md#f36-addendum-of-2026-12-26-a-screen-of-the-platform-inside-chat)).
+The screens are written in [`apps/web`](../apps/web/README.md) on the stack of
+T3 Code ([F76](decisions.md#f76--the-platforms-web-new-screens-on-the-stack-of-t3-code-in-a-package-of-their-own)).
+The Skills page of Apps reads `GET /api/skills` and `GET /api/skills/document`,
+which answer only where the screens do ([F76's addendum of 2026-12-27](decisions.md#f76-addendum-of-2026-12-27-the-skills-agents-find-here-read-by-the-launchpad)).
+
+- Settings are one place, Chat's own dialog. Lazurio's sections in it are a
+  screen of the Platform over the same preferences and roles as Launchpad.
+  Recovery stays available through Launchpad independently.
+- Keep the thread and its draft when opening an Application and returning.
+  If a view fails while access remains valid, leave the conversation usable.
+  Recheck access on return. A return link cannot grant access.
+- Keep project files separate from the Environment's Documents ([F35](decisions.md#f35--files-the-operators-documents-through-the-launchpad)).
+  Opening a document beside a thread neither attaches nor sends it.
+  Attaching it to the draft is a separate choice.
+- Keep the Environment browser ([F39](decisions.md#f39--the-peoples-view-of-the-environment-browser-one-tab-of-a-person-is-one-remote-tab)) separate from the person's browser.
+  The New Tab host list ([F47](decisions.md#f47--nová-karta-one-shell-element-for-every-apps-right-panel-the-places-that-hold-a-remote-tab-and-the-environments-overview)) covers that view alone. Check each host and
+  destination separately. Sign-in, connecting an Integration ([F42](decisions.md#f42--integrace-one-catalog-for-the-environment-one-path-per-app-executors-api-behind-the-launchpad)), access
+  changes, secrets and deletion stay on the person's own trusted page.
+  Never forward a session to a panel or use the agent's browser for consent.
+- Buddy GEN4 ([0210](decision-register.md#0210--buddy-is-a-standing-thread-of-the-personal-environment)) keeps its own thread and draft in the same Chat service.
+  The [first task](#first-run-of-an-environment) does not depend on Buddy.
+
+**Client boundary.** Under [0241](decision-register.md#0241--lazurio-app-the-chat-with-agents-on-desktop-and-phone-built-on-t3-code-with-lazurio-and-mausbot-around-it) and [0248](decision-register.md#0248--lazurio-app-alpha-and-unified-lazurio-app-originally-framed-as-gen4-and-gen5-amended-2026-12-05-2026-12-06-2026-12-10-and-2026-12-20) the existing Lazurio App (Alpha)
+opens the same web Chat as the browser. The target keeps that app installed
+for both distributions and the return to Alpha. Both clients use the web
+Environment frame. Page permissions remain limited by the app's
+[ADR 0001](https://github.com/Lazurio/lazurio-app/blob/main/docs/adr/0001-technological-foundation.md)
+and [#340](https://github.com/Lazurio/lazurio-app/issues/340), which grants
+no permission on its own. The app's node carries only its traffic.
+External sites open in the system browser. A browser extension or bridge needs a separate
+decision. A compact view in another client must withhold protected content
+from unverified hosts and route sensitive steps to a trusted page.
+
+The phone app is a later client of the same responsive web Chat, with its
+own connection and no browser extension. Its technology is open. Verify
+wake, network changes and content-free notifications on iOS and Android
+devices before release.
+
+**Before changing an origin**, verify routing, DNS, TLS, allowed origins,
+sign-in callbacks and returns, stored links and session isolation in both
+directions. Check the [Environment browser](environment-browser.md#updating-the-forks)
+and the web Environment frame in both clients. In the app, check the tab
+identity, owner badge and native version frame separately.
+Test the transition and return with isolated
+profiles and test data on the recorded origin first. Keep the independent
+[recovery path](recovery-mode.md) subject to its own admission. A new
+distribution name changes no address, grant or running service.
 
 ## Target shell
 
@@ -284,8 +333,8 @@ and holds the same authority over Agents as the user; he is neither an Agent nor
 app. The user stays the human. In the shell Buddy is not a fourth mode of the
 switch and not a tab, but a floating chat bottom-right on every screen, an iframe served
 by the user's personal Environment and embedded in the Dashboard, the Launchpad,
-module apps and both forks. The chat is one endless thread with Buddy, who runs on
-Hermes Agent. Buddy knows the context the user asks from (Environment, app, module) as a
+module apps and both forks. The chat is one endless thread with Buddy, a thread of the
+shared T3 Code in its Buddy project. Buddy knows the context the user asks from (Environment, app, module) as a
 chip the user can remove, and he accepts images and files, which go straight to the
 personal Environment; the host app never sees them. Buddy looking into an
 Organization's Environment is intended: he knows that what he sees there is the
@@ -295,14 +344,11 @@ Organizations. The window signs in with the Lazurio account (OAuth through
 cannot work in Safari or Firefox, Buddy's window is supported in Chrome only. A user
 without a Buddy sees no bubble.
 
-**The forks and `/.lazurio/`.** Chat (`Lazurio/t3code`) and Automate
-(`Lazurio/OpenMausBot`) keep their upstream look and branding until upstream's stable
-releases, and we keep calling them T3 Code and MausBot. *(Root decision 0200 changes
-this for Chat: the distribution "Lazurio T3 Code" keeps T3 Code's mark and takes the
-design system's light look on an Environment from the tokens the shell declares, F36's
-addendum of 2026-10-13. Automate is unchanged.)* A fork adds only the rail, the
-column head at the top of its own sidebar (the only slot it adds to that sidebar) and
-the Buddy bubble, and knows nothing of Lazurio's data:
+**The forks and `/.lazurio/`.** The following describes the shell integration
+of Chat Alpha and Automate (`Lazurio/OpenMausBot`). For both Chat distributions
+the rebranding amendment of 0200 replaces the original instruction to keep
+upstream marks. Preserve the license, copyright and plain-text attribution.
+The [shared views](#chat-and-shared-views) use the Environment's theme.
 
 - Behind the Environment's gateway every app hostname of the Environment
   (`launchpad.…`, `t3code.…`, `mausbot.…`) serves the path `/.lazurio/`, answered by
@@ -394,7 +440,7 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   (tokens, logo, fonts and stones with their hashes). Tests: `tests/shell.test.ts`,
   `tests/shell-last.test.ts`, `tests/shell-account.test.ts`,
   `tests/shell-host.test.ts`, `tests/shell-signed-out.test.ts`,
-  `tests/shell-picker.test.ts`, `tests/shell-interface.test.ts`,
+  `tests/shell-picker.test.ts`, `tests/shell-interface.test.ts`, `tests/shell-panel.test.ts`,
   `tests/shell-identity.test.ts`, `tests/shell-tokens.test.ts`,
   `tests/shell-theme.test.ts`, `tests/shell-guide.test.ts`,
   `tests/shell-guide-protocol.test.ts`, `tests/launchpad-shell-routes.test.ts`,
@@ -597,9 +643,60 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `data-guide-help`, the event `lazurio-guide` and the export `provideGuides`, [the
   guide](#the-guide-decision-f56), and by decision F60 with the properties
   `--lazurio-buddy-right` and `--lazurio-buddy-bottom`, and its addendum of 2026-10-25
-  with `--lazurio-buddy-clearance`, [Buddy's
-  bubble](#buddys-bubble-decision-f60)); `tests/shell-interface.test.ts` keeps every
+  with `--lazurio-buddy-clearance`, declared but no longer written since the addendum
+  of 2026-12-09, [Buddy's
+  bubble](#buddys-bubble-decision-f60), and by the addendum of 2026-12-23 with
+  `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below); `tests/shell-interface.test.ts` keeps every
   promised name, the token names a fork may rely on among them.
+- **The language of Apps** ([#1533](https://github.com/Lazurio/LazurioPlatform/issues/1533)).
+  On a page that already loads the shell, use the same module URL to subscribe.
+  The browser reuses the loaded module. Check for the export because older v1
+  scripts do not have it.
+
+  ```js
+  const shell = await import("/.lazurio/shell.js");
+  const stop = shell.subscribeAppsLocale?.(onLocale);
+  // Call this when the consumer unmounts.
+  stop?.();
+  ```
+
+  The listener receives `"cs"` or `"en"` from the active Environment's
+  validated local document, or `null` while unknown. It runs immediately
+  and again whenever the value changes. The shell reports `null` after a failed
+  document read, on departure, when signed out and on pages without a current
+  Environment.
+  A valid refresh restores the value even if the rail still showed the same
+  document. A response overtaken by a host handoff or departure cannot restore
+  the old language. The host's `lang` attributes and the account's language
+  do not supply this value. Subscribing reads no document and stores nothing.
+  On a back/forward cache return, the host can restore its own document
+  immediately. A page that reads the document needs one replacement read
+  when visible, even within a second of the last focus. The pre-departure
+  result is obsolete. Focus, visibility and restore events still share one
+  refresh per second during the same stay on the page.
+  Consumers keep explicit choices and use their normal fallback when the
+  script, the export or the value is unavailable. Run
+  `bun test tests/shell-viewer-browser.test.ts` with `LAZURIO_TEST_CHROME`
+  set to a Chrome executable to exercise both early and late subscriptions.
+- **Chat's own left panel** ([F36's addendum of
+  2026-12-23](decisions.md#f36-addendum-of-2026-12-23-a-chat-with-its-own-left-panel-draws-the-shells-tools-and-profile-in-it)),
+  off unless the Machine handover permits it: the Launchpad sends `chatPanel` only while
+  the handover it reads at that moment carries
+  [`entry.chat_panel`](machine-handover.md#the-hosted-entry-decision-f16). A Chat that
+  keeps one panel places
+  `<lazurio-tools>` and `<lazurio-profile>` (`panel-styles.ts`) in it instead of the rail,
+  and only while `subscribePanel` says `true`:
+
+  ```js
+  const shell = await import("/.lazurio/shell.js");
+  const stop = shell.subscribePanel?.((ready) => showPanel(ready));
+  ```
+
+  The elements draw nothing while it is `false`, so a host that keeps them placed offers
+  nothing either. A button of the host opens the list of Environments with
+  `profile.showEnvironments()` and the profile's menu with `profile.show()`. The host
+  names the current Environment with `<lazurio-environment lang>` and no `environment`,
+  as anywhere else. The panel reports the last Environment used as the rail does (S8).
 - **A host page that is no Environment's** ([F36's addendum of
   2026-10-05](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),
   the Dashboard). Such a host provides both documents itself and draws the same rail
@@ -683,7 +780,7 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   (`setup-state.ts`: this Environment's `gh`, kept a minute and replaced by Nástroje's
   readings and every sign-in or sign-out through the Launchpad); `ai` only where Codex
   and Claude Code answered (`src/tools/ai-probe.ts`, kept a minute; `ready` is the
-  user's sign-in or the Organization's AI); `content` only where the content routes
+  user's sign-in); `content` only where the content routes
   answer, `item` the first content not here or the one that stopped. The document never
   waits for it (F36's addendum of 2026-10-08): it is the last reading, first read when
   someone opens the page, read again in the background after 30 seconds, and dropped
@@ -945,10 +1042,9 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
   Environment's Chat takes it. `GET /api/chat/prompt-handoff` answers
   `{"kind": "chat-prompt-handoff", "accepted": true|false}`: the server asks the T3 Code
   installed here, through the same `t3` launcher the pairing runs (`t3 --version`), and
-  says yes only for a Lazurio fork release not older than the first one with the
-  hand-off on its channel (`chatPromptsSince` in `chat.ts`: stable
-  `0.0.45-lazurio.2`, released on 2026-10-04 with the overlay of Lazurio/t3code#36,
-  preview `0.0.45-preview.20261004.1`). A vanilla upstream
+  says yes for a Lazurio fork release, stable or preview (`chatTakesPromptsAt` in
+  `chat.ts`): every fork release an Environment runs carries the hand-off, which came
+  with the overlay of Lazurio/t3code#36. A vanilla upstream
   build, another shape, a missing launcher, a failure or a workstation (no Chat origin,
   nothing run) is no. The answer is kept five minutes. The page reads it once with the
   entry. Yes: the click opens Chat with the link and copies nothing. No: the click writes
@@ -962,7 +1058,7 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
   fetch or a wrong answer insert nothing.
 - **Tests.** `tests/launchpad-prompts.test.ts`: the prompt registry and its audience,
   the Organization a login names (case-insensitive, exactly one), the document, the
-  version rule and the cached `t3 --version` check (every failure no), the link's shape,
+  fork-release rule and the cached `t3 --version` check (every failure no), the link's shape,
   and HTTP: hosted behind the admission (401 without the session), the Organization Owner's document
   with `no-store`, GitHub asked for the bound login, 405 for POST, the same 404 for
   another id, Organization, query or someone who is no Organization Owner, an Organization Member's request and the Organization Owner's
@@ -1153,18 +1249,30 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   edges in every app where he starts, Buddy's figure 48 × 52 px standing free in the
   58 px launcher (F60's addendum of 2026-11-14). The person drags him anywhere and each
   app remembers the place (`buddy-place.ts`, `localStorage` `lazurio.buddy.place`); his
-  panel opens beside him. While the launcher is drawn in its corner the view sets
-  `--lazurio-buddy-clearance` on the document, the width of that corner at the right
-  edge, and removes it while he stands anywhere else. `elements.ts` wires it: the bubble only in the last connected
+  panel opens beside him. No page makes room for him: where he covers something, the
+  person moves him, and the view writes no `--lazurio-buddy-clearance` (F60's addendum
+  of 2026-12-09, #1016). `elements.ts` wires it: the bubble only in the last connected
   `<lazurio-buddy>`, the page's message, path and colour-scheme listeners only while the
   frame exists.
+- **Which pages host it.** The frame takes a context only from the Launchpad, T3 Code or
+  MausBot of an Environment or a Module's app there, `https://<app>.<base>.lazurio.io` with
+  any one label but `buddy`, `browser` and the gateway's own names (`buddyHostEnvironment`,
+  F60's addendum of 2026-12-09, host rule), and an Organization's Application,
+  `https://<application>.<organization>.lazurio.app` (`buddyHostApplication`, F60's addendum of
+  2026-12-10): there the context names no Environment, only the Application's Organization, and
+  Buddy's origin comes from the verified viewer, since the page has no shell document.
+- **Buddy's session from any page** (F60's addendum of 2026-12-10, A10): when his picture
+  did not load as the page came up, `buddy-session.ts` checks once that his origin is
+  reachable (`no-cors`, no cookies, `/signed-in`) and then sends the page top-level through
+  his Osobní Prostředí's sign-in and back, only before the person's input, outside frames,
+  on `lazurio.io` and once in ten minutes per site. Tests:
+  `tests/shell-buddy-session.test.ts`, `tests/shell-buddy-session-browser.test.ts`.
 - **A host moves it** with `--lazurio-buddy-right` and `--lazurio-buddy-bottom` on its
   `:root` (lengths; the panel follows), or hides it with `hidden`.
-- **A page may make room for it** where its own controls reach the corner: MausBot's
-  composer keeps `padding-right: var(--lazurio-buddy-clearance, 0px)`, which is set
-  only while the launcher is drawn in its corner, so a page without Buddy, or with
-  Buddy moved away, keeps its full width. T3 Code's composer keeps T3's own place
-  (F60's addendum of 2026-11-14): the person moves Buddy off it.
+- **No page makes room for it** (F60's addendum of 2026-12-09, #1016): T3 Code's
+  composer and every other page keep their own place, and the person moves Buddy off
+  what he covers. MausBot's composer still reads `var(--lazurio-buddy-clearance, 0px)`,
+  which is now always unset, so it keeps its full width.
 - **Check it in a browser** (root decision 0178): `bun scripts/preview-launchpad.ts
   personal cs <port> owner buddy` names Buddy's origin `https://buddy.example.lazurio.io`
   in the personal preview's entry; a browser automation routes
@@ -1195,7 +1303,10 @@ per page load (`src/shell/offline-guide.ts`): it registers the worker only with
 before, which then retires. The worker must stay updatable: keep its address,
 an answer there on every Launchpad (never a 404), `Cache-Control: no-cache`,
 `Service-Worker-Allowed: /` and the prelude's digest of the page; never add
-`importScripts`. Check it in Chromium with Playwright supplied externally:
+`importScripts`. Never use navigation preload either: in Firefox a failed
+preload fails the navigation, so the worker cannot answer with the guide, and
+the worker turns off a preload an earlier version enabled. Check it in
+Chromium with Playwright supplied externally:
 
 ```sh
 NODE_PATH=<directory with playwright> bun scripts/smoke-offline-guide.ts
@@ -1314,7 +1425,10 @@ matched them; `.cache`, `.git` and editor folders are the normal case. No
 allowlist, no planned slots, no `launchpad.gen3*.json`, no state: the CLI recomputes
 the catalog on every read, and the Launchpad keeps its last reading only while a watch
 of the directories it found tells of no change (`catalog-reading.ts`, F36's note of
-2026-10-20 (2)). A candidate that cannot be read keeps its typed reason
+2026-10-20 (2)). Nová karta's overview names its running Modules by that reading, taken
+once per overview. The module lifecycle never uses it: every verb reads anew, and the
+Launchpad's sweep reads once for the apps in use and once for the built apps, then
+names an app again before it puts it to sleep. A candidate that cannot be read keeps its typed reason
 (`canonical-documents-required`, `organization-conflict`, `template-not-runtime`,
 `organization-changed`, `organization-unavailable` for a link or a directory that is
 not the user's) and never hides the others; two candidates that declare the same
@@ -1617,59 +1731,6 @@ module's page carries its lifecycle
 presentation (tested in `tests/catalog-view.test.ts`), `src/launchpad/catalog-panel.ts`
 the DOM, drawn with `textContent` only.
 
-**Verification 2026-10-03 (F32 final addendum).** `tests/organization-catalog.test.ts`
-reads the same fixture Folder and checks that `alpha`'s modules, its root-level
-application among its workspace modules, form one list in declaration order with no
-`layout`, and that its `repositories` are only `firmware` and `connect`: the checked-out
-`infra` with its GitHub remote is not there. The HTTP answer equals the CLI's JSON,
-passes the page's shape check and carries no `layout`. `tests/catalog-view.test.ts`
-checks in both languages that an Organization has at most two sections, Workspace and
-Productionspace, the Workspace section being the very flat list with a root-level
-application in the middle where it is declared, an empty section not drawn and no
-"Organizace"/"Organization" heading; `tests/apps-view.test.ts` that the Apps home's
-sections are Workspace and Productionspace with their counts, and that a production
-repository's tile has no action and a muted note instead of a dot.
-
-**Verification 2026-10-03 (F32 first addendum, superseded).** `tests/organization-catalog.test.ts`
-reads the fixture Folder, whose Organization `alpha` has a root-level application
-(`mission-control`), three workspace modules, a checked-out `infra` with a GitHub
-remote and two productionspace repositories, `firmware` checked out with an SSH
-remote and `connect` not checked out. It checks every module's `layout` and the
-repositories with their checkout state and page. A productionspace directory without
-`.git` is not checked out, and a slot path decides the group, not the id. The HTTP
-answer equals the CLI's JSON and passes the page's shape check.
-`tests/catalog-view.test.ts` checks the groups the page draws in both languages: the
-order Organization, Workspace, Productionspace; modules before repositories; an empty
-group not drawn; every module in exactly one group; the Personalspace group without
-groups. It also checks that an answer whose layout, repositories or link is malformed
-is not drawn. The page was rendered in headless Chrome against a fixture Folder (see
-the pull request).
-
-**Verification 2026-10-02 (F32).** `tests/catalog-view.test.ts` checks the pure view
-the sidebar, the overview and both pages draw (`catalogTree`, `organizationFacts`,
-`moduleFacts`): a module of two declared Teams, one of an undeclared Team and one of
-none are each listed once in declaration order, the Personalspace group stays last,
-and no drawn text names a Team, its membership source or `teams-invalid`, in both
-languages. The CLI's Teams column and legacy-alias note keep their tests in
-`tests/organization-catalog.test.ts`. The home, the sidebar, an Organization page and a
-module page were driven in headless Chrome (Playwright) against a temporary
-workstation Folder with two Organizations, three Teams sharing modules and a
-Personalspace module: every module once, no Team subheader, heading or badge, no page
-errors.
-
-**Verification 2026-09-28.** Unit and HTTP tests (`tests/organization-catalog.test.ts`,
-`tests/catalog-view.test.ts`, `tests/launchpad-routes.test.ts`, the hosted test) use a
-fixture Folder with two Organizations (one `transition` with a module in two Teams,
-one canonical-only `current`), one invalid, one template, a linked candidate and a
-duplicated slug; both admission variants were run by flipping the one constant. The
-home was driven in headless Chromium (Playwright) against an isolated home, an empty
-PATH and a temporary fixture Folder, in English and Czech: no form or banner, four
-groups, a module under two Teams, no row actions, sidebar and body links to the
-Organization and module routes with focus on the heading, the breadcrumb, back and
-forward, a deep link with the token, an unknown route, Settings and Escape back,
-the narrow sheet, light and dark, without page errors. Screen-reader output was not
-qualified by a manual run.
-
 ## Module lifecycle
 
 Slice P5 of the Launchpad parity (shaping `docs/launchpad-parity.md` B3, B4, B6; root
@@ -1797,46 +1858,6 @@ tail on the page, and the retirement of `/api/apps/*`, `app-request`,
 `--organization-directory` and `--bun-executable`: they keep working unchanged for their
 tests and `scripts/smoke-application-ui.ts`. The seams are marked in
 `src/modules/module-operations.ts`.
-
-**Verification 2026-09-28.** `tests/module-operations.test.ts` over the catalog's
-fixture Folder: every refusal equal from the CLI and over HTTP; the Linux path against
-the in-memory user manager (`tests/fixtures/fake-service-manager.ts`) with the compiled
-process guard running the declared start check (start from the page, CLI and HTTP
-status equal, `already-managed`, logs, a Launchpad restart keeping the invocation, stop
-from the CLI, `toolchain-missing`); the hosted link from a recorded entry and its
-absence without one; the session path with a real synthetic app, `launchpad-required`
-and `logs-unavailable` from the CLI, and the app ending with its Launchpad. The unit
-policy transition (an older unit with `null` output is `service-unrecognized`) is in
-`tests/systemd-user-runner.test.ts`. The page was driven in headless Chromium against the
-compiled executable on macOS with a temporary home and Folder: Start, the healthy
-status with Open to the loopback URL, Stop, focus on the action, and no action on a
-module that cannot run. A real systemd user manager and journal (Ubuntu 24.04) were
-**not** exercised by this slice; that is C.5.
-
-**Verification 2026-10-02 (F34).** `tests/module-declared-preparation.test.ts` runs the
-real Bun, the compiled process guard and the in-memory user manager over fixture modules
-with the standard declaration on a fresh checkout (a lockfile, no `node_modules`):
-`lazurio module start` installs, checks, runs `prepare_script`, checks again and starts
-(package and lockfile unchanged); a prepared tree's next start checks once and runs no
-`prepare_script`; a check that passes after the install runs no `prepare_script`; a
-failing `prepare_script`, a lockfile the package no longer matches (no check runs) and a
-check that still fails are each named and start nothing; a nested application only
-checks. A tree installed for an earlier lockfile whose check passes (#114's last
-comment) is installed by a start through a session Launchpad, and the real app serves
-the dependency version the lockfile pins. `lazurio module prepare` prepares without starting,
-for a declared and an undeclared app, names the same failures, is refused beneath its
-running app and while another app runs, answers like `POST …/prepare`, and is
-`launchpad-required` where apps are session-owned. Under shortened deadlines the routes
-answer in time: a start queued behind a preparation answers `start-pending` (202 over
-HTTP) and goes on, a runner selection slower than the deadline answers
-`operation-failed` and starts nothing, and a status read that does not finish answers an
-unobserved `start-pending` while the start goes on. `tests/frozen-install-process.test.ts`
-covers the steps' order and failures in the Bun preparation itself,
-`tests/module-lifecycle.test.ts` the core's decisions with fake adapters, and
-`tests/organization-applications.test.ts` a fresh declared module started through the
-compiled Launchpad's session. A real systemd user manager and a real Remote Environment
-were **not** exercised; `scripts/smoke-application-service.ts` was updated for the new
-start and not run.
 
 ## Module creation (decision F52)
 
@@ -1968,36 +1989,17 @@ to its Teams), mounts it with the app's own `repository-db init` on `v3` (the ho
 `logs` to the module command, so `lazurio module prepare` fell to the catalog's usage
 (issue #114); every verb of `moduleVerbs` reaches it now, and `create` its own command.
 
-**Verification.** `tests/personal-module-create.test.ts`: the exact plan from a task
-worktree and from outside one, on a workstation and on a personal Remote Environment;
-the filesystem unchanged and only GitHub reads in the stub's log; leases of an
-Organization's module and of a personal module avoided; a declared pool; and every
-refusal above against Personalspaces as the install leaves them
-(`tests/fixtures/personalspace-template.ts`, the template's own files with their
-placeholders). The real run against a stub GitHub that creates bare repositories and the
-product's git: the repository created once and verified, `main` pushed with every
-planned file and the lockfile, the module placed as a clean checkout of it, the slot and
-the pool in the task worktree byte for byte, the Personalspace's tracked files
-unchanged; a creation that fails, is taken meanwhile, is public or of another account
-(nothing placed, nothing pushed); a failed push and a failed install (the run goes on); no
-Git identity (GitHub's noreply identity as author and committer, no configuration written) and
-neither identity (nothing created); the run's own refusals; and the CLI's lines and exit
-codes. `tests/module-create-cli.test.ts`: through `runCli`, the usage errors, the
-refusals by name, `module prepare` reaching the lifecycle and the help; and the plan end
-to end in a child process of `src/cli.ts` with a fake gh and the real git.
-`tests/content-github.test.ts`: `POST /user/repos` and its answers.
-`tests/personalspace-modules.test.ts`: a created module listed the same by the reader,
-`module list --json` and `POST /api/catalog`, naming no owner, and its status through the
-lifecycle. Starting a freshly created app needs its dependencies from the network, so
-the tests start held personal modules from a runnable fixture instead.
-
 ## Doctor
 
 Slice P8 of the Launchpad parity (shaping `docs/launchpad-parity.md` B9): the
 healthy-product readback of an Environment, the machine-readable preflight of C.2 step 4
 and the readback of C.3 item 4. One core, `collectDoctor` in `src/doctor/doctor.ts`;
 the terminal surface is `src/doctor/cli.ts`. `lazurio recover` stays the
-broken-product path with its evidence, prompt and issue; doctor points to it.
+broken-product path with its evidence, prompt and issue; doctor points to it. Doctor
+only checks: a repair, were one ever built, is a separate explicit operation with its
+own authority, preview and recovery conditions, and its structured errors and exit
+codes come from the real CLI and Launchpad consumers first (the accepted Doctor
+direction).
 
 **CLI.** `lazurio doctor [--folder <absolute Folder>] [--sign-in] [--routes] [--json]`. The Folder
 is `--folder`, the supervised unit's, or on a hosted Machine the declared operator's
@@ -2048,12 +2050,12 @@ characters escaped), Czech or English by the Folder's locale.
 | tools | `brain` | `brainStatus` (plan LZD-0033 R11a): who runs `gbrain.service` (Lazurio's marker, the interim installer's, Machines' global unit), `GET 127.0.0.1:3131/health`, Machines' handover mark `/etc/lazurio/brain-handover`, Lazurio's move record, and an MCP handshake with each key handed over beside the admin token; never the owner credential, never `fail`, never in `recover` | `ok` running the pin with every key working (context `toolVersion`); `warn brain-not-installed`, `brain-adoptable` (waits for its owner's `lazurio brain take-over`), `brain-outdated`, `brain-not-running`, `brain-stopped` (a move left it stopped for a person), `brain-key`, `brain-foreign`, `brain-keyword-only` (search by meaning is not on, or its local model does not answer on `127.0.0.1:3132`, so the memory finds pages by words only); `skipped brain-waits-machines` (no handover mark yet), `skipped brain-machines`, `skipped not-offered` (not a Personal Environment), `skipped handover-unreadable` |
 | organizations | `catalog` | `readFolderCatalog` | counts of the Organizations and their modules only: the Personalspace group is never counted or named; `warn catalog-unreadable` |
 | organizations | `organization` | catalog entry | `warn` with the Organization reason; a template `skipped template-not-runtime` |
-| organizations | `module` | catalog entry; for an absent module its slot's declaration and the synchronization record (issue #946) | `warn` with the module or Organization reason; `skipped` for an absent module not shared by intent: `module-not-shared` with `access=restricted` (an Organization Admin only slot, `excluded_by_role_scope`) or `access=repository-denied` (GitHub refused this identity the repository, or its access ended), `module-without-repository` for a slot naming no repository. A module that should be here and is not (not synchronized yet, a failed clone, an unknown state) stays `warn module-unavailable`, and so does one whose access declaration cannot be classified, even with a recorded denial |
+| organizations | `module` | catalog entry; for an absent module its slot's declaration and the synchronization record (issue #946) | `warn` with the module or Organization reason; `skipped` for an absent module not shared by intent: `module-not-shared` with `access=restricted` (an Organization Owner only slot, `excluded_by_role_scope`) or `access=repository-denied` (GitHub refused this identity the repository, or its access ended), `module-without-repository` for a slot naming no repository. A module that should be here and is not (not synchronized yet, a failed clone, an unknown state) stays `warn module-unavailable`, and so does one whose access declaration cannot be classified, even with a recorded denial |
 | launchpad | `launchpad-unit` | `collectRecovery` unit (Linux, supervised) | `fail unit-*`; `skipped no-user-manager`, `not-supervised` |
 | launchpad | `launchpad-health` | `collectRecovery` health socket, `answer` normal/recovery/none/unexpected | `fail launchpad-recovery-mode`, `launchpad-not-answering`, `launchpad-version-mismatch` |
 | machine | `machine-entry` | the recorded binding's `entry` on a hosted preset | `warn entry-not-recorded`; `skipped not-hosted` |
 | machine | `codex-app-server` | `observeCodexAppServer` ([F29](decisions.md#f29--entry-units-of-a-remote-environment-the-launchpad-t3-code-and-the-operators-codex-app-server)): `systemctl --user show` of `lazurio-codex-app-server.service`, then, when it is active, `codex app-server daemon version` from `~/.local/bin/codex` (10 s, PATH and HOME only); never `fail`, never in `recover` | `ok` when active and Codex answers `running`; `warn app-server-outdated` with `appServerVersion` and `cliVersion` when Codex answers `running` with two different versions (an app-server a client started over SSH outside the unit; replacing it is the user's call, `manual/troubleshooting.md`, issue #173), `warn daemon-not-running`, `warn daemon-state-unknown`, `warn unit-failed`, `unit-inactive`, `unit-not-loaded` (the next step is `systemctl --user start lazurio-codex-app-server.service`, or `lazurio install --service systemd-user --folder <Folder>` when the unit is missing); `skipped no-user-manager`, `not-supervised`, `not-hosted`, `codex-missing`, `user-manager-unreachable`, `unit-state-unknown` |
-| machine | `environment-browser` | `observeEnvironmentBrowser` ([F38](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway)): `systemctl --user show` of `lazurio-display.service`, `lazurio-browser.service` and `lazurio-browser-view.service`, then the browser's DevTools (`127.0.0.1:9222/json/version`) and the view (`127.0.0.1:<entry.browser.listen_port>/`), 3 s each, then every holder file in `$XDG_RUNTIME_DIR/lazurio-browser/holders` (`unreadableHolderFiles`, root decision 0191 point 32); never `fail`, never in `recover`, never `agent-browser doctor` (it cleans files) | `ok` when all three are active, both answer and every holder file can be read; `warn browser-unit-not-loaded`, `browser-unit-failed`, `browser-unit-inactive` with the `unit`, `warn browser-not-answering`, `browser-view-not-answering`, `warn browser-holder-unreadable` with the `files` (or the directory) it could not read: a file the hub read before keeps the tabs of its last reading until it can be read again, a file the hub has not read since the view started holds no tab, and doctor cannot tell the two apart; `skipped no-user-manager`, `not-supervised`, `not-hosted`, `browser-not-declared`, `user-manager-unreachable` |
+| machine | `environment-browser` | `observeEnvironmentBrowser` ([F38](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway)): `systemctl --user show` of `lazurio-display.service`, `lazurio-browser.service` and `lazurio-browser-view.service`, then the browser's DevTools (`127.0.0.1:9222/json/version`) and the view (`127.0.0.1:<entry.browser.listen_port>/`), 3 s each, then every holder file in `$XDG_RUNTIME_DIR/lazurio-browser/holders` (`unreadableHolderFiles`, root decision 0191 point 32), and where the browser's main process maps the local entry its managed policy (`browserPolicyPath`, F39's addendum of 2026-11-25); never `fail`, never in `recover`, never `agent-browser doctor` (it cleans files) | `ok` when all three are active, both answer and every holder file can be read; `warn browser-unit-not-loaded`, `browser-unit-failed`, `browser-unit-inactive` with the `unit`, `warn browser-not-answering`, `browser-view-not-answering`, `warn browser-holder-unreadable` with the `files` (or the directory) it could not read: a file the hub read before keeps the tabs of its last reading until it can be read again, a file the hub has not read since the view started holds no tab, and doctor cannot tell the two apart; `warn browser-policy-missing`, `browser-policy-unreadable` with the `path`, `browser-policy-incomplete` with the `path` and the `missing` filters, for a browser that maps the local entry without a complete policy (Machines#1589); `skipped no-user-manager`, `not-supervised`, `not-hosted`, `browser-not-declared`, `user-manager-unreachable` |
 | machine | `computer-use` | `observeComputerUse` ([F59](decisions.md#f59--computer-use-on-a-remote-environment-the-cua-drivers-daemon-on-the-screen-one-mcp-server-computer-for-every-agent)): `~/.local/bin/cua-driver` a regular executable, `systemctl --user show` of `lazurio-computer.service`, then the driver's own `cua-driver doctor --json` (15 s, on `DISPLAY=:1` with `XDG_SESSION_TYPE=x11`, the user manager's session bus, telemetry and update check off; on Linux it only reads), then `codex mcp get computer --json` and `~/.claude.json`; never `fail`, never in `recover` | `ok` when the unit is active, the driver's doctor reports an X11 display and a reachable AT-SPI bus and every installed harness has Lazurio's entry (context `toolVersion`, the driver's version, `codexMcp`, `claudeMcp`); `warn computer-driver-missing` (the next step is Machines' install of the pinned driver), `warn computer-unit-not-loaded`, `computer-unit-failed`, `computer-unit-inactive` (`systemctl --user status lazurio-computer.service`, or the same install again), `warn computer-doctor-unreadable` (no JSON answer in time), `warn computer-display-unavailable` (the display probe is not X11, or the X11 connection is an error; no windows yet is still X11), `warn computer-accessibility-unavailable` (no AT-SPI bus: `at-spi2-core`, `dbus-user-session` and `gdbus` are Machines' packages), `warn computer-agents-missing` with `codexMcp`/`claudeMcp` (an entry of that name that is not Lazurio's is `conflict` and stays); `skipped no-user-manager`, `not-supervised`, `not-hosted`, `browser-not-declared` (no screen), `user-manager-unreachable` |
 | machine | `chatgpt-apps` | `chatgptAppsCheck` ([F42's addendum of 2026-10-27](decisions.md#f42--integrace-one-catalog-for-the-environment-one-path-per-app-executors-api-behind-the-launchpad)): the Folder's policy (`chatgptAppsPolicyOf`) and the operator's `$CODEX_HOME/config.toml` (`observeCodexApps`, read only); never `fail`, never in `recover` | `ok` where ChatGPT's apps are allowed or Codex has them off (context `chatgptApps`, `decidedBy`, `codexApps`, `codexSuggestions`, `exceptions`); `warn chatgpt-apps-on` (not allowed and still on: `lazurio integrations chatgpt-apps apply`, or the Launchpad's next start), `warn chatgpt-suggestions-on` (apps off, but Codex still suggests plugins: the same repair), `warn chatgpt-apps-exception` (apps the person turned on by name stay on; Lazurio never changes them), `warn codex-config-unreadable`; `skipped not-hosted` (the person's own computer), `codex-absent` |
 
@@ -2064,17 +2066,6 @@ doctor does not know that.
 
 **Not in this slice.** The Launchpad surface `/settings/diagnostics` (B9) and child
 doctors of Organizations or modules.
-
-**Verification 2026-09-28.** `tests/doctor.test.ts` against a temporary install base,
-HOME and Folder with stand-in tools on a temporary PATH: a healthy fixture `ok` with
-nothing written, a pending transaction `broken`, a missing required tool `fail` and a
-missing recommended one `warn`, a module with an invalid default app and an unreadable
-Organization under a non-identifier name `warn`, the hosted binding against the same, a
-rewritten and a foreign handover and none, Recovery mode on the health socket, a
-verified newer release in Czech, usage, and the source CLI in a child process. Every
-JSON answer is checked against the tier-1 rules (ids, reasons, context rules, no string
-that is not an identifier, no path of the fixture) and every human answer row by row
-against the JSON.
 
 ## Gateway `ensure`
 
@@ -2166,33 +2157,10 @@ installs: the frozen install from the lockfile, declared preparation or not, and
 declared preparation whose check then fails its `prepare_script` (F25, F34); a module
 whose check still fails after it answers `prerequisites-not-ready`.
 
-**Verification 2026-09-28.** `tests/launchpad-ensure.test.ts` against the fixture Folder:
-the gateway's exact subrequest (headers from `ingress.ts:124-138`, the M2 `Host`), each
-header dropped or changed (loopback `Host`, module `Host`, no `Origin`, a module
-`Origin`, no `Sec-Fetch-Site`, no or forged cookie: 401), browser routes unchanged;
-unknown, invalid, app-less, invalid-default and ambiguous ids (nothing started, the
-valid second app of the invalid-default module neither); on the Linux path with the
-in-memory user manager a background fetch and a WebSocket reconnect only reporting, a
-navigation starting the default app (204, empty body, one unit, `lazurio module status`
-showing it with the entry's link), repeated requests never starting again, an explicitly
-stopped app starting on the next navigation, `toolchain-missing` as 409 with
-`operation: "start"`, a start still under way answering 503 `start-pending` and becoming
-204, three concurrent navigations joining one failing slow check (one run, three 409
-`prerequisites-not-ready`; since F34 after the start's install); on the session path a real synthetic app started by a
-navigation, served on its declared port and ending with its Launchpad; and a
-workstation Launchpad answering 404. `tests/launchpad-hosted-trust.test.ts` covers the
-internal-namespace rule of the admission. A real gateway, Caddy and oauth2-proxy were
-**not** exercised; that is C.5.
-
 ## Chat entry
 
-Slice P7 of the Launchpad parity (shaping `docs/launchpad-parity.md` B8). On a hosted
-Machine the sidebar starts with **Chat**, in T3 Code's "New thread" place: it opens this
-Machine's T3 Code, as the resident's Chat button does today
-(`R:launchpad/public/app.js:2257-2281`, `R:launchpad/src/t3-chat-lib.mjs`, decided in
-root DEV-6616). In the [target shell](#target-shell) this link becomes **Chat** in the
-switch Chat · Apps · Automate at the top of the left column; the Dashboard is not in the
-switch, the rail's logo opens it.
+The [parity report](launchpad-parity.md) records the original sidebar button.
+Today's switch follows the recorded `t3codeOrigin`. Changing the [client or distribution](#chat-and-shared-views) does not change the recorded address.
 
 **The Environment pairs its own browser (decision of the Organization Admin,
 2026-10-17).** This replaces the rule of 2026-09-21 from root DEV-6616: T3 Code opened
@@ -2219,32 +2187,26 @@ way it enters:
 - A public Environment's visitors (root decision 0204,
   [F55](decisions.md#f55--a-public-environment-a-demo-onboarding-a-quiet-notice-that-it-is-public-nothing-to-sign-in-to))
   always get the standard pairing.
-- Buddy's own T3 Code on the Osobní Prostředí asks the same path on his origin
-  ([F61's addendum of 2026-10-22](decisions.md#f61-addendum-of-2026-10-22-the-pairing-on-buddys-origin-his-own-runtime-a-final-wake-refusal)).
-  A request the gateway forwarded from exactly the recorded `buddyOrigin` (its
-  `X-Forwarded-Host` and `X-Forwarded-Proto`, [hosted entry](hosted-entry.md#the-t3-code-link-chat))
-  gets the standard pairing of his T3 Code: `t3 auth pairing create --base-dir
-  ~/.t3-buddy` with the same `standardPairingScopes`, never the operator pairing, run by
-  the runtime the unit `lazurio-t3-buddy.service` names in its `ExecStart`
-  (`src/buddy/t3-runtime.ts`), never the `t3` on PATH, which follows the Chat. Every
-  other request pairs the Chat as before.
+- Buddy's window on his own origin is a thread of the shared T3 Code, so a
+  pairing asked there is the Chat's, by the same rules: the operator pairing
+  where the installed T3 Code offers it, the standard one elsewhere and on a
+  public Environment.
 - Each pairing is labelled with the admitted user's Lazurio username, `Lazurio ·
   <username>`, so T3 Code's Settings → Connections shows whose browser each session is.
-- T3 Code's desktop and mobile apps pair with device tokens from T3's Settings →
-  Connections, on Environments reached over the tailnet. A public lane has no native
-  path; that is intended for now.
+- Direct web access needs no manual pairing. The old device-token procedure
+  from Settings → Connections is historical. Network reachability and a code
+  alone do not authorize a native session. See [native client pairing](native-chat-pairing.md)
+  and, separately, [links between servers](t3-links.md).
 
 **The click no longer pairs (addendum of 2026-10-31,
 [F36](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs)).**
 The Launchpad's click used to mint a pairing on the way, `POST /api/chat/pair`, and
 follow `<t3codeOrigin>/pair#token=…`: a round trip to the Launchpad and T3 Code's own
 pairing page before the app, so the switch took long and the page flashed three times
-(the Organization Admin's report). A T3 Code from `v0.1.0-lazurio.3` on pairs
-itself, so the click follows the plain `t3codeOrigin`: an unpaired browser is paired by T3 Code through
-`GET /.lazurio/chat/pairing`, a paired one (a session lasts 365 days) opens at once. The
-route `POST /api/chat/pair` is gone. A T3 Code older than `0.1.0-lazurio.3` would show
-its own pairing page instead, so this Platform must not reach an Environment below that
-floor.
+(the Organization Admin's report). T3 Code pairs itself (Lazurio/t3code#84), so the
+click follows the plain `t3codeOrigin`: an unpaired browser is paired by T3 Code through
+`GET /.lazurio/chat/pairing`. A paired browser still needs valid gateway admission. The
+route `POST /api/chat/pair` is gone.
 
 **What the resident did, and what is left.** The resident's button is hidden until
 `GET /api/chat` says Chat is configured (only behind a gateway); a click posts
@@ -2266,14 +2228,16 @@ launcher is first asked `t3 lazurio capabilities`, through the reader the provid
 refresh uses (`t3Offers` in `src/tools/ai-services.ts`); on a public Environment it is
 not asked. Only `operatorPairing: true` selects `t3 lazurio pairing`; anything else, a
 T3 Code without the command included, selects `t3 auth pairing create`. Both take
-`--base-dir ~/.t3 --ttl 60s --label "Lazurio · <username>"`, with only `Lazurio` where
-the admission names no Lazurio username. The standard call
+`--base-dir <home> --ttl 60s --label "Lazurio · <username>"`, with only `Lazurio` where
+the admission names no Lazurio username. On Linux the installed `t3code.service`
+user unit supplies the Chat home. Its `T3CODE_HOME` and the runtime in `ExecStart`
+must name the same directory under the user's home or pairing stops before running
+the CLI. Without this unit and on other platforms the default stays `~/.t3`.
+The standard call
 adds `--json`; `t3 lazurio pairing` always prints the same JSON and takes no `--json`,
-which T3's CLI would refuse as a flag it does not know (Lazurio/t3code#84). Before the
-standard call the launcher is asked `t3 --version`: from T3 Code v0.1.0 on, which takes
-`--scope`, the call adds one `--scope` for each of `standardPairingScopes`, which replaces
-T3's default set; an older T3 Code refuses the flag and pairs as before; with no version
-to read nobody is paired (`t3-pairing-failed`). The
+which T3's CLI would refuse as a flag it does not know (Lazurio/t3code#84). The
+standard call adds one `--scope` for each of `standardPairingScopes`, which replaces
+T3's default set; a T3 Code that refuses the flag pairs nobody (`t3-pairing-failed`). The
 username counts only by its own rule, so the label stays short plain text. The answer
 (`id`, `credential`, `label`, `scopes`, `expiresAt`) is read for `credential` and
 `expiresAt`, and nothing else of it is passed on. One function mints, for the
@@ -2284,9 +2248,9 @@ hosted, the fragment token locally):
 
 | Route | Answer |
 |---|---|
-| `GET /api/entry` | `{kind: "entry", entry: {launchpadOrigin, t3codeOrigin, moduleOriginTemplate, mausbotOrigin?, browserOrigin?} \| null}`: the recorded entry's public parts, read-only (`browserOrigin` offers [the right panel](#the-right-panel-the-environment-browser)); the auth endpoint, cookie name and port stay on the server. `null` on a workstation. Any other method: 405. Recovery mode answers it too. |
+| `GET /api/entry` | `{kind: "entry", entry: {launchpadOrigin, t3codeOrigin, moduleOriginTemplate, mausbotOrigin?, browserOrigin?, audience?, buddyOrigin?} \| null}`: the recorded entry's public parts, read-only (`browserOrigin` offers [the right panel](#the-right-panel-the-environment-browser)); the auth endpoint, cookie name and port stay on the server. `null` on a workstation. Any other method: 405. Recovery mode answers it too. |
 | `POST /api/chat/pair` | Removed by the addendum of 2026-10-31: answered as every unknown route is, `404 {error: "not-found"}` behind the same-origin rule of every state-changing request (`401` without it, Recovery mode's typed refusal in Recovery mode). Nothing runs. |
-| `GET /.lazurio/chat/pairing` | T3 Code's self-pairing (decision of 2026-10-17): `200` with exactly `{"kind":"chat-pairing","credential":"…","expiresAt":"…"}` and `Cache-Control: no-store`, minted for the admitted user as described above. Only a page's own script fetch: `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode` `cors` or `same-origin`, and neither `Sec-Purpose` nor `Purpose` naming a prefetch or prerender. Anything else, `403 {error: "not-allowed"}` with nothing run: a navigation (a bookmark, a link, a typed address), a subresource, a speculative load, another site, a request without Fetch Metadata. `409 {kind: "blocked", reason}` with `t3-launcher-missing` (no `t3` on PATH, nothing run) or `t3-pairing-failed` (a non-zero exit, a timeout of 15 s, output that is not JSON, a credential of another shape or no readable `expiresAt`); on Buddy's origin the same answers for his own T3 Code, and `409` with `buddy-t3-missing` (no unit of his T3 Code, a unit of another shape or its runtime missing, nothing run); a query: 400; any method but GET, HEAD included (it mints nothing): 405; `404` on a workstation. Recovery mode answers it with its plain page and mints nothing. |
+| `GET /.lazurio/chat/pairing` | T3 Code's self-pairing (decision of 2026-10-17): `200` with exactly `{"kind":"chat-pairing","credential":"…","expiresAt":"…"}` and `Cache-Control: no-store`, minted for the admitted user as described above. Only a page's own script fetch: `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode` `cors` or `same-origin`, and neither `Sec-Purpose` nor `Purpose` naming a prefetch or prerender. Anything else, `403 {error: "not-allowed"}` with nothing run: a navigation (a bookmark, a link, a typed address), a subresource, a speculative load, another site, a request without Fetch Metadata. `409 {kind: "blocked", reason}` with `t3-launcher-missing` (no `t3` on PATH, nothing run) or `t3-pairing-failed` (a non-zero exit, a timeout of 15 s, output that is not JSON, a credential of another shape or no readable `expiresAt`); on Buddy's origin the same answers, for the shared T3 Code his window is a thread of; a query: 400; any method but GET, HEAD included (it mints nothing): 405; `404` on a workstation. Recovery mode answers it with its plain page and mints nothing. |
 | `GET /api/chat/prompt-handoff` | `{kind: "chat-prompt-handoff", accepted}`: whether Chat on this Environment takes a prepared prompt by link ([prompt hand-off](#prompt-hand-off-to-chat)); `accepted: false` on a workstation without running anything. Any other method: 405. |
 
 **CLI.** `lazurio chat link [--folder <absolute Folder>] [--plain] [--json]`
@@ -2331,75 +2295,6 @@ refused pairing answers 409 with a reason instead of 502 with the resident's
 `t3_pairing_*` codes, as every blocked Platform answer. `lazurio chat link` came in a
 follow-up of the slice (above). Since the addendum of 2026-10-31 the click itself no
 longer pairs, as the resident's did.
-
-**Verification 2026-09-28.** `tests/launchpad-chat.test.ts`: a hosted Folder from the
-handover fixture behind a fake auth endpoint (`/api/entry` 401 without the cookie, the
-public parts byte for byte with the auth values absent, 405 for `POST`), a fake launcher
-on a private PATH (missing: nothing run; 401 without same-origin; the resident's exact
-arguments, `HOME` and `PATH` only, the pair URL on the recorded origin; a failing call
-whose stderr holds the credential, non-JSON output and a short credential: one reason,
-the credential absent from the answer; nothing written in the home), a workstation
-(`entry: null` behind the token, no pairing route, nothing run), the page's parsers, the
-markup (hidden, outside every view) and a scan that no source under `src/launchpad`
-builds an origin or hostname from labels. `tests/launchpad-recovery-page.test.ts`: Recovery
-mode answers `/api/entry` behind the admission and refuses the pairing route;
-`tests/recovery-view.test.ts`: the Recovery page's link. Driven in headless Chromium on
-macOS against a workstation Launchpad, with `/api/entry` and `/api/chat/pair` stubbed
-for the hosted case: absent on the workstation; `href` the recorded origin on the home,
-Settings and the Recovery page; a click landing on the pair URL, and on the plain origin
-when the pairing is refused. A real gateway, a real T3 Code and the launcher of
-DEV-6624 were **not** exercised; that is C.5 items 10 and 14.
-`tests/chat-link-cli.test.ts` (the CLI): a hosted Folder from the handover fixture with a
-fake launcher on a private PATH (the pairing link on the recorded origin, the resident's
-exact arguments, human and `--json` answering the same link, nothing written in the
-home), the launcher missing (the plain origin with `t3-launcher-missing`, nothing run), a
-failing call whose stderr holds the credential (`t3-pairing-failed`, the credential in
-neither stream), `--plain` (nothing run), a workstation Folder and no Folder (exit 10,
-`not-hosted`), usage and an unreadable Folder, and the real command line in a child
-process with `HOME`, `PATH` and XDG in temporary directories (the link alone on stdout,
-no token on stderr).
-
-**Verification 2026-10-17 (the self-pairing).** `tests/launchpad-chat.test.ts`, behind
-the same fake auth endpoint, which names a Lazurio username where a test needs one, and
-with a fake launcher that answers `t3 lazurio capabilities` with or without
-`operatorPairing` and, as T3's CLI, refuses a `--json` to `t3 lazurio pairing`. A
-page's own fetch, sent with the Launchpad's Host, the session cookie and a script's
-Fetch Metadata, as the gateway forwards it: 200 without a redirect, exactly the JSON
-document, `no-store`, T3's id, label and scopes not passed on, `t3 lazurio pairing`
-without `--json` labelled `Lazurio · <username>`, and the click minting through the
-same calls. The
-refusals, each with nothing run: no session, a refused session, T3 Code's own Host, no
-Fetch Metadata, another site, a sibling site, a typed address, a navigation, a
-subresource, `Sec-Purpose` and `Purpose` prefetches and a prerender, a query, HEAD and
-POST. A public Environment's visitor gets the standard call, and T3 Code is not asked
-for its capabilities. A Team Environment's user gets the operator call. Without `t3`,
-or with a failing, unreadable, misshaped or expiry-less answer: 409 with one reason and
-never the output. On a workstation: 403 without the token, 404 with it. As unit tests,
-without a server: the label (only a Lazurio username, at most 49 characters), the Fetch
-Metadata rule and the command chosen for every answer of the capabilities: `true`,
-`false`, `"true"`, `1`, none, no `lazurio` command, not JSON, an array, a timeout or a
-failed call. `tests/launchpad-recovery-page.test.ts`: Recovery mode answers the
-self-pairing with its plain page. `tests/chat-link-cli.test.ts`: the CLI's calls with
-the capabilities first and the label `Lazurio`. The provider refresh reads the
-capabilities through the same `t3Offers`; its tests are unchanged and pass. A real
-gateway, a real T3 Code with the fork's self-pairing and a real browser were **not**
-exercised, and neither was how long the two `t3` calls take on an Environment against
-the client's five seconds.
-
-**Verification 2026-10-31 (the click without a pairing).** `tests/launchpad-app-click.test.ts`
-drives the hosted Launchpad in headless Chrome behind a loopback stand-in for the gateway
-that records every request; the apps' origins are answered inside the browser. A plain
-click on Chat and on Automate lands on exactly `<origin>/`; after the click the Launchpad
-gets no request under `/api/chat/` or `/api/mausbot/`, and no pairing route is asked in the
-whole visit. Other requests of the page (its own background reads) are not asserted. With the page's old click restored
-it fails, listing `POST /api/chat/pair`. `tests/launchpad-chat.test.ts` and
-`tests/launchpad-mausbot.test.ts`: `POST /api/chat/pair` and `POST /api/mausbot/pair`
-answer byte for byte what an unknown sibling route answers, with and without the
-same-origin proof, and run or ask nothing; the self-pairings mint as before, the
-standard call's exact arguments now asserted on T3 Code's own request; the prompt link
-is the plain origin with exactly the two fragment parameters. `tests/chat-link-cli.test.ts`:
-the plain origin with and without `--plain`, even with a launcher that would pair, which
-is never run. A real gateway, a real T3 Code and a real MausBot were **not** exercised.
 
 ## Lazurio MausBot entry
 
@@ -2462,19 +2357,6 @@ or passed on, and nothing is recorded. A server that treats loopback as a servic
 **Page.** `mausbotHref` in `src/launchpad/chat-view.ts` accepts the origin only in the
 recorded shape. The link's `href` is `mausbotOrigin` itself, and a click follows it as a
 link does, with nothing asked on the way, as Chat does. There is no CLI of its own yet.
-
-**Verification.** `tests/launchpad-mausbot.test.ts`: the handover member on both branches
-and its refusals, the binding projection (both fields or neither, an older entry byte for
-byte), the pairing call against a fake OpenMausBot on loopback (the exact request, loopback
-`Host`, no `Origin` or forwarded headers; 403, 500, a redirect, non-JSON, `null`, no
-code, a code of another shape, a slow answer, nothing listening; the code absent from
-every refusal), the hosted routes behind the admission, the self-pairing (its exact answer
-and `no-store`, the removed click route asking MausBot nothing, every request that is not a
-page's own fetch refused with nothing minted, the method, query and 404 refusals, both
-blocked reasons with the code absent), and the page's parsers and markup. The Recovery
-mode test (`tests/launchpad-recovery-page.test.ts`) asks the self-pairing too.
-A real gateway and a real Lazurio MausBot were **not** exercised: the handover member
-waits for the Machines release that writes it.
 
 ## Tools section
 
@@ -2783,13 +2665,7 @@ Pure view logic lives in `src/launchpad/tools-view.ts` and is tested without a
 DOM (`tests/tools-view.test.ts`); `src/launchpad/tools-panel.ts` holds the DOM and
 renders every server and tool value with `textContent`. HTTP behavior is tested in
 `tests/launchpad-tools.test.ts` and `tests/launchpad-curated.test.ts` with fake tools
-on a private PATH, a temporary home and a fake official source. On 2026-09-28 the Settings layout was driven in headless Chromium (Playwright) against
-a temporary Folder, fake tools on a private PATH and a temporary home: routes, deep
-links, back/forward, Escape, focus after navigation, the narrow sheet, the gh dialog
-(focus to its title, Escape, focus back to the row), enable with Undo and a Czech
-round trip, light and dark, without page errors; the update pill and the shared
-Environment were shown by intercepting their answers in the browser. Screen-reader
-output and the clipboard path have not been qualified by a recorded manual run.
+on a private PATH, a temporary home and a fake official source.
 
 ## SSH from your devices
 
@@ -2805,16 +2681,6 @@ part `src/launchpad/ssh-view.ts` (`tests/ssh-view.test.ts`) and its DOM
 `src/launchpad/ssh-panel.ts`. `startLaunchpad` takes the SSH host as its last
 trusted-composition argument, so a preview runs against a temporary home, a host key file
 and a tailnet answer of its own and never touches the real `~/.ssh`.
-
-On 2026-10-12 the section was driven in headless Chrome (Playwright, the installed
-Chrome) against such a preview: the page and its navigation, a private key and an
-options prefix refused beside the key field, a key `ssh-keygen` had just created added
-(its fingerprint as `ssh-keygen -lf` prints it, the marked line in the temporary
-`authorized_keys`), the config block and the known_hosts line read from their
-`data-ssh-block` and accepted by OpenSSH itself (`ssh -G -F`, `ssh-keygen -F`), Copy, the
-two-step Remove, a key added outside Launchpad shown without Remove, a 390 px wide
-screen, and Czech, without page errors. A real Remote Environment, its network grant and
-`ssh <alias> true` from a device are not part of that check.
 
 ## Vault (Apps → Trezor)
 
@@ -3056,7 +2922,7 @@ folder itself) and `/files/<name>/<name>` (a folder below it), each name
 percent-encoded; they are page routes like the catalog's, served by the same bundled
 page locally (`pagePaths` holds `/files` and `/files/*`) and, behind a gateway, after the
 admission, where a path that names a regular file is its download instead
-([hosted entry](hosted-entry.md#files-links-decision-f34)). The page reads its route
+([hosted entry](hosted-entry.md#files-links-decision-f35)). The page reads its route
 with the same path rules as the server (`src/files/rules.ts`); a path they refuse opens
 the Documents folder itself, and the server checks every path again on its platform.
 
@@ -3097,20 +2963,22 @@ again after each upload into it; a finished upload is read out once in a screen-
 live region. A 401 behind a gateway re-enters through the sign-in.
 
 **CLI.** `lazurio files link <path> [--folder <absolute Folder>] [--json]` prints the
-link of a file or folder in `~/Documents` with the same rules and Documents adapter:
-`<Launchpad origin>/files/<path>` where the Folder records an entry, the absolute path
-otherwise; a path outside `~/Documents`, hidden or missing is refused with exit 2
-(`tests/files-link-cli.test.ts`). Agents hand that link over (F35 point 8).
+link of a file or folder in `~/Documents` or `~/Downloads` with the same rules and
+adapter: `<Launchpad origin>/files/<path>`, or `/downloads/<path>` for `~/Downloads`,
+where the Folder records an entry, the absolute path otherwise; a path outside both,
+hidden or missing is refused with exit 2 (`tests/files-link-cli.test.ts`). Agents hand
+that link over (F35 point 8).
+
+**The Downloads folder** (F35's addendum of 2026-12-03). "Dokumenty" and "Stažené" above
+the path switch between `~/Documents` (`/files`) and `~/Downloads` (`/downloads`); the
+page and its requests are the same, the API routes carry `place=downloads`, and an upload
+goes to the place it began in.
 
 Pure view logic lives in `src/launchpad/files-view.ts` and is tested without a DOM
 (`tests/files-view.test.ts`); `src/launchpad/files-panel.ts` holds the DOM and renders
 every server value with `textContent`. HTTP behavior is tested in
 `tests/launchpad-files.test.ts` against a temporary home, locally and behind a fake auth
-endpoint. On 2026-10-03 the page was driven in headless Chrome (Playwright, the installed
-Chrome) against a temporary Folder and home: the Documents folder, a task folder, an
-upload with its progress and a taken name, the drop overlay, an empty and a missing
-folder, light and dark, a 390 px wide screen with its sheet, and Czech, without page
-errors.
+endpoint.
 
 ## The right panel: the Environment browser
 
@@ -3284,17 +3152,34 @@ their user, and since [F27's addendum of 2026-10-30](decisions.md#addendum-2026-
 account, signed in by its responsible user. A Team Environment acts through the
 Organization's app, its basics are the Organization's, and it gets none of it.
 
+- **A first task in Chat** (0201, F36, #421). An admitted member of an assigned Work
+  Environment can open the same Chat as the sidebar from the AI step and either GitHub
+  prompt. The link needs a connected AI account and matching Chat
+  destinations in the entry and the current shell. A reported Chat failure hides it.
+  It passes no prompt and leaves the remaining basics visible. The current assignment
+  and entry rule ([0245](decision-register.md#0245--who-is-who-in-an-organization-its-deployment-repo-holds-the-boundaries-of-trust-and-lazurio-auth-holds-their-use)) still applies. Signing in to the local GitHub CLI is separate.
+  In the target of [0254](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows) point 15, only Personal Environment entry requires
+  a linked GitHub account. See [GitHub identity](github-identity.md). Opening
+  Chat grants no source access.
+  [F51](decisions.md#f51--managed-chat-starts-in-the-folder-platform-owns-the-model-recommendation) manages the Folder project and model recommendation. Provider CLI
+  sign-in follows [0181](decision-register.md#0181--direct-ai-access) and [0201](decision-register.md#0201--environment-onboarding-the-basics-first-ai-first-cli-sign-in-in-the-environment-browser-and-a-lasting-lazurio-sign-in). A recommended model proves no sign-in.
 - **The basics** (0201 point 1): an AI an agent can work with, GitHub signed in as the
   user, and the content (the Organization, on the personal Environment the
   Personalspace). They are read live, never stored, in the order AI → GitHub → content
   (`nextBasic` in `first-run.ts`):
   - the AI from `GET /api/ai` (`src/tools/ai.ts`, `src/tools/ai-probe.ts`): Codex's own
-    app-server answers `account/read` (a ChatGPT sign-in or an API key works;
-    `requiresOpenaiAuth: false` is the Organization's AI pool, whose provider needs no
-    OpenAI sign-in, so the step is done without the user; an error that says the OpenAI
+    app-server answers `account/read`. In [ba2597b6](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/ai.ts),
+    `organization` and `connected` both complete the step and enable the demo.
+    Either Codex or Claude can set the aggregate state to `organization`.
+    The [login check](https://github.com/Lazurio/LazurioPlatform/blob/ba2597b6aa684847ad5d320812418cff082fdf3a/src/tools/login.ts#L1422-L1431)
+    reads the requested provider separately. Only Codex's own `provided`
+    reading triggers that refusal for Codex. If only Claude reports `provided`,
+    a signed-out Codex can still start sign-in.
+    Direct sign-in alone is the pending target under 0181.
+    An error that says the OpenAI
     sign-in no longer works reads signed out with `lapsed`, and the step offers the
-    sign-in again), Claude Code answers
-    `claude auth status --json`. `organization` or `connected` is done; `missing` only
+    sign-in again. Claude Code answers
+    `claude auth status --json`. `missing` only
     when every CLI answered (signed out or not installed); `unknown` (no answer) is
     never claimed missing and holds nothing back. The server keeps an answer a minute;
     `?fresh=1` (Začínáme's "Zkontrolovat znovu") asks now. The sign-in itself
@@ -3426,7 +3311,12 @@ Organization's app, its basics are the Organization's, and it gets none of it.
   ("Nastavení" · "Začínáme tu najdete kdykoli."). Every
   bubble but the last offers **"Dokončím později"**, which puts it away for the current
   view only: until the basics exist the tour is back on the next page load, and Začínáme
-  never goes away. It steps aside while a dialog or the Environment browser is open and
+  never goes away. On a stop that leads to Buddy's step (the gear, Začínáme, his step)
+  it also puts his step off in this browser (`lazurio.buddy-later:<Environment id>`,
+  Matěj 2026-11-29): from then the tour, the line in Apps and Začínáme's focus lead to
+  the AI, GitHub and the content first, and to his step again once they are done, when
+  "Dokončím později" is for the view only, as on every basic. His step stays first in
+  Začínáme and in the count, and his avatar and window stay where they are. It steps aside while a dialog or the Environment browser is open and
   waits while its element is not on the page (a preparation that runs).
 - **Where the bubble stands** (`src/shell/guide-placement.ts`, which the guide shares
   since F56; Lazurio/LazurioPlatform#461): one
@@ -3496,7 +3386,9 @@ Organization's app, its basics are the Organization's, and it gets none of it.
 - **Tests.** `tests/first-run.test.ts` (the basics and their order, the tour's stops and
   words, "Dokončím později", the stored progress, the line per state, where a stop
   leads, GitHub's fact, the fragment), `tests/start-view.test.ts` (Začínáme's steps,
-  the count and the optional rows), `tests/ai-status.test.ts` (the CLIs' answers, the
+  the count, optional rows, provider actions and first-task eligibility), the
+  [first-task browser checks](acceptance.md#first-task-in-an-assigned-work-environment),
+  `tests/ai-status.test.ts` (the CLIs' answers, the
   probe over fake processes and fake CLIs, `GET /api/ai`),
   `tests/content-client.test.ts` (the client against stubs of the fixed API),
   `tests/content-view.test.ts` (steps, the stop and where it leads, the prompt),

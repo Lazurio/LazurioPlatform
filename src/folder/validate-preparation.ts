@@ -1,5 +1,10 @@
 import { planFolderChange } from "./change-profile";
-import { type OutputPath, outputPaths } from "./outputs";
+import {
+  type OutputPath,
+  outputPaths,
+  ownedOutputPaths,
+  recordedOutputPaths,
+} from "./outputs";
 import { recordedFile } from "./reconcile";
 import {
   enabledTools,
@@ -12,7 +17,9 @@ import {
 } from "./state";
 
 export type FileIdentity = Readonly<{ dev: string; ino: string }>;
-export type OutputIdentities = Readonly<Record<OutputPath, FileIdentity>>;
+export type OutputIdentities = Readonly<
+  Partial<Record<OutputPath, FileIdentity>>
+>;
 // The identities before a change: null for an output the previous manifest
 // does not own, which the change creates.
 export type PreviousIdentities = Readonly<
@@ -31,12 +38,13 @@ function identity(input: unknown): FileIdentity {
   return Object.freeze({ dev: value.dev, ino: value.ino });
 }
 
-export function parseOutputIdentities(input: unknown): OutputIdentities {
-  const value = stateFields(input, outputPaths);
+export function parseOutputIdentities(
+  input: unknown,
+  paths: readonly OutputPath[],
+): OutputIdentities {
+  const value = stateFields(input, paths);
   return Object.freeze(
-    Object.fromEntries(
-      outputPaths.map((path) => [path, identity(value[path])]),
-    ),
+    Object.fromEntries(paths.map((path) => [path, identity(value[path])])),
   ) as OutputIdentities;
 }
 
@@ -46,10 +54,10 @@ export function parsePreviousIdentities(
   input: unknown,
   recorded: Readonly<Partial<Record<OutputPath, string>>>,
 ): PreviousIdentities {
-  const value = stateFields(input, outputPaths);
+  const value = stateFields(input, ownedOutputPaths);
   return Object.freeze(
     Object.fromEntries(
-      outputPaths.map((path) => {
+      ownedOutputPaths.map((path) => {
         if (recorded[path] !== undefined) return [path, identity(value[path])];
         if (value[path] !== null)
           throw new Error("Invalid transaction file identity");
@@ -74,7 +82,7 @@ export async function validatePreparation(
   preferencesInput: unknown,
   manifestInput: unknown,
   markerInput: unknown,
-  stagedContents: Readonly<Record<OutputPath, string>>,
+  stagedContents: Readonly<Partial<Record<OutputPath, string>>>,
 ) {
   const before = stateFields(beforeInput, [
     "schemaVersion",
@@ -112,7 +120,10 @@ export async function validatePreparation(
     before.outputIdentities,
     previousManifest.outputs,
   );
-  const stagedIdentities = parseOutputIdentities(marker.outputIdentities);
+  const stagedIdentities = parseOutputIdentities(
+    marker.outputIdentities,
+    recordedOutputPaths(manifest.outputs),
+  );
   const previousPreferencesIdentity = identity(before.preferencesIdentity);
   const previousManifestIdentity = identity(before.manifestIdentity);
   const stagedPreferencesIdentity = identity(marker.preferencesIdentity);
@@ -137,6 +148,11 @@ export async function validatePreparation(
     {
       agentVoice: preferences.agentVoice ?? null,
       ownInstructions: preferences.customInstructions,
+      roleInstructions: {
+        chat: preferences.roleInstructions?.chat?.text ?? "",
+        buddy: preferences.roleInstructions?.buddy?.text ?? "",
+      },
+      messagesWithoutApproval: preferences.messagesWithoutApproval === true,
       preset: preferences.preset.name,
       profile: preferences.profile,
       machine: preferences.machine,
@@ -159,7 +175,7 @@ export async function validatePreparation(
     JSON.stringify(parseInstructionManifest(marker.manifest)) !==
       JSON.stringify(manifest) ||
     outputPaths.some(
-      (path) => stagedContents[path] !== plan.desired[path].content,
+      (path) => stagedContents[path] !== plan.desired[path]?.content,
     )
   )
     throw new Error("Transaction does not match regenerated transition");

@@ -96,6 +96,7 @@ export async function declaredToolsOf(
     owner.organization,
     git,
     published,
+    owner.organizationId,
   );
   if (read.kind === "invalid")
     return Object.freeze({
@@ -142,6 +143,7 @@ export async function provisionDeclaredTools(
       path: tools.path,
       home: tools.home,
       xdg: tools.xdg,
+      network: tools.network,
       platform: tools.platform,
       run: tools.run,
       onStep,

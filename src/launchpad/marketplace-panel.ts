@@ -8,11 +8,13 @@ import {
   adoptionPromptId,
   adoptionRequestPrompt,
   adoptionRequestPromptId,
+  adoptsPersonally,
   builtInMarketplace,
   type MarketplaceCatalog,
   type MarketplaceLocale,
   type MarketplaceOffer,
   offerById,
+  personalModuleOf,
   screenshotsFor,
   screenshotUrl,
   seedsOf,
@@ -23,15 +25,23 @@ import {
 } from "./marketplace-refresh";
 import type { MessageKey } from "./messages";
 import type { PageRoute } from "./routes";
+import { silkStage } from "./silk";
 
 type Copy = Readonly<Record<MessageKey, string>>;
 
 /** An Organization an offer may go to: bound to a GitHub login, with its
  * slug in this Folder. */
-type Target = CatalogOrganization & {
+type OrganizationTarget = CatalogOrganization & {
   forgeLogin: string;
   organization: string;
 };
+
+/** Where an offer may go (root decision 0261): an Organization, or the
+ * personal space of its verified holder; `key` is the GitHub login the
+ * prompt route is asked with, the Organization's or the holder's. */
+type Target =
+  | Readonly<{ key: string; organization: OrganizationTarget }>
+  | Readonly<{ key: string; organization: null }>;
 
 // The Marketplace page (plan DEV-6593, marketplace.ts): `/marketplace` is
 // Šablony aplikací with the card of each offer, `/marketplace/<offer>` its
@@ -77,6 +87,13 @@ export function createMarketplacePanel(
     /** Whether this is a Personal Environment, or the Folder has a personal
      * space. */
     personalSpace: () => boolean;
+    /** The GitHub login of the personal space's verified holder (#186), as
+     * the content routes last said it; null when there is none or it is not
+     * decided; none without a personal space. */
+    holder?: () => string | null;
+    /** The offers that adopt into the personal space (marketplace.ts
+     * `personalAdoptionSince`, its default); a test seam. */
+    personalAdoption?: Readonly<Record<string, string>>;
     /** GitHub's answer of what the person is in an Organization. */
     role: (
       organization: CatalogOrganization,
@@ -216,15 +233,39 @@ export function createMarketplacePanel(
     return node;
   };
 
-  /** The Organizations an offer may go to: those of this Folder bound to a
-   * GitHub login, with a slug the brief's command names them by, as the
-   * prompt route accepts them (prompts.ts). */
-  const targets = (): readonly Target[] =>
-    (options.catalog()?.organizations ?? []).filter(
-      (organization): organization is Target =>
-        organization.forgeLogin !== undefined &&
-        organization.organization !== null,
-    );
+  /** Where an offer may go: the personal space of its verified holder,
+   * first, for an offer whose release adopts there (root decision 0261,
+   * marketplace.ts `adoptsPersonally`), and the Organizations of this Folder
+   * bound to a GitHub login, with a slug the brief's command names them by,
+   * as the prompt route accepts them (prompts.ts). */
+  const targets = (offer: MarketplaceOffer): readonly Target[] => {
+    const holder = options.holder?.() ?? null;
+    const personal: Target[] =
+      holder !== null &&
+      options.catalog()?.personalspace !== undefined &&
+      adoptsPersonally(offer, options.personalAdoption)
+        ? [{ key: holder, organization: null }]
+        : [];
+    return [
+      ...personal,
+      ...(options.catalog()?.organizations ?? [])
+        .filter(
+          (organization): organization is OrganizationTarget =>
+            organization.forgeLogin !== undefined &&
+            organization.organization !== null,
+        )
+        .map((organization) => ({
+          key: organization.forgeLogin,
+          organization,
+        })),
+    ];
+  };
+  /** The words of a target: the Organization's name, or the personal
+   * space. */
+  const targetName = (chosen: Target) =>
+    chosen.organization === null
+      ? options.copy().marketTargetPersonalSpace
+      : organizationName(chosen.organization);
 
   function render(route: PageRoute = options.route()) {
     if (route.view !== "marketplace") {
@@ -275,8 +316,17 @@ export function createMarketplacePanel(
     link.dataset.route = "";
     const first = shotsOf(offer)[0];
     if (first !== undefined) {
+      // The app's window, with the release's first screen, rising out of
+      // blue silk seeded by the offer (prototype, Anna 2026-11-20).
       const shot = element("span", "market-card-shot");
-      shot.append(first.image(""));
+      const frame = element("span", "shot-window");
+      const bar = element("span", "shot-window-bar");
+      bar.setAttribute("aria-hidden", "true");
+      const dots = element("span", "shot-window-dots");
+      dots.append(element("i"), element("i"), element("i"));
+      bar.append(dots, element("span", "shot-window-address", offer.module));
+      frame.append(bar, first.image(""));
+      shot.append(silkStage(offer.id), frame);
       link.append(shot);
     }
     const text = element("span", "market-card-body");
@@ -319,7 +369,15 @@ export function createMarketplacePanel(
       heading(offer.title[locale]),
       element("p", "market-summary", offer.summary[locale]),
     );
-    const add = element("button", "primary market-add", copy.marketAdd);
+    // Only the personal space to go to: its own words.
+    const only = targets(offer);
+    const add = element(
+      "button",
+      "primary market-add",
+      only.length > 0 && only.every((entry) => entry.organization === null)
+        ? copy.marketAddPersonal
+        : copy.marketAdd,
+    );
     add.type = "button";
     add.setAttribute("aria-haspopup", "dialog");
     add.addEventListener("click", () => open(offer));
@@ -343,8 +401,8 @@ export function createMarketplacePanel(
     return view;
   }
 
-  /** The app's real screens: one large, the others as thumbnails that
-   * show it instead. */
+  /** The app's real screens: one large, rising out of the card's blue silk,
+   * the others as thumbnails that show it instead. */
   function screens(offer: MarketplaceOffer) {
     const all = shotsOf(offer);
     const first = all[0];
@@ -353,7 +411,7 @@ export function createMarketplacePanel(
     const view = element("div", "market-shots");
     const large = element("div", "market-shot-large");
     const current = all.find((entry) => entry.key === shown) ?? first;
-    large.append(current.image(current.alt));
+    large.append(silkStage(offer.id), current.image(current.alt));
     const thumbs = element("div", "market-thumbs");
     if (all.length > 1)
       for (const { key: name, alt, image } of all) {
@@ -409,18 +467,29 @@ export function createMarketplacePanel(
       return;
     }
     if (offer === null || chosen === null || busy) return;
-    const asking = roles.get(chosen.forgeLogin) === "member";
-    const text = (asking ? adoptionRequestPrompt : adoptionPrompt)(
-      offer,
-      seed,
-      {
-        name: organizationName(chosen),
-        login: chosen.forgeLogin,
-        slug: chosen.organization,
-      },
-      options.copy(),
-      options.locale(),
-    );
+    const organization = chosen.organization;
+    const asking = organization !== null && roles.get(chosen.key) === "member";
+    const text =
+      organization === null
+        ? adoptionPrompt(
+            offer,
+            seed,
+            { kind: "personal", login: chosen.key },
+            options.copy(),
+            options.locale(),
+            options.personalAdoption,
+          )
+        : (asking ? adoptionRequestPrompt : adoptionPrompt)(
+            offer,
+            seed,
+            {
+              name: organizationName(organization),
+              login: organization.forgeLogin,
+              slug: organization.organization,
+            },
+            options.copy(),
+            options.locale(),
+          );
     if (text === null) return;
     busy = true;
     const started = showing;
@@ -432,7 +501,7 @@ export function createMarketplacePanel(
           offer,
           seed,
         ),
-        organization: chosen.forgeLogin,
+        organization: chosen.key,
         text,
       })
       .then(
@@ -461,20 +530,18 @@ export function createMarketplacePanel(
       });
   });
 
-  /** The chosen Organization, the first one until a person picks. */
-  function chosenTarget() {
-    const choices = targets();
-    if (
-      target === null ||
-      !choices.some((entry) => entry.forgeLogin === target)
-    )
-      target = choices[0]?.forgeLogin ?? null;
-    return choices.find((entry) => entry.forgeLogin === target) ?? null;
+  /** The chosen target, the first one until a person picks. */
+  function chosenTarget(): Target | null {
+    if (adding === null) return null;
+    const choices = targets(adding);
+    if (target === null || !choices.some((entry) => entry.key === target))
+      target = choices[0]?.key ?? null;
+    return choices.find((entry) => entry.key === target) ?? null;
   }
 
   /** Asks once per showing what the person is in the chosen Organization;
    * the dialog draws again when the answer changes what it says. */
-  function askRole(chosen: Target) {
+  function askRole(chosen: OrganizationTarget) {
     const login = chosen.forgeLogin;
     if (asked.has(login)) return;
     asked.add(login);
@@ -492,13 +559,20 @@ export function createMarketplacePanel(
 
   function drawDialog(offer: MarketplaceOffer) {
     const copy = options.copy();
-    const choices = targets();
+    const choices = targets(offer);
     const chosen = chosenTarget();
-    if (chosen !== null) askRole(chosen);
-    const asking = chosen !== null && roles.get(chosen.forgeLogin) === "member";
-    dialogTitle.textContent = fill(copy.marketAddTitle, {
-      title: offer.title[options.locale()],
-    });
+    if (chosen?.organization != null) askRole(chosen.organization);
+    const asking =
+      chosen?.organization != null && roles.get(chosen.key) === "member";
+    // The words follow the target chosen now: the personal space's, or an
+    // Organization's; the choice is "Kam" wherever the personal space is
+    // one of them, "Organizace" where only Organizations are.
+    const personal = chosen !== null && chosen.organization === null;
+    const withPersonal = choices.some((entry) => entry.organization === null);
+    dialogTitle.textContent = fill(
+      personal ? copy.marketAddTitlePersonal : copy.marketAddTitle,
+      { title: offer.title[options.locale()] },
+    );
     dialogClose.setAttribute("aria-label", copy.marketClose);
     dialogCancel.textContent = copy.marketCancel;
     dialogOk.textContent = asking ? copy.marketAskAdmin : copy.marketHandOver;
@@ -519,14 +593,18 @@ export function createMarketplacePanel(
         ),
       );
     else {
-      const label = element("label", undefined, copy.marketTarget);
+      const label = element(
+        "label",
+        undefined,
+        withPersonal ? copy.marketTargetWhere : copy.marketTarget,
+      );
       label.htmlFor = "market-target";
       const select = element("select");
       select.id = "market-target";
       for (const entry of choices) {
-        const option = element("option", undefined, organizationName(entry));
-        option.value = entry.forgeLogin;
-        option.selected = entry.forgeLogin === target;
+        const option = element("option", undefined, targetName(entry));
+        option.value = entry.key;
+        option.selected = entry.key === target;
         select.append(option);
       }
       select.addEventListener("change", () => {
@@ -573,14 +651,18 @@ export function createMarketplacePanel(
       seeds.append(label);
     }
 
-    const name = chosen === null ? "—" : organizationName(chosen);
+    const name = chosen === null ? "—" : targetName(chosen);
     const what = element(
       "p",
       "market-what",
-      fill(asking ? copy.marketRequestWhat : copy.marketWhat, {
-        title: offer.title[options.locale()],
-        name,
-      }),
+      fill(
+        personal
+          ? copy.marketWhatPersonal
+          : asking
+            ? copy.marketRequestWhat
+            : copy.marketWhat,
+        { title: offer.title[options.locale()], name },
+      ),
     );
     // An offer with one start has nothing to choose, and without an
     // Organization nothing follows.
@@ -590,12 +672,22 @@ export function createMarketplacePanel(
         : starts.length > 1
           ? [field, seeds, what]
           : [field, what];
-    if (chosen?.modules.some((module) => module.module === offer.module))
+    const space =
+      chosen === null
+        ? null
+        : (chosen.organization ?? options.catalog()?.personalspace ?? null);
+    // The personal space's module is the name its guide gives there
+    // (`personalModuleOf`), an Organization's the offer's own.
+    const moduleName = personal ? personalModuleOf(offer) : offer.module;
+    if (space?.modules.some((module) => module.module === moduleName))
       parts.push(
         element(
           "p",
           "callout",
-          fill(copy.marketTaken, { name, module: offer.module }),
+          fill(personal ? copy.marketTakenPersonal : copy.marketTaken, {
+            name,
+            module: moduleName,
+          }),
         ),
       );
     dialogBody.replaceChildren(...parts);

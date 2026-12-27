@@ -247,6 +247,10 @@ export type BunInstallInput = Readonly<{
   cache: string;
   path: string;
   tmpdir?: string | undefined;
+  /** The proxy and certificate variables of the operator's process
+   * (`networkEnvironmentOf`, #479): the registry is reached the way that
+   * process reaches the network. */
+  network?: Readonly<Record<string, string>> | undefined;
   timeoutMs: number;
 }>;
 
@@ -299,6 +303,7 @@ export function bunInstaller(
         {
           cwd: input.directory,
           env: {
+            ...input.network,
             HOME: input.home,
             PATH: input.path,
             ...(input.tmpdir ? { TMPDIR: input.tmpdir } : {}),
@@ -371,6 +376,8 @@ export function createModuleBunResolver(options: {
   /** The PATH the user's Bun runs with; `/usr/bin:/bin` when none. */
   path?: string | undefined;
   tmpdir?: string | undefined;
+  /** The proxy and certificate variables a fetch of Bun runs with (#479). */
+  network?: Readonly<Record<string, string>> | undefined;
   /** Test seams: this system, Bun's installer, the free space, the fetches
    * of this process (another map is another process), the fetch bound and
    * the exclusion of a version across processes. */
@@ -521,6 +528,7 @@ export function createModuleBunResolver(options: {
           cache,
           path,
           tmpdir: options.tmpdir,
+          network: options.network,
           timeoutMs: fetchTimeoutMs,
         });
         if (installed.kind === "refused")

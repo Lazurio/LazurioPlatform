@@ -26,8 +26,8 @@ import {
   socketPath,
 } from "./state";
 
-/** `lazurio computer`: people's computers for agents (decision F75, Lazurio
- * Agent Desktop). */
+/** `lazurio computer`: people's computers for agents (decision F75,
+ * Agent Desktop in Lazurio App). */
 export const computerHelp = `computer list [--json]
   The people's computers that attached to this Environment (Settings →
   Connections): each one's id, name, system, whether it is attached now and
@@ -40,6 +40,9 @@ computer mcp --device <id>
   runs it as "Počítač: <name>". While the computer is not attached it
   answers the tools of its last session and a tool call says why it cannot
   run. One agent controls the computer at a time.
+On an approved Mac or Windows PC, open Agent Desktop in Lazurio App and
+turn on control for your own Work Environment. Personal Environments do
+not support computer control yet.
 The computer itself attaches over HTTPS: its application opens a WebSocket
 to the Launchpad's /.lazurio/computers/attach while its switch is on, and
 the Environment's gateway admits it as an approved device of the Assigned
@@ -177,7 +180,7 @@ export async function runComputerCommand(
         code: exitOk,
         stdout:
           overview.computers.length === 0
-            ? "No computer has attached. A person switches control on in Lazurio Agent Desktop on an approved device; its first attach adds it here."
+            ? "No computer has connected. On the approved computer, open Agent Desktop in Lazurio App and turn on control for your Work Environment. Personal Environments do not support this yet."
             : overview.computers
                 .map(
                   (computer) =>

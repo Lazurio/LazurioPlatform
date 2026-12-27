@@ -273,7 +273,11 @@ test("the presets that existed before decision 0169 are unchanged", () => {
   };
   const before: unknown = Object.fromEntries(
     presetNames
-      .filter((name) => name !== "hosted-organization-steward")
+      .filter(
+        (name) =>
+          name !== "hosted-organization-steward" &&
+          name !== "hosted-organization-sensitive",
+      )
       .map((name) => [name, workspacePreset(name)]),
   );
   expect(before).toEqual({

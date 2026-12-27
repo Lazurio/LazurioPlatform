@@ -3,7 +3,6 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { renderManual } from "../src/folder/manual";
-import { outputPaths } from "../src/folder/outputs";
 import { presetProfile } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
 import { journeys } from "./fixtures/journeys";
@@ -137,8 +136,8 @@ test("the generated checkout procedure never prescribes reset --hard", () => {
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
-        expect(outputs[path]).not.toMatch(/reset --hard origin/);
+      for (const text of Object.values(outputs))
+        expect(text).not.toMatch(/reset --hard origin/);
       const troubleshooting = renderManual({
         preset: journey.preset,
         machine: journey.machine,
@@ -169,8 +168,8 @@ test("the worktree rule and the checkout procedure give one fail-closed rule for
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const path of outputPaths)
-        expect(outputs[path]).not.toMatch(
+      for (const text of Object.values(outputs))
+        expect(text).not.toMatch(
           /nejde bezpečně odložit|cannot be set aside safely|zablokuje `lazurio update`|blocks `lazurio update`/,
         );
       const workingHere = outputs["manual/working-here.md"];

@@ -191,6 +191,19 @@ a save the person may open a prepared issue with the text in this repository
 („Poslat Lazuriu jako podnět“); nothing is sent by the product, and the form says
 before the click that opening the link hands the text to GitHub in the address.
 
+Where Buddy has his own folder, two smaller forms follow (#1710): „Jen pro
+Buddyho“ ("Only for Buddy") and „Jen pro vlákna Lazurio Chatu“ ("Only for Lazurio
+Chat threads"). Each saves its own text through the same route, which then names the
+role (`for`), and its counter counts that text together with the shared one, because
+the two share the bound of 4,096 bytes.
+
+Between the voice and the own instructions stands one switch, „Schvalovat před
+odesláním“ ("Approve before sending"; root decision 0233,
+the addendum of 2026-12-24 on the approval of messages).
+It is on unless the person turned it off, saves at once through `POST
+/api/message-approval/update` and shows what is saved. No voice and no line of the
+own instructions takes its place.
+
 Voice presets or Marketplace templates are a possible later source of editor
 text, not a selected distribution mechanism yet. A future selection should fill
 the same editable draft and use the same Save and recovery path. It must not

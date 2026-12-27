@@ -59,6 +59,11 @@ export function buildEnvironment(input: {
     LAZURIO_RUNTIME_APP_ID: input.plan.runtime.id,
   };
 }
+/** The address of `/.lazurio/shell.js` on the Launchpad's loopback listener
+ * for a Module's app in DEV, which the agent sets when it starts the app
+ * from a worktree; the module kit inserts `<lazurio-buddy version="dev">`
+ * only with it. */
+export const shellScriptVariable = "LAZURIO_RUNTIME_SHELL_SCRIPT";
 
 // The environment of a started application (decision F26): the names and
 // values the replaced Launchpad gave a declared runtime, so that a module
@@ -91,6 +96,11 @@ export function applicationEnvironment(input: {
    * decision F46). Only the application's own process gets them: never the
    * preparation's processes, never `LAZURIO_RUNTIME_LISTENERS_JSON`. */
   secrets?: Readonly<Record<string, string>> | undefined;
+  /** The directory with the copy of the Organization root's files the app
+   * declares in `organization_files` (`provideOrganizationFiles`, H20), as
+   * `LAZURIO_ORGANIZATION_FILES_DIR`. None: the app declares none, or it is
+   * a Personalspace module. */
+  organizationFiles?: string | undefined;
   /** A start of the app's own server from `main` (decision F58, addendum of
    * 2026-10-21): `NODE_ENV=production` and, for an app with a client, the
    * installed output of the build it starts with as
@@ -127,6 +137,12 @@ export function applicationEnvironment(input: {
     LAZURIO_RUNTIME_HOST: entrypoint.host,
     LAZURIO_RUNTIME_PORT: String(entrypoint.port),
   };
+  // Every app Lazurio runs is a STAGING one, from `main`, its development
+  // run included: never the DEV page's shell script, so the module kit never
+  // frames a STAGING app as DEV (0249's DEV frame, decided
+  // 2026-11-25). The closed `base` keeps it out already; this keeps it out
+  // should a base ever carry it.
+  delete environment[shellScriptVariable];
   const state = listeners.map((listener) => ({
     id: listener.id,
     role: listener.role,
@@ -160,6 +176,8 @@ export function applicationEnvironment(input: {
     environment[
       `LAZURIO_RUNTIME_SIBLING_${listenerVariableKey(module)}_ORIGIN`
     ] = siblingOrigin;
+  if (input.organizationFiles !== undefined)
+    environment.LAZURIO_ORGANIZATION_FILES_DIR = input.organizationFiles;
   environment.LAZURIO_RUNTIME_LISTENERS_JSON = JSON.stringify(state);
   // Outside the checkout, never changed once there (decision F58 point 3).
   const output = input.production?.buildOutput ?? null;

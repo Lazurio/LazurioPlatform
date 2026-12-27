@@ -23,7 +23,9 @@ import {
   type MeaningFetch,
   type MeaningResult,
   recoverAttempt,
+  windowSince,
 } from "./meaning";
+import { serverWithModel } from "./meaning-pin";
 import { type MoveResult, moveKeepsDown, moveToPin, unitState } from "./move";
 import {
   brainPin,
@@ -38,8 +40,13 @@ import {
   type TakeoverResult,
   takeOverInterim,
 } from "./takeover";
-import { writeBrainUnits } from "./units";
-import { convergeVault, recoverVaultJournal, type VaultResult } from "./vault";
+import { staleBrainUnits, writeBrainUnits } from "./units";
+import {
+  convergeVault,
+  recoverVaultJournal,
+  type VaultDeclaration,
+  type VaultResult,
+} from "./vault";
 import { endStrayWriters } from "./writers";
 
 // `lazurio brain setup`: brings the person's brain to Lazurio's care. What
@@ -76,6 +83,8 @@ export type SetupHost = BrainHost &
     vault?: Readonly<{
       folder: string;
       gh: string | undefined;
+      /** A coordinator's vault (`./coordinator.ts`), read with the context. */
+      declaration?: VaultDeclaration | undefined;
     }>;
     /** Whether Buddy is idle, so the server may stop for a moment (a
      * vault's rebuild, a move). Without it, it never stops. */
@@ -95,6 +104,8 @@ export type SetupResult = Readonly<{
   /** What setup did with the server. */
   server:
     | "unsupported"
+    /** The Folder's state could not be read right now (#1214). */
+    | "waits-folder"
     | "installed"
     | "started"
     | "running"
@@ -133,8 +144,16 @@ export type SetupResult = Readonly<{
   /** gbrain's conversation archive, switched off where the brain runs the
    * pin (`./archive.ts`). */
   archive?: ArchiveResult;
+  /** Units an earlier release wrote, on a brain that runs the pin:
+   * `rewritten` to this release's shape and the server restarted,
+   * `waits-idle` until Buddy is idle, `failed` (the next run tries again).
+   * Absent where the units are this release's already. */
+  units?: "rewritten" | "waits-idle" | "failed";
   /** Search by meaning, where the brain runs the pin. */
   meaning?: MeaningResult;
+  /** What the window of search by meaning this run ran reported
+   * (`windowLabel`): gbrain's exit code, why it stopped, counts only. */
+  meaningWindow?: string;
   /** The refresh timer, where it is enabled and was not running: started
    * (confirmed by systemd) or failed (the next run tries again). */
   timer?: "started" | "failed";
@@ -231,9 +250,13 @@ export async function brainSetup(
     options.consent === undefined
       ? host
       : { ...host, consent: options.consent };
-  if ((await host.context()).kind === "unsupported")
+  const context = await host.context();
+  if (context.kind === "unsupported")
     return Object.freeze({
-      server: "unsupported",
+      // A Folder that cannot be read right now is waited for, not a reason
+      // to give up until the next start (#1214).
+      server:
+        context.reason === "folder-unreadable" ? "waits-folder" : "unsupported",
       status: await brainStatus(host),
     });
   let lock: FileLock;
@@ -259,6 +282,7 @@ export async function brainSetup(
 const vaultHostOf = async (host: SetupHost) => ({
   paths: host.paths,
   folder: host.vault?.folder ?? "",
+  declaration: host.vault?.declaration,
   command:
     (await readBrainState(host.paths)).release?.command ??
     releaseCommand(host.paths, brainPin.commit),
@@ -370,17 +394,38 @@ async function setupOnce(host: SetupHost): Promise<SetupResult> {
     }
     case "outdated":
       return move(host, status.running as string);
-    case "running":
+    case "running": {
       if (pendingInstall) return install(host, status);
-      break;
-    case "not-running":
+      const units = await refreshUnits(host, true);
+      if (units === "failed")
+        return Object.freeze({
+          server: "failed",
+          step: "units",
+          units,
+          status,
+        });
+      return finish(host, "running", units === null ? {} : { units });
+    }
+    case "not-running": {
       if (pendingInstall) return install(host, status);
+      // Units of an earlier release are brought up to date before the start,
+      // so the server starts on this release's (the stopped server needs no
+      // restart, and no idle Buddy).
+      const units = await refreshUnits(host, false);
+      if (units === "failed")
+        return Object.freeze({
+          server: "failed",
+          step: "units",
+          units,
+          status,
+        });
       if (
         !(await systemctl(command, "start", brainUnit)) ||
         !(await answers(host))
       )
         return failed("start", status);
-      break;
+      return finish(host, "started", units === null ? {} : { units });
+    }
     case "not-installed": {
       if (pendingInstall) return install(host, status);
       // A brain without a unit is someone's: never started without its
@@ -390,7 +435,56 @@ async function setupOnce(host: SetupHost): Promise<SetupResult> {
       return install(host, status);
     }
   }
-  return finish(host, status.state === "not-running" ? "started" : "running");
+  // Every state above returns; this is only the shape the switch needs.
+  return finish(host, "running");
+}
+
+/** The units of a brain that runs the pin, brought to this release's shape
+ * (`brainUnitShapes` of `./units.ts`): a release that changes a unit (the
+ * model's batch limit, #1301) reaches a brain already on the pin only here,
+ * since a move rewrites the units only when the pin changes. Only while
+ * Buddy is idle, the server restarted and answering again; null where the
+ * units are this release's. A unit Lazurio did not write is never
+ * rewritten: the brain is `foreign` before this runs. */
+async function refreshUnits(
+  host: SetupHost,
+  serverRuns: boolean,
+): Promise<"rewritten" | "waits-idle" | "failed" | null> {
+  const { paths } = host;
+  const state = await readBrainState(paths);
+  const release = state.release;
+  if (release?.commit !== brainPin.commit || release.source !== "lazurio")
+    return null;
+  const model = serverWithModel(state);
+  const stale = await staleBrainUnits(paths, release.command, model);
+  // A refresh an earlier run began (its reload or restart failed, or the run
+  // died after the write) is finished though the files are current already.
+  const owed = state.unitsRefresh !== undefined;
+  if (stale.length === 0 && !owed) return null;
+  // A running server restarts only while Buddy is idle; a stopped one is
+  // started on the new units by the caller.
+  if (serverRuns && !(await (host.idle ?? (async () => false))()))
+    return "waits-idle";
+  if (!owed)
+    await writeBrainState(paths, {
+      ...state,
+      unitsRefresh: { at: (host.now ?? (() => new Date()))().toISOString() },
+    });
+  try {
+    await writeBrainUnits(paths, release.command, model);
+  } catch {
+    return "failed";
+  }
+  const command = { run: host.service, env: host.env };
+  if (!(await systemctl(command, "daemon-reload"))) return "failed";
+  if (
+    serverRuns &&
+    !((await systemctl(command, "restart", brainUnit)) && (await answers(host)))
+  )
+    return "failed";
+  const { unitsRefresh: _done, ...rest } = await readBrainState(paths);
+  await writeBrainState(paths, rest);
+  return "rewritten";
 }
 
 /** Lazurio's install of the pin, every step verified; resumable. The
@@ -507,7 +601,11 @@ export function keysAfterVault(
 async function finish(
   host: SetupHost,
   server: "installed" | "started" | "running" | "moved" | "held" | "waits-move",
-  extra: Readonly<{ takeover?: TakeoverResult; move?: MoveResult }> = {},
+  extra: Readonly<{
+    takeover?: TakeoverResult;
+    move?: MoveResult;
+    units?: NonNullable<SetupResult["units"]>;
+  }> = {},
 ): Promise<SetupResult> {
   const { paths } = host;
   const base = host.base ?? brainUrl;
@@ -535,10 +633,15 @@ async function finish(
       : undefined;
   // Search by meaning only on the pin: a brain held on an earlier release
   // moves first.
+  const stateBefore = await readBrainState(paths);
   const meaning =
     host.fetch !== undefined && server !== "held" && server !== "waits-move"
       ? await convergeMeaning({ ...moveHost(host), fetch: host.fetch })
       : undefined;
+  const meaningWindow =
+    meaning === undefined
+      ? undefined
+      : windowSince(stateBefore, await readBrainState(paths));
   const timer = await ensureTimer(host);
   return Object.freeze({
     server,
@@ -547,6 +650,7 @@ async function finish(
     ...(vault === undefined ? {} : { vault }),
     ...(archive === undefined ? {} : { archive }),
     ...(meaning === undefined ? {} : { meaning }),
+    ...(meaningWindow === undefined ? {} : { meaningWindow }),
     ...(timer === "running" ? {} : { timer }),
     status: await brainStatus(host),
   });

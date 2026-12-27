@@ -2,11 +2,13 @@ import { expect, test } from "bun:test";
 import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { ChatDefaults, chatDefaults } from "../src/chat/defaults";
 import { type AiServices, aiServicesReady } from "../src/tools/ai";
 import {
   refreshT3Providers,
   reloadAiServices,
   t3Mismatches,
+  t3OffersAll,
   t3ProvidersAnswer,
 } from "../src/tools/ai-services";
 import type { ToolProcessResult, ToolRunner } from "../src/tools/status";
@@ -424,4 +426,232 @@ test("the services read the sign-in, or will by themselves, unless one clearly f
   for (const services of ready) expect(aiServicesReady(services)).toBe(true);
   for (const services of notReady)
     expect(aiServicesReady(services)).toBe(false);
+});
+
+// F51's addendum of 2026-11-24 (LazurioPlatform#1197): after a confirmed
+// sign-in on a hosted Environment, the Chat defaults are applied again, so
+// the recommended model follows the AI signed in now; a workstation, which
+// passes no Folder, has no managed Chat.
+test("after a sign-in with the hosted Folder the Chat defaults are applied again; without it they are not touched", async () => {
+  const scratch = await home(false);
+  try {
+    const asked = runner(() => ok());
+    const applied: unknown[] = [];
+    const chat = async (
+      tools: Parameters<typeof chatDefaults>[0],
+      options: Parameters<typeof chatDefaults>[1],
+    ): Promise<ChatDefaults> => {
+      applied.push({ home: tools.home, ...options });
+      return { kind: "chat-defaults", state: "managed", ai: "claude" };
+    };
+    const input = {
+      tool: "claude" as const,
+      signedIn: ["claude"] as const,
+      path: scratch.path,
+      home: scratch.directory,
+      platform: "linux",
+      run: asked.run,
+      env: { HOME: scratch.directory },
+      chat,
+    };
+    expect(await reloadAiServices({ ...input, folder: "/folder" })).toEqual({
+      t3: { state: "not-installed" },
+      chat: { state: "managed", ai: "claude" },
+    });
+    expect(applied).toEqual([
+      { home: scratch.directory, apply: true, folder: "/folder" },
+    ]);
+    expect(await reloadAiServices(input)).toEqual({
+      t3: { state: "not-installed" },
+    });
+    expect(applied).toHaveLength(1);
+    // A failing step is reported, never thrown into the sign-in.
+    expect(
+      await reloadAiServices({
+        ...input,
+        folder: "/folder",
+        chat: async () => {
+          throw new Error("t3 refused");
+        },
+      }),
+    ).toEqual({
+      t3: { state: "not-installed" },
+      chat: { state: "unavailable" },
+    });
+  } finally {
+    await scratch.close();
+  }
+});
+
+test("reloadAiServices reconciles Chat defaults and provider refresh against policy when Codex is restricted", async () => {
+  const scratch = await home(true);
+  try {
+    const systemConfigDir = join(scratch.directory, "etc");
+    await mkdir(join(systemConfigDir, "t3code"), { recursive: true });
+    await writeFile(
+      join(systemConfigDir, "t3code/policy.json"),
+      JSON.stringify({
+        limits: { providers: { allowedDrivers: ["claudeAgent"] } },
+      }),
+    );
+    await writeFile(join(scratch.directory, "claude"), "#!/bin/sh\nexit 0\n", {
+      mode: 0o700,
+    });
+    await writeFile(join(scratch.directory, "codex"), "#!/bin/sh\nexit 0\n", {
+      mode: 0o700,
+    });
+    const providerPayloads: unknown[] = [];
+    const writtenModels: unknown[] = [];
+    const asked = runner((argv) => {
+      if (argv[1] === "auth" && argv[2] === "status")
+        return ok('{"loggedIn":true,"email":"a@example.invalid"}');
+      if (argv[1] === "lazurio" && argv[2] === "capabilities")
+        return ok('{"providerRefresh":true}');
+      if (argv[1] === "lazurio" && argv[2] === "providers") {
+        providerPayloads.push(JSON.parse(argv[5] ?? "{}"));
+        return ok(
+          JSON.stringify({
+            version: 1,
+            providers: [
+              {
+                provider: "claude",
+                instanceId: "claudeAgent",
+                enabled: true,
+                status: "ready",
+                auth: "authenticated",
+              },
+            ],
+          }),
+        );
+      }
+      if (argv[1] === "lazurio" && argv[2] === "model") {
+        const payload = argv[5]
+          ? (JSON.parse(argv[5]) as { selection?: unknown })
+          : undefined;
+        if (payload?.selection !== undefined) {
+          writtenModels.push(payload.selection);
+          return ok(
+            JSON.stringify({
+              version: 1,
+              current: payload.selection,
+              lastManaged: payload.selection,
+            }),
+          );
+        }
+        return ok(
+          JSON.stringify({ version: 1, current: null, lastManaged: null }),
+        );
+      }
+      return ok();
+    });
+    const result = await reloadAiServices({
+      tool: "claude",
+      signedIn: ["codex", "claude"],
+      path: `${scratch.directory}:${scratch.path}`,
+      home: scratch.directory,
+      platform: "linux",
+      systemConfigDir,
+      run: asked.run,
+      env: { HOME: scratch.directory },
+      folder: scratch.directory,
+    });
+    expect(providerPayloads).toEqual([{ providers: ["claude"], enable: true }]);
+    expect(result.t3.state).toBe("refreshed");
+    expect(result.chat).toEqual({ state: "managed", ai: "claude" });
+    expect(writtenModels).toHaveLength(1);
+    expect((writtenModels[0] as { instanceId?: string }).instanceId).toBe(
+      "claudeAgent",
+    );
+  } finally {
+    await scratch.close();
+  }
+});
+
+test("t3OffersAll checks additive nativeLeaseAuthorization on capabilities version 1", async () => {
+  const fullCaps = runner(() =>
+    ok(
+      JSON.stringify({
+        version: 1,
+        nativeLeaseBinding: true,
+        nativeLeaseExtend: true,
+        nativeLeaseAuthorization: true,
+      }),
+    ),
+  );
+  expect(
+    await t3OffersAll("t3", {}, fullCaps.run, [
+      "nativeLeaseBinding",
+      "nativeLeaseExtend",
+      "nativeLeaseAuthorization",
+    ]),
+  ).toBe(true);
+
+  const baselineCaps = runner(() =>
+    ok(
+      JSON.stringify({
+        version: 1,
+        nativeLeaseBinding: true,
+        nativeLeaseExtend: true,
+      }),
+    ),
+  );
+  expect(
+    await t3OffersAll("t3", {}, baselineCaps.run, [
+      "nativeLeaseBinding",
+      "nativeLeaseExtend",
+    ]),
+  ).toBe(true);
+  expect(
+    await t3OffersAll("t3", {}, baselineCaps.run, [
+      "nativeLeaseBinding",
+      "nativeLeaseExtend",
+      "nativeLeaseAuthorization",
+    ]),
+  ).toBe(false);
+
+  for (const invalid of [false, null, "true", 1, {}]) {
+    const bad = runner(() =>
+      ok(
+        JSON.stringify({
+          version: 1,
+          nativeLeaseBinding: true,
+          nativeLeaseExtend: true,
+          nativeLeaseAuthorization: invalid,
+        }),
+      ),
+    );
+    expect(
+      await t3OffersAll("t3", {}, bad.run, ["nativeLeaseAuthorization"]),
+    ).toBe(false);
+  }
+
+  for (const badVersion of [undefined, 2, "1", null]) {
+    const badVer = runner(() =>
+      ok(
+        JSON.stringify({
+          ...(badVersion !== undefined ? { version: badVersion } : {}),
+          nativeLeaseBinding: true,
+          nativeLeaseExtend: true,
+          nativeLeaseAuthorization: true,
+        }),
+      ),
+    );
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, [
+        "nativeLeaseBinding",
+        "nativeLeaseExtend",
+        "nativeLeaseAuthorization",
+      ]),
+    ).toBe(false);
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, ["nativeLeaseAuthorization"]),
+    ).toBe(false);
+    // Legacy capability checks remain unchanged.
+    expect(
+      await t3OffersAll("t3", {}, badVer.run, [
+        "nativeLeaseBinding",
+        "nativeLeaseExtend",
+      ]),
+    ).toBe(true);
+  }
 });

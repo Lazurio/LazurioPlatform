@@ -5,16 +5,19 @@ import {
   type MachineBinding,
   type MachineComputers,
   type MachineEntry,
+  type MachineEnvironment,
   type MachineOwner,
   type MachinePeer,
   type MachineRelationships,
   parseMachineComputers,
   parseMachineEntry,
+  parseMachineEnvironment,
   unknownAssignment,
 } from "../folder/machine-binding";
 import {
   type MachineComputers as HandoverComputers,
   type MachineEntry as HandoverEntry,
+  type MachineEnvironmentType as HandoverEnvironment,
   type MachinePeer as HandoverPeer,
   type MachineRelationships as HandoverRelationships,
   type MachineContext,
@@ -114,12 +117,24 @@ function computers(input: HandoverComputers): MachineComputers {
   }
 }
 
+// The type of the Environment, one member to one; the binding's parser checks
+// it again (and that only a workspace VM for one person carries it).
+function environment(input: HandoverEnvironment): MachineEnvironment {
+  try {
+    return parseMachineEnvironment({ type: input.type });
+  } catch {
+    throw new MachineContextError("machine-context-invalid");
+  }
+}
+
 // One member to one (docs/machine-handover.md#the-hosted-entry-decision-f16).
 // The binding's own parser checks every value by the wire rules again, so a
 // projection that would not read back refuses the handover instead of being
 // recorded. Of Buddy's member only the origin is recorded: the shell document
 // names it and the Launchpad pairs his T3 Code on it; his T3 Code's loopback
-// port is the gateway's and nothing here talks to it.
+// port is the gateway's and nothing here talks to it. `chat_panel` is not
+// recorded: a recorded copy would outlive its withdrawal, so the shell
+// document reads it from the handover itself (`readShellInputs`).
 function entry(input: HandoverEntry): MachineEntry {
   try {
     return parseMachineEntry({
@@ -153,9 +168,12 @@ function entry(input: HandoverEntry): MachineEntry {
         : { buddyOrigin: input.buddy.external_origin }),
       // Buddy GEN4 (plan LZD-0033): the folder the Folder writes and its
       // profile.
-      ...(input.buddy !== undefined && "generation" in input.buddy
-        ? { buddyFolder: input.buddy.folder, buddyProfile: input.buddy.profile }
-        : {}),
+      ...(input.buddy === undefined
+        ? {}
+        : {
+            buddyFolder: input.buddy.folder,
+            buddyProfile: input.buddy.profile,
+          }),
     });
   } catch {
     throw new MachineContextError("machine-context-invalid");
@@ -221,6 +239,9 @@ export function machineBinding(
     ...(isPersonal(context) || context.computers === undefined
       ? {}
       : { computers: computers(context.computers) }),
+    ...(isPersonal(context) || context.environment === undefined
+      ? {}
+      : { environment: environment(context.environment) }),
   };
   if (isPersonal(context))
     return Object.freeze({
@@ -235,6 +256,13 @@ export function machineBinding(
       }),
       ...related,
     });
+  // A Sensitive Environment is an Organization's work VM for one person
+  // (Machines plan LZD-0059); the binding's parser checks the same again.
+  if (
+    context.environment !== undefined &&
+    context.owner.assignment?.kind !== "operator"
+  )
+    throw new MachineContextError("machine-context-invalid");
   return Object.freeze({
     contextDigest,
     kind: "workspace-vm",
@@ -246,6 +274,19 @@ export function machineBinding(
       ...(context.owner.assignment === undefined
         ? {}
         : { assignment: assignment(context.owner.assignment) }),
+      // The Organization's immutable GitHub id, where the handover names
+      // it: what proves a renamed Organization is the same one (#1281).
+      ...(context.owner.organization_id === undefined
+        ? {}
+        : { organizationId: context.owner.organization_id }),
+      ...(context.owner.root_repository === undefined
+        ? {}
+        : {
+            rootRepository: Object.freeze({
+              locator: context.owner.root_repository.locator,
+              repositoryId: context.owner.root_repository.repository_id,
+            }),
+          }),
     }),
     network,
     host: Object.freeze({

@@ -188,16 +188,15 @@ export type ShellSetupItem = Readonly<
  * whenever the Launchpad cannot tell GitHub's state. */
 export type ShellSetup = Readonly<{
   /** Buddy's step where the Environment has him (decision F65, additive in
-   * v1): `ready` when he is signed in and the person confirmed his names,
-   * `unknown` while that cannot be read. Absent: no Buddy here. */
+   * v1): `ready` when the person confirmed his names, `unknown` while that
+   * cannot be read. Absent: no Buddy here. */
   buddy?: "ready" | "missing" | "unknown";
   /** What Buddy's step needs next before the person met him (decision F60's
    * addendum of 2026-10-26, additive in v1), only with `buddy` `missing`
-   * while his names are not confirmed: `sign-in` until he is signed in, then
-   * `introduce`. Absent once the names are confirmed, a later sign-out
-   * included, whenever it is not known, and without Buddy. Never a name or a
-   * code. */
-  buddyNext?: "sign-in" | "introduce";
+   * while his names are not confirmed: `introduce`, his meeting. Absent
+   * once the names are confirmed, whenever it is not known, and without
+   * Buddy. Never a name or a code. */
+  buddyNext?: "introduce";
   /** Absent: not known. `ready`: an agent can work here (the person's
    * sign-in or the Organization's AI); additive in v1 (root decision 0201). */
   ai?: "ready" | "missing";
@@ -292,8 +291,8 @@ export type ShellBuddySignal = Readonly<{
 export type ShellBuddy = Readonly<{
   origin: string;
   /** The sign by his avatar (plan LZD-0033), only for Buddy GEN4 on the
-   * person's own Osobní Prostředí, whose Launchpad follows it; absent for
-   * Buddy GEN3 and wherever the account names him. */
+   * person's own Osobní Prostředí, whose Launchpad follows it; absent
+   * wherever the account names him. */
   signal?: ShellBuddySignal;
 }>;
 
@@ -317,6 +316,13 @@ export type Shell = Readonly<{
    * worker's address then retires. Absent otherwise, and always absent on a
    * page that belongs to no Environment. */
   offlineGuide?: true;
+  /** True where the current Environment lets its Chat draw Lazurio's tools
+   * and the profile in its own left panel instead of the rail (F36's addendum
+   * of 2026-12-23, additive in v1): `subscribePanel` says so to the page and
+   * `<lazurio-tools>` and `<lazurio-profile>` draw. Absent, the panel is off
+   * and the elements draw nothing. A Launchpad sends it only while its Machine
+   * handover permits it (`entry.chat_panel`). */
+  chatPanel?: true;
   operator: ShellOperator;
   environments: readonly ShellEnvironment[];
   organizations: readonly ShellOrganization[];
@@ -659,8 +665,7 @@ export function parseShellSetup(
     // Buddy's next part only beside his step that is missing.
     !(
       buddyNext === undefined ||
-      (buddy === "missing" &&
-        (buddyNext === "sign-in" || buddyNext === "introduce"))
+      (buddy === "missing" && buddyNext === "introduce")
     ) ||
     !(ai === undefined || ai === "ready" || ai === "missing") ||
     (github !== "connected" && github !== "missing") ||
@@ -770,7 +775,8 @@ export function parseShellTheme(
  * shape beside a current Environment, which it describes, and absent (not
  * even null) on a page that belongs to no Environment. So is the optional
  * `offlineGuide` (decision F41): absent, false or true beside a current
- * Environment, kept only when true. The optional `signOut` (F36's addendum
+ * Environment, kept only when true. So is the optional `chatPanel` (F36's
+ * addendum of 2026-12-23). The optional `signOut` (F36's addendum
  * of 2026-10-16) is absent, null or an address as the Dashboard's; kept only
  * when it is one. The optional `audience` (decision F55) is absent, null or
  * `public` beside a current Environment, kept only when `public`. The
@@ -807,6 +813,12 @@ export function parseShell(input: unknown): Shell | null {
     (current === null && offlineGuide !== undefined)
   )
     return null;
+  const chatPanel = input.chatPanel;
+  if (
+    !(chatPanel === undefined || typeof chatPanel === "boolean") ||
+    (current === null && chatPanel !== undefined)
+  )
+    return null;
   // A public Environment's audience describes the current Environment too.
   const audience = input.audience;
   if (
@@ -839,6 +851,7 @@ export function parseShell(input: unknown): Shell | null {
     current: current as string | null,
     ...(setup === undefined ? {} : { setup }),
     ...(offlineGuide === true ? { offlineGuide } : {}),
+    ...(chatPanel === true ? { chatPanel } : {}),
     operator: shared.operator,
     environments: shared.environments,
     organizations: shared.organizations,
@@ -1014,9 +1027,9 @@ export type ShellAccount = Readonly<{
   favourites: Readonly<Record<string, readonly AccountFavourite[]>>;
   preferences: Readonly<{ openApps: "tab" | "same" }>;
   /** Buddy's bubble for the requesting Environment (decision F60, additive in
-   * v1): the Dashboard names it only where Buddy may show there, his own
-   * Osobní Prostředí or an Environment of the same tailnet (root decision
-   * 0210 point 6), and leaves it out everywhere else. Its origin is that of
+   * v1): the Dashboard names it for everyone who has Buddy, whatever network
+   * the request comes from (root decision 0210, addendum of 2026-11-25); the
+   * page alone decides whether it can reach his window. Its origin is that of
    * an Environment of kind `personal` the document lists. */
   buddy?: ShellBuddy;
   /** The applications colleagues made available to the person (decision

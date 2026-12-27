@@ -53,6 +53,22 @@
 // corner (since the addendum of 2026-11-14, which lets the person move him),
 // as the rail sets `--lazurio-rail-width`: how wide the launcher's corner at
 // the window's right edge is, so a page keeps its own controls out of it.
+// Since F60's addendum of 2026-12-09 (#1016) it is never written: no page
+// makes room for Buddy, the person moves him. It stays declared, since
+// interface v1 only grows, and a page that reads it reads nothing (unset).
+// F36's addendum of 2026-12-23 added, in version 1, what a Chat that keeps
+// one left panel of its own draws there instead of the rail: the elements
+// `<lazurio-tools>` and `<lazurio-profile>` with their attributes, their
+// `layouts`, the profile's `methods` and the export `subscribePanel`. They
+// are off until the Environment's document permits them (`chatPanel`).
+// F36's addendum of 2026-12-26 added, in version 1, a screen of the Platform
+// inside Chat: the element `<lazurio-screen>` with its attributes and its
+// event `lazurio-screen`, on `<lazurio-tools>` the attributes `screens` and
+// `current`, and on `<lazurio-profile>` the attribute `screens`. Which
+// screens there are only grows; what a place inside one means and the
+// messages with its page (screen-protocol.ts, versioned on its own) are not
+// promised. A later addition to that addendum gave the element the attribute
+// `compose` and its event the kind `compose`.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -68,7 +84,15 @@ export const shellElementInterface = Object.freeze({
     ]),
     // Where the guide draws (decision F56) and Buddy's bubble stands
     // (decision F60): the language of the guide.
-    "lazurio-buddy": Object.freeze(["lang"]),
+    // Since decision 0249's addendum of 2026-11-22 (additive in v1) it also
+    // draws the page's frame (0248's addendum): `version` names a Module's
+    // app ("staging" or "dev"), or "production" for an Application on an
+    // application host, which is never framed; absent on any other page.
+    // Whoever delivers the element names it. A Module app's page delivered
+    // without a version carries `delivered` instead (0249's addendum of
+    // 2026-12-06): a deliverer's mark for the narrowed account read
+    // (account.ts), never a host's attribute, so not listed here.
+    "lazurio-buddy": Object.freeze(["lang", "version"]),
     // Nová karta (decision F47 point 2): the strip the tab is for, the app's
     // tools as JSON (`[{id, label, key?, icon?}]`), whether the address bar
     // takes the keys, and the language.
@@ -81,6 +105,35 @@ export const shellElementInterface = Object.freeze({
     // One Environment named as the shell names it (F39's addendum of
     // 2026-10-12): its id (absent: the page's own) and the language.
     "lazurio-environment": Object.freeze(["environment", "lang", "space"]),
+    // Chat's own panel (F36's addendum of 2026-12-23).
+    // `screens` names the screens the host draws itself and their addresses
+    // on its own origin, as JSON (`{"files": "/lazurio/files"}`): such a tool
+    // is a link there. `current` is the screen the host shows now.
+    "lazurio-tools": Object.freeze(["layout", "lang", "screens", "current"]),
+    // The profile takes `screens` too, for the Settings of the Environment
+    // (`{"settings": "/settings/lazurio/environment"}`).
+    "lazurio-profile": Object.freeze(["layout", "lang", "screens"]),
+    // One screen of the Platform in the host's main area (F36's addendum of
+    // 2026-12-26): its name (`files`), the place inside it, kept by the host
+    // in its own address (absent: where the screen starts), the language, and
+    // `compose`, there where the host opens a new conversation with a text
+    // it is given, unsent.
+    "lazurio-screen": Object.freeze(["screen", "at", "lang", "compose"]),
+  }),
+  /** Values of `layout`, the first where it is absent or another: the tools
+   * as rows of a wide panel or tiles of a phone's page; the profile as a row
+   * with the person's name, as their picture alone, or nothing but the menu
+   * and the list of Environments its `methods` open. */
+  layouts: Object.freeze({
+    "lazurio-tools": Object.freeze(["rows", "tiles"]),
+    "lazurio-profile": Object.freeze(["row", "icon", "none"]),
+  }),
+  /** Methods a host calls from its own controls: `show` opens the profile's
+   * menu, `showEnvironments` the list of Environments (the one ⌘⇧E opens).
+   * Neither does anything while the panel is not ready (`subscribePanel`).
+   * Closed, the focus returns to the control that had it. */
+  methods: Object.freeze({
+    "lazurio-profile": Object.freeze(["show", "showEnvironments"]),
   }),
   /** Values of `active` on `<lazurio-column-head>`: the app the head sits
    * in, or `settings` inside the Settings its gear opens. */
@@ -92,13 +145,20 @@ export const shellElementInterface = Object.freeze({
    * Environment theme the script declared (`detail`: `{id, revision, dark}`
    * of the theme now declared, or null for none). `lazurio-guide`, on
    * `<lazurio-buddy>`, says an explanation started, was done or was closed
-   * (`detail`: `{type: "started" | "done" | "closed", explainer}`). */
+   * (`detail`: `{type: "started" | "done" | "closed", explainer}`).
+   * `lazurio-screen`, on `<lazurio-screen>`, asks the host to go to another
+   * place of the screen, which it then sets as `at`, or to leave it, which
+   * Escape inside the screen asks (`detail`: `{kind: "navigate", at}` or
+   * `{kind: "close"}`), or, only with `compose`, to open a new conversation
+   * with `text` ready in its field, which the person sends themselves
+   * (`{kind: "compose", text}`). */
   events: Object.freeze([
     "lazurio-navigate",
     "lazurio-app",
     "lazurio-new-tab",
     "lazurio-theme",
     "lazurio-guide",
+    "lazurio-screen",
   ]),
   /** Attributes a host sets on its document (`<html>`) and their values:
    * `host` says the page provides that document itself (`provideShell`,
@@ -178,7 +238,12 @@ export const shellElementInterface = Object.freeze({
       darkClass: "dark",
     }),
   }),
-  /** What the script exports to a host. */
+  /** What the script exports to a host. subscribeAppsLocale(listener)
+   * immediately gives the listener only "cs", "en" or null for unknown,
+   * then each change, and returns a function that ends the subscription.
+   * subscribePanel(listener) does the same with a boolean: true only while
+   * this page's own document, read since the page was last shown, permits
+   * `<lazurio-tools>` and `<lazurio-profile>`; otherwise they draw nothing. */
   exports: Object.freeze([
     "provideShell",
     "provideAccount",
@@ -186,11 +251,13 @@ export const shellElementInterface = Object.freeze({
     "parseShellAccount",
     "parseShellSignedOut",
     "provideGuides",
+    "subscribeAppsLocale",
+    "subscribePanel",
   ]),
   /** Custom properties: the rail sets the first on the document; a host may
    * set the second to override the detected tone, and the next two to move
-   * Buddy's launcher (decision F60); Buddy's bubble sets the fifth on the
-   * document while its launcher is drawn (F60's addendum of 2026-10-25). The
+   * Buddy's launcher (decision F60); the fifth is declared but no longer
+   * written (F60's addendum of 2026-12-09, #1016). The
    * rest are the colour roles (F36,
    * addendum of 2026-10-04, evening): a host fills them from its own theme on
    * its document (`:root`), each one optional; an unset role keeps the

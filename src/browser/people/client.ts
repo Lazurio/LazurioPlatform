@@ -22,8 +22,12 @@ import {
 } from "../contract/pure";
 import {
   aloneAddress,
+  downloadFailedNotice,
+  downloadNotice,
   handOffNotice,
   menuStep,
+  type Notice,
+  NoticeLine,
   ownTabView,
   pictureKey,
   pictureOf,
@@ -520,6 +524,17 @@ class Viewer {
           showNotice(found.text, found.open, found.title, found.button);
         return;
       }
+      case "downloaded": {
+        // A file the tab downloaded, kept in ~/Downloads (F39's
+        // addendum of 2026-12-01): the person's own browser downloads it
+        // from the Files page.
+        const found = downloadNotice(message, say, language);
+        if (found !== null) offerDownload(found);
+        return;
+      }
+      case "download-failed":
+        offerDownload(downloadFailedNotice(message.name, say));
+        return;
       case "dialog":
         this.showDialog(message);
         return;
@@ -1258,6 +1273,10 @@ let submitted = false;
  * notice that only says something. */
 let offered: string | null = null;
 
+/** One notice at a time, downloads one after another (F39's addendum of
+ * 2026-12-01). */
+const notices = new NoticeLine(renderNotice);
+
 const shown = (url: string) => (url === "about:blank" ? "" : url);
 
 function showInfo(info: Info): void {
@@ -1521,11 +1540,15 @@ function showNotice(
   title = text,
   button = say.open,
 ): void {
-  offered = open;
-  noticeText.textContent = text;
-  noticeText.title = title;
-  noticeOpen.textContent = button;
-  noticeOpen.hidden = open === null;
+  notices.notice({ text, open, title, button });
+}
+
+function renderNotice(found: Notice): void {
+  offered = found.open;
+  noticeText.textContent = found.text;
+  noticeText.title = found.title;
+  noticeOpen.textContent = found.button;
+  noticeOpen.hidden = found.open === null;
   notice.hidden = false;
 }
 
@@ -1568,7 +1591,12 @@ async function openOwnTab(tab: string | null): Promise<void> {
 function dismissNotice(): void {
   notice.hidden = true;
   offered = null;
-  main?.focus();
+  // The next download waiting for its turn, else back to the page.
+  if (!notices.dismissed()) main?.focus();
+}
+
+function offerDownload(found: Notice): void {
+  notices.offer(found);
 }
 
 noticeOpen.addEventListener("click", () => {

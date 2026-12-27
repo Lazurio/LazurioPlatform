@@ -9,10 +9,11 @@
 import { join, resolve } from "node:path";
 import {
   allowedHosts,
-  type Listener,
-  listener,
+  type Endpoint,
+  endpoint,
   ModuleKitError,
   onShutdown,
+  serveOptions,
 } from "@lazurio/module-kit";
 import { agentTools } from "./agent-tools.ts";
 import { allowedOrigins, createHandler, staticFiles } from "./app-server.ts";
@@ -21,9 +22,12 @@ import type { Store } from "./data/store.ts";
 
 const LISTENER = "{{listener_id}}";
 
-let app: Listener;
+// Where the App listens comes only from Lazurio: the unix socket on an
+// Application host, host and port in an Environment (Lazurio Module Standard
+// 4.2); without it the App does not start (exit 2).
+let app: Endpoint;
 try {
-  app = listener(LISTENER);
+  app = endpoint(LISTENER);
 } catch (error) {
   if (!(error instanceof ModuleKitError)) throw error;
   console.error(`Start through Lazurio lifecycle: ${error.message}`);
@@ -55,20 +59,20 @@ if (!production) {
   watcher = "close" in result ? result : null;
 }
 const files = staticFiles(output, {{static_spa}});
-const server = Bun.serve({
-  hostname: app.host,
-  port: app.port,
-  idleTimeout: 0,
-  fetch: createHandler({
-    listener: LISTENER,
-    hosts,
-    origins: allowedOrigins(hosts, app.port, app.externalOrigin),
-    dataOpen: () => store !== null,
-    tools: agentTools(),
-    serveClient: (request) => files(new URL(request.url).pathname),
-  }),
+const fetch = createHandler({
+  listener: LISTENER,
+  hosts,
+  origins: allowedOrigins(hosts, app.port, app.externalOrigin),
+  dataOpen: () => store !== null,
+  tools: agentTools(),
+  serveClient: (request) => files(new URL(request.url).pathname),
 });
-console.log(`{{display_name}} serves ${server.url.href}`);
+// On an Application host the unix socket, in an Environment host and port;
+// Bun's idle timeout exists only for the latter.
+const where = serveOptions(LISTENER);
+const server =
+  "unix" in where ? Bun.serve({ ...where, fetch }) : Bun.serve({ ...where, idleTimeout: 0, fetch });
+console.log(`{{display_name}} serves ${app.socket ?? server.url.href}`);
 
 // SIGTERM from Lazurio: close every connection and exit 0 (standard 4.4).
 onShutdown(async () => {

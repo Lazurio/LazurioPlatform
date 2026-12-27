@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import {
   type BuddyFolderWriteFailure,
-  buddyGen3Present,
   writeBuddyLocked,
 } from "../folder/buddy-folder";
 import { type BuddyFolderPath, renderBuddyFolder } from "../folder/buddy-gen4";
@@ -12,8 +11,8 @@ import { readFolderState } from "../folder/read-state";
 import { instructionSource } from "../folder/render";
 import { readPersona } from "./persona";
 
-// Buddy GEN4's persona (plan LZD-0033, R3): he has no Hermes of his own, so
-// what derives from the persona is his folder `~/Buddy`, which the Folder
+// Buddy GEN4's persona (plan LZD-0033, R3): what derives from it is his
+// folder `~/Buddy`, which the Folder
 // renders from its profile and the persona (`folder/buddy-folder.ts`). A
 // reading compares those files with the bytes there; an apply writes them
 // under the Folder's operation lock, as every change of the Folder does.
@@ -31,7 +30,6 @@ export async function buddyFolderInPlace(folder: string): Promise<boolean> {
     instructionSource(preferences),
     profile,
     persona.state === "valid" ? persona.persona : undefined,
-    { gen3: await buddyGen3Present(home) },
   );
   for (const [path, content] of Object.entries(files) as [
     BuddyFolderPath,

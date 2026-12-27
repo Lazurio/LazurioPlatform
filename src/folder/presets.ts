@@ -19,6 +19,7 @@ export const presetNames = [
   "hosted-organization-personal",
   "hosted-organization-team",
   "hosted-organization-steward",
+  "hosted-organization-sensitive",
 ] as const;
 export type PresetName = (typeof presetNames)[number];
 export const presetVersion = 1;
@@ -159,7 +160,31 @@ const presets: Readonly<Record<PresetName, WorkspacePreset>> = Object.freeze({
       }),
     } as const),
   }),
+  // A Sensitive Environment (Machines plan LZD-0059; the handover's
+  // `environment.type: "sensitive"`): an Organization work VM assigned to one
+  // person, of its own purpose-built type, never a switch on the Work preset.
+  // Only a handover that states the type derives it, and such a handover
+  // derives nothing else; no other handover offers it. What it leaves out
+  // (Integrations, Composio, Apps) follows from this preset where the Folder
+  // and the Launchpad render.
+  "hosted-organization-sensitive": Object.freeze({
+    name: "hosted-organization-sensitive",
+    version: presetVersion,
+    machineKinds: Object.freeze(["workspace-vm"] as const),
+    composition: Object.freeze({ access: "remote", purpose: "human" } as const),
+    defaults,
+    personalspace: "never",
+    providerIdentity: "own-sign-in",
+    surfaces: hosted,
+    supervision: "os-service-manager",
+    botTeam: null,
+  }),
 });
+
+/** Whether the handover states a Sensitive Environment. */
+export const isSensitiveMachine = (
+  machine: MachineBinding | null | undefined,
+): boolean => machine?.environment?.type === "sensitive";
 
 // The stored reference. `selection` records whether the Operator chose a
 // preset other than the one derived from the handover at the time of choice;
@@ -267,8 +292,11 @@ export function visitorPreset(
 }
 
 /** Whether the person's memory, the Brain, is part of this Environment
- * (plan LZD-0033 R11a): a Personal Remote Environment, never a visitor's;
- * the Folder's text and `lazurio brain` share this gate. */
+ * (plan LZD-0033 R11a): a Personal Remote Environment, never a visitor's.
+ * The Folder's text follows this gate alone. `lazurio brain` also runs where
+ * a coordinator's folder switches its own Brain on
+ * (`src/brain/coordinator.ts`); the other agents there keep the rule that
+ * gbrain waits for the user's instruction. */
 export function personalMemoryHere(
   preset: PresetName,
   machine: Parameters<typeof visitorPreset>[0],
@@ -303,6 +331,22 @@ export function githubIdentity(
   return (
     visitorPreset(machine)?.githubIdentity ??
     workspacePreset(preset).providerIdentity
+  );
+}
+
+/** Whether agents in this Environment write to GitHub: pull requests,
+ * pushes and issues. Not in a public Environment, which has no GitHub
+ * identity, and not in a Sensitive Environment (Machines plan LZD-0059),
+ * which hands its outputs to the person while Work Environments make the
+ * code changes. The network is the boundary there; this keeps the generated
+ * texts consistent with it. Reading from GitHub is a separate matter. */
+export function writesToGithub(
+  preset: PresetName,
+  machine: Readonly<{ entry?: MachineBinding["entry"] }> | null | undefined,
+): boolean {
+  return (
+    preset !== "hosted-organization-sensitive" &&
+    githubIdentity(preset, machine) !== "none"
   );
 }
 
@@ -370,6 +414,8 @@ export function derivePreset(
 ): PresetName | null {
   if (machine === null) return "local";
   if (machine.kind === "personal-vm") return "hosted-personal";
+  // The type decides alone; the binding admits it only for one person.
+  if (isSensitiveMachine(machine)) return "hosted-organization-sensitive";
   const assignment = machineAssignment(machine);
   return assignment === null ? null : organizationPresets[assignment];
 }
@@ -382,8 +428,13 @@ export function allowedPresets(
   machine: MachineBinding | null,
 ): readonly PresetName[] {
   const kind: MachineKind = machine === null ? "workstation" : machine.kind;
-  return presetNames.filter((name) =>
-    presets[name].machineKinds.includes(kind),
+  // A Sensitive Environment's handover allows its own preset alone, and no
+  // other handover allows it: the type is never chosen or dropped.
+  const sensitive = isSensitiveMachine(machine);
+  return presetNames.filter(
+    (name) =>
+      presets[name].machineKinds.includes(kind) &&
+      (name === "hosted-organization-sensitive") === sensitive,
   );
 }
 

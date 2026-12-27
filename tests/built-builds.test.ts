@@ -78,6 +78,19 @@ function app(name: string, checkout: Checkout) {
 // naming the commit it read, waits on a gate when one is set, and fails when
 // told; `quirks` makes one succeed without writing anything (`noop`) or
 // write only its page into the directory as it finds it (`partial`).
+/** Waits for `ready` to hold, a bounded number of short turns: a test waits
+ * for the state it needs, never for a fixed time (#552). */
+async function until(
+  ready: () => Promise<boolean>,
+  turns = 400,
+): Promise<void> {
+  for (let turn = 0; turn < turns; turn += 1) {
+    if (await ready()) return;
+    await Bun.sleep(5);
+  }
+  throw new Error("the awaited state never came");
+}
+
 function fakeBuild(checkouts: Map<string, Checkout>) {
   const runs: string[] = [];
   let active = 0;
@@ -86,6 +99,7 @@ function fakeBuild(checkouts: Map<string, Checkout>) {
   const failing = new Set<string>();
   const during = new Map<string, () => void>();
   const quirks = new Map<string, "noop" | "partial">();
+  const starts = new Map<string, () => void>();
   const inputs: BuildProcessInput[] = [];
   const run = async (input: BuildProcessInput) => {
     active++;
@@ -97,7 +111,9 @@ function fakeBuild(checkouts: Map<string, Checkout>) {
     try {
       during.get(name)?.();
       during.delete(name);
-      if (gates.has(name))
+      starts.get(name)?.();
+      starts.delete(name);
+      if (gates.has(name) && !input.signal.aborted)
         await new Promise<void>((resolve) => {
           const release = gates.get(name) as () => void;
           gates.set(name, () => {
@@ -141,6 +157,11 @@ function fakeBuild(checkouts: Map<string, Checkout>) {
     release(name: string) {
       gates.get(name)?.();
       gates.delete(name);
+    },
+    // Resolves when the script of `name` runs: its build is recorded as under
+    // way by then, so a test needs no fixed sleep for it.
+    started(name: string) {
+      return new Promise<void>((resolve) => starts.set(name, resolve));
     },
     failing,
     during,
@@ -619,8 +640,9 @@ test("shutdown ends the build under way and answers the queued ones", async () =
   const a = app("a", checkouts.get("a") as Checkout);
   const b = app("b", checkouts.get("b") as Checkout);
   fake.gate("a");
+  const started = fake.started("a");
   const running = builds.enqueue(a.job(), "foreground");
-  await Bun.sleep(20);
+  await started;
   const queued = builds.enqueue(b.job(), "background");
   await builds.close();
   expect(await running).toEqual({ kind: "closing" });
@@ -671,10 +693,12 @@ test("a build someone waits for is recorded as pending while it waits for its tu
     app(name, checkouts.get(name) as Checkout),
   ) as [ReturnType<typeof app>, ReturnType<typeof app>, ReturnType<typeof app>];
   fake.gate("a");
+  const started = fake.started("a");
   const first = builds.enqueue(a.job(), "foreground");
-  await Bun.sleep(20);
+  await started;
   const second = builds.enqueue(b.job(), "foreground");
-  await Bun.sleep(20);
+  // Wait for the record itself, never a fixed time (#552).
+  await until(async () => (await b.store.queued()) !== null);
   // a holds the lock and is under way; b waits, recorded with this process.
   expect((await a.store.state())?.building?.key).toBe(commit(1));
   expect(await a.store.queued()).toBeNull();
@@ -688,14 +712,16 @@ test("a build someone waits for is recorded as pending while it waits for its tu
   fake.gate("a");
   checkouts.set("a", { commit: commit(4), dirty: false });
   const again = app("a", checkouts.get("a") as Checkout);
+  const startedAgain = fake.started("a");
   const running = builds.enqueue(again.job(), "foreground");
-  await Bun.sleep(20);
+  await startedAgain;
   const dropped = builds.enqueue(c.job(), "background");
-  await Bun.sleep(20);
+  // Queued, and a background check writes no record.
+  expect(builds.pending(c.store.directory)).toBe(true);
   expect(await c.store.queued()).toBeNull();
   // Someone now waits for it.
   void builds.enqueue(c.job(), "foreground");
-  await Bun.sleep(20);
+  await until(async () => (await c.store.queued()) !== null);
   expect(await c.store.queued()).not.toBeNull();
   await builds.close();
   expect(await dropped).toEqual({ kind: "closing" });

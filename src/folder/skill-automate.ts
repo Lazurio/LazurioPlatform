@@ -1,6 +1,6 @@
 import type { Text } from "./render";
 
-// `automate` (decision F14, proposed addendum of 2026-11-20): what an agent
+// `automate` (decision F14, addendum of 2026-11-20): what an agent
 // does when the person wants something to happen on a schedule or when
 // another app calls. The work belongs to a bot of Lazurio MausBot with a
 // routine or a webhook, which people see and stop in Automate (root decision
@@ -60,8 +60,8 @@ export const automate: readonly Text[] = [
     "The CLI of Lazurio MausBot is `node ~/.local/share/lazurio/mausbot/current/cli.js … --port 4102` (`omb` below); every command takes `--json`, and `create`, `update`, `delete` and `run` take `--dry-run`, which only prints the request. The full description is `docs/headless-cli.md` in the public `Lazurio/OpenMausBot`. Start with `omb doctor`.",
   ),
   t(
-    "1. **Účel.** Zjisti, co se má stát, kdy nebo na jaký podnět, v jakém časovém pásmu (z kontextu, jinak se zeptej), kam má jít výsledek a co bot smí udělat sám. Ptej se nástrojem na otázky, na všechno najednou a na techniku ne. Rutina běží bez dozoru: co odesílá, mění pro ostatní nebo platí, je Publikace a bot ji smí udělat jen tehdy, když ji uživatel pro tuto automatizaci výslovně dovolil předem; jinak připraví koncept a dá vědět.",
-    "1. **Purpose.** Find out what should happen, when or on which trigger, in which time zone (from context, else ask), where the result goes and what the bot may do by itself. Ask with the question tool, everything at once, and never about technique. A routine runs unattended: whatever sends, changes things for others or pays is Publication, and the bot may do it only when the user explicitly allowed it in advance for this automation; otherwise it prepares a draft and lets them know.",
+    "1. **Účel.** Zjisti, co se má stát, kdy nebo na jaký podnět, v jakém časovém pásmu (z kontextu, jinak se zeptej), kam má jít výsledek a co bot smí udělat sám. Ptej se nástrojem na otázky, na všechno najednou a na techniku ne. Rutina běží bez dozoru: co odesílá, mění pro ostatní nebo platí, je Publikace a bot ji smí udělat jen tehdy, když ji uživatel pro tuto automatizaci výslovně dovolil předem; jinak připraví koncept a dá vědět. U zpráv lidem navíc dodrž pravidlo Zprávy lidem v AGENTS.md. Když je třeba schválení přesného znění, běh zprávu jen připraví.",
+    "1. **Purpose.** Find out what should happen, when or on which trigger, in which time zone (from context, else ask), where the result goes and what the bot may do by itself. Ask with the question tool, everything at once, and never about technique. A routine runs unattended: whatever sends, changes things for others or pays is Publication, and the bot may do it only when the user explicitly allowed it in advance for this automation; otherwise it prepares a draft and lets them know. For messages to people, also follow the message approval rule in AGENTS.md. When approval of the exact text is required, the run only drafts it.",
   ),
   t(
     "2. **Bot.** `omb bot list` ukáže boty Prostředí. Vyber toho, jehož účel sedí, nebo založ nového (`omb bot create NAME` s instrukcemi o jeho účelu a hranicích z kroku 1).",

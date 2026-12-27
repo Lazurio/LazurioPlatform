@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "target": "ESNext",
+    "jsx": "react-jsx",
+    "lib": ["ESNext", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
+    "noImplicitOverride": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "types": ["bun"],
+    "paths": {
+      "~/*": ["./src/*"],
+      "@lazurio/platform/*": ["../../src/*"],
+      "lucide-react": ["./src/icons/lucide.tsx"]
+    }
+  },
+  "include": ["src", "scripts", "build.ts", "../../src/**/*.d.ts"]
+}

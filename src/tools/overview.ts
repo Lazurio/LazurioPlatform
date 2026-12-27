@@ -24,6 +24,7 @@ import {
   toolPrompt,
 } from "./catalog";
 import { pinnedInstaller } from "./install";
+import { networkEnvironmentOf } from "./network-environment";
 import type { SshProofs } from "./ssh-key";
 import {
   boundedAll,
@@ -45,7 +46,13 @@ export type ToolsEnvironment = Readonly<{
   path: string | undefined;
   home: string | undefined;
   xdg?: Readonly<Record<string, string>> | undefined;
+  /** The proxy and certificate variables of the process
+   * (`networkEnvironmentOf`, #479): gh and a tool's installer reach the
+   * network the way this process does. */
+  network?: Readonly<Record<string, string>> | undefined;
   platform: string;
+  /** System configuration root for isolated probes (defaults to /etc). */
+  systemConfigDir?: string;
   run: ToolRunner;
   /** gh's SSH proofs the reading process keeps (decision F19, addendum of
    * 2026-10-19): the Launchpad's one `createSshProofs`, shared by every
@@ -54,9 +61,9 @@ export type ToolsEnvironment = Readonly<{
   sshProofs?: SshProofs | undefined;
 }>;
 
-/** The tools environment of a process: its PATH, home and XDG base
- * directories, as the Launchpad, `lazurio doctor` and `lazurio chat link`
- * read them. */
+/** The tools environment of a process: its PATH, home, XDG base
+ * directories and proxy and certificate variables, as the Launchpad,
+ * `lazurio doctor` and `lazurio chat link` read them. */
 export function toolsEnvironmentOf(
   env: Readonly<Record<string, string | undefined>>,
   platform: string,
@@ -66,6 +73,7 @@ export function toolsEnvironmentOf(
     path: env.PATH,
     home: env.HOME,
     xdg: xdgOf(env),
+    network: networkEnvironmentOf(env),
     platform,
     run,
   };

@@ -78,7 +78,7 @@ of this candidate; its version is recorded to tell a change apart.
 | Machine | Kind | R1 | R2 | `recover` R1 / R2 | `active` R1 / R2 | `/health` R1 / R2 | Modules started and opened | T3 Code |
 |---|---|---|---|---|---|---|---|---|
 | `4cb47f16810a7edb` | work (Owner) | 17:31:39Z | 17:37:26Z | healthy / healthy | 0.1.23-rc.4 / 0.1.23-rc.4 | normal, 0.1.23-rc.4 / normal, 0.1.23-rc.4 | Knowledgebase 17:33:08Z, Design system 17:33:14Z: each from its tile, its own origin, HTTP 200, its heading | 0.1.10-lazurio.2 |
-| `7d3f2189170e39ea` | work (services) | 17:31:43Z | 17:37:31Z | healthy / healthy | 0.1.23-rc.4 / 0.1.23-rc.4 | normal, 0.1.23-rc.4 / normal, 0.1.23-rc.4 | none to start: its one tile is the Organization's AI pool service (a service page, not a module), as for `v0.1.22` | 0.1.2-lazurio.6 |
+| `7d3f2189170e39ea` | work (services) | 17:31:43Z | 17:37:31Z | healthy / healthy | 0.1.23-rc.4 / 0.1.23-rc.4 | normal, 0.1.23-rc.4 / normal, 0.1.23-rc.4 | no module to start (a service page, not a module), as for `v0.1.22` | 0.1.2-lazurio.6 |
 | `9289bc065828421b` | work (team) | 17:32:11Z | 17:38:03Z | healthy / healthy | 0.1.23-rc.4 / 0.1.23-rc.4 | normal, 0.1.23-rc.4 / normal, 0.1.23-rc.4 | none to start: Apps shows 0 module tiles | 0.1.2-lazurio.6 |
 | `c04fe553256c9e52` | work (member) | 17:32:15Z | 17:38:08Z | healthy / healthy | 0.1.23-rc.4 / 0.1.23-rc.4 | normal, 0.1.23-rc.4 / normal, 0.1.23-rc.4 | Knowledgebase 17:34:13Z: from its tile, its own origin, HTTP 200, its heading | 0.1.9-lazurio.2 |
 | `bce5a5489ecd7010` | personal (Owner) | 17:31:34Z | 17:37:21Z | healthy / healthy | 0.1.23-rc.4 / 0.1.23-rc.4 | normal, 0.1.23-rc.4 / normal, 0.1.23-rc.4 | none to start: Apps shows 0 module tiles | 0.1.10-preview.20261119.1 |
@@ -97,7 +97,7 @@ Platform pin changed.
 1. **R3, 22:06:01–22:06:47Z.** Every Machine: `recover` healthy, active `0.1.23-rc.4`, `/health` normal with
    `0.1.23-rc.4`, `NRestarts` 0.
 2. **Apps on every Environment each account lists, about 22:07Z.** Owner's Work Environment: 12 tiles. Member's: 11.
-   Prostředí služeb: 1 tile, the AI pool service (CLIProxyAPI, "Open the service's page"); the check for a startable
+   Prostředí služeb: 1 tile, with a link to the service page; the check for a startable
    module there found none, by design. Team Environment: 0. Owner's Personal Environment: 0.
 3. **The main path again, 22:09:43–22:10:53Z.** Knowledgebase and the Design system on the Owner's Work Environment,
    and Knowledgebase on the member's, each started and opened from its tile on its own origin with HTTP 200. Both chats

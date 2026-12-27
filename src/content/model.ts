@@ -48,6 +48,7 @@ export type ContentItem =
  * hosting prepares), `not-for-this-environment` (an item its kind never
  * holds), `folder-unreadable` (the Folder's state could not be read). */
 export type ContentRefusal =
+  | "root-binding-conflict"
   | "prepared-by-hosting"
   | "not-for-this-environment"
   | "folder-unreadable";
@@ -153,6 +154,22 @@ export type ContentStep = Readonly<{
   /** Only on a failed step: a `contentFailureCodes` member, or for the
    * Organization `check` the catalog's reason (`organization-conflict`, …). */
   code?: string;
+  /** Only on a failed step that GitHub's rate limit stopped: the operation
+   * that failed had a request of its own refused for the limit. */
+  cause?: ContentFailureCause;
+}>;
+
+/** Why a step stopped, where the run saw it: GitHub refused a request of
+ * the very operation that failed for a rate limit (#1223, `observeLimit`),
+ * with the limit GitHub's `rate_limit` names at the end of the run (`limit`,
+ * `reset`). A step whose failure is also known without GitHub (no write
+ * permission, a public Personalspace…) carries none. Začínáme waits for the
+ * limit and runs the stopped items once more after it only by this cause,
+ * never by reading a failure's text (Pablo's review of #1224). */
+export type ContentFailureCause = Readonly<{
+  kind: "github-rate-limit";
+  limit?: "hourly" | "secondary";
+  reset?: string;
 }>;
 
 export type ContentFailure = Readonly<{
@@ -160,7 +177,29 @@ export type ContentFailure = Readonly<{
   key: StepKey;
   code: string;
   detail: string;
+  cause?: ContentFailureCause;
 }>;
+
+/** A named root and both immutable GitHub IDs from the recorded handover. */
+export type RootPin = Readonly<{
+  repository: string;
+  organizationId: string;
+  repositoryId: string;
+}>;
+
+export function handoverRoot(
+  machine: MachineBinding | null,
+): RootPin | undefined {
+  const owner = machine?.owner;
+  if (owner?.kind !== "organization" || !owner.rootRepository) return undefined;
+  if (owner.organizationId === undefined)
+    throw new Error("Missing root owner ID");
+  return Object.freeze({
+    repository: owner.rootRepository.locator,
+    organizationId: String(owner.organizationId),
+    repositoryId: String(owner.rootRepository.repositoryId),
+  });
+}
 
 /** What the Folder's recorded preset admits. */
 export type ContentScope =
@@ -170,7 +209,10 @@ export type ContentScope =
       /** `folder`: the Organizations the Folder holds, and any other one an
        * install names; `none`: no Organization; otherwise exactly this
        * GitHub login (the handover's Organization). */
-      organizations: "folder" | "none" | Readonly<{ only: string }>;
+      organizations:
+        | "folder"
+        | "none"
+        | Readonly<{ only: string; organizationId?: number }>;
       personalspace: boolean;
       /** The person a personal Remote Environment belongs to: its
        * Personalspace must be theirs. `githubId: null` is a free personal
@@ -230,12 +272,18 @@ export function contentScope(
       });
     case "hosted-organization-personal":
     case "hosted-organization-steward":
+    case "hosted-organization-sensitive":
       // A work Environment holds the Organization of its handover only. A
       // binding without one (impossible for this preset) admits nothing.
       return machine?.owner.kind === "organization"
         ? Object.freeze({
             allowed: true,
-            organizations: Object.freeze({ only: machine.owner.organization }),
+            organizations: Object.freeze({
+              only: machine.owner.organization,
+              ...(machine.owner.organizationId === undefined
+                ? {}
+                : { organizationId: machine.owner.organizationId }),
+            }),
             personalspace: false,
             personalOwner: null,
           })

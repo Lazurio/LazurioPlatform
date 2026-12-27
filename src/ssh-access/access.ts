@@ -45,6 +45,9 @@ export async function computerOf(host: SshAccessHost): Promise<ComputerAnswer> {
     hostKey,
     ...(host.machine === undefined ? {} : { machine: host.machine }),
     ...(host.folder === undefined ? {} : { folder: host.folder }),
+    ...(host.localProject === undefined
+      ? {}
+      : { localProject: host.localProject }),
   });
 }
 

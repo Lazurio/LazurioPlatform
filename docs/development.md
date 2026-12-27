@@ -10,7 +10,9 @@ Follow ownership and consumers rather than arbitrary file-size limits. Keep a be
 
 ## Mechanical quality and commands
 
-Recommend one mechanical tool: exact `@biomejs/biome` 2.5.12 for formatting, import organization and the recommended lint preset. Keep `tsc` as the semantic type checker. Biome is a development dependency, absent from the runtime executable. The version was verified from the package registry on 2026-09-08 and is locked in `bun.lock`. The exact Bun pin is 1.4.2. [Biome installation and usage](https://biomejs.dev/guides/getting-started/).
+Recommend one mechanical tool: exact `@biomejs/biome` 2.5.12 for formatting, import organization and the recommended lint preset. Biome is a development dependency, absent from the runtime executable. The version was verified from the package registry on 2026-09-08 and is locked in `bun.lock`. The exact Bun pin is 1.4.2. [Biome installation and usage](https://biomejs.dev/guides/getting-started/).
+
+Run `bun run typecheck` at the root to check both the Platform and `apps/web`, as CI does. For the web package alone, run `bun run --cwd apps/web typecheck`. Both scripts call TypeScript 7.0.2 through the `typescript7` alias by path, because both versions provide a `tsc` command. Imports of `typescript` still use 5.9.3, which has the compiler API that module source analysis, the shell build and tests need. From 7.1 on Bun declares imports `with { type: "text" }` itself, so moving there also changes `src/modules/built/store.ts`.
 
 | Option | Fit for this foundation | Reconsider when |
 | --- | --- | --- |

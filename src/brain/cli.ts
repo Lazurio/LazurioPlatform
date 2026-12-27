@@ -14,10 +14,12 @@ import {
 import { brainSetup, type SetupHost, type SetupResult } from "./setup";
 import { type BrainStatus, brainStatus } from "./status";
 
-/** `lazurio brain`: the person's memory of a Personal Environment (plan
- * LZD-0033 R11a), a tool Lazurio looks after like Executor. */
+/** `lazurio brain`: the person's Brain of a Personal Environment (plan
+ * LZD-0033 R11a; the Brain, not memory, toward people since task 574), a
+ * tool Lazurio looks after like Executor, or a coordinator's own
+ * (`./coordinator.ts`). */
 export const brainHelp = `brain status [--json]
-  The person's memory (GBrain) of this Personal Environment, read locally:
+  The person's Brain (GBrain) of this Personal Environment, read locally:
   who runs its server (Lazurio, the interim installer, Machines), the
   version answering on 127.0.0.1:3131 and the pinned one (${brainPin.version}),
   whether the brain is there, and which of Lazurio's keys are handed over.
@@ -38,6 +40,17 @@ brain setup [--json]
   is taken over in place and, like a brain on an earlier release, moved to
   the pin with a copy first and a way back, only while Buddy is idle. A
   brain Machines run is only reported. Prints closed labels only, never a key.
+  Search by meaning (meaning): waits:filling while windows compute the
+  vectors still missing, one window per run while Buddy is idle, with the
+  server running; meaning-window says what that window reported (gbrain's
+  exit code, why it stopped, chunks installed and left). held:<why> where the
+  filling gave up (then held): what it computed stays, nothing is brought
+  back, and a later GBrain release tries it once more. restored:<why> only
+  where a failed step brought the brain back from its copy.
+  Units an earlier release wrote, on a brain that runs the pin (units):
+  rewritten to this release's and the server restarted, only while Buddy
+  is idle (waits-idle until then); a unit Lazurio did not write is never
+  rewritten (server foreign).
   Exit status: 0 running the pin, 2 not here, waiting or held on the
   previous release, 1 not finished (a key not minted or an earlier one not
   revoked included) or stopped for a person.
@@ -48,18 +61,28 @@ brain take-over [--json]
   this run: where the takeover does not run (Machines not ready, a unit not
   the installer's, its release not known for sure, the server not answering
   its version), nothing takes the brain over later until its owner runs
-  take-over again. A consent an earlier release recorded counts for nothing.`;
+  take-over again. A consent an earlier release recorded counts for nothing.
+In an Organization's Work Environment or one with automations, the same
+commands look after the Brain of its coordinator, only where the coordinator's
+folder switches it on: ~/Koordinator/coordinator.json names the Organization's
+private repository that keeps its vault,
+{"gbrain":{"repository":{"github_repo":"<organization>/<name>"}}}. There is no
+Buddy to wait for there, and the other agents get no instruction to use it.`;
 
 export type BrainCliContext = CliContext &
   Readonly<{ host?: SetupHost | undefined }>;
 
 const reasons = {
   workstation:
-    "the person's memory is set up by Lazurio only in a Remote Environment on Linux",
+    "the person's Brain is set up by Lazurio only in a Remote Environment on Linux",
   "handover-unreadable": "the Machine handover cannot be read",
   "not-operator": "this account is not the Environment's declared operator",
   "not-personal":
-    "the person's memory belongs to a Personal Environment, and this one is not",
+    "the person's Brain belongs to a Personal Environment, and this one is not",
+  "coordinator-vault":
+    "~/Koordinator/coordinator.json switches the coordinator's Brain on, but gbrain.repository.github_repo there does not name a repository of this Environment's Organization other than its root",
+  "folder-unreadable":
+    "the Folder's state cannot be read right now (an update or another change may be writing it); run it again in a moment",
 } as const;
 
 const megabytes = (bytes: number | null) =>
@@ -73,7 +96,7 @@ const megabytes = (bytes: number | null) =>
 function adoptableText(
   status: Extract<BrainStatus, { owner: unknown }>,
 ): string {
-  const from = `The memory runs from an earlier installer (${status.running ?? "not answering"})`;
+  const from = `The Brain runs from an earlier installer (${status.running ?? "not answering"})`;
   const blockers = status.takeoverBlockers ?? [];
   const gate = blockers.filter((b) => stopFirstBlockers.includes(b));
   const earlier = blockers.filter((b) => earlierStepBlockers.includes(b));
@@ -91,10 +114,10 @@ function adoptableText(
     refusing.length > 0
       ? `the takeover would be refused: ${refusing.join(", ")}`
       : held.length > 0
-        ? `a run with consent takes the memory over, but does not move it to ${status.pin}: ${held.join(", ")} (a move to this release was given up before)`
+        ? `a run with consent takes the Brain over, but does not move it to ${status.pin}: ${held.join(", ")} (a move to this release was given up before)`
         : meaningHeld.length > 0
-          ? `a run with consent takes the memory over and moves it to ${status.pin}, but does not switch search by meaning on: ${meaningHeld.join(", ")} (given up or stopped for this model before)`
-          : `a run with consent takes the memory over and moves it to ${status.pin}`;
+          ? `a run with consent takes the Brain over and moves it to ${status.pin}, but does not switch search by meaning on: ${meaningHeld.join(", ")} (given up or stopped for this model before)`
+          : `a run with consent takes the Brain over and moves it to ${status.pin}`;
   const room = status.brainRoom;
   const size =
     room === undefined
@@ -109,11 +132,11 @@ function adoptableText(
     // is finished or undone by a run that then takes nothing over; the rest
     // (`recoverFirst`) go on to the takeover only where they complete.
     const tail = earlier.includes("move-stopped")
-      ? "A move stopped for a person keeps the memory stopped and disabled in every run until a person decides; no run takes it over."
+      ? "A move stopped for a person keeps the Brain stopped and disabled in every run until a person decides; no run takes it over."
       : earlier.includes("move-unfinished")
         ? "The run that finishes or undoes the unfinished move takes nothing over; a later run with consent is checked anew."
         : `If that completes, in the same run ${outcome}; if it does not, setup stops there for a person.`;
-    return `${from}; an earlier step was left unfinished (${earlier.join(", ")}). Setup deals with it first, in any run, also without consent: it may stop the memory, put units or a copy back or finish that step. ${tail} Let a person look at it before consenting.${size}`;
+    return `${from}; an earlier step was left unfinished (${earlier.join(", ")}). Setup deals with it first, in any run, also without consent: it may stop the Brain, put units or a copy back or finish that step. ${tail} Let a person look at it before consenting.${size}`;
   }
   if (refusing.length > 0)
     return `${from}; a takeover now would be refused and change nothing: ${refusing.join(", ")}.${size}`;
@@ -128,16 +151,16 @@ export function brainStatusText(status: BrainStatus): string {
     return `Not available: ${reasons[status.reason]}.`;
   const head = {
     "not-installed": status.brain
-      ? "A memory is here without a unit; Lazurio leaves it as it is until a person decides."
-      : `No memory is set up here; lazurio brain setup installs GBrain ${status.pin}.`,
+      ? "A Brain is here without a unit; Lazurio leaves it as it is until a person decides."
+      : `No Brain is set up here; lazurio brain setup installs GBrain ${status.pin}.`,
     adoptable: adoptableText(status),
-    machines: "The memory is run by Machines on this Environment.",
+    machines: "The Brain is run by Machines on this Environment.",
     foreign:
-      "A unit of the memory (gbrain.service or its refresh) that Lazurio did not write, or cannot read, is in place; Lazurio leaves it alone.",
-    outdated: `The memory runs ${status.running}; Lazurio moves it to ${status.pin} with a copy first.`,
+      "A unit of the Brain (gbrain.service or its refresh) that Lazurio did not write, or cannot read, is in place; Lazurio leaves it alone.",
+    outdated: `The Brain runs ${status.running}; Lazurio moves it to ${status.pin} with a copy first.`,
     "not-running":
-      "The memory is set up and does not answer; lazurio brain setup starts it.",
-    running: `The memory ${status.running} runs on 127.0.0.1:3131.`,
+      "The Brain is set up and does not answer; lazurio brain setup starts it.",
+    running: `The Brain ${status.running} runs on 127.0.0.1:3131.`,
   }[status.state];
   const waits = status.handover
     ? ""
@@ -150,7 +173,7 @@ export function brainStatusText(status: BrainStatus): string {
       ? "Search by meaning is on."
       : status.meaning === "filling"
         ? "Search by meaning is being switched on: it covers the pages done, and the rest is computed in short windows while Buddy is idle."
-        : "Search by meaning is off: the memory finds pages by their words only.";
+        : "Search by meaning is off: the Brain finds pages by their words only.";
   return `${head}\nKeys: ${keys}.\n${meaning}${waits}`;
 }
 
@@ -162,9 +185,13 @@ const labelOf = (result: SetupResult) =>
     ),
     ...(result.takeover === undefined ? [] : [`takeover ${result.takeover}`]),
     ...(result.move === undefined ? [] : [`move ${result.move}`]),
+    ...(result.units === undefined ? [] : [`units ${result.units}`]),
     ...(result.vault === undefined ? [] : [`vault ${result.vault}`]),
     ...(result.archive === undefined ? [] : [`archive ${result.archive}`]),
     ...(result.meaning === undefined ? [] : [`meaning ${result.meaning}`]),
+    ...(result.meaningWindow === undefined
+      ? []
+      : [`meaning-window ${result.meaningWindow}`]),
     ...(result.timer === undefined ? [] : [`timer ${result.timer}`]),
   ].join("\n");
 
@@ -245,9 +272,11 @@ export async function runBrainCommand(
             keys: result.keys,
             takeover: result.takeover,
             move: result.move,
+            units: result.units,
             vault: result.vault,
             archive: result.archive,
             meaning: result.meaning,
+            meaningWindow: result.meaningWindow,
             timer: result.timer,
             status: result.status,
           })

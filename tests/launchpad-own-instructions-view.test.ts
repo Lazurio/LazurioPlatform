@@ -2,9 +2,15 @@ import { afterEach, expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
+  type InstructionRole,
   maxOwnInstructionsBytes,
   ownInstructionsNotice,
 } from "../src/folder/own-instructions";
+import {
+  messageApprovalOutcome,
+  messageApprovalPanel,
+  parseMessageApproval,
+} from "../src/launchpad/message-approval-panel";
 import { messages } from "../src/launchpad/messages";
 import { ownInstructionsPanel } from "../src/launchpad/own-instructions-panel";
 import {
@@ -538,7 +544,7 @@ type Posted = { path: string; body: unknown };
 
 /** The communication section with the panel in it, its saves answered by
  * the test. */
-function page(copy = cs) {
+function page(copy = cs, role?: InstructionRole) {
   const host = new PageNode("section");
   globalThis.document = {
     createElement: (tag: string) => new PageNode(tag),
@@ -555,6 +561,7 @@ function page(copy = cs) {
     ownInstructions?: unknown;
   } = { revision: 1, profile: { locale: copy === cs ? "cs" : "en" } };
   const panel = ownInstructionsPanel({
+    ...(role === undefined ? {} : { role }),
     host: () => host as unknown as HTMLElement,
     copy: () => copy,
     post: async (path, body) => {
@@ -609,12 +616,14 @@ function page(copy = cs) {
       answer = { ok, value };
     },
     type(value: string) {
-      const text = byId("own-text");
+      const text = byId(role === undefined ? "own-text" : `own-${role}-text`);
       text.value = value;
       text.dispatch("input");
     },
     async submit() {
-      byId("own-form").dispatch("submit");
+      byId(role === undefined ? "own-form" : `own-${role}-form`).dispatch(
+        "submit",
+      );
       await settled();
     },
   };
@@ -1221,4 +1230,290 @@ test("the voice form says the shared budget too, where it showed its general fai
   expect(node("voice-status").textContent).toBe(en.voiceStale);
   expect(node("voice-refresh").hidden).toBe(false);
   expect(node("voice-save").disabled).toBe(true);
+});
+
+// Lazurio/LazurioPlatform#1710: where Buddy has his folder, a form for the
+// text of each role stands under the shared one.
+const withRoles = (shared: string, chat: string, buddy: string) => ({
+  ...personal,
+  text: shared,
+  bytes: utf8Bytes(shared),
+  rolesAllowed: true,
+  roles: { chat: { text: chat }, buddy: { text: buddy } },
+});
+
+test("a role's form names whom its text is for, sends the role with it and says who gets it, in both languages", async () => {
+  for (const [copy, role, title, saved] of [
+    [cs, "buddy", "Jen pro Buddyho", cs.ownSavedBuddy],
+    [cs, "chat", "Jen pro vlákna Lazurio Chatu", cs.ownSavedChat],
+    [en, "buddy", "Only for Buddy", en.ownSavedBuddy],
+    [en, "chat", "Only for Lazurio Chat threads", en.ownSavedChat],
+  ] as const) {
+    const at = page(copy, role);
+    at.load(withRoles("Shared.", "For chat.", "For Buddy."));
+    expect(at.says()).toContain(title);
+    expect(at.byId(`own-${role}-text`).value).toBe(
+      role === "chat" ? "For chat." : "For Buddy.",
+    );
+    at.type("Changed.");
+    at.records(
+      withRoles(
+        "Shared.",
+        role === "chat" ? "Changed." : "For chat.",
+        role === "buddy" ? "Changed." : "For Buddy.",
+      ),
+      2,
+    );
+    await at.submit();
+    expect(at.posted).toEqual([
+      {
+        path: "/api/own-instructions/update",
+        body: { expectedRevision: 1, text: "Changed.", for: role },
+      },
+    ]);
+    expect(at.says()).toContain(saved);
+  }
+});
+
+test("each form counts what an AGENTS.md would hold with its text, and Save is off over the joint bound", () => {
+  const view = withRoles("s".repeat(2000), "", "b".repeat(1000));
+  const formOf = (role: InstructionRole | undefined, text?: string) => {
+    const saved = parseOwnInstructionsView(view, role);
+    if (saved === null) throw new Error("Expected a view");
+    const draft = reconcileOwnInstructions(saved);
+    if (text !== undefined) draft.text = text;
+    return ownInstructionsForm(draft, idle, "cs", cs);
+  };
+  expect(formOf(undefined)?.count).toBe(
+    "3001 z 4096 bajtů, počítáno s delším textem pro jednu roli",
+  );
+  expect(formOf("buddy")?.count).toBe(
+    "3001 z 4096 bajtů, počítáno se společnými pokyny",
+  );
+  expect(formOf("chat")?.count).toBe(
+    "2000 z 4096 bajtů, počítáno se společnými pokyny",
+  );
+  expect(formOf("chat", "c".repeat(2095))).toMatchObject({
+    over: false,
+    save: true,
+  });
+  for (const form of [
+    formOf("chat", "c".repeat(2096)),
+    formOf(undefined, "s".repeat(3096)),
+  ])
+    expect(form).toMatchObject({
+      over: true,
+      save: false,
+      problem:
+        "Společné pokyny a pokyny pro jednu roli smějí mít dohromady 4096 bajtů. Zkraťte jeden z obou textů; písmeno s diakritikou zabere dva bajty.",
+    });
+  // Removing a text only makes room.
+  expect(formOf("buddy", "")).toMatchObject({ save: true, problem: null });
+});
+
+test("a save of one form leaves a text being written in another, and where there is one role no form of a role is drawn", () => {
+  const at = page(cs, "chat");
+  at.load(withRoles("Shared.", "", ""));
+  at.type("Being written.");
+  at.load(withRoles("Shared, changed.", "", "For Buddy."), 2);
+  expect(at.byId("own-chat-text").value).toBe("Being written.");
+  expect(at.byId("own-chat-conflict").children).toHaveLength(0);
+  // One role: the server names none.
+  expect(parseOwnInstructionsView(personal, "chat")).toBeNull();
+  at.load(personal, 3);
+  expect(at.all().some((node) => node.id.startsWith("own-"))).toBe(false);
+  // A text still recorded where no new one can be saved can be removed.
+  const kept = { ...withRoles("", "", "For Buddy."), rolesAllowed: false };
+  expect(parseOwnInstructionsView(kept, "buddy")?.allowed).toBe(true);
+  expect(parseOwnInstructionsView(kept, "chat")?.allowed).toBe(false);
+  // Nobody gets that text, and the shared one goes to the one role there is.
+  const hint = (value: unknown, role?: "buddy") => {
+    const saved = parseOwnInstructionsView(value, role);
+    if (saved === null) throw new Error("no view");
+    return ownInstructionsForm(
+      { saved, text: saved.text, conflict: null },
+      { busy: false, needsRefresh: false },
+      "cs",
+      cs,
+    )?.hint;
+  };
+  expect(hint(kept)).toBe(cs.ownHint);
+  expect(hint(kept, "buddy")).toBe(cs.ownHintNoRoles);
+  expect(hint(withRoles("", "", "For Buddy."))).toContain(cs.ownHintShared);
+  // Where a person has no own instructions there is none for a role either.
+  expect(
+    parseOwnInstructionsView({ ...kept, allowed: false }, "buddy")?.allowed,
+  ).toBe(false);
+});
+
+test("the refusals of a role's text are said in one clear sentence", () => {
+  const said = (reason: string, copy = cs) =>
+    ownInstructionsOutcome(
+      false,
+      { kind: "blocked", reason },
+      false,
+      4096,
+      copy,
+      "buddy",
+    );
+  expect(said("role-instructions-unavailable")).toEqual({
+    saved: false,
+    notice:
+      "Pokyny jen pro jednu roli v tomto Prostředí uložit nejde, protože tu Buddy nemá vlastní složku. Načtěte aktuální nastavení.",
+    needsRefresh: true,
+  });
+  expect(said("role-instructions-too-large", en).notice).toBe(
+    "The shared instructions and those for one role may take 4096 bytes together. Shorten one of the two texts; an accented letter takes two bytes.",
+  );
+});
+
+// The switch „Schvalovat před odesláním“ (message-approval-panel.ts).
+test("the switch is drawn where the Environment has own instructions, on unless the consent is saved, and an answer that is no saved change says so", () => {
+  const profile = { allowed: true, messageApproval: true };
+  expect(parseMessageApproval(profile)).toBe(true);
+  expect(parseMessageApproval({ ...profile, messageApproval: false })).toBe(
+    false,
+  );
+  // None, and an answer that does not say it: no switch, never "off".
+  for (const value of [
+    undefined,
+    null,
+    { allowed: true },
+    { allowed: false, messageApproval: false },
+    { allowed: true, messageApproval: "false" },
+  ])
+    expect(parseMessageApproval(value)).toBeNull();
+  for (const copy of [cs, en]) {
+    const said = (ok: boolean, value: unknown) =>
+      messageApprovalOutcome(ok, value, copy);
+    expect(said(true, { kind: "updated", revision: 2 })).toEqual({
+      saved: true,
+      notice: copy.approvalSaved,
+    });
+    for (const [value, notice] of [
+      [{ kind: "blocked", reason: "stale-revision" }, copy.approvalFailed],
+      [
+        { kind: "blocked", reason: "own-instructions-unavailable" },
+        copy.ownUnavailable,
+      ],
+      [
+        { kind: "blocked", reason: "voice-context-too-large" },
+        copy.approvalContextLarge,
+      ],
+      [null, copy.approvalFailed],
+    ] as const)
+      expect(said(false, value)).toEqual({ saved: false, notice });
+  }
+});
+
+test("a press of the switch saves at once at the read revision, shows what is saved afterwards, and a refused change leaves it where it was", async () => {
+  const host = new PageNode("section");
+  globalThis.document = {
+    createElement: (tag: string) => new PageNode(tag),
+  } as unknown as Document;
+  const posted: Posted[] = [];
+  let saved = { revision: 4, messageApproval: true };
+  let refuses = false;
+  let lost: "request" | "answer" | null = null;
+  let unreadable = false;
+  const panel = messageApprovalPanel({
+    host: () => host as unknown as HTMLElement,
+    post: async (path, body) => {
+      posted.push({ path, body });
+      if (refuses)
+        return { ok: false, value: { kind: "blocked", reason: "folder-busy" } };
+      if (lost === "request") throw new Error("offline");
+      saved = {
+        revision: saved.revision + 1,
+        messageApproval: (body as { required: boolean }).required,
+      };
+      if (lost === "answer") throw new Error("offline");
+      return { ok: true, value: { kind: "updated", revision: saved.revision } };
+    },
+    copy: () => cs,
+    changed: async () => {
+      if (unreadable) throw new Error("offline");
+      read();
+    },
+  });
+  const read = () =>
+    panel.load({
+      revision: saved.revision,
+      ownInstructions: {
+        allowed: true,
+        messageApproval: saved.messageApproval,
+      },
+    });
+  read();
+  const toggle = [...host.walk()].find(
+    (node) => node.attributes.get("role") === "switch",
+  );
+  if (!toggle) throw new Error("no switch");
+  const says = (words: string) =>
+    [...host.walk()].some((node) => node.textContent === words);
+  expect(toggle.attributes.get("aria-checked")).toBe("true");
+  expect(says(cs.approvalOn)).toBe(true);
+  toggle.click();
+  // A second press while it saves asks for nothing more.
+  toggle.click();
+  await settled();
+  expect(posted).toEqual([
+    {
+      path: "/api/message-approval/update",
+      body: { expectedRevision: 4, required: false },
+    },
+  ]);
+  expect(toggle.attributes.get("aria-checked")).toBe("false");
+  expect(says(cs.approvalOff)).toBe(true);
+  expect(says(cs.approvalSaved)).toBe(true);
+  refuses = true;
+  toggle.click();
+  await settled();
+  expect(posted[1]?.body).toEqual({ expectedRevision: 5, required: true });
+  expect(toggle.attributes.get("aria-checked")).toBe("false");
+  expect(says(cs.approvalFailed)).toBe(true);
+  // No answer to the change: what the next reading says is what is shown.
+  refuses = false;
+  for (const [kept, notice] of [
+    [true, cs.approvalSaved],
+    [false, cs.approvalFailed],
+  ] as const) {
+    const was = saved.messageApproval;
+    lost = kept ? "answer" : "request";
+    toggle.click();
+    await settled();
+    expect(saved.messageApproval).toBe(kept ? !was : was);
+    expect(toggle.attributes.get("aria-checked")).toBe(
+      String(saved.messageApproval),
+    );
+    expect(says(notice)).toBe(true);
+  }
+  // The network is gone: nothing is called saved and nothing the saved state,
+  // also where the change itself was answered.
+  for (const gone of ["answer", null] as const) {
+    lost = gone;
+    unreadable = true;
+    toggle.click();
+    await settled();
+    expect(says(cs.approvalUnknown)).toBe(true);
+    expect(says(cs.approvalSaved)).toBe(false);
+    expect(says(cs.approvalFailed)).toBe(false);
+    unreadable = false;
+    read();
+  }
+  // Turned off, but the instructions are too long for it to hold.
+  panel.load({
+    revision: 5,
+    ownInstructions: {
+      allowed: true,
+      messageApproval: false,
+      messageApprovalHeld: true,
+    },
+  });
+  expect(toggle.attributes.get("aria-checked")).toBe("false");
+  expect(says(cs.approvalHeld)).toBe(true);
+  expect(says(cs.approvalOff)).toBe(false);
+  // Where the Environment stops having own instructions, it leaves the page.
+  panel.load({ revision: 6, ownInstructions: { allowed: false } });
+  expect(host.children).toHaveLength(0);
 });

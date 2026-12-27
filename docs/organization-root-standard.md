@@ -171,7 +171,11 @@ with placeholders, and the standard slots
 `infra`) as planned slots. Its releases are tagged; a root names the release it
 follows. The Modules behind the standard slots come from the released
 templates of the Marketplace, as every Module does
-([Creating a Module](module-standard.md#creating-a-module)). `OR-01` and `OR-02`
+([Creating a Module](module-standard.md#creating-a-module)): `lazurio module
+create <Organization>/mission-control` (with `--data` for `mission-control/db`)
+and `<Organization>/design-system` found the declared root slots in place, at
+the root's own paths, and set them `active` in the same pull request into the
+root. `OR-01` and `OR-02`
 apply to the root created from it, once its manifest names the Organization and
 its repository.
 

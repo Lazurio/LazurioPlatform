@@ -1,6 +1,7 @@
-// The AI of an Environment (root decision 0201 points 1, 3 and 6; plan
-// DEV-6665): whether an agent can work here, as Codex and Claude Code say it
-// themselves. No flag or Organization setting says it.
+// The AI of an Environment (root decision 0201 points 1, 3 and 6, and its
+// amendment of 2026-12-06): whether an agent can work here, as Codex, Claude
+// Code and Lazurio Chat's Antigravity provider say it themselves. No flag or
+// Organization setting says it.
 //
 // - Codex answers through its app-server's `account/read`: an account (a
 //   ChatGPT sign-in or an API key) is usable, and `requiresOpenaiAuth: false`
@@ -8,18 +9,38 @@
 //   an Organization's AI pool (root decision 0181) configures Codex on its
 //   work Environments, so its AI is provided and the step is done without the
 //   person.
-// - Claude Code answers through `claude auth status --json` (`loggedIn`).
+// - Claude Code reports its login and helper through `claude auth status
+//   --json`. A helper needs corroboration from the managed pool files.
+// - Antigravity signs in directly inside Lazurio Chat's Settings → Providers
+//   and records its live readiness in `~/.t3/userdata/settings.json` and
+//   `~/.t3/caches/<instanceId>.json`.
 //
-// The AI step of Začínáme and the shell's prompt read this. The sign-in
-// itself (`lazurio tools login codex|claude`, task 742 of DEV-6665) comes
-// later and only makes a reading change. Pure: the processes are
+// The AI step of Začínáme and the shell's prompt read this. The Launchpad's
+// CLI sign-in (`lazurio tools login codex|claude`) stays on Codex and Claude
+// only and makes a reading change. Pure: the processes and files are
 // ai-probe.ts, so the page can parse the route's answer with this module.
+
+/** The CLI session limits, also used by the page if polling never ends. */
+export const aiSignInMs = {
+  browser: 10 * 60_000,
+  device: 15 * 60_000,
+  services: 3 * 60_000,
+} as const;
 
 export const aiProviders = ["codex", "claude"] as const;
 export type AiProvider = (typeof aiProviders)[number];
 
 export const isAiProvider = (name: string): name is AiProvider =>
   (aiProviders as readonly string[]).includes(name);
+
+/** AI providers Začínáme reads: the two CLIs with Launchpad sign-in and
+ * Antigravity, which signs in inside Lazurio Chat's Settings → Providers
+ * (root decision 0201, amended 2026-12-06). */
+export const aiReadingProviders = ["codex", "claude", "antigravity"] as const;
+export type AiReadingProvider = (typeof aiReadingProviders)[number];
+
+export const isAiReadingProvider = (name: string): name is AiReadingProvider =>
+  (aiReadingProviders as readonly string[]).includes(name);
 
 /** What people sign in to: the subscription, not the program. */
 export const aiProviderName: Readonly<Record<AiProvider, string>> = {
@@ -85,35 +106,62 @@ export type T3Reload =
       providers: readonly AiProvider[];
     }>;
 
+/** Chat's default model after the sign-in (F51's addendum of 2026-11-24):
+ * the Platform's recommended model (`managed`), the person's own (`custom`),
+ * or the recommended one not set (`outdated`, `unavailable`). `ai`: whose
+ * model the Platform recommends here, which is not always the AI just
+ * signed in (Codex stays recommended where it works), once that is known.
+ * Only on a hosted Environment. */
+export type ChatModelAfterSignIn = Readonly<{
+  state: "managed" | "custom" | "outdated" | "unavailable";
+  ai?: AiProvider;
+}>;
+
 export type AiServices = Readonly<{
   /** codex only: the Codex app-server unit, restarted, not Lazurio's here,
    * or failed. */
   appServer?: Readonly<{ state: "restarted" | "not-managed" | "failed" }>;
   t3: T3Reload;
+  chat?: ChatModelAfterSignIn;
 }>;
 
+/** Whether Chat's default model follows the sign-in or is the person's own;
+ * true where it was not asked (a workstation, an older answer). */
+export function chatModelReady(services: AiServices): boolean {
+  return (
+    services.chat === undefined ||
+    services.chat.state === "managed" ||
+    services.chat.state === "custom"
+  );
+}
+
 /** Whether the services read the sign-in, or will by themselves: false for a
- * failed restart, a refused or failed refresh and a driver mismatch, which
- * the person or the Operator must see. */
+ * failed restart, a refused or failed refresh, a driver mismatch and a Chat
+ * model that was not set to follow the sign-in, which the person or the
+ * Operator must see. The sign-in itself stands either way. */
 export function aiServicesReady(services: AiServices): boolean {
   return (
     services.appServer?.state !== "failed" &&
-    ["refreshed", "not-installed", "not-supported"].includes(services.t3.state)
+    ["refreshed", "not-installed", "not-supported"].includes(
+      services.t3.state,
+    ) &&
+    chatModelReady(services)
   );
 }
 
 /** One CLI's answer: signed in (`account` its e-mail when it names one),
  * signed out, provided by the configuration (no sign-in needed), not on the
- * operator's PATH, or no answer. */
+ * operator's PATH, restricted by Chat policy, or no answer. */
 export type AiProviderState =
   | "signed-in"
   | "signed-out"
   | "provided"
+  | "restricted"
   | "not-installed"
   | "unknown";
 
 export type AiProviderReading = Readonly<{
-  provider: AiProvider;
+  provider: AiReadingProvider;
   state: AiProviderState;
   /** Codex signed out because the OpenAI sign-in it holds no longer works:
    * revoked, expired or stored without its account (`codexReading`). Only
@@ -121,7 +169,7 @@ export type AiProviderReading = Readonly<{
   lapsed?: true;
   /** Codex signed in: a ChatGPT account or an API key. */
   method?: "chatgpt" | "api-key";
-  /** The account's e-mail, when the CLI names one. */
+  /** The account's e-mail, when the CLI or provider names one. */
   account?: string;
 }>;
 
@@ -217,7 +265,10 @@ export function codexReading(
 
 /** `claude auth status --json` as Claude Code prints it, whatever its exit
  * code: `loggedIn` true or false, and the e-mail. */
-export function claudeReading(stdout: string): AiProviderReading {
+export function claudeReading(
+  stdout: string,
+  managed = false,
+): AiProviderReading {
   let value: unknown;
   try {
     value = JSON.parse(stdout.trim());
@@ -227,6 +278,13 @@ export function claudeReading(stdout: string): AiProviderReading {
   if (!isRecord(value) || typeof value.loggedIn !== "boolean")
     return { provider: "claude", state: "unknown" };
   if (!value.loggedIn) return { provider: "claude", state: "signed-out" };
+  // A personal helper uses the same auth method as a managed one.
+  if (
+    managed &&
+    (value.authMethod === "api_key_helper" ||
+      value.apiKeySource === "apiKeyHelper")
+  )
+    return { provider: "claude", state: "provided" };
   const label = email(value.email);
   return {
     provider: "claude",
@@ -235,9 +293,79 @@ export function claudeReading(stdout: string): AiProviderReading {
   };
 }
 
-/** The Environment's AI from its CLIs: provided wins (the Organization's
- * pool), then any sign-in; missing only when every CLI answered that it
- * cannot work (signed out or not installed); otherwise not known. */
+/** One Antigravity provider status cache entry read for an enabled instance. */
+export type AntigravityCacheEntry = Readonly<{
+  instanceId: string;
+  cache: unknown;
+}>;
+
+/** Enabled Antigravity instance IDs in Lazurio Chat's `settings.json`
+ * (`providerInstances`). Antigravity defaults to disabled in Chat, so an
+ * instance counts only when `driver === "antigravity"` and enabled is true
+ * (and neither `enabled` nor `config.enabled` is false). Safe filename
+ * check prevents path traversal when reading `caches/<instanceId>.json`. */
+export function enabledAntigravityInstances(
+  settings: unknown,
+): readonly string[] {
+  if (!isRecord(settings) || !isRecord(settings.providerInstances)) return [];
+  const enabled: string[] = [];
+  for (const instanceId of Object.keys(settings.providerInstances).sort()) {
+    if (
+      instanceId === "" ||
+      instanceId === "." ||
+      instanceId === ".." ||
+      /[/\\\0]/.test(instanceId)
+    )
+      continue;
+    const entry = settings.providerInstances[instanceId];
+    if (!isRecord(entry) || entry.driver !== "antigravity") continue;
+    const configEnabled =
+      isRecord(entry.config) && typeof entry.config.enabled === "boolean"
+        ? entry.config.enabled
+        : undefined;
+    if (entry.enabled === false || configEnabled === false) continue;
+    if ((entry.enabled ?? configEnabled ?? false) === true)
+      enabled.push(instanceId);
+  }
+  return Object.freeze(enabled);
+}
+
+/** Antigravity's status from Lazurio Chat's enabled-instance caches:
+ * signed in when at least one enabled instance matches its filename
+ * (`instanceId`), has `driver === "antigravity"`, `enabled === true`,
+ * `installed === true`, `status === "ready"`, and
+ * `auth.status === "authenticated"`. Disabled instances are available for setup. */
+export function antigravityReading(
+  entries: readonly AntigravityCacheEntry[],
+): AiProviderReading {
+  for (const { instanceId, cache } of entries) {
+    if (
+      !isRecord(cache) ||
+      cache.driver !== "antigravity" ||
+      cache.instanceId !== instanceId ||
+      cache.enabled !== true ||
+      cache.installed !== true ||
+      cache.status !== "ready" ||
+      !isRecord(cache.auth) ||
+      cache.auth.status !== "authenticated"
+    )
+      continue;
+    const label = email(cache.auth.email);
+    return Object.freeze({
+      provider: "antigravity" as const,
+      state: "signed-in" as const,
+      ...(label === undefined ? {} : { account: label }),
+    });
+  }
+  return Object.freeze({
+    provider: "antigravity" as const,
+    state: "signed-out" as const,
+  });
+}
+
+/** The Environment's AI from its providers: provided wins (the Organization's
+ * pool), then any sign-in; missing only when every provider answered that it
+ * cannot work (signed out, restricted or not installed); otherwise not known. */
 export function aiState(providers: readonly AiProviderReading[]): AiState {
   if (providers.some((reading) => reading.state === "provided"))
     return "organization";
@@ -246,7 +374,9 @@ export function aiState(providers: readonly AiProviderReading[]): AiState {
   return providers.length > 0 &&
     providers.every(
       (reading) =>
-        reading.state === "signed-out" || reading.state === "not-installed",
+        reading.state === "signed-out" ||
+        reading.state === "not-installed" ||
+        reading.state === "restricted",
     )
     ? "missing"
     : "unknown";
@@ -262,6 +392,7 @@ const providerStates: readonly AiProviderState[] = [
   "signed-in",
   "signed-out",
   "provided",
+  "restricted",
   "not-installed",
   "unknown",
 ];
@@ -279,7 +410,11 @@ export function parseAiAnswer(value: unknown): AiReading | null {
   const providers: AiProviderReading[] = [];
   for (const entry of value.providers) {
     if (!isRecord(entry)) return null;
-    if (!(aiProviders as readonly unknown[]).includes(entry.provider)) continue;
+    if (
+      typeof entry.provider !== "string" ||
+      !isAiReadingProvider(entry.provider)
+    )
+      continue;
     if (!providerStates.includes(entry.state as AiProviderState)) return null;
     const method =
       entry.method === "chatgpt" || entry.method === "api-key"
@@ -289,7 +424,7 @@ export function parseAiAnswer(value: unknown): AiReading | null {
     const lapsed = entry.state === "signed-out" && entry.lapsed === true;
     providers.push(
       Object.freeze({
-        provider: entry.provider as AiProvider,
+        provider: entry.provider,
         state: entry.state as AiProviderState,
         ...(lapsed ? { lapsed: true as const } : {}),
         ...(method === undefined ? {} : { method }),

@@ -14,7 +14,7 @@ section below says so where it applies.
 ## Outcome and invariants
 
 Provide a stable, maintainable product for hundreds of users building their own
-Organizations, on local or hosted environments, including Buddy and AI Colleagues.
+Organizations, on local or hosted environments, including Buddy.
 Removing architectural debt is the purpose; converting JavaScript syntax alone is
 insufficient. **Lazurio Platform** is the chosen public source-available product and
 codebase. Its reviewed source produces Lazurio releases; a source checkout is never the
@@ -36,6 +36,17 @@ private data and credentials remain in their existing custody boundaries.
    brokered identity; a connected user is never presented as a named individual
    without an actual identity proof.
 4. CLI and UI invoke the same use cases, validation and errors. Each persistent fact has one owner.
+   For business collaboration, first map the team's work to existing GitHub
+   mechanisms. A price list can use an issue for the reason, a pull request
+   for the proposed change, CODEOWNERS for routing and a branch rule for
+   required review. The Organization controls its own teams and permissions.
+   Lazurio can present this workflow in the team's language. Read access and
+   approval state from GitHub, submit changes through the authorized identity
+   and confirm the result there. Never maintain a parallel grant or approval
+   list. A GitHub role has the same meaning for a person and an agent.
+   An audit record explains a past action and grants no current rights.
+   Separate mandates for acting on behalf of others, independent review,
+   Organization Admin appointment and application access still apply.
 5. A failed operation preserves the last known usable generation or stops with recoverable evidence.
    Unknown state is a refusal to mutate, not permission to rebuild.
 6. The legacy source-working directory is an explicitly transitional path with a
@@ -72,15 +83,14 @@ Platform owns the environment inside the Machine. Platform consumes the upstream
 `lazurio.machine.json` read-only, with an exact schema/provenance pin, not another
 identity schema. Identity and Owner/Team names do not grant access. See the
 [handover consumer](docs/machine-handover.md) for the limited Linux/remote/human
-entrypoint and protected empty-layout initialization. Existing residents remain
-until their Platform replacement is qualified; current rollouts do not wait for it.
+entrypoint and protected empty-layout initialization.
 
 This boundary is accepted in decision 0144 of the [decision register](docs/decision-register.md).
 Machines delivers the Machine online with its handover identity and selected installed
 Platform release. The local `lazurio` CLI and the user own Environment setup and
 updates afterwards; Machines is not a second Organization/module reconciler.
 The current increment is **foundation + Folder handover pilot, not Environment
-installation**. Machines must not remove its resident layer on that basis.
+installation**.
 Organization materialization, tools/sign-ins, the first real GitHub Release through the
 product update path and gateway
 integration remain separate qualification gates. Organization conversion remains an
@@ -121,9 +131,7 @@ Current-source observation is pinned to `HumanAndMachines/Lazurio` commit
 `distribution/npm-package-gate.mjs` expects `LAZURIO_LAUNCHPAD_RUNTIME_UNAVAILABLE`.
 This is evidence of a missing full-product packaging path, not evidence that every
 existing runtime is broken. Module length alone is not a refactoring criterion.
-The [adoption map](docs/legacy-adoption.md) specifies keep/adapt/remove decisions,
-the first installed discover/start/status/stop consumer, and the accepted read-only
-Doctor/explicit repair direction. Compatibility adapters must have retirement gates.
+Compatibility adapters must have retirement gates.
 
 ## Ownership and dependencies
 
@@ -422,7 +430,7 @@ or promise every possible combination. It does not grant access to private Perso
 | Axis | Meaning | Does not mean |
 | --- | --- | --- |
 | Platform | Detected OS, architecture, supported ABI and capabilities | Linux is Buddy; Windows is nontechnical |
-| Purpose | Human work, Buddy acting for a user, or AI Colleague seat | Organization role or permission |
+| Purpose | Human work, Buddy acting for a user, or automated work in an Environment (decision 0156) | Organization role or permission |
 | Expertise | Domain methods and task competence, e.g. senior marketing specialist | Proven quality from a senior label |
 | Collaboration / proactivity | Responsive drafts or proactive coordination within mandate | A persistent runtime, automatic access, merge or release authority |
 | Explanation detail | Concise outcome versus implementation detail | Different approval authority |
@@ -432,11 +440,11 @@ Validate supported combinations from the release manifest. Unknown combinations
 fail before mutation. Keep legacy machine enums as migration input, not guessed
 aliases. Roles such as Organization Admin, Module Maintainer or Module Contributor
 ([decision 0234](docs/decision-register.md#0234--the-names-of-access-roles-one-vocabulary-for-every-text-screen-and-agent))
-remain per Organization. The Module roles are verified live at the provider. In GEN4
-the Organization Admin is a role of Lazurio that Lazurio Auth holds, not the Owner
-role of the GitHub Organization (decision 0245); until it is deployed, an active
-Organization Owner performs the Admin's administrative acts and gets no access to
-Environments by them (decision 0234). They are not Machine kinds or independent distributions.
+remain per Organization. The Module roles are verified live at the provider. An
+Organization Admin requires a verified appointment (decision 0245).
+GitHub ownership alone grants neither that appointment nor Environment access.
+If the appointment cannot be verified, stop before administrative work.
+Keep these roles separate from Machine kinds and product distributions.
 
 A hosted human environment is one of two first-class kinds (decision F2, upstream
 decisions 0147–0149). A **private hosted workspace** is dedicated to one named
@@ -459,9 +467,10 @@ never inferred) is the only selector, and a handover that carries none is chosen
 explicitly. The earlier names `hosted-private` and `hosted-team` were never
 implemented and have no compatibility path. The presets configure the Environment
 and grant nothing. Buddy
-belongs to its user's private boundary and is not another user. An AI Colleague
-has its own seat, identity, dedicated environment and one human custodian; custody
-does not create access to another user's Personalspace. Organization-owned
+belongs to its user's private boundary and is not another user. Automated work has
+no seat of its own (decision 0156): it runs in an Automated Environment with one
+responsible user, and that custody does not create access to another user's
+Personalspace. Organization-owned
 work assets remain Organization-owned even when used by one user.
 
 An OS account or container is not sufficient proof of isolation, and the operator

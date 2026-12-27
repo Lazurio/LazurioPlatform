@@ -1,15 +1,16 @@
 import { expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { browserSocketUrl, connectCdp } from "../src/browser/people/cdp";
+import { connectCdp } from "../src/browser/people/cdp";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import { bootElementId } from "../src/launchpad/boot";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import { startLaunchpad } from "../src/launchpad/server";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 import { binding, handoverEntry } from "./fixtures/machine-bindings";
 import organization from "./fixtures/machine-context.json";
 import { freePort } from "./fixtures/ports";
@@ -160,17 +161,7 @@ async function headlessChrome(executable: string) {
     ],
     { stdout: "ignore", stderr: "ignore" },
   );
-  const portFile = join(profile, "DevToolsActivePort");
-  const started = Date.now();
-  // A cold Chrome on a Linux runner that runs four test files at once can
-  // take longer than 15 s to write its port (#1065's shards); 45 s, as in
-  // public-vault.test.ts.
-  while (!existsSync(portFile)) {
-    if (Date.now() - started > 45_000) throw new Error("Chrome did not start");
-    await Bun.sleep(100);
-  }
-  const port = Number((await readFile(portFile, "utf8")).split("\n")[0]);
-  const cdp = await connectCdp(await browserSocketUrl(port));
+  const cdp = await connectCdp(await chromeDevToolsSocket(profile));
   const { targetId } = (await cdp.send("Target.createTarget", {
     url: "about:blank",
   })) as { targetId: string };

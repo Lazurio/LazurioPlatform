@@ -2,11 +2,14 @@ import { afterEach, expect, test } from "bun:test";
 import {
   accountCacheKey,
   accountDocumentPath,
+  accountReadPath,
+  accountViewerPath,
   cachedAccountFor,
   pageAccountJson,
   readAccountJson,
   readShellAccount,
   rememberAccount,
+  retryPageAccount,
 } from "../src/shell/account";
 import {
   parseShell,
@@ -1104,6 +1107,10 @@ test("one recovery cycle per page load: simultaneous readers share retries and t
   await pageAccountJson("en");
   expect(requests).toBe(2);
   expect(languages).toEqual(["cs", "cs"]);
+  // An answered read is never read again when the page is shown again.
+  expect(retryPageAccount()).toBe(false);
+  expect(pageAccountJson()).toBe(first);
+  expect(requests).toBe(2);
 });
 
 // The remembered account (Matěj 2026-10-05: the rail took seconds to appear):
@@ -1245,4 +1252,76 @@ test("reading keeps nothing; a refusal or no relay removes the remembered accoun
   store.values.set(accountCacheKey, "{not json");
   expect(cachedAccountFor("ada", store)).toBeNull();
   expect(store.values.has(accountCacheKey)).toBe(false);
+});
+
+// The coordinator's decision of 2026-11-25 08:31Z: a page that runs an
+// Organization's code (a deliverer named it STAGING or production) reads the
+// narrowed viewer; every other page the whole document. Failure means: the
+// person's Organizations read on an Organization's page, or Lazurio's own
+// pages losing their rail.
+test("a page a deliverer named STAGING or production, or delivered without a version, reads the narrowed viewer; every other page the whole document", async () => {
+  // A page of these elements, each a tag with its `version` (or none) and
+  // whether it is `delivered`; `querySelector` reads a list of
+  // `tag[version="value"]` and `tag[delivered]` selectors.
+  const page = (
+    elements: { tag: string; version?: string; delivered?: boolean }[],
+  ) => ({
+    querySelector: (selector: string) =>
+      selector
+        .split(",")
+        .map((part) =>
+          /^\s*([a-z-]+)\[(?:version="([^"]*)"|(delivered))\]\s*$/.exec(part),
+        )
+        .some(
+          (match) =>
+            match !== null &&
+            elements.some(
+              (element) =>
+                element.tag === match[1] &&
+                (match[3] === undefined
+                  ? element.version === match[2]
+                  : element.delivered === true),
+            ),
+        )
+        ? ({} as Element)
+        : null,
+  });
+  expect(accountViewerPath).toBe("/.lazurio/account/viewer");
+  expect(
+    accountReadPath(page([{ tag: "lazurio-buddy", version: "staging" }])),
+  ).toBe(accountViewerPath);
+  expect(
+    accountReadPath(
+      page([{ tag: "main" }, { tag: "lazurio-buddy", version: "production" }]),
+    ),
+  ).toBe(accountViewerPath);
+  // A Module app's page delivered without a version (0249's addendum of
+  // 2026-12-06): still an Organization's code.
+  expect(
+    accountReadPath(page([{ tag: "lazurio-buddy", delivered: true }])),
+  ).toBe(accountViewerPath);
+  for (const elements of [
+    [{ tag: "lazurio-buddy" }],
+    [{ tag: "lazurio-buddy", version: "dev" }],
+    [{ tag: "lazurio-buddy", version: "nonsense" }],
+    [{ tag: "lazurio-rail" }],
+    [],
+  ])
+    expect(accountReadPath(page(elements))).toBe(accountDocumentPath);
+  expect(accountReadPath(null)).toBe(accountDocumentPath);
+  const seen: string[] = [];
+  await readAccountJson(
+    async (path) => {
+      seen.push(path);
+      return answer(200, accountDocument());
+    },
+    1_000,
+    () => {},
+    null,
+    [],
+    undefined,
+    null,
+    accountViewerPath,
+  );
+  expect(seen).toEqual([accountViewerPath]);
 });

@@ -21,29 +21,28 @@ import {
   isStrip,
   launchpadStrip,
 } from "../browser/contract/pure";
-import { restartStaleBrowserView } from "../browser/units";
+import { clearMicrosoftSignIn } from "../browser/people/microsoft-sign-in";
+import { loopbackBrowser } from "../browser/people/service";
+import { browserCdpPort, restartStaleBrowserView } from "../browser/units";
 import {
   type BrowserViewSeams,
   browserEntryOf,
   resolveBrowserView,
 } from "../browser/view";
-import { type CdpCall, cdpSeams, ensureThreadWindow } from "../browser/window";
-import { createFirstMeeting } from "../buddy/first-meeting";
-import type { ServiceRun } from "../buddy/gateway-refresh";
-import { createHermesGateway } from "../buddy/hermes-gateway";
-import { namesConfirmed } from "../buddy/names-confirmed";
-import { readPersona } from "../buddy/persona";
+import { cdpSeams, ensureThreadWindow } from "../browser/window";
+import { namesConfirmed, namesStep } from "../buddy/names-confirmed";
+import {
+  createNoticesChoiceHolder,
+  isBuddyNoticesChoice,
+} from "../buddy/notices-choice";
 import { buddyPersona as applyBuddyPersona } from "../buddy/persona-apply";
 import { buddyFolderOwed } from "../buddy/persona-folder";
 import { createPersonaSave } from "../buddy/persona-save";
-import { createBuddySignIn } from "../buddy/sign-in";
 import {
   type BuddySignalFollowerSeams,
   buddySignalFollowerFor,
 } from "../buddy/signal";
 import { buddyStatus } from "../buddy/status";
-import { type BotChecker, createBuddyTelegram } from "../buddy/telegram";
-import { createTelegramRestart } from "../buddy/telegram-restart";
 import { createComputerAttach } from "../computers/attach-ws";
 import {
   attachServers,
@@ -68,9 +67,11 @@ import {
 } from "../content/host";
 import { createOpenSync, openedModule } from "../content/open-sync";
 import { readSyncRecord, type SyncRequest, syncContent } from "../content/sync";
+import { refusedCheckouts } from "../content/sync-record";
 import type { ExecutorHost } from "../executor/flow";
 import { processExecutorHost } from "../executor/host";
 import { type DocumentsHost, processDocumentsHost } from "../files/documents";
+import { placeOfPath } from "../files/rules";
 import { type AgentsSwitch, enableToolForAgents } from "../folder/enable-tool";
 import { ownInstructionsOf } from "../folder/inspect-own-instructions";
 import { inspectProfileChange } from "../folder/inspect-profile-change";
@@ -80,13 +81,24 @@ import {
   sharedSignInsWarning,
 } from "../folder/inspect-tools-change";
 import { withFolderReadLock } from "../folder/lock";
-import { buddyGeneration, type MachineEntry } from "../folder/machine-binding";
 import {
+  buddyGeneration,
+  buddyWindowOrigin,
+  type MachineEntry,
+} from "../folder/machine-binding";
+import { deviceAgentServed } from "../folder/manual";
+import {
+  isInstructionRole,
   maxOwnInstructionsBytes,
   ownInstructionsProblem,
 } from "../folder/own-instructions";
 import { inspectCheckoutDirectory } from "../folder/owned-directory";
-import { isFixed, type PresetName, selectablePresets } from "../folder/presets";
+import {
+  isFixed,
+  isSensitiveMachine,
+  type PresetName,
+  selectablePresets,
+} from "../folder/presets";
 import { readFolderState } from "../folder/read-state";
 import {
   enabledTools,
@@ -95,11 +107,13 @@ import {
 } from "../folder/state";
 import { ownDataValue } from "../folder/state-fields";
 import {
+  updateMessageApproval,
   updateOwnInstructions,
   updateProfile,
   updateTools,
 } from "../folder/update-profile";
 import { resolvedVoice } from "../folder/voice";
+import { applicationOffers } from "../integrations/applications";
 import {
   chatgptAppsItem,
   convergeChatgptApps,
@@ -109,7 +123,7 @@ import {
   convergeComposioOrganization,
 } from "../integrations/composio-organization";
 import { processExecutorEndpoint } from "../integrations/executor-client";
-import { readMachineContext } from "../machine/context";
+import { type MachineContext, readMachineContext } from "../machine/context";
 import { entryDigest } from "../machine/launchpad-entry";
 import { hostedOperatorFolder } from "../machine/operator";
 import { type MemoryHost, processMemoryHost } from "../memory/gbrain-reader";
@@ -132,18 +146,23 @@ import {
 } from "../organization-settings/relay";
 import { provisionDeclaredTools } from "../organization-settings/tools";
 import {
+  type Catalog,
   handoverServerServices,
   type ServerServices,
 } from "../organizations/catalog";
 import { selectCatalogOrganization } from "../organizations/catalog-selection";
+import { withGuestAccess } from "../organizations/guest-access";
 import { readOrganizationApplications } from "../organizations/read-applications";
 import type { RecoveryResult } from "../recover/recover";
 import {
+  buddyNoticeAnswer,
   buddyNoticePath,
+  buddyNoticeTold,
   createBuddyNoticeClaims,
 } from "../shell/buddy-notice";
 import type { ShellSetup } from "../shell/contract";
 import { newTabPagePath } from "../shell/new-tab-protocol";
+import { screenPagePaths } from "../shell/screen-protocol";
 import { processSshAccessHost, type SshAccessHost } from "../ssh-access/host";
 import {
   expireRoutes,
@@ -152,8 +171,12 @@ import {
   runEnvironmentRoutes,
   syncEnvironmentRoutes,
 } from "../ssh-access/routes";
-import { runT3Links, t3LinksEveryMs } from "../t3-links/links";
-import { syncLiveT3Links } from "../t3-links/live";
+import {
+  runT3Links,
+  t3LinkLeaseEveryMs,
+  t3LinksEveryMs,
+} from "../t3-links/links";
+import { syncLiveT3Links, tickLiveT3LinkLeases } from "../t3-links/live";
 import { shellThemeOf } from "../theme/palettes";
 import {
   fileThemeStore,
@@ -205,6 +228,7 @@ import {
 import { embeddedIdentity } from "../update/identity";
 import { runProcess } from "../update/self-check";
 import { serviceEnvironment } from "../update/service-control";
+import type { ServiceRun } from "../update/systemctl-user";
 import type { VaultHost } from "../vault/flow";
 import { enableVaultForAgents, processVaultHost } from "../vault/host";
 import { accessCheckAnswer, accessCheckFailed } from "./access-check";
@@ -220,16 +244,12 @@ import {
 } from "./buddy-gate";
 import { createBuddyRoutes } from "./buddy-routes";
 import { buddySignalPath, buddySignalStream } from "./buddy-signal-stream";
-import { telegramPairingLine } from "./buddy-view";
 import { createCatalogReading, organizationsOnly } from "./catalog-reading";
-import { withGuestAccess } from "./catalog-view";
 import {
   chatPairingPath,
   createChatPromptCheck,
   isOwnScriptFetch,
-  mintBuddyPairing,
   mintChatPairing,
-  pairsBuddysOwnT3,
   publicEntry,
 } from "./chat";
 import { createComputersRoutes } from "./computers-routes";
@@ -268,6 +288,18 @@ import { mausbotPairingPath, mintMausbotPairing } from "./mausbot";
 import { createMemoryRoutes } from "./memory-routes";
 import { messages } from "./messages";
 import { createMaintainerCheck } from "./module-maintainer";
+import { deliverModulePage, modulePageTarget } from "./module-page";
+import {
+  createNativeChatPairingRoutes,
+  enforceNativeChatLeases,
+  enforceNativeChatStartup,
+  type NativeChatIssuanceEvent,
+  type NativeChatPairingSeams,
+  NativeChatStartupEnforceError,
+  nativeChatLeaseEnforceEveryMs,
+  resolveNativeChatLeaseCheckUrl,
+  runNativeChatLeaseEnforcer,
+} from "./native-chat-pairing";
 import { newModuleDescription } from "./new-module-view";
 import { type LaunchpadHolder, launchpadHolderOf } from "./new-tab/holder";
 import { openTab } from "./new-tab/hub-client";
@@ -291,9 +323,12 @@ import { createOwnerCheck } from "./organization-owner";
 import {
   admitLocal,
   assetCaching,
+  localShellAsset,
   pageRoutes,
   privatePage,
   serveShell,
+  shellFontsPrefix,
+  shellScriptPath,
 } from "./page";
 import {
   briefPromptOf,
@@ -306,6 +341,7 @@ import {
   audienceAdmits,
   isOrganizationPrompt,
   isPromptId,
+  personalAdoptionDocument,
   personalModuleDocument,
   prepareContentDocument,
   promptAudience,
@@ -327,10 +363,13 @@ import {
 import {
   environmentKind,
   handoverOwnerKey,
+  ownedOrganizationSlug,
+  permitsChatPanel,
   presetKinds,
   readShellInputs,
   shellDocument,
 } from "./shell-document";
+import { createSkillsRoutes } from "./skills-routes";
 import { createSshRoutes } from "./ssh-routes";
 import {
   checkBundledPage,
@@ -344,16 +383,16 @@ import { createVaultConnectionRoutes } from "./vault-connection-routes";
 import { createVaultPageRoutes } from "./vault-page-routes";
 import { createVaultRequestRoutes } from "./vault-request-routes";
 import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
+import { screenPageHeaders, webRoutes } from "./web";
+import { webFilesPath } from "./web-build";
 
 // One local owner. Optional application adapters are trusted composition, never
 // HTTP input; the browser cannot supply a filesystem root or executable.
 /** Test seam for the hosted admission: the auth-endpoint fetcher and clock. */
 export type HostedOptions = Readonly<{
+  /** Live, root-custodied handover for hosted policy checks. Never supplied by a page. */
+  liveContext?: () => Promise<MachineContext>;
   fetcher?: AuthFetcher;
-  /** Telegram's word on a bot's token before Buddy's Hermes saves it
-   * (decision F66): by default its Bot API (`getMe`). Trusted composition,
-   * never HTTP input; tests and the preview supply their own. */
-  telegramBot?: BotChecker;
   now?: () => number;
   /** How long the gateway's `ensure` waits for a started app to report
    * healthy (default `ensureWaitMsDefault`). */
@@ -384,39 +423,32 @@ export type HostedOptions = Readonly<{
    * or there is no handover. Trusted composition, never HTTP input; tests
    * and the preview supply their own. */
   serverServices?: () => Promise<ServerServices | null>;
+  /** Dedicated native chat pairing and target-enforced five-minute revocation
+   * (decisions 0157, 0214 and 0252): loopback lease check URL and test seams.
+   * Trusted composition, never HTTP input. */
+  nativeChatPairing?: Readonly<{
+    leaseCheckUrl?: string | undefined;
+    assignedSubject?: string | null | undefined;
+    machineKind?: string | null | undefined;
+    fetcher?:
+      | ((input: string, init: RequestInit) => Promise<Response>)
+      | undefined;
+    enforceEveryMs?: number | undefined;
+    lockTimeoutMs?: number | undefined;
+    onIssued?: ((record: NativeChatIssuanceEvent) => void) | undefined;
+    nativeLeaseAuthorizationV1?: boolean | undefined;
+  }>;
 }>;
 
-/** The origins of Microsoft's sign-in, whose cookies and storage hold the
- * person's Microsoft session after a company app's sign-in in the
- * Environment browser (decision F42 addendum (c) of 2026-10-14). */
-export const microsoftSignInOrigins = Object.freeze([
-  "https://login.microsoftonline.com",
-  "https://login.microsoft.com",
-  "https://login.live.com",
-]);
+export { enforceNativeChatStartup, NativeChatStartupEnforceError };
 
-/** Clears Microsoft's sign-in session from the Environment browser, origin
- * by origin (`Storage.clearDataForOrigin` over the browser's own debugging
- * endpoint on loopback, which the people's view already uses): the
- * person's other sign-ins there stay. True when every origin was cleared;
- * null where the Environment has no browser. */
+/** No cleanup is needed where the Environment has no browser. */
 export function forgetMicrosoftSignInOf(
   entry: MachineEntry | null,
-  cdp: () => CdpCall,
+  connect = loopbackBrowser(browserCdpPort),
 ): (() => Promise<boolean>) | null {
   if (entry === null || browserEntryOf(entry) === undefined) return null;
-  return async () => {
-    const call = cdp();
-    let all = true;
-    for (const origin of microsoftSignInOrigins)
-      await call("Storage.clearDataForOrigin", {
-        origin,
-        storageTypes: "all",
-      }).catch(() => {
-        all = false;
-      });
-    return all;
-  };
+  return () => clearMicrosoftSignIn(connect).catch(() => false);
 }
 
 /** Where a direct sign-in of an Integrace opens when its authorization
@@ -564,9 +596,13 @@ const folderMessages = (
 // hand-over a link opens (`browserViewPath`), the contract's C12. Both under
 // `/.lazurio/`, so the gateway forwards them from the forks' origins too.
 
+const chatApplication =
+  /^\/\.lazurio\/chat\/application\/([a-z0-9][a-z0-9-]{0,62})\/([a-z0-9][a-z0-9_-]{0,127})$/;
+
 /** The Launchpad's own data under `/.lazurio/`, answered after admission
  * like every read; every other path there is the page's static asset. */
 const isLazurioDocument = (path: string) =>
+  chatApplication.test(path) ||
   path === shellDocumentPath ||
   path === offlineGuidePath ||
   path === offlineWorkerPath ||
@@ -615,6 +651,11 @@ const loopbackPeer = (address: string | null) =>
     address === "::1" ||
     /^::ffff:127(?:\.[0-9]{1,3}){3}$/i.test(address));
 
+const isLoopbackListenerHost = (host: string | null, port: number) =>
+  host === `127.0.0.1:${port}` ||
+  host === `localhost:${port}` ||
+  host === `[::1]:${port}`;
+
 /** Whether an `ensure` is the readiness call of the gateway's loopback entry
  * for the Environment browser (LazurioPlatform#504, F39's addendum of
  * 2026-10-18), which the Launchpad answers without a gateway session: the
@@ -642,6 +683,45 @@ export function isLocalEnsure(
   for (const name of request.headers.keys())
     if (name.toLowerCase().startsWith("sec-fetch-")) return false;
   return true;
+}
+
+/** Whether a request for one of the shell's public assets, the script or a
+ * font (`shellScriptPath`, `shellFontsPrefix`), came straight to this
+ * listener on loopback, which the Launchpad answers without admission (0249's
+ * DEV frame, decided 2026-11-25): a Module's app in DEV, started
+ * from a worktree on its own loopback port, loads them from here. As for a
+ * local `ensure`, only a loopback connection with a loopback `Host` naming
+ * this listener; a request through the gateway sends the Launchpad's own
+ * Host and is never one. Unlike an `ensure` it may carry `Origin` and Fetch
+ * Metadata, since a browser loads them. Only `GET` and `HEAD`; nothing
+ * else of the Launchpad is ever answered this way. */
+export function isLocalShellAsset(
+  request: Readonly<{
+    method: string;
+    pathname: string;
+    headers: Headers;
+    peer: string | null;
+  }>,
+  port: number,
+): boolean {
+  if (request.method !== "GET" && request.method !== "HEAD") return false;
+  if (
+    request.pathname !== shellScriptPath &&
+    !(
+      request.pathname.startsWith(shellFontsPrefix) &&
+      /^[a-z0-9-]+\.woff2$/.test(
+        request.pathname.slice(shellFontsPrefix.length),
+      )
+    )
+  )
+    return false;
+  if (!loopbackPeer(request.peer)) return false;
+  const host = request.headers.get("host");
+  return (
+    host === `127.0.0.1:${port}` ||
+    host === `localhost:${port}` ||
+    host === `[::1]:${port}`
+  );
 }
 
 /** Whether a local `ensure` may start a stopped app: only a navigation, as
@@ -678,12 +758,19 @@ export function ensureStatus(result: ModuleAnswer | ModuleBlocked): number {
 
 // What `POST /api/profile` says of the person's own instructions: the
 // recorded state where the Environment has them, and no text where it has
-// none.
+// none: not the shared one, not a role's, nor a line that left one of them.
 function shownOwnInstructions(
   preferences: Parameters<typeof ownInstructionsOf>[0],
 ) {
   const recorded = ownInstructionsOf(preferences);
-  return recorded.allowed ? recorded : { ...recorded, text: "", bytes: 0 };
+  if (recorded.allowed) return recorded;
+  const {
+    undone: _undone,
+    roles: _roles,
+    messageApproval: _approval,
+    ...rest
+  } = recorded;
+  return { ...rest, text: "", bytes: 0 };
 }
 
 // The tools operations that change what the tools report (an installation,
@@ -792,6 +879,16 @@ export async function startLaunchpad(
      * `src/t3-links/`): exactly where it sets Executor up. Absent: it never
      * does. */
     t3LinksAtStart?: (() => Promise<boolean>) | undefined;
+    /** Tests only: override the T3 links sync and 15-second lease enforcement
+     * ticks and intervals (`src/t3-links/`). */
+    t3LinksOptions?:
+      | Readonly<{
+          sync?: (() => Promise<unknown>) | undefined;
+          syncEveryMs?: number | undefined;
+          leaseTick?: (() => Promise<unknown>) | undefined;
+          leaseEveryMs?: number | undefined;
+        }>
+      | undefined;
     /** How this Launchpad starts following the sign by Buddy GEN4's avatar
      * (plan LZD-0033, `src/buddy/signal.ts`): only where the entry names
      * Buddy GEN4. Absent: it never follows it. */
@@ -916,18 +1013,72 @@ export async function startLaunchpad(
   // no Integrace and no Nástroje, and Trezor only with its own vault, by the
   // entry recorded at start.
   const publicEnvironment = isPublicEnvironment(entry);
+  const applicationsWithheld =
+    publicEnvironment ||
+    startPreferences.preset.name === "hosted-organization-sensitive" ||
+    isSensitiveMachine(startPreferences.machine);
+  const liveContext =
+    hostedOptions.liveContext ??
+    (async () => (await readMachineContext()).context);
   if (!(await privatePage(checkBundledPage)))
     throw new LaunchpadStartRefused("asset-missing", entry);
+  // Dedicated native chat pairing and target-enforced five-minute revocation
+  // (decisions 0157, 0214 and 0252): strictly separate from browser cookie
+  // self-pairing (`GET /.lazurio/chat/pairing`), never enabled on public
+  // Environments. Startup runs one fail-closed local wall-clock UTC
+  // enforcement pass BEFORE allocating any listeners or background pollers so
+  // an Environment waking offline past a lease deadline refuses to bind/serve
+  // until expired sessions are actually closed.
+  const nativeChatLeaseCheckUrl = resolveNativeChatLeaseCheckUrl({
+    explicit: hostedOptions.nativeChatPairing?.leaseCheckUrl,
+    envUrl: process.env.LAZURIO_NATIVE_CHAT_LEASE_CHECK_URL,
+    computersCheckUrl: computersChannel?.sessionCheckUrl,
+    hostedNonPublic: entry !== null && !publicEnvironment,
+  });
+  const nativeChatAssignedSubject = (() => {
+    if (hostedOptions.nativeChatPairing?.assignedSubject !== undefined)
+      return hostedOptions.nativeChatPairing.assignedSubject;
+    if (computersChannel !== null) return computersChannel.assignedSubject;
+    const owner = startPreferences.machine?.owner;
+    if (owner?.kind === "account") return owner.subject;
+    if (
+      owner?.kind === "organization" &&
+      owner.assignment !== undefined &&
+      "account" in owner.assignment
+    )
+      return owner.assignment.account.subject;
+    return null;
+  })();
+  const nativeChatMachineKind =
+    hostedOptions.nativeChatPairing?.machineKind !== undefined
+      ? hostedOptions.nativeChatPairing.machineKind
+      : (startPreferences.machine?.kind ?? null);
+  const nativeChatEnabled =
+    !publicEnvironment &&
+    (hostedOptions.nativeChatPairing !== undefined ||
+      (entry !== null && nativeChatLeaseCheckUrl !== null));
+  const nativeChatSeams = (): NativeChatPairingSeams => ({
+    tools: toolsEnvironment,
+    now: hostedOptions.now ?? Date.now,
+    uid: process.getuid?.(),
+    leaseCheckUrl: nativeChatLeaseCheckUrl,
+    assignedSubject: nativeChatAssignedSubject,
+    machineKind: nativeChatMachineKind,
+    fetcher: hostedOptions.nativeChatPairing?.fetcher,
+    onIssued: hostedOptions.nativeChatPairing?.onIssued,
+    lockTimeoutMs: hostedOptions.nativeChatPairing?.lockTimeoutMs,
+    nativeLeaseAuthorizationV1:
+      hostedOptions.nativeChatPairing?.nativeLeaseAuthorizationV1 === true,
+  });
+  if (nativeChatEnabled) {
+    await enforceNativeChatStartup(nativeChatSeams());
+  }
   const trust = entry === null ? null : createHostedTrust(entry, hostedOptions);
   // The bundled page is served by an inner listener and proxied only after
   // admission, so nothing of the Launchpad answers an unadmitted browser — not
   // even its shell.
-  const shell = trust === null ? null : await serveShell();
+  const shell = trust === null ? null : await serveShell(webRoutes);
   const token = trust === null ? randomBytes(32).toString("hex") : "";
-  // Whether an Application's host admits MCP sign-in for it, beside the
-  // account's statement, before Apps offers to connect it ("Připojit k
-  // agentům", plan LZD-0037); at most once per origin in ten minutes. It
-  // cannot see the App behind the gateway (Machines#1382).
   const mcpProbe = cachedMcpProbe();
   const applications = applicationAdapters
     ? createApplicationLifecycle(applicationAdapters)
@@ -957,13 +1108,15 @@ export async function startLaunchpad(
     host: moduleHost,
     personalspace: personalspace.decide,
   });
-  // What the service manager runs: Nová karta's running Modules, and the
-  // apps the Launchpad's sweep lets sleep when nobody uses them.
-  const running = () =>
+  // What the service manager runs: Nová karta's running Modules, named by
+  // the catalog the overview read, and the apps the Launchpad's sweep lets
+  // sleep when nobody uses them, by a reading of its own.
+  const running = (named?: Catalog) =>
     runningModules({
       folder,
       host: moduleHost,
       personalspace: personalspace.peek,
+      ...(named === undefined ? {} : { readCatalog: async () => named }),
     });
   // The Folder's primary checkouts follow their published branch (decision
   // F9's amendment of 2026-10-24, root decision 0212 points 2 and 4): the installed
@@ -991,7 +1144,7 @@ export async function startLaunchpad(
   // A static app someone opened is built again after a pull (decision F58);
   // an app nobody uses falls asleep (root decision 0195 point 23).
   modules.keepBuilt({
-    running,
+    running: () => running(),
     ...(syncCheckouts === undefined ? {} : { sync: () => syncCheckouts() }),
   });
   // The Open of one module keeps its checkout on its published branch in the
@@ -1064,7 +1217,8 @@ export async function startLaunchpad(
         });
   // The Folder's catalog, kept while nothing it depends on changed
   // (catalog-reading.ts): the page's boot document, the shell document, the
-  // catalog and Apps' questions about one Organization read it. In Služby
+  // catalog, Nová karta's overview and Apps' questions about one Organization
+  // read it; the module lifecycle never does, it reads anew. In Služby
   // serveru its Productionspace lists the handover's services (root decision
   // 0209 point 6), as `lazurio organization list` does.
   const catalog = createCatalogReading(folder, {
@@ -1187,8 +1341,8 @@ export async function startLaunchpad(
   // 2026-10-15): their page opens in the Environment browser of a Remote
   // Environment, shown in the right panel (codex by code opens nothing: its
   // page and code go to the page, F19's addendum of 2026-10-21); the
-  // sessions ask Codex itself, fresh, whether the Organization provides the
-  // AI; afterwards the running services read the sign-in, and the AI is read
+  // sessions ask the requested CLI afresh whether the Organization provides
+  // it; afterwards the running services read the sign-in, and the AI is read
   // again.
   const logins = createLoginSessions({
     ...toolsWithProofs,
@@ -1214,6 +1368,9 @@ export async function startLaunchpad(
         tool,
         signedIn,
         env: process.env,
+        // A hosted Environment's Chat defaults follow the sign-in (F51's
+        // addendum of 2026-11-24); a workstation has no managed Chat.
+        ...(entry === null ? {} : { folder }),
       }),
     ...curatedOptions.login,
     refused: async (tool, action) =>
@@ -1245,6 +1402,10 @@ export async function startLaunchpad(
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    // No other origin frames what the Launchpad answers, so none can lead a
+    // click into it. The pages the Environment's other apps do frame name
+    // them instead (`newTabPageHeaders`, `screenPageHeaders`).
+    "Content-Security-Policy": "frame-ancestors 'self'",
   };
   // The Files page (decision F35): the Operator's Documents folder.
   const files = createFilesRoutes({ host: documentsHost, headers });
@@ -1429,6 +1590,54 @@ export async function startLaunchpad(
   // person's choice. Null until then and where it never does.
   let codexApps: CodexAppsInput | null = integrationSeams?.codexApps ?? null;
   const integrations = createIntegrationsRoutes({
+    applications: async (request, forChat) => {
+      const owner = startPreferences.machine?.owner;
+      if (
+        !entry ||
+        !trust ||
+        applicationsWithheld ||
+        owner?.kind !== "organization"
+      )
+        return [];
+      let key: string | null;
+      if (forChat) {
+        // A handover can change while the Folder still records a Work
+        // Environment. Never rely on the shell label or a stale owner.
+        const live = await liveContext();
+        if (
+          "environment" in live ||
+          live.entry?.audience === "public" ||
+          live.entry?.launchpad.external_origin !== entry.externalOrigin ||
+          live.entry.t3code.external_origin !== entry.t3codeOrigin ||
+          live.owner.kind !== "organization" ||
+          live.owner.organization !== owner.organization
+        )
+          return null;
+        key = live.owner.organization_key ?? null;
+      } else {
+        key = await (hostedOptions.ownerKey ?? handoverOwnerKey)();
+      }
+      const organization =
+        key ??
+        ownedOrganizationSlug(await catalog.read(), owner.organization, null);
+      return organization === null
+        ? null
+        : applicationOffers(
+            organization,
+            await trust.account(request),
+            trust.entry.externalOrigin,
+            forChat,
+          );
+    },
+    team: startPreferences.preset.name === "hosted-organization-team",
+    admits: async (origin) => {
+      const result = await mcpProbe(origin);
+      return result.admits
+        ? true
+        : result.reason === "unreachable"
+          ? null
+          : false;
+    },
     folder,
     // Its reading of the tools has the sign-ins: gh's SSH proof is the one
     // this Launchpad keeps.
@@ -1468,13 +1677,13 @@ export async function startLaunchpad(
       forgetMicrosoftSignIn:
         integrationSeams?.forgetMicrosoftSignIn !== undefined
           ? integrationSeams.forgetMicrosoftSignIn
-          : forgetMicrosoftSignInOf(
-              entry,
-              () => cdpSeams(process.env, runProcess).cdp,
-            ),
+          : forgetMicrosoftSignInOf(entry),
       codexApps,
     }),
-    journal: (line) => console.log(JSON.stringify(line)),
+    journal: (line) => {
+      if (line.level === "error") console.error(JSON.stringify(line));
+      else console.log(JSON.stringify(line));
+    },
   });
   // SSH from the person's devices (decision F49): the keys of this account
   // and the settings a computer writes; journaled as the operation, the
@@ -1488,12 +1697,16 @@ export async function startLaunchpad(
         ...sshHost,
         machine: current.preferences.machine,
         folder: await realpath(folder),
+        localProject: deviceAgentServed(
+          current.preferences.preset.name,
+          current.preferences.machine,
+        ),
       };
     },
     headers,
     journal: (line) => console.log(JSON.stringify(line)),
   });
-  // People's computers for agents (decision F75, Lazurio Agent Desktop):
+  // People's computers for agents (decision F75, Agent Desktop in Lazurio App):
   // the list in Settings → Connections and the removal, over F49's account
   // and this account's Executor; journaled as the operation, the outcome
   // and the computer's id.
@@ -1608,14 +1821,6 @@ export async function startLaunchpad(
     fixed: () => publicEnvironment,
     journal: (line) => console.log(JSON.stringify(line)),
   });
-  // Buddy's state and his ChatGPT sign-in (decision F63): only where the
-  // recorded entry names his origin (a personal VM, F60), through his own
-  // Hermes gateway, this account's `~/.hermes`. One sign-in at a time, in this
-  // process's memory; a restart loses only its handle, as Hermes's worker
-  // still saves the sign-in the person finishes. Its journal names the
-  // operation, the outcome and the reason, never a code, a handle, a ticket
-  // or Hermes's session.
-  const buddyGateway = createHermesGateway({ home: toolsEnvironment.home });
   // The sign by Buddy GEN4's avatar (plan LZD-0033): one follower of the
   // shared T3 Code for the whole Launchpad, and the streams that pass it on.
   const buddySignal = buddySignalFollowerFor(
@@ -1624,53 +1829,17 @@ export async function startLaunchpad(
   );
   const buddySignalStreams = new Set<() => void>();
   // Which one tab, on any origin of the shell, tells a change of the sign.
+  // The person's choice of notices, one for the Environment: a claim while
+  // it is off loses, whichever page made it.
+  const buddyNoticesChoice = createNoticesChoiceHolder(toolsEnvironment.home);
   const buddyNoticeClaims =
-    buddySignal === null ? null : createBuddyNoticeClaims(buddySignal.current);
-  // His Telegram (decision F66): his own bot from BotFather, connected
-  // through Hermes's own writers and read live from Hermes; the restart that
-  // brings a change in is F64's, made once he is idle, at most once in two
-  // minutes, and taken up again when the Launchpad starts. Its journal never
-  // names the token, an account, a name or a request.
-  const buddyTelegramRestart = createTelegramRestart({
-    home: toolsEnvironment.home,
-    service: {
-      run: toolsEnvironment.run,
-      env: serviceEnvironment(process.env),
-    },
-    journal: (line) =>
-      console.log(JSON.stringify({ scope: "buddy-telegram", ...line })),
-    // What waited for a write in doubt goes on once its restart is made.
-    cleared: (why) => buddyTelegram.cleared(why),
-  });
-  const buddyTelegram = createBuddyTelegram({
-    gateway: buddyGateway,
-    home: toolsEnvironment.home,
-    owed: () => buddyTelegramRestart.owed(),
-    restartedRecently: () => buddyTelegramRestart.restartedRecently(),
-    changed: () => buddyTelegramRestart.changed(),
-    uncertain: () => buddyTelegramRestart.uncertain(),
-    blocked: () => buddyTelegramRestart.blocked(),
-    checkBot: hostedOptions.telegramBot,
-    // His words to an account his bot does not know yet: his persona's name
-    // and address in the Folder's language, as his SOUL.md has them; Buddy
-    // and vy where no persona can be read.
-    pairingText: async () => {
-      const home = toolsEnvironment.home;
-      if (home === undefined) return undefined;
-      const [read, current] = await Promise.all([
-        readPersona(home),
-        withFolderReadLock(state, () => readFolderState(state)),
-      ]);
-      return telegramPairingLine(
-        read.state === "valid"
-          ? read.persona
-          : { buddyName: "", address: "vy" },
-        messages(current.preferences.profile.locale),
-      );
-    },
-    journal: (line) =>
-      console.log(JSON.stringify({ scope: "buddy-telegram", ...line })),
-  });
+    buddySignal === null
+      ? null
+      : createBuddyNoticeClaims(
+          buddySignal.current,
+          Date.now,
+          () => buddyNoticesChoice.current() === "on",
+        );
   // His persona (decision F65): read and changed from Začínáme and
   // Nastavení → Buddy over F64's core, the change applied as `lazurio buddy
   // persona --apply` applies it, and finished here once he is idle. Its
@@ -1678,60 +1847,27 @@ export async function startLaunchpad(
   const folderLocale = async () =>
     (await withFolderReadLock(state, () => readFolderState(state))).preferences
       .profile.locale;
-  const buddyFolderPersona = buddyGeneration(entry ?? undefined) === 4;
+  const buddyNamed = buddyGeneration(entry ?? undefined) === 4;
+  // His window here: the entry also names its origin. Without it the
+  // Launchpad shows no Buddy, and his routes answer 404 (decision F63).
+  const buddyWindow = entry !== null && buddyWindowOrigin(entry) !== undefined;
   const buddyPersona = createPersonaSave({
     home: toolsEnvironment.home,
     folder,
-    apply: async () => {
-      const answer = await applyBuddyPersona(
+    apply: () =>
+      applyBuddyPersona(
         { tools: toolsEnvironment, env: process.env },
         { folder, apply: true },
-      );
-      // His bot's words to an account it does not know follow the persona
-      // (F66), without holding the apply up; Buddy GEN4 has no bot.
-      if (!buddyFolderPersona)
-        void buddyTelegram.persona().catch(() => undefined);
-      return answer;
-    },
+      ),
     // Buddy GEN4: owed while ~/Buddy is not what the persona renders.
-    ...(buddyFolderPersona ? { owed: () => buddyFolderOwed(folder) } : {}),
+    ...(buddyNamed ? { owed: () => buddyFolderOwed(folder) } : {}),
     journal: (line) =>
       console.log(JSON.stringify({ scope: "buddy-persona", ...line })),
-    // His first meeting (decision F60's addendum of 2026-10-26): one turn in
-    // his conversation in Lazurio after the person's first confirmation,
-    // hidden from the person, in the Folder's language. Only where the entry
-    // names him; its journal never names a name, the text or the key.
-    // Buddy GEN4's first meeting is no Hermes turn (plan LZD-0033, R3).
-    ...(buddyGeneration(entry ?? undefined) !== 3 ||
-    toolsEnvironment.home === undefined
-      ? {}
-      : {
-          firstMeeting: {
-            meeting: createFirstMeeting({
-              home: toolsEnvironment.home,
-              path: toolsEnvironment.path,
-              xdg: toolsEnvironment.xdg,
-              run: toolsEnvironment.run,
-              journal: (line) =>
-                console.log(
-                  JSON.stringify({ scope: "buddy-first-meeting", ...line }),
-                ),
-            }),
-            locale: folderLocale,
-          },
-        }),
   });
   const buddy = createBuddyRoutes({
-    present: () => entry?.buddyOrigin !== undefined,
-    shared: () => buddyGeneration(entry ?? undefined) === 4,
-    signIn: createBuddySignIn({
-      gateway: buddyGateway,
-      journal: (line) =>
-        console.log(JSON.stringify({ scope: "buddy-sign-in", ...line })),
-    }),
-    facts: () => buddyFactsOf(entry, buddyGateway, buddyService),
+    present: () => buddyWindow,
+    facts: () => buddyFactsOf(entry, buddyService),
     persona: buddyPersona,
-    telegram: buddyTelegram,
     locale: folderLocale,
     headers,
     // His bubble in Chat and Automate reads his step from the shell
@@ -1742,9 +1878,10 @@ export async function startLaunchpad(
     browser,
     holder,
     host: newTabHost,
+    catalog: catalog.read,
     modules: running,
-    served: (module) =>
-      modules.served(`${module.org}/${module.module}`, module.app),
+    served: (module, named) =>
+      modules.served(`${module.org}/${module.module}`, module.app, named),
     headers,
   });
   // The Organization's settings (root decision 0194, decision F45), on an
@@ -1796,25 +1933,21 @@ export async function startLaunchpad(
       ai.state(),
       github.reading(),
       readContent(contentState),
-      // Buddy's step where the entry names him (decision F65): his sign-in
-      // as Hermes's card says it and whether his names were confirmed; and
-      // whether his T3 Code runs, for his bubble.
-      entry?.buddyOrigin === undefined
+      // Buddy's step where the entry names him (decision F65): whether his
+      // names were confirmed, and whether the shared T3 Code that carries
+      // him runs, for his bubble.
+      entry === null || buddyWindowOrigin(entry) === undefined
         ? undefined
         : Promise.all([
-            buddyFactsOf(entry, buddyGateway, buddyService),
+            buddyFactsOf(entry, buddyService),
             buddyPersona.read(),
             buddyT3Active(buddyService, entry),
           ]).then(([facts, persona, t3]) => ({
             fact: {
               signIn: buddyStatus(facts).signIn.state,
-              confirmed: namesConfirmed(persona, buddyFolderPersona),
+              confirmed: namesStep(persona, buddyNamed),
             },
-            open: buddyOpenOf(
-              facts,
-              namesConfirmed(persona, buddyFolderPersona),
-              t3,
-            ),
+            open: buddyOpenOf(facts, namesConfirmed(persona, buddyNamed), t3),
           })),
     ]);
     return {
@@ -1836,14 +1969,45 @@ export async function startLaunchpad(
   // local facts (F53's addendum of 2026-10-18 (3), never failing). None when
   // that fails or takes longer than a moment: the page then reads it all
   // itself, as before.
+  // The catalog as this Launchpad keeps it, with the last synchronization's
+  // answer on each guest: one whose access was lost stays checked out, Apps
+  // hides it and every view names it by its slot's id (F67's addenda of
+  // 2026-11-01 and 2026-11-22). The page's boot document and `/api/catalog`
+  // both read it. Without a record nothing is marked.
+  const lastSync = async () =>
+    syncHost === undefined
+      ? null
+      : await readSyncRecord(syncHost.lockDirectory, folder);
+  async function guardedCatalog(): Promise<Catalog> {
+    return withGuestAccess(await catalog.read(), await lastSync());
+  }
+
+  const skills = createSkillsRoutes({
+    folder,
+    catalog: () => catalog.read(),
+    refused: async () => refusedCheckouts(await lastSync()),
+    // It answers what the space holds, so never from a decision grown old.
+    holder: personalspace.decide,
+    headers,
+  });
+  /** Whether the screens answer here: only for the Chat whose left panel the
+   * handover, as read just now, permits. Everywhere else nothing of the new
+   * web is there. */
+  const screensHere = async () =>
+    permitsChatPanel(
+      startPreferences.machine,
+      await liveContext().catch(() => null),
+    );
+
   async function pageBoot(): Promise<LaunchpadBoot | null> {
     let late: ReturnType<typeof setTimeout> | undefined;
     const read = (async () => {
       const [inputs, tailnet, theme, vaultInApps] = await Promise.all([
         readShellInputs(folder, {
           ownerKey: hostedOptions.ownerKey,
+          liveContext,
           lockWaitMs: bootLockWaitMs,
-          catalog: catalog.read,
+          catalog: guardedCatalog,
         }),
         (hostedOptions.offlineTailnet ?? machineTailnet)(),
         themeStore.read(),
@@ -1882,7 +2046,8 @@ export async function startLaunchpad(
   // caching at all (#532); another asset the inner listener's (the fonts and
   // the stones immutable, the shell's script revalidated by its ETag); one
   // without its own is not stored, and neither is a missing asset. A page
-  // may add headers of its own: only Nová karta's does (`newTabPageHeaders`).
+  // may add headers of its own: only Nová karta's
+  // (`newTabPageHeaders`) and a screen's (`screenPageHeaders`) do.
   async function fromShell(
     request: Request,
     path: string,
@@ -1907,12 +2072,15 @@ export async function startLaunchpad(
       // settings are asked now too, never twice within a short while. The
       // Launchpad's own page reads the tools with their sign-ins on its load:
       // they are read now, while its files load (tools-reading.ts), but on a
-      // public Environment, which has none (Nová karta reads none either).
+      // public Environment, which has none (Nová karta and a screen of
+      // Files read none either).
       void setup.peek();
       void settings?.nudge();
+      const { pathname } = new URL(request.url);
       if (
         !publicEnvironment &&
-        new URL(request.url).pathname !== newTabPagePath
+        pathname !== newTabPagePath &&
+        !screenPagePaths.includes(pathname)
       )
         toolsReading.warm();
       return boot === null ? answer : withBoot(answer, boot);
@@ -1937,6 +2105,40 @@ export async function startLaunchpad(
   // The gateway's `ensure` (launchpad-parity B5), after its admission or as
   // the loopback entry's readiness call (`isLocalEnsure`): the module's
   // default app runs, or the typed reason why not.
+  /** A Module app's page in STAGING (module-page.ts): the app's address and
+   * public origin from the catalog and the address the Launchpad composes,
+   * never from the request. Not ready is 503, as the gateway's `ensure`
+   * answers it, and an unknown app 404. */
+  async function answerModulePage(
+    request: Request,
+    server: Pick<Server<undefined>, "timeout">,
+    page: Readonly<{ id: string; path: string }>,
+    person: AdmittedPerson,
+  ): Promise<Response> {
+    const response = (body: unknown, status: number) =>
+      Response.json(body, { status, headers });
+    if (trust === null) return response({ error: "not-found" }, 404);
+    server.timeout(request, 30);
+    let status: Awaited<ReturnType<typeof modules.ensure>>;
+    try {
+      status = await modules.ensure(page.id, { mayStart: false });
+    } catch {
+      return response({ error: "operation-failed" }, 503);
+    }
+    if (status.kind !== "module") return response({ error: "not-found" }, 404);
+    if (!status.healthy || status.runtime === null)
+      return response({ error: "not-ready" }, 503);
+    const entry = await modules.entrypoint(page.id);
+    if (entry === null) return response({ error: "not-found" }, 404);
+    return deliverModulePage({
+      request,
+      target: page,
+      origin: new URL(status.runtime.url).origin,
+      entry,
+      cookieName: trust.entry.authCookieName,
+      person,
+    });
+  }
   async function answerEnsure(
     request: Request,
     server: Pick<Server<undefined>, "timeout">,
@@ -1973,6 +2175,11 @@ export async function startLaunchpad(
       return response({ error: "operation-failed" }, 503);
     }
   }
+  const nativeChatRoutes = createNativeChatPairingRoutes({
+    seams: nativeChatSeams,
+    enabled: () => nativeChatEnabled,
+    isClosing: () => closing,
+  });
   const server = Bun.serve({
     hostname: "127.0.0.1",
     port: entry === null ? 0 : entry.listenPort,
@@ -2010,6 +2217,20 @@ export async function startLaunchpad(
           server.requestIP(request)?.address ?? null,
         );
       }
+      // Dedicated native chat pairing & loopback revocation (decisions 0157,
+      // 0214 and 0252): strictly disjoint from browser cookie self-pairing,
+      // loopback-only (loopback peer AND loopback listener Host so reverse-
+      // proxied external requests never reach it), verified server-to-server
+      // against the gateway helper.
+      if (nativeChatRoutes.handles(url.pathname)) {
+        if (
+          !loopbackPeer(server.requestIP(request)?.address ?? null) ||
+          !isLoopbackListenerHost(request.headers.get("host"), server.port ?? 0)
+        )
+          return response({ error: "denied" }, 403);
+        server.timeout(request, 45);
+        return nativeChatRoutes.handle(request, url);
+      }
       const ensureRequest = ensureRoute.exec(url.pathname);
       // The readiness call of the gateway's loopback entry for the
       // Environment browser (#504): an `ensure` without a session, answered
@@ -2031,6 +2252,21 @@ export async function startLaunchpad(
           ensureRequest[1] as string,
           localEnsureMayStart(request.headers),
         );
+      // The shell's script and fonts for a Module's app in DEV, straight on
+      // loopback (`isLocalShellAsset`): public, so before the admission.
+      if (
+        trust !== null &&
+        isLocalShellAsset(
+          {
+            method: request.method,
+            pathname: url.pathname,
+            headers: request.headers,
+            peer: server.requestIP(request)?.address ?? null,
+          },
+          server.port ?? 0,
+        )
+      )
+        return localShellAsset(request, url.pathname);
       if (trust !== null && shell !== null) {
         // Hosted: the gateway's admission, revalidated here; the request's
         // own URL is loopback and is not evidence of anything.
@@ -2038,9 +2274,18 @@ export async function startLaunchpad(
         if (!admission.ok)
           return response({ error: "denied", reason: admission.reason }, 401);
         person = { subject: admission.subject, username: admission.username };
+        // A Module app's page in STAGING, delivered with Lazurio's element
+        // (module-page.ts): only after this admission, only a page.
+        const page = modulePageTarget(url);
+        if (page !== null) {
+          if (request.method !== "GET" && request.method !== "HEAD")
+            return response({ error: "method-not-allowed" }, 405);
+          if (closing) return response({ error: "closing" }, 503);
+          return answerModulePage(request, server, page, person);
+        }
         if (
           (request.method === "GET" || request.method === "HEAD") &&
-          (url.pathname === "/files" || url.pathname.startsWith("/files/"))
+          placeOfPath(url.pathname) !== null
         ) {
           // A Files link: a regular file is its download, through the same
           // admission as the page; a folder, or anything not served, is
@@ -2078,6 +2323,12 @@ export async function startLaunchpad(
           // What a public Environment does not have answers as absent: the
           // page itself, which shows Apps or Settings in its place. Its
           // vault is read only for Trezor's own routes.
+          if (
+            (screenPagePaths.includes(url.pathname) ||
+              url.pathname.startsWith(webFilesPath)) &&
+            !(await screensHere())
+          )
+            return response({ error: "not-found" }, 404);
           const route = pageRoute(url.pathname);
           const absent =
             publicEnvironment &&
@@ -2089,14 +2340,46 @@ export async function startLaunchpad(
             `${url.pathname}${url.search}`,
             (page) => (page.ok && absent ? 404 : page.status),
             // Nová karta is framed only by the Environment's own apps (F47
-            // point 1).
-            url.pathname === newTabPagePath && entry !== null
-              ? newTabPageHeaders(entry)
-              : {},
+            // point 1), a screen only by its Chat.
+            entry === null
+              ? {}
+              : url.pathname === newTabPagePath
+                ? newTabPageHeaders(entry)
+                : screenPagePaths.includes(url.pathname)
+                  ? screenPageHeaders(entry, url.pathname)
+                  : {},
           );
         }
       } else if (!admitLocal(request, origin, token))
         return response({ error: "denied" }, 403);
+      if (url.pathname === "/api/desktop/chat-image-actions") {
+        if (entry === null) return response({ error: "not-found" }, 404);
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        const unavailable = () => response({ error: "unavailable" }, 503);
+        if (closing) return unavailable();
+        try {
+          // The shell displays a Sensitive Environment as work. Only the
+          // validated handover distinguishes it. Read it again on each use.
+          const context = await liveContext();
+          if (
+            context.entry?.launchpad.external_origin !== entry.externalOrigin ||
+            context.entry.t3code.external_origin !== entry.t3codeOrigin
+          )
+            return unavailable();
+          // Only a Sensitive Environment carries an environment declaration.
+          // Any future declaration also denies both actions by default.
+          const allowed = !("environment" in context);
+          return response({
+            schema: "lazurio.chat-image-actions.v1",
+            chatOrigin: entry.t3codeOrigin,
+            download: allowed,
+            copyAddress: allowed,
+          });
+        } catch {
+          return unavailable();
+        }
+      }
       if (url.pathname === shellDocumentPath) {
         // The Lazurio shell's data (decision F36): this Environment, its
         // Organizations and the addresses of its apps, behind the same
@@ -2113,6 +2396,7 @@ export async function startLaunchpad(
           const [inputs, tailnet, theme] = await Promise.all([
             readShellInputs(folder, {
               ownerKey: hostedOptions.ownerKey,
+              liveContext,
               catalog: catalog.read,
             }),
             (hostedOptions.offlineTailnet ?? machineTailnet)(),
@@ -2167,6 +2451,7 @@ export async function startLaunchpad(
               shellDocument(
                 await readShellInputs(folder, {
                   ownerKey: hostedOptions.ownerKey,
+                  liveContext,
                   catalog: catalog.read,
                 }),
               ),
@@ -2215,7 +2500,27 @@ export async function startLaunchpad(
               organizationsOnly(await catalog.read()),
               login,
             );
-            if (organization === null) return notFound();
+            if (organization === null) {
+              // No Organization of the Folder by that login: the personal
+              // space of its holder (root decision 0261), decided now as
+              // `new-personal-module` is, never for a request.
+              if (adoptionRequest) return notFound();
+              server.timeout(request, 30);
+              const holder = await personalspace.decide(folder);
+              const current = await withFolderReadLock(state, () =>
+                readFolderState(state),
+              );
+              const document = personalAdoptionDocument(
+                marketplace.catalogs(),
+                id,
+                folder,
+                holder,
+                login,
+                folderMessages(current.preferences),
+                current.preferences.profile.locale === "cs" ? "cs" : "en",
+              );
+              return document === null ? notFound() : response(document);
+            }
             if (adoptionRequest) {
               server.timeout(request, 30);
               if (
@@ -2354,11 +2659,15 @@ export async function startLaunchpad(
         // A tab that would tell a change of Buddy GEN4's sign in a browser
         // notice claims it first (buddy-notice.ts): the first claim of the
         // current change wins, on whichever origin of the shell it comes.
-        if (request.method !== "POST")
+        // The person's choice of notices is one for the Environment
+        // (notices-choice.ts): read with GET, set with `{choice}`.
+        if (request.method !== "POST" && request.method !== "GET")
           return response({ error: "method-not-allowed" }, 405);
         if (closing) return response({ error: "closing" }, 503);
         if (buddyNoticeClaims === null)
           return response({ error: "not-found" }, 404);
+        if (request.method === "GET")
+          return response(await buddyNoticesChoice.read());
         const text = await request.text().catch(() => "");
         let value: unknown = null;
         try {
@@ -2368,12 +2677,28 @@ export async function startLaunchpad(
           typeof value === "object" && value !== null
             ? (value as Record<string, unknown>)
             : {};
-        // A tab with Buddy's window in view holds every notice back.
-        if (body.viewing === true) {
-          buddyNoticeClaims.viewing();
-          return response({ viewing: true });
+        const choice = body.choice;
+        if (isBuddyNoticesChoice(choice)) {
+          if (toolsEnvironment.home === undefined)
+            return response({ error: "no-home" }, 503);
+          // A change of the version the page read: one made on an older
+          // view is refused, and the page hears the newer choice.
+          if (typeof body.version !== "number")
+            return response({ error: "version-required" }, 400);
+          try {
+            return response(
+              await buddyNoticesChoice.write(choice, body.version),
+            );
+          } catch {
+            return response({ error: "not-saved" }, 500);
+          }
         }
-        return response({ notify: buddyNoticeClaims.claim(body.key) });
+        // A tab's view, its release, what it saw, and a claim
+        // (buddy-notice.ts); a claim once the choice is read.
+        const told = buddyNoticeTold(buddyNoticeClaims, body);
+        if (told !== null) return response(told);
+        await buddyNoticesChoice.read();
+        return response(buddyNoticeAnswer(buddyNoticeClaims, body.key));
       }
       if (url.pathname === buddyGatePath) {
         // Buddy's gate (F60's addendum of 2026-11-09, buddy-gate.ts): the
@@ -2384,19 +2709,51 @@ export async function startLaunchpad(
         if (request.method !== "GET" && request.method !== "HEAD")
           return response({ error: "method-not-allowed" }, 405);
         if (closing) return response({ error: "closing" }, 503);
-        if (entry?.buddyOrigin === undefined)
+        if (entry === null || buddyWindowOrigin(entry) === undefined)
           return buddyGateAnswer(entry, false);
         server.timeout(request, 30);
         const open = await Promise.all([
-          buddyFactsOf(entry, buddyGateway, buddyService),
+          buddyFactsOf(entry, buddyService),
           buddyPersona.read(),
           buddyT3Active(buddyService, entry),
         ])
           .then(([facts, persona, t3]) =>
-            buddyOpenOf(facts, namesConfirmed(persona, buddyFolderPersona), t3),
+            buddyOpenOf(facts, namesConfirmed(persona, buddyNamed), t3),
           )
           .catch(() => false);
         return buddyGateAnswer(entry, open);
+      }
+      const application = chatApplication.exec(url.pathname);
+      if (application) {
+        if (request.method !== "GET")
+          return response({ error: "method-not-allowed" }, 405);
+        if (
+          !entry ||
+          !trust ||
+          applicationsWithheld ||
+          startPreferences.machine?.owner.kind !== "organization"
+        )
+          return response({ error: "not-found" }, 404);
+        if (closing) return response({ error: "closing" }, 503);
+        if (url.search) return response({ error: "invalid-request" }, 400);
+        if (!isOwnScriptFetch(request.headers))
+          return response({ error: "not-allowed" }, 403);
+        server.timeout(request, 60);
+        try {
+          const [, organization, module] = application;
+          if (!organization || !module)
+            return response({ error: "invalid-request" }, 400);
+          return response(
+            await integrations.guidance(
+              request,
+              organization,
+              module,
+              entry.externalOrigin,
+            ),
+          );
+        } catch {
+          return response({ state: "unknown" });
+        }
       }
       if (url.pathname === chatPairingPath) {
         // The Environment pairs its own browser (decision of 2026-10-17):
@@ -2405,9 +2762,8 @@ export async function startLaunchpad(
         // a page's own fetch (chat.ts), only where Chat is T3 Code behind
         // this Launchpad, minted for the admitted person. Since the addendum
         // of 2026-10-31 the only way a browser is paired: the Launchpad's
-        // click follows the plain origin. On exactly Buddy's recorded origin
-        // it is his own T3 Code's pairing instead (F61's addendum of
-        // 2026-10-22). A HEAD mints nothing.
+        // click follows the plain origin; Buddy GEN4's window on his origin
+        // pairs the same way. A HEAD mints nothing.
         if (request.method !== "GET")
           return response({ error: "method-not-allowed" }, 405);
         if (closing) return response({ error: "closing" }, 503);
@@ -2419,9 +2775,11 @@ export async function startLaunchpad(
         // `t3 lazurio capabilities`, then the pairing call: 15 s each.
         server.timeout(request, 45);
         try {
-          const pairing = pairsBuddysOwnT3(entry, request.headers)
-            ? await mintBuddyPairing(toolsEnvironment, person)
-            : await mintChatPairing(entry, toolsEnvironment, person);
+          const pairing = await mintChatPairing(
+            entry,
+            toolsEnvironment,
+            person,
+          );
           return response(pairing, pairing.kind === "blocked" ? 409 : 200);
         } catch {
           return response({ error: "operation-failed" }, 500);
@@ -2846,6 +3204,16 @@ export async function startLaunchpad(
           return response({ error: "operation-failed" }, 500);
         }
       }
+      if (skills.handles(url.pathname)) {
+        if (closing) return response({ error: "closing" }, 503);
+        if (!(await screensHere()))
+          return response({ error: "not-found" }, 404);
+        try {
+          return await skills.handle(request, url);
+        } catch {
+          return response({ error: "operation-failed" }, 500);
+        }
+      }
       if (memory.handles(url.pathname)) {
         if (closing) return response({ error: "closing" }, 503);
         // A large memory is read page by page on the loopback.
@@ -3013,21 +3381,6 @@ export async function startLaunchpad(
             await readOrganizationApplications(organizationDirectory),
           );
         }
-        if (url.pathname === "/api/apps/mcp-probe") {
-          const fields =
-            typeof input === "object" && input !== null && !Array.isArray(input)
-              ? Object.keys(input)
-              : null;
-          const origin = (input as { origin?: unknown } | null)?.origin;
-          if (
-            fields === null ||
-            fields.length !== 1 ||
-            fields[0] !== "origin" ||
-            typeof origin !== "string"
-          )
-            return response({ error: "invalid-request" }, 400);
-          return response(await mcpProbe(origin));
-        }
         if (url.pathname.startsWith("/api/apps/")) {
           if (!applications)
             return response({ error: "applications-unavailable" }, 503);
@@ -3084,15 +3437,7 @@ export async function startLaunchpad(
           // A guest whose access was lost stays checked out; the last
           // synchronization's answer hides it in Apps (F67's addendum of
           // 2026-11-01). Without a record nothing is marked.
-          const read = await catalog.read();
-          return response(
-            syncHost === undefined
-              ? read
-              : withGuestAccess(
-                  read,
-                  await readSyncRecord(syncHost.lockDirectory, folder),
-                ),
-          );
+          return response(await guardedCatalog());
         }
         if (url.pathname === "/api/agent-entry") {
           // Settings → Tento Environment (LZD-0009 M9): the switch of agents
@@ -3696,11 +4041,20 @@ export async function startLaunchpad(
           // changes the text and nothing else, over the same planner and
           // transaction as a profile change. A public Environment has none
           // and its visitors change none: absent, before anything is read.
-          const value = stateFields(input, ["expectedRevision", "text"]);
+          // `for` names the role whose text it is (#1710); without it, the
+          // shared text.
+          const withRole = ownDataValue(input, "for") !== undefined;
+          const value = stateFields(input, [
+            "expectedRevision",
+            "text",
+            ...(withRole ? ["for"] : []),
+          ]);
           if (publicEnvironment) return response({ error: "not-found" }, 404);
           const expectedRevision = revisionOf(value.expectedRevision);
           if (expectedRevision === null)
             return response({ error: "invalid-revision" }, 400);
+          if (withRole && !isInstructionRole(value.for))
+            return response({ error: "invalid-instruction-role" }, 400);
           // Named before the planner, which would only throw: an empty text
           // is not "none" (null is), and the rest is `ownInstructionsProblem`.
           const problem =
@@ -3720,7 +4074,26 @@ export async function startLaunchpad(
             );
           const result = await updateOwnInstructions(folder, expectedRevision, {
             text: value.text,
+            ...(withRole ? { for: value.for } : {}),
           });
+          return response(result, result.kind === "blocked" ? 409 : 200);
+        }
+        if (url.pathname === "/api/message-approval/update") {
+          // The approval of messages to people (root decision 0233's addendum
+          // of 2026-12-24): `required` false is the person's standing consent,
+          // given only here. A public Environment has none: absent.
+          const value = stateFields(input, ["expectedRevision", "required"]);
+          if (publicEnvironment) return response({ error: "not-found" }, 404);
+          const expectedRevision = revisionOf(value.expectedRevision);
+          if (expectedRevision === null)
+            return response({ error: "invalid-revision" }, 400);
+          if (typeof value.required !== "boolean")
+            return response({ error: "invalid-message-approval" }, 400);
+          const result = await updateMessageApproval(
+            folder,
+            expectedRevision,
+            value.required,
+          );
           return response(result, result.kind === "blocked" ? 409 : 200);
         }
         if (!["/api/preview", "/api/update"].includes(url.pathname))
@@ -3798,22 +4171,17 @@ export async function startLaunchpad(
   // The Launchpad's holds, reconciled with the hub's list from now on.
   await holder?.start();
   // Buddy's stored prompts (decision F64, addendum of 2026-10-25): where the
-  // entry names him, his persona is read now, in the background, and again
-  // every two minutes until the Launchpad stops (`personaWatchMs`), so a
+  // entry names his origin, his persona is read now, in the background, and
+  // again every two minutes until the Launchpad stops (`personaWatchMs`), so a
   // refresh owed since this Launchpad last ran, or by a change no page saw
   // (a change of his Lazurio layer included), is applied once he is idle,
   // without anyone opening a page. A Platform update restarts the Launchpad;
   // the Folder refresh that writes his new layer may come after it. Never a
   // reason for the start to wait or fail.
   buddySignal?.start();
-  const buddyAtStart =
-    entry?.buddyOrigin === undefined
-      ? Promise.resolve()
-      : Promise.all([
-          buddyPersona.start().catch(() => undefined),
-          // A restart his Telegram owed before this start (decision F66).
-          buddyTelegramRestart.start().catch(() => undefined),
-        ]).then(() => undefined);
+  const buddyAtStart = buddyWindow
+    ? buddyPersona.start().catch(() => undefined)
+    : Promise.resolve();
   // ChatGPT's apps (decision F42's addendum of 2026-10-27): where this
   // Launchpad sets Executor up, it keeps the operator's Codex in line with
   // what the Folder records, once now and after every change it makes.
@@ -3976,21 +4344,67 @@ export async function startLaunchpad(
       },
     );
   }
-  // The links between T3 Code servers (root decision 0157, amended
-  // 2026-11-17): once the Launchpad listens and then every five minutes, one
-  // look at a time, never awaited and never a reason for the start to fail.
-  // Each look reads the live handover again, so an edge the Organization
-  // records or removes takes effect within five minutes (`src/t3-links/`).
+  // The links between T3 Code servers (root decisions 0157 and 0252):
+  // once the Launchpad listens, a five-minute full look keeps links paired
+  // and synced, while an independent 15-second tick enforces bounded target
+  // PeerLink leases (`<= 210 s`) and drives fast transient-outage recovery on
+  // sources (`30 s -> 60 s -> 120 s`). Both run one tick at a time, never
+  // awaited at start, and stop cleanly on `close()`.
   const t3LinksAtStart = installed?.t3LinksAtStart;
+  const t3LinksOptions = installed?.t3LinksOptions;
   let stopT3Links: (() => void) | undefined;
-  if (t3LinksAtStart !== undefined)
+  let stopT3LinkLeases: (() => void) | undefined;
+  if (t3LinksAtStart !== undefined) {
     stopT3Links = runT3Links(
       async () => {
         if (closing || !(await t3LinksAtStart())) return;
+        if (t3LinksOptions?.sync !== undefined) {
+          await t3LinksOptions.sync();
+          return;
+        }
         await syncLiveT3Links(homedir(), process.getuid?.());
       },
       {
-        everyMs: t3LinksEveryMs,
+        everyMs: t3LinksOptions?.syncEveryMs ?? t3LinksEveryMs,
+        setInterval: (tick, ms) => setInterval(tick, ms),
+        clearInterval: (handle) =>
+          clearInterval(handle as ReturnType<typeof setInterval>),
+      },
+    );
+    stopT3LinkLeases = runT3Links(
+      async () => {
+        if (closing || !(await t3LinksAtStart())) return;
+        if (t3LinksOptions?.leaseTick !== undefined) {
+          await t3LinksOptions.leaseTick();
+          return;
+        }
+        await tickLiveT3LinkLeases(
+          homedir(),
+          process.getuid?.(),
+          undefined,
+          undefined,
+          { backgroundSourceRecovery: true },
+        );
+      },
+      {
+        everyMs: t3LinksOptions?.leaseEveryMs ?? t3LinkLeaseEveryMs,
+        setInterval: (tick, ms) => setInterval(tick, ms),
+        clearInterval: (handle) =>
+          clearInterval(handle as ReturnType<typeof setInterval>),
+      },
+    );
+  }
+  let stopNativeChatEnforcer: (() => void) | undefined;
+  if (nativeChatEnabled)
+    stopNativeChatEnforcer = runNativeChatLeaseEnforcer(
+      async () => {
+        if (closing) return;
+        await enforceNativeChatLeases(nativeChatSeams());
+      },
+      {
+        everyMs:
+          hostedOptions.nativeChatPairing?.enforceEveryMs ??
+          nativeChatLeaseEnforceEveryMs,
         setInterval: (tick, ms) => setInterval(tick, ms),
         clearInterval: (handle) =>
           clearInterval(handle as ReturnType<typeof setInterval>),
@@ -4027,9 +4441,10 @@ export async function startLaunchpad(
       clearInterval(audienceTimer);
       stopRoutes?.();
       stopT3Links?.();
+      stopT3LinkLeases?.();
+      stopNativeChatEnforcer?.();
       catalog.close();
       buddyPersona.close();
-      buddyTelegramRestart.close();
       buddySignal?.close();
       for (const stop of [...buddySignalStreams]) stop();
       if (!closePending)

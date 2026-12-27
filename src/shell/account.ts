@@ -15,6 +15,30 @@ import { parseShellAccount, type Shell, type ShellAccount } from "./contract";
 // the same answer (`src/launchpad/account.ts`).
 
 export const accountDocumentPath = "/.lazurio/account/environments";
+
+/** The narrowed read (the coordinator's decision of 2026-11-25 08:31Z, root
+ * decision 0210's addendum of 2026-11-25): who is signed in, their Buddy
+ * and their own Osobní Prostředí, nothing of their Organizations. Read on a
+ * page that runs an Organization's code, a Module app's page in an
+ * Environment (STAGING or not) or an Application on a host, whose gateway relays this path only; the whole
+ * document stays on Lazurio's own origins. */
+export const accountViewerPath = "/.lazurio/account/viewer";
+
+/** Which account read this page makes: the narrowed one where a deliverer
+ * named the page a Module's in STAGING or an Application
+ * (`<lazurio-buddy version="staging|production">`), or delivered a Module
+ * app's page in an Environment without a version (`<lazurio-buddy
+ * delivered>`, 0249's addendum of 2026-12-06: the app itself, writing to
+ * the real data); the whole document on every other page. */
+export function accountReadPath(
+  target: Pick<Document, "querySelector"> | null,
+): string {
+  return target?.querySelector(
+    'lazurio-buddy[version="staging"], lazurio-buddy[version="production"], lazurio-buddy[delivered]',
+  )
+    ? accountViewerPath
+    : accountDocumentPath;
+}
 /** The unchanged deadline for account writes (favourites). */
 export const accountReadMs = 4_000;
 /** Account initialization and the gateway may take longer than an ordinary read. */
@@ -22,6 +46,15 @@ export const accountDocumentReadMs = 12_000;
 const accountRetryDelaysMs = [250, 750] as const;
 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
+
+/** How an account read cycle ended without an account: `transient` where a
+ * later read may answer (a timeout, an unreachable gateway, a `408` or `5xx`
+ * with the retries spent, or a `403` whose body says `environment_unknown`:
+ * the Dashboard has no card for this Environment yet, which a release adds
+ * while the page stays open, F37's addendum of 2026-12-13), `final` otherwise
+ * (any other refusal, no relay, an answer that is no JSON, a re-entry that
+ * reloads the page). */
+export type AccountReadFailure = "transient" | "final";
 type Debug = (message: string) => void;
 
 const debug: Debug = (message) => console.debug(message);
@@ -213,14 +246,17 @@ export async function readAccountJson(
   retryDelaysMs: readonly number[] = accountRetryDelaysMs,
   reentry: Reentry = pageReentry(),
   language: AccountLanguage | null = null,
+  path: string = accountDocumentPath,
+  failed: (failure: AccountReadFailure) => void = () => {},
 ): Promise<unknown> {
   let reason = "unreachable";
+  let later = false;
   for (let attempt = 0; ; attempt += 1) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     let retry = false;
     try {
-      const response = await fetcher(accountDocumentPath, {
+      const response = await fetcher(path, {
         credentials: "same-origin",
         cache: "no-store",
         redirect: "error",
@@ -228,17 +264,26 @@ export async function readAccountJson(
         signal: controller.signal,
       });
       if (response.ok) return (await response.json()) as unknown;
-      // No error body is used; release this response before a new attempt.
-      void response.body?.cancel().catch(() => {});
+      // Only a 403's reason is read, to tell an Environment the Dashboard does
+      // not know yet; every other error body is released unread.
+      const unknownEnvironment =
+        response.status === 403 && (await saysEnvironmentUnknown(response));
+      if (!unknownEnvironment) void response.body?.cancel().catch(() => {});
       if (response.status === 401 && reentry.refused()) {
         log(
           "Lazurio shell: the account was refused (401); the page re-enters the Environment to sign in again.",
         );
+        failed("final");
         return null;
       }
       if ([401, 403, 404].includes(response.status)) forget(store);
-      reason = String(response.status);
+      reason = unknownEnvironment
+        ? "403 environment_unknown"
+        : String(response.status);
       retry = response.status === 408 || response.status >= 500;
+      // Not retried within this cycle (the answer will not change in a
+      // second), but a later cycle may answer: the page reads again when shown.
+      if (unknownEnvironment) later = true;
     } catch (error) {
       reason = controller.signal.aborted
         ? "timeout"
@@ -250,13 +295,71 @@ export async function readAccountJson(
       clearTimeout(timer);
     }
     const delay = retryDelaysMs[attempt];
-    if (!retry || delay === undefined) break;
+    if (!retry || delay === undefined) {
+      failed(retry || later ? "transient" : "final");
+      break;
+    }
     await new Promise((resolve) => setTimeout(resolve, delay));
   }
   log(
     `Lazurio shell: no account (${reason}); the rail shows this Environment only.`,
   );
   return null;
+}
+
+/** The most of a refusal's body read for its reason, in bytes: the
+ * Dashboard's `{ "error": "<reason>" }` is far shorter. Reading stops past it,
+ * so a longer or endless body is never read to its end and stays final. */
+const refusalBodyBytes = 1_024;
+
+/** A refusal's body up to `refusalBodyBytes`, or null where it is longer,
+ * cannot be read or has none. Reading stops as soon as the limit is passed. */
+async function boundedRefusalText(response: Response): Promise<string | null> {
+  const reader = response.body?.getReader();
+  if (!reader) return null;
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > refusalBodyBytes) {
+        void reader.cancel().catch(() => {});
+        return null;
+      }
+      chunks.push(value);
+    }
+  } catch {
+    void reader.cancel().catch(() => {});
+    return null;
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/** Whether a refusal's body is the Dashboard's `{ "error":
+ * "environment_unknown" }` (its account API names an unknown Environment so,
+ * and the gateway's relay passes every answer but a `401` unchanged).
+ * Anything else, unreadable or longer than `refusalBodyBytes`, is no. */
+async function saysEnvironmentUnknown(response: Response): Promise<boolean> {
+  const text = await boundedRefusalText(response);
+  if (text === null) return false;
+  try {
+    const body = JSON.parse(text) as unknown;
+    return (
+      typeof body === "object" &&
+      body !== null &&
+      (body as { error?: unknown }).error === "environment_unknown"
+    );
+  } catch {
+    return false;
+  }
 }
 
 /** Reads the account document: the parsed `lazurio.account.v1`, or null. */
@@ -274,19 +377,13 @@ export async function readShellAccount(
   return account;
 }
 
-let pageRead: Promise<unknown> | null = null;
-
-/** The account document's JSON of this page: read on the first call, in
- * the `language` it names (the Environment's, `accountReadHeaders`), the
- * same answer for every later one whatever it names (one shared bounded
- * cycle per page load). The page's readers pass the same language, the
- * `locale` of its shell document: the elements wait for that document before
- * they read (state.ts), and the Launchpad's Apps passes its boot document's,
- * the same Folder's language. */
-export function pageAccountJson(
-  language: AccountLanguage | null = null,
-): Promise<unknown> {
-  pageRead ??= readAccountJson(
+/** Apps revalidates the visible viewer's grants on return without
+ * invalidating other consumers' shared initial read or retry state. */
+export function readPageAccount(
+  language: AccountLanguage | null,
+  failed?: (failure: AccountReadFailure) => void,
+) {
+  return readAccountJson(
     fetch,
     accountDocumentReadMs,
     debug,
@@ -294,6 +391,63 @@ export function pageAccountJson(
     accountRetryDelaysMs,
     pageReentry(),
     language,
+    accountReadPath(typeof document === "undefined" ? null : document),
+    failed,
   );
+}
+
+/** The frame checks the viewer again on return. This read only informs
+ * the frame: even a late refusal must not clear the rail's memory or
+ * navigate the page. Keep the same language and delivery boundary. */
+export function readFrameAccount(language: AccountLanguage | null) {
+  return readAccountJson(
+    fetch,
+    accountDocumentReadMs,
+    debug,
+    null,
+    accountRetryDelaysMs,
+    { refused: () => false },
+    language,
+    accountReadPath(document),
+  );
+}
+
+let pageRead: Promise<unknown> | null = null;
+/** Whether this page's read ended without an account for a transient cause
+ * (`AccountReadFailure`), so a later read may answer (`retryPageAccount`). */
+let pageReadTransient = false;
+
+/** The account document's JSON of this page: read on the first call, in
+ * the `language` it names (the Environment's, `accountReadHeaders`), the
+ * same answer for every later one whatever it names (one shared bounded
+ * cycle per page load, until `retryPageAccount` starts another). The page's
+ * readers pass the same language, the `locale` of its shell document: the
+ * elements wait for that document before they read (state.ts), and the
+ * Launchpad's Apps passes its boot document's, the same Folder's language. */
+export function pageAccountJson(
+  language: AccountLanguage | null = null,
+): Promise<unknown> {
+  if (pageRead === null) {
+    pageReadTransient = false;
+    pageRead = readPageAccount(language, (failure) => {
+      pageReadTransient = failure === "transient";
+    });
+  }
   return pageRead;
+}
+
+/** Lets the next `pageAccountJson` read the account again, only where this
+ * page's read ended without one for a transient cause (F37's addendum of
+ * 2026-12-07): a page open for hours, like the one Lazurio App keeps, then
+ * recovers its rail when it is shown again, instead of keeping "this
+ * Environment only" until a reload. The same holds after a `403
+ * environment_unknown` (F37's addendum of 2026-12-13): an Environment the
+ * Dashboard learns of by a release appears on the next showing. True when it
+ * did; any other refusal, no relay or an answer stays final for the page as
+ * before. */
+export function retryPageAccount(): boolean {
+  if (!pageReadTransient) return false;
+  pageReadTransient = false;
+  pageRead = null;
+  return true;
 }

@@ -26,7 +26,6 @@ export async function readModuleApplication(
   );
   const selection = selectModuleApplication(manifest, requestedPackage);
   if (selection.kind !== "selected") return selection;
-  const byDefault = selectModuleApplication(manifest);
   const packagePath = join(moduleDirectory, selection.package);
   // Check each intermediate directory, not just the final package parent.
   let directory = moduleDirectory;
@@ -37,6 +36,23 @@ export async function readModuleApplication(
       await inspectCheckoutDirectory(directory);
     }
   const pkg = record(await readDeclaration(packagePath));
+  const plan = planDeclaredApplication(manifest, selection.package, pkg);
+  const after = await inspectCheckoutDirectory(moduleDirectory);
+  if (after.dev !== root.dev || after.ino !== root.ino)
+    throw new Error("Module directory changed");
+  return plan;
+}
+
+/** Start and static inspection validate the same declarations. Only the
+ * adapter above reads the working tree. */
+export function planDeclaredApplication(
+  manifest: unknown,
+  appPackage: string,
+  pkg: Record<string, unknown>,
+) {
+  const selection = selectModuleApplication(manifest, appPackage);
+  if (selection.kind !== "selected") throw new Error("App not declared");
+  const byDefault = selectModuleApplication(manifest);
   if (pkg.companyascode && Object.hasOwn(record(pkg.companyascode), "app"))
     throw new Error("Legacy app declaration requires explicit adoption");
   const metadata = record(pkg.lazurio);
@@ -50,9 +66,6 @@ export async function readModuleApplication(
     selection.package,
     pkg.scripts,
   );
-  const after = await inspectCheckoutDirectory(moduleDirectory);
-  if (after.dev !== root.dev || after.ino !== root.ino)
-    throw new Error("Module directory changed");
   // The module's declared default app: the one the gateway serves at the
   // module's hostname (launchpad-parity B4, B5).
   const defaultApp =

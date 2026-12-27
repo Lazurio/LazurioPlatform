@@ -17,6 +17,14 @@ export const syncBlockedReasons = [
   /** Something else at the place: no checkout of the declared repository,
    * a linked worktree, a directory that is no checkout. */
   "unexpected-checkout",
+  /** The Organization was renamed on GitHub and this Environment cannot yet
+   * prove it is the one of its handover: the root declares another login,
+   * GitHub answers the root's repository under that login with the
+   * Organization id the root declares, and the handover names no
+   * Organization id. Nothing is changed until this Environment's update
+   * (its handover) names the Organization by its id or its new login
+   * (#1281). Only on the root's entry. */
+  "organization-renamed",
 ] as const;
 export type SyncBlockedReason = (typeof syncBlockedReasons)[number];
 
@@ -82,8 +90,9 @@ export type SyncEntry = Readonly<{
    * Organization the slot declares (`home_organization`). */
   home?: string;
   /** With `home`: the shared Module's slot slug (its `slug`, else the last
-   * segment of its path), on its data mount's entry too; its name is
-   * `<home> / <module>`, since its own manifest stays unread (F67 point 5). */
+   * segment of its path), on its data mount's entry too. The synchronization
+   * reads no manifest for it; the update view names its row from the catalog,
+   * as Apps names its tile (F67's addendum of 2026-11-22). */
   module?: string;
   result: SyncResult;
   /** `blocked`: a `syncBlockedReasons` member; `denied`, `unavailable`,
@@ -95,6 +104,10 @@ export type SyncEntry = Readonly<{
    * F73); `materialized`: the commit it was cloned at. */
   from?: string;
   to?: string;
+  /** The checkout's `origin` was pointed from the repository's earlier
+   * `<owner>/<name>` to the declared one in this run, because GitHub
+   * answered both with the same repository id: a rename on GitHub (#1281). */
+  origin?: Readonly<{ from: string; to: string }>;
   /** When this answer was given (ISO 8601). */
   at: string;
   /** GitHub refused this identity at the last read of this repository's
@@ -173,6 +186,12 @@ const validRemoved = (value: unknown) => {
   );
 };
 
+const validOrigin = (value: unknown) => {
+  if (value === null || typeof value !== "object") return false;
+  const origin = value as Record<string, unknown>;
+  return text(origin.from) && text(origin.to);
+};
+
 const validEntry = (value: unknown): value is SyncEntry => {
   if (value === null || typeof value !== "object") return false;
   const entry = value as Record<string, unknown>;
@@ -192,7 +211,8 @@ const validEntry = (value: unknown): value is SyncEntry => {
     (entry.unreadable === undefined || entry.unreadable === true) &&
     (entry.since === undefined || text(entry.since)) &&
     (entry.removal === undefined || validMark(entry.removal)) &&
-    (entry.removed === undefined || validRemoved(entry.removed))
+    (entry.removed === undefined || validRemoved(entry.removed)) &&
+    (entry.origin === undefined || validOrigin(entry.origin))
   );
 };
 
@@ -254,6 +274,18 @@ export const readTheRemote = (entry: SyncEntry): boolean =>
  * `denied`, or a later answer that never asked the remote after one. */
 export const refusedLast = (entry: SyncEntry): boolean =>
   entry.result === "denied" || entry.unreadable === true;
+
+/** The checkouts GitHub refused when it last answered for them, relative to
+ * the Folder: one held up by unsaved work too, once GitHub proved that its
+ * access ended (`removal`). */
+export const refusedCheckouts = (
+  record: readonly SyncEntry[] | null,
+): ReadonlySet<string> =>
+  new Set(
+    (record ?? [])
+      .filter((entry) => refusedLast(entry) || entry.removal !== undefined)
+      .map(({ root, path }) => (path === "." ? root : `${root}/${path}`)),
+  );
 
 export async function recordSync(
   lockDirectory: string,

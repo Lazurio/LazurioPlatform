@@ -176,6 +176,123 @@ local content, unless the access proved to have ended on an Environment where a 
 goes ([Access ended](#access-ended--decided-2026-11-06)). Synchronization never substitutes another identity, reuses a peer's
 credential or treats a present checkout as proof of access. GitHub stays the authority.
 
+## One assigned Organization before a handoff
+
+Ask for the Organization or work link if the target is unclear. Use the
+assigned network ID `<machine>.<zone>` for the whole handoff. The runtime
+DNS zone, `owner.organization_key` and GitHub login can all differ. Neither
+the key nor the login is a fallback for the zone.
+
+1. In Personal, run `lazurio organization target studio.acornco --json`.
+   Only the selected peer is probed. The response is just
+   `{"environmentId":"…"}`, the linked T3 ID.
+2. Use that T3 ID with the existing linked transport. Send the original
+   network ID, task, limits and requested result. Reachability alone cannot
+   prove delivery.
+3. In Work, run `lazurio organization instructions studio.acornco --json`. Use the
+   returned `directory` under `organizations/` and apply the returned `rules`
+   directly. Follow the relevant local procedure before selecting data.
+   Keep the response in Work and return only the necessary result and safe
+   evidence. For just the path, `lazurio organization directory studio.acornco --json`
+   returns only `{"directory":"…"}`. Both require the assigned operator's
+   live GitHub ID, membership, read permission, both immutable IDs and tracked
+   local `AGENTS.md`. A path grants no access.
+
+The short form `acornco` matches a runtime zone case-insensitively.
+Personal requires a unique assignment or an explicit selection such as
+`target acornco --environment studio.acornco`. Work can check a zone
+against itself but cannot use it to distinguish two destinations there.
+Use the full, lowercase ID for a specific Environment. Never derive it from
+a repository name, path or Organization alias.
+
+Work checks the machine name and the exact `<zone>-<machine>` ID in its
+fresh managed handover. This avoids guessing where a hyphenated name
+starts. A declared T3 origin must match the exact network ID. An older
+handover can omit the entry, but missing or conflicting machine identity
+stops lookup. A live target must also name the same machine and runtime
+zone in `target.machine` and `target.organization` and have kind `work`.
+A Team Environment cannot receive this handoff.
+
+### Assignment and transport
+
+Each side checks its own current [link authority](t3-links.md) before and
+after network checks. A changed handover stops the operation.
+
+- With `access_service`, only live answers for the assigned edge count.
+  Work also checks the owner ID, source GitHub ID, generation and lease.
+  Outages, stale leases and revocation never enable a handover fallback.
+- Without the service, only a direct, non-Auth assignment in the root-managed
+  handover qualifies. Personal requires a named assigned outbound Work peer
+  with pinned host keys. Work requires a named operator with a GitHub ID and
+  exactly one inbound Personal peer. It checks the handover again before
+  returning the rules. T3 handles admission of the actual sender. These
+  commands do not authenticate a remote session or compare accounts across
+  machines.
+
+Personal checks the enabled managed link against one read-only peer row
+before and after probing the public T3 descriptor. Origin, peer ID and
+creation must match. The fenced, error-free row must be current. T3 can
+extend the original expiry past its recorded end. A shorter expiry or a
+decrease during the probe fails. The descriptor must confirm the peer,
+`linkFence` and `mcpModeLimitHeader`. T3 permits Work or an omitted tier
+during upgrades. When present, both inbound flags (`linkClientPairing` and
+`peerLinkPairingCodes`) must be true. If T3 cannot classify the target,
+it omits the tier and sets both flags to false. The outbound `peerLinks`
+flag does not establish inbound availability. Missing WAL files or an
+incompatible schema stop lookup.
+No session, pairing or setting change is needed.
+
+### How the location is verified
+
+Under the content lock, sync first resolves scope, including a possible
+owner rename. A request rejected as outside this Environment leaves the
+assigned Organization's record intact. An admitted run retires the previous
+record before updating content. Failure to remove the record stops sync.
+Changing the lock timestamp invalidates the proof. If that fails, sync
+tries an atomic rename. If storage denies all three operations, sync cannot
+persist the invalidation and stops before changing content.
+
+A handover pin always wins, including refusal on mismatch. Without a pin,
+the verified canonical declaration at the original commit, the live GitHub
+repository and the proposed commit must agree on both immutable IDs before
+fast-forwarding. A replacement with the same name and history fails on
+every retry. Only the direct handover path can omit the owner ID and then
+the owner login must match exactly apart from case. No rename is inferred.
+An unverified legacy declaration cannot issue a location.
+
+Sync checks the final commit, origin, declarations, alias conflicts and
+tracked rules. Without a pin it also requires one [verified published
+root](#where-the-root-repository-is) among at most 1,000 readable,
+non-archived repositories of this Organization. It always reads that root.
+The previous scan of other repositories is reusable only with a matching
+digest of their names, GitHub IDs, default branches and commit IDs. The
+digest grants no access. A changed set or unavailable snapshot requires
+the full scan. An incomplete scan, ambiguity or a snapshot that changes
+during the scan leaves no location.
+
+For N repositories, one snapshot takes up to ceil((N − 1) / 50) GitHub
+GraphQL requests. These counts exclude identity, access and Git operations.
+
+| Unpinned operation | Paginated lists | Snapshots | Published declarations |
+| --- | ---: | ---: | ---: |
+| First sync with stable snapshots | 1 | 2 | N |
+| Repeat sync or module open, unchanged competitors | 1 | 1 | 1 |
+| Targeted Work lookup | 0 | 0 | 1 |
+
+Lookup never scans the catalog, refreshes the checkout or accepts a Folder
+override or export. It reads only the selected root after admission and checks
+the rule bytes against their published Git blob. A later alias edit elsewhere
+cannot redirect a lookup. Local custody assumes stable operator-owned paths
+without a hostile process acting as the same OS user. Unsupported profiles,
+outages and missing evidence stop the dependent step. Invalid input exits
+with 2, refusal with 1 and only a reason code on stderr. List and catalog
+API responses are unchanged.
+
+Run `bun test tests/organization-route.test.ts tests/content-sync-rename.test.ts tests/content-github.test.ts`
+with the pinned Bun version on Linux. Fixtures use local Git remotes, a
+temporary peer database and simulated service responses. They do not perform
+a live handoff.
+
 ## After content changes
 
 Dependency preparation follows a successful content change through the module
@@ -232,7 +349,8 @@ Organization's login, on `main`) first; a root that does not end current or
 fast-forwarded stops its Organization. Then, from the root's declaration as it is after
 that, its workspace modules and root-level applications (`mission-control`,
 `design-system`) on `main` and their declared data mounts on their declared branch,
-those with a GitHub remote, four at a time. A child's answer never stops its siblings.
+those with a GitHub remote, four at a time, or eight over the run's one SSH connection
+(below). A child's answer never stops its siblings.
 *Amended on 2026-10-31 ([F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)):*
 a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`) and its data
 mount are workspace children like any other, through the same identity and rules.
@@ -262,6 +380,41 @@ about a minute:
    and background maintenance off) to exactly the fetched commit: `fast-forwarded` with
    `from` and `to`. A fetch that shows divergence leaves only the remote-tracking ref
    moved.
+
+**One connection.** A run that reads with the person's own SSH and asks about more than one
+repository can use the first eligible connection to `git@github.com` as an OpenSSH master
+(`src/content/ssh-connection.ts`). Before opening it and before each later `ls-remote` or
+`fetch` that could use it, the run asks `ssh -G -o BatchMode=yes git@github.com` in that
+checkout. A `Match exec` rule can select a different key or destination by directory.
+Only an exact match of the entire effective configuration permits another session.
+The comparison stays in memory. An unreadable or different configuration sends that
+command over its own connection and leaves the master available to other checkouts.
+
+The socket is in a directory of this run alone
+(`/tmp/lazurio-ssh-*`, mode 0700; a socket's path is limited to 104 bytes on macOS). The
+master stays in the foreground below a small shell that holds a pipe from the run's
+process: when that process ends, also when it is killed, the shell removes the directory
+and ends its own process group.
+
+Opening the master is the first repository's own sign-in: refused or unanswered, that is
+its answer. After that the connection is a shortcut and never an answer: a command that
+fails over it is asked again over a connection of its own, at most four at once, and only
+that answer counts, so a broken connection is never `repository-denied` or any other
+answer about a repository. Only the checkout that opened it takes a failure from it: GitHub's own
+`Repository not found`, and the loss of the connection (`remote-unavailable`). So a key that asks for a touch or a confirmation
+is asked for at most as often as with a connection per repository, normally once.
+
+Nothing is shared on Windows, with an explicit `GIT_SSH_COMMAND`, `GIT_SSH` or
+`core.sshCommand` (even `git config --global core.sshCommand ssh` turns it off), for an
+origin that does not lead exactly to `git@github.com`, or when the master cannot be made.
+The person's own `ControlPath`, `ControlMaster` and `ForkAfterAuthentication` take precedence.
+Some settings can depend on the directory even when their text is identical. Relative
+key, agent or host file paths and helpers such as `ProxyCommand`, `ProxyJump` and
+`KnownHostsCommand` therefore keep their own connections. An external security key
+provider also keeps connections separate. Some OpenSSH builds report the default
+`$SSH_SK_PROVIDER` before expanding it. When that variable is absent from the SSH
+process environment, OpenSSH disables the provider and sharing remains possible.
+F70's routes between Environments keep refusing shared connections.
 
 **An absent repository** (*amended on 2026-11-01*, [F9's addendum](decisions.md#addendum-of-2026-11-01-a-synchronization-clones-a-declared-module-once-it-is-readable)):
 nothing at the place (for a data mount, nothing or an empty directory) is cloned by
@@ -317,6 +470,46 @@ replaced) and an `onProgress` listener that hears `checking`, `fetching` and
 `fast-forwarding` (each with `to`, the commit the remote names) and `done` with the
 answer for each repository as it happens. The Open of one module uses the first;
 `lazurio update` and Aktualizovat the second ([When it runs](#when-it-runs)).
+
+**After a GitHub rename (#1281).** A rename changes an Organization's login; its id and its
+repositories' ids stay. GitHub redirects the old `<owner>/<name>` until someone takes the old
+login and creates a repository of the same name, so a login alone never proves anything here.
+- *Origins.* A checkout whose origin names another owner than expected is pointed to the
+  declared repository (the root: its own name under the login the Organization is kept under)
+  only when GitHub answers the origin and the declared path with the same repository id; the
+  URL keeps its form (SSH or HTTPS) and the entry records `origin: {from, to}`. Any other answer
+  stays `unexpected-checkout`. The origin changes before the checkout's own state is looked at,
+  so a push from a blocked checkout never goes to a namesake.
+- *Which Organization.* A Work Environment keeps its handover's Organization by its login, and
+  by its id where the handover names one (`owner.organization_id`): a root that declares that id
+  in `forge_binding.organization_id` is kept under the login GitHub answers for its repository.
+  Without the id in the handover, a root that declares another login which GitHub confirms for
+  the root's repository with the declared Organization id is `blocked`
+  `organization-renamed` on the root's entry, and nothing changes until the Environment's
+  update; so is a root that still declares the earlier login while GitHub answers its repository
+  under the handover's new one. A root whose origin GitHub answers under an Organization of
+  another id than the root declares, or whose declared id contradicts the handover's, is
+  `unexpected-checkout`: someone else holds that login, or it is another Organization. A
+  synchronization named by the new login (Apps' access check, a module's Open) runs once the id
+  proves the root is the handover's. A root that declares an id is read only after GitHub names
+  its origin's owner by that id: when GitHub gives no such answer, the root is `unavailable`
+  `owner-unverified` and untouched, because git may still reach a namesake; so is a root whose
+  checkout could not be read for that check. The root is then synchronized only from exactly the origin
+  GitHub answered for; any other origin only when GitHub answers it with that same repository id.
+- *The handover.* `machine folder-refresh` records a new Owner login as the same Environment only
+  when the recorded binding and the handover name the same Organization id (`owner-renamed`);
+  the id itself is no part of the identity, yet once recorded it must be named again: a handover
+  with no id or another one under the same login is another Machine (`sameMachine`). A Folder that records an id takes no other
+  correction: a missing or contradicting live id is another Owner, whatever its
+  `organization_key` says.
+- *The other readers of the Organization* (#1287): content status (`/api/content`), Organization
+  settings, Composio's organization rule and the Organization tools select the handover's
+  Organization by the same id rule (`selectOwnerOrganization`, `organizationsOf`): under another
+  login by the same `forge_binding.organization_id`, never against another id. Without the id in
+  the handover they select by login as before.
+- *Installation.* `accountAccess` takes a root GitHub answers under another login as this
+  Organization's when a root of the Folder declares one of the two logins with that
+  Organization's id.
 
 ## Access ended — decided 2026-11-06
 
@@ -454,7 +647,7 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
 
    | Role | Identifier | GitHub confirms it by |
    | --- | --- | --- |
-   | Organization Admin | `organization-admin` | an active Organization Owner membership (`GET /user/memberships/orgs/<org>`, GitHub's organization role `admin`, as `organization-owner.ts` reads it); in GEN4 the Organization Admin is a role of Lazurio that Lazurio Auth holds (decision 0245); until it is deployed, an active Organization Owner membership stands only for this installation scope and for the Admin's administrative acts (the approval of devices, the AI source, the answers to requests and the roles of applications) and never for access to Environments (decision 0234) |
+   | Organization Owner | `organization-owner` | active GitHub Organization ownership (membership role `admin`). This installation scope grants no administrative standing or Environment entry. |
    | Module Maintainer | `module-maintainer` | `maintain` on the root repository (the grant `module-maintainer.ts` reads), or `write` on it where it cannot have branch rules |
    | Module Contributor | `module-contributor` | `write` on it where it can have branch rules, or where GitHub does not say (the resident's `builder` gate reads WRITE) |
    | Module Reader | `module-reader` | `read` or `triage` on it together with an active membership (any role, not pending) |
@@ -473,8 +666,8 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    A public root answers `read` to every account, so the permission alone names no one
    of the Organization, and an outside collaborator who only reads is not a Module
    Reader. The CLI matches the resident and adds the Module Reader:
-   `lazurio organization install <login>` is the Organization Admin's installation (the
-   full one) and runs only for a verified Organization Admin;
+   `lazurio organization install <login>` is the Organization Owner's installation (the
+   full one) and runs only for a verified Organization Owner;
    `lazurio organization install <login> --role module-contributor|module-maintainer|module-reader`
    is the role-scoped one (anyone may choose a narrower role GitHub confirms);
    `--role admin` and `--role organization-admin` do not exist. The former values
@@ -484,17 +677,20 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    `lazurio: --role builder is deprecated; use --role module-contributor (decision 0234)`,
    so that `--json` output on stdout stays the result only. Any other value is a usage
    error. The resident CLI knows no `--role reader`. The Launchpad picks the form from
-   the live role, in the order Organization Admin, Module Maintainer, Module Contributor,
+   the live role, in the order Organization Owner, Module Maintainer, Module Contributor,
    Module Reader. A role GitHub does not confirm, the bare form for anyone but a
-   verified Organization Admin (its failure names the `--role` forms), or a live
+   verified Organization Owner (its failure names the `--role` forms), or a live
    resolution that finds none of the four fails closed with `role-unverified`. The
    confirmed role is the item's `role` in the result and appears in the `access` step's
    detail (`as <login> (module-contributor, restricted slots excluded)`);
    `lazurio organization role <Organization>` prints the same identifiers from the same
-   core, and under the JSON key `admins` the active Organization Owners as GitHub lists
-   them: until the Organization Admin role in Lazurio Auth is deployed, the Admin's
-   administrative acts fall to them and a request for the Admin reaches them, and the
-   list says nothing about who may enter an Environment (decisions 0234 and 0245). The role decides scope only, never access, and nothing is
+   core. For GitHub-backed results, use `organization-owner` in place of
+   `organization-admin` and `owners` in place of `admins`. The latter lists visible
+   active GitHub Owners regardless of account type. The field is omitted when unavailable or empty.
+   `verified` concerns the GitHub result only. `adminStatus: "unverified"` means
+   the command cannot determine an appointment, even for an Owner. Never use
+   these fields to authorize administrative actions (0245, 0254).
+   The role decides scope only, never access, and nothing is
    recorded. A Module Reader's clones are ordinary clones: they are read-only because GitHub
    refuses the account's pushes, and nothing in installation, the product update or
    the doctor asks for write on a repository (pulling a clean checkout with
@@ -525,8 +721,8 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    slot alone. A shared Module is never prepared. A present checkout is reported as for any child (`present`, or
    `blocked` for another repository) and never changed. `infra` and a database slot
    declared otherwise are left out (`excluded`). The role scope comes first: a restricted
-   (Organization Admin only, `default_access` `restricted` or `private`) slot and every
-   slot below it are in scope only for a verified Organization Admin; for a Module
+   (Organization Owner only, `default_access` `restricted` or `private`) slot and every
+   slot below it are in scope only for a verified Organization Owner; for a Module
    Maintainer, Module Contributor or Module Reader they are
    `excluded_by_role_scope` without any provider operation. A slot whose access
    declaration (its own or one above it) is malformed (`classifySlotAccess` →
@@ -565,7 +761,7 @@ differences only (`scope.github` `anonymous` in `src/content/model.ts`):
   declaration read. The role is the Module Reader's (`module-reader`; restricted slots
   and what is below them `excluded_by_role_scope`); only `module-reader` (or its
   deprecated alias `reader`) may be asked for, any other role fails closed
-  (`role-unverified`), the CLI's bare Organization Admin form included. The root is the
+  (`role-unverified`), the CLI's bare Organization Owner form included. The root is the
   one the Folder holds, the named `--root`, or the name candidates `<login>/<login>_GEN4`
   and then `<login>/<login>_GEN3` (LZD-0041 G1): the GEN4 candidate is cloned first, and
   when its clone fails or does not declare itself the root, the GEN3 candidate is cloned
@@ -656,8 +852,8 @@ with what it found.
   repository. A failed bootstrap is `personalspace-bootstrap-failed` with the
   template's own reason: the repository stays created and cloned, nothing is
   committed, pushed or removed, and the detail names the next step (fix the cause, run
-  the same command in the checkout, then commit and push as the template's manual,
-  step 7, says).
+  the same command in the checkout, then commit and push as the template's manual
+  says).
 - **push** commits exactly the files the template's manual names, with its messages:
   `personal.gen3.json` and `modules.manifest.json` to `main` of the new Personalspace,
   and `gbrain/.gitignore` to `main` of the new gbrain repository
@@ -693,7 +889,7 @@ read (status, catalog) removes anything.
 
 ### Surfaces
 
-- `lazurio organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository>] [--folder <Folder>] [--json]`
+- `lazurio organization install <github-login> [--role module-contributor|module-maintainer|module-reader] [--root <owner>/<repository> [--organization-id <id> --repository-id <id>]] [--folder <Folder>] [--json]`
   (`--root` is the explicit source of [the root](#where-the-root-repository-is), verified
   the same way; `builder`, `steward` and `reader` are deprecated aliases of `--role`
   with a notice on stderr)
@@ -744,6 +940,45 @@ before anything is cloned, is an Organization (not a template) whose
 `organization.forge_binding.locator` is `L` and whose `root_repository.locator` names
 exactly that repository. The install verifies the cloned commit once more before
 publishing it (`root-declaration-mismatch`).
+
+**Installation and recovery with a known binding (0251).** When the handover names
+`owner.root_repository`, Apps and the CLI use the recorded locator and both IDs
+even with no existing checkout. A conflicting CLI request stops with
+`root-binding-conflict`. A matching name alone retains both IDs.
+For a manual recovery without this handover field, supply the exact root
+and both decimal GitHub IDs from the approved migration record, including when
+restoring an empty Folder. For example, with synthetic IDs, run
+`lazurio organization install Alpha --root Alpha/alpha_GEN4 --organization-id 1 --repository-id 42`.
+Keep the expected IDs independently of the checkout being recovered. A name alone
+cannot detect replacement by a repository with a new, internally consistent manifest.
+
+The account-based installer compares verified declarations with GitHub's live owner
+and repository IDs. It also checks the handover's Organization ID when present.
+With both CLI IDs supplied, an unverified declaration is refused. The clone must
+retain the verified binding and GitHub must still confirm it before the directory
+is moved into place. A held checkout must have the requested origin, and the installer
+checks the inventory's verified IDs before installing any children. On failure it
+leaves existing work in place. A named request never tries a different repository.
+A public Environment cannot verify a pinned request and refuses it without a clone.
+
+Only the manual flags expire with the request. The handover binding remains
+in the Folder. For a held root, Apps content status and synchronization check the
+local declaration, origin and live identity. During an Organization rename,
+the handover and the declaration can change in either order. The repository
+name must stay the same. GitHub must resolve the handover, declaration,
+origin and current name to one readable repository with both recorded IDs.
+Synchronization verifies both ends again before rewriting an old origin.
+A reused login or missing proof stops the operation. Synchronization also checks the
+fetched commit's declaration before fast-forwarding. When the live check is
+unavailable, including a Team Environment with only a git helper, synchronization
+stops before fetching. Such an Environment still needs a qualified way to verify
+identity before conversion.
+
+Unconverted bindings and retained readers keep discovery, including reads of
+an archive. A failed conversion never selects that archive. To return to a
+previous binding, stop the move and explicitly restore the matching pre-move
+handover and Folder checkpoint through the approved recovery procedure.
+A refresh cannot discard the recorded ID. No suffix marks a binding as moved.
 
 **The target source is the Dashboard's Organization record, fed by the Organization's
 Lazurio for GitHub app installation.** It does not exist yet; finding the candidate by

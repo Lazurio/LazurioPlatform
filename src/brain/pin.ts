@@ -26,13 +26,13 @@ export type BrainPin = Readonly<{
 
 export const brainPin: BrainPin = Object.freeze({
   repository: "Lazurio/gbrain",
-  tag: "v0.60.733.0-lazurio.3",
-  commit: "69c4e66e4df47accfda441b164737cc03c1b2985",
-  version: "0.60.733.0-lazurio.3",
+  tag: "v0.60.733.0-lazurio.4",
+  commit: "afea4f4ac20ec38cfef06b0b7a636948471805d3",
+  version: "0.60.733.0-lazurio.4",
 });
 
 /** The server's address: loopback only, the port every client of the brain
- * already uses (Hermes, Executor, the Launchpad's memory page). */
+ * already uses (Executor, the Launchpad's memory page). */
 export const brainPort = 3131;
 export const brainUrl = `http://127.0.0.1:${brainPort}`;
 
@@ -60,7 +60,7 @@ export type BrainPaths = Readonly<{
   releases: string;
   /** The interim installer's command, taken over in place. */
   interimCommand: string;
-  /** Machines' system command on a free Environment (`workspace_hermes`). */
+  /** Machines' system command on a free Environment. */
   machinesCommand: string;
   units: string;
   brain: string;

@@ -18,7 +18,7 @@ import {
 } from "../src/launchpad/chat-view";
 import { createSetupCache } from "../src/launchpad/setup-state";
 import type { ToolRunner } from "../src/tools/status";
-import { bindings } from "./fixtures/machine-bindings";
+import { bindings, withoutBuddyOrigin } from "./fixtures/machine-bindings";
 
 // Buddy open (F60's addendum of 2026-11-09, Matěj's decision "Odkaz do
 // Začínáme"): his bubble only once he runs and the person has his persona,
@@ -32,21 +32,26 @@ const recorded = parseMachineBinding(
   JSON.parse(
     JSON.stringify({
       ...personalEntry,
-      entry: { ...personalEntry.entry, buddyOrigin },
+      entry: {
+        ...personalEntry.entry,
+        buddyOrigin,
+        buddyFolder: "/home/person/Buddy",
+        buddyProfile: "buddy",
+      },
     }),
   ),
 ) as MachineBinding & { entry: NonNullable<MachineBinding["entry"]> };
+// An origin recorded without his folder names no Buddy (`buddyGeneration`).
+const originOnly = { ...personalEntry.entry, buddyOrigin };
+// Buddy with his folder and no origin of his window (F61 point 1).
+const folderOnly = withoutBuddyOrigin(recorded);
 
-const signedIn: BuddyFacts = { runtime: "ready", loggedIn: true };
+const signedIn: BuddyFacts = { runtime: "shared-t3", active: true };
 
-test("Buddy is open only signed in, with his names confirmed and his T3 Code running", () => {
+test("Buddy is open only as Buddy GEN4, with his names confirmed and his T3 Code running", () => {
   expect(buddyOpenOf(signedIn, true, true)).toBe(true);
   const closed: [BuddyFacts, boolean, boolean][] = [
-    // Not signed in to the person's ChatGPT, or the card not readable.
-    [{ runtime: "ready", loggedIn: false }, true, true],
-    [{ runtime: "ready", loggedIn: undefined }, true, true],
-    // His gateway does not run, or cannot be asked.
-    [{ runtime: "not-running" }, true, true],
+    // No Buddy GEN4 named here.
     [{ runtime: "unknown" }, true, true],
     // No persona confirmed yet.
     [signedIn, false, true],
@@ -62,7 +67,7 @@ test("Buddy is open only signed in, with his names confirmed and his T3 Code run
     }).toEqual({ facts, confirmed, t3, open: false });
 });
 
-test("his T3 Code counts as running only when systemd says its unit is active", async () => {
+test("Buddy GEN4 counts as running only when systemd says the shared T3 Code's unit is active; another entry asks nothing", async () => {
   const calls: (readonly string[])[] = [];
   const runner =
     (answer: "active" | "inactive" | "timeout" | "throws"): ToolRunner =>
@@ -80,16 +85,21 @@ test("his T3 Code counts as running only when systemd says its unit is active", 
     run: runner(answer),
     env: { HOME: "/home/person" },
   });
-  expect(await buddyT3Active(service("active"))).toBe(true);
+  const gen4 = { ...personalEntry.entry, buddyFolder: "/home/person/Buddy" };
+  expect(await buddyT3Active(service("active"), gen4)).toBe(true);
   expect(calls[0]).toEqual([
     "systemctl",
     "--user",
     "is-active",
     "--quiet",
-    "lazurio-t3-buddy.service",
+    "t3code.service",
   ]);
   for (const answer of ["inactive", "timeout", "throws"] as const)
-    expect(await buddyT3Active(service(answer))).toBe(false);
+    expect(await buddyT3Active(service(answer), gen4)).toBe(false);
+  const asked = calls.length;
+  expect(await buddyT3Active(service("active"), originOnly)).toBe(false);
+  expect(await buddyT3Active(service("active"))).toBe(false);
+  expect(calls.length).toBe(asked);
 });
 
 test("the gate lets a navigation through while Buddy is open, and sends it to Začínáme otherwise", async () => {
@@ -111,8 +121,14 @@ test("the gate lets a navigation through while Buddy is open, and sends it to Za
     `${recorded.entry.externalOrigin}/settings/start#lazurio-start=meet-buddy`,
   );
 
-  // An entry that names no Buddy, or none at all: he is not here.
-  for (const entry of [personalEntry.entry, null]) {
+  // An entry that names no Buddy or no origin of his window, or none at all:
+  // he is not here.
+  for (const entry of [
+    personalEntry.entry,
+    originOnly,
+    folderOnly.entry,
+    null,
+  ]) {
     const absent = buddyGateAnswer(entry, true);
     expect(absent.status).toBe(404);
     expect(await absent.json()).toEqual({ error: "buddy-absent" });
@@ -124,9 +140,10 @@ test("the page knows Buddy is here from the entry's public parts, which carry on
   expect(entry?.buddyOrigin).toBe(buddyOrigin);
   expect(parseEntryAnswer({ kind: "entry", entry })).toEqual(entry);
   // Without Buddy the public parts are as before.
-  expect(
-    Object.hasOwn(publicEntry(personalEntry.entry) ?? {}, "buddyOrigin"),
-  ).toBe(false);
+  for (const without of [personalEntry.entry, originOnly, folderOnly.entry])
+    expect(Object.hasOwn(publicEntry(without) ?? {}, "buddyOrigin")).toBe(
+      false,
+    );
   // Another shape refuses the whole answer, as for every origin.
   for (const other of [
     "http://buddy.example.lazurio.io",
@@ -143,13 +160,13 @@ test("the page knows Buddy is here from the entry's public parts, which carry on
 });
 
 test("the page's boot document names Buddy's bubble only while he is open", () => {
-  const boot = (buddyOpen?: boolean) =>
+  const boot = (buddyOpen?: boolean, machine = recorded) =>
     launchpadBoot({
       preset: "hosted-personal",
-      machine: recorded,
+      machine,
       locale: "cs",
       catalog: { kind: "catalog", organizations: [] },
-      entry: recorded.entry,
+      entry: machine.entry,
       tailnet: null,
       ...(buddyOpen === undefined ? {} : { buddyOpen }),
     });
@@ -158,6 +175,10 @@ test("the page's boot document names Buddy's bubble only while he is open", () =
     expect(Object.hasOwn(boot(closed).shell ?? {}, "buddy")).toBe(false);
   // The page learns he is here from the entry either way.
   expect(boot(false).entry?.buddyOrigin).toBe(buddyOrigin);
+  // Without an origin there is no window to open, even where he works.
+  const folder = boot(true, folderOnly);
+  expect(Object.hasOwn(folder.shell ?? {}, "buddy")).toBe(false);
+  expect(Object.hasOwn(folder.entry ?? {}, "buddyOrigin")).toBe(false);
 });
 
 test("the setup's cache keeps Buddy's open beside the setup, from one reading", async () => {

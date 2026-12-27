@@ -1,7 +1,10 @@
 import { isAbsolute, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { processPersonalspaceHolder } from "../content/holder";
-import { type CliContext, operatorFolder } from "../update/cli";
+import { contentLockDirectory } from "../content/host";
+import { readSyncRecord } from "../content/sync-record";
+import { appBaseTitle } from "../shell/stones";
+import { type CliContext, installBase, operatorFolder } from "../update/cli";
 import {
   type Catalog,
   type CatalogGuestModule,
@@ -13,6 +16,7 @@ import {
   handoverServerServices,
   readFolderCatalog,
 } from "./catalog";
+import { type GuestAccessRecord, withGuestAccess } from "./guest-access";
 import { personalspaceName, unverifiedPersonalspace } from "./personalspace";
 
 /** `lazurio organization list` and `lazurio module list`: the terminal surface
@@ -38,9 +42,7 @@ export const catalogHelp = `organization list [--folder <absolute Folder>] [--js
   mounted at workspace/<Home>_GEN3/<module>, each with homeOrganization,
   guest true and whether it is checked out; read-only, never run here), and
   on a Folder with a Personalspace its group (personalspace), which is not
-  an Organization and is not in the table; on a Personal Environment with
-  its own AI pool, that group also lists the pool's repository with its
-  service and page, as in Server services.
+  an Organization and is not in the table.
 module list [<Organization>] [--folder <absolute Folder>] [--json]
   The modules of every Organization, or of the one named by its slug or
   directory name: its workspace modules and, when declared with a
@@ -58,7 +60,12 @@ module list [<Organization>] [--folder <absolute Folder>] [--json]
   under its home Organization's rules. On a Folder
   with a Personalspace (the local and hosted-personal presets) the modules in
   personalspace/<owner>/workspace/ follow as personalspace/<module>, with no
-  Teams; name the group personalspace to list only them. More than one
+  Teams; name the group personalspace to list only them. Naming one group
+  adds, in --json, its workspaceTabs where it declares them: an
+  Organization's settings.workspace.tabs, the Personalspace's the same
+  section of lazurio.personalspace.json in its root; each tab a name and
+  module ids, a module in no tab belongs to the first, a tab grants no
+  access, and an invalid declaration gives none. More than one
   directory in personalspace/ is refused (personalspace-ambiguous) and none
   of them is read. Only the Personalspace of the GitHub account gh is signed
   in with here (on a personal Remote Environment, its Owner's) is read: its
@@ -151,11 +158,13 @@ const declared = (entry: CatalogOrganization) => {
 };
 
 // A guest Module's row: under its home Organization, never runnable here.
+// Its address stays `<home>/<slot id>`; where its declaration was read, its
+// name leads the description (decision F67, addendum of 2026-11-22).
 const guestRow = (entry: CatalogGuestModule) => [
   `${entry.homeOrganization}/${entry.module}`,
   "-",
   "-",
-  `shared with ${entry.organization} at ${entry.path}, read-only${entry.checkedOut ? "" : ", not checked out"}`,
+  `${entry.display === undefined ? "" : `${appBaseTitle(entry.display.title)}, `}shared with ${entry.organization} at ${entry.path}, read-only${entry.checkedOut ? "" : ", not checked out"}`,
 ];
 
 function organizationLines(catalog: Catalog): string {
@@ -213,6 +222,20 @@ export async function runCatalogCommand(
         : unverifiedPersonalspace,
       handoverServerServices,
     ),
+  // Test seam: the last synchronization's record, whose refusals mark a
+  // guest whose access was lost (`withGuestAccess`, F67's addenda of
+  // 2026-11-01 and 2026-11-22); the product reads this install base's. None
+  // when it cannot be read: nothing is marked.
+  record: (folder: string) => Promise<GuestAccessRecord> = async (folder) => {
+    try {
+      return await readSyncRecord(
+        contentLockDirectory(installBase(context, undefined)),
+        folder,
+      );
+    } catch {
+      return null;
+    }
+  },
 ): Promise<CatalogCommandOutput> {
   let values: { folder?: string | undefined; json?: boolean | undefined };
   let positionals: string[];
@@ -272,7 +295,10 @@ export async function runCatalogCommand(
       : json;
   let catalog: Catalog;
   try {
-    catalog = await read(folder, personalspace);
+    catalog = withGuestAccess(
+      await read(folder, personalspace),
+      await record(folder),
+    );
   } catch {
     // No raw filesystem error: it could quote a private path.
     return done(
@@ -307,6 +333,11 @@ export async function runCatalogCommand(
           }),
       modules,
       ...(guests.length === 0 ? {} : { guests }),
+      // The named group's tabs (`workspaceTabs`), an Organization's or the
+      // Personalspace's: navigation and context, never access.
+      ...(organization?.workspaceTabs === undefined
+        ? {}
+        : { workspaceTabs: organization.workspaceTabs }),
     },
     organization?.reason !== undefined &&
       organization.modules.length === 0 &&

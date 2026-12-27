@@ -25,7 +25,12 @@ import { runChild } from "./fixtures/run-child";
 // through install -> check -> update against the signed loopback origin, runs
 // its Launchpad probe, and serves Recovery mode instead of exiting. Its origin and trust root are the FIXTURE define; a release
 // build has neither. HOME is a temporary directory: the person's real install
-// base is never touched.
+// base is never touched. So is the place of the Machine handover (its
+// `machineRoot` is an empty directory of the test): the product reads it from
+// a fixed path, which on an installed Remote Environment is the host's real
+// one, and with it `lazurio update` found the operator's real Folder, answered
+// with its refresh and its foreign entries, and ran the content of its
+// Organization (#306, #1201).
 const target = nativeTarget(process.platform, process.arch);
 const commit = "0123456789abcdef0123456789abcdef01234567";
 let root: string | undefined;
@@ -44,6 +49,9 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
     root = home;
     const tree = join(home, "tree");
     await mkdir(tree);
+    // Where the compiled product looks for the Machine handover: nowhere.
+    const machineRoot = join(home, "machine");
+    await mkdir(machineRoot);
     const sigstore = await createFixtureSigstore();
     const origin = createFixtureOrigin({ tree });
     const trustedRoot = join(home, "FIXTURE-trusted-root.json");
@@ -59,7 +67,7 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
         "--no-compile-autoload-bunfig",
         ...identityDefines(
           { version, commit, target },
-          { baseUrl: origin.baseUrl, trustedRoot },
+          { baseUrl: origin.baseUrl, trustedRoot, machineRoot },
         ),
         "--outfile",
         outfile,
@@ -106,6 +114,17 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
         target,
         fixture: true,
       });
+      // It reads no handover of the host: its own place has none (on macOS
+      // the handover is not read at all).
+      expect(
+        JSON.parse((await run(first, "machine", "inspect")).stdout),
+      ).toMatchObject({
+        kind: "blocked",
+        reason:
+          process.platform === "linux"
+            ? "machine-context-missing"
+            : "machine-platform-unsupported",
+      });
       // Nothing installed yet.
       expect(await run(first, "update", "--json")).toMatchObject({ code: 1 });
       expect(
@@ -141,6 +160,8 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
         kind: "updated",
         from: "1.0.0",
         to: "1.1.0",
+        notesUrl:
+          "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
         restartRequired: true,
         // No Folder is known to this installation.
         folderRefresh: null,

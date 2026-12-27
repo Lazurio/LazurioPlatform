@@ -3,9 +3,11 @@ import {
   archiveName,
   contentDisposition,
   contentType,
+  filesPlaceOf,
   filesUrlPath,
   parseRelativePath,
   parseUrlPath,
+  placeOfPath,
   segmentRefusal,
   uploadNames,
 } from "../src/files/rules";
@@ -180,4 +182,34 @@ test("downloads carry the exact UTF-8 name, an ASCII fallback and a type that ne
     expect(contentType(name)).toBe("application/octet-stream");
   expect(archiveName([])).toBe("Documents");
   expect(archiveName(["Úkol", "Podklady"])).toBe("Podklady");
+});
+
+// F35's addendum of 2026-12-03: two places, each with its own address; the
+// Documents keep `/files`, so every link printed before stays good.
+test("the places of Files: their addresses, their names in a query", () => {
+  expect(filesUrlPath([], "downloads")).toBe("/downloads");
+  expect(filesUrlPath(["a b", "c(1)"], "downloads")).toBe(
+    "/downloads/a%20b/c%281%29",
+  );
+  expect(filesUrlPath(["x"])).toBe("/files/x");
+  expect(placeOfPath("/downloads")).toEqual({ place: "downloads", rest: "" });
+  expect(placeOfPath("/downloads/a%20b")).toEqual({
+    place: "downloads",
+    rest: "/a%20b",
+  });
+  expect(placeOfPath("/files/Downloads")).toEqual({
+    place: "documents",
+    rest: "/Downloads",
+  });
+  for (const other of ["/downloadsx", "/filesx", "/", "/api/files/list"])
+    expect(placeOfPath(other)).toBeNull();
+  // A place's own archive is named after its folder (Pablo's review of #1410).
+  expect(archiveName([], "downloads")).toBe("Downloads");
+  expect(archiveName([])).toBe("Documents");
+  expect(archiveName(["Q3"], "downloads")).toBe("Q3");
+  expect(filesPlaceOf(undefined)).toBe("documents");
+  expect(filesPlaceOf("documents")).toBe("documents");
+  expect(filesPlaceOf("downloads")).toBe("downloads");
+  for (const other of ["", "Downloads", "home", "../downloads"])
+    expect(filesPlaceOf(other)).toBeNull();
 });

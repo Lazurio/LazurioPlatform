@@ -4,15 +4,29 @@ import type { MachineBinding } from "../folder/machine-binding";
 import type { PresetName } from "../folder/presets";
 import { inspectCanonicalInventory } from "../organizations/canonical-inventory";
 import { parseCanonicalOrganization } from "../organizations/canonical-manifest";
+import type { CatalogOrganization as FolderCatalogOrganization } from "../organizations/catalog";
 import { readFolderCatalog } from "../organizations/catalog";
 import { readOrganizationDocuments } from "../organizations/read-documents";
 import { resolveOrganizationRoot } from "../organizations/root-resolution";
+import { parseUniqueJson } from "../providers/unique-json";
 import { accessEnd, removalIdentity } from "./access-ended";
 import type { ContentGit, RemoteAnswer, SyncRemote } from "./git";
 import { type ContentHost, readFolderKind } from "./host";
 import { declaredChildren } from "./install";
 import { tryContentLock } from "./lock";
-import { contentScope, sameRepository } from "./model";
+import {
+  contentScope,
+  handoverRoot,
+  type RootPin,
+  sameRepository,
+} from "./model";
+import {
+  canonicalRoot,
+  matchesIds,
+  matchesPin,
+  type VerifiedRoot,
+  verifyHeldRoot,
+} from "./organization-root";
 import { type ProvideOutcome, provideRepository } from "./provide";
 import {
   type RemovalMark,
@@ -23,6 +37,11 @@ import {
   type SyncEntry,
   type SyncResult,
 } from "./sync-record";
+import {
+  beginWorkDirectory,
+  type WorkCandidate,
+  workRoot,
+} from "./work-directory";
 
 export {
   contentSyncEveryMs,
@@ -131,12 +150,27 @@ export type SyncRequest = Readonly<{
 }>;
 
 /** About a minute per repository, four at a time: a slow network never
- * holds the sweep's other work for long. */
+ * holds the sweep's other work for long. Eight over the run's one shared
+ * connection; no more than four of them ever have one of their own
+ * (`ownConnections`). */
 export const syncTimeoutMs = 60_000;
 export const syncConcurrency = 4;
+export const sharedSyncConcurrency = 8;
+
+type VerifiedOrigin = Readonly<{
+  origin: string;
+  repositoryId?: number;
+  root?: VerifiedRoot;
+}>;
 
 type Scope = Readonly<{
-  organizations: "folder" | "none" | Readonly<{ only: string }>;
+  root?: RootPin | undefined;
+  /** `only`: the handover's Organization by its login, and by its GitHub
+   * id where the handover names one (`organizationId`, #1281). */
+  organizations:
+    | "folder"
+    | "none"
+    | Readonly<{ only: string; organizationId?: number }>;
   /** How a remote is read: the Environment's own sign-in, git's configured
    * helper (a Team Environment's broker) or anonymously (public). */
   remote: "account" | "configured" | "anonymous";
@@ -151,15 +185,29 @@ export function syncScope(
   machine: MachineBinding | null,
 ): Scope {
   const scope = contentScope(preset, machine);
+  const root = handoverRoot(machine);
+  const organizationId =
+    machine?.owner.kind === "organization" &&
+    machine.owner.organizationId !== undefined
+      ? { organizationId: machine.owner.organizationId }
+      : {};
   if (!scope.allowed)
     return machine?.owner.kind === "organization"
       ? {
-          organizations: { only: machine.owner.organization },
+          organizations: {
+            only: machine.owner.organization,
+            ...organizationId,
+          },
+          ...(root ? { root } : {}),
           remote: "configured",
         }
       : { organizations: "none", remote: "configured" };
   return {
-    organizations: scope.organizations,
+    organizations:
+      typeof scope.organizations === "object"
+        ? { ...scope.organizations, ...organizationId }
+        : scope.organizations,
+    ...(root ? { root } : {}),
     remote: scope.github === "anonymous" ? "anonymous" : "account",
   };
 }
@@ -189,29 +237,93 @@ export async function syncContent(
   }
   if (request.repository !== undefined && request.organization === undefined)
     throw new Error("A repository is named within its Organization");
+  // A named Organization by another login than the handover's may still be
+  // the handover's, renamed on GitHub: decided below by its id (#1281).
+  const byId =
+    typeof scope.organizations === "object" &&
+    scope.organizations.organizationId !== undefined;
   if (
     scope.organizations === "none" ||
-    (request.organization !== undefined && !admits(scope, request.organization))
+    (request.organization !== undefined &&
+      !byId &&
+      !admits(scope, request.organization))
   )
     return { kind: "not-allowed", reason: "not-for-this-environment" };
   const lock = await tryContentLock(host.lockDirectory, folder);
   if (lock === null) return { kind: "busy" };
+  // The run's one SSH connection (docs/content-sync.md, "One connection").
+  const connection =
+    scope.remote === "account" ? host.git.shareConnection?.() : undefined;
   try {
     const now = request.now ?? (() => new Date());
     const at = now().toISOString();
     const catalog = await (host.readCatalog ?? readFolderCatalog)(folder);
-    const held = catalog.organizations.filter(
-      (entry) =>
-        entry.forgeLogin !== undefined &&
-        entry.reason !== "template-not-runtime" &&
-        admits(scope, entry.forgeLogin) &&
-        (request.organization === undefined ||
-          entry.forgeLogin.toLowerCase() ===
-            request.organization.toLowerCase()),
-    );
+    // The Organizations this run keeps, each by the login it is kept
+    // under now; after a GitHub rename that may differ from what the root
+    // or the handover still says (#1281). A root this Environment cannot
+    // yet prove to be its handover's answers `organization-renamed`.
+    const github = scope.remote === "account" ? host.github : null;
+    const protectRoot = !!workRoot(machine);
+    const held: {
+      entry: FolderCatalogOrganization;
+      login: string;
+      verified?: VerifiedOrigin | undefined;
+    }[] = [];
+    const renamed: SyncEntry[] = [];
+    for (const entry of catalog.organizations) {
+      if (
+        entry.forgeLogin === undefined ||
+        entry.reason === "template-not-runtime"
+      )
+        continue;
+      const admitted = await admission(
+        scope,
+        entry,
+        join(folder, "organizations", entry.directory),
+        host.git,
+        github,
+        protectRoot,
+      );
+      if (admitted === null) continue;
+      const { login } = admitted;
+      if (
+        request.organization !== undefined &&
+        login.toLowerCase() !== request.organization.toLowerCase() &&
+        entry.forgeLogin.toLowerCase() !== request.organization.toLowerCase() &&
+        // A named run can still use the handover login while its verified
+        // root and GitHub already use the new one.
+        !(scope.root && admits(scope, request.organization))
+      )
+        continue;
+      if (admitted.kind === "held")
+        held.push({ entry, login, verified: admitted.verified });
+      else
+        renamed.push(
+          Object.freeze({
+            organization: login,
+            root: join("organizations", entry.directory),
+            path: ".",
+            kind: "root",
+            branch: "main",
+            ...(admitted.kind === "unverified"
+              ? { result: "unavailable", reason: "owner-unverified" }
+              : {
+                  result: "blocked",
+                  reason:
+                    admitted.kind === "renamed"
+                      ? "organization-renamed"
+                      : "unexpected-checkout",
+                }),
+            at,
+          }),
+        );
+    }
     let helper: Promise<string | undefined> | undefined;
+    // Whether this run asks the network about more than one repository.
+    let several = held.length > 1;
     const context: RunContext = {
       git: host.git,
+      github,
       // Who clones a declared module that is not here yet (decision F9's
       // addendum of 2026-11-01): this Environment's own GitHub, or anonymous
       // Git on a public Environment; a Team Environment, whose content the
@@ -231,9 +343,20 @@ export async function syncContent(
         return helper.then((credentialHelper) => ({
           kind: "account",
           credentialHelper,
+          ...(connection && several ? { connection } : {}),
         }));
       },
     };
+    // A named request may need the read-only rename check above before
+    // we know its scope. Only an admitted run retires directory evidence.
+    const rejected =
+      request.organization !== undefined &&
+      !admits(scope, request.organization) &&
+      held.length === 0 &&
+      renamed.length === 0;
+    const recordDirectory = rejected
+      ? null
+      : await beginWorkDirectory(folder, host.lockDirectory, preset, machine);
     // The copies whose access ended (decision F72); read under the lock, so
     // the first proofs are the last run's.
     const ended = accessEnd({
@@ -247,14 +370,20 @@ export async function syncContent(
       now,
     });
     await ended?.resume().catch(() => {});
-    const entries: SyncEntry[] = [];
+    if (rejected)
+      return { kind: "not-allowed", reason: "not-for-this-environment" };
+    const entries: SyncEntry[] = [...renamed];
     // A repository filter: that module and the data mounts below it.
     const wanted = (path: string) =>
       request.repository === undefined ||
       path === request.repository ||
       path.startsWith(`${request.repository}/`);
-    for (const organization of held) {
-      const login = organization.forgeLogin as string;
+    let candidate: WorkCandidate | undefined;
+    for (const {
+      entry: organization,
+      login,
+      verified: verifiedOrigin,
+    } of held) {
       const root = join("organizations", organization.directory);
       // One repository: its progress as it goes, then its answer.
       const one = async (
@@ -303,6 +432,9 @@ export async function syncContent(
         return entry;
       };
       const directory = join(folder, root);
+      several ||=
+        connection != null &&
+        (await childrenOf(directory)).some((child) => wanted(child.path));
       // The root as it declares itself (`root_repository.locator`), read
       // from its checkout before it is synchronized.
       const declaredRoot = await rootRepositoryOf(directory, login);
@@ -317,10 +449,24 @@ export async function syncContent(
           syncCheckout(
             context,
             directory,
+            // Under the login it is kept under, and where GitHub named the
+            // owner of its origin, still that very origin: a checkout
+            // changed meanwhile is never read without that check.
             (repository) =>
-              repository.split("/")[0]?.toLowerCase() === login.toLowerCase(),
+              repository.split("/")[0]?.toLowerCase() === login.toLowerCase() &&
+              (verifiedOrigin === undefined ||
+                sameRepository(repository, verifiedOrigin.origin)),
             "main",
             progress,
+            // The root keeps its repository's name through a rename of its
+            // owner: the same name under the login it is kept under now.
+            (repository) => `${login}/${repository.split("/")[1]}`,
+            // Any other origin only with the very repository id the owner
+            // check verified; without that id, none.
+            verifiedOrigin === undefined
+              ? undefined
+              : (verifiedOrigin.repositoryId ?? null),
+            verifiedOrigin?.root,
           ),
       );
       entries.push(rootEntry);
@@ -340,6 +486,23 @@ export async function syncContent(
         () => null,
       );
       if (resolved?.kind === "root-resolved" && !resolved.executable) continue;
+      if (
+        recordDirectory &&
+        held.length === 1 &&
+        verifiedOrigin?.root &&
+        verifiedOrigin.repositoryId &&
+        rootEntry.to &&
+        resolved?.kind === "root-resolved" &&
+        resolved.executable
+      ) {
+        candidate = {
+          directory: organization.directory,
+          origin: rootEntry.origin?.to ?? verifiedOrigin.origin,
+          repositoryId: verifiedOrigin.repositoryId,
+          organizationId: verifiedOrigin.root.organizationId,
+          commit: rootEntry.to,
+        };
+      }
       const declared = await childrenOf(directory);
       const children = declared.filter((child) => wanted(child.path));
       const access = ended?.of(
@@ -355,7 +518,10 @@ export async function syncContent(
       for (const pass of ["module", "data"] as const) {
         const answered = await pool(
           children.filter((child) => child.kind === pass),
-          request.concurrency ?? syncConcurrency,
+          request.concurrency ??
+            ((await connection?.shared())
+              ? sharedSyncConcurrency
+              : syncConcurrency),
           (child) =>
             one(child, async (progress) => {
               const outcome = await syncCheckout(
@@ -364,6 +530,7 @@ export async function syncContent(
                 (repository) => sameRepository(repository, child.repository),
                 child.branch,
                 progress,
+                () => child.repository,
               );
               if (outcome.result !== "absent") {
                 const verdict = await access?.judge(child, outcome);
@@ -394,6 +561,7 @@ export async function syncContent(
                       sameRepository(repository, child.repository),
                     child.branch,
                     progress,
+                    () => child.repository,
                   )
                 : cloned;
             }),
@@ -403,7 +571,10 @@ export async function syncContent(
         entries.push(...answered);
       }
     }
-    const organizations = held.map((entry) => entry.forgeLogin as string);
+    const organizations = [
+      ...held.map(({ login }) => login),
+      ...renamed.map((entry) => entry.organization),
+    ];
     const recorded = await recordSync(
       host.lockDirectory,
       folder,
@@ -415,6 +586,15 @@ export async function syncContent(
           : { replace: "answered" },
       at,
     ).catch(() => entries);
+    // A failed refresh leaves the previous answer retired. Do not disturb
+    // normal sync results when optional directory evidence is unavailable.
+    if (recordDirectory && candidate && github)
+      await recordDirectory(
+        catalog.organizations,
+        candidate,
+        host.git,
+        github,
+      ).catch(() => {});
     return Object.freeze({
       kind: "content-sync",
       at,
@@ -422,12 +602,208 @@ export async function syncContent(
       entries: Object.freeze(recorded),
     });
   } finally {
+    await connection?.close();
     await lock.release();
   }
 }
 
+/** Whether this run keeps a root of the Folder, and under which login:
+ * - `held`: its declared login is the handover's (or the Folder's scope
+ *   admits every Organization), or it declares the handover's Organization
+ *   id (`forge_binding.organization_id`) and the handover names that id: a
+ *   GitHub rename (#1281). Kept under the login GitHub answers for the
+ *   root's repository by that Organization id, else the declared one.
+ * - `renamed`: it declares another login, the handover names no
+ *   Organization id, and GitHub answers this root's repository with the
+ *   declared Organization id, either under the declared login (the root
+ *   changed first) or under the handover's (the handover changed first).
+ *   The Organization was renamed on GitHub, and until the handover names it
+ *   by its id nothing here can prove it is the same one, because GitHub
+ *   frees the old login for anyone.
+ * - `foreign`: under the handover's login, yet the root declares another
+ *   Organization id than the handover, or GitHub answers the root's origin
+ *   under another id than the root declares (someone took the login after a
+ *   rename): never read.
+ * - `unverified`: the root declares an Organization id and GitHub gives no
+ *   answer that names the owner of its origin; git may still reach a
+ *   namesake, so the root is not read and answers `unavailable`
+ *   (`owner-unverified`) until GitHub answers.
+ * - null: another Organization's root, left alone as before. */
+async function admission(
+  scope: Scope,
+  entry: FolderCatalogOrganization,
+  directory: string,
+  git: ContentGit,
+  github: RunContext["github"],
+  protectRoot: boolean,
+): Promise<
+  /** `verified`: the root's origin whose owner GitHub named by the root's
+   * Organization id, with that repository's id; the root is synchronized
+   * only from exactly that origin, or from another one GitHub answers with
+   * the same repository id. */
+  | Readonly<{
+      kind: "held";
+      login: string;
+      verified?: VerifiedOrigin;
+    }>
+  | Readonly<{ kind: "renamed" | "foreign" | "unverified"; login: string }>
+  | null> {
+  const declared = entry.forgeLogin as string;
+  const id = entry.forgeOrganizationId;
+  // Keep the original commit's verified identity through a fast-forward.
+  // GitHub must agree before the move, even for a replacement that copied
+  // the complete Git history. Unverified legacy sync cannot issue evidence.
+  let pin = scope.root;
+  const assignedId =
+    typeof scope.organizations === "object"
+      ? scope.organizations.organizationId
+      : undefined;
+  if (
+    !pin &&
+    protectRoot &&
+    id !== undefined &&
+    (admits(scope, declared) || id === assignedId)
+  ) {
+    const incompatible = { kind: "foreign" as const, login: declared };
+    try {
+      const head = await git.inspect(directory);
+      if (head.kind !== "checkout" || (await git.partial(directory)) !== false)
+        return incompatible;
+      const bytes = await git.rootManifestAt?.(directory, head.commit);
+      const original = bytes
+        ? canonicalRoot(parseCanonicalOrganization(parseUniqueJson(bytes)))
+        : null;
+      if (!original) return incompatible;
+      // A legacy declaration has no pair of IDs to carry forward. Keep
+      // its existing sync path, which cannot issue a directory record.
+      if (original.ids) {
+        if (
+          original.ids.organizationId !== String(id) ||
+          (assignedId !== undefined && assignedId !== id) ||
+          (assignedId === undefined &&
+            !sameRepository(original.repository, head.repository)) ||
+          original.repository.split("/")[0]?.toLowerCase() !==
+            declared.toLowerCase()
+        )
+          return incompatible;
+        pin = { repository: original.repository, ...original.ids };
+      }
+    } catch {
+      return incompatible;
+    }
+  }
+  // A converted root cannot use the rename heuristic or a git-only
+  // credential helper as evidence of its identity.
+  if (pin) {
+    if (!admits(scope, declared) && String(id) !== pin.organizationId)
+      return null;
+    const verdict = await verifyHeldRoot(directory, pin, git, github);
+    if (typeof verdict === "string") return { kind: verdict, login: declared };
+    if (
+      !scope.root &&
+      assignedId === undefined &&
+      !sameRepository(verdict.repository, pin.repository)
+    )
+      return { kind: "foreign", login: declared };
+    return {
+      kind: "held",
+      login: verdict.repository.split("/")[0] as string,
+      verified: {
+        origin: verdict.origin,
+        repositoryId: Number(pin.repositoryId),
+        root: verdict,
+      },
+    };
+  }
+  // The root's origin as GitHub answers it now, by the Organization id the
+  // root declares: `same` (with the owner's login now), `other` (another
+  // Organization's), `unknown` when it cannot be told (the checkout could
+  // not be read, or GitHub gives no answer that names the owner): git may
+  // still reach a namesake, so the root is not read then. `absent` where
+  // nothing is at the place yet; undefined where there is nothing to check
+  // (no id, no GitHub of this Environment).
+  const probe = async () => {
+    if (github === null || id === undefined) return undefined;
+    const observed = await git.inspect(directory).catch(() => null);
+    if (observed?.kind !== "checkout")
+      return observed !== null && (await absentAt(directory))
+        ? { kind: "absent" as const }
+        : { kind: "unknown" as const };
+    const [owner, name] = observed.repository.split("/") as [string, string];
+    const answer = await github.repository(owner, name).catch(() => null);
+    if (answer?.kind !== "observed") return { kind: "unknown" as const };
+    return answer.repository.owner.databaseId === id
+      ? {
+          kind: "same" as const,
+          origin: observed.repository,
+          repositoryId: answer.repository.databaseId,
+          owner: answer.repository.owner.login,
+        }
+      : { kind: "other" as const };
+  };
+  if (typeof scope.organizations !== "object")
+    return admits(scope, declared) ? { kind: "held", login: declared } : null;
+  const { only, organizationId } = scope.organizations;
+  // Two ids that differ are two Organizations, whatever their logins say.
+  if (id !== undefined && organizationId !== undefined && id !== organizationId)
+    return admits(scope, declared)
+      ? { kind: "foreign", login: declared }
+      : null;
+  const held = (now: Awaited<ReturnType<typeof probe>>, login: string) =>
+    now?.kind === "same"
+      ? {
+          kind: "held" as const,
+          login,
+          verified: {
+            origin: now.origin,
+            ...(now.repositoryId === undefined
+              ? {}
+              : { repositoryId: now.repositoryId }),
+          },
+        }
+      : { kind: "held" as const, login };
+  if (admits(scope, declared)) {
+    const now = await probe();
+    return now?.kind === "other"
+      ? { kind: "foreign", login: declared }
+      : now?.kind === "unknown"
+        ? { kind: "unverified", login: declared }
+        : held(now, declared);
+  }
+  if (id === undefined) return null;
+  if (organizationId !== undefined) {
+    if (id !== organizationId) return null;
+    const now = await probe();
+    return now?.kind === "other"
+      ? { kind: "foreign", login: declared }
+      : now?.kind === "unknown"
+        ? { kind: "unverified", login: declared }
+        : held(now, now?.kind === "same" ? now.owner : declared);
+  }
+  // Without the id in the handover: renamed when GitHub answers the root's
+  // origin with the root's declared Organization id and either the root was
+  // updated first (its origin still under the handover's login, the answer
+  // under the declared one) or the handover was (the answer under the
+  // handover's login, the root still declaring the earlier one).
+  const now = await probe();
+  // GitHub gives no answer: whether this root is the handover's renamed
+  // Organization stays open, and says so rather than skipping it silently.
+  if (now?.kind === "unknown") return { kind: "unverified", login: only };
+  if (now?.kind !== "same") return null;
+  const lower = (value: string | undefined) => value?.toLowerCase();
+  const rootFirst =
+    lower(now.origin.split("/")[0]) === lower(only) &&
+    lower(now.owner) === lower(declared);
+  const handoverFirst = lower(now.owner) === lower(only);
+  return rootFirst || handoverFirst ? { kind: "renamed", login: only } : null;
+}
+
 type RunContext = Readonly<{
   git: ContentGit;
+  /** This Environment's own GitHub, which proves a rename by repository id
+   * (#1281); null where the run reads through git's configured helper or
+   * anonymously, which then never rewrites an origin. */
+  github: SyncHost["github"] | null;
   /** Who clones an absent declared module: null, nobody. */
   clone: Parameters<typeof provideRepository>[0]["github"] | null;
   timeoutMs: number;
@@ -443,6 +819,7 @@ type Outcome = Readonly<{
   to?: string;
   removal?: RemovalMark;
   removed?: RemovedCopy;
+  origin?: Readonly<{ from: string; to: string }>;
 }>;
 
 type SyncChild = Readonly<{
@@ -450,7 +827,7 @@ type SyncChild = Readonly<{
   repository: string;
   kind: "module" | "data";
   branch: string;
-  /** Restricted (Organization Admin only), itself or below such a slot: kept current
+  /** Restricted (Organization Owner only), itself or below such a slot: kept current
    * when present, never cloned by a synchronization. */
   restricted: boolean;
   /** A data mount's module. */
@@ -518,7 +895,8 @@ async function childrenOf(root: string): Promise<SyncChild[]> {
     );
     // The declared slots by path: a shared Module's home and slug, as the
     // slot declares them, for it and for its data mount (decision F67's
-    // addendum of 2026-11-21). Its own manifest stays unread (F67 point 5).
+    // addendum of 2026-11-21). The synchronization reads no manifest for it;
+    // its name comes from the catalog (F67's addendum of 2026-11-22).
     const slots = new Map(
       inventory.inventory.slots.flatMap((slot) =>
         slot === null ? [] : [[slot.path, slot] as const],
@@ -608,17 +986,29 @@ async function syncCheckout(
   expected: (repository: string) => boolean,
   branch: string,
   progress: (step: CheckoutStep, to: string) => void = () => {},
+  declared?: (origin: string) => string,
+  /** The repository id a redirect must also answer with (the root's owner
+   * check verified it); null: no redirect is taken at all. */
+  pinned?: number | null,
+  pin?: VerifiedRoot,
 ): Promise<Outcome> {
   const { git } = context;
   const deadline = Date.now() + context.timeoutMs;
   const remaining = () => Math.max(1_000, deadline - Date.now());
   try {
-    const observed = await git.inspect(directory);
+    let observed = await git.inspect(directory);
     if (observed.kind !== "checkout")
       return (await absentAt(directory))
         ? { result: "absent" }
         : blocked("unexpected-checkout");
-    if (!expected(observed.repository)) return blocked("unexpected-checkout");
+    if (pin && !sameRepository(observed.repository, pin.origin))
+      return blocked("unexpected-checkout");
+    const misnamed = !expected(observed.repository);
+    if (
+      misnamed &&
+      (declared === undefined || context.github === null || pinned === null)
+    )
+      return blocked("unexpected-checkout");
     const tree = await git.worktree(directory);
     // A linked worktree is never a primary checkout.
     if (tree === null || tree.gitDir !== tree.commonDir)
@@ -629,6 +1019,118 @@ async function syncCheckout(
     if (partial === null)
       return { result: "failed", reason: "status-unreadable" };
     if (partial) return blocked("unexpected-checkout");
+    // An origin that names the repository's earlier `<owner>/<name>` (a
+    // GitHub rename, #1281) is pointed to the declared one only when GitHub
+    // answers both with the same repository id; anything else stays
+    // `unexpected-checkout`. Only the origin's URL changes, before the
+    // checkout's own state is looked at, so that a later push of a blocked
+    // checkout goes to the repository and never to a namesake who took the
+    // earlier name.
+    let origin: Outcome["origin"];
+    if (misnamed && declared !== undefined && context.github !== null) {
+      const moved = await redirect(
+        context.github,
+        git,
+        directory,
+        observed.repository,
+        declared(observed.repository),
+        pinned ?? undefined,
+        pin,
+      );
+      if (moved.kind !== "moved") return moved.outcome;
+      origin = Object.freeze({ from: observed.repository, to: moved.to });
+      observed = await git.inspect(directory);
+      // Exactly the repository `redirect` proved by its id.
+      if (
+        observed.kind !== "checkout" ||
+        !sameRepository(observed.repository, moved.to)
+      )
+        return { ...blocked("unexpected-checkout"), origin };
+    }
+    const withOrigin = (outcome: Outcome): Outcome =>
+      origin === undefined ? outcome : { ...outcome, origin };
+    return withOrigin(
+      await keepCurrent(
+        context,
+        directory,
+        tree,
+        observed,
+        branch,
+        progress,
+        remaining,
+        pin,
+      ),
+    );
+  } catch {
+    return { result: "failed", reason: "operation-failed" };
+  }
+}
+
+/** Whether `from` is the earlier name of the declared repository `to`:
+ * GitHub answers both with the same repository id, the declared one under
+ * its own name. Then the checkout's origin is pointed to it. */
+async function redirect(
+  github: NonNullable<RunContext["github"]>,
+  git: ContentGit,
+  directory: string,
+  from: string,
+  to: string,
+  pinned?: number,
+  pin?: VerifiedRoot,
+): Promise<
+  | Readonly<{ kind: "moved"; to: string }>
+  | Readonly<{ kind: "refused"; outcome: Outcome }>
+> {
+  const refused = (outcome: Outcome) => ({ kind: "refused" as const, outcome });
+  const ask = (repository: string) => {
+    const [owner, name] = repository.split("/") as [string, string];
+    return github.repository(owner, name);
+  };
+  const [earlier, now] = [await ask(from), await ask(to)];
+  if (earlier.kind === "unavailable" || now.kind === "unavailable")
+    return refused({ result: "unavailable", reason: "remote-unavailable" });
+  const id =
+    earlier.kind === "observed" ? earlier.repository.databaseId : undefined;
+  if (
+    earlier.kind !== "observed" ||
+    now.kind !== "observed" ||
+    id === undefined ||
+    now.repository.databaseId !== id ||
+    (pinned !== undefined && id !== pinned) ||
+    (pin &&
+      [earlier.repository, now.repository].some(
+        (live) =>
+          !live.readable ||
+          !matchesIds(pin, live) ||
+          !sameRepository(live.fullName, pin.repository) ||
+          live.owner.login.toLowerCase() !==
+            pin.repository.split("/")[0]?.toLowerCase(),
+      )) ||
+    !sameRepository(now.repository.fullName, to) ||
+    git.setOrigin === undefined
+  )
+    return refused(blocked("unexpected-checkout"));
+  return (await git.setOrigin(directory, from, now.repository.fullName))
+    ? { kind: "moved", to: now.repository.fullName }
+    : refused({ result: "failed", reason: "origin-update-failed" });
+}
+
+/** A checkout whose identity is verified, kept on `branch`. */
+async function keepCurrent(
+  context: RunContext,
+  directory: string,
+  tree: Readonly<{ gitDir: string }>,
+  observed: Extract<
+    Awaited<ReturnType<ContentGit["inspect"]>>,
+    { kind: "checkout" }
+  >,
+  branch: string,
+  progress: (step: CheckoutStep, to: string) => void,
+  remaining: () => number,
+  pin?: VerifiedRoot,
+): Promise<Outcome> {
+  const { git } = context;
+  try {
     const local = await localBlock(
       git,
       directory,
@@ -657,6 +1159,17 @@ async function syncCheckout(
     // meanwhile.
     const now = await git.inspect(directory);
     if (now.kind !== "checkout") return blocked("unexpected-checkout");
+    if (pin) {
+      if (!sameRepository(now.repository, pin.repository))
+        return blocked("unexpected-checkout");
+      try {
+        const manifest = await git.rootManifestAt?.(directory, fetched.commit);
+        if (!manifest || !matchesPin(parseUniqueJson(manifest), pin))
+          return blocked("unexpected-checkout");
+      } catch {
+        return blocked("unexpected-checkout");
+      }
+    }
     const again = await localBlock(
       git,
       directory,
@@ -671,6 +1184,19 @@ async function syncCheckout(
       return blocked(relation);
     if (relation === null)
       return { result: "failed", reason: "relation-unknown" };
+    if (pin) {
+      const [owner, name] = pin.repository.split("/") as [string, string];
+      const answer = await context.github?.repository(owner, name);
+      if (!answer || answer.kind === "unavailable")
+        return { result: "unavailable", reason: "remote-unavailable" };
+      if (
+        answer.kind !== "observed" ||
+        !answer.repository.readable ||
+        !matchesIds(pin, answer.repository) ||
+        !sameRepository(answer.repository.fullName, pin.repository)
+      )
+        return blocked("unexpected-checkout");
+    }
     progress("fast-forwarding", fetched.commit);
     return (await git.fastForward(directory, fetched.commit))
       ? { result: "fast-forwarded", from: now.commit, to: fetched.commit }

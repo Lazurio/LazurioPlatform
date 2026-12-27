@@ -12,6 +12,10 @@ import {
 } from "../src/launchpad/new-tab-routes";
 import { startLaunchpad } from "../src/launchpad/server";
 import {
+  type MachineContext,
+  parseMachineContext,
+} from "../src/machine/context";
+import {
   binding,
   bindings,
   handoverEntry,
@@ -47,8 +51,24 @@ test.skipIf(process.platform === "win32")(
         ? new Response("ok")
         : new Response("no", { status: 401 });
     };
+    const ordinary = parseMachineContext(
+      new TextEncoder().encode(
+        JSON.stringify({
+          ...organizationContext,
+          entry: handoverEntry(
+            "workspace.example.lazurio.io",
+            entry.listenPort,
+          ),
+        }),
+      ),
+    );
+    let live: MachineContext | null = ordinary;
     const app = await startLaunchpad(folder, undefined, undefined, undefined, {
       fetcher,
+      liveContext: async () => {
+        if (!live) throw new Error("unavailable");
+        return live;
+      },
     });
     try {
       expect(app.hosted).toBe(true);
@@ -167,6 +187,33 @@ test.skipIf(process.platform === "win32")(
           })
         ).status,
       ).toBe(200);
+      const policy = (headers: Record<string, string>) =>
+        fetch(`${base}/api/desktop/chat-image-actions`, { headers });
+      expect((await policy({ host })).status).toBe(401);
+      const permitted = await policy(valid);
+      expect(permitted.status).toBe(200);
+      expect(permitted.headers.get("cache-control")).toBe("no-store");
+      expect(await permitted.json()).toEqual({
+        schema: "lazurio.chat-image-actions.v1",
+        chatOrigin: entry.t3codeOrigin,
+        download: true,
+        copyAddress: true,
+      });
+      // The live handover wins even if the Folder still shows a Work Environment.
+      live = {
+        ...ordinary,
+        environment: { type: "sensitive" },
+      } as MachineContext;
+      expect(await (await policy(valid)).json()).toEqual({
+        schema: "lazurio.chat-image-actions.v1",
+        chatOrigin: entry.t3codeOrigin,
+        download: false,
+        copyAddress: false,
+      });
+      live = { ...ordinary, entry: handoverEntry("other.example.lazurio.io") };
+      expect((await policy(valid)).status).toBe(503);
+      live = null;
+      expect((await policy(valid)).status).toBe(503);
       // The endpoint was asked once per distinct cookie value; the positive answer is cached.
       expect(
         asked.filter((c) => c === "__Secure-lazurio-workspace=valid").length,
@@ -203,8 +250,7 @@ test("frame-ancestors of /new-tab: the entry's app origins as present, each once
   ).toBe(
     "frame-ancestors 'self' https://launchpad.workspace.example.lazurio.io https://t3code.workspace.example.lazurio.io https://mausbot.workspace.example.lazurio.io",
   );
-  // Buddy GEN4's window frames it in his T3 Code's right panel (#1128);
-  // Buddy GEN3, whose surface has no right panel, does not.
+  // Buddy GEN4's window frames it in his T3 Code's right panel (#1128).
   const personal = {
     externalOrigin: "https://launchpad.example.lazurio.io",
     t3codeOrigin: "https://t3code.example.lazurio.io",
@@ -217,6 +263,7 @@ test("frame-ancestors of /new-tab: the entry's app origins as present, each once
   ).toBe(
     "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io https://buddy.example.lazurio.io",
   );
+  // An origin recorded without his folder names no Buddy.
   expect(newTabPageHeaders(personal)["Content-Security-Policy"]).toBe(
     "frame-ancestors 'self' https://launchpad.example.lazurio.io https://t3code.example.lazurio.io",
   );
@@ -305,11 +352,14 @@ test.skipIf(process.platform === "win32")(
       const html = await page.text();
       expect(html).toContain('<main class="nt" id="new-tab">');
       expect(html).toContain('id="lazurio-boot"');
-      // Every other page as before: no frame-ancestors.
+      // No other origin frames any other page, the Environment's own apps
+      // included.
       for (const path of ["/", "/settings/tools", "/integrations"]) {
         const other = await fetch(`${base}${path}`, { headers: valid });
         expect([path, other.status]).toEqual([path, 200]);
-        expect(other.headers.get("content-security-policy")).toBeNull();
+        expect(other.headers.get("content-security-policy")).toBe(
+          "frame-ancestors 'self'",
+        );
         await other.text();
       }
       // Behind the same admission as every page.

@@ -1,5 +1,16 @@
 import { catalogOrganizationKey } from "../organizations/catalog-selection";
-import { pageAccountJson, pageReentry, sessionRefused } from "../shell/account";
+import {
+  browserStore,
+  pageAccountJson,
+  pageReentry,
+  readPageAccount,
+  sessionRefused,
+} from "../shell/account";
+import {
+  browserNoticesSeams,
+  enableBuddyNotices,
+  readLaunchpadNoticesChoice,
+} from "../shell/buddy-notice";
 import { buddyAvatarSource } from "../shell/buddy-protocol";
 import {
   currentEnvironment,
@@ -36,11 +47,13 @@ import { bootElementId, parseBoot } from "./boot";
 import { createBrowserPanel } from "./browser-panel";
 import { browserPanelOrigin } from "./browser-panel-view";
 import { createBuddyClient } from "./buddy-client";
-import { createBuddyDialog, tickCountdowns } from "./buddy-dialog";
-import { createBuddyIntroduction } from "./buddy-introduction";
+import { createBuddyDialog } from "./buddy-dialog";
 import { createBuddyPanel } from "./buddy-panel";
-import { createTelegramDialog } from "./buddy-telegram-dialog";
-import { type BuddyStepFacts, buddyFact, meetStart } from "./buddy-view";
+import {
+  type BuddyStepFacts,
+  buddyFact,
+  readGuideNoticesState,
+} from "./buddy-view";
 import { createCatalogPanel, type NewModuleOutcome } from "./catalog-panel";
 import type { PublicEntry } from "./chat";
 import {
@@ -55,13 +68,20 @@ import {
 import { createComputersPanel } from "./computers-panel";
 import { createConnectionsPanel } from "./connections-panel";
 import { parseConnectionsOverview } from "./connections-view";
-import { type ContentTransport, createContentClient } from "./content-client";
+import {
+  type ContentRef,
+  type ContentTransport,
+  createContentClient,
+} from "./content-client";
 import { createContentPanel } from "./content-panel";
 import {
+  createRootAccess,
+  jobStops,
   organizationArrived,
   prepareContext,
   preparePrompt,
   presentOrganizations,
+  sameRef,
 } from "./content-view";
 import { createFilesPanel } from "./files-panel";
 import {
@@ -69,14 +89,19 @@ import {
   type AutoStart,
   appsSetupLine,
   autoStartStep,
+  buddyLaterIn,
   composioFact,
   contentBlockedBy,
   createComposioOrganizationReader,
   githubAccount,
   githubFact,
+  githubLimitKind,
+  githubLimitReset,
   githubRefused,
+  githubUnsettled,
   hasOnboarding,
   idleAutoStart,
+  keepBuddyLater,
   nextBasic,
   personaGithub,
   readFragment,
@@ -105,6 +130,7 @@ import { createMarketplacePanel } from "./marketplace-panel";
 import type { MarketplaceAnswer } from "./marketplace-refresh";
 import { createMemoryPanel } from "./memory-panel";
 import { memoryListed } from "./memory-view";
+import { messageApprovalPanel } from "./message-approval-panel";
 import { type MessageKey, messages } from "./messages";
 import { moduleCopy } from "./module-view";
 import { createNewModuleDialog } from "./new-module-dialog";
@@ -124,18 +150,33 @@ import { createShell } from "./shell";
 import { createSshPanel } from "./ssh-panel";
 import { keyGroups, parseSshOverview } from "./ssh-view";
 import { createStartPanel, type StartVaultRow } from "./start-panel";
-import { demoModule, demoStartView, startCount } from "./start-view";
+import {
+  demoModule,
+  demoStartView,
+  firstChatHref,
+  startCount,
+} from "./start-view";
 import { createThemePanel } from "./theme-panel";
 import { withAppsTheme } from "./theme-view";
 import { createToolsPanel } from "./tools-panel";
 import {
+  clockTime,
+  createGithubRecheck,
+  createLimitRefresh,
   organizationChoices,
   organizationRule,
   type ToolGuideTargets,
 } from "./tools-view";
 import { createTour } from "./tour";
+import {
+  forgetStarted,
+  readMemory,
+  rememberClosed,
+  rememberLater,
+  rememberStarted,
+} from "./update-notice";
 import type { PillStatus } from "./update-pill";
-import { pillView, pillVisible } from "./update-view";
+import { type CardView, placement, updateCard } from "./update-view";
 import { createVaultPagePanel } from "./vault-page-panel";
 import {
   bitwardenTarget,
@@ -345,6 +386,9 @@ function drawGuide(route: PageRoute) {
 const guide = document.querySelector<HTMLAnchorElement>("#catalog-guide");
 // Whether the shell document was asked for once (read or not).
 let shellRead = false;
+// The update card, once it exists: drawn again when the Environment's kind
+// becomes known, so its words never change under a person's eyes.
+let drawUpdate: (() => void) | undefined;
 // The page shows once it is drawn (F36's addendum of 2026-10-08, the
 // stylesheet's `data-ready`): its language known, the shell document drawn
 // or known to be missing, and what its frame shows first read (Apps the
@@ -394,6 +438,7 @@ async function readShell() {
     if (named !== copy) {
       copy = named;
       if (labelled) relabel();
+      drawUpdate?.();
     }
     catalog.render();
     // A theme changed elsewhere (`lazurio theme`, another tab) is shown in
@@ -403,6 +448,7 @@ async function readShell() {
     // The rail stays empty; the page itself works without it.
   } finally {
     shellRead = true;
+    drawUpdate?.();
     // The kind the explanations are chosen by may be known only now.
     if (framed) drawGuide(shell.route());
     drawMachine();
@@ -488,11 +534,16 @@ const catalog = createCatalogPanel({
     kindOf(shellDocument) !== "team" && !isPublicEnvironment(entry),
   // The person's account through this Environment's gateway (account.ts):
   // plain same-origin requests, never with the Launchpad's local token. The
-  // page's one read, asked in the Folder's language as the boot document
+  // page's initial read, asked in the Folder's language as the boot document
   // says it (the shell document's `locale`), as the shell's elements ask
   // (F37's addendum of 2026-11-03); a workstation's page, which has no
   // boot document and no relay, asks without it.
-  readAccount: () => readAccount(() => pageAccountJson(boot?.locale ?? null)),
+  readAccount: (fresh) =>
+    readAccount(() =>
+      fresh && boot
+        ? readPageAccount(locale)
+        : pageAccountJson(boot?.locale ?? null),
+    ),
   writeAccount: accountWriter(),
   dashboard: (slug) =>
     shellDocument?.organizations.find(
@@ -570,85 +621,129 @@ let buddyAsked = false;
 // before that.
 const buddyHere = (): boolean =>
   entry?.buddyOrigin !== undefined && !buddyClient.absent();
-const buddyFacts = (): BuddyStepFacts => {
-  const refused = buddyClient.refused();
-  return {
-    reading: buddyClient.reading(),
-    signIn: buddyClient.signIn(),
-    now: Date.now(),
-    ...(refused === undefined ? {} : { refused }),
-  };
-};
+const buddyFacts = (): BuddyStepFacts => ({ reading: buddyClient.reading() });
 /** Reads Buddy once the page knows he is here, and again when asked. */
 function readBuddy(again = false) {
   if (!buddyHere() || (buddyAsked && !again)) return;
   buddyAsked = true;
   void buddyClient.read();
 }
+// GitHub's used-up rate limit for Začínáme (#1223): its reset as this
+// page's clock says it, null where GitHub did not say; nothing otherwise.
+function githubLimitFact(): {
+  githubLimitTime?: string | null;
+  githubLimitKind?: "hourly" | "secondary";
+} {
+  const reset = githubLimitReset(toolsOverview);
+  if (reset === undefined) return {};
+  const kind = githubLimitKind(toolsOverview);
+  return {
+    githubLimitTime: reset === null ? null : clockTime(reset, locale),
+    ...(kind === undefined ? {} : { githubLimitKind: kind }),
+  };
+}
 function firstRunFacts(): TourFacts | null {
   if (profileState === null) return null;
+  const ai = aiFact();
   return {
     preset: profileState.preset,
     // A public Environment's demo onboarding (decision F55), by the entry.
     ...(isPublicEnvironment(entry) ? { audience: "public" as const } : {}),
-    ai: aiFact(),
+    ai,
+    firstChat: firstChatHref({
+      preset: profileState.preset,
+      owner: current.machine?.owner,
+      entry,
+      sidebarChat:
+        shellDocument === null
+          ? null
+          : (currentEnvironment(shellDocument)?.apps.chat ?? null),
+      ai,
+      signIn: aiSignIn.state(),
+    }),
     github: githubFact(
       toolsOverview,
       profileState.revision,
       profileState.responsible,
     ),
     content: content.fact(),
+    githubLimitReset: githubLimitReset(toolsOverview),
     ...(buddyHere()
-      ? { buddy: buddyFact(buddyClient.reading(), buddyClient.refused()) }
+      ? {
+          buddy: buddyFact(buddyClient.reading()),
+          buddyLater: buddyLaterHere(),
+        }
       : {}),
   };
+}
+/** Whether the person put Buddy's step off in this browser (the tour's
+ * "Dokončím později" on it, Matěj 2026-11-29). */
+function buddyLaterHere(): boolean {
+  const environment = environmentKey();
+  if (environment === null) return false;
+  try {
+    return buddyLaterIn(localStorage, environment);
+  } catch {
+    return false;
+  }
 }
 // Whether this Environment's GitHub identity can prepare the Organization
 // of a stop that only its root's writers fix (root decision 0201 point 8),
 // as `GET /api/content/root-access` answered for that login.
-let rootAccess: Readonly<{ login: string; write: boolean | null }> | null =
-  null;
+// One answer per Organization, asked once per job (`createRootAccess`):
+// several stopped rows each have theirs (Pablo's review of #1224).
+const rootAccess = createRootAccess({
+  read: async (login) => {
+    try {
+      const { value, ok } = await get(
+        `/api/content/root-access?org=${encodeURIComponent(login)}`,
+      );
+      return (
+        ok &&
+        (value as { kind?: unknown; write?: unknown } | null)?.kind ===
+          "root-access" &&
+        (value as { write?: unknown }).write === true
+      );
+    } catch {
+      return false;
+    }
+  },
+  changed: () => {
+    content.render();
+    firstRun();
+  },
+});
+let rootAccessJob: string | null = null;
 /** Where a stopped preparation leads now: Chat, the AI step, or the
  * sentence that an Organization Admin prepares the Organization. */
-function resolveKind() {
-  const failure = content.job()?.failure;
+function resolveKind(row?: ContentRef) {
+  // A row's own stop (Pablo's review of #1224), else the one shown first.
+  const job = content.job();
+  // Who may prepare a root is asked again for each job.
+  if ((job?.id ?? null) !== rootAccessJob) {
+    rootAccess.forget();
+    rootAccessJob = job?.id ?? null;
+  }
+  const failure =
+    row === undefined || job === null
+      ? job?.failure
+      : jobStops(job).find((stop) => sameRef(stop.item, row));
   const login =
     failure?.item.kind === "organization" ? failure.item.login : null;
   const code = failure?.code ?? null;
-  if (
-    login !== null &&
-    code !== null &&
-    unpreparedCode(code) &&
-    rootAccess?.login !== login
-  )
-    void readRootAccess(login);
+  const write =
+    login !== null && code !== null && unpreparedCode(code)
+      ? rootAccess.get(login)
+      : null;
   return resolveOf({
     ai: aiFact(),
     code,
-    rootAccess: rootAccess?.login === login ? rootAccess.write : null,
+    rootAccess: write,
     ...(isPublicEnvironment(entry) ? { audience: "public" as const } : {}),
   });
 }
 function unpreparedCode(code: string): boolean {
   return code === "root-not-found" || code === "organization-unreadable";
-}
-async function readRootAccess(login: string) {
-  rootAccess = { login, write: null };
-  let write = false;
-  try {
-    const { value, ok } = await get(
-      `/api/content/root-access?org=${encodeURIComponent(login)}`,
-    );
-    write =
-      ok &&
-      (value as { kind?: unknown; write?: unknown } | null)?.kind ===
-        "root-access" &&
-      (value as { write?: unknown }).write === true;
-  } catch {}
-  if (rootAccess?.login !== login) return;
-  rootAccess = { login, write };
-  content.render();
-  firstRun();
 }
 /** The line in Apps now. */
 function setupLineNow() {
@@ -681,7 +776,7 @@ function startByItself() {
   if (facts === null) return;
   const step = autoStartStep(autoStart, facts, content.running());
   autoStart = step.state;
-  if (step.start) void content.start();
+  if (step.start) void content.start(step.items);
 }
 async function readAi(fresh = false) {
   const mine = aiReadings.ask(fresh);
@@ -734,23 +829,6 @@ const contentTransport: ContentTransport = async (method, path, body) => {
   if (mode !== null) enterRecovery(mode);
   return { status: response.status, value };
 };
-// Buddy GEN4's introduction for a person who met him before
-// (buddy-introduction.ts): made before anything that redraws the page.
-const buddyIntroduction = createBuddyIntroduction({
-  here: () => framed && buddyHere(),
-  reading: () => buddyClient.reading(),
-  toured: () => tour.toured(),
-  dialogOpen: () => document.querySelector("dialog[open]") !== null,
-  environment: () => environmentKey(),
-  storage: () => {
-    try {
-      return localStorage;
-    } catch {
-      return null;
-    }
-  },
-  open: () => buddyDialog.open("introduce", "tour"),
-});
 const content = createContentPanel({
   client: createContentClient(contentTransport),
   copy: () => copy,
@@ -804,8 +882,8 @@ const content = createContentPanel({
     firstRun();
   },
   blockedBy: () => contentBlocked(),
-  resolveKind: () => resolveKind(),
-  resolve: () => resolveInChat(),
+  resolveKind: (item) => resolveKind(item),
+  resolve: (item) => resolveInChat(item),
   connectAi: () => openAiStep(),
 });
 const tour = createTour({
@@ -818,14 +896,25 @@ const tour = createTour({
     automate: entry?.mausbotOrigin !== undefined,
   }),
   columnHead: () => columnHead,
-  // Recovery mode has no tour, and it steps aside while the person looks at
-  // the Environment browser in the right panel.
-  off: () => recoveryMode !== null || browser.isOpen(),
+  // Recovery mode has no tour. The Environment browser in the right panel
+  // no longer puts it away (#1519): the tour stands left of the panel's
+  // edge, and where the panel covers what it points at, its bubble stays
+  // over the panel with "Zpět na stránku", which closes the panel.
+  off: () => recoveryMode !== null,
+  panelEdge: () => browser.edge(),
+  closePanel: () => browser.close(),
   // Never two tours at once (decision F56): the guide hears whether the
   // tour wants attention, and the tour waits while the guide is out.
   attention: guideAttention,
-  // Buddy GEN4's introduction waits for the end of this tour.
-  advanced: () => offerBuddyIntroduction(),
+  // His step put off: Začínáme, the line in Apps and the tour follow at once.
+  putOffBuddy: () => {
+    const environment = environmentKey();
+    if (environment === null) return;
+    try {
+      keepBuddyLater(localStorage, environment);
+    } catch {}
+    firstRun();
+  },
 });
 // Nastavení → Začínáme (root decision 0201): the basics from the same facts,
 // the vault's state as Apps → Trezor reads it, the optional steps and the
@@ -865,7 +954,15 @@ const composioOrganization = createComposioOrganizationReader({
       ? organizationRule(value)
       : null;
   },
-  changed: () => startPanel.render(),
+  changed: () => {
+    startPanel.render();
+    // Začínáme read that Composio works where it should: Integrace say it
+    // too (#1423).
+    if (
+      composioFact(toolsOverview, composioOrganization.rule()) === "connected"
+    )
+      integrations.composioSettled();
+  },
 });
 // "Přihlásit ChatGPT" and "Přihlásit Claude" (root decision 0201 points 3-6,
 // F19's addendum of 2026-10-15): the CLI's sign-in through the Launchpad; on
@@ -897,8 +994,10 @@ const startPanel = createStartPanel({
           aiReading,
           aiSignIn: aiSignIn.state(),
           aiPlace: aiSignInPlace(entry),
+          chat: chatHref(entry),
           githubLogin: githubAccount(toolsOverview),
           githubRefused: githubRefused(toolsOverview),
+          ...githubLimitFact(),
           // GitHub's sign-in this page runs, its window closed or not
           // (#516): the step says it runs, and opens it again.
           githubFlow: tools.running("gh") ?? undefined,
@@ -948,61 +1047,64 @@ const startPanel = createStartPanel({
   sendAiCode: (code) => void aiSignIn.sendCode(code),
   restartTour: () => tour.restart(),
   navigate: (path) => shell.navigate(path),
-  // "Seznamte se s Buddym" (decision F65): a new code opens the dialog on
-  // it; "Pokračovat" opens it where the step stands.
+  // "Seznamte se s Buddym" (decision F65): "Pokračovat" opens the dialog.
   buddy: {
-    signIn: () => {
-      void buddyClient.start();
-      buddyDialog.open("sign-in");
-    },
-    cancel: () => void buddyClient.cancel(),
     open: (screen) => buddyDialog.open(screen),
   },
 });
 // The dialog "Seznamte se s Buddym" and Nastavení → Buddy (decision F65).
 const buddyAvatar = () => buddyAvatarSource(entry?.buddyOrigin);
-// "Připojit Telegram" (decision F66): his own bot from BotFather, from
-// Nastavení → Buddy → Kanály and the last screen of "Seznamte se s Buddym".
-const telegramDialog = createTelegramDialog({
-  copy: () => copy,
-  telegram: () => buddyClient.reading()?.telegram,
-  connect: (token, intent) => buddyClient.connectTelegram(token, intent),
-  approve: (request) => buddyClient.approveTelegram(request),
-  closed: () => drawBuddy(),
-  meetingOver: () => meetingFinished(),
-});
+/** His notices as the guide shows them (`readGuideNoticesState`). */
+const guideNotices = () =>
+  readGuideNoticesState(
+    browserNoticesSeams(null).permission,
+    async () => (await readLaunchpadNoticesChoice()).choice,
+  );
+/** His own address on the web, as the person types it on a phone
+ * (`buddy.<slug>.lazurio.io`); null without one. */
+const buddyHost = (): string | null => {
+  const origin = entry?.buddyOrigin;
+  if (origin === undefined) return null;
+  try {
+    return new URL(origin).host;
+  } catch {
+    return null;
+  }
+};
 const buddyDialog = createBuddyDialog({
   copy: () => copy,
   locale: () => locale,
   facts: buddyFacts,
   avatar: buddyAvatar,
-  signIn: () => void buddyClient.start(),
   save: (draft, confirm) => buddyClient.savePersona(draft, confirm, locale),
-  // The beats that show his bots and where he is name this Environment's
-  // apps as its switch does (decision F60's addendum of 2026-10-26).
-  apps: () => {
-    const words = shellMessages(locale);
-    return {
-      apps:
-        shellDocument === null
-          ? []
-          : switchTabs(shellDocument, words, "apps")
-              .filter((tab) => tab.href !== null)
-              .map((tab) => tab.label),
-      automate: words.automate,
-    };
-  },
+  // The beat that shows him on every page names this Environment's apps as
+  // its switch does (decision F60's addendum of 2026-10-26).
+  apps: () =>
+    shellDocument === null
+      ? []
+      : switchTabs(shellDocument, shellMessages(locale), "apps")
+          .filter((tab) => tab.href !== null)
+          .map((tab) => tab.label),
   // His bubble is this page's own `<lazurio-buddy>`: its launcher rises over
-  // the dialog while it shows where he is, and his window opens once the
+  // the dialog while it shows his signs, and his window opens once the
   // meeting is over, as the person's own click would open it.
   spotlight: (on) => buddyElement()?.spotlight(on),
   finished: () => meetingFinished(),
   closed: () => firstRun(),
-  introduced: () => keepBuddyIntroduced(),
-  telegram: () => telegramDialog.open(undefined, "meeting"),
+  buddyHost,
+  buddyOrigin: () => entry?.buddyOrigin ?? null,
+  // His notices under his signs (Matěj, 2026-11-21): the shell's one
+  // function that turns them on, called right in the click, and the guide's
+  // reading, which says it does not know where the choice cannot be read.
+  notices: {
+    state: () => guideNotices(),
+    enable: () =>
+      enableBuddyNotices(browserNoticesSeams(browserStore())).then(() =>
+        guideNotices(),
+      ),
+  },
 });
-/** The meeting with Buddy is over ("Teď ne", Hotovo, or Telegram's dialog
- * it opened, closed): the page draws again and his window opens, where his
+/** The meeting with Buddy is over: the page draws again and his window opens, where his
  * first message comes, as the person's own click would open it. His bubble
  * is in the shell document only once he runs (F60's addendum of
  * 2026-11-09), and his T3 Code starts only after the persona's apply wrote
@@ -1078,57 +1180,19 @@ const buddyPanel = createBuddyPanel({
   here: buddyHere,
   facts: buddyFacts,
   avatar: buddyAvatar,
-  signIn: () => {
-    void buddyClient.start();
-    buddyDialog.open("sign-in", "sign-in");
-  },
-  cancel: () => void buddyClient.cancel(),
-  resume: () => buddyDialog.open("sign-in", "sign-in"),
-  signOut: () => buddyClient.signOut(),
   save: (draft) => buddyClient.savePersona(draft, false, locale),
-  telegram: {
-    open: () => telegramDialog.open("botfather", "channels"),
-    resume: () => telegramDialog.open("start", "channels"),
-    disconnect: () => buddyClient.disconnectTelegram(),
-  },
   introduce: () => buddyDialog.open("introduce", "tour"),
 });
-// Buddy GEN4's introduction (the guide to Buddy, 2026-11-21): a person who
-// met him before it existed, moved over from the older Buddy, sees it once,
-// as a tour of his beats that ends in his window. Whether it was seen is kept
-// in this browser for each Environment, as the tour of Lazurio keeps its
-// progress (`tourStorageKey`); a person who meets him now sees his beats in
-// the meeting itself.
-function keepBuddyIntroduced() {
-  buddyIntroduction.keep();
-}
-function offerBuddyIntroduction() {
-  buddyIntroduction.offer();
-}
-// Another dialog closing (a sign-in, a prompt) lets it come: looked at again
-// once the page has settled, as the tour comes back after a dialog.
-new MutationObserver(() => queueMicrotask(offerBuddyIntroduction)).observe(
-  document.body,
-  { attributes: true, attributeFilter: ["open"], subtree: true },
-);
+// Buddy GEN4's introduction never opens by itself (Matěj 2026-11-30): a
+// person plays it from Nastavení → Buddy, and meets him in Začínáme's step.
 const buddyNav = document.querySelector<HTMLElement>("#buddy-nav");
-// The codes' countdowns, filled in place each second while one waits.
-let buddyTicker: ReturnType<typeof setInterval> | undefined;
 /** Draws what shows Buddy: Začínáme (and with it the count, the line, the
  * shell's prompt and the tour), the dialog and Nastavení → Buddy. */
 function drawBuddy() {
   if (buddyNav !== null) buddyNav.hidden = !buddyHere();
   buddyPanel.render();
   buddyDialog.render();
-  telegramDialog.render();
   firstRun();
-  const waiting = buddyClient.signIn().kind === "pending";
-  if (waiting && buddyTicker === undefined)
-    buddyTicker = setInterval(() => tickCountdowns(document, Date.now()), 1000);
-  if (!waiting && buddyTicker !== undefined) {
-    clearInterval(buddyTicker);
-    buddyTicker = undefined;
-  }
 }
 /** Reads what only Začínáme shows: the vault's state and the devices with
  * SSH, where the Environment has them (not this computer). */
@@ -1282,7 +1346,6 @@ function firstRun() {
   drawGuide(shell.route());
   tour.update();
   takeStart();
-  offerBuddyIntroduction();
 }
 /** The column head of this page counts the basics from what the page
  * itself read, which is newer than the shell document's last reading: the
@@ -1337,7 +1400,7 @@ function takeStart() {
   if (decision === "meet-buddy") {
     // His dialog where his step stands: his sign-in or his introduction.
     pendingStart = null;
-    buddyDialog.open(meetStart(buddyFacts()));
+    buddyDialog.open("introduce");
     return;
   }
   if (decision === "sign-in-gh") {
@@ -1403,14 +1466,14 @@ async function probePreparePrompt() {
 // inserted in Chat, never sent. Without AI it leads to Začínáme's AI step
 // instead, and a stop only an Organization Admin fixes has nothing to
 // hand over (root decision 0201 points 3 and 8).
-function resolveInChat() {
-  const lead = resolveKind();
+function resolveInChat(row?: ContentRef) {
+  const lead = resolveKind(row);
   if (lead === "ai") {
     openAiStep();
     return;
   }
   if (lead === "admin") return;
-  const context = prepareContext(content.list(), content.job(), copy);
+  const context = prepareContext(content.list(), content.job(), copy, row);
   if (context === null) return;
   const text = preparePrompt(context.target, context.failure, copy);
   const linked =
@@ -1431,7 +1494,8 @@ function resolveInChat() {
     ),
   );
 }
-// The Files page (decision F35): the Documents folder of this Environment.
+// The Files page (decision F35): the Documents and Downloads folders of this
+// Environment.
 // Behind a gateway a download is a plain link the session cookie admits;
 // locally the token is in page memory only, so the page fetches with it.
 const files = createFilesPanel({
@@ -1731,6 +1795,7 @@ const marketplace = createMarketplacePanel({
   personalSpace: () =>
     kindOf(shellDocument) === "personal" ||
     catalog.current()?.personalspace !== undefined,
+  holder: () => personalHolder,
   role: async (organization) => {
     const current = catalog.current();
     const key =
@@ -1819,8 +1884,7 @@ const shell = createShell({
     else vaultOpen?.removeAttribute("aria-current");
     if (route.view === "memory") {
       memoryOpen?.setAttribute("aria-current", "page");
-      if (!memoryPanel.loaded) void memoryPanel.refresh();
-      else memoryPanel.render();
+      memoryPanel.show();
     } else memoryOpen?.removeAttribute("aria-current");
     if (framed && route.view === "settings") {
       // Settings read what only they show the first time they are shown;
@@ -2019,7 +2083,8 @@ function relabel() {
   connections.render();
   computersPanel.render();
   theme.render();
-  ownInstructions.render();
+  messageApproval.render();
+  for (const panel of ownInstructions) panel.render();
   vaultPage.render();
   memoryPanel.render();
   if (framed) marketplace.render();
@@ -2095,7 +2160,9 @@ async function load() {
   // preset); the page's start reads it once, or carries it.
   if (!first) void readShell();
   voice.load(current);
-  ownInstructions.load(current);
+  // Before the forms, so its card stands above them.
+  messageApproval.load(current);
+  for (const panel of ownInstructions) panel.load(current);
   drawMachine();
   // One fixed option on a public Environment (the Try overlay, F55's
   // addendum of 2026-10-20).
@@ -2156,6 +2223,16 @@ function whenIdle(task: () => void) {
     requestIdleCallback(() => task(), { timeout: 2000 });
   else setTimeout(task, 300);
 }
+// GitHub read again at its rate limit's reset (#1223); `tools` is defined
+// below and is there by the time the timer runs.
+const limitRefresh = createLimitRefresh({
+  refresh: () => void tools.refresh({ signIn: true }),
+});
+// GitHub read again while a reading left it unknown (#1520): Začínáme's
+// "Ověřuji…" after a sign-in settles by itself, without a page load.
+const githubRecheck = createGithubRecheck({
+  refresh: () => void tools.refresh({ signIn: true }),
+});
 // The tools section (decision F18). A change recorded there moves the Folder
 // revision, so a profile preview made before it is no longer valid.
 const tools = createToolsPanel({
@@ -2176,6 +2253,27 @@ const tools = createToolsPanel({
       void integrations.refresh();
     toolSignIns = signIns;
     toolsOverview = overview;
+    // GitHub refusing requests for its rate limit: read again at its reset,
+    // and while it is unknown after it, so a page left open sees GitHub
+    // answer and the content start (#1223).
+    limitRefresh.observe(
+      githubLimitReset(overview),
+      profileState !== null &&
+        githubFact(
+          overview,
+          profileState.revision,
+          profileState.responsible,
+        ) !== "unknown",
+    );
+    githubRecheck.observe(
+      profileState !== null &&
+        githubUnsettled(
+          overview,
+          profileState.revision,
+          profileState.responsible,
+          tools.running("gh") !== null,
+        ),
+    );
     // Začínáme shown: Composio's organization for its sign-in as it is now.
     const route = shell.route();
     if (route.view === "settings" && route.section === "start")
@@ -2199,6 +2297,12 @@ const tools = createToolsPanel({
   },
   post,
   copy: () => copy,
+  // Composio's dialog found it connected (#1423): Začínáme reads that verdict
+  // again for its row, and Integrace drop a line that says it is missing.
+  composioConnected: () => {
+    void composioOrganization.read(true);
+    if (!isPublicEnvironment(entry)) integrations.composioSettled();
+  },
   changed: async () => {
     pending = null;
     controls.apply.disabled = true;
@@ -2224,7 +2328,10 @@ const voice = voicePanel({
 });
 // The person's own instructions for agents (root decision 0233), in the
 // same section under the voice; drawn only where the Environment has them.
-const ownInstructions = ownInstructionsPanel({
+// The shared text first, then the text of each role (#1710), which is drawn
+// only where Buddy has his folder. Each form appends itself, in this order.
+// The approval of messages to people stands above them.
+const communication = {
   host: () => {
     const section = document.getElementById("section-communication");
     if (!section) throw new Error("Missing section: communication");
@@ -2237,7 +2344,14 @@ const ownInstructions = ownInstructionsPanel({
     controls.apply.disabled = true;
     await load();
   },
-});
+};
+const messageApproval = messageApprovalPanel(communication);
+const ownInstructions = ([undefined, "buddy", "chat"] as const).map((role) =>
+  ownInstructionsPanel({
+    ...(role === undefined ? {} : { role }),
+    ...communication,
+  }),
+);
 // The Environment's theme (root decision 0208): Settings → Obecné → Téma
 // Prostředí. A choice is declared in this page at once and kept in the page's
 // shell document, so the next reading of it changes nothing.
@@ -2264,6 +2378,7 @@ function rereadShell() {
   const now = Date.now();
   if (now - shellRereadAt < 1000) return;
   shellRereadAt = now;
+  if (boot) void catalog.refreshAccount();
   void readShell();
 }
 document.addEventListener("visibilitychange", rereadShell);
@@ -2469,6 +2584,7 @@ async function readEntry() {
     drawBuddy();
     followBuddyReading();
   }
+  renderUpdate();
   // Trezor waited for the entry (plan DEV-6668 slice 6): drawn now, whether
   // the entry changed or not.
   drawVaultNav();
@@ -2525,62 +2641,141 @@ load().catch(() => {
 });
 showWhenDrawn();
 
-// The update pill (docs/update.md "Surfaces"): the server derives the state;
-// the browser only shows it and sends the one click back with the version it
+// The one Lazurio update card (docs/update.md "Surfaces",
+// Lazurio/LazurioPlatform#1530): the server derives the state; the browser
+// shows it in one place and sends the one click back with the version it
 // showed. Hidden where this Launchpad is not an installed one.
 const updateSection = document.querySelector<HTMLElement>("#update");
-const updateText = document.querySelector<HTMLSpanElement>("#update-text");
+const updateSlot = document.querySelector<HTMLElement>("#update-slot");
+const columnFoot = document.querySelector<HTMLElement>(".column-foot");
+const updateTitle = document.querySelector<HTMLElement>("#update-title");
+const updateDetail = document.querySelector<HTMLElement>("#update-detail");
+const updateCode = document.querySelector<HTMLElement>("#update-code");
+const updateMeta = document.querySelector<HTMLElement>("#update-meta");
+const updateMetaText = document.querySelector<HTMLElement>("#update-meta-text");
+const updateSep = document.querySelector<HTMLElement>("#update-sep");
 const updateNotes = document.querySelector<HTMLAnchorElement>("#update-notes");
+const updateProgress = document.querySelector<HTMLElement>("#update-progress");
+const updateX = document.querySelector<HTMLButtonElement>("#update-x");
+const updateDismiss =
+  document.querySelector<HTMLButtonElement>("#update-dismiss");
 const updateAction =
   document.querySelector<HTMLButtonElement>("#update-action");
-const updateChecked =
-  document.querySelector<HTMLParagraphElement>("#update-checked");
-const updateError =
-  document.querySelector<HTMLParagraphElement>("#update-error");
-const updateStateInvalid = document.querySelector<HTMLParagraphElement>(
-  "#update-state-invalid",
-);
 if (
   !updateSection ||
-  !updateText ||
+  !updateSlot ||
+  !columnFoot ||
+  !updateTitle ||
+  !updateDetail ||
+  !updateCode ||
+  !updateMeta ||
+  !updateMetaText ||
+  !updateSep ||
   !updateNotes ||
-  !updateAction ||
-  !updateChecked ||
-  !updateError ||
-  !updateStateInvalid
+  !updateProgress ||
+  !updateX ||
+  !updateDismiss ||
+  !updateAction
 )
   throw new Error("Missing update UI");
+const updateApp = updateSection.closest<HTMLElement>(".app");
+const narrowViewport = window.matchMedia("(max-width: 767px)");
+const updateStorage = () => localStorage;
 let updateStatus: PillStatus | null = null;
-let updateNote: string | null = null;
+let updateReadable = false;
+let updateRefused: { version: string; code: string } | null = null;
+let updateView: CardView | null = null;
+function updateShown(): boolean {
+  return (
+    updateReadable &&
+    updateStatus !== null &&
+    // Its words name this Environment's kind ("tomuto počítači"): shown
+    // once the kind is known, never first in the Environment's words (QA
+    // of #1532).
+    (shellDocument !== null || shellRead) &&
+    recoveryMode === null &&
+    !isPublicEnvironment(entry)
+  );
+}
+// A version never breaks at its hyphen ("0.1.39-" / "rc.12"): each one is
+// its own unbreakable run; the text copies as it reads.
+function withVersions(element: HTMLElement, text: string) {
+  element.replaceChildren(
+    ...text.split(/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?)/).map((part, index) => {
+      if (index % 2 === 0) return document.createTextNode(part);
+      const version = document.createElement("span");
+      version.className = "update-version";
+      version.textContent = part;
+      return version;
+    }),
+  );
+}
 function renderUpdate() {
-  if (!updateStatus || !updateSection) return;
-  const view = pillView(updateStatus, copy, Date.now());
-  // Only while an update is available (pillVisible). The Folder's refresh
-  // is part of the update and never shown (F17's addendum of 2026-10-30).
-  updateSection.hidden = !pillVisible(updateStatus);
-  if (updateText) updateText.textContent = view.text;
-  if (updateNotes) {
-    updateNotes.hidden = view.notesUrl === null;
-    if (view.notesUrl === null) updateNotes.removeAttribute("href");
-    else updateNotes.href = view.notesUrl;
-  }
-  if (updateAction) {
-    updateAction.hidden = view.action === null;
-    updateAction.textContent = view.action?.label ?? "";
-    updateAction.dataset.version = view.action?.version ?? "";
-  }
-  if (updateChecked) {
-    updateChecked.textContent = updateNote ?? view.checked;
-    updateChecked.classList.toggle("stale", view.stale);
-  }
-  if (updateError) {
-    updateError.hidden = view.error === null;
-    updateError.textContent = view.error ?? "";
-  }
-  if (updateStateInvalid) {
-    updateStateInvalid.hidden = view.stateInvalid === null;
-    updateStateInvalid.textContent = view.stateInvalid ?? "";
-  }
+  if (
+    !updateSection ||
+    !updateSlot ||
+    !columnFoot ||
+    !updateTitle ||
+    !updateDetail ||
+    !updateCode ||
+    !updateMeta ||
+    !updateMetaText ||
+    !updateSep ||
+    !updateNotes ||
+    !updateProgress ||
+    !updateX ||
+    !updateDismiss ||
+    !updateAction
+  )
+    return;
+  const view =
+    updateShown() && updateStatus !== null
+      ? updateCard({
+          status: updateStatus,
+          memory: readMemory(updateStorage, Date.now()),
+          refused: updateRefused,
+          copy,
+          now: Date.now(),
+        })
+      : null;
+  updateView = view;
+  updateSection.hidden = view === null;
+  if (view === null) return;
+  // One element, one place: beside the page in the column, else on top of
+  // the page (a narrow viewport's closed sheet would hide it).
+  const columnShown =
+    !narrowViewport.matches && updateApp?.dataset.column !== "hidden";
+  const home =
+    placement(view, columnShown) === "column" ? columnFoot : updateSlot;
+  if (home === columnFoot) {
+    if (updateSection.parentElement !== columnFoot)
+      columnFoot.prepend(updateSection);
+  } else if (updateSection.parentElement !== updateSlot)
+    updateSlot.append(updateSection);
+  updateSection.dataset.state = view.state;
+  updateSection.toggleAttribute("data-quiet", view.quiet);
+  withVersions(updateTitle, view.title);
+  updateDetail.hidden = view.detail === null;
+  withVersions(updateDetail, view.detail ?? "");
+  updateCode.hidden = view.code === null;
+  updateCode.textContent = view.code ?? "";
+  updateMeta.hidden = view.meta === null && view.notesUrl === null;
+  updateMeta.toggleAttribute("data-stale", view.stale);
+  withVersions(updateMetaText, view.meta ?? "");
+  updateSep.hidden = view.meta === null || view.notesUrl === null;
+  updateNotes.hidden = view.notesUrl === null;
+  if (view.notesUrl === null) updateNotes.removeAttribute("href");
+  else updateNotes.href = view.notesUrl;
+  updateProgress.hidden = !view.progress;
+  // Done closes by its ×; Later and a failure's Close are words beside
+  // their button.
+  const corner = view.dismiss?.kind === "close" && view.state === "done";
+  updateX.hidden = !corner;
+  updateDismiss.hidden = view.dismiss === null || corner;
+  updateDismiss.textContent = view.dismiss?.label ?? "";
+  updateAction.hidden = view.action === null;
+  updateAction.textContent = view.action?.label ?? "";
+  updateAction.dataset.version = view.action?.version ?? "";
 }
 async function refreshUpdate() {
   try {
@@ -2594,6 +2789,8 @@ async function refreshUpdate() {
     });
     denied(response);
     if (!response.ok) {
+      updateReadable = false;
+      renderUpdate();
       const mode = recoveryModeAnswer(
         response.status,
         await response.json().catch(() => null),
@@ -2602,29 +2799,81 @@ async function refreshUpdate() {
       return;
     }
     updateStatus = (await response.json()) as PillStatus;
+    updateReadable = true;
     renderUpdate();
   } catch {
-    // The next refresh tries again; the pill keeps what it showed.
+    // The next refresh tries again; the card keeps what it showed.
   }
 }
-updateAction.addEventListener("click", async () => {
-  const version = updateAction.dataset.version;
-  if (!version || updateAction.disabled) return;
+async function applyProductUpdate(version: string) {
+  if (
+    updateAction === null ||
+    updateAction.disabled ||
+    version === "" ||
+    updateStatus?.latest !== version ||
+    (updateStatus.action !== "update" && updateStatus.action !== "retry")
+  )
+    return;
+  const from = updateStatus.running;
   updateAction.disabled = true;
-  updateNote = copy.updateStarted;
+  updateRefused = null;
+  // "Starting" until the server reports the run; "done" only once the
+  // running Lazurio is this version (update-view.ts).
+  rememberStarted(updateStorage, from, version, Date.now());
   renderUpdate();
   try {
-    const { ok } = await post("/api/update/apply", { version });
-    if (!ok) updateNote = copy.updateRefused;
+    const { ok, value } = await post("/api/update/apply", { version });
+    const answer = value as { kind?: unknown; code?: unknown } | null;
+    if (!ok || answer?.kind !== "started") {
+      forgetStarted(updateStorage, Date.now());
+      // A stale click is answered by the fresh status; anything else is a
+      // failure the card shows with its code.
+      if (answer?.kind !== "stale")
+        updateRefused = {
+          version,
+          code: typeof answer?.code === "string" ? answer.code : "internal",
+        };
+    }
   } catch {
-    updateNote = copy.updateRefused;
+    forgetStarted(updateStorage, Date.now());
+    updateRefused = { version, code: "internal" };
   } finally {
     await refreshUpdate();
-    updateNote = null;
     updateAction.disabled = false;
     renderUpdate();
   }
+}
+updateAction.addEventListener("click", () => {
+  void applyProductUpdate(updateAction.dataset.version ?? "");
 });
-// The pill asks every ten seconds, only while the page is shown, and at once
-// when it is shown again.
+function dismissUpdate() {
+  const view = updateView;
+  if (view === null) return;
+  const now = Date.now();
+  if (view.state === "available" && updateStatus?.latest)
+    rememberLater(updateStorage, updateStatus.latest, now);
+  else if (view.state === "done") forgetStarted(updateStorage, now);
+  else if (view.failure !== null) {
+    rememberClosed(updateStorage, view.failure, now);
+    updateRefused = null;
+  }
+  renderUpdate();
+}
+drawUpdate = renderUpdate;
+updateDismiss.addEventListener("click", dismissUpdate);
+updateX.addEventListener("click", dismissUpdate);
+// The column shown or hidden moves the card; so does the viewport's width.
+narrowViewport.addEventListener("change", renderUpdate);
+if (updateApp !== null)
+  new MutationObserver(renderUpdate).observe(updateApp, {
+    attributes: true,
+    attributeFilter: ["data-column"],
+  });
+// Another tab's Later, Close or click speaks here too.
+window.addEventListener("storage", (event) => {
+  if (event.key === null || event.key.startsWith("lazurio.apps.update"))
+    renderUpdate();
+});
+// The card asks every ten seconds, only while the page is shown, and at
+// once when it is shown again.
 stopUpdatePoll = pollWhileVisible(refreshUpdate, 10_000);

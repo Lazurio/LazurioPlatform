@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { type ChatDefaults, chatDefaults } from "../chat/defaults";
 import { restartCodexAppServer } from "../update/codex-app-server";
 import {
   type AiProvider,
@@ -8,6 +9,7 @@ import {
   type T3Provider,
   type T3Reload,
 } from "./ai";
+import { aiProviderAllowed, allowedAiDrivers } from "./ai-probe";
 import { resolveOnPath, signInLabel, type ToolRunner } from "./status";
 
 // After `lazurio tools login codex|claude` confirmed the sign-in, the running
@@ -81,8 +83,47 @@ export function t3ProvidersAnswer(
 
 /** The flags of `t3 lazurio capabilities` the Platform reads, each by its
  * own consumer: the provider refresh here, the operator pairing of a browser
- * (`mintChatPairing` in launchpad/chat.ts, the decision of 2026-10-17). */
-export type T3Capability = "providerRefresh" | "operatorPairing";
+ * (`mintChatPairing` in launchpad/chat.ts, the decision of 2026-10-17), and
+ * explicit native-lease pairing binding and bounded session extension
+ * (`mintNativeChatPairing` and `enforceNativeChatLeases` in
+ * launchpad/native-chat-pairing.ts, decision 0252). */
+export type T3Capability =
+  | "providerRefresh"
+  | "operatorPairing"
+  | "nativeLeaseBinding"
+  | "nativeLeaseExtend"
+  | "nativeLeaseAuthorization";
+
+/** Whether this Environment's T3 Code says it offers every capability in
+ * `capabilities`: `true` for each in the one JSON object `t3 lazurio
+ * capabilities` prints (the Lazurio/t3code fork's versioned hosting contract,
+ * which reads and changes nothing). A T3 Code without the command (a vanilla
+ * upstream build), a failure, a timeout and any other answer are no. */
+export async function t3OffersAll(
+  t3: string,
+  env: Readonly<Record<string, string>>,
+  run: ToolRunner,
+  capabilities: readonly T3Capability[],
+): Promise<boolean> {
+  if (capabilities.length === 0) return true;
+  const answer = await run(
+    [t3, "lazurio", "capabilities"],
+    capabilitiesMs,
+    env,
+    {
+      maxBytes: 16 * 1024,
+    },
+  ).catch(() => "timeout" as const);
+  if (answer === "timeout" || answer.exitCode !== 0) return false;
+  const parsed = objectIn(answer.stdout);
+  if (
+    capabilities.includes("nativeLeaseAuthorization") &&
+    parsed?.version !== 1
+  ) {
+    return false;
+  }
+  return capabilities.every((capability) => parsed?.[capability] === true);
+}
 
 /** Whether this Environment's T3 Code says it offers `capability`: `true`
  * for it in the one JSON object `t3 lazurio capabilities` prints (the
@@ -95,17 +136,7 @@ export async function t3Offers(
   run: ToolRunner,
   capability: T3Capability,
 ): Promise<boolean> {
-  const capabilities = await run(
-    [t3, "lazurio", "capabilities"],
-    capabilitiesMs,
-    env,
-    { maxBytes: 16 * 1024 },
-  ).catch(() => "timeout" as const);
-  return (
-    capabilities !== "timeout" &&
-    capabilities.exitCode === 0 &&
-    objectIn(capabilities.stdout)?.[capability] === true
-  );
+  return t3OffersAll(t3, env, run, [capability]);
 }
 
 /** The service's 409 `driver-mismatch` in `t3`'s error output. */
@@ -197,7 +228,11 @@ export async function refreshT3Providers(
 }
 
 /** After a confirmed sign-in of `tool`: the Codex app-server unit restarted
- * (codex only), then T3 Code asked about every AI CLI signed in now. */
+ * (codex only), then T3 Code asked about every AI CLI signed in now, and
+ * with the hosted Folder the Chat defaults applied again (F51's addendum of
+ * 2026-11-24): the recommended model follows the AI signed in now, and T3
+ * keeps a model the person chose. Not on a workstation, which has no
+ * managed Chat. */
 export async function reloadAiServices(
   input: Readonly<{
     tool: AiProvider;
@@ -205,12 +240,24 @@ export async function reloadAiServices(
     path: string | undefined;
     home: string | undefined;
     platform: string;
+    systemConfigDir?: string | undefined;
     run: ToolRunner;
     /** The process environment `systemctl --user` needs (its runtime
      * directory and bus). */
     env: Readonly<Record<string, string | undefined>>;
+    /** The hosted Folder whose Chat defaults follow the sign-in; none on a
+     * workstation. */
+    folder?: string | undefined;
+    /** Tests only: the Chat defaults' step. */
+    chat?: typeof chatDefaults;
   }>,
 ): Promise<AiServices> {
+  const allowed = await allowedAiDrivers({
+    platform: input.platform,
+    ...(input.systemConfigDir === undefined
+      ? {}
+      : { systemConfigDir: input.systemConfigDir }),
+  });
   const appServer =
     input.tool === "codex"
       ? await restartCodexAppServer({
@@ -219,10 +266,14 @@ export async function reloadAiServices(
           run: input.run,
         }).catch(() => Object.freeze({ state: "failed" as const }))
       : undefined;
+  const signedInProviders = input.signedIn.includes(input.tool)
+    ? input.signedIn
+    : [...input.signedIn, input.tool];
+  const allowedProviders = signedInProviders.filter((provider) =>
+    aiProviderAllowed(allowed, provider),
+  );
   const t3 = await refreshT3Providers({
-    providers: input.signedIn.includes(input.tool)
-      ? input.signedIn
-      : [...input.signedIn, input.tool],
+    providers: allowedProviders,
     path: input.path,
     home: input.home,
     platform: input.platform,
@@ -230,8 +281,37 @@ export async function reloadAiServices(
   }).catch(() =>
     Object.freeze({ state: "failed" as const, reason: "refused" as const }),
   );
+  const chat =
+    input.folder === undefined
+      ? undefined
+      : await (input.chat ?? chatDefaults)(
+          {
+            path: input.path,
+            home: input.home,
+            platform: input.platform,
+            ...(input.systemConfigDir === undefined
+              ? {}
+              : { systemConfigDir: input.systemConfigDir }),
+            run: input.run,
+          },
+          { apply: true, folder: input.folder },
+        ).catch(
+          (): ChatDefaults => ({
+            kind: "chat-defaults",
+            state: "unavailable",
+            reason: "t3-defaults-unavailable",
+          }),
+        );
   return Object.freeze({
     ...(appServer === undefined ? {} : { appServer }),
     t3,
+    ...(chat === undefined
+      ? {}
+      : {
+          chat: {
+            state: chat.state,
+            ...(chat.ai === undefined ? {} : { ai: chat.ai }),
+          },
+        }),
   });
 }

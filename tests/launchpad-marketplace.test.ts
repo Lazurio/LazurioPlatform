@@ -4,16 +4,20 @@ import {
   adoptionOf,
   adoptionPrompt,
   adoptionPromptId,
+  adoptsPersonally,
   builtInMarketplace,
   catalogKey,
   catalogKeyLength,
   createCommand,
+  createPersonalCommand,
   isAdoptionPromptId,
   type MarketplaceCatalog,
   type MarketplaceOffer,
   offerById,
   offerIdLength,
   parseMarketplaceIndex,
+  personalAdoptionSince,
+  personalModuleOf,
   releaseUrl,
   screenshotsFor,
   screenshotUrl,
@@ -24,6 +28,7 @@ import { type MessageKey, messages } from "../src/launchpad/messages";
 import {
   adoptionDocument,
   type BoundOrganization,
+  personalAdoptionDocument,
 } from "../src/launchpad/prompts";
 import {
   pageFrame,
@@ -37,6 +42,8 @@ import {
   ModuleCreateUsageError,
   runModuleCreateCommand,
 } from "../src/modules/module-create-cli";
+import { assertSlug } from "../src/modules/scaffold";
+import personalIndex from "./fixtures/marketplace-index-personal.json";
 import unreleasedIndex from "./fixtures/marketplace-index-unreleased.json";
 
 // The Marketplace (plan DEV-6593): one section, offers read from the
@@ -590,6 +597,171 @@ test("the brief's command is the one lazurio module create runs: with the Teams 
       ).replace(" --teams <team,team>", ""),
     ),
   ).rejects.toBeInstanceOf(ModuleCreateUsageError);
+});
+
+// Root decision 0261: the personal space as a target, through the same
+// adoption, for offers qualified there.
+test("the personal space: only a qualified release adopts there, by the holder's own login, with the personal command lazurio module create runs", async () => {
+  // Qualified with a trial adoption, its evidence beside the trial.
+  expect(personalAdoptionSince).toEqual({
+    "mission-control": "4.6.0",
+    deals: "0.7.0",
+    "design-system": "3.2.0",
+  });
+  expect(adoptsPersonally(released)).toBe(false);
+  const version = released.release.version;
+  expect(adoptsPersonally(released, { presentations: version })).toBe(true);
+  expect(adoptsPersonally(released, { presentations: "999.0.0" })).toBe(false);
+  expect(adoptsPersonally(released, { other: "0.0.0" })).toBe(false);
+  // A prerelease of the qualified version is not qualified.
+  const pre = {
+    ...released,
+    release: { ...released.release, version: `${version}-rc.1` },
+  };
+  expect(adoptsPersonally(pre, { presentations: version })).toBe(false);
+  // The command: no Teams, the personal space, the dry run; the CLI's parser
+  // takes it and its confirmation (past it, the run asks for its host).
+  const command = createPersonalCommand(released.release, released.module);
+  expect(command).toStartWith(
+    `lazurio module create personalspace/${released.module} --stack `,
+  );
+  expect(command).not.toContain("--teams");
+  for (const line of [
+    command,
+    command.replace("--dry-run", `--confirm sha256:${"a".repeat(64)}`),
+  ]) {
+    const args = line.split(" ").slice(1);
+    const said: string[] = [];
+    expect(
+      await runModuleCreateCommand(
+        [...args, "--folder", "/nonexistent-lazurio-folder"],
+        { cwd: "/" } as never,
+        (text) => void said.push(text),
+        () => {
+          throw new Error("no host in this test");
+        },
+      ),
+    ).toBe(1);
+    expect(said).toEqual(["No per-user install base on this platform."]);
+  }
+  // The document: only for the holder's own login, only qualified.
+  const catalog = catalogOf(released);
+  const id = adoptionPromptId(catalog, released, "empty");
+  const held = {
+    kind: "held",
+    login: "PrivateLogin",
+    directory: "/x",
+  } as const;
+  const qualified = { presentations: version };
+  const document = personalAdoptionDocument(
+    [catalog],
+    id,
+    "/home/x/Lazurio",
+    held,
+    "privatelogin",
+    cs,
+    "cs",
+    qualified,
+  );
+  expect(document?.id).toBe(id);
+  expect(document?.cwd).toBe("/home/x/Lazurio");
+  expect(document?.text).toContain(
+    `\`lazurio module create personalspace/${released.module} `,
+  );
+  expect(document?.text).toContain("osobního prostoru (GitHub PrivateLogin)");
+  for (const refused of [
+    personalAdoptionDocument(
+      [catalog],
+      id,
+      "/home/x/Lazurio",
+      held,
+      "someoneelse",
+      cs,
+      "cs",
+      qualified,
+    ),
+    personalAdoptionDocument(
+      [catalog],
+      id,
+      "/home/x/Lazurio",
+      held,
+      "privatelogin",
+      cs,
+      "cs",
+    ),
+    personalAdoptionDocument(
+      [catalog],
+      id,
+      "/home/x/Lazurio",
+      { kind: "absent" },
+      "privatelogin",
+      cs,
+      "cs",
+      qualified,
+    ),
+  ])
+    expect(refused).toBeNull();
+});
+
+// The registry's real records of the listed releases (Lazurio/marketplace
+// index.json with Mission Control 4.6.0, Deals 0.7.0 and the design system
+// 3.2.0): the personal brief's command creates the name each guide gives for
+// the personal space, which the CLI's own slug check accepts, never the
+// reserved `mission-control` or `design-system` (#1436, #1471 review).
+test("every listed release's personal brief creates a module the CLI accepts, under the guide's personal name", async () => {
+  const offers = parseMarketplaceIndex(
+    personalIndex,
+  ) as readonly MarketplaceOffer[];
+  const catalog = catalogOf(...offers);
+  const expected: Record<string, string> = {
+    "mission-control": "planning",
+    deals: "deals",
+    "design-system": "brand",
+  };
+  expect(Object.keys(personalAdoptionSince).sort()).toEqual(
+    Object.keys(expected).sort(),
+  );
+  for (const [id, module] of Object.entries(expected)) {
+    const entry = offerById(catalog, id) as MarketplaceOffer;
+    expect([id, adoptsPersonally(entry)]).toEqual([id, true]);
+    expect(personalModuleOf(entry)).toBe(module);
+    expect(() => assertSlug(module)).not.toThrow();
+    const text = adoptionPrompt(
+      entry,
+      "empty",
+      { kind: "personal", login: "privatelogin" },
+      en,
+      "en",
+    ) as string;
+    const command = /`(lazurio module create personalspace\/[^`]+)`/.exec(
+      text,
+    )?.[1] as string;
+    expect(command).toStartWith(
+      `lazurio module create personalspace/${module} `,
+    );
+    if (entry.module !== module)
+      expect(text).not.toContain(`personalspace/${entry.module} `);
+    // The CLI parses it and gets as far as its host (none in this test).
+    const said: string[] = [];
+    expect(
+      await runModuleCreateCommand(
+        [
+          ...command.split(" ").slice(1),
+          "--folder",
+          "/nonexistent-lazurio-folder",
+        ],
+        { cwd: "/" } as never,
+        (line) => void said.push(line),
+        () => {
+          throw new Error("no host in this test");
+        },
+      ),
+    ).toBe(1);
+    expect(said).toEqual(["No per-user install base on this platform."]);
+  }
+  // The reserved names themselves are what the CLI refuses.
+  for (const reserved of ["mission-control", "design-system"])
+    expect(() => assertSlug(reserved)).toThrow();
 });
 
 test("the brief is the same whether the name is free or the Organization already has the module: the agent checks it live and never creates a second one (#906)", () => {

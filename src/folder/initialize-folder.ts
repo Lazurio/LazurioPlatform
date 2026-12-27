@@ -1,6 +1,7 @@
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
+import { writeAntigravitySkillsLocked } from "./antigravity-skills";
 import { checkBuddyLocked, writeBuddyLocked } from "./buddy-folder";
 import {
   FolderAdoptionError,
@@ -17,8 +18,8 @@ import {
 import { withFolderOperationLock, withFolderReadLock } from "./lock";
 import {
   type MachineBinding,
-  machineIdentity,
   ownerOrganizationCorrection,
+  sameMachine,
 } from "./machine-binding";
 import {
   createManualDirectory,
@@ -31,10 +32,9 @@ import {
 import {
   isOutputPath,
   manualPaths,
-  type OutputPath,
   outputFile,
-  outputPaths,
-  skillPaths,
+  recordedOutputEntries,
+  recordedOutputPaths,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
 import { executionOs } from "./platform";
@@ -211,11 +211,12 @@ async function initialize(
       ...(layout ? { layout } : {}),
     });
     const lastManual = manualPaths[manualPaths.length - 1];
-    const lastSkill = skillPaths[skillPaths.length - 1];
+    const paths = recordedOutputPaths(desired);
+    const lastSkill = paths.at(-1);
     const planned: Planned[] = [
-      ...outputPaths.map((path: OutputPath) => ({
+      ...recordedOutputEntries(desired).map(([path, output]) => ({
         ...outputFile(folder, path),
-        content: desired[path].content,
+        content: output.content,
         receipt: path,
         step:
           path === "AGENTS.md"
@@ -278,7 +279,10 @@ async function initialize(
     await verifyManualDirectory(folder, transaction);
     if (layout) await verifyHandoverLayout(folder, layout);
     const transactionEntries = await readdir(transaction);
-    const receipts = Object.values(initializationReceipts);
+    const receipts = [
+      initializationReceipts[manualDirectoryReceipt],
+      ...planned.map((file) => initializationReceipts[file.receipt]),
+    ];
     if (
       transactionEntries.length !== receipts.length + 1 ||
       transactionEntries.some(
@@ -327,8 +331,8 @@ async function initialize(
       join(history, "initialization"),
       history,
       state,
-      ...outputDirectoriesInnermostFirst(outputPaths).map((relative) =>
-        join(folder, relative),
+      ...outputDirectoriesInnermostFirst(recordedOutputPaths(desired)).map(
+        (relative) => join(folder, relative),
       ),
       folder,
       dirname(folder),
@@ -336,14 +340,20 @@ async function initialize(
       await syncDirectory(directory);
     await assertHeld();
     if (layout) await verifyHandoverLayout(folder, layout);
-    // Buddy's Lazurio layer follows the initialized state, outside its
-    // journal: it carries no ownership proof (`buddy-layer.ts`).
+    // Buddy's Lazurio layer and Antigravity's global skills follow the
+    // initialized state, outside its journal: neither carries an ownership
+    // digest (`buddy-layer.ts`, `antigravity-skills.ts`).
     const buddy = await writeBuddyLocked(folder, assertHeld);
+    const antigravitySkills = await writeAntigravitySkillsLocked(
+      folder,
+      assertHeld,
+    );
     return {
       kind: "initialized" as const,
       revision: 1,
       preset: preferences.preset,
       ...(buddy === undefined ? {} : { buddyFolder: buddy }),
+      ...(antigravitySkills === undefined ? {} : { antigravitySkills }),
     };
   });
 }
@@ -385,10 +395,10 @@ export const adoptionReadWaitMs = 30_000;
 // Machine's handover or unrecognized state is refused by name. Only the
 // ephemeral operation lock is written. `null` means no Folder state exists yet.
 // A binding that differs only by the one correction a refresh records (the
-// Owner Organization by the handover's GitHub login in lower case,
-// `ownerOrganizationCorrection` with the handover's `organizationKey`) is the
-// same Machine: it is reported adopted with `bindingCorrection`, and nothing
-// is written here; `machine folder-refresh` records the correction.
+// Owner Organization renamed on GitHub under the same recorded id,
+// `ownerOrganizationCorrection`) is the same Machine: it is reported adopted
+// with `bindingCorrection`, and nothing is written here; `machine
+// folder-refresh` records the correction.
 export async function adoptedHandoverFolder(
   folder: string,
   machine: MachineBinding | null,
@@ -415,9 +425,7 @@ export async function adoptedHandoverFolder(
     throw new FolderAdoptionError("state-unrecognized", ".lazurio");
   }
   const recorded = current.preferences.machine;
-  const same =
-    JSON.stringify(machineIdentity(recorded)) ===
-    JSON.stringify(machineIdentity(machine));
+  const same = sameMachine(recorded, machine);
   const correction = same
     ? null
     : ownerOrganizationCorrection(recorded, machine, organizationKey);
@@ -431,7 +439,7 @@ export async function adoptedHandoverFolder(
       ? {}
       : {
           bindingCorrection: correction,
-          next: "Run lazurio machine folder-refresh: it records the Owner Organization as the handover now names it, by its GitHub login in lower case.",
+          next: "Run lazurio machine folder-refresh: it records the Owner Organization's new GitHub login, which the handover names with the same Organization id.",
         }),
   };
 }

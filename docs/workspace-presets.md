@@ -54,20 +54,32 @@ Folder; Platform applies none of it.
 | Preset | Machine | User here | Provider identity | Personalspace | Organization repositories |
 | --- | --- | --- | --- | --- | --- |
 | `local` | The user's own workstation, no handover | The signed-in user | Own sign-in | Present | `organizations/<org>/` |
-| `hosted-personal` | A user's ONE personal VM (`machine.kind: personal-vm`) | The Machine's Owner; a Buddy is an optional resident of the same Machine | Own sign-in | Present and intimate | None mounted |
+| `hosted-personal` | A user's ONE personal VM (`machine.kind: personal-vm`) | The Machine's Owner, with their Buddy | Own sign-in | Present and intimate | None mounted |
 | `hosted-organization-personal` | An Organization-owned work VM assigned to ONE user (`workspace-vm`) | The assigned user | Own sign-in | Never present | `organizations/<org>/` |
 | `hosted-organization-team` | An Organization-owned team VM, one OS account, several users (`workspace-vm`) | The connected Team member; the OS account is not a person | Brokered Organization identity; no personal credentials | Never present | `organizations/<org>/` |
 | `hosted-organization-steward` | The Automated Environment of the Organization's Henry (`workspace-vm`), decision 0169 | The one responsible user, an Organization Owner or Organization Admin; the bot team of the Organization's Henry works here | The persona's own GitHub user account (a bot account), signed in by that user | Never present | `organizations/<org>/` |
+| `hosted-organization-sensitive` | A Sensitive Environment: an Organization-owned work VM for ONE user whose handover states `environment.type: "sensitive"` (`workspace-vm`), Machines plan LZD-0059 | The assigned user; agents only with Claude Code and the Organization's model | Own sign-in | Never present | `organizations/<org>/` |
 
 The earlier names `hosted-private` and `hosted-team` were never implemented and were
 renamed without compatibility.
+
+A Sensitive Environment writes nothing to GitHub: no pull request, push or issue
+(`writesToGithub` in `src/folder/presets.ts`, false there and on a public Environment).
+Its catalog offers only the Environment's vault, not `gh` (`sensitiveTools` in
+`src/tools/catalog.ts`), and its generated `AGENTS.md` and manual carry no pull-request,
+push or issue work: they say that outputs go to the person and that Work Environments make
+the code changes. The boundary is its network, which does not let it reach GitHub's write
+paths; the texts only stay consistent with it. Whether it reads from GitHub (`lazurio
+update`, the checkouts) is not decided here.
 
 The person's own instructions for agents (root decision 0233, decision F14's addendum of
 2026-11-06) exist on `local`, `hosted-personal` and `hosted-organization-personal`, where
 one person works: the Folder renders them in `AGENTS.md` after the communication style, and
 Settings → Komunikace agentů and `lazurio folder instructions` read and save them.
 `hosted-organization-team`, `hosted-organization-steward` and a public Environment, whatever
-preset its Folder records, have none (`ownInstructionsAllowed` in `src/folder/own-instructions.ts`). On
+preset its Folder records, have none (`ownInstructionsAllowed` in `src/folder/own-instructions.ts`).
+Where the handover also names Buddy's folder, a person may write a text only for Buddy and one only
+for Lazurio Chat threads beside them (`roleInstructionsAllowed`, #1710). On
 `hosted-organization-personal` they belong to the Organization with the Environment.
 
 ## Derived from the handover, confirmed or explicitly overridden
@@ -84,16 +96,21 @@ the handover states the assignment as `owner.assignment`
 #277 `{kind: "automation", github_login, github_id}`, and with DEV-6674
 `{kind: "services"}`), copied from the reviewed owner
 overlay and never inferred; when present it is **the only selector** between the
-Organization presets (`machineAssignment` in `src/folder/presets.ts` reads it and
-nothing else). A free Environment's auth-sourced handover (root decision 0216) states
+Organization presets other than the Sensitive one (`machineAssignment` in
+`src/folder/presets.ts` reads it and nothing else). The handover's
+`environment.type: "sensitive"` (Machines plan LZD-0059; present only on an
+Organization work VM assigned to one person) decides before it and alone: such a
+handover derives `hosted-organization-sensitive`. A free Environment's auth-sourced handover (root decision 0216) states
 only `{kind: "operator", source: "auth"}`; the Platform reads its person from the
 assignment receipt, by their Lazurio account with or without a GitHub account, and
 derives the same presets from the resolved handover
 ([machine handover](machine-handover.md#free-environments-the-assignment-receipt-root-decision-0216)).
 
 Two lists follow from the handover. **Allowed** presets (`allowedPresets`) depend on
-the machine kind only; a preset a Folder has recorded is valid within them, so no
-existing Folder becomes invalid. **Selectable** presets (`selectablePresets`) are
+the machine kind and the Environment's type: a Sensitive Environment's handover
+allows `hosted-organization-sensitive` only, and no other handover allows it, so the
+type is never chosen or dropped. A preset a Folder has recorded is valid within
+them, so no existing Folder becomes invalid. **Selectable** presets (`selectablePresets`) are
 what a new choice may take (issue #107): when the handover states
 `owner.assignment`, only the preset it derives; otherwise the allowed ones.
 
@@ -105,6 +122,7 @@ what a new choice may take (issue #107): when the handover states
 | `{kind: "team"}` | `"workspace-vm"`, with or without `owner.team` | the Team | `hosted-organization-team` | the three Organization presets | `hosted-organization-team` |
 | `{kind: "automation", …}` | `"workspace-vm"`, with or without `owner.team` | the Organization's Henry, one responsible user | `hosted-organization-steward` | the three Organization presets | `hosted-organization-steward` |
 | `{kind: "services"}` | `"workspace-vm"`, with or without `owner.team` | the server's services; Organization Admins enter, nobody is named | `hosted-organization-team` | the three Organization presets | `hosted-organization-team` |
+| `{kind: "operator", …}` with `environment.type: "sensitive"` | `"workspace-vm"` | one user | `hosted-organization-sensitive` | `hosted-organization-sensitive` | `hosted-organization-sensitive` |
 | absent | `"workspace-vm"` without `owner.team` | one user | `hosted-organization-personal` | the three Organization presets | the three Organization presets |
 | absent | `"workspace-vm"` with `owner.team` | **ambiguous** | none: explicit `--preset` required | the three Organization presets | the three Organization presets |
 
@@ -172,9 +190,9 @@ OpenMausBot. `hosted-organization-steward` is that Environment's preset:
   Nastavení → Začínáme with its count, the line in Apps, the shell column's
   prompt, the tour, the content's start by itself and the content-before-AI rule,
   as `hosted-organization-personal` has them (`hasOnboarding` in
-  `src/launchpad/first-run.ts`): the AI, done without any action where the
-  Organization's AI pool serves it; GitHub, signed in as Henry's account;
-  the handover's Organization; then the optional steps.
+  `src/launchpad/first-run.ts`). Under the 2026-12-16 amendment, verify Henry's
+  direct AI account (0169, 0181), then GitHub signed in as Henry and the
+  handover's Organization. The optional steps follow.
 - **Provider identity `persona-account`.** The own GitHub user account of the Organization's Henry
   (a bot account), one per Organization (not a GitHub App: a code owner, a requested reviewer
   and an assignee must be users). It is neither the user's account nor Lazurio for

@@ -13,9 +13,9 @@ through the recording entry point, among others. This
 document marks as "in GEN4" the statements this revision touches; for the scope
 of any other statement the register's paragraph it comes from decides. Each of
 the three ends with "What runs today"; where this document describes today's
-mechanism instead of the target, it says so. The public-DNS mode of
-decision 0213 is retired (0246) and only the reference Organization runs it until its
-return to its tailnet; decision 0196 is in force;
+mechanism instead of the target, it says so. Entry into an Environment without a
+tailnet is retired (decision 0246) and its record lives only in the git history;
+the public entry of production applications (decision 0239) stays. Decision 0196 is in force;
 decision 0231 (application roles and what a Module receives) and decision 0234 (the
 names of access roles) are decided, not yet deployed.
 This document is the public model of access to an Environment. The Lazurio Root's
@@ -36,9 +36,7 @@ working logins, integrations and existing remote access. The sharing user
 accepts this risk. Do not require sign-out, profile wiping, credential
 replacement, conversion to a Team/broker mode or another approval of the Organization Admin as
 a prerequisite. Active same-Organization membership and the Organization Admin's approval of
-the recipient's exact device remain mandatory, except in the reference
-Organization's public-DNS mode until its return to its tailnet, which has no device
-approval (decision 0213, below); friends or family are not exceptions. Personalspace is outside this work-sharing
+the recipient's exact device remain mandatory; friends or family are not exceptions. Personalspace is outside this work-sharing
 feature.
 
 Explain this scope at the normal sharing action, with a clearly labelled
@@ -88,9 +86,7 @@ An organizational Environment and its apps require all three:
 1. Tailscale against the correct Headscale, with the Organization Admin's approval of the exact
    device before protected reachability. OIDC or another approved device is
    not that approval. There is no public alternative to protected work URLs
-   (decision 0246), except the retired public-DNS mode (below), which only the
-   reference Organization still runs until its return to its tailnet and which
-   drops this condition.
+   (decision 0246).
 2. Active Lazurio Organization membership, identified by immutable issuer
    and subject, not email, a GitHub login or the current tailnet user name.
 3. An exact full-Environment or named-app grant in the account authority.
@@ -213,14 +209,21 @@ migration implementation.
 
 ## Lazurio's personal tailnet (decision 0246)
 
-Decided, not yet deployed. People enter every Environment only through a tailnet. A
+The target model requires a tailnet to enter any Environment. A
 Personal Environment outside a Conglomerate is a node of Lazurio's personal tailnet,
 which runs on Lazurio's Personal Conglomerate Host, apart from Lazurio's own
 Conglomerate Host. The Personal Conglomerate Host works like a Conglomerate Host
 (Headscale, gateway and DNS-01 certificates), only for Personal Environments outside
-any Conglomerate, and its tailnet has no Organization and no Organization Admin. This
-repository has no code for it yet, and today's Platform does not accept its names
-(issue #944).
+any Conglomerate, and its tailnet has no Organization and no Organization Admin.
+
+The Platform can read a handover with `https://launchpad.<login>.personal.lazurio.io`
+as the Launchpad origin, a GitHub principal as owner and no Buddy. The
+[reader](../src/machine/context.ts) rejects a Buddy origin in that zone or a
+personal owner keyed to a Lazurio account. The [shell](../src/browser/contract/pure.ts)
+derives `<login>.personal` from the Launchpad origin. That two-label ID alone
+does not identify a Personal Environment. Parsing a handover does not
+establish full support for this model or show what has been deployed
+([#944](https://github.com/Lazurio/LazurioPlatform/issues/944)).
 
 - **People.** Each person is one network user there, signed in with the Lazurio
   account; the assignment of a Personal Environment, not membership of an Organization,
@@ -247,43 +250,31 @@ repository has no code for it yet, and today's Platform does not accept its name
 - **Gateway.** The gateway still requires the Owner's sign-in through the
   Environment's own sign-in client (decisions 0157 and 0214), a second layer inside
   the tailnet.
-- **Entry.** Lazurio App with its built-in tailnet node (decision 0241); until it is
-  released, the Tailscale app and the Environment's web interface. A phone without
-  Lazurio App pairs through the person's AI account (decision 0215).
+- **Entry.** The [Lazurio App target](launchpad-development.md#chat-and-shared-views)
+  uses its own node. The web interface remains available through an approved
+  system Tailscale connection (0241, 0246). Phone pairing through an AI
+  account (0215) is separate from web access and native Chat pairing.
 - **Not decided here.** What self-approval requires, how the tailnet is split for
   scale, key expiry, the steps of Machines' move of a Personal Environment into a
   Conglomerate and back, certificate rate limits and
   the Public Suffix List, and how the operator administers the servers follow the plan
   of the personal tailnet.
 
-## Retired: public-DNS mode (decisions 0213 and 0246)
+## Session refresh at every gateway (decision 0247) and T3 Code revocation (decision 0252)
 
-Entry without a tailnet was retired on 2026-11-12 (decision 0246): no Organization and no
-Personal Environment switches to it, and nothing further is built for it. Only the
-reference Organization still runs it, until its return to its tailnet (decision 0204),
-and until then that entry keeps the contract of decision 0213. The gateways and the
-server's public entry that carry it belong to Machines; this repository has no code for
-it.
+Measure from removal to the last transferred byte across every path, including
+SSE. Decision 0252 sets one five-minute bound for detection and closure
+together. The earlier gateway design allowed two minutes for refresh plus
+five for upgraded connections and left some connections uncapped. The
+workspace gateway now budgets two minutes for refresh and three for open
+connections. Check the actual gateway revision and route before relying on
+that budget. A stream timeout alone does not prove SSE closure.
 
-- **Entry.** The server's entry reads only the server name from TLS without opening
-  the connection, passes only declared Environment names to their gateways and closes
-  any other name. In the reference Organization's Environments a Lazurio account with
-  active membership and a specific grant replaces the device approved by the
-  Organization Admin: condition 1 above and device approval do not apply to people
-  there. Only its shared visitors' Environment, public for trying Lazurio, admits any
-  Lazurio account, with no membership or grant, until it is retired (decision 0204).
-- **What people get.** Only the web interface (the Launchpad, chat, MausBot, Buddy):
-  no SSH for people, no native T3 pairing exception, no desktop T3 Code and no vault
-  from their devices. The Organization's vault stays reachable for people only inside
-  the tailnet; people see their Environment's vault on its Vault page.
-- **What stays.** The Environments stay server nodes of the Organization's tailnet,
-  with the same enrollment, default grants and SSH between Environments; the services
-  Environment that carries the public entry stays outside the tailnet.
-
-Every gateway, in any mode, refreshes the session at least every two minutes, so a
-removed member is refused any new request or connection within two minutes, and ends
-every upgraded or long-open connection five minutes after it opened, so the member
-loses everything within seven minutes.
+See [browser admission](hosted-entry.md#the-t3-code-link-chat),
+[native pairing](native-chat-pairing.md) and [server links](t3-links.md)
+for the distinct paths. For native sessions of T3 Code clients and
+Lazurio App (decisions 0157, 0214, 0241 and 0252, amended 2026-12-05 and 2026-12-06; decided, not yet deployed),
+T3 Code's own DPoP and `PreviewTunnel` protocol stays unmodified: native pairing uses a dedicated narrow native pairing route on the Environment's gateway helper (separate from browser cookie self-pairing on `GET /.lazurio/chat/pairing`, requiring a short-lived Lazurio Auth Bearer token with an exact audience and scope), records issuance externally and binds every minted T3 `session-id` (and peer/derived sessions) locally on the target Environment to `(subject, Organization, grant, absolute lease expiry ≤ 5 min)`. Because removing a single Headscale ACL grant does not by itself sever an already-established stateful TCP/WebSocket flow in Tailscale's packet filter, five-minute revocation is enforced on the target Environment itself — revoking matching T3 `session-id` values (`t3 auth session revoke`, closing open WebSocket and `PreviewTunnel` flows, plus any narrow target-side hook needed for SSE) on removal notification or local lease expiry even during an authority outage or after offline wake — with per-Environment Headscale ACL leases (`≤ 5 min`) as defense in depth.
 
 ## Module data: the Environment's ceiling (decision 0196)
 
@@ -338,23 +329,28 @@ Application User (the module kit's `appRole` `admin` and `user`).
 
 - **An application** is the Application of [decision 0249](decision-register.md#0249--module-and-application-two-terms-for-people-every-module-with-an-app-becomes-an-application-and-its-development-version-stays-in-the-environment):
   the released version of a Module at `https://<application>.<organization>.lazurio.app`
-  (decision 0239). The app a Module runs from `main` of the primary checkout on an
-  Environment (decision 0195) is its development version; a worktree's development
-  server is neither.
+  (decision 0239), PROD in the terms of 0249's addendum of 2026-11-22. The app a
+  Module runs from `main` of the primary checkout on an Environment (decision 0195)
+  is its STAGING (earlier texts: development version), and a worktree's development
+  server is its DEV.
 - **Roles hold across Environments.** An application role holds for the Module in the
-  Application and in its development version on every Environment of the
-  Organization. Application Admins without any setting are the Organization Admin
-  and, in a development version, whoever has the whole Environment where it runs.
+  Application and in its STAGING on every Environment of the Organization.
+  Application Admins without any setting are the Organization Admin and, in
+  STAGING, whoever has the whole Environment where it runs.
   Whoever has the Module also has the application (decision 0249): a Module Reader is
   an Application User, a Module Contributor or Module Maintainer an Application Admin,
   unless the Organization Admin switched that automatic entry off for the
   application. Module Contributors, Module Maintainers and the Organization Admin
   give the role of Application Admin or Application User to people, a Team or the
   whole Organization; the higher role holds, and the Organization Admin may remove
-  any. Access to an application never gives access to its Module.
-- **Availability.** The person on whose Environment the development version runs
-  may make it available to the Organization, as before; whether this sharing ends
-  once the Module has its Application is open in decision 0249. People with an active membership of the
+  any. Where the Organization Admin has switched the entry through the Module off
+  for an application, only the Organization Admin gives its roles. No application admits the whole Organization by default, a read-only one
+  included (0249, addendum of 2026-11-22). Access to an application never gives
+  access to its Module.
+- **Availability.** The person on whose Environment STAGING runs
+  may make it available to the Organization, as before, until the Module has its
+  Application; from then on STAGING is no longer shared with people from other
+  Environments (decision 0249, addendum of 2026-11-22). People with an active membership of the
   Organization and a role see it in Apps of their Launchpad, or on their Lazurio
   account without an Environment, and the gateway admits them to that application
   only (see app-only entry below). The target is the Application the Organization
@@ -440,9 +436,9 @@ by default.
 
 | Access | From → to | Derived from | How |
 | --- | --- | --- | --- |
-| Work access | A Personal Environment → the Work Environments assigned to its owner in every Organization of its Conglomerate | The assignment and live membership | Automatically, SSH, this direction only |
-| Team Environments through a Work Environment | A person's Work Environment → the Team Environments of that person's Teams in the same Organization | Team membership | Automatically. Today SSH with the Work Environment's own key; in GEN4 a short-lived certificate from Lazurio Auth in its place (decision 0247). In GEN4, from the Personal Environment in two `ssh` steps through the person's own Work Environment, never directly and without forwarding a key |
-| Administration (decision 0247) | An Organization Admin's Work Environment, the administrative station → every other Environment of the Organization: Organization Members' Work and Team Environments, other Organization Admins' Work Environments, Henry and the server services; never a Personal Environment, another Organization, the Conglomerate Host or the servers under the Environments | The Organization Admin role. Until the service entry is deployed, also a named exception that declares the station as a boundary of trust, and in that time no key or edge is derived from the role alone; in GEN4 the service entry follows from the role | Today SSH with the station's one key, from the Organization Admin's Personal Environment in two steps through that Work Environment. In GEN4 a service entry: opened with a reason and for a bounded time, through the recording entry point of the host's holder, with a short-lived credential from Lazurio Auth; observing without root by default, a repair from Lazurio's catalog, or full access with the Organization Owner's confirmation |
+| Work access | A Personal Environment → the Work Environments assigned to its owner in every Organization of its Conglomerate | The assignment and live membership | Automatically, SSH, this direction only. Planned (0157, decided, not yet deployed): one-way T3 Code link along an Owner-confirmed Deployment Repo edge, with a one-time confirmation by the assigned person once built together with the rework of Lazurio Auth (until then Lazurio may pair inside an Owner-confirmed edge without it; automatic derivation under 0246 is a later step); Personal Environments accept no inbound links |
+| Team Environments through a Work Environment | A person's Work Environment → the Team Environments of that person's Teams in the same Organization | Team membership | Automatically, this direction only. Today SSH with the Work Environment's own key; in GEN4 a short-lived certificate from Lazurio Auth in its place (decision 0247). Planned (0157, 0246, amended 2026-12-05; decided, not yet deployed): one-way T3 Code link along an Owner-confirmed Deployment Repo edge (derived automatically in the target under 0246); Team Environments refuse all outbound T3 links. In GEN4, from the Personal Environment in two `ssh` steps through the person's own Work Environment, never directly and without forwarding a key |
+| Administration (decision 0247) | An Organization Admin's Work Environment, the administrative station → every other Environment of the Organization: Organization Members' Work and Team Environments, other Organization Admins' Work Environments, Henry and the server services; never a Personal Environment, another Organization, the Conglomerate Host or the servers under the Environments; in the GEN4 service-entry target also never a Sensitive Environment (0247, amended 2026-12-01; decided, not yet deployed — until the service entry replaces transitional access, an Admin keeps existing entry under 0247) | The Organization Admin role. Until the service entry is deployed, also a named exception that declares the station as a boundary of trust, and in that time no key or edge is derived from the role alone; in GEN4 the service entry follows from the role | Today SSH with the station's one key, from the Organization Admin's Personal Environment in two steps through that Work Environment. In GEN4 a service entry: opened with a reason and for a bounded time, through the recording entry point of the host's holder, with a short-lived credential from Lazurio Auth; observing without root by default (read-only, never driving the colleague's agent), a repair from Lazurio's catalog, or full access with the Organization Owner's confirmation and full recording. Colleagues' Environments never appear in the Admin's default Home chat sidebar; opening one in Lazurio App switches to an isolated red-framed view via an authorized client connection without any server-to-server link. An agent-driving temporary service `PeerLink` is permitted only under 0247's full-access level (Organization Owner confirmation, explicit reason and TTL, full session recording at the holder's recording service entry point out of the Admin's reach, `T3-Mode-Limit`, derived `PeerClientPairing` blocked, never a Sensitive or Personal Environment, closed with running turns on TTL expiry or Admin role removal; 0157, 0247, amended 2026-12-05 and 2026-12-06) |
 | From a device | A person's approved device → that person's Environments | The Organization Admin's approval of the device (0245) | Automatically after the approval: 443 and 22, a phone 443 |
 | To a device | An Environment → one specific computer (decision 0240) | The consent of the device's owner: a person for their own computer, the Organization Admin for the Organization's computer, choosing which Environments may reach it | Optional, per device, revocable. A Device of the Organization: SSH from the Environment. A personal Device: never SSH into it; only over the channel the Device itself opened into the Environment, while its owner has it switched on, ending at once when switched off |
 | Exceptions | Anything else | A reviewed pull request with its reason and owner to the Organization's own Deployment Repo, today to the host owner's deployment repository; in GEN4 Machines applies it only with proof of its approval (0245) | Exceptionally |

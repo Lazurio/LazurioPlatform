@@ -50,6 +50,10 @@ export type PillStatus = Readonly<{
   restartRequired: boolean;
   action: PillAction | null;
   error: UpdateError | null;
+  /** Where `error` comes from: the last update run ("update") or the last
+   * check ("check"). The page shows a failed update; a failed check is only
+   * a quiet line (Lazurio/LazurioPlatform#1530). */
+  errorSource: "update" | "check" | null;
   stateInvalid: string | null;
 }>;
 
@@ -135,6 +139,12 @@ export function derivePillStatus(input: PillInput): PillStatus {
     restartRequired,
     action,
     error,
+    errorSource:
+      activation.failure !== null
+        ? ("update" as const)
+        : input.checkError !== null
+          ? ("check" as const)
+          : null,
     stateInvalid: status.stateInvalid,
   });
 }
