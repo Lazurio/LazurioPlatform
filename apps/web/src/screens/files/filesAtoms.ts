@@ -9,7 +9,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { placeAtom } from "~/host/host";
-import { askLaunchpad, launchpadAtom } from "~/host/launchpad";
+import { askLaunchpad, launchpadAtom, reading } from "~/host/launchpad";
 import {
   type FilesOrder,
   type FilesView,
@@ -161,13 +161,10 @@ export const previewAtom = Atom.family((at: string) => {
     get.addFinalizer(() => {
       if (url !== null) URL.revokeObjectURL(url);
     });
-    return Effect.tryPromise({
-      try: async (signal) => {
-        const preview = await readPreview(at, signal);
-        if (preview.kind === "image") url = preview.url;
-        return preview;
-      },
-      catch: (cause) => cause,
+    return reading(async (signal) => {
+      const preview = await readPreview(at, signal);
+      if (preview.kind === "image") url = preview.url;
+      return preview;
     }).pipe(Effect.orElseSucceed((): FilePreview => ({ kind: "none" })));
   }).pipe(Atom.withLabel(`files:preview:${at}`));
 });
