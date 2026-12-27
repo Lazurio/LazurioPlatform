@@ -4,6 +4,8 @@
   "commit": "7d83e0cad934e53da313b1e4e410695d9706669d",
   "license": "935d8f2af0c703f9c39517ee57cc4930b19d02d533be930b63f0e82f93614b43",
   "files": {
+    "src/components/WorkspacePageContainer.tsx": "2df686f22c7b31a1e4b76705da1a702027e2cd65ae79754336cbb12d06d10984",
+    "src/components/settings/SettingsGroup.tsx": "3c5be4e3ff395d3dc43b28b356d0a8c9903cbfc30e454e0932dd77bc267c07e6",
     "src/components/ui/alert-dialog.tsx": "cc8bd15efbb57f8af3755405668bad8570153b4c89d0e47104c03a8420a4cffa",
     "src/components/ui/alert.tsx": "c8b402f1b9de0d6d4f1730fcfb693e81918d41cbcda3fd8af718e42ee28fe9aa",
     "src/components/ui/badge.tsx": "c73b0e5d1a54885d702ff193248e943a3424abd6285166d63d942c19d5dba03e",
@@ -47,6 +49,10 @@
     "src/lib/utils.ts": {
       "upstream": "b30ff9cbcbe993f61dbc1022b96e26288816cbc7b7e6b17eec897fd0df7a15db",
       "why": "Only `cn` and the two platform checks the components use; the rest of T3's file belongs to its own app."
+    },
+    "src/components/settings/settingsLayout.tsx": {
+      "upstream": "ad27a4ae78780d4268614cfdb021c4b900d0cd67f0669d013adcab60b04fa6de",
+      "why": "The section, the row and the page as T3 draws them. T3's file also carries its settings' scopes, policies and search, which need its router and server state."
     }
   }
 }

@@ -223,6 +223,7 @@ describe("the screen protocol", () => {
       "/screen/files",
       "/screen/apps",
       "/screen/connections",
+      "/screen/settings",
     ]);
     expect(screenFrameSource(shellOf(), `${chat}/x`, "files")?.href).toBe(
       `${launchpad}/screen/files`,

@@ -15,9 +15,9 @@ import type { AppsGroup, Copy } from "./appsView";
 import { targetOf } from "./newAppPlace";
 
 // Pure rules of New app: whom it is for and which of the Launchpad's briefs
-// it hands to Chat. Who may start an application, and
-// every word of a brief, is the Launchpad's (apps-view.ts, new-module-view.ts
-// and marketplace.ts of src/launchpad).
+// it hands to Chat. Who may start an application, and every word of a brief,
+// is the Launchpad's (apps-view.ts, new-module-view.ts and marketplace.ts of
+// src/launchpad).
 
 /** The group a new application goes to, with what the person may do there. */
 export function offering(

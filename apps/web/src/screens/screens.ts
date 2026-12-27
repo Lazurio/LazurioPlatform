@@ -16,4 +16,8 @@ export const screens: Readonly<
     load: () => import("./connections/ConnectionsScreen"),
     page: "/integrations",
   },
+  settings: {
+    load: () => import("./settings/SettingsScreen"),
+    page: "/settings",
+  },
 };

@@ -1,6 +1,6 @@
-import { afterEach, beforeEach, expect, jest, test } from "bun:test";
+import { afterEach, beforeEach, expect, jest, spyOn, test } from "bun:test";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
-import { launchpadAtom } from "./launchpad";
+import { askLaunchpad, launchpadAtom } from "./launchpad";
 
 beforeEach(() => {
   jest.useFakeTimers();
@@ -36,4 +36,22 @@ test("a read nobody answers ends, and can be asked again", async () => {
   const again = await settled();
   expect(AsyncResult.isSuccess(again) && again.value).toBe("answered");
   release();
+});
+
+test("a change nobody answers ends", async () => {
+  // Fake timers do not move the browser's own limit of a signal.
+  const limit = new AbortController();
+  const timeout = spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+  const asked = spyOn(globalThis, "fetch").mockImplementation(
+    ((_path: string, { signal }: RequestInit) =>
+      new Promise((_, reject) =>
+        signal?.addEventListener("abort", () => reject(signal.reason)),
+      )) as unknown as typeof fetch,
+  );
+  const change = askLaunchpad("/api/theme/set", { method: "POST" });
+  expect(timeout).toHaveBeenCalledWith(60_000);
+  limit.abort(new DOMException("Too late", "TimeoutError"));
+  await expect(change).rejects.toThrow("Too late");
+  asked.mockRestore();
+  timeout.mockRestore();
 });

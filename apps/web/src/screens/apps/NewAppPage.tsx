@@ -49,7 +49,7 @@ import {
 } from "./newApp";
 import { newAppAt, newAppPlace } from "./newAppPlace";
 import { usePersonalspaceReread } from "./Overview";
-import { BackLink, Subpage } from "./Subpage";
+import { Back, BackLink, Subpage } from "./Subpage";
 import { TemplateCards, useTemplates } from "./TemplatesPage";
 import { useKept } from "./useKept";
 
@@ -249,7 +249,7 @@ function Way({ titleRef, target, to, copy }: Step) {
           ? gt`It will be in your personal space. Choose a ready template, or describe what you need.`
           : gt`It will belong to the Organization ${{ name: offer.name ?? offer.organization }}. Choose a ready template, or describe what you need.`
       }
-      back={<BackLink at="" page="/">{gt`Back to Apps`}</BackLink>}
+      back={<Back />}
     >
       <ByAdmin to={to} copy={copy} />
       <div className="mt-5 grid gap-3.5 sm:grid-cols-2">

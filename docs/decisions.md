@@ -9999,6 +9999,8 @@ stand on it (Verified, below).
    payment, a removal that cannot be undone. The frame shows its state and leads there.
 7. **`<lazurio-tools screens current>`** takes the addresses of the screens the host draws
    itself, on its own origin, and the one it shows. Its links to those lead inside the app.
+   `<lazurio-profile screens>` takes the same: with `settings` in it, the Settings of the
+   Environment in the person's menu are the host's own, so that there is one Settings.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |

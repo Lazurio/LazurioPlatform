@@ -11,7 +11,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { placeAtom } from "~/host/host";
 import { newAppPlace } from "./newAppPlace";
 import { Overview } from "./Overview";
-import { Skills, Vault } from "./Subpage";
+import { Preferences, Skills, Vault } from "./Subpage";
 
 /** A page of the screen. The name of a page the person went to takes the
  * focus, for the link that led there is gone. */
@@ -23,7 +23,7 @@ export type AppsPage = ComponentType<
 const pages: Readonly<Record<string, AppsPage>> = {
   templates: lazy(() => import("./TemplatesPage")),
   skills: Skills,
-  preferences: lazy(() => import("./PreferencesPage")),
+  preferences: Preferences,
   vault: Vault,
   new: lazy(() => import("./NewAppPage")),
 };
