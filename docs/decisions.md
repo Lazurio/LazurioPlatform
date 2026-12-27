@@ -9979,7 +9979,7 @@ stand on it (Verified, below).
    Launchpad same-origin. No message carries a session, a token, an address outside the
    screen or anything of a conversation. Chat hands over the language, whether it is dark
    and its colours under the names both have (`screenThemeRoles`), each checked before it is
-   used. One text may go the other way, to be confirmed by an owner: where the host
+   used. One text may go the other way (approved by an owner on 2026-12-27): where the host
    declares `compose`, the screen may hand it a text of at most 16,384 characters, which
    Chat puts unsent into the field of a new conversation (`{kind: "compose", text}`); the
    person sends it.
