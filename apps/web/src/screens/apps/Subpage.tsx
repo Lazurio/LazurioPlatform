@@ -37,18 +37,6 @@ export const Subpage = (props: Omit<ComponentProps<typeof Page>, "above">) => (
   <Page {...props} above={<Back />} />
 );
 
-/** Agents have their skills in files; no list of them can be read yet. */
-export const Skills: AppsPage = ({ titleRef }) => {
-  const gt = useGT();
-  return (
-    <Subpage title={gt`Skills`} titleRef={titleRef}>
-      <Notice action={<Unfinished />}>
-        {gt`Here you will see what your agents can do and will be able to switch it on and off. Until then, ask an agent in a conversation.`}
-      </Notice>
-    </Subpage>
-  );
-};
-
 /** Nothing keeps what agents learn about the person yet. What can be set
  * today is in Settings, and only there. */
 export const Preferences: AppsPage = ({ titleRef }) => {

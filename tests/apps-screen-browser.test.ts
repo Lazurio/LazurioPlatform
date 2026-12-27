@@ -16,6 +16,7 @@ import {
   screenshotsFor,
   screenshotUrl,
 } from "../src/launchpad/marketplace";
+import type { SkillAnswer, SkillGroup } from "../src/launchpad/skills-view";
 import { screenPageHeaders } from "../src/launchpad/web";
 import { builtWeb, webFilesPath } from "../src/launchpad/web-build";
 import type { CatalogOrganization } from "../src/organizations/catalog";
@@ -58,7 +59,7 @@ const host = `<!doctype html><title>Chat</title>
 <script>
   addEventListener("message", ({ data, source }) => {
     if (data.type === "lazurio-screen:ready")
-      source.postMessage({ type: "lazurio-screen:host", at: "", lang: "en", dark: false, theme: {} }, origin);
+      source.postMessage({ type: "lazurio-screen:host", at: new URLSearchParams(location.search).get("at") ?? "", lang: "en", dark: false, theme: {} }, origin);
   });
 </script>`;
 
@@ -119,6 +120,8 @@ type Answers = {
   roles: { owner: boolean; member: boolean } | null;
   maintain: boolean | null;
   picture: string | null;
+  /** The skills' groups; null where they cannot be read. */
+  skills: readonly SkillGroup[] | null;
 };
 let answers: Answers;
 let person: Person;
@@ -132,6 +135,7 @@ beforeEach(async () => {
     roles: { owner: false, member: false },
     maintain: false,
     picture: null,
+    skills: [],
   };
   if (runs) person = await it.person();
 });
@@ -205,6 +209,25 @@ async function answer(request: Request): Promise<Response> {
     }
     case "/api/marketplace":
       return Response.json(builtInMarketplace);
+    case "/api/skills":
+      return answers.skills === null
+        ? new Response(null, { status: 503 })
+        : Response.json({ kind: "skills", groups: answers.skills });
+    case "/api/skills/document": {
+      const path = new URL(request.url).searchParams.get("path");
+      for (const { skills, unread: _, ...home } of answers.skills ?? []) {
+        const skill = skills.find((each) => each.path === path);
+        if (skill !== undefined)
+          return Response.json({
+            kind: "skill",
+            home,
+            skill,
+            managed: home.kind === "folder",
+            text: `# ${skill.name}\n\n1. Read <b>it</b>.`,
+          } satisfies SkillAnswer);
+      }
+      return new Response(null, { status: 404 });
+    }
     case "/api/organizations/example/owner":
       return answers.roles === null
         ? new Response(null, { status: 503 })
@@ -699,4 +722,163 @@ test.skipIf(!runs)(
     );
   },
   30_000,
+);
+
+const skillsOf = (
+  home: Pick<SkillGroup, "kind" | "root" | "name" | "organization">,
+  ...names: readonly string[]
+): SkillGroup => ({
+  ...home,
+  stone: null,
+  unread: 0,
+  skills: names.map((name) => ({
+    path: `${home.root === "" ? "" : `${home.root}/`}.agents/skills/${name}/SKILL.md`,
+    name,
+    description: `What ${name} does.`,
+  })),
+});
+const someSkills = () => [
+  skillsOf(
+    {
+      kind: "organization",
+      root: "organizations/example_GEN3",
+      name: "Example Works",
+      organization: null,
+    },
+    ...["one", "two", "three", "four", "five", "six", "seven"],
+  ),
+  skillsOf(
+    {
+      kind: "module",
+      root: "organizations/example_GEN3/workspace/deals",
+      name: "Deals",
+      organization: "Example Works",
+    },
+    "check-delivery",
+  ),
+  skillsOf(
+    { kind: "folder", root: "", name: null, organization: null },
+    "ours",
+  ),
+];
+const skillNamesIn = (tab: Tab) => () =>
+  tab.frame(
+    "[...document.querySelectorAll('a[data-skill]')].map((each) => each.querySelector('span > span').textContent)",
+  );
+const focusedText = (tab: Tab) => () =>
+  tab.frame("document.activeElement.textContent");
+
+test.skipIf(!runs)(
+  "the skills by keyboard: the rest of a long group, the search, one skill and back to what was found",
+  async () => {
+    answers.skills = someSkills();
+    const tab = await person.tab("/composing?at=skills");
+    const first = ["one", "two", "three", "four", "five"];
+    await settles(skillNamesIn(tab), [...first, "check-delivery", "ours"]);
+    await tab.frame(
+      "void [...document.querySelectorAll('button')].find((each) => each.textContent.includes('Show 2 more')).focus()",
+    );
+    await tab.key("Enter", 13, "\r");
+    await settles(skillNamesIn(tab), [
+      ...first,
+      "six",
+      "seven",
+      "check-delivery",
+      "ours",
+    ]);
+    // The keyboard goes on with the first one that came.
+    expect(await focusedText(tab)()).toContain("six");
+
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type("deals delivery");
+    await settles(skillNamesIn(tab), ["check-delivery"]);
+    await tab.key("Enter", 13, "\r");
+    await tab.key("Enter", 13, "\r");
+    await settles(title(tab), "check-delivery");
+    // The name of the page the person went to has the focus.
+    await settles(focusedText(tab), "check-delivery");
+    // The text is text: nothing in it is drawn.
+    expect(await tab.frame("document.body.textContent")).toContain(
+      "1. Read <b>it</b>.",
+    );
+    await tab.page("location.reload()");
+    await settles(title(tab), "check-delivery");
+    await tab.page("history.back()");
+    await settles(title(tab), "Skills");
+    await tab.page("history.forward()");
+    await settles(title(tab), "check-delivery");
+
+    await press(tab, "Back to Skills");
+    await settles(title(tab), "Skills");
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type("nothing like it");
+    await settles(
+      () => tab.frame("document.querySelector('[role=status]')?.textContent"),
+      "No skill matches the search.",
+    );
+    await tab.key("Escape", 27);
+    await settles(skillNamesIn(tab), [...first, "check-delivery", "ours"]);
+    expect(await tab.frame("document.querySelector('input').value")).toBe("");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a skill goes to Chat as a message that is not sent, and Lazurio's own offers no change",
+  async () => {
+    answers.skills = someSkills();
+    const path =
+      "organizations/example_GEN3/workspace/deals/.agents/skills/check-delivery/SKILL.md";
+    const tab = await person.tab(
+      `/composing?${new URLSearchParams({ at: `skills/${path}` })}`,
+    );
+    await settles(title(tab), "check-delivery");
+    await press(tab, "Use in Chat");
+    await press(tab, "Change with an agent");
+    await settles(async () => (await prepared(tab)).length, 2);
+    for (const message of (await prepared(tab)) as { text: string }[]) {
+      expect(message.text).toContain("check-delivery");
+      expect(message.text).toContain("Deals, Module of the Organization");
+      expect(message.text).toContain(path);
+    }
+    const own = await person.tab(
+      "/composing?at=skills/.agents/skills/ours/SKILL.md",
+    );
+    await settles(title(own), "ours");
+    const buttons = (tab: Tab) =>
+      tab.frame(
+        "[...document.querySelectorAll('button')].map((each) => each.textContent)",
+      );
+    expect(await buttons(own)).toEqual(["Use in Chat"]);
+    // A Chat that takes no message is offered none.
+    const older = await person.tab(`/?at=skills/${path}`);
+    await settles(title(older), "check-delivery");
+    expect(await buttons(older)).toEqual([]);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "the skills say that there are none, that they could not be read, and that one is gone",
+  async () => {
+    const said = (tab: Tab) => () =>
+      tab.frame("document.querySelector('[role=status]')?.textContent");
+    const tab = await person.tab("/composing?at=skills");
+    await settles(said(tab), "There are no skills here yet.");
+    answers.skills = null;
+    const failed = await person.tab("/composing?at=skills");
+    await settles(said(failed), "The skills could not be read.");
+    answers.skills = someSkills();
+    await press(failed, "Try again");
+    await settles(
+      async () => ((await skillNamesIn(failed)()) as string[]).length,
+      7,
+    );
+    const gone = await person.tab("/composing?at=skills/gone");
+    await settles(
+      said(gone),
+      "This skill is not here any more, or it cannot be read.",
+    );
+  },
+  60_000,
 );
