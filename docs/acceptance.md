@@ -34,7 +34,13 @@ implemented by the document that records it.
    the same `lazurio update` command. Qualified against the fixture origin with fake
    service-manager and child seams and by a compiled unsupervised Launchpad; the
    native click path on a supervised Linux Machine (unit start, journal readback,
-   restart, failed candidate) and macOS remain unproven.
+   restart, failed candidate) and macOS remain unproven. The same command refreshes
+   the Folder after the switch and when nothing is newer, and the pill shows nothing
+   of it ([F17's addendum of 2026-10-30](decisions.md#f17--operator-tools-belong-to-the-operator-the-rollout-pins-the-baseline-and-repairs)):
+   qualified with fixture executables and this checkout's own refresh. A released
+   version's refresh through the selector on a supervised Machine, including
+   `folder-busy` against the Launchpad that the switch has just restarted, remains
+   unproven.
 6. **Hosted entry adapter.** Unauthenticated denial, authenticated access, WebSockets,
    unknown hosts and module links ([hosted entry](hosted-entry.md)).
 7. **Materialization and content synchronization.** One real Organization and one
@@ -73,7 +79,7 @@ apply/restart or access mandate.
 | 1b — Distribution implementation | Accepted slice 1a contracts | Clean machine runs full installed CLI + Launchpad without source; the evidence list of the product update contract (attested, tampered, wrong-identity, below-floor and offline cases, the native activation journey, one real release candidate) and artifact secret scan |
 | 2 — Environment generation | Slice 1 and ownership/schema contract | Folder Factory produces only owned Lazurio Folder files through the shared CLI/Launchpad core; the shared core applies locally through CLI or Launchpad, starts full app; unknown/edited paths preserved; rollback drill |
 | 3 — Profile capability | Slice 2 and accepted behavior schema | CLI and Launchpad use the same profile use case; deterministic generation, stale revision refusal, session pin/restart and upgrade preservation |
-| 4 — Environment purposes | Slices 2–3 and the validated hosted presets (`hosted-personal`, `hosted-organization-personal`, `hosted-organization-team`) | Personal, Organization-personal, team and Buddy acceptance with correct Operator or Team attribution, Owner, custody and unavailable-capability behavior |
+| 4 — Environment purposes | Slices 2–3 and the validated hosted presets (`hosted-personal`, `hosted-organization-personal`, `hosted-organization-team`) | Personal, Organization-personal, team and Buddy acceptance with correct user or Team attribution, Owner, custody and unavailable-capability behavior |
 | 5 — Migration rehearsal | Relevant slices 1–4, legacy compatibility and restore mapping | Faithful dirty legacy source-working fixtures plus legacy shared-workshop convergence to a private or team workspace prove preservation, interrupted recovery and no-op unknown state |
 | 6 — Opt-in cohorts | Qualified consumer slices; rehearsal and explicit migration approval for migrating cohorts | Small native cohort on each supported OS, user completion evidence, observation and recovery; halt on data loss/identity ambiguity |
 | 7 — General availability and retirement | Successful cohorts, public release approval | Published support matrix and release provenance; legacy install/update paths retired by declared criteria, backups retained by policy |
@@ -129,15 +135,15 @@ fixes continue with their owners; selectively port proven contracts with provena
 | Shared core | CLI and UI produce equivalent validated operation plans and reason codes | UI cannot bypass validation/authority; unknown fields/enums/schema rejected |
 | In-place one-way conversion | Installed profile applied without legacy profile-branch checkout; Organization/Personalspace paths, content and Git/worktree functionality preserved; unique old product work archived before scoped retirement | Unknown files, dependent Git metadata or unattributed work block destructive cleanup; interrupted conversion repairs forward without requiring runnable legacy-installation rollback |
 | Migration entrypoint parity | Official installed CLI completes migration without running Launchpad, source checkout or separately installed Folder Factory; equivalent fixtures through CLI and Launchpad yield equivalent plans, checks, effects and recovery | Simultaneous CLI/Launchpad invocation cannot create two writers; interruption through either interface preserves the same recovery guarantees; Folder Factory never owns legacy Git preservation |
-| Profile | Two Machines of one person retain different profiles; local change does not sync; detail changes independently from delegation and locale; deterministic digest; upgrade retains selection | Manual output drift, stale revision, unsupported purpose/locale, concurrent mutation, missing harness capability |
+| Profile | Two Machines of one user retain different profiles; local change does not sync; detail changes independently from delegation and locale; deterministic digest; upgrade retains selection | Manual output drift, stale revision, unsupported purpose/locale, concurrent mutation, missing harness capability |
 | Public development | Source, build commands and sanitized evidence publicly reproducible | CI catches synthetic secret and `.env` in archive without printing values; placeholders stay valid |
 | Data preservation | Dirty index/worktree/untracked/ignored files, local refs/stashes and external linked worktrees match before/after | Disk full, permissions, interruption at every phase, path traversal, foreign Personalspace: stop safely |
 | Runtime | One selected version, managed process tree drained/restored through its owner | Port collision, stale locator, busy executable, active writer, failed healthcheck do not kill unrelated work |
 | Application lifetime (Linux; implemented 2026-09-19 for Launchpad restart, [native evidence](evidence/app-services-linux-arm64-2026-09-19.md); product activation, reboot persistence and `linux-x64` not yet exercised) | A started application survives a Launchpad restart and a product activation; Stop stops the service; identity and readiness come from the service manager; reboot persistence only when explicitly set; CLI and Launchpad agree | Saved PID treated as identity, foreign service or process adopted or signalled, port collision accepted, dependency preparation beneath a running application, implicit persistence after Open |
 | Content synchronization (accepted direction) | Root first, manifest re-read, declared children; absent destination materialized through a verified temporary sibling; existing checkout fast-forwarded to the inspected commit; siblings continue past one failure | Dirty or wrong-branch checkout stashed, switched or reset; occupied destination replaced; divergence merged; Production Space, Personalspace, worktree or repository database touched; product update cloning or stashing anything |
 | Hosted entry (accepted direction) | Authenticated browser reaches Launchpad and application hostnames; session revalidated at the configured auth endpoint; WebSocket reconnect re-enters admission | Forged identity headers honoured, unknown host served, cross-origin state change accepted, Account login treated as admission or repository access |
-| Workspace preset (local model implemented; typed request accepted direction) | Preset derived from the typed handover fields, confirmed or explicitly chosen among the selectable presets (only the derived one when the handover states `owner.assignment`), a recorded preset kept valid within the allow-list; Machine binding shown, never edited by the Operator, its identity immutable and its handover-derived rest refreshed from the current handover through the same transaction; existing Folder adopted without entering work directories; typed request with the expected revision is applied through the ordinary use case and reports the observed outcome | Unknown preset or version mutates; a personal VM takes an Organization preset or vice versa; stale revision applied; remote intent overrides a concurrent local change; preset carries grants, tokens, mandates or analytics consent; preset derived from a name, hostname or operator account; adoption lists, moves or deletes anything in `organizations/` or `personalspace/` |
-| Access | Live identity and exact repo operation attributable to the correct Operator, or on a team workspace to the Team through the brokered identity | Revoked membership or Team grant, wrong account, unattributed brokered change, personal credential on a team workspace, peer credential access fail closed |
+| Workspace preset (local model implemented; typed request accepted direction) | Preset derived from the typed handover fields, confirmed or explicitly chosen among the selectable presets (only the derived one when the handover states `owner.assignment`), a recorded preset kept valid within the allow-list; Machine binding shown, never edited by the user, its identity immutable and its handover-derived rest refreshed from the current handover through the same transaction; existing Folder adopted without entering work directories; typed request with the expected revision is applied through the ordinary use case and reports the observed outcome | Unknown preset or version mutates; a personal VM takes an Organization preset or vice versa; stale revision applied; remote intent overrides a concurrent local change; preset carries grants, tokens, mandates or analytics consent; preset derived from a name, hostname or operator account; adoption lists, moves or deletes anything in `organizations/` or `personalspace/` |
+| Access | Live identity and exact repo operation attributable to the correct user, or on a team workspace to the Team through the brokered identity | Revoked membership or Team grant, wrong account, unattributed brokered change, personal credential on a team workspace, peer credential access fail closed |
 | Rollback | Exact old compatible product/profile with verified checkpoint and retained work | New schema/data or new user writes block blind downgrade and produce forward-repair plan |
 | Retirement | Old route/process/credential/profile inventory empty after accepted cutover | Recovery dependencies or unattributed drafts prevent deletion |
 
@@ -248,6 +254,65 @@ marketplace billing or hosted runner is a prerequisite to the first local instal
 consumer. Their future launch gates remain explicit in the corresponding contracts;
 no documented acceptance scenario is represented as already executed here.
 
+## First task in an assigned Work Environment
+
+For [first run](launchpad-development.md#first-run-of-an-environment) (#421), use the
+isolated preview with synthetic tools. Run this command and repeat with `en`.
+
+```sh
+bun scripts/preview-launchpad.ts hosted cs 24611 member fresh shared-apps gh-signed-out
+```
+
+The `shared-apps` fixture records the operator assignment. Before opening the page,
+check that `organizations/` under the printed `folder` is empty. With AI connected
+and local GitHub signed out, expect one of three basics done. A populated example
+Organization would mask the missing content step. Use the preview proxy and a stub
+for the Chat destination. Block all external requests, including avatar images.
+Open Apps and Getting started in clean browser contexts with the preview's own
+boot document. Record the actual AI reading and the sidebar Chat destination.
+The hosted page can carry the shell in its HTML without fetching it again.
+
+1. At 390 and 1280 px with reduced motion, check the AI step and the GitHub prompt
+   without Buddy. Check the separate Codex, Claude and Antigravity rows, long
+   accounts, provider actions and restrictions, the GitHub action and
+   “Finish later”. Add `codex-signed-out` to the command above for each of the
+   following cases. Start each in a clean preview with zero of three steps
+   done and no first-task links.
+
+   - **Working AI.** Skip the sign-in buttons. Use only the preview’s temporary
+     home, the parent directory of the printed `codexApprove` path. Never use
+     your own home. Create empty files for the fake tools, first
+     `.codex/auth.json`, then `.claude/.credentials.json`. Create their parent
+     directories as needed.
+     Remove the files in the same order. Choose “Check again” after each
+     change. Expect both first-task links with Codex, with both providers and
+     with Claude alone. Removing the last file should hide both links.
+   - **Chat setup failure.** Choose “Sign in with a code” for Codex. When the
+     code appears, create the empty file at the printed `codexApprove` path.
+     Verify that `/api/tools/login/poll` reports a successful sign-in with
+     `services.chat.state` set to `unavailable`. Expect a connected Codex row,
+     a warning about Chat’s default model and no first-task links.
+
+2. Return to the original preview with working AI. Activate each first-task
+   link by keyboard and touch. Compare the destination with the sidebar,
+   then return and reload. Choose “Finish later” and verify the AI link still
+   works. Check the original progress, the empty directory and direct Apps
+   links. No prompt, clipboard write, sign-in or download should follow the click.
+   Check modified clicks and an app that takes over the navigation.
+3. Remove `gh-signed-out` to connect local GitHub. This also removes the fake
+   provided Codex. With only GitHub connected expect one of three and no task
+   link. Supply the same working provider to both previews to compare GitHub
+   states (for example via a stub for every `/api/ai` read, including fresh
+   reads). With GitHub and AI, expect two of three and the AI step link.
+4. Change both Chat addresses to another valid origin. Test a missing or
+   mismatched Chat in the current Environment of both the boot shell and
+   subsequent shell responses. Also test a cold load without a boot document.
+   Withhold the task links when the destinations disagree, Chat reports a
+   failure, or AI is missing or unknown. Preserve retry and Admin guidance.
+5. Separately, on an authorized test fixture, have the member compose and send a
+   text-only sorting task. Confirm that repository reads and writes still require
+   their respective permissions. The preview alone cannot establish those results.
+
 ## Maker onboarding acceptance
 
 From the official CLI, select a pinned community profile, create a new Lazurio Environment
@@ -258,7 +323,7 @@ discovery must not block first use. Later Organization onboarding is a distinct 
 Profile selection is evidence-informed, not a competence guarantee or a promise of
 support for every harness. This does not relax the full first-transition native gate.
 
-The first task may use owned files/personal repositories in the Operator's own
+The first task may use owned files/personal repositories in the user's own
 Personalspace without an Open Connector. Optional integration absence is not failure;
 company repo work still routes to the Organization and its instructions/rights.
 
@@ -287,7 +352,7 @@ manifest/lifecycle contract, not on dashboard research or marketplace backend:
    roles or memberships satisfy connected operation checks. Existing connected fixtures
    retain current access semantics after the schema amendment.
 
-## Product visibility and analyst dogfood acceptance
+## Product visibility acceptance
 
 Before the first public product version, show source-linked product activation,
 returning use/completed work, community activity and commercial outcomes, with date range,
@@ -297,20 +362,3 @@ separate. An existing analytics/CRM proposal is sufficient for design; actual co
 needs the consent/transport gate in profile-evidence.md. No fabricated zero fills gaps.
 This gate belongs to the first public product version, not to the canary path; missing
 or declined measurement never blocks installation, update or use.
-
-The first AI Colleague pilot uses the same pinned transferable analyst profile without
-waiting for a marketplace backend. Prove installation → profile adoption → actual own-seat
-Organization access → scheduled bounded work → attributable daily report and deeper weekly
-analysis → compatible update/recovery. Each finding references its source and observation
-window; distinguish facts, hypotheses and recommendations. Missing/revoked access yields a
-missing-data report, never another identity's credentials. Source content stays private.
-
-Before any run, the owner approves the dedicated Machine, separate seat/identity, human
-custodian, scopes, report destination and effective mandates. Reuse an existing scheduler
-and report store. Exercise sleep, restart, missed runs, duplicate wakeups, interrupted work,
-revocation, upgrade and rollback: show missed periods, coalesce catch-up under an agreed
-policy, verify checkpoints, avoid duplicate reports/actions and never claim work while
-asleep. Schedule/timezone, retention and catch-up policy must be selected before activation.
-Named equipment/custody and operational evidence belong only to private owner records.
-This gate specifies future evidence; no identity, machine or scheduled job exists by
-virtue of this document and this audit authorizes none.

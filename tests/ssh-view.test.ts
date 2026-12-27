@@ -7,6 +7,7 @@ import {
   keyGroups,
   keyView,
   missingTexts,
+  parseComputer,
   parseSshOverview,
   removeRefusal,
   sshPrompt,
@@ -23,41 +24,113 @@ const page = await readFile(
   "utf8",
 );
 
-test("the prompt names this page, the key, the page's own labels and the rules", () => {
+test("the laptop handoff carries the Environment recipe without inventing connection parameters", () => {
   for (const locale of ["en", "cs"] as const) {
-    const copy = messages(locale);
-    const prompt = sshPrompt(
-      {
-        url: "https://launchpad.alex-work.example-org.lazurio.io/settings/ssh",
-        alias: "alex-work",
-        keyPath: "~/.ssh/alex-work-ed25519",
-      },
-      copy,
-    );
-    expect(prompt).toContain(
-      "https://launchpad.alex-work.example-org.lazurio.io/settings/ssh",
-    );
-    expect(prompt).toContain("~/.ssh/alex-work-ed25519.pub");
-    expect(prompt).toContain("%USERPROFILE%\\.ssh\\alex-work-ed25519");
-    expect(prompt).toContain(
-      'ssh-keygen -t ed25519 -N "" -C alex-work -f ~/.ssh/alex-work-ed25519',
-    );
-    expect(prompt).toContain("~/.ssh/known_hosts_lazurio");
-    expect(prompt).toContain("ssh alex-work true");
-    expect(prompt).toContain("Host alex-work");
-    expect(prompt).toContain("StrictHostKeyChecking");
-    expect(prompt).toContain("Tailscale");
-    expect(prompt).toContain("Admin");
-    // The labels it sends the agent to are the ones on the page.
-    for (const label of [
-      copy.sshAddTitle,
-      copy.sshAdd,
-      copy.sshComputerTitle,
-      copy.sshConfigLabel,
-      copy.sshKnownHostsLabel,
-    ])
-      expect(prompt).toContain(label);
-    expect(prompt).not.toMatch(/\{\w+\}/);
+    for (const organization of ["north", "south"]) {
+      const alias = `lazurio.org.${organization}.alex-work`;
+      const url = `https://launchpad.alex-work.${organization}.example/settings/ssh`;
+      const desktopLink = `codex://settings/connections/ssh/add?${new URLSearchParams({ name: alias, projectPath: "/home/alex/Lazurio Folder", enabled: "true" })}`;
+      const prompt = sshPrompt(
+        { url, alias, keyPath: `~/.ssh/${alias}-ed25519`, desktopLink },
+        messages(locale),
+      );
+      expect(prompt).toContain(url);
+      // Where the Environment serves a local project, it is the default and
+      // the remote one comes only on request (Control Plane r122, 9 December
+      // 2026); elsewhere (a Team Environment) the prompt stays remote.
+      expect(prompt).not.toContain("lazurio device kit");
+      const local = sshPrompt(
+        {
+          url,
+          alias,
+          keyPath: `~/.ssh/${alias}-ed25519`,
+          desktopLink,
+          localProject: true,
+        },
+        messages(locale),
+      );
+      expect(local).not.toMatch(/\{\w+\}/);
+      expect(local).toContain(
+        locale === "cs"
+          ? `posuď Lazurio-${alias}-2, pak -3`
+          : `judge Lazurio-${alias}-2 the same way, then -3`,
+      );
+      expect(local).toContain(
+        locale === "cs"
+          ? "místní projekt v ChatGPT Desktopu"
+          : "a local ChatGPT Desktop project",
+      );
+      expect(local).toContain(`~/Lazurio-${alias}`);
+      expect(local).toContain(`%USERPROFILE%\\Lazurio-${alias}`);
+      expect(local).toContain(
+        `ssh -n ${alias} '. ~/.profile >/dev/null 2>&1; lazurio device kit --alias ${alias} --file'`,
+      );
+      expect(local).toContain(`scp ${alias}:<`);
+      expect(local).toContain("lazurio device version");
+      const remote = local.indexOf(`](${desktopLink})`);
+      const onRequest = local.indexOf(
+        locale === "cs"
+          ? "Jen když výslovně požádám o vzdálený projekt"
+          : "Only if I explicitly ask for a remote project",
+      );
+      expect(onRequest).toBeGreaterThan(local.indexOf("8. "));
+      expect(remote).toBeGreaterThan(onRequest);
+      expect(prompt).toContain("Settings → Connections → SSH");
+      expect(prompt).toContain(
+        locale === "cs" ? "Kliknutí nech na mně" : "Let me click it",
+      );
+      expect(prompt).toContain(
+        locale === "cs"
+          ? "kliknout ještě jednou"
+          : "click the same link once again",
+      );
+      expect(prompt).toContain(
+        locale === "cs" ? "nikdy SSH alias" : "never the SSH alias",
+      );
+      expect(prompt).toContain("ChatGPT Desktop");
+      expect(prompt).toContain(
+        locale === "cs"
+          ? "prostě názvem Organizace"
+          : "simply name it after the Organization",
+      );
+      expect(prompt).toContain(
+        locale === "cs" ? "osobní projekt" : "personal project",
+      );
+      expect(prompt).toContain(`~/.ssh/${alias}-ed25519`);
+      expect(prompt).toContain(`%USERPROFILE%\\.ssh\\${alias}-ed25519`);
+      expect(prompt).toContain("Tailscale");
+      expect(prompt).not.toMatch(/\{\w+\}/);
+      expect(prompt).not.toContain(
+        organization === "north" ? "lazurio.org.south" : "lazurio.org.north",
+      );
+    }
+  }
+});
+
+test("the rendered Codex link must match this connection and Folder", () => {
+  const base = {
+    state: "ready" as const,
+    alias: "lazurio.org.north.alex",
+    keyPath: "~/.ssh/key",
+    config: "Host lazurio.org.north.alex",
+    knownHosts: "pin",
+  };
+  const codex = {
+    projectPath: "/home/alex/Lazurio",
+    url: "codex://settings/connections/ssh/add?name=lazurio.org.north.alex&projectPath=%2Fhome%2Falex%2FLazurio&enabled=true",
+  };
+  expect(parseComputer(base)).toEqual(base);
+  expect(parseComputer({ ...base, codex })).not.toBeNull();
+  expect(parseComputer({ ...base, codex, localProject: true })).not.toBeNull();
+  expect(parseComputer({ ...base, localProject: false })).toBeNull();
+  expect(parseComputer({ ...base, localProject: "yes" })).toBeNull();
+  for (const url of [
+    "javascript:alert(1)",
+    codex.url.replace("north", "south"),
+    `${codex.url}&name=other`,
+    codex.url.replace("Lazurio", "Other"),
+  ]) {
+    expect(parseComputer({ ...base, codex: { ...codex, url } })).toBeNull();
   }
 });
 
@@ -188,4 +261,45 @@ test("only an answer of the routes' shape is drawn", () => {
       problem: "authorized-keys-symlink",
     }),
   ).toMatchObject({ keys: null, problem: "authorized-keys-symlink" });
+});
+
+test("the laptop handoff works inside ChatGPT Desktop's sandbox: ssh runs outside it with approval, Full access is only recommended", () => {
+  // On Windows the sandbox runs commands as CodexSandboxOffline, which may not
+  // read ~/.ssh and has no network: ssh then reports the alias itself as an
+  // unknown host even though Tailscale works (found on a Windows laptop,
+  // 2026-12-15). Asking to run ssh outside the sandbox up front makes the
+  // setup work in the sandbox; Full access is recommended, never required.
+  for (const locale of ["en", "cs"] as const) {
+    for (const localProject of [true, false]) {
+      const alias = "lazurio.org.north.alex-work";
+      const prompt = sshPrompt(
+        {
+          url: "https://launchpad.alex-work.north.example/settings/ssh",
+          alias,
+          keyPath: `~/.ssh/${alias}-ed25519`,
+          desktopLink: "codex://settings/connections/ssh/add",
+          localProject,
+        },
+        messages(locale),
+      );
+      const rule = prompt.indexOf(
+        locale === "cs"
+          ? "spusť rovnou mimo sandbox ChatGPT Desktopu, s mým schválením"
+          : "outside the ChatGPT Desktop sandbox right away, with my approval",
+      );
+      expect(rule).toBeGreaterThan(-1);
+      // Each command is approved on its own: a lasting approval of the bare
+      // prefix would also let `ssh -o ProxyCommand=…` run a local program
+      // outside the sandbox (review of #1617).
+      expect(prompt).toContain("ssh -o ProxyCommand=…");
+      expect(prompt).not.toMatch(/schválím i další|approve further commands/);
+      // The rule comes before the first ssh command, not as a fallback.
+      expect(rule).toBeLessThan(prompt.indexOf(`ssh ${alias} true`));
+      expect(prompt).toContain(
+        locale === "cs"
+          ? "připojení na něm nesmí záviset: bez něj pokračuj se schvalováním"
+          : "the setup must not depend on it: without it, continue with approvals",
+      );
+    }
+  }
 });

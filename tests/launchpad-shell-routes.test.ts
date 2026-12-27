@@ -16,6 +16,7 @@ import { shellFonts } from "../src/shell/fonts";
 import { toolsEnvironmentOf } from "../src/tools/overview";
 import { folderFixture, writeOrganization } from "./fixtures/catalog-folder";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
+import { freePort } from "./fixtures/ports";
 
 // Decision F36: `/.lazurio/shell.js` and `/.lazurio/fonts/*` are static
 // assets of this executable, served like the page's own (locally without the
@@ -24,19 +25,38 @@ import { organizationWithEntry } from "./fixtures/machine-bindings";
 
 const posixTest = test.skipIf(process.platform === "win32");
 
+// The handover of a fixture Folder is the fixture's own. Without these, the
+// Launchpad reads the live `/etc/lazurio/lazurio.machine.json` of the machine
+// the suite runs on, for the owner's own slug, the tailnet and the services,
+// so on an installed Remote Environment the host's Organization replaces the
+// fixture's (#670). The fixture names none of them, as on a clean runner.
+const fixtureHandover = {
+  ownerKey: async () => null,
+  offlineTailnet: async () => null,
+  serverServices: async () => null,
+};
+
 test("the shell script defines the elements and nothing of a Folder", () => {
   expect(shellSource).toContain('customElements.define("lazurio-rail"');
   expect(shellSource).toContain("lazurio-column-head");
   expect(shellSource).toContain("/.lazurio/shell.json");
-  // No `<lazurio-buddy>` yet: reserved in the contract, not defined.
-  expect(shellSource).not.toContain('define("lazurio-buddy"');
+  // `<lazurio-buddy>` since decision F56: where the guide draws, which it
+  // does only on a page that hands over its explanations (`provideGuides`).
+  expect(shellSource).toContain('customElements.define("lazurio-buddy"');
+  expect(shellSource).toContain("provideGuides");
 });
 
 posixTest(
   "locally: the script and fonts without the token, the document only with it",
   async () => {
     await folderFixture(async (folder) => {
-      const app = await startLaunchpad(folder);
+      const app = await startLaunchpad(
+        folder,
+        undefined,
+        undefined,
+        undefined,
+        fixtureHandover,
+      );
       const session = new URL(app.url);
       const token = session.hash.slice(1);
       try {
@@ -170,7 +190,7 @@ posixTest(
         undefined,
         undefined,
         undefined,
-        {},
+        fixtureHandover,
         toolsEnvironmentOf(
           { PATH: join(home, "bin"), HOME: home },
           process.platform,
@@ -247,9 +267,7 @@ posixTest(
     await mkdir(folder, { mode: 0o700 });
     await mkdir(join(folder, "organizations"), { mode: 0o755 });
     await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-    const probe = Bun.serve({ port: 0, fetch: () => new Response("") });
-    const port = probe.port ?? 0;
-    probe.stop(true);
+    const port = freePort();
     const preset = "hosted-organization-personal";
     const machine = organizationWithEntry(port);
     await initializeHandoverFolder(folder, {
@@ -265,6 +283,7 @@ posixTest(
         "__Secure-lazurio-workspace=valid"
           ? new Response("ok")
           : new Response("no", { status: 401 }),
+      ...fixtureHandover,
     });
     const base = `http://127.0.0.1:${port}`;
     const host = "launchpad.workspace.example.lazurio.io";
@@ -329,6 +348,7 @@ posixTest(
       expect(await answered.json()).toEqual({
         kind: "organization-owner",
         owner: false,
+        member: false,
       });
       // The Steward's question of "Přístup k modulu" (S15): the same.
       const maintain = `${base}/api/organizations/example/modules/deals/maintain`;
@@ -357,9 +377,7 @@ posixTest(
     await mkdir(folder, { mode: 0o700 });
     await mkdir(join(folder, "organizations"), { mode: 0o755 });
     await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-    const probe = Bun.serve({ port: 0, fetch: () => new Response("") });
-    const port = probe.port ?? 0;
-    probe.stop(true);
+    const port = freePort();
     const preset = "hosted-organization-personal";
     // An entry Machines would not issue (not `<app>.<base>.lazurio.io`): its
     // Environment has no identity, so the document fails closed instead of
@@ -373,6 +391,7 @@ posixTest(
     });
     const app = await startLaunchpad(folder, undefined, undefined, undefined, {
       fetcher: async () => new Response("ok"),
+      ...fixtureHandover,
     });
     const base = `http://127.0.0.1:${port}`;
     const valid = {
@@ -427,7 +446,13 @@ posixTest(
         displayName: "\u{1F680}".repeat(65),
         modules: [{ id: "site" }],
       });
-      const app = await startLaunchpad(folder);
+      const app = await startLaunchpad(
+        folder,
+        undefined,
+        undefined,
+        undefined,
+        fixtureHandover,
+      );
       const session = new URL(app.url);
       const token = session.hash.slice(1);
       try {

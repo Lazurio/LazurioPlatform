@@ -1,22 +1,45 @@
+import { composioDashboard } from "../integrations/composio-source";
 import { executorToolName, vaultToolName } from "../tools/catalog";
 import { toolIcons } from "../tools/icons";
 import type { ToolOverview, ToolsOverview } from "../tools/overview";
 import type { ToolSignIn } from "../tools/status";
 import { appMark } from "./app-mark";
+import {
+  composioNameStep,
+  composioScene,
+  composioStepMarker,
+} from "./composio-scene";
+import { codeBox, deviceCodeBlock, pageButton } from "./device-code-block";
 import { createExecutorPanel } from "./executor-panel";
 import type { MessageKey } from "./messages";
+import { integrationsPath } from "./routes";
 import {
   answerWithin,
-  autoEnable,
+  type ComposioDialogView,
+  composioConnectedLine,
+  composioDialogView,
+  composioPollDelay,
+  composioPollNext,
+  composioSignInText,
   connectionLine,
+  createLoginPoll,
   curatedActions,
   currentNotes,
+  ghCodeText,
+  gitIdentityNote,
+  heldLine,
   installOutcome,
+  type LoginFlowState,
   type LoginPhase,
+  type LoginPoll,
   type LoginView,
   loginAnswerMs,
+  loginCancelOffered,
+  loginCloseAction,
   loginEndMessage,
+  loginFlowState,
   loginLink,
+  loginPollGivenUp,
   loginProgress,
   loginStepOrder,
   loginSteps,
@@ -26,24 +49,29 @@ import {
   nextSelection,
   noteDraftView,
   noticeHolds,
-  organizationChoices,
   organizationDetails,
   organizationView,
   parseLoginState,
   parseToolsOverview,
   qrImageSource,
+  revealControl,
   signedInMessage,
+  signInMode,
   sourceLink,
   sshOutcome,
   type ToolChange,
+  type ToolGuideTargets,
   type ToolNotice,
   takesNote,
   teamInstallOutcome,
   toolChangeOutcome,
   toolDescription,
   toolGroups,
+  toolGuideTargets,
   toolNoticeView,
   toolStatusView,
+  updateAction,
+  updateOutcome,
 } from "./tools-view";
 import { fill } from "./update-view";
 import { createVaultPanel } from "./vault-panel";
@@ -53,6 +81,9 @@ type Post = (
   path: string,
   body: unknown,
 ) => Promise<{ value: unknown; ok: boolean }>;
+
+// How long the row of a tool this page was opened for stays marked.
+const revealMs = 2_400;
 
 // The tools section of the page (decision F18). The server derives every
 // fact; the browser shows it as text and sends back the full next selection
@@ -68,9 +99,28 @@ export function createToolsPanel(
     copy: () => Copy;
     /** Share the same observation with Apps, including failed reads. */
     observed: (overview: ToolsOverview | null) => void;
+    /** Called after the tools are drawn, with what the guide of the page's
+     * "?" can point at now (`toolGuideTargets`), null while the tools are
+     * not read (decision F56's addendum (2) of 2026-10-18). */
+    drawn?: (targets: ToolGuideTargets | null) => void;
     /** The Folder changed through this panel: the rest of the page reloads,
      * and that reload refreshes this panel too. */
     changed: () => Promise<void>;
+    /** Whether this Environment has no Nástroje (a public Environment,
+     * decision F55): nothing is read, so nothing is offered. */
+    absent?: () => boolean;
+    /** A sign-in this page holds started, moved from waiting for the person
+     * to finishing, or ended (`running`), its window open or closed (#516):
+     * Začínáme says it. */
+    signInsChanged?: () => void;
+    /** Composio's dialog read that Composio works in the organization it
+     * should (#1423): Začínáme and Integrace read that verdict too, so no
+     * place still says the organization is missing. */
+    composioConnected?: () => void;
+    /** Whether this Environment's GitHub is its persona's (the Automated
+     * Environment): gh's code is confirmed with the persona's account
+     * (`ghCodeText`). */
+    persona?: () => boolean;
   }>,
 ) {
   const find = <T extends HTMLElement>(selector: string): T => {
@@ -79,7 +129,6 @@ export function createToolsPanel(
     return element;
   };
   const groups = find<HTMLDivElement>("#tools-groups");
-  const shared = find<HTMLParagraphElement>("#tools-shared");
   const announce = find<HTMLParagraphElement>("#tools-announce");
   const refreshButton = find<HTMLButtonElement>("#tools-refresh");
   const mcpButton = find<HTMLButtonElement>("#tools-mcp");
@@ -96,45 +145,22 @@ export function createToolsPanel(
   const loginStatus = find<HTMLParagraphElement>("#tools-login-status");
   const loginBody = find<HTMLDivElement>("#tools-login-body");
   const loginClose = find<HTMLButtonElement>("#tools-login-close");
-  // The Environment vault's row and dialog (decision F43): its own state,
-  // read beside the tools; a connect that reaches "Připojeno" turns the
-  // agents' switch on, as a completed sign-in does.
+  const loginFoot = find<HTMLDivElement>("#tools-login-foot");
+  const loginCancel = find<HTMLButtonElement>("#tools-login-cancel");
+  // The Environment's own vault (decision F53): its own state, read beside
+  // the tools; the Environment sets it up itself, and the setup in which the
+  // vault becomes ready turns the agents' switch on in the Folder, once per
+  // vault (never this page, so a person's "off" stays). A setup this page
+  // followed that ends connected may have changed the Folder: the whole page
+  // reads it again.
   const vault = createVaultPanel({
     post: options.post,
     copy: options.copy,
     changed: () => render(),
     connected: () => {
-      // Connecting is the next act on the row: the notice before it ends.
+      // The setup is the next act on the row: the notice before it ends.
       endNotice(vaultToolName);
-      void refresh().then(() => {
-        const tool = overview?.tools.find(
-          (entry) => entry.name === vaultToolName,
-        );
-        if (tool !== undefined && tool.tier !== "required" && !tool.enabled)
-          void toggle(tool, true);
-      });
-    },
-    // Disconnecting is the vault's sign-out: the notice before it ends too.
-    disconnected: () => endNotice(vaultToolName),
-    agent: () => {
-      const tool = overview?.tools.find(
-        (entry) => entry.name === vaultToolName,
-      );
-      if (tool === undefined) return;
-      const copy = options.copy();
-      openPrompt(
-        fill(copy.toolsPromptTitle, { name: tool.name }),
-        copy.toolsPromptHint,
-        tool.prompt,
-        groups.querySelector<HTMLElement>(
-          `[data-tool="${tool.name}"][data-control="agent"]`,
-        ) ?? mcpButton,
-      );
-    },
-    // Not while another dialog took over (the agent's prompt).
-    focus: () => {
-      if (!busy && !dialog.open && !loginDialog.open)
-        focusRow({ name: vaultToolName, control: "vault" });
+      void reloadPage();
     },
   });
 
@@ -156,6 +182,8 @@ export function createToolsPanel(
   let overview: ToolsOverview | null = null;
   let failed = false;
   let busy = false;
+  // Shown from the Launchpad's older reading while it reads anew.
+  let checking = false;
   let sequence = 0;
   // The sign-ins are probed only on the first read and on Refresh status (a
   // probe may contact the provider); other reads keep the last answer.
@@ -174,6 +202,10 @@ export function createToolsPanel(
   }
   let focus: { name: string; control: string } | null = null;
   let opener: HTMLElement | null = null;
+  // A tool this page was opened for from elsewhere (`reveal`): waiting for
+  // its row to be drawn, then marked for a moment.
+  let revealing: string | null = null;
+  let revealed: Readonly<{ name: string; until: number }> | null = null;
 
   const element = <K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -262,10 +294,18 @@ export function createToolsPanel(
     );
   });
 
-  // The curated install and login of one tool in the dialog (decision
-  // F19). The browser holds the login through its session handle; closing
-  // the dialog cancels a running login. Everything shown is text, the QR
-  // code an image of the server's own drawing.
+  // The curated install and login of one tool in the dialog (decision F19,
+  // its addendum of 2026-10-19, #516). The browser holds each sign-in
+  // through its session handle, one per tool. Closing the dialog (its ×,
+  // Escape) never ends a sign-in that starts or runs: it is detached
+  // (`loginCloseAction`), the page polls on, and its end runs as it would
+  // with the dialog open; opening the same tool's sign-in again shows it
+  // instead of starting another, which would replace it on the server. Only
+  // "Zrušit", offered while a code, link or QR waits for the person
+  // (`loginCancelOffered`), cancels. A poll that gets no answer ends
+  // nothing: the page asks again until the session's own end has passed.
+  // Everything shown is text, the QR code an image of the server's own
+  // drawing; a detached sign-in keeps no code, link or QR in the page.
   type Flow = {
     tool: ToolOverview;
     /** Install and sign in, sign in, or link the SSH key of a signed-in gh. */
@@ -276,16 +316,59 @@ export function createToolsPanel(
     phase: LoginPhase;
     failedAt: "installing" | "waiting" | "linking";
     handle: string | null;
+    /** The one poll loop of its session (`createLoginPoll`), across its
+     * window hiding and showing again. */
+    poll: LoginPoll | null;
+    /** Composio's reading of its organizations after the sign-in. */
     timer: ReturnType<typeof setTimeout> | null;
     turn: number;
+    /** What the dialog draws now (a challenge's key, `linking`), null when
+     * nothing is drawn: always null while the dialog is closed. */
     challenge: string | null;
     qr: HTMLImageElement | null;
+    /** The status line as last said, drawn again when the dialog shows the
+     * sign-in again. */
+    status: string;
+    /** When the server ends the session by itself at the latest (its
+     * `expiresAt`, in ms). */
+    expiresAt: number | null;
+    /** What `running` last said of it. */
+    reported: LoginFlowState | null;
+    /** Composio after its sign-in: what its organizations say, read again
+     * while the person has something to do in Composio. */
+    composio?: ComposioWatch;
   };
+  type ComposioWatch = {
+    account: string | null;
+    /** Readings since the view last changed (the wait grows with them). */
+    attempt: number;
+    reading: boolean;
+    view: ComposioDialogView | null;
+    key: string | null;
+  };
+  /** The sign-ins this page holds, one per tool: the one the dialog shows
+   * and those it was closed on while they ran (#516). */
+  const flows = new Map<string, Flow>();
+  /** The sign-in the dialog shows, while it is open. */
   let flow: Flow | null = null;
   let loginOpener: { name: string; control: string } | null = null;
+  /** Still the page's sign-in of its tool. */
+  const live = (current: Flow) => flows.get(current.tool.name) === current;
+  /** The one the dialog shows now. */
+  const visible = (current: Flow) => flow === current;
 
-  function renderSteps() {
-    if (flow === null) return;
+  /** Its row and Začínáme hear when a sign-in starts, moves on or ends
+   * (`running`). */
+  function report(current: Flow) {
+    const state = live(current) ? loginFlowState(current.phase) : null;
+    if (state === current.reported) return;
+    current.reported = state;
+    render();
+    options.signInsChanged?.();
+  }
+
+  function renderSteps(current: Flow) {
+    if (!visible(current)) return;
     const copy = options.copy();
     const keys = {
       done: "toolsStepDone",
@@ -297,12 +380,16 @@ export function createToolsPanel(
       ...loginSteps(
         loginStepOrder({
           mode:
-            flow.mode === "ssh" ? "ssh" : flow.install ? "install" : "login",
-          tool: flow.tool.name,
-          refresh: flow.refresh,
+            current.mode === "ssh"
+              ? "ssh"
+              : current.install
+                ? "install"
+                : "login",
+          tool: current.tool.name,
+          refresh: current.refresh,
         }),
-        flow.phase,
-        flow.failedAt,
+        current.phase,
+        current.failedAt,
         copy,
       ).map((step) => {
         const item = element(
@@ -316,24 +403,107 @@ export function createToolsPanel(
       }),
     );
   }
-  function phase(next: LoginPhase, status: string) {
-    if (flow === null) return;
-    flow.phase = next;
-    renderSteps();
-    if (loginStatus.textContent !== status) loginStatus.textContent = status;
+  /** The status line, with the waiting mark while the sign-in is under way
+   * (installing, waiting for the person, finishing): it runs, also when
+   * the window is closed. */
+  function drawStatus(current: Flow) {
+    if (!visible(current)) return;
+    loginStatus.classList.remove("is-connected");
+    const finishing =
+      current.phase === "installing" ||
+      current.phase === "waiting" ||
+      current.phase === "linking";
+    if (
+      loginStatus.textContent === current.status &&
+      (loginStatus.querySelector(".spinner") !== null) === finishing
+    )
+      return;
+    if (!finishing) {
+      loginStatus.textContent = current.status;
+      return;
+    }
+    const spinner = element("span", "spinner");
+    spinner.setAttribute("aria-hidden", "true");
+    loginStatus.replaceChildren(spinner, element("span", "", current.status));
   }
-  function stopPolling() {
-    if (flow?.timer) clearTimeout(flow.timer);
-    if (flow) flow.timer = null;
+  /** "Zrušit" in the dialog's foot, only while a code, link or QR waits. */
+  function drawFoot(current: Flow) {
+    if (!visible(current)) return;
+    loginFoot.hidden = !loginCancelOffered({
+      phase: current.phase,
+      challenge: current.challenge !== null && current.challenge !== "linking",
+    });
+  }
+  function phase(current: Flow, next: LoginPhase, status: string) {
+    current.phase = next;
+    current.status = status;
+    renderSteps(current);
+    drawStatus(current);
+    drawFoot(current);
+    report(current);
+  }
+  function stopPolling(current: Flow) {
+    current.poll?.stop();
+    current.poll = null;
+    if (current.timer) clearTimeout(current.timer);
+    current.timer = null;
+  }
+
+  /** The dialog on `current`, focused on its title. */
+  function showDialog(current: Flow) {
+    const copy = options.copy();
+    flow = current;
+    loginOpener = {
+      name: current.tool.name,
+      control: current.mode === "ssh" ? "link-ssh" : "curated",
+    };
+    loginHeading.textContent = loginTitle(
+      current.tool.name,
+      current.mode,
+      copy,
+    );
+    loginClose.title = copy.toolsClose;
+    loginStatus.textContent = "";
+    loginBody.replaceChildren();
+    loginFoot.hidden = true;
+    if (typeof loginDialog.showModal === "function") loginDialog.showModal();
+    else loginDialog.setAttribute("open", "");
+    loginHeading.focus();
   }
 
   function openLogin(tool: ToolOverview, mode: "install" | "login" | "ssh") {
+    // The same tool's sign-in runs already, its window closed meanwhile:
+    // show it, never start another, which would replace it (#516).
+    const running = flows.get(tool.name);
+    if (running !== undefined) {
+      reattach(running);
+      return;
+    }
     const copy = options.copy();
-    loginOpener = {
-      name: tool.name,
-      control: mode === "ssh" ? "link-ssh" : "curated",
-    };
-    flow = {
+    const current = showLogin(tool, mode);
+    if (overview?.sharedEnvironment === true) {
+      // Everyone on a shared Environment uses what is signed in here. The
+      // dialog's status says it once; the page already shows the same note.
+      phase(current, "confirm", copy.toolsShared);
+      const go = element("button", "", copy.toolsLoginContinue);
+      go.type = "button";
+      go.addEventListener("click", () => void begin(current));
+      const row = element("p", "tool-actions");
+      row.append(go);
+      loginBody.replaceChildren(row);
+      go.focus();
+      return;
+    }
+    void begin(current);
+  }
+
+  /** The dialog of a tool's sign-in, open and empty, with its flow: the
+   * page's sign-in of its tool from now on. */
+  function showLogin(
+    tool: ToolOverview,
+    mode: "install" | "login" | "ssh",
+  ): Flow {
+    const current: Flow = {
       tool,
       mode,
       install: mode === "install",
@@ -346,44 +516,50 @@ export function createToolsPanel(
             ? "linking"
             : "waiting",
       handle: null,
+      poll: null,
       timer: null,
       turn: 0,
       challenge: null,
       qr: null,
+      status: "",
+      expiresAt: null,
+      reported: null,
     };
-    loginHeading.textContent = loginTitle(tool.name, mode, copy);
-    loginStatus.textContent = "";
-    loginBody.replaceChildren();
-    if (typeof loginDialog.showModal === "function") loginDialog.showModal();
-    else loginDialog.setAttribute("open", "");
-    loginHeading.focus();
-    if (overview?.sharedEnvironment === true) {
-      // Everyone on a shared Environment uses what is signed in here. The
-      // dialog's status says it once; the page already shows the same note.
-      phase("confirm", copy.toolsShared);
-      const go = element("button", "", copy.toolsLoginContinue);
-      go.type = "button";
-      go.addEventListener("click", () => void begin());
-      const row = element("p", "tool-actions");
-      row.append(go);
-      loginBody.replaceChildren(row);
-      go.focus();
-      return;
-    }
-    void begin();
+    flows.set(tool.name, current);
+    showDialog(current);
+    return current;
   }
 
-  async function begin() {
-    const current = flow;
-    if (current === null) return;
+  /** The dialog on a sign-in this page runs, its window closed before: its
+   * steps and status as they stand, and its state read at once, which
+   * draws its code, link or QR again (#516). */
+  function reattach(current: Flow) {
+    const copy = options.copy();
+    current.challenge = null;
+    current.qr = null;
+    showDialog(current);
+    renderSteps(current);
+    drawStatus(current);
+    if (current.phase === "linking")
+      loginBody.replaceChildren(
+        element("p", "tools-muted", copy.toolsLoginFinishingDetail),
+      );
+    // Its state at once, from its one poll loop: an answer under way counts
+    // as it comes, and no second loop starts.
+    current.poll?.now();
+  }
+
+  async function begin(current: Flow) {
+    if (!live(current)) return;
     const copy = options.copy();
     const name = current.tool.name;
     if (current.install) {
       current.failedAt = "installing";
-      phase("installing", fill(copy.toolsInstalling, { name }));
-      loginBody.replaceChildren(
-        element("p", "", fill(copy.toolsInstalling, { name })),
-      );
+      phase(current, "installing", fill(copy.toolsInstalling, { name }));
+      if (visible(current))
+        loginBody.replaceChildren(
+          element("p", "", fill(copy.toolsInstalling, { name })),
+        );
       let value: unknown = null;
       try {
         ({ value } = await options.post("/api/tools/install", { tool: name }));
@@ -395,23 +571,29 @@ export function createToolsPanel(
         endNotice(name);
         void refresh();
       }
-      if (flow !== current) return;
+      // Closed while it installed: the sign-in does not start.
+      if (!live(current)) return;
       if (!outcome.ok)
-        return loginFailed(outcome.message, outcome.agent, outcome.detail);
+        return loginFailed(
+          current,
+          outcome.message,
+          outcome.agent,
+          outcome.detail,
+        );
       current.install = true;
-      loginBody.replaceChildren(
-        element("p", "", outcome.message),
-        ...(outcome.detail === undefined ? [] : [folded(outcome.detail)]),
-      );
+      if (visible(current))
+        loginBody.replaceChildren(
+          element("p", "", outcome.message),
+          ...(outcome.detail === undefined ? [] : [folded(outcome.detail)]),
+        );
     }
-    await startLogin();
+    await startLogin(current);
   }
 
-  async function startLogin(phone?: string) {
-    const current = flow;
-    if (current === null) return;
+  async function startLogin(current: Flow, phone?: string) {
+    if (!live(current)) return;
     const copy = options.copy();
-    stopPolling();
+    stopPolling(current);
     const ssh = current.mode === "ssh";
     current.failedAt = ssh ? "linking" : "waiting";
     current.challenge = null;
@@ -421,8 +603,9 @@ export function createToolsPanel(
     // The status names the step; the detail, never the same sentence, says
     // what happens and how long at most.
     const progress = loginProgress(null, copy);
-    phase(ssh ? "linking" : "waiting", progress.status);
+    phase(current, ssh ? "linking" : "waiting", progress.status);
     if (
+      visible(current) &&
       !ssh &&
       progress.detail !== null &&
       (loginBody.childElementCount === 0 || phone === undefined)
@@ -436,81 +619,105 @@ export function createToolsPanel(
       }),
       loginAnswerMs,
     );
-    if (flow !== current || current.turn !== turn) return;
-    if (!answer.answered) return loginFailed(copy.toolsLoginNoAnswer, false);
-    accept(answer.value);
+    // Closed meanwhile, the sign-in goes on: its answer is taken still.
+    if (!live(current) || current.turn !== turn) return;
+    if (!answer.answered)
+      return loginFailed(current, copy.toolsLoginNoAnswer, false);
+    accept(current, answer.value);
   }
 
-  function schedulePoll() {
-    const current = flow;
-    if (current === null || current.handle === null) return;
-    const turn = current.turn;
-    const handle = current.handle;
-    current.timer = setTimeout(async () => {
-      const answer = await answerWithin(
-        options.post("/api/tools/login/poll", {
-          tool: current.tool.name,
-          session: handle,
-        }),
-        loginAnswerMs,
-      );
-      if (flow !== current || current.turn !== turn) return;
-      if (!answer.answered) {
-        // The session is not left running without anyone to watch it.
-        void options
-          .post("/api/tools/login/cancel", {
-            tool: current.tool.name,
-            session: handle,
-          })
-          .catch(() => undefined);
-        return loginFailed(options.copy().toolsLoginNoAnswer, false);
-      }
-      accept(answer.value);
-    }, 2_000);
+  /** The poll loop of the session of the current start: made once, on its
+   * first pending answer, and asked to poll on after each answer. */
+  function pollOn(current: Flow) {
+    if (!live(current) || current.handle === null) return;
+    if (current.poll === null) {
+      const turn = current.turn;
+      const handle = current.handle;
+      const loop = createLoginPoll({
+        ask: () =>
+          answerWithin(
+            options.post("/api/tools/login/poll", {
+              tool: current.tool.name,
+              session: handle,
+            }),
+            loginAnswerMs,
+          ),
+        answered: (answer) => {
+          if (!live(current) || current.turn !== turn || current.poll !== loop)
+            return;
+          // A poll without an answer ends nothing (#516): the session goes
+          // on by itself on the server, so the page asks again, until the
+          // session's own end has surely passed.
+          if (!answer.answered || answer.value === null) {
+            if (loginPollGivenUp(current.expiresAt, Date.now()))
+              return loginFailed(
+                current,
+                options.copy().toolsLoginNoAnswer,
+                false,
+              );
+            loop.schedule();
+            return;
+          }
+          accept(current, answer.value);
+        },
+      });
+      current.poll = loop;
+    }
+    current.poll.schedule();
   }
 
-  function accept(value: unknown) {
-    const current = flow;
-    if (current === null) return;
+  function accept(current: Flow, value: unknown) {
+    if (!live(current)) return;
     const copy = options.copy();
     const state = parseLoginState(value);
     if (state === null || state.tool !== current.tool.name)
-      return loginFailed(copy.toolsLoginUnreadable, false);
+      return loginFailed(current, copy.toolsLoginUnreadable, false);
     if (state.kind === "pending") {
       current.handle = state.session;
+      const expires = Date.parse(state.expiresAt);
+      if (Number.isFinite(expires)) current.expiresAt = expires;
       if (state.step === "ssh-key") {
-        // Signed in: the SSH key of this Machine is being linked.
+        // Signed in: the SSH key of this Environment is being linked. The
+        // dialog never says connected before the proof passed, and says
+        // that its window may be closed.
         current.failedAt = "linking";
+        const progress = loginProgress(state, copy);
         if (current.challenge !== "linking") {
           current.challenge = "linking";
           current.qr = null;
-          // The status line carries the sentence; the body stays empty.
-          loginBody.replaceChildren();
+          if (visible(current))
+            loginBody.replaceChildren(
+              element("p", "tools-muted", progress.detail ?? ""),
+            );
         }
-        phase("linking", copy.toolsLoginLinking);
+        phase(current, "linking", progress.status);
       } else {
         if (current.mode === "ssh" && state.challenge !== undefined)
           current.refresh = true;
         current.failedAt = "waiting";
         // Nothing to act on yet: the status still says it is starting and
         // the detail below stays.
-        phase("waiting", loginProgress(state, copy).status);
-        showChallenge(state);
+        phase(current, "waiting", loginProgress(state, copy).status);
+        showChallenge(current, state);
+        drawFoot(current);
       }
-      schedulePoll();
+      pollOn(current);
       return;
     }
     current.handle = null;
-    if (state.kind === "signed-in") return signedIn(state);
+    if (state.kind === "signed-in") return signedIn(current, state);
     const end = loginEndMessage(state, copy);
-    loginFailed(end.message, end.agent);
+    loginFailed(current, end.message, end.agent);
   }
 
-  // Draws the challenge once; a rotated QR code only replaces the image, so
-  // a phone number being typed stays where it is.
-  function showChallenge(state: Extract<LoginView, { kind: "pending" }>) {
-    const current = flow;
-    if (current === null) return;
+  // Draws the challenge once, only into the open dialog; a rotated QR code
+  // only replaces the image, so a phone number being typed stays where it
+  // is.
+  function showChallenge(
+    current: Flow,
+    state: Extract<LoginView, { kind: "pending" }>,
+  ) {
+    if (!visible(current)) return;
     const copy = options.copy();
     const challenge = state.challenge;
     if (challenge === undefined) return;
@@ -530,48 +737,25 @@ export function createToolsPanel(
       if (source !== null) current.qr.src = source;
       return;
     }
-    const code = (value: string, label: string) => {
-      const box = element("p", "tools-code");
-      box.setAttribute("aria-label", `${label}: ${value.split("").join(" ")}`);
-      box.textContent = value;
-      return box;
-    };
-    // The provider's page, as the dialog's primary button (the
-    // wireframe's "Otevřít GitHub"), in a new tab.
-    const link = (href: string, label: string) => {
-      const anchor = element("a", "button primary tools-open", label);
-      anchor.href = href;
-      anchor.target = "_blank";
-      anchor.rel = "noopener noreferrer";
-      const row = element("p", "tool-actions");
-      row.append(anchor);
-      return row;
-    };
     if (challenge.kind === "device-code") {
-      const url = loginLink(challenge.url, "github.com");
-      // The code and a button that copies it, only when the person clicks.
-      const row = element("div", "tools-code-row");
-      const copyCode = element("button", "", copy.toolsLoginCopyCode);
-      copyCode.type = "button";
-      copyCode.addEventListener("click", () => {
-        void navigator.clipboard.writeText(challenge.code).then(
-          () => {
-            copyCode.textContent = copy.toolsLoginCodeCopied;
-          },
-          () => undefined,
-        );
-      });
-      row.append(code(challenge.code, copy.toolsLoginCodeLabel), copyCode);
+      // The code with its copy button and GitHub's page, the same block as
+      // ChatGPT's sign-in by code in Začínáme (device-code-block.ts).
       loginBody.replaceChildren(
         element(
           "p",
           "",
-          current.mode === "ssh"
-            ? copy.toolsLoginRefreshText
-            : copy.toolsLoginGhText,
+          ghCodeText(copy, current.mode, options.persona?.() === true),
         ),
-        row,
-        ...(url === null ? [] : [link(url, copy.toolsLoginGhLink)]),
+        ...deviceCodeBlock({
+          code: challenge.code,
+          url: loginLink(challenge.url, "github.com"),
+          labels: {
+            code: copy.toolsLoginCodeLabel,
+            copy: copy.toolsLoginCopyCode,
+            copied: copy.toolsLoginCodeCopied,
+            open: copy.toolsLoginGhLink,
+          },
+        }),
         element("p", "tools-muted", copy.toolsLoginGhHint),
       );
       return;
@@ -579,22 +763,26 @@ export function createToolsPanel(
     if (challenge.kind === "url") {
       const url = loginLink(challenge.url, "dashboard.composio.dev");
       loginBody.replaceChildren(
-        element("p", "", copy.toolsLoginComposioText),
-        ...(url === null ? [] : [link(url, copy.toolsLoginComposioLink)]),
+        element(
+          "p",
+          "",
+          composioSignInText(copy, overview?.sharedEnvironment === true),
+        ),
+        ...(url === null ? [] : [pageButton(url, copy.toolsLoginComposioLink)]),
       );
       return;
     }
     if (challenge.kind === "pair-code") {
       const again = element("button", "", copy.toolsLoginQrAgain);
       again.type = "button";
-      again.addEventListener("click", () => void startLogin());
+      again.addEventListener("click", () => void startLogin(current));
       const row = element("p", "tool-actions");
       row.append(again);
       const label = fill(copy.toolsLoginPairLabel, { phone: challenge.phone });
       loginBody.replaceChildren(
         element("p", "", copy.toolsLoginPairText),
         element("p", "tools-muted", label),
-        code(challenge.code, label),
+        codeBox(challenge.code, label),
         row,
       );
       return;
@@ -611,11 +799,11 @@ export function createToolsPanel(
       source === null
         ? element("p", "tools-warning", copy.toolsLoginUnreadable)
         : image,
-      phoneForm(),
+      phoneForm(current),
     );
   }
 
-  function phoneForm(): HTMLElement {
+  function phoneForm(current: Flow): HTMLElement {
     const copy = options.copy();
     const form = element("form", "tools-phone");
     const title = element("p", "", copy.toolsLoginPhoneTitle);
@@ -640,7 +828,7 @@ export function createToolsPanel(
         input.focus();
         return;
       }
-      void startLogin(number.startsWith("+") ? number : `+${number}`);
+      void startLogin(current, number.startsWith("+") ? number : `+${number}`);
     });
     const row = element("p", "tool-actions");
     row.append(submit);
@@ -669,43 +857,101 @@ export function createToolsPanel(
     return more;
   }
 
-  // A sign-in completed in this Launchpad session turns "Používají agenti"
-  // on (Matěj 2026-10-04), after the reading that follows it, so the change
-  // is made at the current revision; never for a tool signed in before.
-  function afterSignIn(name: string, state: LoginView) {
-    void refresh({ signIn: true }).then(() => {
-      const tool = overview?.tools.find((entry) => entry.name === name);
-      if (tool !== undefined && autoEnable(tool, state))
-        void toggle(tool, true);
-    });
+  // A completed sign-in is read again with its row. Its "Používají agenti"
+  // is on by then where it follows the sign-in (Matěj 2026-10-04): the
+  // Launchpad turns it on as the sign-in ends and answers the outcome after
+  // that (F19's addendum of 2026-10-28, #682), so the page never changes
+  // the Folder for it and a page closed meanwhile misses nothing.
+  function afterSignIn() {
+    void refresh({ signIn: true });
   }
 
-  function signedIn(state: LoginView) {
-    const current = flow;
-    if (current === null) return;
+  /** A sign-in that ended while its window was closed (#516): the page
+   * holds it no more, and its row and Začínáme read where it ended (with
+   * `read`; a completed one is read by `afterSignIn`). */
+  function endDetached(current: Flow, read: boolean) {
+    stopPolling(current);
+    if (live(current)) flows.delete(current.tool.name);
+    report(current);
+    if (read) void refresh({ signIn: true });
+  }
+
+  function signedIn(current: Flow, state: LoginView) {
     const copy = options.copy();
-    stopPolling();
+    stopPolling(current);
     // A sign-in is the next act on the row: the notice before it ends, and
     // the reading that follows draws the row as it is now.
     endNotice(current.tool.name);
     // gh: signed in is complete only with the SSH key linked (decision F19,
     // addendum 2026-09-28); otherwise the linking step did not finish.
     const ssh = sshOutcome(state, copy);
+    // The Git identity the sign-in set, or that it could not (F19, addendum
+    // 2026-10-14): a missing one is said aloud, a set one is for support.
+    const identity = gitIdentityNote(state, copy);
     if (ssh !== null && !ssh.linked) {
       current.failedAt = "linking";
-      loginFailed(`${ssh.message} ${ssh.detail}`, true);
-      void refresh({ signIn: true });
+      // Closed meanwhile, `loginFailed` reads the row again itself.
+      if (visible(current)) void refresh({ signIn: true });
+      loginFailed(
+        current,
+        [
+          ssh.message,
+          ssh.detail,
+          identity?.set === false ? identity.message : "",
+        ]
+          .filter((part) => part !== "")
+          .join(" "),
+        true,
+      );
+      return;
+    }
+    // Its window was closed meanwhile (#516): it ends as it would with the
+    // window open, said by its row and Začínáme.
+    if (!visible(current)) {
+      endDetached(current, false);
+      afterSignIn();
       return;
     }
     if (ssh !== null) {
-      phase("signed-in", ssh.message);
+      phase(current, "signed-in", ssh.message);
       // Which key it uses is for support: folded.
-      loginBody.replaceChildren(folded(ssh.detail), doneRow());
-      afterSignIn(current.tool.name, state);
+      loginBody.replaceChildren(
+        ...(identity?.set === false
+          ? [element("p", "tools-muted", identity.message)]
+          : []),
+        folded(
+          identity?.set === true
+            ? `${ssh.detail} ${identity.message}`
+            : ssh.detail,
+        ),
+        doneRow(),
+      );
+      afterSignIn();
+      return;
+    }
+    if (current.tool.name === "composio") {
+      // No "Connected as …" here: the organization the sign-in named may
+      // not be the one the reading makes current (decision F42, addendum
+      // (2) of 2026-10-13, note of 2026-10-17). The organizations decide
+      // what the dialog shows.
+      phase(current, "signed-in", copy.toolsComposioOrgLoading);
+      loginBody.replaceChildren();
+      current.composio = {
+        account:
+          state.kind === "signed-in" && state.account !== undefined
+            ? state.account
+            : null,
+        attempt: 0,
+        reading: false,
+        view: null,
+        key: null,
+      };
+      void readComposio(current);
+      afterSignIn();
       return;
     }
     const message = signedInMessage(state, copy);
-    phase("signed-in", message);
+    phase(current, "signed-in", message);
     // The status line above already says it; the body adds what follows.
     loginBody.replaceChildren(
       ...(current.tool.name === "wacli" &&
@@ -714,49 +960,199 @@ export function createToolsPanel(
         : []),
       doneRow(),
     );
-    if (current.tool.name === "composio") void organizations();
     // The card's sign-in line follows.
-    afterSignIn(current.tool.name, state);
+    afterSignIn();
   }
 
-  async function organizations() {
-    const current = flow;
-    if (current === null) return;
-    const copy = options.copy();
-    const box = element("div", "tools-orgs");
-    const status = element("p", "tools-muted", copy.toolsComposioOrgLoading);
-    status.setAttribute("aria-live", "polite");
-    box.append(status);
-    loginBody.insertBefore(box, loginBody.querySelector(".tools-login-done"));
-    let value: unknown = null;
-    try {
-      ({ value } = await options.post("/api/tools/composio/organizations", {}));
-    } catch {}
+  // Composio after its sign-in (decision F42, addendum (2) of 2026-10-13,
+  // note of 2026-10-17): the dialog asks only for what the person still has
+  // to do in Composio, with one button there, and reads the organizations
+  // again by itself until it is done: the reading makes the organization of
+  // the Organization's name current as soon as it exists. It reads at a calm
+  // pace that grows while nothing changes, not while the page is hidden, at
+  // once when the page shows again, and never once connected or closed.
+  async function readComposio(current: Flow) {
+    const watch = current.composio;
+    if (watch === undefined || watch.reading) return;
+    watch.reading = true;
+    if (current.timer) clearTimeout(current.timer);
+    current.timer = null;
+    const answer = await answerWithin(
+      options.post("/api/tools/composio/organizations", {}),
+      loginAnswerMs,
+    );
+    watch.reading = false;
     if (flow !== current) return;
-    const choices = organizationChoices(value, copy);
-    if (choices === null || choices.length === 0) {
-      status.textContent = copy.toolsComposioOrgUnavailable;
+    const view = composioDialogView(
+      answer.answered ? answer.value : null,
+      watch.account,
+      options.copy(),
+    );
+    const key = JSON.stringify(view);
+    if (key === watch.key) watch.attempt += 1;
+    else {
+      watch.attempt = 0;
+      watch.key = key;
+      watch.view = view;
+      drawComposio(view);
+      // The card names the organization it works in now, and the other
+      // places say what the dialog says.
+      if (view.kind === "connected") {
+        void refresh({ signIn: true });
+        options.composioConnected?.();
+      }
+    }
+    scheduleComposio(current);
+  }
+
+  function scheduleComposio(current: Flow) {
+    const view = current.composio?.view;
+    if (view == null || current.composio === undefined) return;
+    const next = composioPollNext(view, {
+      open: flow === current,
+      hidden: document.hidden,
+    });
+    if (next !== "read") return;
+    const attempt = current.composio.attempt;
+    current.timer = setTimeout(
+      () => void readComposio(current),
+      composioPollDelay(attempt),
+    );
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    const current = flow;
+    const view = current?.composio?.view;
+    if (current === null || view == null || current.composio === undefined)
+      return;
+    if (current.timer) clearTimeout(current.timer);
+    current.timer = null;
+    if (
+      composioPollNext(view, { open: true, hidden: document.hidden }) !== "read"
+    )
+      return;
+    // Back from Composio's tab: read at once.
+    current.composio.attempt = 0;
+    void readComposio(current);
+  });
+
+  /** The dialog's status line as the view says it; connected, with its
+   * check. */
+  function composioStatus(text: string, connected = false) {
+    loginStatus.classList.toggle("is-connected", connected);
+    if (!connected) {
+      if (loginStatus.textContent !== text) loginStatus.textContent = text;
       return;
     }
+    const mark = icon("i-check");
+    loginStatus.replaceChildren(mark, element("span", "", text));
+  }
+
+  function icon(name: string): SVGSVGElement {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "icon");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", `#${name}`);
+    svg.append(use);
+    return svg;
+  }
+
+  /** "Otevřít Composio": Composio's dashboard in the person's own tab. */
+  function composioOpen(): HTMLElement {
+    return pageButton(composioDashboard, options.copy().toolsLoginComposioLink);
+  }
+
+  /** The quiet line under the button while the dialog waits for Composio. */
+  function composioWait(text: string): HTMLElement {
+    const line = element("p", "composio-wait");
+    const dot = element("span", "composio-wait-dot");
+    dot.setAttribute("aria-hidden", "true");
+    line.append(dot, element("span", "", text));
+    return line;
+  }
+
+  /** The Organization's name as Composio accepts it, to copy into Composio's
+   * field. */
+  function composioName(name: string): HTMLElement {
+    const copy = options.copy();
+    const box = element("div", "composio-name");
+    const value = element("input", "");
+    value.readOnly = true;
+    value.value = name;
+    value.spellcheck = false;
+    value.setAttribute("aria-label", copy.toolsComposioCreateName);
+    const copyName = element("button", "", copy.toolsLoginCopyCode);
+    copyName.type = "button";
+    copyName.addEventListener("click", () => {
+      void navigator.clipboard.writeText(name).then(
+        () => {
+          copyName.textContent = options.copy().toolsLoginCodeCopied;
+        },
+        () => {
+          value.focus();
+          value.select();
+        },
+      );
+    });
+    box.append(composioStepMarker(composioNameStep), value, copyName);
+    return box;
+  }
+
+  /** "Vybrat aplikace": Apps → Integrace, where the apps are connected. */
+  function composioApps(): HTMLElement {
+    const apps = element(
+      "a",
+      "button primary tools-open",
+      options.copy().toolsComposioChooseApps,
+    );
+    apps.href = integrationsPath();
+    apps.dataset.route = "";
+    // A plain click moves within the page (shell.ts) and ends the dialog.
+    apps.addEventListener("click", (event) => {
+      if (
+        event.button === 0 &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !event.shiftKey &&
+        !event.altKey
+      )
+        loginDialog.close();
+    });
+    const row = element("p", "tool-actions");
+    row.append(apps);
+    return row;
+  }
+
+  /** The person's choice where several organizations are theirs to choose
+   * from (a personal Environment, a computer). */
+  function composioChoice(
+    view: Extract<ComposioDialogView, { kind: "connected" }>,
+    line: HTMLElement,
+  ): HTMLElement[] {
+    const choices = view.choices;
+    if (choices === null) return [];
+    const copy = options.copy();
     const select = element("select", "");
     select.id = "tools-login-org";
     const label = element("label", "", copy.toolsComposioOrgLabel);
     label.htmlFor = select.id;
     for (const choice of choices)
       select.append(new Option(choice.label, choice.id, false, choice.current));
-    const hint = element("p", "tools-muted", copy.toolsComposioOrgHint);
-    hint.id = "tools-login-org-hint";
-    select.setAttribute("aria-describedby", hint.id);
-    status.textContent = "";
+    const problem = element("p", "tool-note-problem");
+    problem.setAttribute("aria-live", "polite");
+    let chosen = select.value;
     select.addEventListener("change", async () => {
-      const chosen = choices.find((choice) => choice.id === select.value);
-      if (chosen === undefined) return;
+      const current = flow;
+      const next = choices.find((choice) => choice.id === select.value);
+      if (next === undefined) return;
       select.disabled = true;
+      problem.textContent = "";
       let answer: unknown = null;
       try {
         ({ value: answer } = await options.post(
           "/api/tools/composio/organization",
-          { id: chosen.id },
+          { id: next.id },
         ));
       } catch {}
       if (flow !== current) return;
@@ -766,23 +1162,84 @@ export function createToolsPanel(
         typeof answer === "object" &&
         (answer as { kind?: unknown }).kind ===
           "composio-organization-selected";
-      status.textContent = selected
-        ? fill(copy.toolsComposioOrgSaved, {
-            name: chosen.label.replace(/ \(.*\)$/, ""),
-          })
-        : copy.toolsComposioOrgFailed;
-      if (selected) void refresh({ signIn: true });
+      if (!selected) {
+        select.value = chosen;
+        problem.textContent = options.copy().toolsComposioOrgFailed;
+        return;
+      }
+      chosen = next.id;
+      line.textContent = composioConnectedLine({
+        ...view,
+        organization: next.label,
+      });
+      void refresh({ signIn: true });
     });
-    box.replaceChildren(label, select, hint, status);
+    const box = element("div", "composio-choice");
+    box.append(label, select, problem);
+    return [box];
   }
 
-  function loginFailed(message: string, agent: boolean, detail?: string) {
+  function drawComposio(view: ComposioDialogView) {
     const current = flow;
     if (current === null) return;
     const copy = options.copy();
-    stopPolling();
+    // A view drawn over the focused control moves the focus to its button.
+    const focused = loginBody.contains(document.activeElement);
+    loginHeading.textContent =
+      view.kind === "create" || view.kind === "rename"
+        ? copy.toolsComposioCreateTitle
+        : loginTitle(current.tool.name, current.mode, copy);
+    if (view.kind === "create") {
+      composioStatus(copy.toolsComposioCreateText);
+      loginBody.replaceChildren(
+        composioName(view.name),
+        composioScene(copy, view.name),
+        composioOpen(),
+        composioWait(copy.toolsComposioCreateWait),
+      );
+    } else if (view.kind === "rename") {
+      composioStatus(fill(copy.toolsComposioRenameText, { name: view.name }));
+      loginBody.replaceChildren(
+        composioOpen(),
+        composioWait(copy.toolsComposioRenameWait),
+      );
+    } else if (view.kind === "problem") {
+      composioStatus(view.message);
+      loginBody.replaceChildren();
+    } else {
+      composioStatus(copy.toolsComposioConnected, true);
+      const line = element(
+        "p",
+        "composio-account",
+        composioConnectedLine(view),
+      );
+      loginBody.replaceChildren(
+        line,
+        ...composioChoice(view, line),
+        composioApps(),
+      );
+    }
+    if (focused || document.activeElement === document.body)
+      (
+        loginBody.querySelector<HTMLElement>(".primary") ?? loginHeading
+      ).focus();
+  }
+
+  function loginFailed(
+    current: Flow,
+    message: string,
+    agent: boolean,
+    detail?: string,
+  ) {
+    stopPolling(current);
     current.handle = null;
-    phase("failed", message);
+    // Its window was closed meanwhile (#516): the row and Začínáme say it.
+    if (!visible(current)) {
+      endDetached(current, true);
+      return;
+    }
+    const copy = options.copy();
+    phase(current, "failed", message);
     const row = element("p", "tool-actions");
     if (agent) {
       const finish = element("button", "", copy.toolsFinishWithAgent);
@@ -811,7 +1268,13 @@ export function createToolsPanel(
         current.mode = "ssh";
         current.install = false;
       }
-      void begin();
+      // Read again as the page's sign-in of its tool, unless another one
+      // of the same tool started meanwhile (it is shown by its own window).
+      if (!live(current)) {
+        if (flows.has(current.tool.name)) return;
+        flows.set(current.tool.name, current);
+      }
+      void begin(current);
     });
     row.append(again);
     loginBody.replaceChildren(
@@ -822,25 +1285,48 @@ export function createToolsPanel(
     (row.firstElementChild as HTMLElement | null)?.focus();
   }
 
+  // The dialog's ×, and Escape (its `cancel`), close it; what that does to
+  // the sign-in is `loginCloseAction` (#516): a sign-in that starts or runs
+  // goes on without its window, and anything else ends with it.
   loginClose.addEventListener("click", () => loginDialog.close());
+  // "Zrušit": the one way to end a sign-in early, while its code, link or
+  // QR waits for the person.
+  loginCancel.addEventListener("click", () => {
+    const current = flow;
+    if (current === null) return;
+    const handle = current.handle;
+    stopPolling(current);
+    current.handle = null;
+    if (live(current)) flows.delete(current.tool.name);
+    if (handle !== null)
+      void options
+        .post("/api/tools/login/cancel", {
+          tool: current.tool.name,
+          session: handle,
+        })
+        .catch(() => undefined);
+    loginDialog.close();
+  });
   loginDialog.addEventListener("close", () => {
     const current = flow;
     flow = null;
     if (current !== null) {
-      if (current.timer) clearTimeout(current.timer);
-      // Closing the dialog ends a running login and its tool.
-      if (current.handle !== null)
-        void options
-          .post("/api/tools/login/cancel", {
-            tool: current.tool.name,
-            session: current.handle,
-          })
-          .catch(() => undefined);
+      if (live(current) && loginCloseAction(current.phase) === "detach") {
+        // It goes on, polled; nothing of its challenge stays in the page.
+        current.challenge = null;
+        current.qr = null;
+      } else {
+        stopPolling(current);
+        if (live(current)) flows.delete(current.tool.name);
+      }
+      report(current);
     }
     // No code, link or QR stays in the page.
     loginBody.replaceChildren();
     loginStepList.replaceChildren();
+    loginStatus.classList.remove("is-connected");
     loginStatus.textContent = "";
+    loginFoot.hidden = true;
     const target = loginOpener;
     loginOpener = null;
     // The row is read again after a sign-in and its buttons are disabled
@@ -874,6 +1360,34 @@ export function createToolsPanel(
     };
     say(teamInstallOutcome(value, tool.name, copy).message);
     focus = { name: tool.name, control: "curated" };
+    await refresh({ signIn: true });
+  }
+
+  // The tool's update (`lazurio tools update`'s core, decision F42 addendum
+  // (3)): only on the person's click, said on the row like an installation.
+  async function update(tool: ToolOverview) {
+    if (busy) return;
+    const copy = options.copy();
+    busy = true;
+    notice = null;
+    render();
+    say(fill(copy.toolsUpdating, { name: tool.name }));
+    let value: unknown = null;
+    try {
+      ({ value } = await options.post("/api/tools/upgrade", {
+        tool: tool.name,
+      }));
+    } catch {}
+    busy = false;
+    notice = {
+      name: tool.name,
+      revision: overview?.revision ?? 0,
+      act: { kind: "update", answer: value },
+      undo: null,
+    };
+    say(updateOutcome(value, tool.name, copy).message);
+    // Back on "Update" while it stays; else the row's first action.
+    focus = { name: tool.name, control: "update" };
     await refresh({ signIn: true });
   }
 
@@ -970,36 +1484,36 @@ export function createToolsPanel(
   function card(tool: ToolOverview, copy: Copy): HTMLLIElement {
     const item = element("li", "row");
     item.dataset.tool = tool.name;
+    if (revealed?.name === tool.name && Date.now() < revealed.until)
+      item.classList.add("revealed");
     const main = element("div", "row-main");
     const text = element("div", "row-copy");
     const title = element("h3", "row-title", tool.name);
     if (tool.command !== tool.name)
       title.append(element("code", "", tool.command));
-    text.append(title, element("p", "row-desc", toolDescription(tool, copy)));
-    // The tool's logo beside its name, so it is known at first sight (Anna
-    // 2026-10-11); the same mark as on Integrace.
+    // Use the same mark as on the Integrations page.
     const ident = element("div", "row-ident");
     ident.append(appMark(tool.name, toolIcons[tool.name]), text);
-
-    const view = toolStatusView(
-      tool,
-      copy,
-      overview?.hosted === true,
-      overview?.sharedEnvironment === true,
-    );
     // On a Team Environment gh working as the Organization's App identity
-    // reads "Works as lazurio-for-github[bot]".
+    // reads "Works as lazurio-for-github[bot]", and Composio's sentence
+    // names the Team's Composio account.
     const team = overview?.sharedEnvironment === true;
-    const line = connectionLine(tool, copy, team);
+    text.append(
+      title,
+      element("p", "row-desc", toolDescription(tool, copy, team)),
+    );
+
+    const view = toolStatusView(tool, copy, overview?.hosted === true, team);
+    const line = connectionLine(tool, copy, team, overview?.locale ?? "en");
     // The last act on this row, said from the tool as it is now (Matěj
     // 2026-10-09): it never contradicts the line above.
     const recorded =
       notice !== null && notice.name === tool.name ? notice : null;
     const said =
       recorded === null ? null : toolNoticeView(recorded, tool, copy);
-    // The Environment vault (decision F43) and Executor (F44) say their own
-    // state and offer their own steps: an account of the Environment and a
-    // service Lazurio runs, not a person's sign-in.
+    // The Environment's vault (decision F53) and Executor (F44) say their
+    // own state and offer their own steps: an account of the Environment and
+    // a service Lazurio runs, not a person's sign-in.
     const vaultRow =
       tool.name === vaultToolName
         ? vault.row(copy)
@@ -1012,21 +1526,36 @@ export function createToolsPanel(
       ? line
       : { text: copy.toolsNotOffered, state: "unknown", ssh: null };
     const status = element("p", "row-status");
+    // A sign-in of this tool that the page runs, its window closed or open
+    // (#516): the line says it runs, with the waiting mark, and the row's
+    // button shows it again.
+    const held = running(tool.name);
     const signIn = element(
       "span",
       "tool-signin",
-      vaultRow?.line.text ?? offeredLine.text,
+      held === "waiting"
+        ? copy.toolsSignInWaiting
+        : held === "finishing"
+          ? copy.toolsLoginLinking
+          : (vaultRow?.line.text ?? offeredLine.text),
     );
-    signIn.dataset.state = vaultRow?.line.state ?? offeredLine.state;
+    signIn.dataset.state =
+      held !== null ? "waiting" : (vaultRow?.line.state ?? offeredLine.state);
+    if (held !== null) {
+      const spinner = element("span", "spinner");
+      spinner.setAttribute("aria-hidden", "true");
+      signIn.prepend(spinner);
+    }
     status.append(signIn);
     // gh's SSH key, as its own part of the line, only when it needs the
-    // person (not linked, in the warning colour) or on a Team Environment.
+    // person (not linked, in the warning colour; not verified, also without
+    // a proof's answer) or on a Team Environment.
     const ssh = tool.signIn?.ssh;
-    if (line.ssh !== null && ssh !== undefined) {
+    if (held === null && line.ssh !== null) {
       const dot = element("span", "", " · ");
       dot.setAttribute("aria-hidden", "true");
       const key = element("span", "tool-ssh", line.ssh);
-      key.dataset.state = team ? "team" : ssh.state;
+      key.dataset.state = team ? "team" : (ssh?.state ?? "unknown");
       status.append(dot, key);
     }
     text.append(status);
@@ -1041,6 +1570,10 @@ export function createToolsPanel(
     const organization = organizationView(tool, copy);
     for (const line of [organization.line, organization.kept])
       if (line !== null) text.append(element("p", "tool-organization", line));
+    // Composio whose organization cannot be told yet: why it offers no
+    // sign-in, and what comes first (decision F42).
+    const waits = heldLine(tool, copy);
+    if (waits !== null) text.append(element("p", "tool-organization", waits));
 
     const agent = button(
       copy.toolsAgentAction,
@@ -1070,27 +1603,46 @@ export function createToolsPanel(
     const curated =
       vaultRow === null && tool.offered
         ? curatedActions(tool, copy, team)
-        : { primary: null, logout: false, linkSsh: false };
+        : {
+            primary: null,
+            logout: false,
+            linkSsh: false,
+            allowWorkflow: false,
+          };
     const primary = curated.primary;
     if (vaultRow !== null) controls.append(...vaultRow.controls);
-    if (primary !== null)
+    if (primary !== null) {
+      const action = button(
+        primary.label,
+        tool.name,
+        "curated",
+        () =>
+          primary.mode === "install-only"
+            ? void installOnly(tool)
+            : openLogin(tool, primary.mode),
+        fill(
+          primary.mode === "install"
+            ? copy.toolsInstallActionNamed
+            : primary.mode === "install-only"
+              ? copy.toolsInstallOnlyNamed
+              : copy.toolsSignInActionNamed,
+          { name: tool.name },
+        ),
+      );
+      controls.append(action);
+    }
+    // Not the build Lazurio pins for the tool (composio, decision F42
+    // addendum (3)): "Update" installs exactly that build in place, keeping
+    // the sign-in.
+    const updating = vaultRow === null ? updateAction(tool, copy) : null;
+    if (updating !== null)
       controls.append(
         button(
-          primary.label,
+          updating.label,
           tool.name,
-          "curated",
-          () =>
-            primary.mode === "install-only"
-              ? void installOnly(tool)
-              : openLogin(tool, primary.mode),
-          fill(
-            primary.mode === "install"
-              ? copy.toolsInstallActionNamed
-              : primary.mode === "install-only"
-                ? copy.toolsInstallOnlyNamed
-                : copy.toolsSignInActionNamed,
-            { name: tool.name },
-          ),
+          "update",
+          () => void update(tool),
+          updating.named,
         ),
       );
     // A signed-in gh whose SSH key is not linked (F19 addendum 2026-09-28):
@@ -1105,6 +1657,20 @@ export function createToolsPanel(
       );
       link.className = "primary";
       controls.append(link);
+    }
+    // A person's gh signed in before #823, its token without `workflow`:
+    // "Allow CI changes" opens the same session as "Link SSH key", which
+    // refreshes the sign-in with that scope (one device code).
+    if (curated.allowWorkflow) {
+      const allow = button(
+        copy.toolsAllowWorkflowAction,
+        tool.name,
+        "allow-workflow",
+        () => openLogin(tool, "ssh"),
+        fill(copy.toolsAllowWorkflowNamed, { name: tool.name }),
+      );
+      allow.className = "primary";
+      controls.append(allow);
     }
     if (curated.logout) {
       const signOut = button(
@@ -1322,11 +1888,20 @@ export function createToolsPanel(
     return item;
   }
 
+  // What the guide can point at, as last drawn; null while not read.
+  let guideTargets: ToolGuideTargets | null = null;
   function render() {
+    guideTargets = null;
+    draw();
+    options.drawn?.(guideTargets);
+  }
+
+  function draw() {
     const copy = options.copy();
     refreshButton.disabled = busy;
+    groups.toggleAttribute("data-checking", checking);
+    groups.setAttribute("aria-busy", checking ? "true" : "false");
     mcpButton.disabled = overview === null;
-    shared.hidden = overview?.sharedEnvironment !== true;
     if (overview === null) {
       groups.replaceChildren(
         element(
@@ -1337,8 +1912,9 @@ export function createToolsPanel(
       );
       return;
     }
+    const shownGroups = toolGroups(overview.tools, copy);
     groups.replaceChildren(
-      ...toolGroups(overview.tools, copy).map((group) => {
+      ...shownGroups.map((group) => {
         const section = element("section", "group");
         const heading = element("h2", "", group.title);
         heading.id = `tools-group-${group.tier}`;
@@ -1352,11 +1928,77 @@ export function createToolsPanel(
         return section;
       }),
     );
+    // What the guide of the page's "?" points at (decision F56's addendum
+    // (2) of 2026-10-18, `toolGuideTargets`): connecting and the switch,
+    // where the page draws them; the guide's steps follow (`drawn`).
+    const targets = toolGuideTargets(
+      shownGroups,
+      copy,
+      overview.sharedEnvironment === true,
+    );
+    guideTargets = targets;
+    const row = (name: string) =>
+      [...groups.querySelectorAll<HTMLElement>("li[data-tool]")].find(
+        (item) => item.dataset.tool === name,
+      );
+    if (targets.connect !== null)
+      row(targets.connect.tool)
+        ?.querySelector(
+          targets.connect.part === "action"
+            ? 'button[data-control="curated"]'
+            : ".row-status",
+        )
+        ?.setAttribute("data-guide", "tool-connect");
+    if (targets.agents !== null)
+      row(targets.agents.tool)
+        ?.querySelector(".switch-field")
+        ?.setAttribute("data-guide", "tool-agents");
     // A control is disabled while the panel is busy and cannot take the
     // focus then; the render after the read places it.
     if (focus !== null && !busy) {
       focusRow(focus);
       focus = null;
+    }
+    if (revealing !== null && !busy) {
+      const name = revealing;
+      const item = row(name);
+      const tool = overview.tools.find((entry) => entry.name === name);
+      if (item !== undefined && tool !== undefined) {
+        revealing = null;
+        const mark = { name, until: Date.now() + revealMs };
+        revealed = mark;
+        item.classList.add("revealed");
+        // The mark ends on the row drawn then: a render meanwhile replaced
+        // this one (Pablo's review of #709). A later reveal keeps its own.
+        setTimeout(() => {
+          if (revealed !== mark) return;
+          revealed = null;
+          groups
+            .querySelector(`li[data-tool="${name}"]`)
+            ?.classList.remove("revealed");
+        }, revealMs);
+        item.scrollIntoView({ block: "center", behavior: "smooth" });
+        const control = revealControl(
+          tool,
+          copy,
+          overview.sharedEnvironment === true,
+        );
+        const target =
+          control === null
+            ? null
+            : item.querySelector<HTMLButtonElement>(
+                `[data-control="${control}"]`,
+              );
+        // Nothing to act on there (a row the Organization decides): the
+        // row itself takes the focus, with its sentence why. A disabled
+        // control never does.
+        if (target !== null && !target.disabled)
+          target.focus({ preventScroll: true });
+        else {
+          item.tabIndex = -1;
+          item.focus({ preventScroll: true });
+        }
+      }
     }
   }
 
@@ -1378,58 +2020,87 @@ export function createToolsPanel(
   }
 
   /** Reads the tools again. `signIn` asks for the sign-in probes, which may
-   * contact the providers: by default only the first read does. */
+   * contact the providers: by default only the first read does, and only an
+   * explicit `signIn: true` skips the Launchpad's reading of the last minute
+   * (`fresh`, tools-reading.ts). Any other read takes an older reading at
+   * once (`allowStale`): its rows are shown as being checked, with their
+   * controls waiting, nothing else on the page reads it, and the read asks
+   * again for the reading the Launchpad runs behind it. Answers this
+   * read's own reading, or null where it failed, was not one or a later read
+   * superseded it: never the reading a later read left (decision F42, note
+   * of 2026-10-19). */
   async function refresh(
     request: Readonly<{ signIn?: boolean }> = {},
-  ): Promise<void> {
+  ): Promise<ToolsOverview | null> {
+    if (options.absent?.() === true) return null;
     const copy = options.copy();
     const turn = ++sequence;
     const probe = request.signIn ?? !signInChecked;
+    let reading: ToolsOverview | null = null;
     busy = true;
     if (overview === null) failed = false;
     render();
     // The vault beside the tools: asked itself when the sign-ins are.
     void vault.read(probe);
     void executor.read();
+    const known = (tool: ToolOverview) => signIns.get(tool.name);
+    const withKnown = (parsed: ToolsOverview): ToolsOverview => ({
+      ...parsed,
+      tools: parsed.tools.map((tool) => {
+        const signIn = tool.signIn ?? known(tool);
+        return signIn === undefined ? tool : { ...tool, signIn };
+      }),
+    });
     try {
-      const { value, ok } = await options.post(
-        "/api/tools/status",
-        probe ? { signIn: true } : {},
-      );
-      if (turn !== sequence) return;
-      const parsed = ok ? parseToolsOverview(value) : null;
-      if (parsed === null) throw new Error("Tools unavailable");
+      // A page's first reading may be the Launchpad's from within the last
+      // minute, or an older one while it reads anew; every reading asked
+      // for with the sign-ins (Refresh status, Zkontrolovat znovu, the end
+      // of a flow) is read anew.
+      let allowStale = request.signIn !== true;
+      let parsed: ToolsOverview | null;
+      for (;;) {
+        const { value, ok } = await options.post("/api/tools/status", {
+          ...(probe ? { signIn: true } : {}),
+          ...(request.signIn === true ? { fresh: true } : {}),
+          ...(allowStale ? { allowStale: true } : {}),
+        });
+        if (turn !== sequence) return null;
+        parsed = ok ? parseToolsOverview(value) : null;
+        if (parsed === null) throw new Error("Tools unavailable");
+        if (parsed.stale !== true || !allowStale) break;
+        overview = withKnown(parsed);
+        failed = false;
+        checking = true;
+        render();
+        allowStale = false;
+      }
       if (probe) {
         signInChecked = true;
         signIns.clear();
         for (const tool of parsed.tools)
           if (tool.signIn !== undefined) signIns.set(tool.name, tool.signIn);
       }
-      const known = (tool: ToolOverview) => signIns.get(tool.name);
-      overview = {
-        ...parsed,
-        tools: parsed.tools.map((tool) => {
-          const signIn = tool.signIn ?? known(tool);
-          return signIn === undefined ? tool : { ...tool, signIn };
-        }),
-      };
+      reading = withKnown(parsed);
+      overview = reading;
       failed = false;
       // A notice belongs to the Folder revision it was made at: a reading of
       // another one means the Folder changed since, elsewhere, and its Undo
       // would be refused.
       if (notice !== null && !noticeHolds(notice, overview)) notice = null;
     } catch {
-      if (turn !== sequence) return;
+      if (turn !== sequence) return null;
       overview = null;
       failed = true;
       say(copy.toolsLoadFailed);
     } finally {
       if (turn === sequence) {
         busy = false;
+        checking = false;
         render();
         options.observed(overview);
       }
     }
+    return reading;
   }
 
   // The whole page reads the Folder again; its reload refreshes this panel.
@@ -1537,23 +2208,112 @@ export function createToolsPanel(
     void refresh({ signIn: true });
   });
 
-  /** Opens a tool's sign-in as its row's "Připojit" does, when the row
-   * offers one: the arrival of "Připojit GitHub" from the line in Apps or
-   * the shell's column head (root decision 0188). True when it opened. */
+  /** Opens a tool's sign-in as its row does: the arrival of "Připojit
+   * GitHub" from Začínáme, the line in Apps or the shell's column head (root
+   * decision 0188). A sign-in of the tool this page runs, its window closed,
+   * is shown again (#516); a signed-in gh whose SSH does not work here gets
+   * its SSH link (`signInMode`, #515). True when it opened. */
   function openSignIn(name: string): boolean {
-    if (overview === null || busy || loginDialog.open) return false;
+    if (loginDialog.open) return false;
+    const running = flows.get(name);
+    if (running !== undefined) {
+      reattach(running);
+      return true;
+    }
+    if (overview === null || busy) return false;
     const tool = overview.tools.find((entry) => entry.name === name);
     if (tool === undefined) return false;
-    const { primary } = curatedActions(
+    const mode = signInMode(
       tool,
       options.copy(),
       overview.sharedEnvironment === true,
     );
-    if (primary === null || primary.mode === "install-only") return false;
-    openLogin(tool, primary.mode);
+    if (mode === null) return false;
+    openLogin(tool, mode);
     return true;
   }
 
+  /** "Přepnout účet" of Začínáme's GitHub step (decision F27's addendum of
+   * 2026-10-30): the account signed in now is signed out exactly as the
+   * row's "Odhlásit" does (for gh with the Machine's SSH key removed from it
+   * first), then the tool's sign-in opens for another one. True when it
+   * opened; false when the account is still signed in after the sign-out
+   * (the row's notice says why) or nothing could open. */
+  async function switchAccount(name: string): Promise<boolean> {
+    if (loginDialog.open || busy || overview === null) return false;
+    const tool = overview.tools.find((entry) => entry.name === name);
+    if (tool === undefined) return false;
+    if (tool.signIn?.state === "signed-in") {
+      await logout(tool);
+      const after = overview?.tools.find((entry) => entry.name === name);
+      if (after?.signIn?.state === "signed-in") return false;
+    }
+    return openSignIn(name);
+  }
+
+  /** A tool connected from elsewhere (Integrace's card for an app its tool
+   * connects, Matěj 2026-10-28): its sign-in opens over the page that asked,
+   * as its row would open it (`openSignIn`). The tools are read live first,
+   * as for Composio's card (decision F42, note of 2026-10-19): a reading from
+   * before a sign-in elsewhere decides nothing. False where it has no
+   * sign-in to open now (an agent sets it up, or it is signed in and only
+   * off for agents): the caller then opens Settings → Tools at its row
+   * (`reveal`). */
+  async function connect(name: string): Promise<boolean> {
+    await refresh({ signIn: true });
+    return openSignIn(name);
+  }
+
+  /** Settings → Tools opened for one tool (Matěj 2026-10-28): once its row
+   * is drawn, it is scrolled to the middle of the page and marked for a
+   * moment, and the control a person acts on next takes the focus
+   * (`revealControl`): its sign-in, installation or setup, else its
+   * switch. */
+  function reveal(name: string) {
+    revealing = name;
+    render();
+  }
+
+  /** Composio signed in, but not in the organization of its Organization's
+   * name (Začínáme's "Dokončit", decision F42, note of 2026-10-19): its
+   * dialog opens at what is left to do in Composio, as after a sign-in. A
+   * Composio sign-in this page runs, its window closed, is shown again
+   * instead, never replaced (#516). True when it opened. */
+  function openComposioOrganization(): boolean {
+    if (overview === null || busy || loginDialog.open) return false;
+    const running = flows.get("composio");
+    if (running !== undefined) {
+      reattach(running);
+      return true;
+    }
+    const tool = overview.tools.find((entry) => entry.name === "composio");
+    if (tool?.signIn?.state !== "signed-in") return false;
+    signedIn(showLogin(tool, "login"), {
+      kind: "signed-in",
+      tool: tool.name,
+      already: true,
+      ...(tool.signIn.account === undefined
+        ? {}
+        : { account: tool.signIn.account }),
+    });
+    return true;
+  }
+
+  /** Whether this page runs a sign-in of the tool, its window open or
+   * closed (#516): waiting for the person, or finishing; null when none. */
+  function running(name: string): LoginFlowState | null {
+    const current = flows.get(name);
+    return current === undefined ? null : loginFlowState(current.phase);
+  }
+
   render();
-  return { refresh, openSignIn };
+  return {
+    refresh,
+    openSignIn,
+    switchAccount,
+    connect,
+    reveal,
+    openComposioOrganization,
+    running,
+  };
 }

@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtemp, readFile, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { processContentGit } from "../src/content/git";
 import {
   initializeFolder,
   initializeHandoverFolder,
@@ -17,8 +18,14 @@ import {
 } from "../src/modules/module-operations";
 import { readModuleApplication } from "../src/modules/read-application";
 import { createSessionRunner } from "../src/modules/session-runner";
+import { runTool } from "../src/tools/status";
 import type { CliContext } from "../src/update/cli";
 import { writeOrganization } from "./fixtures/catalog-folder";
+import {
+  createWorld,
+  remoteRepository,
+  stubGitHub,
+} from "./fixtures/content-world";
 import { createFakeServiceManager } from "./fixtures/fake-service-manager";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
 import {
@@ -51,6 +58,8 @@ beforeAll(async () => {
   await compilePlatform(binary);
 });
 afterAll(async () => {
+  // The Organization files' copies are read-only (H20); make them removable.
+  if (root) Bun.spawnSync(["chmod", "-R", "u+w", root]);
   if (root) await rm(root, { recursive: true, force: true });
 });
 
@@ -105,7 +114,11 @@ if (process.env.LAZURIO_RUNTIME_LISTENER_API_PORT)
 async function notesModule(
   folder: string,
   home: string,
-  options: { two?: boolean; admin?: boolean } = {},
+  options: {
+    two?: boolean;
+    admin?: boolean;
+    organizationFiles?: readonly string[];
+  } = {},
 ) {
   const organization = await writeOrganization(folder, "gamma", {
     slug: "gamma",
@@ -151,6 +164,8 @@ async function notesModule(
   const app = join(module, "app");
   const pkg = JSON.parse(await readFile(join(app, "package.json"), "utf8"));
   pkg.lazurio.runtime.listeners = listeners;
+  if (options.organizationFiles !== undefined)
+    pkg.lazurio.runtime.organization_files = options.organizationFiles;
   await writeFile(join(app, "package.json"), JSON.stringify(pkg));
   await writeFile(join(app, "server.ts"), strictServer);
   if (options.admin) {
@@ -453,6 +468,73 @@ posixTest(
     }
     await run("stop", "gamma/notes");
     await rm(parent, { recursive: true, force: true });
+  },
+  60_000,
+);
+
+posixTest(
+  "the module's preparation reaches the network through the Environment's proxy and certificates, the started application keeps exactly its closed environment, and without them the preparation gets nothing of it (#479)",
+  async () => {
+    const network = {
+      https_proxy: "http://proxy.example.test:3128",
+      HTTPS_PROXY: "http://proxy.example.test:3128",
+      no_proxy: "localhost,127.0.0.1",
+      SSL_CERT_FILE: "/etc/ssl/certs/fixture-proxy.pem",
+      NODE_EXTRA_CA_CERTS: "/etc/ssl/certs/fixture-proxy.pem",
+    };
+    for (const given of [network, undefined]) {
+      const parent = await realpath(await mkdtemp(join(root, "network-")));
+      const { folder, home } = await fixtureFolder(parent, "hosted");
+      const { organization, app, web, api } = await notesModule(folder, home, {
+        two: true,
+      });
+      // The declared check is part of the preparation: it records the
+      // environment it ran with.
+      const seen = join(parent, "check-environment.json");
+      await writeFile(
+        join(app, "check.ts"),
+        `await Bun.write(${JSON.stringify(seen)}, JSON.stringify(process.env));\n`,
+      );
+      const manager = createFakeServiceManager({
+        runtimeDirectory: join(parent, "runtime"),
+        managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin"],
+      });
+      await mkdir(manager.runtimeDirectory);
+      const host: ModuleHost = {
+        ...linuxHost(manager, home, [web, api], binary),
+        ...(given === undefined ? {} : { network: given }),
+      };
+      const { result } = await runModuleCommand(
+        ["module", "start", "gamma/notes", "--folder", folder, "--json"],
+        cliContext(home),
+        host,
+      );
+      expect(result).toMatchObject({ outcome: "started", healthy: true });
+      const check = JSON.parse(await readFile(seen, "utf8")) as Record<
+        string,
+        string
+      >;
+      for (const [name, value] of Object.entries(network))
+        expect(check[name]).toBe(given === undefined ? undefined : value);
+      // The started application: exactly F26's environment, with or without.
+      expect(readable(unitRequest(manager).environment)).toEqual(
+        expectedEnvironment({
+          home,
+          path: "/usr/bin:/bin",
+          organization,
+          app,
+          web,
+          api,
+          hosted: true,
+        }),
+      );
+      await runModuleCommand(
+        ["module", "stop", "gamma/notes", "--folder", folder, "--json"],
+        cliContext(home),
+        host,
+      );
+      await rm(parent, { recursive: true, force: true });
+    }
   },
   60_000,
 );
@@ -1084,6 +1166,214 @@ posixTest(
       ).text,
     ).toContain("required-slot-missing (workspace/prices)");
     await rm(parent, { recursive: true, force: true });
+  },
+  60_000,
+);
+
+posixTest(
+  "a module provides its own data mount before its start: refused with the slot while GitHub denies it, prepared and started on its declared branch once readable (launchpad-parity B7)",
+  async () => {
+    const parent = await realpath(await mkdtemp(join(root, "data-mount-")));
+    const { folder, home } = await fixtureFolder(parent, "local");
+    const world = await createWorld();
+    try {
+      const organization = await writeOrganization(folder, "example-org", {
+        slug: "example-org",
+        state: "current",
+        modules: [{ id: "orders" }],
+        slots: [
+          {
+            path: "workspace/orders/db",
+            slug: "orders-data",
+            materialization: "repository_db_mount",
+            git: {
+              url: "git@github.com:example-org/orders-data.git",
+              branch: "v3",
+            },
+          },
+        ],
+      });
+      const module = join(organization, "workspace", "orders");
+      await runnableModule(module, home);
+      const port = await moveLease(module, await freePort());
+      await remoteRepository(
+        world,
+        "example-org/orders-data",
+        (directory) => writeFile(join(directory, "README.md"), "orders data"),
+        "v3",
+      );
+      const manager = createFakeServiceManager({
+        runtimeDirectory: join(parent, "runtime"),
+      });
+      await mkdir(manager.runtimeDirectory);
+      const hostWith = (
+        repositories: Parameters<typeof stubGitHub>[1],
+      ): ModuleHost => ({
+        ...linuxHost(manager, home, port, binary),
+        dataMounts: {
+          github: stubGitHub(world, repositories).github,
+          git: processContentGit({
+            path: Bun.env.PATH,
+            home: world.home,
+            platform: process.platform,
+            run: runTool,
+            env: world.gitEnv,
+          }),
+          lockDirectory: world.lockDirectory,
+        },
+      });
+      const run = async (host: ModuleHost, ...args: string[]) =>
+        (
+          await runModuleCommand(
+            ["module", ...args, "--folder", folder, "--json"],
+            cliContext(home),
+            host,
+          )
+        ).result;
+      const denied = hostWith({});
+      const refused = {
+        kind: "blocked",
+        reason: "data-mount-denied",
+        organization: "example-org",
+        module: "orders",
+        app: "app/package.json",
+        file: "workspace/orders/db",
+      } as const;
+      const units = manager.commands("systemd-run").length;
+      expect(await run(denied, "start", "example-org/orders")).toEqual({
+        ...refused,
+        operation: "start",
+      });
+      expect(await run(denied, "prepare", "example-org/orders")).toEqual({
+        ...refused,
+        operation: "prepare",
+      });
+      expect(manager.commands("systemd-run")).toHaveLength(units);
+      expect(
+        (
+          await runModuleCommand(
+            ["module", "start", "example-org/orders", "--folder", folder],
+            cliContext(home),
+            denied,
+          )
+        ).text,
+      ).toContain("data-mount-denied (workspace/orders/db)");
+      const db = join(module, "db");
+      expect(await Bun.file(join(db, "README.md")).exists()).toBe(false);
+      // Readable now: the start clones it on `v3` and starts the app.
+      const readable = hostWith({
+        repositories: { "example-org/orders-data": {} },
+      });
+      expect(await run(readable, "start", "example-org/orders")).toMatchObject({
+        outcome: "started",
+      });
+      expect(await readFile(join(db, "README.md"), "utf8")).toBe("orders data");
+      expect(await readFile(join(db, ".git", "HEAD"), "utf8")).toBe(
+        "ref: refs/heads/v3\n",
+      );
+      expect(await run(readable, "stop", "example-org/orders")).toMatchObject({
+        outcome: "group-stopped",
+      });
+    } finally {
+      await world.close();
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
+
+posixTest(
+  "an app that declares organization_files gets the root's committed copy of exactly those files and revision.json in LAZURIO_ORGANIZATION_FILES_DIR, never the checkout, made again at every start (H20)",
+  async () => {
+    const parent = await realpath(await mkdtemp(join(root, "orgfiles-")));
+    const { folder, home } = await fixtureFolder(parent, "local");
+    const { organization, web } = await notesModule(folder, home, {
+      organizationFiles: ["modules.manifest.json", "lazurio.organization.json"],
+    });
+    // The root as a Git checkout with its GitHub remote; `.env` is committed
+    // too and never reaches the copy.
+    await writeFile(join(organization, ".env"), "SECRET=1\n");
+    const git = (...args: string[]) => {
+      const result = Bun.spawnSync(["git", ...args], {
+        cwd: organization,
+        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home },
+      });
+      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+      return result.stdout.toString().trim();
+    };
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "fixture@example.test");
+    git("config", "user.name", "fixture");
+    git("remote", "add", "origin", "git@github.com:gamma/gamma-root.git");
+    const commitRoot = () => {
+      git("add", "lazurio.organization.json", "modules.manifest.json", ".env");
+      git("commit", "-q", "-m", "root");
+      return git("rev-parse", "HEAD");
+    };
+    const first = commitRoot();
+    const manager = createFakeServiceManager({
+      runtimeDirectory: join(parent, "runtime"),
+      managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin"],
+    });
+    await mkdir(manager.runtimeDirectory);
+    const host = linuxHost(manager, home, [web], binary);
+    const run = async (...args: string[]) =>
+      (
+        await runModuleCommand(
+          ["module", ...args, "--folder", folder, "--json"],
+          cliContext(home),
+          host,
+        )
+      ).result;
+    expect(await run("start", "gamma/notes")).toMatchObject({
+      outcome: "started",
+    });
+    // Its own place per checkout, Module and package, and the link to the
+    // current copy in it.
+    const copy = unitRequest(manager).environment
+      .LAZURIO_ORGANIZATION_FILES_DIR as string;
+    expect(copy).toMatch(
+      new RegExp(
+        `^${join(home, ".local/state/lazurio/organization-files/gamma/notes-")}[0-9a-f]{16}/current$`,
+      ),
+    );
+    expect((await readdir(copy)).sort()).toEqual([
+      "lazurio.organization.json",
+      "modules.manifest.json",
+      "revision.json",
+    ]);
+    for (const file of ["lazurio.organization.json", "modules.manifest.json"])
+      expect(await readFile(join(copy, file), "utf8")).toBe(
+        await readFile(join(organization, file), "utf8"),
+      );
+    const revision = JSON.parse(
+      await readFile(join(copy, "revision.json"), "utf8"),
+    );
+    expect(revision).toMatchObject({
+      schema_version: "lazurio.organization-files.v1",
+      repository: "gamma/gamma-root",
+      commit: first,
+      files: ["modules.manifest.json", "lazurio.organization.json"],
+    });
+    expect(revision.fetched_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    // A committed change of the root reaches the copy at the next start.
+    const manifest = join(organization, "modules.manifest.json");
+    const changed = `${JSON.stringify(JSON.parse(await readFile(manifest, "utf8")), null, 2)}\n`;
+    await writeFile(manifest, changed);
+    const second = commitRoot();
+    expect(await run("stop", "gamma/notes")).toMatchObject({
+      outcome: "group-stopped",
+    });
+    expect(await run("start", "gamma/notes")).toMatchObject({
+      outcome: "started",
+    });
+    expect(await readFile(join(copy, "modules.manifest.json"), "utf8")).toBe(
+      changed,
+    );
+    expect(
+      JSON.parse(await readFile(join(copy, "revision.json"), "utf8")).commit,
+    ).toBe(second);
+    await run("stop", "gamma/notes");
   },
   60_000,
 );

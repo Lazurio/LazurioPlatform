@@ -3,7 +3,9 @@
 // from the CLI's help and its source (`ComposioHQ/composio`,
 // `ts/packages/cli`, read 2026-10-08 and 2026-10-09):
 // - `connections list` prints every status, an alias only when the toolkit
-//   has more than one account, and no ids;
+//   has more than one account, and no ids; as Lazurio's build (the state's
+//   `lazurioBuild`, decision F42 addendum (3)) every account's id, its alias
+//   (null for none) and its `display_name` where it has one;
 // - `link <toolkit> --list` prints the active accounts with their ids, word
 //   ids and aliases;
 // - `whoami` names the account and its current organization (`First`, or
@@ -13,8 +15,13 @@
 //   second account without an alias only after it created the link, which
 //   then stays pending; both refusals log the error and exit 0;
 // - `connections remove` asks for confirmation, and without a terminal it
-//   removes nothing; `--yes` exists only when the state says so (not in the
-//   CLI as of 0.4.3; Lazurio removes only where it is).
+//   removes nothing; `--yes` (and `-y`) exists only when the state says so
+//   (not in Composio's CLI as of 0.4.3, in Lazurio's build; Lazurio removes
+//   only where it is);
+// - `--version` prints the state's `version`, else the build's as Lazurio's
+//   build, else 0.4.1;
+// - `login --no-wait` prints its link and `login --poll` completes it on the
+//   CLI's own backing-off schedule once the person approved it.
 // A test may hold the next `link <toolkit> --list` (`hold-<toolkit>` in the
 // state's directory) until it releases it (`release-<toolkit>`): that call
 // answers what the state said when it started, as a slow CLI would.
@@ -32,6 +39,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
+import { composioBuild } from "../../src/tools/composio-build";
 import type { FakeAccount, FakeComposioState } from "./integrations-world";
 
 const home = process.env.HOME ?? "";
@@ -44,9 +52,9 @@ const state = JSON.parse(
   readFileSync(join(directory, "state.json"), "utf8"),
 ) as FakeComposioState;
 
-function save() {
+function save(value: FakeComposioState = state) {
   const temporary = join(directory, `state.${process.pid}.json`);
-  writeFileSync(temporary, JSON.stringify(state), { mode: 0o600 });
+  writeFileSync(temporary, JSON.stringify(value), { mode: 0o600 });
   renameSync(temporary, join(directory, "state.json"));
 }
 const print = (value: unknown) =>
@@ -116,8 +124,75 @@ function holdIfAsked(toolkit: string) {
 const [command, sub] = args;
 
 if (command === "--version") {
-  console.log("0.4.1");
+  console.log(
+    state.version ?? (state.lazurioBuild ? composioBuild.version : "0.4.1"),
+  );
   end(0);
+}
+
+// `login --no-wait` keeps a pending sign-in and prints its link (the CLI's
+// `pending-login-session.json` and its instructions); `login --poll` checks
+// it on the CLI's own schedule, at most every 5 s and then backing off
+// (`Schedule.max([exponential('0.3 seconds'), spaced('5 seconds')])`, 120
+// times: checks at about 0, 5, 10, 15, 20, 25, 35, 54, 92 and 169 s), and
+// signs in once the person approved it in Composio (`approve` in the
+// state's directory, holding its key). `pollScale` shortens that schedule
+// for a test.
+if (command === "login" && args.includes("--no-wait")) {
+  if (state.signedIn) {
+    log("You're already logged in!");
+    end(0);
+  }
+  state.pendingLogin = `PENDING${String(state.next++).padStart(6, "0")}`;
+  save();
+  const url = `https://dashboard.composio.dev/?cliKey=${state.pendingLogin}`;
+  console.log(
+    `Open this URL in your browser to log in:\n\n  ${url}\n\nThen run this command to complete login:\n\n  composio login --poll\n`,
+  );
+  end(0);
+}
+
+// The person approved this sign-in in Composio: `approve` names its key (a
+// sign-in started later is not approved by it).
+function approved(key: string): boolean {
+  try {
+    return readFileSync(join(directory, "approve"), "utf8").trim() === key;
+  } catch {
+    return false;
+  }
+}
+
+if (command === "login" && args.includes("--poll")) {
+  const key = state.pendingLogin;
+  if (key === undefined) {
+    log("No pending login found. Run `composio login < /dev/null` first.");
+    end(1);
+  }
+  const scale = state.pollScale ?? 1;
+  for (let attempt = 0; attempt <= 120; attempt++) {
+    if (attempt > 0)
+      Bun.sleepSync(Math.max(300 * 2 ** (attempt - 1), 5_000) * scale);
+    const now = JSON.parse(
+      readFileSync(join(directory, "state.json"), "utf8"),
+    ) as FakeComposioState;
+    // Another sign-in replaced this one: its key is no longer pending.
+    if (now.pendingLogin !== key) break;
+    if (approved(key)) {
+      now.signedIn = true;
+      delete now.pendingLogin;
+      save(now);
+      console.log(
+        JSON.stringify({
+          email: "op@example.com",
+          current_org: { id: "org_1", name: now.organization ?? "First" },
+          organizations: [],
+        }),
+      );
+      end(0);
+    }
+  }
+  log("Login timed out. Please try again.");
+  end(1);
 }
 
 if (command === "whoami") {
@@ -135,6 +210,51 @@ if (command === "whoami") {
   end(0);
 }
 
+// `orgs list` prints its JSON array on stdout when stdout is not a terminal
+// (the CLI's `ui.output`, after its human lines on stderr); `orgs switch
+// --org-id` makes one current, which `whoami` then names. An organization's
+// `created_at` is printed where the state gives it, as Lazurio's build does
+// from 0.4.3-lazurio.3 on.
+if (command === "orgs" && sub === "list") {
+  requireAuth();
+  log("composio dev orgs list");
+  const current =
+    state.organization === undefined ? "First" : state.organization;
+  console.log(
+    JSON.stringify(
+      (state.organizations ?? []).map((organization) => ({
+        id: organization.id,
+        name: organization.name,
+        ...(organization.created_at === undefined
+          ? {}
+          : { created_at: organization.created_at }),
+        is_selected_global_org: organization.name === current,
+      })),
+    ),
+  );
+  end(0);
+}
+
+if (command === "orgs" && sub === "switch") {
+  requireAuth();
+  if (state.switchFails === true) {
+    log("Failed to switch the organization.");
+    end(1);
+  }
+  const id = option("--org-id");
+  const organization = (state.organizations ?? []).find(
+    (entry) => entry.id === id,
+  );
+  if (organization === undefined) {
+    log(`Organization ${id} not found.`);
+    end(1);
+  }
+  state.organization = organization.name;
+  save();
+  log(`Switched to ${organization.name}.`);
+  end(0);
+}
+
 if (command === "connections" && sub === "list") {
   requireAuth();
   const toolkit = option("--toolkit");
@@ -147,14 +267,27 @@ if (command === "connections" && sub === "list") {
   const grouped: Record<string, unknown[]> = {};
   for (const account of listed) {
     const entries = grouped[account.toolkit] ?? [];
-    entries.push({
-      status: account.status,
-      ...((counts.get(account.toolkit) ?? 0) > 1
-        ? { alias: account.alias }
-        : {}),
-      word_id: account.word_id,
-      permission_group: null,
-    });
+    entries.push(
+      state.lazurioBuild === true
+        ? {
+            id: account.id,
+            status: account.status,
+            alias: account.alias,
+            word_id: account.word_id,
+            ...(account.display_name === undefined
+              ? {}
+              : { display_name: account.display_name }),
+            permission_group: null,
+          }
+        : {
+            status: account.status,
+            ...((counts.get(account.toolkit) ?? 0) > 1
+              ? { alias: account.alias }
+              : {}),
+            word_id: account.word_id,
+            permission_group: null,
+          },
+    );
     grouped[account.toolkit] = entries;
   }
   print(grouped);
@@ -171,13 +304,17 @@ if (command === "connections" && sub === "remove") {
         "DESCRIPTION",
         "  Interactively remove a connected toolkit account. The command prompts for confirmation and defaults to No.",
         ...(state.removeYes
-          ? ["", "FLAGS", "  --yes    Remove without asking for confirmation"]
+          ? [
+              "",
+              "FLAGS",
+              "  -y, --yes    Remove without asking for confirmation",
+            ]
           : []),
       ].join("\n"),
     );
     end(0);
   }
-  const yes = args.includes("--yes");
+  const yes = args.includes("--yes") || args.includes("-y");
   if (yes && !state.removeYes) {
     log("Unrecognized flag: --yes");
     end(1);

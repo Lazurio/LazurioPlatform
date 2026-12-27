@@ -101,6 +101,9 @@ test("the catalog names the operator's tools with their official update path", (
     kind: "self",
     argv: ["upgrade"],
   });
+  // Lazurio's build of composio (decision F42 addendum (3)): its update is
+  // the curated installer at that build, never `composio upgrade`.
+  expect(findTool("composio")?.updater).toEqual({ kind: "curated" });
   // Executor's pin is Lazurio's, set up by `lazurio executor setup` (F44).
   for (const name of ["gh", "executor", "git", "node", "npm"])
     expect(findTool(name)?.updater.kind).toBe("none");
@@ -319,7 +322,7 @@ test.skipIf(!posix)(
       expect(installed.next).toBe(codexUpdatedNext);
     }
     expect(codexUpdatedNext).toBe(
-      "A Codex app-server that is already running keeps the old version until it is replaced; nothing was stopped or restarted. In a Remote Environment, lazurio doctor reports it (codex-app-server, app-server-outdated) and the Folder's manual/troubleshooting.md says how to replace it, with the Operator's consent.",
+      "A Codex app-server that is already running keeps the old version until it is replaced; nothing was stopped or restarted. In a Remote Environment, lazurio doctor reports it (codex-app-server, app-server-outdated) and the Folder's manual/troubleshooting.md says how to replace it, with the user's consent.",
     );
     // The same version again: nothing keeps an older one, no next step.
     const again = await toolsUpdate({ ...common, tool: "codex" });
@@ -768,7 +771,7 @@ test("the prepared agent prompt: task, target state and the rule to enable the t
       } else {
         expect(prompt).toContain(
           locale === "cs"
-            ? `Úkol: nainstaluj na tomhle Environmentu nástroj \`${entry.name}\` (příkaz \`${entry.command}\`)`
+            ? `Úkol: nainstaluj v tomto Prostředí nástroj \`${entry.name}\` (příkaz \`${entry.command}\`)`
             : `Task: install the tool \`${entry.name}\` (command \`${entry.command}\`) in this Environment`,
         );
         expect(prompt).toContain(entry.activation.purpose[locale]);
@@ -843,7 +846,7 @@ test("the prepared agent prompt: task, target state and the rule to enable the t
 });
 
 const probeOf = (name: string) => {
-  const probe = findTool(name)?.activation?.signInProbe;
+  const probe = findTool(name)?.signInProbe;
   if (!probe) throw new Error("Expected a sign-in probe");
   return probe;
 };
@@ -853,12 +856,77 @@ const answer = (stdout: string, exitCode = 0, stderr = "") => ({
   stderr,
 });
 
+test("codex and claude carry their own sign-in probes, which read the CLIs' real answers", () => {
+  // The answers of codex-cli 0.162.1 and Claude Code 2.1.301 (F19's addendum
+  // of 2026-10-15); codex says nothing of the account, Claude its e-mail.
+  expect(findTool("codex")?.signInProbe?.argv).toEqual(["login", "status"]);
+  expect(findTool("claude")?.signInProbe?.argv).toEqual([
+    "auth",
+    "status",
+    "--json",
+  ]);
+  const codex = probeOf("codex");
+  expect(readSignIn(codex, answer("", 0, "Logged in using ChatGPT\n"))).toEqual(
+    { state: "signed-in" },
+  );
+  expect(
+    readSignIn(
+      codex,
+      answer("", 0, "Logged in using an API key - sk-proj-***ABCD\n"),
+    ),
+  ).toEqual({ state: "signed-in" });
+  expect(readSignIn(codex, answer("", 1, "Not logged in\n"))).toEqual({
+    state: "signed-out",
+  });
+  const claude = probeOf("claude");
+  expect(
+    readSignIn(
+      claude,
+      answer(
+        `${JSON.stringify(
+          {
+            loggedIn: true,
+            authMethod: "claude.ai",
+            apiProvider: "firstParty",
+            email: "person@example.com",
+            orgId: "00000000-0000-0000-0000-000000000000",
+            orgName: "person@example.com's Organization",
+            subscriptionType: "max",
+          },
+          null,
+          2,
+        )}\n`,
+      ),
+    ),
+  ).toEqual({
+    state: "signed-in",
+    account: "person@example.com",
+    organization: "person@example.com's Organization",
+  });
+  const signedOut = `${JSON.stringify(
+    {
+      loggedIn: false,
+      authMethod: "none",
+      apiProvider: "firstParty",
+      analyticsDisabled: false,
+    },
+    null,
+    2,
+  )}\n`;
+  expect(readSignIn(claude, answer(signedOut, 1))).toEqual({
+    state: "signed-out",
+  });
+  expect(readSignIn(claude, answer(signedOut, 0))).toEqual({
+    state: "signed-out",
+  });
+  expect(readSignIn(claude, answer("not json", 0))).toEqual({
+    state: "unknown",
+  });
+});
+
 test("each catalog probe reads signed in, as whom, signed out or unknown from its answer", () => {
   expect(
-    activatableTools().map((entry) => [
-      entry.name,
-      entry.activation.signInProbe?.argv,
-    ]),
+    activatableTools().map((entry) => [entry.name, entry.signInProbe?.argv]),
   ).toEqual([
     ["gh", ["auth", "status", "--hostname", "github.com"]],
     // Executor has no sign-in: its state is `lazurio executor status` (F44).
@@ -1220,11 +1288,11 @@ exit 1
     ).text.split("\n");
     expect(lines.slice(1, 7)).toEqual([
       `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}`,
-      "          operator's note:",
+      "          user's note:",
       "          > Only the Spectoda org.",
       "executor  required     launchpad  enabled   missing https://github.com/UsefulSoftwareCo/executor  (not offered here)",
       "composio  recommended  launchpad  enabled   missing https://docs.composio.dev/docs/cli",
-      "          operator's note:",
+      "          user's note:",
     ]);
     expect(
       JSON.parse(

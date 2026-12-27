@@ -1,6 +1,5 @@
 import { lstat, opendir, readdir } from "node:fs/promises";
 import { join } from "node:path";
-import type { MachineBinding } from "./machine-binding";
 import { inspectOwnedDirectory } from "./owned-directory";
 import { stateFields } from "./state-fields";
 
@@ -17,8 +16,17 @@ export type PersonalspacePolicy = "present" | "never";
 // The Folder owns exactly these top-level entries; everything else is the
 // operator's. The two legacy launchpad files are tolerated by name only. A
 // `manual/` without recorded digests is a foreign entry like any other: it is
-// refused by name, never adopted or overwritten.
-const owned = ["AGENTS.md", "manual", ".lazurio"] as const;
+// refused by name, never adopted or overwritten. `.agents/` and `.claude/`
+// hold the Folder's skills (decision F14, addendum of 2026-10-14) beside
+// whatever a harness or the person keeps there; only the skill files are
+// Lazurio's, and before the Folder has state they are foreign like the rest.
+const owned = [
+  "AGENTS.md",
+  "manual",
+  ".agents",
+  ".claude",
+  ".lazurio",
+] as const;
 const tolerated = [
   "organizations",
   "personalspace",
@@ -90,8 +98,13 @@ async function exists(path: string) {
 // A caller-owned directory that is group- or world-writable (Ubuntu's default
 // umask 0002 creates such directories) is refused by name: the ownership rule
 // stands, the operator learns which path to fix. Symlinks and foreign owners
-// keep the generic refusal of inspectOwnedDirectory.
-async function ownedIdentity(path: string, entry: string): Promise<Identity> {
+// keep the generic refusal of inspectOwnedDirectory. A free Environment's
+// layout is held to this same rule before the Platform creates any of it
+// (src/machine/assignment.ts `createAssignedFolderLayout`).
+export async function ownedIdentity(
+  path: string,
+  entry: string,
+): Promise<Identity> {
   const stat = await lstat(path);
   if (
     stat.isDirectory() &&
@@ -171,17 +184,71 @@ export async function requireFolderBoundary(folder: string, claimed = false) {
   return entries;
 }
 
-// The boundary of a Folder with state, for the update transaction and its
-// recovery. A hosted Folder (adopted from a handover) owns exactly its claimed
-// top level, so a foreign entry fails closed by name, as in adoption and
-// initialization recovery. A workstation Folder (no binding) keeps the
-// Operator's own top-level files beside the generated ones; they are never
-// read or written, and the update preserves them.
-export async function requireClaimedFolderBoundary(
+// The top-level entries of a Folder with state that it neither owns nor
+// tolerates, sorted: names only, nothing below them is listed. The change
+// transaction and its recovery never read, write or move them, on a
+// workstation and, since decision F10's addendum of 2026-11-03, in a hosted
+// Folder too, where they no longer stop a refresh. A hosted Folder reports
+// them instead (`lazurio update`, `update status`, `doctor`), because work
+// products belong in `~/Documents/<task>/`. Adoption and initialization
+// recovery keep refusing them by name: a new Folder holds only what its
+// handover creates.
+export async function foreignTopLevelEntries(
   folder: string,
-  machine: MachineBinding | null,
-) {
-  if (machine !== null) await requireFolderBoundary(folder, true);
+): Promise<readonly string[]> {
+  const known: readonly string[] = [...tolerated, ...owned];
+  return Object.freeze(
+    (await readdir(folder)).filter((entry) => !known.includes(entry)).sort(),
+  );
+}
+
+// The entries a free Environment's Platform creates itself (root decision
+// 0216), in creation order: the Folder, `organizations` and, where the preset
+// has one, `personalspace`.
+export type AssignedLayoutEntry = "." | "organizations" | "personalspace";
+
+/**
+ * Which of a free Environment's layout entries are missing, after every
+ * rule adoption will apply to the layout has passed on what exists already,
+ * so that creating the missing ones never ends in a refusal that leaves them
+ * behind (`createAssignedFolderLayout` in src/machine/assignment.ts). Reads
+ * only. A Folder that does not exist is missing whole. An existing one is
+ * held to `ownedIdentity` first (never a link, a file, another account's
+ * or a shared directory), then `adopted` decides: a Folder with state is
+ * adopted already (nothing is missing for it) or another Machine's (that
+ * refusal is thrown); otherwise its boundary (`requireFolderBoundary`, a
+ * foreign entry by name), each existing layout directory by the same
+ * `ownedIdentity` and filesystem, and the preset's Personalspace policy (a
+ * used `personalspace` under `never` is `personalspace-conflict`, whether
+ * or not that preset would create one) are checked as
+ * `inspectHandoverLayout` and `requireAdoptableLayout` check them.
+ */
+export async function missingAssignedLayout(
+  folder: string,
+  personalspace: PersonalspacePolicy,
+  adopted: () => Promise<unknown>,
+): Promise<readonly AssignedLayoutEntry[]> {
+  const created: readonly AssignedLayoutEntry[] =
+    personalspace === "present"
+      ? [".", "organizations", "personalspace"]
+      : [".", "organizations"];
+  if (!(await exists(folder))) return created;
+  const root = await ownedIdentity(folder, ".");
+  if ((await adopted()) !== null) return [];
+  const entries = await requireFolderBoundary(folder);
+  for (const entry of ["organizations", "personalspace"] as const) {
+    if (!entries.includes(entry)) continue;
+    const found = await ownedIdentity(join(folder, entry), entry);
+    if (found.dev !== root.dev)
+      throw new Error("Cross-filesystem handover layout");
+  }
+  if (
+    personalspace === "never" &&
+    entries.includes("personalspace") &&
+    !(await isEmptyDirectory(join(folder, "personalspace")))
+  )
+    throw new FolderAdoptionError("personalspace-conflict", "personalspace");
+  return created.filter((entry) => entry !== "." && !entries.includes(entry));
 }
 
 // Adoption rule. Work directories may be non-empty and are never traversed,

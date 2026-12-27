@@ -1,13 +1,18 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, rename } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { requireClaimedFolderBoundary } from "./handover-layout";
+import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
 import {
+  ensureOutputDirectories,
+  outputDirectoriesInnermostFirst,
+} from "./output-directories";
+import {
+  changedOutputPaths,
+  isOutputPath,
   type OutputPath,
   outputFile,
-  outputPaths,
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
@@ -34,10 +39,13 @@ type Replacement = Readonly<{
   directory: string;
   file: string;
 }>;
-function replacements(folder: string): readonly Replacement[] {
+function replacements(
+  folder: string,
+  paths: readonly OutputPath[],
+): readonly Replacement[] {
   const state = join(folder, ".lazurio");
   return [
-    ...outputPaths.map((path) => {
+    ...paths.map((path) => {
       const { directory, name } = outputFile(folder, path);
       return { name: path, staged: stagedName(path), directory, file: name };
     }),
@@ -78,7 +86,8 @@ export async function applyPreparationLocked(
   await assertHeld();
   const state = join(folder, ".lazurio");
   const transaction = join(state, "transaction");
-  for (const item of replacements(folder)) {
+  const initial = await inspectProgress(folder);
+  for (const item of initial.items) {
     const current = await inspectProgress(folder);
     if (current.applied.includes(item.name)) {
       await assertHeld();
@@ -86,24 +95,30 @@ export async function applyPreparationLocked(
       await syncDirectory(transaction);
       continue;
     }
-    // The claimed Folder boundary, re-checked before every replacement as
-    // initialization recovery does: time may have passed since preparation
-    // (an interrupted update or refresh resumed later), and a foreign
-    // top-level entry is refused by name with the journal left in place.
-    await requireClaimedFolderBoundary(folder, current.machine);
-    await assertHeld();
-    await rename(
-      join(transaction, item.staged),
-      join(item.directory, item.file),
-    );
+    // A top-level entry the Folder does not own is never read, written or
+    // moved here, and it does not stop a replacement (decision F10's
+    // addendum of 2026-11-03): the outputs are owned paths only.
+    // A skill's directories are created by the rename that first writes into
+    // them (an upgrade from manifest schema 2); existing ones are checked.
+    const destination = join(item.directory, item.file);
+    if (isOutputPath(item.name) && current.desired[item.name] === undefined) {
+      await assertHeld();
+      await unlink(destination);
+    } else {
+      if (isOutputPath(item.name))
+        await ensureOutputDirectories(folder, item.name);
+      await assertHeld();
+      await rename(join(transaction, item.staged), destination);
+    }
     await checkpoint(`renamed:${item.name}`);
     await syncDirectory(item.directory);
     await syncDirectory(transaction);
     await checkpoint(item.name);
   }
   // Resume may observe a rename whose directory sync previously failed.
+  for (const directory of outputDirectoriesInnermostFirst(initial.paths))
+    await syncDirectory(join(folder, directory));
   await syncDirectory(folder);
-  await syncDirectory(join(folder, "manual"));
   await syncDirectory(state);
   await syncDirectory(transaction);
   const verified = await inspectProgress(folder);
@@ -133,7 +148,12 @@ async function inspectProgress(folder: string, archivedRevision?: number) {
   )
     throw new Error("Cross-filesystem transaction is unsupported");
   await inspectStateLayout(state, archivedRevision === undefined);
-  const items = replacements(folder);
+  const before = await readStateJson(transaction, "before.json");
+  const marker = await readStateJson(transaction, "prepared.json");
+  const previous = parseInstructionManifest(before.manifest).outputs;
+  const desired = parseInstructionManifest(marker.manifest).outputs;
+  const paths = changedOutputPaths(previous, desired);
+  const items = replacements(folder, paths);
   const stagedEntries = await readdir(transaction);
   if (
     !stagedEntries.includes("before.json") ||
@@ -141,32 +161,41 @@ async function inspectProgress(folder: string, archivedRevision?: number) {
     stagedEntries.some(
       (n) =>
         ![
-          ...items.map((item) => item.staged),
+          ...items
+            .filter(
+              (item) =>
+                !isOutputPath(item.name) || desired[item.name] !== undefined,
+            )
+            .map((item) => item.staged),
           "before.json",
           "prepared.json",
         ].includes(n),
     )
   )
     throw new Error("Incomplete or unrecognized transaction");
-  const marker = await readStateJson(transaction, "prepared.json");
   const preferences = parseFolderPreferences(marker.preferences);
   const stagedContents: Partial<Record<OutputPath, string>> = {};
-  for (const path of outputPaths)
-    stagedContents[path] = stagedEntries.includes(stagedName(path))
+  const rendered = renderOutputs(instructionSource(preferences));
+  for (const path of paths) {
+    const content = stagedEntries.includes(stagedName(path))
       ? (await readOwnedStateFile(transaction, stagedName(path))).content
-      : renderOutputs(instructionSource(preferences))[path];
+      : rendered[path];
+    if (content !== undefined) stagedContents[path] = content;
+  }
   const validated = await validatePreparation(
-    await readStateJson(transaction, "before.json"),
+    before,
     preferences,
     marker.manifest,
     marker,
-    stagedContents as Readonly<Record<OutputPath, string>>,
+    stagedContents,
   );
   if (preferences.profile.os !== executionOs(process.platform))
     throw new Error("Transaction execution OS mismatch");
   // A generated output is compared by its digest: the one the previous
   // manifest records before the replacement (after a template upgrade this
-  // product cannot render those bytes again), the planned one after it.
+  // product cannot render those bytes again), the planned one after it. An
+  // output the previous manifest does not own has no identity before: the
+  // transaction creates it, and nothing may be at its path until then.
   const expected = (name: ReplacedName, side: "before" | "after") => {
     if (name === "preferences.json")
       return {
@@ -196,28 +225,41 @@ async function inspectProgress(folder: string, archivedRevision?: number) {
       content:
         side === "before"
           ? validated.previousManifest.outputs[name]
-          : validated.plan.desired[name].digest,
+          : validated.plan.desired[name]?.digest,
       identity:
         side === "before"
           ? validated.previousIdentities[name]
-          : validated.stagedIdentities[name],
+          : (validated.stagedIdentities[name] ?? null),
     };
   };
   const applied: ReplacedName[] = [];
   let pending = false;
   for (const item of items) {
-    const active = await readOwnedStateFile(item.directory, item.file);
     const staged = stagedEntries.includes(item.staged)
       ? await readOwnedStateFile(transaction, item.staged)
       : null;
     const before = expected(item.name, "before");
     const after = expected(item.name, "after");
-    const current = staged ? before : after;
-    if (
-      JSON.stringify(active.identity) !== JSON.stringify(current.identity) ||
-      normalize(item.name, active.content) !== current.content
-    )
+    // A removal has no staged file. Its applied state is the absence of the
+    // old file, and a still-present file must match the recorded identity.
+    const removing =
+      isOutputPath(item.name) && desired[item.name] === undefined;
+    const removal = removing ? await inspectOutput(folder, item.name) : null;
+    if (removal?.kind === "unsafe")
       throw new Error("Transaction conflicts with active state");
+    const removalPending = removal?.kind === "regular";
+    const current = staged || removalPending ? before : after;
+    if (current.identity === null) {
+      if (await exists(join(item.directory, item.file)))
+        throw new Error("Transaction conflicts with active state");
+    } else {
+      const active = await readOwnedStateFile(item.directory, item.file);
+      if (
+        JSON.stringify(active.identity) !== JSON.stringify(current.identity) ||
+        normalize(item.name, active.content) !== current.content
+      )
+        throw new Error("Transaction conflicts with active state");
+    }
     if (staged) {
       pending = true;
       if (
@@ -225,6 +267,8 @@ async function inspectProgress(folder: string, archivedRevision?: number) {
         normalize(item.name, staged.content) !== after.content
       )
         throw new Error("Transaction conflicts with staged state");
+    } else if (removalPending) {
+      pending = true;
     } else {
       if (pending)
         throw new Error("Unrecognized transaction replacement order");
@@ -233,6 +277,9 @@ async function inspectProgress(folder: string, archivedRevision?: number) {
   }
   return {
     applied,
+    items,
+    paths,
+    desired,
     revision: preferences.revision,
     total: items.length,
     // The binding before and after is the same Machine (the planner refuses
@@ -323,10 +370,8 @@ export async function resumePreparationLocked(
   );
   if (current.revision !== targetRevision)
     throw new Error("Recovery target revision mismatch");
-  // Recovery never proceeds past a foreign top-level entry of a hosted Folder,
-  // whatever step the interruption left: refused by name, journal and outputs
-  // left in place. Activation checks it again before every replacement.
-  await requireClaimedFolderBoundary(folder, current.machine);
+  // A top-level entry the Folder does not own does not stop recovery either:
+  // it is left exactly as it is (decision F10's addendum of 2026-11-03).
   if (pending) await applyPreparationLocked(folder, assertHeld);
   await finalizePreparationLocked(folder, targetRevision, assertHeld);
   return { kind: "recovered" as const, revision: targetRevision };

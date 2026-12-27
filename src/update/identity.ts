@@ -45,8 +45,18 @@ export const productOrigin: ReleaseOrigin = Object.freeze({
  * a loopback origin and trusts a fixture Sigstore root from a file. A release
  * build never carries this define; `--version` names it and a self-check
  * refuses a fixture candidate for a product updater.
+ *
+ * `machineRoot` is the directory (absolute) under which this build looks for
+ * the Machine handover instead of `/`. The compiled product of a test names an
+ * empty one, so that it never reads the handover, and through it the Folder,
+ * of the host it happens to run on. Like the rest of the define it is compiled
+ * in: no flag or variable reaches it.
  */
-export type FixtureBuild = Readonly<{ baseUrl: string; trustedRoot: string }>;
+export type FixtureBuild = Readonly<{
+  baseUrl: string;
+  trustedRoot: string;
+  machineRoot?: string;
+}>;
 
 export type ProductIdentity = Readonly<{
   version: string;
@@ -146,11 +156,17 @@ export function embeddedFixture(): FixtureBuild | undefined {
   const value = JSON.parse(LAZURIO_BUILD_FIXTURE) as Partial<FixtureBuild>;
   if (
     typeof value.baseUrl !== "string" ||
-    typeof value.trustedRoot !== "string"
+    typeof value.trustedRoot !== "string" ||
+    (value.machineRoot !== undefined &&
+      (typeof value.machineRoot !== "string" ||
+        !value.machineRoot.startsWith("/")))
   )
     throw new Error("Invalid embedded fixture");
   return Object.freeze({
     baseUrl: value.baseUrl,
     trustedRoot: value.trustedRoot,
+    ...(value.machineRoot === undefined
+      ? {}
+      : { machineRoot: value.machineRoot }),
   });
 }

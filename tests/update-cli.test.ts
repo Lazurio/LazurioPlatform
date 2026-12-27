@@ -52,6 +52,20 @@ const context = (running = "1.0.0"): CliContext => ({
   executable: join(world.root, "downloaded-lazurio"),
   environment: world.environment(running),
 });
+// A hosted context also converges the Environment browser's units and Computer
+// Use where the live Machine handover routes the browser's view
+// (`entry.browser`), which `handoverBrowserEntry` reads from the machine the
+// suite runs on. Those parts are the subject of `environment-browser.test.ts`
+// and `computer-use.test.ts`, not of the tests below, and the handover is the
+// host's, not the fixture's: on an installed Remote Environment they added the
+// display, browser, view and computer units to the recorded `systemctl` calls
+// (#306, #1201). An absent part converges nothing (`UpdateEnvironment`), as on
+// a clean runner, where the handover is not there.
+const withoutBrowserParts = {
+  browserUnits: undefined,
+  computerUnits: undefined,
+} as const;
+
 const base = ["--base"];
 const run = (args: string[], running?: string) =>
   runUpdateCommand([...args, ...base, world.base], context(running));
@@ -85,8 +99,15 @@ test("the four exit statuses and one stable code in --json", async () => {
   );
   expect(await run([])).toEqual({
     code: 0,
-    stdout:
+    stdout: [
       "Updated from 1.0.0 to 1.1.0. A running Launchpad finishes the update when it restarts.",
+      "Release notes: https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0 Read them, and those of any release skipped since 1.0.0. Tell the user briefly what changed for them and what the notes ask them to check.",
+    ].join("\n"),
+  });
+  // Only a real change of version points to the notes.
+  expect(await run([], "1.1.0")).toEqual({
+    code: 0,
+    stdout: "Lazurio 1.1.0 is up to date.",
   });
   expect(await run(["--check"], "1.1.0")).toEqual({
     code: 0,
@@ -223,13 +244,25 @@ test("install and self-check through the command surface", async () => {
   expect(
     (await selfCheckCommand(["--json", "--launchpad"], context())).code,
   ).toBe(2);
-  // A Folder this version cannot read fails the check without saying why.
+  // A Folder this version cannot read fails the check, naming the document
+  // and its condition and nothing it could quote (#782).
   expect(
     await selfCheckCommand(
       ["--json", "--folder", join(world.root, "no-folder")],
       context(),
     ),
-  ).toEqual({ code: 1, stderr: "Self-check failed" });
+  ).toEqual({
+    code: 1,
+    stdout: JSON.stringify({
+      folderStateRefused: {
+        condition: "absent",
+        file: "preferences.json",
+        product: instructionTemplateRevision,
+      },
+    }),
+    stderr:
+      "Self-check failed: the Folder's state cannot be read by this version: absent (preferences.json)",
+  });
   // State this version cannot read fails it as well.
   await writeFile(layout(fresh).highWater, "garbage");
   expect(
@@ -278,6 +311,57 @@ test.skipIf(process.platform === "win32")(
         launchpadRefused: "folder-transaction-pending",
       }),
       stderr: "Self-check failed",
+    });
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "a Folder rendered by a newer template with an output this version does not render fails the self-check by name (#782)",
+  async () => {
+    world = await createWorld();
+    const folder = join(world.root, "Lazurio");
+    await initializeFolder(folder, {
+      os: executionOs(process.platform),
+      access: "local",
+      purpose: "human",
+      locale: "en",
+      detail: "concise",
+      coordination: "direct",
+    });
+    // What a branch's build left in a live Folder: its template revision and
+    // an output no release renders.
+    const instructions = join(folder, ".lazurio", "instructions.json");
+    const recorded = JSON.parse(await readFile(instructions, "utf8"));
+    await writeFile(
+      instructions,
+      JSON.stringify({
+        ...recorded,
+        templateRevision: "base-instructions-999999",
+        outputs: {
+          ...recorded.outputs,
+          ".agents/skills/from-a-branch/SKILL.md": "c".repeat(64),
+        },
+      }),
+      { mode: 0o600 },
+    );
+    expect(
+      await selfCheckCommand(
+        ["--json", "--base", world.base, "--folder", folder],
+        context(),
+      ),
+    ).toEqual({
+      code: 1,
+      stdout: JSON.stringify({
+        folderStateRefused: {
+          condition: "unknown-output",
+          file: "instructions.json",
+          area: "agents-skills",
+          recorded: "base-instructions-999999",
+          product: instructionTemplateRevision,
+          newer: true,
+        },
+      }),
+      stderr: `Self-check failed: the Folder's state cannot be read by this version: unknown-output (instructions.json, an output in .agents/skills/); the Folder was rendered by base-instructions-999999, this version renders ${instructionTemplateRevision}, an older one`,
     });
   },
 );
@@ -351,7 +435,10 @@ test("lazurio update converges the Codex app-server unit on a supervised hosted 
       return { exitCode: 0, stdout: "" };
     },
     hostedFolder,
-    environment: world.environment(running, { service }),
+    environment: world.environment(running, {
+      service,
+      ...withoutBrowserParts,
+    }),
   });
   const update = async (running: string, hosted = true) =>
     JSON.parse(
@@ -463,7 +550,10 @@ test("lazurio update reports Executor's state on a supervised hosted base and ne
           : runProcess(command, timeoutMs, env),
       hostedFolder: async () => (hosted ? folder : undefined),
       executor: () => host,
-      environment: world.environment("1.1.0", { service }),
+      environment: world.environment("1.1.0", {
+        service,
+        ...withoutBrowserParts,
+      }),
     });
     const update = async (hosted: boolean, host?: ExecutorHost) =>
       JSON.parse(

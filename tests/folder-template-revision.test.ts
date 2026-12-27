@@ -1,11 +1,20 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { outputPaths } from "../src/folder/outputs";
-import { presetProfile } from "../src/folder/presets";
+import { curatedApps } from "../scripts/integrations-apps";
+import { recordedOutputPaths } from "../src/folder/outputs";
+import {
+  maxOwnInstructionsBytes,
+  ownInstructionsAllowed,
+  ownInstructionsSection,
+  personTextBudget,
+  sectionBytes,
+} from "../src/folder/own-instructions";
 import { renderOutputs } from "../src/folder/preview";
 import { instructionTemplateRevision } from "../src/folder/render";
-import { activatableTools } from "../src/tools/catalog";
-import { bindings } from "./fixtures/machine-bindings";
+import { maxVoiceBytes } from "../src/folder/voice";
+import { integrationsCatalog } from "../src/integrations/catalog";
+import { toolCatalog } from "../src/tools/catalog";
+import { compositions, environments } from "./fixtures/folder-compositions";
 
 // The template revision names the bytes of the generated Folder (decision
 // F14). A Folder records the revision and the digests of what it rendered;
@@ -21,126 +30,17 @@ import { bindings } from "./fixtures/machine-bindings";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-43",
-  digest: "459a4c22e46ca232fa8687c00797ec74970d9d3e2d65b714cf97847316fdaae9",
+  revision: "base-instructions-223",
+  digest: "1009b6287501a457dcd0cf8d5f1131bfe274db946545c4153c8893492cff99ab",
 } as const;
-
-const optionalTools = activatableTools()
-  .filter((entry) => entry.activation.tier !== "required")
-  .map((entry) => entry.name)
-  .sort();
-
-// Every preset on every OS it is offered for, with and without recorded
-// peers and with a hosted entry, in both languages; once with the preset's
-// defaults and nothing enabled, once with the other communication axes, every
-// optional catalog tool and a note.
-const environments = [
-  { preset: "local", machine: null, os: "windows" },
-  { preset: "local", machine: null, os: "macos" },
-  { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
-  { preset: "hosted-personal", machine: bindings.personalRelated, os: "linux" },
-  {
-    preset: "hosted-organization-personal",
-    machine: bindings.organization,
-    os: "linux",
-  },
-  {
-    preset: "hosted-organization-personal",
-    machine: bindings.related,
-    os: "linux",
-  },
-  { preset: "hosted-organization-team", machine: bindings.team, os: "linux" },
-  {
-    preset: "hosted-organization-steward",
-    machine: bindings.automated,
-    os: "linux",
-  },
-  // With a hosted entry: the Files link and the Launchpad routing of sign-ins
-  // and connections render only there (decisions F35, F19 addendum 2026-10-04).
-  { preset: "hosted-personal", machine: bindings.personalEntry, os: "linux" },
-  {
-    preset: "hosted-organization-personal",
-    machine: bindings.organizationEntry,
-    os: "linux",
-  },
-  {
-    preset: "hosted-organization-team",
-    machine: bindings.teamEntry,
-    os: "linux",
-  },
-  {
-    preset: "hosted-organization-steward",
-    machine: bindings.automatedEntry,
-    os: "linux",
-  },
-  // With the Environment browser's view (root decision 0191, F38): its
-  // section renders only there, with the Team line on a Team Environment.
-  {
-    preset: "hosted-organization-personal",
-    machine: bindings.organizationBrowser,
-    os: "linux",
-  },
-  {
-    preset: "hosted-organization-team",
-    machine: bindings.teamBrowser,
-    os: "linux",
-  },
-  { preset: "hosted-personal", machine: bindings.personalBrowser, os: "linux" },
-  // With the Organization's settings (root decision 0194, F45): a tool it does
-  // not allow is left out, with the line that says why, on a work Environment
-  // that has the Environment's relay and on a Team Environment.
-  {
-    preset: "hosted-organization-personal",
-    machine: bindings.organizationRelay,
-    os: "linux",
-    settings: { integrations: { composio: { allowed: false } } },
-  },
-  {
-    preset: "hosted-organization-team",
-    machine: bindings.teamEntry,
-    os: "linux",
-    settings: { integrations: { composio: { allowed: false } } },
-  },
-] as const;
-
-function compositions() {
-  const all = [];
-  for (const environment of environments)
-    for (const locale of ["cs", "en"] as const) {
-      const settings =
-        "settings" in environment
-          ? { organizationSettings: environment.settings }
-          : {};
-      all.push({
-        preset: environment.preset,
-        machine: environment.machine,
-        profile: presetProfile(environment.preset, environment.os, { locale }),
-        tools: [],
-        toolNotes: {},
-        ...settings,
-      });
-      all.push({
-        preset: environment.preset,
-        machine: environment.machine,
-        profile: presetProfile(environment.preset, environment.os, {
-          locale,
-          detail: "technical",
-          coordination: "coordinator",
-        }),
-        tools: optionalTools,
-        toolNotes: { [optionalTools[0] ?? "gh"]: "Use it for the example." },
-        ...settings,
-      });
-    }
-  return all;
-}
 
 function renderedDigest(): string {
   const hash = createHash("sha256");
   for (const [index, composition] of compositions().entries()) {
     const outputs = renderOutputs(composition);
     hash.update(`${index}\0`);
-    for (const path of outputPaths) hash.update(`${path}\0${outputs[path]}\0`);
+    for (const path of recordedOutputPaths(outputs))
+      hash.update(`${path}\0${outputs[path]}\0`);
   }
   return hash.digest("hex");
 }
@@ -161,4 +61,207 @@ test("the generated Folder renders the bytes pinned for the current template rev
     );
   // Rendering is deterministic: the same compositions, the same bytes.
   expect(renderedDigest()).toBe(digest);
+});
+
+test("default and maximum plain voice fit the generated-document budget across preset compositions", () => {
+  for (const composition of compositions()) {
+    expect(
+      Buffer.byteLength(renderOutputs(composition)["AGENTS.md"]),
+    ).toBeLessThanOrEqual(32 * 1024);
+    const custom = renderOutputs({
+      ...composition,
+      agentVoice: {
+        overrides: { [composition.profile.locale]: "x".repeat(8192) },
+      },
+    })["AGENTS.md"];
+    expect(Buffer.byteLength(custom)).toBeLessThanOrEqual(32 * 1024);
+    expect(custom.indexOf("x".repeat(8192))).toBeLessThan(1500);
+  }
+});
+
+// The person's own instructions (root decision 0233) are person-written text
+// like the voice, and the planner holds the two to one budget: the active
+// voice text and the whole rendered section together take at most the
+// longest voice, `maxVoiceBytes` (decision F14's implementation note of
+// 2026-11-15). These two tests are why a Folder within that budget fits what
+// Codex loads in every template revision: any text added to AGENTS.md that
+// pushes one of these compositions over 32 KiB fails here, before a release,
+// and never as a refused refresh of someone's Folder.
+const withOwnInstructions = () =>
+  compositions().filter((composition) =>
+    ownInstructionsAllowed(composition.preset, composition.machine),
+  );
+
+// The longest plain text of own instructions whose section takes at most
+// `room` bytes on this composition, the bound of the text included.
+function longestInstructions(
+  composition: ReturnType<typeof compositions>[number],
+  room: number,
+): string {
+  const section = (text: string) =>
+    sectionBytes(
+      ownInstructionsSection(
+        composition.profile.locale,
+        composition.preset,
+        composition.machine,
+        text,
+      ),
+    );
+  // The section is its frame and the text, byte for byte.
+  const frame = section("x") - 1;
+  return "x".repeat(
+    Math.max(0, Math.min(maxOwnInstructionsBytes, room - frame)),
+  );
+}
+
+test("the default voice and the longest own instructions fit the generated-document budget wherever a person has own instructions", () => {
+  const all = withOwnInstructions();
+  // Every preset that has them, in both languages, and no other.
+  expect(new Set(all.map((composition) => composition.preset))).toEqual(
+    new Set(["local", "hosted-personal", "hosted-organization-personal"]),
+  );
+  let tightest = Number.POSITIVE_INFINITY;
+  for (const composition of all) {
+    const text = "x".repeat(maxOwnInstructionsBytes);
+    const agents = renderOutputs({ ...composition, ownInstructions: text })[
+      "AGENTS.md"
+    ];
+    expect(agents).toContain(text);
+    tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
+    // The planner's budget agrees: the default voice leaves the whole bound.
+    expect(
+      personTextBudget(
+        composition.profile.locale,
+        undefined,
+        ownInstructionsSection(
+          composition.profile.locale,
+          composition.preset,
+          composition.machine,
+          text,
+        ),
+      ).fits,
+    ).toBe(true);
+  }
+  expect(tightest).toBeGreaterThanOrEqual(0);
+});
+
+test("a custom voice and own instructions that fill their shared budget fit the generated-document budget in every split", () => {
+  let tightest = Number.POSITIVE_INFINITY;
+  for (const composition of withOwnInstructions()) {
+    const locale = composition.profile.locale;
+    const frame =
+      sectionBytes(
+        ownInstructionsSection(
+          locale,
+          composition.preset,
+          composition.machine,
+          "x",
+        ),
+      ) - 1;
+    // From the shortest voice with the longest instructions, through the
+    // voice that leaves exactly the whole bound of the instructions and an
+    // even split, to the longest voice that still leaves one byte of them.
+    for (const voiceBytes of [
+      1,
+      2048,
+      maxVoiceBytes - frame - maxOwnInstructionsBytes,
+      Math.floor((maxVoiceBytes - frame) / 2),
+      6000,
+      maxVoiceBytes - frame - 1,
+    ]) {
+      const voice = { overrides: { [locale]: "v".repeat(voiceBytes) } };
+      const text = longestInstructions(composition, maxVoiceBytes - voiceBytes);
+      expect(text.length).toBeGreaterThan(0);
+      const section = ownInstructionsSection(
+        locale,
+        composition.preset,
+        composition.machine,
+        text,
+      );
+      const budget = personTextBudget(locale, voice, section);
+      expect(budget.fits).toBe(true);
+      // The split is at the edge of the budget: one more byte of
+      // instructions is over it, unless the text is at its own bound.
+      if (text.length < maxOwnInstructionsBytes) {
+        expect(budget.voiceBytes + budget.instructionsBytes).toBe(
+          maxVoiceBytes,
+        );
+        expect(
+          personTextBudget(
+            locale,
+            voice,
+            ownInstructionsSection(
+              locale,
+              composition.preset,
+              composition.machine,
+              `${text}x`,
+            ),
+          ).fits,
+        ).toBe(false);
+      }
+      const agents = renderOutputs({
+        ...composition,
+        agentVoice: voice,
+        ownInstructions: text,
+      })["AGENTS.md"];
+      expect(agents).toContain(text);
+      tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
+    }
+  }
+  expect(tightest).toBeGreaterThanOrEqual(0);
+});
+
+test("every agent is pointed to the manual for a Lazurio mechanism, in AGENTS.md and the manual, in both locales", () => {
+  // Matěj 2026-11-21 (plan LZD-0033 task-2026-11-21-830): read a mechanism
+  // in the manual, do not guess it. AGENTS.md loads, so it carries the
+  // pointer; manual/working-here.md carries the rule in full.
+  for (const composition of compositions()) {
+    const outputs = renderOutputs(composition);
+    const cs = composition.profile.locale === "cs";
+    expect(outputs["AGENTS.md"]).toContain(
+      cs
+        ? "mechanismus Lazuria čti v `manual/`"
+        : "read a Lazurio mechanism in `manual/`",
+    );
+    expect(outputs["manual/working-here.md"]).toContain(
+      cs
+        ? "**Mechanismus z manuálu, ne odhadem.**"
+        : "**A mechanism from the manual, not a guess.**",
+    );
+  }
+});
+
+// Exercise the generated instructions, including optional tools and skills,
+// as well as both sides of the Integrations catalog generation.
+test("only routed Environments direct web work to the Environment browser", () => {
+  const retired = /browser[ _-]*use(?![a-z])|@browser\b/i;
+  for (const catalog of [toolCatalog, curatedApps, integrationsCatalog.apps])
+    expect(JSON.stringify(catalog)).not.toMatch(retired);
+
+  for (const composition of compositions()) {
+    const outputs = renderOutputs(composition);
+    for (const [path, content] of Object.entries(outputs))
+      expect(`${path}\n${content}`).not.toMatch(retired);
+
+    const agents = outputs["AGENTS.md"];
+    const manual = outputs["manual/this-machine.md"];
+    const routed = composition.machine?.entry?.browserOrigin !== undefined;
+    for (const text of [agents, manual]) {
+      expect(text.includes("preview_*")).toBe(routed);
+      expect(text.includes("agent-browser --cdp 9222 --session")).toBe(routed);
+    }
+    if (!routed) continue;
+    expect(agents).toMatch(/T3 Code.*preview_\*.*lazurio browser window/);
+    expect(agents).toContain("2FA");
+    expect(agents).toContain("CAPTCHA");
+    expect(agents).toContain("Computer Use");
+    const cs = composition.profile.locale === "cs";
+    expect(agents).toContain(
+      cs ? "nepřipojuj náhradu" : "connect a replacement",
+    );
+    expect(agents).toContain(cs ? "sdílí celé" : "shared across");
+    expect(agents).toContain(
+      cs ? "nikdy nepřihlašuj" : "Never sign in to Lazurio",
+    );
+  }
 });

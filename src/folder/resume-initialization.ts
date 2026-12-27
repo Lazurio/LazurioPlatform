@@ -20,7 +20,16 @@ import {
   createManualDirectory,
   verifyManualDirectory,
 } from "./manual-directory";
-import { outputFile, outputPaths } from "./outputs";
+import {
+  ensureOutputDirectories,
+  outputDirectoriesInnermostFirst,
+} from "./output-directories";
+import {
+  isOutputPath,
+  outputFile,
+  recordedOutputEntries,
+  recordedOutputPaths,
+} from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
 import { executionOs } from "./platform";
 import { workspacePreset } from "./presets";
@@ -118,6 +127,8 @@ export async function resumeInitialization(
     if (
       preferences.revision !== 1 ||
       preferences.customInstructions !== "" ||
+      preferences.roleInstructions !== undefined ||
+      preferences.messagesWithoutApproval !== undefined ||
       preferences.profile.os !== executionOs(process.platform)
     )
       throw new Error("Unsupported initialization preferences");
@@ -143,10 +154,10 @@ export async function resumeInitialization(
     // The initializer's creation order: every generated output, then the two
     // state files. Only an ordered prefix of it is recognized.
     const files = [
-      ...outputPaths.map((path) => ({
+      ...recordedOutputEntries(desired).map(([path, output]) => ({
         ...outputFile(folder, path),
         receipt: path,
-        content: desired[path].content,
+        content: output.content,
       })),
       {
         directory: state,
@@ -166,6 +177,16 @@ export async function resumeInitialization(
     const layout = handedLayout
       ? handoverDirectories(handedLayout)
       : (["organizations", "personalspace"] as const);
+    const allowedReceipts = [
+      manualDirectoryReceipt,
+      ...files.map((file) => file.receipt),
+    ].map((name) => initializationReceipts[name]);
+    if (
+      journalEntries.some(
+        (name) => name !== "before.json" && !allowedReceipts.includes(name),
+      )
+    )
+      throw new Error("Unrecognized initialization journal");
     const verifyFile = async (
       file: (typeof files)[number],
       journal = journalDirectory,
@@ -236,6 +257,8 @@ export async function resumeInitialization(
       await assertHeld();
       if (handedLayout) await verifyHandoverLayout(folder, handedLayout);
       if (!(await exists(join(file.directory, file.name)))) {
+        if (isOutputPath(file.receipt))
+          await ensureOutputDirectories(folder, file.receipt);
         const handle = await open(join(file.directory, file.name), "wx", 0o600);
         try {
           await handle.writeFile(file.content, "utf8");
@@ -276,7 +299,9 @@ export async function resumeInitialization(
       archive,
       history,
       state,
-      manual,
+      ...outputDirectoriesInnermostFirst(recordedOutputPaths(desired)).map(
+        (relative) => join(folder, relative),
+      ),
       ...layout.map((name) => join(folder, name)),
       folder,
       dirname(folder),

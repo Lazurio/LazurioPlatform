@@ -18,8 +18,9 @@ their separate contract versions; they are not independently drifting binaries.
 ```text
 reviewed PR + CI → main → tag vX.Y.Z-rc.N → release workflow builds and attests every target
                       → release candidate (prerelease, reached only by exact tag)
-                      → qualify.yml: journeys J1–J6 on disposable runners
-                      → canary: 8 hours on every hosted Machine of the pilot Organization
+                      → qualify.yml: journeys J1–J7 on disposable runners
+                      → canary: every hosted Machine of the pilot Organization on the candidate,
+                        then the recorded smoke test's green light (no minimum window)
                       → tag vX.Y.Z at the candidate's source → final release (latest)
 ```
 
@@ -33,6 +34,27 @@ the Machines that ask for that exact tag. A final release requires an explicit
 authorized decision — the protected tag and the required reviewer of the `release`
 environment. Releases are immutable; a final version is a new tag built from the
 qualified source, never a renamed candidate.
+
+### Independent release review (proposed, pending activation)
+
+For both candidate and final tags, keep the protected `v*` tag policy, qualification
+and canary requirements. Before activation, check the reviewers configured on
+`release` in GitHub and verify that
+self-review is blocked and that administrators cannot bypass the gate. This
+proposal grants no access. Until those checks pass, do not rely on an alternate.
+
+At decision time and before relying on approval, verify current GitHub
+Owner membership in the organization that owns this repository. Use the
+current role regardless of account type. Stop if it cannot be verified.
+Revocation invalidates unused approval.
+
+One independent Owner may authorize the exact release. Compare the original
+tag publisher, workflow initiator and any rerun initiator with the reviewer,
+including any represented accounts. Never approve your own work.
+A delegate needs the represented Owner's explicit, traceable instruction for
+this repository, tag, source commit, run and attempt. Reject stale, revoked or
+unverifiable instructions. Record the decision separately from the technical
+review. A new attempt needs a new check, even for the same tag.
 
 Artifact identity is immutable (`version + target + digest + source provenance`) and
 is embedded in the executable and stated by the attested `manifest.json`. There is
@@ -90,8 +112,9 @@ full module journey or Windows acceptance. It never rebuilds the supplied candid
   A local build must use an explicit new output directory and never replace an
   installation.
 - One target-independent shell artifact per release, `lazurio-shell.tar.gz`: the
-  shell of the tag for a host outside an Environment, built once by the publishing
-  job (`scripts/release-shell.ts`) and attested with the executables
+  shell of the tag for a host outside an Environment and the Environment browser's
+  contract for the forks, built once by the publishing job
+  (`scripts/release-shell.ts`) and attested with the executables
   ([product update contract](update.md), *The shell artifact*). It is not an update
   input, and the qualification journeys do not use it.
 - No source checkout, user Bun/Node/npm, sudo, provider credential or access to a
@@ -142,8 +165,8 @@ private failure evidence and removes only that run's own resources.
 **Integrated personal acceptance:** selected worktree changes are integrated at one
 reviewed source ref and built through the same packaging path as CI. Run the combined
 candidate tests before activation; no worktree build independently replaces daily
-Lazurio. The Operator deliberately activates that exact candidate for the whole
-single-person Machine: ordinary CLI launches and Launchpad use it with the selected
+Lazurio. The user deliberately activates that exact candidate for the whole
+single-user Machine: ordinary CLI launches and Launchpad use it with the selected
 real Lazurio Environment and real Organizations. This is stronger than a temporary shell PATH override.
 If the current Lazurio Folder needs migration, the migration rehearsal and separately authorized
 apply must finish first. Design agreement here is not an instruction to act on a host.
@@ -169,7 +192,7 @@ workflow of its own, not a job of `release.yml`: `release.yml` is the trust entr
 point of every installed client and stays the publishing path only, a qualification
 can be repeated without touching a release, and it needs no right beyond reading.
 For every qualified target — `linux-x64` on `ubuntu-24.04`, `darwin-arm64` on
-`macos-14` — each journey runs on a fresh runner of its own. The job checks out the
+`macos-15` — each journey runs on a fresh runner of its own. The job checks out the
 candidate's tag, downloads that tag's **published** assets (executable,
 `manifest.json`, `lazurio.sigstore.json`, `install.sh`) and verifies them first
 (`scripts/qualify/journeys.ts verify`: the digest in the manifest, `gh attestation
@@ -185,6 +208,13 @@ never a fixture origin:
 | J4 | A Folder the candidate cannot read (R1): Recovery mode instead of an exit, `lazurio recover` exits 3 with the repair prompt and a prepared issue naming nothing of the Machine; the repaired Folder starts normally | the unit stays active, health `503`, no automatic restarts | `launchpad` prints `recovery-mode`, the page answers `503` | executable |
 | J5 | A layout with rollback (`v0.1.6` updated offline to `v0.1.7`: `previous`, and with the service the rollback unit and `OnFailure=`) updated to the candidate by the last updater with rollback; the candidate's first command removes all of it | unit rewritten, rollback unit gone | `previous` gone | executable |
 | J6 | A kill after every activation step converges forward (`tests/update-kill.test.ts`) | yes | yes | source |
+| J7 | The device kit's remote lines run in a hosted account exactly as the agent on a person's computer runs them: each `ssh -n ALIAS "…"` command of `deviceAgentKit()` that calls `lazurio`, on a line of its own or inside a sentence (the `device` lines and the Integrations command), word for word, over a non-interactive SSH session (`-o BatchMode=yes`, no TTY, no login shell), ends 0 with its answer (`[lazurio device context]`, the position marker of `read`, the path to a byte-for-byte match of the filled kit from `device kit --alias ALIAS --file`, JSON from `integrations list --json`). The candidate is installed by the same one command as J1 and the Folder adopted by `lazurio machine folder-init`, as the Machines role does; the counter-proof `ssh -n … "lazurio device version"` without `~/.profile` must end 127, so the account is one that would hide nothing | yes | not run: a hosted Environment is Linux | executable |
+
+J7 exists because `0.1.36-rc.1` passed J1–J6 and the canary while every kit line
+ended 69 in a real Work Environment: SSH runs a command without a login shell, and a
+hosted Environment puts `~/.local/bin` on PATH only in `~/.profile` (#1415). The
+station that ran the canary masked it with its own shell setup, so the journey uses a
+fresh account from the distribution's stock skeleton instead.
 
 In J3 on Ubuntu the previous release's supervised Launchpad must be up before the
 Folder transaction is induced: a release without Recovery mode (`v0.1.7`) exits at
@@ -216,13 +246,24 @@ could not be tested before the first run, and a manager without linger may stop
 between steps. An always-run last step disables linger and removes the drop-in. The
 manager's own runtime state stays under `/run/user/<uid>`.
 
+J7 adds a second exception on Ubuntu, for that journey only: an OS account
+`lazurio-kit` created from the stock `/etc/skel`, an authorized key of the job, the
+repository's synthetic handover (`tests/fixtures/machine-context.json`) naming that
+account the operator in `/etc/lazurio/lazurio.machine.json`, and an `sshd` of the job
+only, listening on `127.0.0.1:2222` with its own host key and configuration under
+`$RUNNER_TEMP`. The system's ssh service is never started; where the runner lacks
+`openssh-server`, its units are masked before the package is installed. The account's
+installation and Folder live in its own home; the runner's isolated `HOME` holds only
+the SSH client's config and known hosts. The same always-run last step stops that
+`sshd` and removes its files, a package it installed, the handover and the account.
+
 Every journey writes one line of `lazurio.qualification.v1`
 (`scripts/qualify/evidence.ts`): `tag`, `commit` (the candidate's source), `target`,
 `runner`, `journey`, `proof` (`executable` or `source`), `outcome` (`ok` or `failed`),
 `durationMs` and `sha256` of the executable that ran; a failed line also carries
 `detail`, one enumerated id of why (`assertion`, `command-failed`, `no-json`,
 `launchpad-not-up`, `not-healthy`, `wait-timeout`, `no-user-manager`,
-`installation-present`, `candidate-unverified`, `internal`, or `exit` when the
+`installation-present`, `no-kit-account`, `candidate-unverified`, `internal`, or `exit` when the
 journey named none). On a failure the job log also carries the diagnostics: the
 unit's status, its last 80 journal lines, `ActiveState`, `SubState`, `Result`,
 `NRestarts` and `ExecMainStatus`, the unit files, the install base and `lazurio
@@ -235,17 +276,63 @@ child process writes to the log directly: the unsupervised Launchpad's stderr is
 captured and printed redacted, also when it exits early, and the evidence wrapper
 streams a journey's stdout and stderr line by line through the same redaction. The `evidence` job joins the
 lines into the artifact `qualification-<tag>` (kept 90 days, also when a journey
-failed) and fails unless every journey is `ok` exactly once on every target, for
+failed) and fails unless every journey of a target (J7 on `linux-x64` only) is `ok`
+exactly once on every target, for
 exactly the bytes and the commit of the candidate's published manifest.
 
-**2. Canary.** The qualified candidate is rolled by its exact tag to every hosted
-Machine of the pilot Organization — its work VMs and the personal VMs of its
-operators — through the path that pins each one's release (Machines' Plan, Permit
-and apply; outside this repository). The 8 hours start when the last of them runs
-the candidate; what is observed and what ends the stage early is
+**2. Canary.** The pilot Organization is LazurioExampleOrganization (GitHub id
+325048785), the public reference Organization with fictional data, and it is the
+first rollout ring of every release (decision 0204 in the
+[decision register](decision-register.md): the reference Organization is the
+first wave of every rollout). The qualified candidate is rolled by its exact tag to every one of its
+Environments, the stage's work VMs, and to at least one personal VM of a user.
+That personal VM lies outside the Organization, which has none. Each is rolled
+through the path that pins its release (Machines' Plan, Permit and apply; outside
+this repository).
+
+- **No consent or window** in that Organization: rollouts, restarts, reinstalls and
+  redeploys there, candidates included, need neither the consent of the users of
+  its Environments nor a window. The Agent runs them as part of the release, on
+  the instruction of its user, who holds the live Organization Admin role there.
+- **What stays:** the user's instruction, source review, the Machines lifecycle
+  gates, release approval, no secrets in Git, the personal VM Owner's consent and
+  every other Organization's own consent.
+- **The next ring** (G.5) starts only after browser acceptance on that
+  Organization's Environments (root decision 0178).
+
+The stage starts when the last of them runs the candidate; what is observed and
+what ends the stage early is
 [recovery mode G.3](recovery-mode.md#g3-canary-stage-8-hours-on-every-machine-of-the-pilot-organization).
-When the stage passed, the pilot Organization's release reviewer adds
-`qualification/canary/<candidate>.json` by a pull request to this repository:
+
+**The smoke test ends the stage (root decision 0166, addendum 2026-10-31).** The
+8-hour window is gone. Once every in-scope Machine runs the candidate healthy, a
+thread signs in as a test account of the pilot Organization, its Organization Owner or an Organization Member,
+checks the main path end to end and gives the green light. When the stage passed,
+the release reviewer adds `qualification/canary/<candidate>.json` by a pull request
+to this repository:
+
+```json
+{
+  "schema": "lazurio.canary.v2",
+  "candidate": "v1.4.0-rc.2",
+  "start": "2026-10-01T08:00:00Z",
+  "end": "2026-10-01T08:45:00Z",
+  "machines": [
+    { "machine": "3f9a0c1d2e4b5a69", "kind": "work", "active": "1.4.0-rc.2", "health": "healthy" },
+    { "machine": "c41d9e0a7b3f5286", "kind": "personal", "active": "1.4.0-rc.2", "health": "healthy" }
+  ],
+  "smoke": { "account": "owner", "result": "green" },
+  "reviewer": "<GitHub login>",
+  "pullRequest": "https://github.com/Lazurio/LazurioPlatform/pull/<n>"
+}
+```
+
+`start` is when the last Machine ran the candidate, `end` is the green light, and
+there is no minimum between them. `smoke.account` is the test account's role
+(`owner` or `member`), never its name; `smoke.result` is `green`. Every candidate
+from version 0.1.19 on needs this record (`smokeFromVersion` in `check-canary.ts`).
+A candidate before it is checked by its own tree's `check-canary.ts` and keeps the
+8-hour record, `lazurio.canary.v1`, which passes only below 0.1.19:
 
 ```json
 {
@@ -269,8 +356,10 @@ or a client name never appears, and there is no member for free text. `active` i
 `lazurio update status --json` at the end of the stage, `health` is `healthy` when
 `lazurio recover --json` answered healthy at the start and the end and no Recovery
 mode happened in between (otherwise `recovery-mode` or `unhealthy`, which refuse).
-`scripts/qualify/check-canary.ts` refuses a record that is missing, lasted less than
-8 hours or has not ended, lists no Machine, no work VM or no personal VM, names a
+`scripts/qualify/check-canary.ts` refuses a record that is missing; a `v1` record
+for a candidate from 0.1.19 on, or one that lasted less than its hours; a `v2` record whose smoke test is not `green`, whose
+`account` is not a role, or whose green light comes before the last Machine ran the
+candidate; a record that has not ended; one that lists no Machine, no work VM or no personal VM, names a
 Machine twice, has a Machine not on the candidate or not healthy, or has any value
 outside its shape — and it never repeats a refused value in its answer. Times are
 exactly `YYYY-MM-DDThh:mm:ssZ` and must print back as the same text, so an impossible
@@ -299,12 +388,20 @@ unmerged branch, or a record edited after its pull request, is refused. A later
 correction of the record is a new pull request, and the record then names that one.
 
 **The fast lane is the path, not the canary.** A fix goes through the same steps:
-a new candidate, the journeys (in parallel, one runner each), the review,
-and the same 8 hours on the same Machines. The canary is never shortened by a line in
-a record or by the reviewer: a shorter canary for a named release exists only as
-Matěj's recorded decision in the register, carried out by a reviewed change of
-`check-canary.ts` that names it. Meanwhile the Machine that is broken is covered by
+a new candidate, the journeys (in parallel, one runner each), the review, and the
+same stage on the same Machines, ending in a smoke test. The gate is never changed
+by a line in a record or by the reviewer: it changes only by Matěj's recorded
+decision in the register, carried out by a reviewed change of `check-canary.ts`
+that is on `main` before the candidate is cut, because the release checks the
+record with the code in the tag's tree. Meanwhile the Machine that is broken is covered by
 its Recovery mode.
+
+Changes of the gate so far (the first one by `shorterCanaries` of `check-canary.ts`):
+
+| Candidate | Hours | Decision |
+|---|---|---|
+| `v0.1.14-rc.2` | 3 | root decision 0166, addendum 2026-10-27, HumanAndMachines/Lazurio#658 |
+| every candidate cut after the change | none (the smoke test, `lazurio.canary.v2`) | root decision 0166, addendum 2026-10-31, HumanAndMachines/Lazurio#687 |
 
 ## Required lifecycle evidence
 

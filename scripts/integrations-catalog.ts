@@ -242,8 +242,18 @@ export async function buildCatalog(
             `The integration ${slug} of ${curated.id} has no https endpoint`,
           );
         const result = await input.probe(endpoint);
-        const auth = authOf[result];
-        report(`${curated.id}: probe ${result}`);
+        // A sign-in checked by hand replaces what the probe can tell, where
+        // the endpoint answers at all (decision 0162's amendment of
+        // 2026-12-05).
+        const auth =
+          curated.auth !== undefined && authOf[result] !== null
+            ? curated.auth
+            : authOf[result];
+        report(
+          curated.auth === undefined
+            ? `${curated.id}: probe ${result}`
+            : `${curated.id}: probe ${result}, ${curated.auth} by hand`,
+        );
         if (auth !== null)
           direct = {
             integration: slug,

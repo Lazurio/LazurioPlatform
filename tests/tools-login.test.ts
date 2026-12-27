@@ -11,7 +11,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { activatableTools } from "../src/tools/catalog";
+import { findTool } from "../src/tools/catalog";
 import {
   challengeUrl,
   createLoginSessions,
@@ -20,15 +20,20 @@ import {
   normalizePhone,
   parseComposioOrganizations,
 } from "../src/tools/login";
+import { createSshProofs } from "../src/tools/ssh-key";
 import { runTool, toolsSignIn } from "../src/tools/status";
 import {
   fakeCodes,
   fakeLoginTools,
+  realGit,
   realSshKeygen,
 } from "./fixtures/fake-login-tools";
 import { runChild } from "./fixtures/run-child";
 
 const posix = process.platform !== "win32";
+/** The token scopes the fake gh holds now. */
+const tokenScopes = async (directory: string) =>
+  (await readFile(join(directory, "gh.scopes"), "utf8")).split(/\s+/);
 // The gh sign-in links an SSH key, which needs ssh-keygen.
 const keygen = posix && realSshKeygen !== null;
 
@@ -161,6 +166,27 @@ test("composio organizations are read only in their exact form", () => {
   ).toBeUndefined();
 });
 
+// Lazurio's build prints each organization's `created_at` (decision F42,
+// addendum of 2026-10-26): kept where it is a date, left out where it is
+// missing or not one, never a reason to refuse the list.
+test("composio organizations keep the date Lazurio's build prints, and only a date", () => {
+  expect(
+    parseComposioOrganizations(
+      '[{"id":"org_1","name":"First","created_at":"2026-10-11T11:00:00.000Z","is_selected_global_org":true},{"id":"org_2","name":"Second","created_at":"yesterday","is_selected_global_org":false},{"id":"org_3","name":"Third","created_at":7,"is_selected_global_org":false},{"id":"org_4","name":"Fourth","is_selected_global_org":false}]',
+    ),
+  ).toEqual([
+    {
+      id: "org_1",
+      name: "First",
+      current: true,
+      createdAt: "2026-10-11T11:00:00.000Z",
+    },
+    { id: "org_2", name: "Second", current: false },
+    { id: "org_3", name: "Third", current: false },
+    { id: "org_4", name: "Fourth", current: false },
+  ]);
+});
+
 test.skipIf(!keygen)(
   "gh: the device code and page as the challenge, no clipboard, signed in when the probe confirms",
   async () => {
@@ -181,7 +207,7 @@ test.skipIf(!keygen)(
       // Exactly the documented command, the clipboard off for this run.
       const calls = await readFile(join(opened.directory, "gh.calls"), "utf8");
       expect(calls.trim()).toBe(
-        "auth login --hostname github.com --git-protocol ssh --web --scopes admin:public_key --clipboard=false",
+        "auth login --hostname github.com --git-protocol ssh --web --scopes admin:public_key,workflow --clipboard=false",
       );
       // Another handle sees nothing.
       expect(sessions.poll("gh", "0".repeat(32))).toEqual({
@@ -195,6 +221,10 @@ test.skipIf(!keygen)(
         account: "octocat",
         ssh: { state: "linked" },
       });
+      // The token can push a change of .github/workflows/ (#823).
+      expect(await tokenScopes(opened.directory)).toEqual(
+        expect.arrayContaining(["admin:public_key", "workflow"]),
+      );
       // The outcome is read once; then the session is gone.
       expect(sessions.poll("gh", started.session).kind).toBe("none");
       await assertNoChallengeStored(opened.directory);
@@ -221,8 +251,8 @@ test.skipIf(!posix)(
         .trim()
         .split("\n");
       expect(calls).toEqual([
-        "auth login --hostname github.com --git-protocol ssh --web --scopes admin:public_key --clipboard=false",
-        "auth login --hostname github.com --git-protocol ssh --web --scopes admin:public_key",
+        "auth login --hostname github.com --git-protocol ssh --web --scopes admin:public_key,workflow --clipboard=false",
+        "auth login --hostname github.com --git-protocol ssh --web --scopes admin:public_key,workflow",
       ]);
     } finally {
       await sessions.close();
@@ -412,6 +442,45 @@ test.skipIf(!posix)(
       expect((await sessions.composioOrganizations()).kind).toBe(
         "composio-organizations-failed",
       );
+    } finally {
+      await sessions.close();
+      await opened.close();
+    }
+  },
+);
+
+test.skipIf(!posix)(
+  "afterSignIn hears a sign-in that ends signed in once, as it ends, with nobody polling; a cancel is none, and a failing follower changes nothing (F19's addendum of 2026-10-28)",
+  async () => {
+    const opened = await home(["composio"]);
+    const heard: LoginState[] = [];
+    const sessions = createLoginSessions({
+      ...opened.environment,
+      afterSignIn: (outcome) => {
+        heard.push(outcome);
+        throw new Error("a follower that fails");
+      },
+    });
+    try {
+      const cancelled = await sessions.start("composio");
+      if (cancelled.kind !== "pending") throw new Error("not pending");
+      sessions.cancel("composio", cancelled.session);
+      const started = await sessions.start("composio");
+      if (started.kind !== "pending") throw new Error("not pending");
+      await opened.approve();
+      // Nobody polls: the page was closed.
+      await waitFor(() => heard.length > 0);
+      const signedIn: LoginState = {
+        kind: "signed-in",
+        tool: "composio",
+        account: "op@example.com",
+        organization: "First",
+      };
+      expect(heard).toEqual([signedIn]);
+      // The holder still reads the outcome, once.
+      expect(sessions.poll("composio", started.session)).toEqual(signedIn);
+      expect(sessions.poll("composio", started.session).kind).toBe("none");
+      expect(heard).toHaveLength(1);
     } finally {
       await sessions.close();
       await opened.close();
@@ -757,6 +826,8 @@ test.skipIf(!keygen)(
           registration: "added",
           knownHosts: "added",
         },
+        // This PATH has no git (tests/tools-git-identity.test.ts has one).
+        gitIdentity: { state: "not-set", reason: "git-missing" },
       });
       // The fingerprint is the one ssh-keygen prints.
       const listed = await runChild([
@@ -784,7 +855,7 @@ test.skipIf(!keygen)(
       expect(
         (await readFile(join(opened.directory, "ssh.calls"), "utf8")).trim(),
       ).toBe(
-        "-T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=15 git@github.com",
+        "-T -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=15 git@github.com",
       );
       const calls = await readFile(join(opened.directory, "gh.calls"), "utf8");
       expect(calls).toContain(
@@ -794,8 +865,7 @@ test.skipIf(!keygen)(
       await assertNoKeyMaterial(opened.directory, state);
       // The sign-in probe now says the key is linked, without the network
       // beyond gh's own calls.
-      const probe = activatableTools().find((tool) => tool.name === "gh")
-        ?.activation.signInProbe;
+      const probe = findTool("gh")?.signInProbe;
       const [signIn] = await toolsSignIn(
         [
           {
@@ -821,6 +891,8 @@ test.skipIf(!keygen)(
         account: "octocat",
         ssh: { state: "linked", fingerprint: state.ssh.key.fingerprint },
         identity: "person",
+        // Signed in from Settings → Tools: with workflow (#823).
+        workflow: true,
       });
     } finally {
       await sessions.close();
@@ -1014,6 +1086,107 @@ test.skipIf(!keygen)(
 );
 
 test.skipIf(!keygen)(
+  "Allow CI changes: a sign-in with the key scope but without workflow gets one refresh code, then has workflow (#823)",
+  async () => {
+    const opened = await sshHome();
+    // Signed in from Settings → Tools before #823: the key scope, no
+    // workflow.
+    await writeFile(join(opened.directory, "gh.state"), "octocat\n");
+    await writeFile(
+      join(opened.directory, "gh.scopes"),
+      "gist read:org repo admin:public_key\n",
+    );
+    const sessions = createLoginSessions(opened.environment);
+    const probe = findTool("gh")?.signInProbe;
+    const status = {
+      name: "gh",
+      command: "gh",
+      installed: true,
+      path: join(opened.directory, ".local", "bin", "gh"),
+      updater: "none",
+      source: "https://github.com/cli/cli#installation",
+    } as const;
+    const read = async () =>
+      (
+        await toolsSignIn([{ probe, status }], {
+          path: opened.environment.path,
+          home: opened.directory,
+          run: runTool,
+        })
+      )[0];
+    try {
+      expect(await read()).toMatchObject({ workflow: false });
+      // The row's "Allow CI changes" opens the session of "Link SSH key".
+      const started = await sessions.start("gh", { sshKey: true });
+      expect(started).toMatchObject({
+        kind: "pending",
+        challenge: { kind: "device-code", code: fakeCodes.gh },
+      });
+      if (started.kind !== "pending") throw new Error("not pending");
+      const calls = await readFile(join(opened.directory, "gh.calls"), "utf8");
+      expect(calls).toContain(
+        "auth refresh --hostname github.com --scopes admin:public_key,workflow --clipboard=false",
+      );
+      await opened.approve();
+      expect(await settle(sessions, "gh", started.session)).toMatchObject({
+        kind: "signed-in",
+        account: "octocat",
+      });
+      expect(await read()).toMatchObject({ workflow: true });
+      // With workflow, the same session asks for no code again.
+      const again = await sessions.start("gh", { sshKey: true });
+      if (again.kind !== "pending") throw new Error("not pending");
+      expect(again.challenge).toBeUndefined();
+      await settle(sessions, "gh", again.session);
+    } finally {
+      await sessions.close();
+      await opened.close();
+    }
+  },
+);
+
+test.skipIf(!keygen)(
+  "Allow CI changes ends in success only with workflow granted: a denied or failed refresh, or one without the scope, is said as such (#823)",
+  async () => {
+    for (const [flag, reason] of [
+      // Denied on GitHub's page, or gh failing: gh exits non-zero.
+      ["gh.fail", "tool-exit"],
+      // gh completes, but the token still has no workflow.
+      ["gh.noscopes", "not-confirmed"],
+    ] as const) {
+      const opened = await sshHome();
+      // Signed in before #823: the key scope, no workflow.
+      await writeFile(join(opened.directory, "gh.state"), "octocat\n");
+      await writeFile(
+        join(opened.directory, "gh.scopes"),
+        "gist read:org repo admin:public_key\n",
+      );
+      await writeFile(join(opened.directory, flag), "");
+      const sessions = createLoginSessions(opened.environment);
+      try {
+        const started = await sessions.start("gh", { sshKey: true });
+        expect(started).toMatchObject({
+          kind: "pending",
+          challenge: { kind: "device-code", code: fakeCodes.gh },
+        });
+        if (started.kind !== "pending") throw new Error("not pending");
+        await opened.approve();
+        expect(await settle(sessions, "gh", started.session)).toEqual({
+          kind: "failed",
+          tool: "gh",
+          reason,
+        });
+        // The token still cannot push a change of CI.
+        expect(await tokenScopes(opened.directory)).not.toContain("workflow");
+      } finally {
+        await sessions.close();
+        await opened.close();
+      }
+    }
+  },
+);
+
+test.skipIf(!keygen)(
   "Link SSH key: a gh signed in by hand without the scope gets a refresh code, then the key is linked",
   async () => {
     const opened = await sshHome();
@@ -1023,8 +1196,7 @@ test.skipIf(!keygen)(
       "gist read:org repo\n",
     );
     const sessions = createLoginSessions(opened.environment);
-    const probe = activatableTools().find((tool) => tool.name === "gh")
-      ?.activation.signInProbe;
+    const probe = findTool("gh")?.signInProbe;
     const status = {
       name: "gh",
       command: "gh",
@@ -1047,6 +1219,7 @@ test.skipIf(!keygen)(
         account: "octocat",
         ssh: { state: "not-linked", reason: "no-key" },
         identity: "person",
+        workflow: false,
       });
       const started = await sessions.start("gh", { sshKey: true });
       expect(started).toMatchObject({
@@ -1056,7 +1229,7 @@ test.skipIf(!keygen)(
       if (started.kind !== "pending") throw new Error("not pending");
       const calls = await readFile(join(opened.directory, "gh.calls"), "utf8");
       expect(calls).toContain(
-        "auth refresh --hostname github.com --scopes admin:public_key --clipboard=false",
+        "auth refresh --hostname github.com --scopes admin:public_key,workflow --clipboard=false",
       );
       expect(calls).not.toContain("auth login");
       await opened.approve();
@@ -1066,6 +1239,10 @@ test.skipIf(!keygen)(
         account: "octocat",
         ssh: { state: "linked", key: { created: true } },
       });
+      // The refresh also adds workflow to a sign-in made by hand (#823).
+      expect(await tokenScopes(opened.directory)).toEqual(
+        expect.arrayContaining(["admin:public_key", "workflow"]),
+      );
       expect(await read()).toMatchObject({ ssh: { state: "linked" } });
       // A second link needs no code: the key is on the account already.
       const again = await sessions.start("gh", { sshKey: true });
@@ -1162,7 +1339,7 @@ test.skipIf(!keygen)(
       await writeFile(join(opened.directory, "gh.state"), "octocat\n");
       await writeFile(
         join(opened.directory, "gh.scopes"),
-        "gist read:org repo admin:public_key\n",
+        "gist read:org repo admin:public_key workflow\n",
       );
       await writeFile(join(opened.directory, `hang.${step}`), "");
       const sessions = createLoginSessions(opened.environment);
@@ -1194,6 +1371,121 @@ test.skipIf(!keygen)(
   },
 );
 
+// #516 (F19's addendum of 2026-10-19): the page that holds a sign-in may stop
+// polling (its dialog closed, a poll lost): the session goes on by itself to
+// its end, and its holder reads that end once when it polls again. Only an
+// explicit cancel ends it early, and a new start still replaces it.
+test.skipIf(!keygen || realGit === null)(
+  "a holder that stops polling during gh ssh-key add: the session still ends signed in, linked and with the Git identity, read once",
+  async () => {
+    const directory = await realpath(
+      await mkdtemp(join(tmpdir(), "lazurio-login-detached-")),
+    );
+    const path = await fakeLoginTools(directory, ["gh"], { git: true });
+    const proofs = createSshProofs();
+    const sessions = createLoginSessions({
+      path,
+      home: directory,
+      xdg: { XDG_CONFIG_HOME: join(directory, ".config") },
+      platform: process.platform,
+      run: runTool,
+      firstChallengeMs: 5_000,
+      probeIntervalMs: 50,
+      machine: "vm-01",
+      sshProofs: proofs,
+    });
+    try {
+      await mkdir(join(directory, ".ssh"), { recursive: true, mode: 0o700 });
+      await writeFile(join(directory, "hang.ssh-key-add"), "");
+      const started = await sessions.start("gh");
+      if (started.kind !== "pending") throw new Error("not pending");
+      await writeFile(join(directory, "approve"), "");
+      // The code is confirmed; the session reaches `gh ssh-key add` and the
+      // holder stops polling there.
+      await waitFor(async () => {
+        try {
+          await readFile(join(directory, "hang.pid"), "utf8");
+          return true;
+        } catch {
+          return false;
+        }
+      });
+      expect(sessions.poll("gh", started.session)).toMatchObject({
+        kind: "pending",
+        step: "ssh-key",
+      });
+      // Unwatched, the step finishes and the rest of the session runs.
+      await rm(join(directory, "hang.ssh-key-add"));
+      process.kill(Number(await readFile(join(directory, "hang.pid"), "utf8")));
+      await waitFor(
+        async () =>
+          (await readFile(join(directory, "ssh.calls"), "utf8").catch(
+            () => "",
+          )) !== "" &&
+          (await readFile(join(directory, ".gitconfig"), "utf8").catch(
+            () => "",
+          )) !== "",
+        10_000,
+      );
+      await sessions.changed("gh", started.session, 2_000);
+      const ended = sessions.poll("gh", started.session);
+      expect(ended).toMatchObject({
+        kind: "signed-in",
+        tool: "gh",
+        account: "octocat",
+        ssh: { state: "linked", registration: "added", knownHosts: "added" },
+        gitIdentity: { state: "set", fields: ["user.name", "user.email"] },
+      });
+      // Read once.
+      expect(sessions.poll("gh", started.session)).toEqual({
+        kind: "none",
+        tool: "gh",
+      });
+      // What the sign-in proved is kept for the status (F19's addendum of
+      // 2026-10-19): its next reading does not connect over SSH again.
+      const calls = (await readFile(join(directory, "ssh.calls"), "utf8"))
+        .trim()
+        .split("\n").length;
+      const [signIn] = await toolsSignIn(
+        [
+          {
+            probe: findTool("gh")?.signInProbe,
+            status: {
+              name: "gh",
+              command: "gh",
+              installed: true,
+              path: join(directory, ".local", "bin", "gh"),
+              updater: "none",
+              source: "https://github.com/cli/cli#installation",
+            },
+          },
+        ],
+        { path, home: directory, run: runTool, sshProofs: proofs },
+      );
+      expect(signIn?.ssh?.state).toBe("linked");
+      expect(
+        (await readFile(join(directory, "ssh.calls"), "utf8"))
+          .trim()
+          .split("\n").length,
+      ).toBe(calls);
+      // An explicit cancel while the code waits still kills gh, and a new
+      // start still replaces a running one.
+      const first = await sessions.start("gh");
+      if (first.kind !== "pending") throw new Error("not pending");
+      const second = await sessions.start("gh");
+      if (second.kind !== "pending") throw new Error("not pending");
+      expect(sessions.poll("gh", first.session).kind).toBe("none");
+      const child = Number(await readFile(join(directory, "gh.child"), "utf8"));
+      expect(sessions.cancel("gh", second.session).kind).toBe("cancelled");
+      await waitFor(() => !alive(child));
+    } finally {
+      await sessions.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  },
+  20_000,
+);
+
 test.skipIf(!keygen)(
   "sign-out removes only this Machine's key that Lazurio registered; the key files stay",
   async () => {
@@ -1203,7 +1495,7 @@ test.skipIf(!keygen)(
     await writeFile(join(opened.directory, "gh.state"), "octocat\n");
     await writeFile(
       join(opened.directory, "gh.scopes"),
-      "gist read:org repo admin:public_key\n",
+      "gist read:org repo admin:public_key workflow\n",
     );
     await writeFile(
       join(opened.directory, "gh.keys"),

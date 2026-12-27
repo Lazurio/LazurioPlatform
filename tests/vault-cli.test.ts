@@ -19,9 +19,10 @@ import {
   exportsOf,
   runVaultCommand,
   shellQuote,
+  statusText,
   type VaultCliContext,
 } from "../src/vault/cli";
-import { readSession, vaultPaths } from "../src/vault/store";
+import { readRecord, readSession, vaultPaths } from "../src/vault/store";
 import {
   collectionId,
   fakeBw,
@@ -29,15 +30,18 @@ import {
   fakePin,
   fakeRelease,
   organizationId,
+  ownAccount,
   startFakeVault,
+  stateDirectory,
+  vaultName,
+  vaultOrigin,
   zipOf,
 } from "./fixtures/fake-vault";
 
-// `lazurio vault` (decision F43): what an agent's shell gets, what it reads
-// when there is nothing to get, and the commands over the same core.
+// `lazurio vault` (decisions F43, F53): what an agent's shell gets, what it
+// reads when there is nothing to get, and the commands over the same core.
 
 const posix = process.platform !== "win32";
-const account = "vaultwarden@example.lazurio.io";
 
 async function world() {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-cli-")));
@@ -67,15 +71,7 @@ async function world() {
     context,
     progress,
     paths: vaultPaths(
-      join(
-        home,
-        ".local",
-        "state",
-        "lazurio",
-        "vault",
-        "vaultwarden.example.lazurio.io",
-        "example.lazurio.io",
-      ),
+      stateDirectory(home, "vaultwarden.example.lazurio.io", ownAccount),
     ),
     async close() {
       await vault.stop();
@@ -115,32 +111,47 @@ test.skipIf(!posix)(
   async () => {
     const w = await world();
     try {
-      // Not connected: a refusal an agent can read, exit 2, no stdout.
+      // Not set up: a refusal an agent can read, exit 2, no stdout.
       const refused = await runVaultCommand(["env"], w.context);
       expect(refused.code).toBe(2);
       expect(refused.stdout).toBeUndefined();
       expect(refused.stderr?.split("\n")).toHaveLength(1);
-      expect(refused.stderr).toContain("Settings → Tools → bitwarden");
+      expect(refused.stderr).toContain("not set up yet");
+      expect(refused.stderr).toContain("lazurio vault status");
 
-      // An agent connects (the fallback of the Launchpad's flow).
-      w.vault.invite(account);
-      const connect = await runVaultCommand(["connect"], w.context);
-      expect(connect.code).toBe(0);
-      expect(connect.stdout).toContain("Waiting for the confirmation");
-      expect(connect.stdout).toContain("steep-flavor-uncut-scouring-unnoticed");
+      // Not allowed by the network yet: exit 2, waiting for a person.
+      const notAllowed = await runVaultCommand(["setup"], w.context);
+      expect(notAllowed.code).toBe(2);
+      expect(notAllowed.stdout).toContain("Not allowed yet");
+
+      // An agent sets it up (what the Launchpad does at its start).
+      w.vault.allow(ownAccount);
+      w.progress.length = 0;
+      const setup = await runVaultCommand(["setup"], w.context);
+      expect(setup.code).toBe(0);
+      const record = await readRecord(w.paths);
+      expect(setup.stdout).toBe(
+        `Connected: this Environment's own vault "${vaultName}", ${ownAccount} in ${vaultOrigin}; it holds 0 items. Open it at ${vaultOrigin}/#/vault?organizationId=${record.organizationId}.`,
+      );
       expect(w.progress).toEqual([
         "Installing the pinned Bitwarden CLI…",
-        "Creating the account…",
+        "Registering the account…",
+        "Setting up the Environment's vault…",
         "Signing in…",
       ]);
-      await w.vault.confirm("Environmenty/Osobní · example", 2);
+      const status = await runVaultCommand(["status", "--json"], w.context);
+      expect(status.code).toBe(0);
+      expect(JSON.parse(status.stdout ?? "")).toMatchObject({
+        kind: "vault-status",
+        state: "connected",
+        origin: "own",
+        organizationId: record.organizationId,
+        collectionId: record.collectionId,
+      });
       const refreshed = await runVaultCommand(["refresh", "--json"], w.context);
       expect(refreshed.code).toBe(0);
       expect(JSON.parse(refreshed.stdout ?? "")).toMatchObject({
-        kind: "vault-status",
         state: "connected",
-        collections: 1,
-        items: 2,
       });
 
       const env = await runVaultCommand(["env"], w.context);
@@ -151,8 +162,8 @@ test.skipIf(!posix)(
         [
           `export BITWARDENCLI_APPDATA_DIR='${w.paths.data}'`,
           `export BW_SESSION='${session}'`,
-          `export LAZURIO_VAULT_ORGANIZATION_ID='${organizationId}'`,
-          `export LAZURIO_VAULT_COLLECTION_ID='${collectionId}'`,
+          `export LAZURIO_VAULT_ORGANIZATION_ID='${record.organizationId}'`,
+          `export LAZURIO_VAULT_COLLECTION_ID='${record.collectionId}'`,
         ].join("\n"),
       );
       const json = await runVaultCommand(["env", "--json"], w.context);
@@ -161,15 +172,14 @@ test.skipIf(!posix)(
         env: {
           BITWARDENCLI_APPDATA_DIR: w.paths.data,
           BW_SESSION: session,
-          LAZURIO_VAULT_ORGANIZATION_ID: organizationId,
-          LAZURIO_VAULT_COLLECTION_ID: collectionId,
+          LAZURIO_VAULT_ORGANIZATION_ID: record.organizationId,
+          LAZURIO_VAULT_COLLECTION_ID: record.collectionId,
         },
       });
       // The status never carries a secret.
-      const status = await runVaultCommand(["status", "--json"], w.context);
       expect(status.stdout).not.toContain(session ?? "?");
-      expect(status.code).toBe(0);
-      // An agent's `bw` after eval: the pinned one, with the session.
+      // An agent's `bw` after eval: the pinned one, with the session, sees
+      // the vault's collection Agenti.
       const shell = spawnSync(
         "/bin/sh",
         [
@@ -182,7 +192,11 @@ test.skipIf(!posix)(
         { encoding: "utf8", env: { HOME: w.home, PATH: "/usr/bin:/bin" } },
       );
       expect(JSON.parse(shell.stdout)).toEqual([
-        expect.objectContaining({ id: collectionId }),
+        expect.objectContaining({
+          id: record.collectionId,
+          organizationId: record.organizationId,
+          name: "Agenti",
+        }),
       ]);
       // Without eval the wrapper still uses this Environment's data, which
       // says locked instead of reaching a default profile.
@@ -205,6 +219,130 @@ test.skipIf(!posix)(
   60_000,
 );
 
+test("the status in words names what is missing and never a secret", () => {
+  const facts = {
+    kind: "vault-status",
+    vault: vaultOrigin,
+    account: ownAccount,
+    name: vaultName,
+    team: false,
+    origin: "own",
+  } as const;
+  expect(
+    statusText({
+      kind: "vault-status",
+      state: "unsupported",
+      reason: "no-vault",
+    }),
+  ).toBe(
+    "Not available: this Environment has no vault yet: its Machine handover names none.",
+  );
+  expect(
+    statusText({
+      kind: "vault-status",
+      state: "unsupported",
+      reason: "no-tailnet",
+    }),
+  ).toBe(
+    "Not available: this Environment has no vault and gets none: it is reached without a private network (a public Organization's Environment), and a vault answers only inside one.",
+  );
+  expect(statusText({ ...facts, state: "not-set-up", next: "vault" })).toBe(
+    `Not set up yet: ${ownAccount} in ${vaultOrigin}; the next step is creating the Environment's vault. The Launchpad sets it up at its start; lazurio vault setup does the same.`,
+  );
+  expect(statusText({ ...facts, state: "revoked" })).toContain(
+    "The network's operator decides",
+  );
+  expect(
+    statusText({
+      ...facts,
+      name: null,
+      origin: "pilot-0197",
+      account: "vaultwarden@example.lazurio.io",
+      state: "connected",
+      organizationId,
+      collectionId,
+      organization: "Example Organization",
+      items: 2,
+    }),
+  ).toBe(
+    `Connected the 0197 way (read only until this Environment's own vault replaces it): vaultwarden@example.lazurio.io in ${vaultOrigin}, collection ${collectionId} of Example Organization; it holds 2 items.`,
+  );
+  // A personal Environment's own Bitwarden (root decision 0203 point 7):
+  // its person connects it; an agent never asks for its credentials.
+  const waiting = statusText({
+    kind: "vault-status",
+    state: "needs-connection",
+  });
+  expect(waiting).toContain("Apps → Vault");
+  expect(waiting).toContain("never ask for that account's credentials");
+  const personal = {
+    ...facts,
+    vault: "https://vault.bitwarden.eu",
+    account: "agents.example+lazurio@example.com",
+    name: "Osobní example",
+    region: "eu",
+  } as const;
+  expect(
+    statusText({
+      ...personal,
+      state: "failed",
+      stage: "vault",
+      reason: "free-organization-limit",
+      fallback: "agent",
+    }),
+  ).toContain("connects a new agents' account");
+  expect(
+    statusText({
+      kind: "vault-status",
+      state: "unsupported",
+      reason: "connection-unreadable",
+    }),
+  ).toContain("disconnect it");
+});
+
+test.skipIf(!posix)(
+  "setup on a personal Environment waiting for its person runs nothing and waits for them (exit 2)",
+  async () => {
+    const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-cli-")));
+    try {
+      const context: VaultCliContext = {
+        identity: embeddedIdentity(),
+        platform: "linux",
+        env: {},
+        executable: process.execPath,
+        host: {
+          context: async () => ({
+            kind: "needs-connection",
+            name: "Osobní example",
+          }),
+          directory: () => join(parent, "never"),
+          connection: join(parent, "never"),
+          base: join(parent, "never"),
+          bin: join(parent, "never"),
+          home: parent,
+          path: undefined,
+          platform: "linux",
+          arch: "x64",
+          run: async () => {
+            throw new Error("nothing may run");
+          },
+        },
+      };
+      const setup = await runVaultCommand(["setup", "--json"], context);
+      expect(setup.code).toBe(2);
+      expect(JSON.parse(setup.stdout ?? "")).toEqual({
+        kind: "vault-status",
+        state: "needs-connection",
+      });
+      const env = await runVaultCommand(["env"], context);
+      expect(env.code).toBe(2);
+      expect(env.stdout).toBeUndefined();
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  },
+);
+
 test("a wrong invocation is a usage error with the help", async () => {
   const context: VaultCliContext = {
     identity: embeddedIdentity(),
@@ -216,6 +354,7 @@ test("a wrong invocation is a usage error with the help", async () => {
         throw new Error("nothing may be read");
       },
       directory: () => "/nonexistent",
+      connection: "/nonexistent",
       base: "/nonexistent",
       bin: "/nonexistent",
       home: "/nonexistent",
@@ -230,6 +369,8 @@ test("a wrong invocation is a usage error with the help", async () => {
   for (const args of [
     [],
     ["login"],
+    ["connect"],
+    ["disconnect"],
     ["env", "extra"],
     ["env", "--json", "--json"],
     ["status", "--session", "x"],
@@ -290,7 +431,7 @@ test.skipIf(!posix)(
           kind: "blocked",
           reason: "setup-vault",
           tool: "bitwarden",
-          command: "lazurio vault connect",
+          command: "lazurio vault setup",
         });
       }
     } finally {
@@ -298,3 +439,26 @@ test.skipIf(!posix)(
     }
   },
 );
+
+test("the agents' texts of the vault name a personal Environment's own Bitwarden and leave its credentials with its person", () => {
+  const activation = findTool("bitwarden")?.activation;
+  if (activation === undefined) throw new Error("Expected the vault tool");
+  // Root decision 0203 point 7: no longer only the network's vault.
+  expect(activation.purpose.cs).toContain(
+    "na osobním Prostředí ve vlastním Bitwardenu jeho uživatele",
+  );
+  expect(activation.purpose.en).toContain(
+    "on a personal Environment in its user's own Bitwarden",
+  );
+  // Waiting for its person: they connect it; an agent never asks for or
+  // enters the agents' account's credentials.
+  expect(activation.installation.cs).toContain("`needs-connection`");
+  expect(activation.installation.cs).toContain(
+    "o přihlašovací údaje toho účtu nikdy nežádej ani je nezadávej",
+  );
+  expect(activation.installation.en).toContain("`needs-connection`");
+  expect(activation.installation.en).toContain(
+    "never ask for that account's credentials or enter them yourself",
+  );
+  expect(activation.task?.en).toContain("its user's own Bitwarden");
+});

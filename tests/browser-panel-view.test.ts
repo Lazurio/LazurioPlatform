@@ -1,43 +1,50 @@
 import { describe, expect, test } from "bun:test";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { browserViewDocumentPath } from "../src/browser/contract/platform";
 import {
-  browserEntryOf,
+  acceptViewMessage,
+  browserTimes,
   browserViewUrl,
-  resolveBrowserView,
-} from "../src/browser/view";
+  viewFrameAttributes,
+} from "../src/browser/contract/pure";
+import { browserEntryOf, resolveBrowserView } from "../src/browser/view";
 import {
-  browserFrame,
-  browserHandOverPath,
   browserPanelOrigin,
   browserViewAddress,
-  browserViewDocumentPath,
+  type CloseCommand,
+  closedBy,
   closesPanel,
   emptyStrip,
   entryKey,
   heldByLaunchpad,
   holdFailure,
   holdSucceeded,
+  letGoUndo,
+  letGoUndoUntil,
   panelChoice,
   reduceStrip,
+  releaseFailure,
   releaseSucceeded,
   releaseText,
+  restoreFailure,
   type StripEvent,
   type StripState,
   type StripTab,
   shownEntry,
   stripEntries,
-  stripEveryMs,
   stripTabs,
+  type TabMenu,
+  tabMenu,
+  tabMenuLabels,
   tabViewAddress,
-  viewMessage,
   viewTabOf,
 } from "../src/launchpad/browser-panel-view";
 import { publicEntry } from "../src/launchpad/chat";
 import { parseEntryAnswer } from "../src/launchpad/chat-view";
+import { messages } from "../src/launchpad/messages";
 import { newTabCopy, parseOverview } from "../src/launchpad/new-tab-view";
-import {
-  browserViewDocumentPath as serverDocumentPath,
-  browserViewPath as serverHandOverPath,
-} from "../src/launchpad/server";
+import { newTabFrameSandbox } from "../src/shell/new-tab-element";
 import { bindings } from "./fixtures/machine-bindings";
 
 const cs = newTabCopy("cs");
@@ -99,6 +106,38 @@ test("offered only where the recorded entry routes the view: never on a workstat
   ).toBeNull();
 });
 
+test("a view address is a tab only in the contract's form: no query, no slash after the id; its id in either case (decision F50 point 2)", () => {
+  for (const address of [
+    `${origin}/t/${target}?x=1`,
+    `${origin}/t/${target}?`,
+    `${origin}/t/${target}/`,
+    `${origin}/T/${target}`,
+  ])
+    expect(viewTabOf(address, origin)).toBeNull();
+  // So the view frame's messages about such an address are nothing, and a
+  // message about a lower-case id names the tab in upper case.
+  const closed = (view: string) =>
+    acceptViewMessage(
+      {
+        data: { type: "lazurio-browser:closed", view },
+        origin,
+        fromFrame: true,
+      },
+      origin,
+    );
+  expect(closed(`${origin}/t/${target}?x=1`)).toBeNull();
+  expect(closed(`${origin}/t/${target.toLowerCase()}`)).toEqual({
+    kind: "closed",
+    tab: target,
+  });
+  // The server's answer is a view: a tab's or the bare origin, never another
+  // address on the view's origin.
+  for (const view of [`${origin}/elsewhere`, `${origin}/t/${target}/`])
+    expect(
+      browserViewAddress({ available: true, view }, origin, page),
+    ).toBeNull();
+});
+
 test("the view only as an https URL on exactly the recorded origin, as written: the server's own answers pass, nothing else does", async () => {
   // What the server answers for the panel (no session: a new tab) and for a
   // thread's link (a session's tab): both are the view.
@@ -149,18 +188,36 @@ test("the view only as an https URL on exactly the recorded origin, as written: 
   ).toBeNull();
 });
 
-test("the panel and the server name the same two routes, and a tab's frame keeps the view's attributes", () => {
-  expect(browserViewDocumentPath).toBe(serverDocumentPath);
-  expect(browserHandOverPath).toBe(serverHandOverPath);
+test("the panel and the server name the same route, and a tab's frame keeps the view's attributes", () => {
+  // The view's address for a new tab, one definition for the route and the
+  // panel (the contract's C12); since the strip lost its link (2026-10-13)
+  // the panel no longer uses the server's hand-over.
+  expect(browserViewDocumentPath).toBe("/.lazurio/browser.json");
   // The sandbox of T3 Code's panel (Lazurio/t3code#41): the view keeps its
-  // own origin, cookie and scripts, and cannot navigate this page.
-  expect(browserFrame).toEqual({
+  // own origin, cookie and scripts, and cannot navigate this page. Since
+  // 2026-10-13 a tab the view opens escapes it, as a tab opened from Nová
+  // karta's frame does: the view's own "Otevřít samostatně" is an ordinary
+  // tab of the person's browser, not a sandboxed one. One set of frame
+  // attributes for every app (F50 point 2), whose referrer names the
+  // Launchpad's origin, by which another Environment's view admits it.
+  expect(viewFrameAttributes).toEqual({
     allow: "clipboard-read; clipboard-write; fullscreen",
-    referrerpolicy: "no-referrer",
+    referrerpolicy: "origin",
     sandbox:
-      "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals",
+      "allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads allow-modals",
   });
-  expect(stripEveryMs).toBe(5_000);
+  expect(newTabFrameSandbox.split(" ")).toContain(
+    "allow-popups-to-escape-sandbox",
+  );
+  // Nothing that would let the view navigate the Launchpad or run outside
+  // its own origin's rules comes with it.
+  for (const token of [
+    "allow-top-navigation",
+    "allow-top-navigation-by-user-activation",
+    "allow-top-navigation-to-custom-protocols",
+  ])
+    expect(viewFrameAttributes.sandbox.split(" ")).not.toContain(token);
+  expect(browserTimes.overviewEveryMs).toBe(5_000);
 });
 
 const id = (n: number) => n.toString(16).toUpperCase().padStart(32, "0");
@@ -175,8 +232,12 @@ test("a tab's frame is its view on exactly the recorded origin; a view address n
   // Never a frame on the page's own origin.
   expect(tabViewAddress(origin, target, origin)).toBeNull();
 
+  expect(viewTabOf(`${origin}/t/${target}`, origin)).toBe(target);
+  // A view address names its tab in the contract's form (decision F50 point
+  // 2): its id in either case, as before, but no longer with a query, which
+  // this reader took before.
   expect(viewTabOf(`${origin}/t/${target.toLowerCase()}`, origin)).toBe(target);
-  expect(viewTabOf(`${origin}/t/${target}?from=link`, origin)).toBe(target);
+  expect(viewTabOf(`${origin}/t/${target}?from=link`, origin)).toBeNull();
   for (const address of [
     `${origin}/`,
     `${origin}/t/${target}/extra`,
@@ -386,13 +447,13 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
       [id(1), "new-1", "new-2"],
       "new-1",
     ]);
-    const first = run([{ kind: "close-new-tab", key: "new-1" }], state);
+    const first = run([{ kind: "close", keys: ["new-1"] }], state);
     expect([keys(first), shown(first), first.overrides]).toEqual([
       [id(1), "new-2"],
       "new-2",
       [],
     ]);
-    const second = run([{ kind: "close-new-tab", key: "new-2" }], first);
+    const second = run([{ kind: "close", keys: ["new-2"] }], first);
     expect([keys(second), shown(second), closesPanel(second)]).toEqual([
       [id(1)],
       id(1),
@@ -404,7 +465,7 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
         run(
           [
             { kind: "select", entry: id(1) },
-            { kind: "close-new-tab", key: "new-2" },
+            { kind: "close", keys: ["new-2"] },
           ],
           first,
         ),
@@ -414,10 +475,7 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
 
   test("the person's × on the strip's last entry leaves it empty, which closes the panel; opening it again shows a new Nová karta", () => {
     // The last Nová karta.
-    const alone = run([
-      { kind: "opened" },
-      { kind: "close-new-tab", key: "new-1" },
-    ]);
+    const alone = run([{ kind: "opened" }, { kind: "close", keys: ["new-1"] }]);
     expect([keys(alone), shown(alone), closesPanel(alone)]).toEqual([
       [],
       null,
@@ -434,7 +492,7 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
     );
     const released = run(
       [
-        { kind: "releasing", tab: id(1) },
+        { kind: "close", keys: [id(1)] },
         { kind: "requested" },
         { kind: "released", tab: id(1) },
       ],
@@ -478,7 +536,7 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
     // Pablo's reproduction (#324), on the release that × now is: the tab
     // goes, then an overview begun before the release was done still lists
     // the Launchpad's hold.
-    const releasing = run([{ kind: "releasing", tab: id(1) }], state);
+    const releasing = run([{ kind: "close", keys: [id(1)] }], state);
     expect(keys(releasing)).toEqual([id(2), "new-1"]);
     const read = relist(releasing, [listedTab(1), listedTab(2)]);
     expect(keys(read)).toEqual([id(2), "new-1"]);
@@ -502,7 +560,7 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
     // A release that fails brings the tab back at once.
     const failed = run(
       [
-        { kind: "releasing", tab: id(2) },
+        { kind: "close", keys: [id(2)] },
         { kind: "release-failed", tab: id(2) },
       ],
       state,
@@ -518,17 +576,17 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
       [{ kind: "chosen", tab: id(3), from: "new-1" }],
       openWith([listedTab(1), listedTab(2), listedTab(3)]),
     );
-    const third = run([{ kind: "releasing", tab: id(3) }], state);
+    const third = run([{ kind: "close", keys: [id(3)] }], state);
     expect([keys(third), shown(third)]).toEqual([[id(1), id(2)], id(2)]);
     const first = run(
       [
         { kind: "select", entry: id(1) },
-        { kind: "releasing", tab: id(1) },
+        { kind: "close", keys: [id(1)] },
       ],
       third,
     );
     expect([keys(first), shown(first)]).toEqual([[id(2)], id(2)]);
-    const none = run([{ kind: "releasing", tab: id(2) }], first);
+    const none = run([{ kind: "close", keys: [id(2)] }], first);
     expect([keys(none), shown(none), closesPanel(none)]).toEqual([
       [],
       null,
@@ -539,7 +597,7 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
       [{ kind: "new-tab" }, { kind: "select", entry: id(2) }],
       first,
     );
-    const toNew = run([{ kind: "releasing", tab: id(2) }], kept);
+    const toNew = run([{ kind: "close", keys: [id(2)] }], kept);
     expect([keys(toNew), shown(toNew), closesPanel(toNew)]).toEqual([
       ["new-2"],
       "new-2",
@@ -587,7 +645,7 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
     const released = run(
       [
         { kind: "chosen", tab: id(2), from: "new-1" },
-        { kind: "releasing", tab: id(2) },
+        { kind: "close", keys: [id(2)] },
         { kind: "released", tab: id(2) },
       ],
       openWith([listedTab(1), listedTab(2), listedTab(3)]),
@@ -601,6 +659,80 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
       settled,
     );
     expect([keys(quiet), shown(quiet)]).toEqual([[id(1), id(2), id(3)], id(3)]);
+  });
+
+  test("one command closes several entries at once (F47 point 9's addendum of 2026-10-13): its Nová karta entries go, its tabs are let go of, and one Vrátit holds them all again, each in its place, the shown one shown", () => {
+    // [1, 2, 3, 4, Nová karta, Nová karta], showing tab 3.
+    const six = run(
+      [{ kind: "new-tab" }, { kind: "select", entry: id(3) }],
+      openWith([listedTab(1), listedTab(2), listedTab(3), listedTab(4)]),
+    );
+    expect([keys(six), shown(six)]).toEqual([
+      [id(1), id(2), id(3), id(4), "new-1", "new-2"],
+      id(3),
+    ]);
+    // Everything but tab 2, at once: what was shown falls to tab 2, the only
+    // entry left, and nothing closes the panel.
+    const going = [id(1), id(3), id(4), "new-1", "new-2"];
+    const closing = run([{ kind: "close", keys: going }], six);
+    expect([
+      keys(closing),
+      shown(closing),
+      closesPanel(closing),
+      closing.newTabs,
+    ]).toEqual([[id(2)], id(2), false, []]);
+    // Each tab stays gone while its release is on its way, and after it
+    // until an overview requested after it, which no longer holds it.
+    expect(closing.overrides).toEqual(
+      [1, 3, 4].map((n) => ({ id: id(n), state: "hidden", after: null })),
+    );
+    const read = relist(closing, [
+      listedTab(1),
+      listedTab(2),
+      listedTab(3),
+      listedTab(4),
+    ]);
+    expect(keys(read)).toEqual([id(2)]);
+    const released = run(
+      [1, 3, 4].map((n): StripEvent => ({ kind: "released", tab: id(n) })),
+      read,
+    );
+    const settled = relist(released, [
+      otherTab(1),
+      listedTab(2),
+      otherTab(3),
+      otherTab(4),
+    ]);
+    expect([keys(settled), settled.overrides]).toEqual([[id(2)], []]);
+    // One Vrátit: every tab held again, back where it was in the strip, the
+    // one shown when they went shown again; the Nová karta entries do not
+    // come back, as they were nothing yet.
+    const back = run(
+      [1, 3, 4].map(
+        (n): StripEvent => ({
+          kind: "held-again",
+          tab: id(n),
+          show: id(n) === id(3),
+        }),
+      ),
+      settled,
+    );
+    expect([keys(back), shown(back)]).toEqual([
+      [id(1), id(2), id(3), id(4)],
+      id(3),
+    ]);
+    // A release that fails brings back its own tab only.
+    const partly = run(
+      [
+        { kind: "released", tab: id(1) },
+        { kind: "release-failed", tab: id(3) },
+        { kind: "released", tab: id(4) },
+      ],
+      closing,
+    );
+    expect(keys(partly)).toEqual([id(2), id(3)]);
+    // An entry the strip does not have is no part of a command.
+    expect(run([{ kind: "close", keys: ["new-9", id(9)] }], six)).toEqual(six);
   });
 
   test("the view's tab ended: it goes, and the panel falls back, on its last tab to a new Nová karta; × on Nová karta among tabs shows the tab before it", () => {
@@ -617,7 +749,7 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
       false,
     ]);
     const closedNew = run(
-      [{ kind: "close-new-tab", key: "new-1" }],
+      [{ kind: "close", keys: ["new-1"] }],
       openWith([listedTab(1), listedTab(2)]),
     );
     expect([keys(closedNew), shown(closedNew)]).toEqual([
@@ -660,6 +792,222 @@ describe("the strip (decision F47 point 9 and its addendum of 2026-10-12)", () =
   });
 });
 
+describe("an entry's menu (F47 point 9's addendum of 2026-10-13)", () => {
+  const words = { cs: messages("cs"), en: messages("en") };
+  const place = { origin, pageOrigin: page };
+  /** A menu's commands in its words, a line between groups as "—", one
+   * with nothing to do marked. */
+  const read = (menu: TabMenu | null, locale: "cs" | "en") =>
+    (menu?.groups ?? []).flatMap((group, index) => [
+      ...(index === 0 ? [] : ["—"]),
+      ...group.map(
+        (item) =>
+          `${words[locale][tabMenuLabels[item.command]]}${item.disabled ? " (disabled)" : ""}`,
+      ),
+    ]);
+  // Tabs 1, 2 and 3, then two Nová karta entries, the second one shown.
+  const five = run(
+    [{ kind: "new-tab" }],
+    openWith([listedTab(1), listedTab(2), listedTab(3)]),
+  );
+
+  test("a tab of the Environment browser offers Otevřít samostatně and Načíst znovu, then the closes; a Nová karta the closes alone; in Czech and in English", () => {
+    expect([keys(five), shown(five)]).toEqual([
+      [id(1), id(2), id(3), "new-1", "new-2"],
+      "new-2",
+    ]);
+    expect(read(tabMenu(five, id(2), place), "cs")).toEqual([
+      "Otevřít samostatně",
+      "Načíst znovu",
+      "—",
+      "Zavřít",
+      "Zavřít ostatní",
+      "Zavřít vpravo",
+    ]);
+    expect(read(tabMenu(five, id(2), place), "en")).toEqual([
+      "Open in a new tab",
+      "Reload",
+      "—",
+      "Close",
+      "Close others",
+      "Close to the right",
+    ]);
+    expect(read(tabMenu(five, "new-1", place), "cs")).toEqual([
+      "Zavřít",
+      "Zavřít ostatní",
+      "Zavřít vpravo",
+    ]);
+    // Otevřít samostatně opens the tab's view on exactly the recorded
+    // origin; a Nová karta is no remote tab and has none.
+    expect(tabMenu(five, id(2), place)?.view).toBe(`${origin}/t/${id(2)}`);
+    expect(tabMenu(five, "new-1", place)?.view).toBeNull();
+    // An entry the strip does not have has no menu.
+    expect(tabMenu(five, id(9), place)).toBeNull();
+    expect(tabMenu(five, "new-9", place)).toBeNull();
+  });
+
+  test("a close with nothing to close is greyed, and so are Otevřít samostatně and Načíst znovu where the tab has no view the panel may frame", () => {
+    // The last entry has nothing on its right.
+    expect(read(tabMenu(five, "new-2", place), "cs")).toEqual([
+      "Zavřít",
+      "Zavřít ostatní",
+      "Zavřít vpravo (disabled)",
+    ]);
+    // The strip's only entry has no others either.
+    const alone = run([{ kind: "opened" }]);
+    expect(read(tabMenu(alone, "new-1", place), "cs")).toEqual([
+      "Zavřít",
+      "Zavřít ostatní (disabled)",
+      "Zavřít vpravo (disabled)",
+    ]);
+    const one = run(
+      [{ kind: "chosen", tab: id(1), from: "new-1" }],
+      openWith([listedTab(1)]),
+    );
+    expect(read(tabMenu(one, id(1), place), "en")).toEqual([
+      "Open in a new tab",
+      "Reload",
+      "—",
+      "Close",
+      "Close others (disabled)",
+      "Close to the right (disabled)",
+    ]);
+    // No view to frame: the view on the page's own origin, or no panel.
+    for (const nowhere of [
+      { origin, pageOrigin: origin },
+      { origin: null, pageOrigin: page },
+    ]) {
+      const menu = tabMenu(five, id(2), nowhere);
+      expect(menu?.view).toBeNull();
+      expect(read(menu, "cs")).toEqual([
+        "Otevřít samostatně (disabled)",
+        "Načíst znovu (disabled)",
+        "—",
+        "Zavřít",
+        "Zavřít ostatní",
+        "Zavřít vpravo",
+      ]);
+    }
+  });
+
+  test("Zavřít takes the entry, Zavřít ostatní every other one, Zavřít vpravo every one after it, Nová karta entries among them, at once; what was shown falls to the entry the command was chosen on", () => {
+    expect(closedBy(five, id(2), "close")).toEqual([id(2)]);
+    expect(closedBy(five, id(2), "close-others")).toEqual([
+      id(1),
+      id(3),
+      "new-1",
+      "new-2",
+    ]);
+    expect(closedBy(five, id(2), "close-right")).toEqual([
+      id(3),
+      "new-1",
+      "new-2",
+    ]);
+    expect(closedBy(five, "new-1", "close-right")).toEqual(["new-2"]);
+    for (const command of ["close", "close-others", "close-right"] as const)
+      expect(closedBy(five, id(9), command)).toEqual([]);
+    const after = (state: StripState, key: string, command: CloseCommand) =>
+      run([{ kind: "close", keys: closedBy(state, key, command) }], state);
+    // Zavřít ostatní on tab 2 while a Nová karta shows: tab 2 alone stays,
+    // and shows; tabs 1 and 3 are let go of, the Nová karta entries go.
+    const others = after(five, id(2), "close-others");
+    expect([
+      keys(others),
+      shown(others),
+      closesPanel(others),
+      others.newTabs,
+      others.overrides.map((override) => override.id),
+    ]).toEqual([[id(2)], id(2), false, [], [id(1), id(3)]]);
+    // Zavřít vpravo on tab 2: what was shown, right of it, falls to tab 2.
+    const right = after(five, id(2), "close-right");
+    expect([keys(right), shown(right)]).toEqual([[id(1), id(2)], id(2)]);
+    // What is shown left of it stays shown.
+    const left = run([{ kind: "select", entry: id(1) }], five);
+    const kept = after(left, id(2), "close-right");
+    expect([keys(kept), shown(kept)]).toEqual([[id(1), id(2)], id(1)]);
+    // From a Nová karta the tabs go too.
+    const fromNew = after(five, "new-1", "close-others");
+    expect([keys(fromNew), shown(fromNew)]).toEqual([["new-1"], "new-1"]);
+  });
+
+  test("Zavřít on the strip's last entry is its ×: the strip is left empty and the panel closes; Zavřít ostatní and Zavřít vpravo never empty it", () => {
+    const tab = run(
+      [{ kind: "chosen", tab: id(1), from: "new-1" }],
+      openWith([listedTab(1)]),
+    );
+    const closed = run(
+      [{ kind: "close", keys: closedBy(tab, id(1), "close") }],
+      tab,
+    );
+    expect([keys(closed), shown(closed), closesPanel(closed)]).toEqual([
+      [],
+      null,
+      true,
+    ]);
+    const newTab = run([{ kind: "opened" }]);
+    expect(
+      closesPanel(
+        run(
+          [{ kind: "close", keys: closedBy(newTab, "new-1", "close") }],
+          newTab,
+        ),
+      ),
+    ).toBe(true);
+    for (const key of keys(five))
+      for (const command of ["close-others", "close-right"] as const)
+        expect(
+          closesPanel(
+            run([{ kind: "close", keys: closedBy(five, key, command) }], five),
+          ),
+        ).toBe(false);
+  });
+
+  test("the markup: the strip keeps its entries, + and Close, without Reload and the link to a new tab; the menu waits in the panel, hidden", async () => {
+    const html = await readFile(
+      join(import.meta.dir, "..", "src", "launchpad", "index.html"),
+      "utf8",
+    );
+    const inside: {
+      id: string | null;
+      classes: readonly string[];
+      role: string | null;
+      message: string | null;
+      hidden: boolean;
+    }[] = [];
+    await new HTMLRewriter()
+      .on("#browser-panel *", {
+        element(node) {
+          inside.push({
+            id: node.getAttribute("id"),
+            classes: (node.getAttribute("class") ?? "").split(/\s+/),
+            role: node.getAttribute("role"),
+            message: node.getAttribute("data-message"),
+            hidden: node.hasAttribute("hidden"),
+          });
+        },
+      })
+      .transform(new Response(html))
+      .text();
+    const ids = inside.flatMap((node) => (node.id === null ? [] : [node.id]));
+    for (const gone of ["browser-reload", "browser-tab"])
+      expect(ids).not.toContain(gone);
+    for (const gone of ["browserReload", "browserOpenTab"])
+      expect(inside.some((node) => node.message === gone)).toBe(false);
+    // "+" beside the entries, and the panel's Close, are its actions now.
+    expect(
+      inside
+        .filter((node) => node.classes.includes("browser-action"))
+        .map((node) => node.id),
+    ).toEqual(["browser-new", "browser-close"]);
+    for (const kept of ["browser-tablist", "browser-body", "browser-menu"])
+      expect(ids).toContain(kept);
+    expect(inside.find((node) => node.id === "browser-menu")).toMatchObject({
+      role: "menu",
+      hidden: true,
+    });
+  });
+});
+
 describe("holding and letting go (decision F47 points 4 and 9)", () => {
   const answer = (status: number, value: unknown = null) => ({ status, value });
 
@@ -675,38 +1023,38 @@ describe("holding and letting go (decision F47 points 4 and 9)", () => {
     const cases: readonly [ReturnType<typeof answer>, string, boolean][] = [
       [
         answer(409, { error: "too-many-tabs" }),
-        "Launchpad už má tolik záložek, kolik unese. Zavřete některé a zkuste to znovu.",
+        "Aplikace už mají tolik záložek, kolik unesou. Zavřete některé a zkuste to znovu.",
         true,
       ],
       [
         answer(404, { error: "not-found" }),
-        "Záložka už v Environmentu není.",
+        "Záložka už v Prostředí není.",
         false,
       ],
       [
         answer(503, { error: "holder-unavailable" }),
-        "Záložku se nepodařilo v Launchpadu ponechat.",
+        "Záložku se nepodařilo v Aplikacích ponechat.",
         false,
       ],
       [
         answer(503, { error: "closing" }),
-        "Launchpad teď neodpovídá, zkuste to za chvíli znovu.",
+        "Lazurio teď neodpovídá, zkuste to za chvíli znovu.",
         true,
       ],
       [
         answer(503, { error: "hub-unreachable" }),
-        "Prohlížeč Environmentu teď neodpovídá, zkuste to za chvíli znovu.",
+        "Prohlížeč Prostředí teď neodpovídá, zkuste to za chvíli znovu.",
         true,
       ],
       [
         answer(500, { error: "hold-failed" }),
-        "Záložku se nepodařilo v Launchpadu ponechat.",
+        "Záložku se nepodařilo v Aplikacích ponechat.",
         true,
       ],
-      [answer(0), "Launchpad teď neodpovídá, zkuste to za chvíli znovu.", true],
+      [answer(0), "Lazurio teď neodpovídá, zkuste to za chvíli znovu.", true],
       [
         answer(404, { error: "no-browser" }),
-        "Tento Environment nemá prohlížeč.",
+        "Toto Prostředí nemá prohlížeč.",
         false,
       ],
     ];
@@ -725,12 +1073,10 @@ describe("holding and letting go (decision F47 points 4 and 9)", () => {
       answer(500, { error: "release-failed" }),
     ])
       expect(releaseSucceeded(failed)).toBe(false);
-    expect(releaseText(listedTab(1), cs)).toBe(
-      "Záložka se zavře v Environmentu.",
-    );
-    expect(releaseText(null, cs)).toBe("Záložka se zavře v Environmentu.");
+    expect(releaseText(listedTab(1), cs)).toBe("Záložka se zavře v Prostředí.");
+    expect(releaseText(null, cs)).toBe("Záložka se zavře v Prostředí.");
     expect(releaseText(listedTab(1, { agents: ["codex-a1"] }), cs)).toBe(
-      "Záložka zmizela z Launchpadu. Pracuje v ní agent, takže zůstává otevřená.",
+      "Záložka zmizela z Aplikací. Pracuje v ní agent, takže zůstává otevřená.",
     );
     expect(
       releaseText(
@@ -745,7 +1091,7 @@ describe("holding and letting go (decision F47 points 4 and 9)", () => {
         cs,
       ),
     ).toBe(
-      "Záložka zmizela z Launchpadu. Dál je ve vlákně „Faktury za září“, v jiném vlákně a jinde.",
+      "Záložka zmizela z Aplikací. Dál je ve vlákně „Faktury za září“, v jiném vlákně a jinde.",
     );
     expect(
       releaseText(
@@ -753,6 +1099,104 @@ describe("holding and letting go (decision F47 points 4 and 9)", () => {
         en,
       ),
     ).toBe("The tab left the Launchpad. It stays in the thread “Invoices”.");
+  });
+
+  test("one command's Vrátit (F47 point 9's addendum of 2026-10-13): every tab it let go of, one line for them all, the one shown, and whether one of them ends", () => {
+    const entry = (n: number, tab: StripTab | null = listedTab(n)) => ({
+      id: id(n),
+      tab,
+    });
+    const agent = listedTab(2, { agents: ["codex-a1"] });
+    const thread = listedTab(3, {
+      holders: [launchpad, { strip: "t3-x", label: "Faktury za září" }],
+    });
+    // One tab: point 9's own words, as the × always said them.
+    expect(letGoUndo([entry(1)], id(1), cs)).toEqual({
+      tabs: [id(1)],
+      text: "Záložka se zavře v Prostředí.",
+      shown: id(1),
+      ends: true,
+    });
+    expect(letGoUndo([entry(2, agent)], id(1), cs)).toEqual({
+      tabs: [id(2)],
+      text: "Záložka zmizela z Aplikací. Pracuje v ní agent, takže zůstává otevřená.",
+      shown: null,
+      ends: false,
+    });
+    // Several: all close, all stay, or some of each.
+    expect(letGoUndo([entry(1), entry(4)], null, cs)).toEqual({
+      tabs: [id(1), id(4)],
+      text: "Záložky se zavřou v Prostředí.",
+      shown: null,
+      ends: true,
+    });
+    expect(letGoUndo([entry(2, agent), entry(3, thread)], id(3), cs)).toEqual({
+      tabs: [id(2), id(3)],
+      text: "Záložky zmizely z Aplikací. Zůstávají otevřené jinde nebo u agenta.",
+      shown: id(3),
+      ends: false,
+    });
+    expect(
+      letGoUndo([entry(1), entry(2, agent), entry(3, thread)], id(9), en),
+    ).toEqual({
+      tabs: [id(1), id(2), id(3)],
+      text: "The tabs left the Launchpad. Some stay open elsewhere or with an agent; the others close in the Environment.",
+      shown: null,
+      ends: true,
+    });
+    // A tab only this panel knows yet ends as nothing else holds it.
+    expect(letGoUndo([entry(9, null)], null, cs)?.ends).toBe(true);
+    // A command that let go of no tab (a Nová karta alone) offers none.
+    expect(letGoUndo([], "new-1", cs)).toBeNull();
+  });
+
+  // Every app offers Vrátit for 1 s less than the hub's grace after its
+  // release request (decision F50 point 2): 7 s, where the strip offered it
+  // for the whole 8 s of the grace.
+  test("one command's Vrátit lasts 1 s less than the hub's grace from its first request: 7 s", () => {
+    expect(letGoUndoUntil(1_000)).toBe(8_000);
+    expect(letGoUndoUntil(1_000) - 1_000).toBe(
+      browserTimes.releaseGraceMs - 1_000,
+    );
+  });
+
+  test("what a command says when tabs could not be let go of, or held again by its Vrátit: for one tab or several, or the cause the answer names", () => {
+    expect(
+      releaseFailure(answer(500, { error: "release-failed" }), cs, 1),
+    ).toBe("Záložku se nepodařilo z Aplikací odebrat.");
+    expect(
+      releaseFailure(answer(500, { error: "release-failed" }), cs, 3),
+    ).toBe("Záložky se nepodařilo z Aplikací odebrat.");
+    expect(releaseFailure(answer(0), cs, 3)).toBe(
+      "Lazurio teď neodpovídá, zkuste to za chvíli znovu.",
+    );
+    const gone = answer(404, { error: "not-found" });
+    expect(restoreFailure(gone, cs, 1)).toEqual({
+      text: "Záložku už nejde vrátit.",
+      retry: false,
+    });
+    expect(restoreFailure(gone, cs, 2)).toEqual({
+      text: "Záložky už nejde vrátit.",
+      retry: false,
+    });
+    expect(
+      restoreFailure(answer(500, { error: "hold-failed" }), cs, 2),
+    ).toEqual({
+      text: "Záložky se nepodařilo v Aplikacích ponechat.",
+      retry: true,
+    });
+    expect(
+      restoreFailure(answer(500, { error: "hold-failed" }), en, 1),
+    ).toEqual({
+      text: "The tab could not be kept in the Launchpad.",
+      retry: true,
+    });
+    expect(
+      restoreFailure(answer(503, { error: "hub-unreachable" }), cs, 2),
+    ).toEqual({
+      text: "Prohlížeč Prostředí teď neodpovídá, zkuste to za chvíli znovu.",
+      retry: true,
+    });
   });
 });
 
@@ -767,7 +1211,7 @@ describe("what the frames say", () => {
 
   test("the view frame: a page's new tab, its tab's end and where it is, only from that frame on the view's origin", () => {
     expect(
-      viewMessage(
+      acceptViewMessage(
         event({
           type: "lazurio-browser:new-tab",
           view: `${origin}/t/${id(9)}`,
@@ -781,10 +1225,13 @@ describe("what the frames say", () => {
       url: "https://accounts.example.com/",
     });
     expect(
-      viewMessage(event({ type: "lazurio-browser:closed", view: at }), origin),
+      acceptViewMessage(
+        event({ type: "lazurio-browser:closed", view: at }),
+        origin,
+      ),
     ).toEqual({ kind: "closed", tab: target });
     expect(
-      viewMessage(
+      acceptViewMessage(
         event({
           type: "lazurio-browser:info",
           view: at,
@@ -823,7 +1270,7 @@ describe("what the frames say", () => {
       ["lazurio-browser:closed", {}, origin],
       [[closed], {}, origin],
     ] as const)
-      expect(viewMessage(event(data, extra), viewOrigin)).toBeNull();
+      expect(acceptViewMessage(event(data, extra), viewOrigin)).toBeNull();
   });
 
   test("Nová karta's choice in the Launchpad: a page it opened or a tab it chose, framed on the recorded origin; the Launchpad has no tools, and anything else is nothing", () => {
@@ -832,14 +1279,23 @@ describe("what the frames say", () => {
         panelChoice({ kind, tab: target.toLowerCase(), view: at }),
       ).toEqual({ kind, tab: target });
     // Only the tab is taken: its frame is the recorded view's, whatever
-    // address the choice carried.
+    // view the choice carried. Since decision F50 point 2 that view is a view
+    // address in the strict form, here another Environment's; an address
+    // that is none (another host) is no choice.
     const elsewhere = panelChoice({
       kind: "tab",
       tab: target,
-      view: `https://elsewhere.example/t/${target}`,
+      view: `https://browser.vm-02.example.lazurio.io/t/${target}`,
     });
     expect(elsewhere).toEqual({ kind: "tab", tab: target });
     expect(tabViewAddress(origin, elsewhere?.tab ?? "", page)).toBe(at);
+    expect(
+      panelChoice({
+        kind: "tab",
+        tab: target,
+        view: `https://elsewhere.example/t/${target}`,
+      }),
+    ).toBeNull();
     for (const detail of [
       { kind: "tool", id: "terminal" },
       { kind: "link", tab: target },

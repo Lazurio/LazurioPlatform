@@ -16,23 +16,26 @@ test.each([
     { kind: "operator", githubLogin: "example", githubId: 12345 },
     "example (GitHub id 12345)",
   ],
-  ["en", { kind: "team" }, "shared by the Team"],
+  ["en", { kind: "team" }, "Team"],
   [
     "en",
     { kind: "automation", githubLogin: "example", githubId: 12345 },
-    "an automated Environment of an Organization persona; responsible operator example (GitHub id 12345)",
+    "automations of the Organization's Henry; responsible user example (GitHub id 12345)",
   ],
+  // Root decision 0209: the services Environment of a server by its name.
+  ["en", { kind: "services" }, "Server services"],
   [
     "cs",
     { kind: "operator", githubLogin: "example", githubId: 12345 },
     "example (GitHub id 12345)",
   ],
-  ["cs", { kind: "team" }, "sdílený Teamem"],
+  ["cs", { kind: "team" }, "Týmové"],
   [
     "cs",
     { kind: "automation", githubLogin: "example", githubId: 12345 },
-    "automatizovaný Environment persony Organizace; odpovědný operátor example (GitHub id 12345)",
+    "Automatizace Henryho Organizace; odpovědný uživatel example (GitHub id 12345)",
   ],
+  ["cs", { kind: "services" }, "Služby serveru"],
 ] as const)(
   "the %s assignment line of %o reads %p",
   (locale, assignment, text) => {
@@ -64,7 +67,7 @@ const work = (
 });
 const named = (login: string) => (login === "example-org" ? "Example" : null);
 
-test("a personal Remote Environment: yours, only you work in it", () => {
+test("a personal Remote Environment: yours; the kind says no one else works in it", () => {
   const { facts, support } = environmentFacts(
     {
       preset: "hosted-personal",
@@ -75,9 +78,8 @@ test("a personal Remote Environment: yours, only you work in it", () => {
     cs,
   );
   expect(facts).toEqual([
-    ["Druh", "Osobní Remote Environment"],
-    ["Patří", "tobě (@octocat)"],
-    ["Pracuje v něm", "jen ty"],
+    ["Druh", "Osobní Prostředí"],
+    ["Patří", "vám (@octocat)"],
   ]);
   expect(support).toEqual([
     ["Technický název", "example"],
@@ -97,9 +99,8 @@ test("a personal Remote Environment: yours, only you work in it", () => {
       en,
     ).facts,
   ).toEqual([
-    ["Kind", "Personal Remote Environment"],
+    ["Kind", "Personal Environment"],
     ["Belongs to", "you (@octocat)"],
-    ["Who works in it", "only you"],
   ]);
 });
 
@@ -121,7 +122,7 @@ test("an Organization's Environments: its name, then the assignee, the Team or t
       }),
     ),
   ).toEqual([
-    ["Druh", "Pracovní Remote Environment"],
+    ["Druh", "Pracovní Prostředí"],
     ["Patří", "Example"],
     ["Pracuje v něm", "@octocat"],
   ]);
@@ -136,7 +137,7 @@ test("an Organization's Environments: its name, then the assignee, the Team or t
       "Team Sales",
     ),
   ).toEqual([
-    ["Druh", "Týmový Remote Environment"],
+    ["Druh", "Týmové Prostředí"],
     ["Patří", "Example"],
     ["Pracuje v něm", "Team Sales"],
   ]);
@@ -147,7 +148,7 @@ test("an Organization's Environments: its name, then the assignee, the Team or t
       work({ kind: "organization", organization: "other", team: "sales" }),
     ),
   ).toEqual([
-    ["Druh", "Týmový Remote Environment"],
+    ["Druh", "Týmové Prostředí"],
     ["Patří", "other"],
     ["Pracuje v něm", "Team sales"],
   ]);
@@ -162,7 +163,7 @@ test("an Organization's Environments: its name, then the assignee, the Team or t
       }),
     ),
   ).toEqual([
-    ["Druh", "Automatizovaný Environment"],
+    ["Druh", "Pracovní Prostředí s automatizacemi"],
     ["Patří", "Example"],
     ["Pracuje v něm", "automatizace, odpovídá @octocat"],
   ]);
@@ -173,7 +174,7 @@ test("an Organization's Environments: its name, then the assignee, the Team or t
       work({ kind: "organization", organization: "example-org", team: null }),
     ),
   ).toEqual([
-    ["Druh", "Pracovní Remote Environment"],
+    ["Druh", "Pracovní Prostředí"],
     ["Patří", "Example"],
   ]);
 });
@@ -212,14 +213,42 @@ test("the technical facts are only under Pro podporu, a workstation says it is y
     "Přiřazení",
     "Uzel tailnetu",
     "Host",
-    "Vztahy (vynucuje Headscale, ne tahle stránka)",
+    "Vztahy (vynucuje Headscale, ne tato stránka)",
   ]);
   expect(
     environmentFacts(
       { preset: "local", machine: null, organization: named, team: null },
       cs,
     ),
-  ).toEqual({ facts: [["Druh", "Tvůj počítač"]], support: [] });
+  ).toEqual({ facts: [["Druh", "Váš počítač"]], support: [] });
   expect(cs.machineSupport).toBe("Pro podporu");
   expect(en.machineSupport).toBe("For support");
+});
+
+// Decision F28's addendum of 2026-10-18 (root decision 0207, addendum of the
+// same day): the kind is one of three, an automated Environment a work one
+// with its automations, your own computer has none; a preset this release
+// does not know names no kind rather than a wrong one.
+test.each([
+  ["local", "Váš počítač", "Your computer"],
+  ["hosted-personal", "Osobní Prostředí", "Personal Environment"],
+  ["hosted-organization-personal", "Pracovní Prostředí", "Work Environment"],
+  ["hosted-organization-team", "Týmové Prostředí", "Team Environment"],
+  [
+    "hosted-organization-steward",
+    "Pracovní Prostředí s automatizacemi",
+    "Work Environment with automations",
+  ],
+  ["hosted-organization-unknown", "Prostředí", "Environment"],
+] as const)("the kind of %s reads %p and %p", (preset, czech, english) => {
+  for (const [copy, kind] of [
+    [cs, czech],
+    [en, english],
+  ] as const)
+    expect(
+      environmentFacts(
+        { preset, machine: null, organization: named, team: null },
+        copy,
+      ).facts,
+    ).toEqual([[copy.machineKind, kind]]);
 });

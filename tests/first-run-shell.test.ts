@@ -9,6 +9,7 @@ import {
   parseContentJob,
   parseContentList,
 } from "../src/launchpad/content-client";
+import { shellSetup } from "../src/launchpad/first-run";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import { messages } from "../src/launchpad/messages";
 import {
@@ -22,30 +23,31 @@ import { startLaunchpad } from "../src/launchpad/server";
 import {
   type ContentReader,
   createGithubProbe,
-  shellSetup,
 } from "../src/launchpad/setup-state";
 import { shellDocument } from "../src/launchpad/shell-document";
 import {
-  autoEnable,
   connectionLine,
   loginTitle,
   toolDescription,
 } from "../src/launchpad/tools-view";
 import { parseShell, parseShellSetup, type Shell } from "../src/shell/contract";
 import { shellMessages } from "../src/shell/messages";
-import { columnSetupLine } from "../src/shell/view";
+import { columnSetupPrompt } from "../src/shell/view";
 import type { ToolOverview } from "../src/tools/overview";
 import type { ToolRunner } from "../src/tools/status";
 import { writeOrganization } from "./fixtures/catalog-folder";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
+import { freePort } from "./fixtures/ports";
 
-// The first run (root decision 0188) beyond the page: the shell document's
-// optional `setup`, the column head's line in Chat and Automate, the
-// prepared prompt `prepare-content` for "Vyřešit v Chatu", and in Settings
-// → Nástroje the plain sentences and the switch turned on after a sign-in.
+// The first run (root decisions 0188 and 0201) beyond the page: the shell
+// document's optional `setup` with the Environment's AI, the column head's
+// quiet prompt in Apps, Chat and Automate, the prepared prompt
+// `prepare-content` for "Vyřešit v Chatu", `GET /api/ai`, and in Settings →
+// Nástroje the plain sentences and the switch turned on after a sign-in.
 
 const posixTest = test.skipIf(process.platform === "win32");
 const cs = messages("cs");
+const en = messages("en");
 const shellCs = shellMessages("cs");
 
 const workList = parseContentList({
@@ -86,6 +88,7 @@ test("the shell's setup: only for a person's Environment, only what is known", (
   expect(
     shellSetup({
       preset: "hosted-organization-team",
+      ai: "organization",
       github: "missing",
       list: workList,
       job: null,
@@ -94,23 +97,43 @@ test("the shell's setup: only for a person's Environment, only what is known", (
   expect(
     shellSetup({
       preset: "local",
+      ai: "missing",
       github: "unknown",
       list: workList,
       job: null,
     }),
   ).toBeUndefined();
-  // No content routes: GitHub alone.
+  // No content routes: the AI and GitHub alone; an AI not known says
+  // nothing of it.
   expect(
-    shellSetup({ preset: "local", github: "missing", list: null, job: null }),
-  ).toEqual({ github: "missing" });
+    shellSetup({
+      preset: "local",
+      ai: "missing",
+      github: "missing",
+      list: null,
+      job: null,
+    }),
+  ).toEqual({ ai: "missing", github: "missing" });
+  for (const ai of ["unknown", "loading"] as const)
+    expect(
+      shellSetup({
+        preset: "local",
+        ai,
+        github: "missing",
+        list: null,
+        job: null,
+      }),
+    ).toEqual({ github: "missing" });
   expect(
     shellSetup({
       preset: "hosted-organization-personal",
+      ai: "organization",
       github: "connected",
       list: workList,
       job: null,
     }),
   ).toEqual({
+    ai: "ready",
     github: "connected",
     content: "missing",
     item: { kind: "organization", name: "Example", login: "example-org" },
@@ -118,11 +141,13 @@ test("the shell's setup: only for a person's Environment, only what is known", (
   expect(
     shellSetup({
       preset: "hosted-organization-personal",
+      ai: "connected",
       github: "connected",
       list: workList,
       job: failedJob,
     }),
   ).toEqual({
+    ai: "ready",
     github: "connected",
     content: "failed",
     item: { kind: "organization", name: "Example", login: "example-org" },
@@ -130,6 +155,7 @@ test("the shell's setup: only for a person's Environment, only what is known", (
   expect(
     shellSetup({
       preset: "hosted-personal",
+      ai: "connected",
       github: "connected",
       list: parseContentList({
         allowed: true,
@@ -137,7 +163,7 @@ test("the shell's setup: only for a person's Environment, only what is known", (
       }),
       job: null,
     }),
-  ).toEqual({ github: "connected", content: "ready" });
+  ).toEqual({ ai: "ready", github: "connected", content: "ready" });
 });
 
 test("`setup` in lazurio.shell.v1: optional and additive, its exact shape or no document", () => {
@@ -162,6 +188,11 @@ test("`setup` in lazurio.shell.v1: optional and additive, its exact shape or no 
       setup: { github: "missing", unknownMember: true },
     })?.setup,
   ).toEqual({ github: "missing" });
+  // The AI (root decision 0201): optional and additive, ready or missing.
+  for (const ai of ["ready", "missing"] as const)
+    expect(
+      parseShell({ ...document, setup: { ai, github: "connected" } })?.setup,
+    ).toEqual({ ai, github: "connected" });
   expect(
     parseShellSetup({
       github: "connected",
@@ -185,6 +216,8 @@ test("`setup` in lazurio.shell.v1: optional and additive, its exact shape or no 
     },
     { github: "connected", item: { kind: "personalspace", login: 7 } },
     { github: "connected", item: { kind: "team" } },
+    { ai: "maybe", github: "connected" },
+    { ai: null, github: "connected" },
   ])
     expect([wrong, parseShell({ ...document, setup: wrong })]).toEqual([
       wrong,
@@ -219,89 +252,69 @@ const hostedShell = (setup: unknown, chat = true): Shell => {
   return shell;
 };
 
-test("the column head's line: in Chat and Automate only, its buttons lead to the Launchpad's Settings", () => {
-  const launchpad = "https://launchpad.workspace.example.lazurio.io";
-  const missingGithub = hostedShell({ github: "missing" });
-  expect(columnSetupLine(missingGithub, shellCs, "chat")).toEqual({
-    tone: "info",
-    icon: "key",
-    text: "Bez GitHubu agenti nepracují.",
-    links: [
-      {
-        label: "Připojit GitHub",
-        href: `${launchpad}/settings/tools#lazurio-start=sign-in-gh`,
-      },
-    ],
+test("the column head's prompt: in Apps, Chat and Automate while a basic is missing, counting the done ones, leading to Začínáme", () => {
+  const start = "https://launchpad.workspace.example.lazurio.io/settings/start";
+  const prompt = (setup: unknown, app: "chat" | "apps" | "automate" | null) =>
+    columnSetupPrompt(hostedShell(setup), shellCs, app);
+  expect(prompt({ ai: "missing", github: "missing" }, "chat")).toEqual({
+    text: "Dokončit nastavení (0 ze 3)",
+    href: start,
+    done: 0,
+    total: 3,
   });
-  expect(columnSetupLine(missingGithub, shellCs, "automate")?.text).toBe(
-    "Bez GitHubu agenti nepracují.",
-  );
-  // Apps and Settings say it themselves.
-  expect(columnSetupLine(missingGithub, shellCs, "apps")).toBeNull();
-  expect(columnSetupLine(missingGithub, shellCs, null)).toBeNull();
-  const install = `${launchpad}/settings/machine#lazurio-start=install-content`;
+  for (const app of ["apps", "chat", "automate"] as const)
+    expect(prompt({ ai: "ready", github: "missing" }, app)?.text).toBe(
+      "Dokončit nastavení (1 ze 3)",
+    );
   expect(
-    columnSetupLine(
-      hostedShell({
+    prompt(
+      {
+        ai: "ready",
         github: "connected",
-        content: "missing",
+        content: "failed",
         item: { kind: "organization", name: "Example", login: "example-org" },
-      }),
-      shellCs,
-      "chat",
-    ),
-  ).toEqual({
-    tone: "info",
-    icon: "download",
-    text: "Example tu ještě není.",
-    links: [{ label: "Stáhnout", href: install }],
-  });
-  expect(
-    columnSetupLine(
-      hostedShell({
-        github: "connected",
-        content: "missing",
-        item: { kind: "personalspace", login: "octocat" },
-      }),
-      shellCs,
-      "chat",
-    ),
-  ).toEqual({
-    tone: "info",
-    icon: "download",
-    text: "Osobní prostor tu ještě není.",
-    links: [{ label: "Připravit", href: install }],
-  });
-  // Stopped: Chat with the prompt by its id and the login, never its text;
-  // and trying again in Settings.
-  const failed = {
-    github: "connected",
-    content: "failed",
-    item: { kind: "organization", name: "Example", login: "example-org" },
-  };
-  expect(columnSetupLine(hostedShell(failed), shellCs, "automate")).toEqual({
-    tone: "failed",
-    icon: "warning",
-    text: "Příprava se zastavila.",
-    links: [
-      {
-        label: "Vyřešit v Chatu",
-        href: "https://t3code.workspace.example.lazurio.io/#lazurio-prompt=prepare-content&lazurio-org=example-org",
       },
-      { label: "Zkusit znovu", href: install },
-    ],
-  });
-  // Without Chat here, or without a login to name, only trying again.
+      "automate",
+    )?.text,
+  ).toBe("Dokončit nastavení (2 ze 3)");
   expect(
-    columnSetupLine(hostedShell(failed, false), shellCs, "automate")?.links,
-  ).toEqual([{ label: "Zkusit znovu", href: install }]);
-  // Usable, or nothing known: no line.
+    columnSetupPrompt(
+      hostedShell({ ai: "ready", github: "connected", content: "missing" }),
+      shellMessages("en"),
+      "apps",
+    )?.text,
+  ).toBe("Finish setting up (2 of 3)");
+  // Settings have Začínáme in their own navigation.
+  expect(prompt({ ai: "missing", github: "missing" }, null)).toBeNull();
+  // Nothing missing, or nothing known: no prompt. An AI not known is not
+  // claimed missing.
   for (const setup of [
+    { ai: "ready", github: "connected", content: "ready" },
+    { ai: "ready", github: "connected" },
     { github: "connected", content: "ready" },
-    { github: "connected" },
     undefined,
   ])
-    expect(columnSetupLine(hostedShell(setup), shellCs, "chat")).toBeNull();
+    expect(prompt(setup, "chat")).toBeNull();
+  // A Launchpad served on this origin (a workstation): a path, which the
+  // page moves to without a reload.
+  const local = JSON.parse(
+    JSON.stringify(
+      shellDocument({
+        preset: "local",
+        machine: null,
+        locale: "cs",
+        catalog: { kind: "catalog", organizations: [] },
+      }),
+    ),
+  );
+  const workstation = parseShell({
+    ...local,
+    setup: { ai: "missing", github: "missing" },
+  });
+  if (workstation === null) throw new Error("fixture");
+  expect(columnSetupPrompt(workstation, shellCs, "apps")?.href).toBe(
+    "/settings/start",
+  );
 });
 
 test("gh's state for the shell: asked with this Environment's gh, kept a minute, replaced by readings", async () => {
@@ -346,18 +359,101 @@ test("gh's state for the shell: asked with this Environment's gh, kept a minute,
     expect(await probe.state()).toBe("missing");
     expect(calls.length).toBe(asked);
     clock += 31_000;
+    // Signed in, but this home has no SSH key (#515): GitHub is connected
+    // badly, which the shell counts as missing; nothing connects over SSH.
+    expect(await probe.state()).toBe("missing");
+    expect(calls.some((call) => call[0] === "-T")).toBe(false);
+    // A reading of Settings → Nástroje replaces it at once: connected only
+    // with SSH working, missing with SSH broken, unknown when not verified.
+    const signedIn = (ssh?: "linked" | "not-linked" | "unknown") => ({
+      state: "signed-in" as const,
+      account: "octocat",
+      ...(ssh === undefined ? {} : { ssh: { state: ssh } }),
+    });
+    probe.remember(true, signedIn("linked"));
     expect(await probe.state()).toBe("connected");
-    // A reading of Settings → Nástroje replaces it at once.
+    probe.remember(true, signedIn("not-linked"));
+    expect(await probe.state()).toBe("missing");
+    probe.remember(true, signedIn("unknown"));
+    expect(await probe.state()).toBe("unknown");
+    probe.remember(true, signedIn());
+    expect(await probe.state()).toBe("unknown");
     probe.remember(true, { state: "signed-out" });
     expect(await probe.state()).toBe("missing");
     probe.remember(false, undefined);
     expect(await probe.state()).toBe("missing");
     // An unprobed reading says nothing new.
+    probe.remember(true, signedIn("linked"));
     probe.remember(true, undefined);
-    expect(await probe.state()).toBe("missing");
+    expect(await probe.state()).toBe("connected");
     // A sign-in through this Launchpad: asked again.
     probe.forget();
-    expect(await probe.state()).toBe("connected");
+    expect(await probe.state()).toBe("missing");
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+// Pablo's review of #524: an ask under way when a sign-in, link or sign-out
+// through this Launchpad (or a reading of Nástroje) changes GitHub's state is
+// from before the change: it is asked again or answered by that reading,
+// never with the older state.
+test("gh's state for the shell: an ask that a change overtook is never answered", async () => {
+  const home = await mkdtemp(join(tmpdir(), "first-run-gh-overtaken-"));
+  try {
+    await mkdir(join(home, "bin"));
+    await writeFile(join(home, "bin", "gh"), "#!/bin/sh\nexit 1\n", {
+      mode: 0o755,
+    });
+    const signedOut = { exitCode: 1, stdout: "", stderr: "not logged in" };
+    // gh answers as it is when asked: signed out first, then it times out;
+    // a held answer arrives only once released.
+    let answer: "signed-out" | "timeout" = "signed-out";
+    let runs = 0;
+    let hold: Promise<void> | null = null;
+    let release = () => {};
+    const probe = createGithubProbe({
+      path: join(home, "bin"),
+      home,
+      platform: process.platform,
+      run: (async () => {
+        runs += 1;
+        const asked = answer;
+        if (hold !== null) await hold;
+        return asked === "signed-out" ? signedOut : "timeout";
+      }) as ToolRunner,
+    });
+    const held = () => {
+      hold = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    };
+    // A reading of Nástroje says connected while the ask runs: the ask's
+    // older "missing" is not answered, the reading's state is.
+    held();
+    const pending = probe.state();
+    await Bun.sleep(0);
+    probe.remember(true, {
+      state: "signed-in",
+      account: "octocat",
+      ssh: { state: "linked" },
+    });
+    hold = null;
+    release();
+    expect(await pending).toBe("connected");
+    // A sign-out through this Launchpad while an ask runs: asked again, and
+    // the new ask answers (here gh times out: unknown), not the older one.
+    probe.forget();
+    held();
+    const across = probe.state();
+    await Bun.sleep(0);
+    const before = runs;
+    probe.forget();
+    answer = "timeout";
+    hold = null;
+    release();
+    expect(await across).toBe("unknown");
+    expect(runs).toBeGreaterThan(before);
   } finally {
     await rm(home, { recursive: true, force: true });
   }
@@ -381,21 +477,10 @@ test("prepare-content: a Folder prompt for the Environment's operator, opened in
   expect(document.id).toBe("prepare-content");
   expect(document.cwd).toBe("/home/x/Lazurio");
   expect(document.text).toStartWith(
-    "Příprava mého osobního prostoru (Personalspace) v tomhle Environmentu se zastavila u kroku „Stahuji“:\ndenied\n",
+    "Příprava mého osobního prostoru (Personalspace) v tomto Prostředí se zastavila u kroku „Stahuji“:\ndenied\n",
   );
   expect(document.text).toContain("`lazurio personalspace install`");
 });
-
-const freePort = () => {
-  const probe = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response(""),
-  });
-  const port = probe.port ?? 0;
-  probe.stop(true);
-  return port;
-};
 
 // A hosted work Environment whose gh is signed out. With `content`, what
 // lives here and the last installation are stubbed; without it, the
@@ -517,6 +602,7 @@ posixTest(
     const without = await hosted();
     try {
       expect(await knownSetup(without)).toEqual({
+        ai: "missing",
         github: "missing",
         content: "missing",
         item: { kind: "organization", name: "example", login: "example" },
@@ -527,6 +613,7 @@ posixTest(
     const stopped = await hosted(stub(listAnswer, failedAnswer));
     try {
       expect(await knownSetup(stopped)).toEqual({
+        ai: "missing",
         github: "missing",
         content: "failed",
         item: { kind: "organization", name: "Example", login: "example-org" },
@@ -554,8 +641,10 @@ posixTest(
       expect(document.id).toBe("prepare-content");
       // The Lazurio Folder's root: the Organization is not here yet.
       expect(document.cwd).toBe(folder);
+      // It names the kind of this Environment, as the page does (F28's
+      // addendum of 2026-10-18).
       expect(document.text?.split("\n").slice(0, 2)).toEqual([
-        "Příprava Organizace Example (GitHub example-org) v tomhle Environmentu se zastavila u kroku „Stahuji Organizaci“:",
+        "Příprava Organizace Example (GitHub example-org) v tomto Pracovním Prostředí se zastavila u kroku „Stahuji Organizaci“:",
         "git clone failed: Permission denied (publickey)",
       ]);
       expect(document.text).toContain(
@@ -615,24 +704,18 @@ const tool = (overrides: Partial<ToolOverview>): ToolOverview => ({
   ...overrides,
 });
 
-test("auto-on: a sign-in of this session turns the switch on, never for a tool signed in before", () => {
-  const signedIn = { kind: "signed-in", tool: "composio" } as const;
-  expect(autoEnable(tool({}), signedIn)).toBe(true);
-  expect(autoEnable(tool({}), { ...signedIn, already: true })).toBe(false);
-  expect(autoEnable(tool({ enabled: true }), signedIn)).toBe(false);
-  // A required tool has no switch (always on).
-  expect(autoEnable(tool({ name: "gh", tier: "required" }), signedIn)).toBe(
-    false,
-  );
-  expect(autoEnable(undefined, signedIn)).toBe(false);
-  expect(autoEnable(tool({}), { kind: "expired", tool: "composio" })).toBe(
-    false,
-  );
-});
-
 test("Nástroje: one plain sentence per tool, connected or not, the version in its details", () => {
   expect(toolDescription(tool({ name: "gh" }), cs)).toBe(
-    "Připojení na GitHub, kde jsou uložené tvoje moduly. Bez něj tu nic nefunguje.",
+    "GitHub slouží k práci s repozitáři a kontrole změn.",
+  );
+  expect(toolDescription(tool({ name: "gh" }), en)).toBe(
+    "Use GitHub to work with repositories and review changes.",
+  );
+  expect(toolDescription(tool({ name: "gh" }), cs, true)).toBe(
+    "GitHub slouží k práci s repozitáři a kontrole změn.",
+  );
+  expect(toolDescription(tool({ name: "gh" }), en, true)).toBe(
+    "Use GitHub to work with repositories and review changes.",
   );
   expect(toolDescription(tool({ name: "neon" }), cs)).toBe(
     "Připojení na databáze Neon, hlavně pro vývoj aplikací.",
@@ -669,8 +752,13 @@ test("Nástroje: one plain sentence per tool, connected or not, the version in i
     ssh: null,
   });
   expect(gh("not-linked").ssh).toBe("SSH klíč nepropojený");
-  expect(gh("unknown").ssh).toBeNull();
+  // A key that could not be verified is named too (#515).
+  expect(gh("unknown").ssh).toBe("SSH klíč neověřený");
   expect(loginTitle("gh", "login", cs)).toBe("Připojit GitHub");
+  // Linking gh's SSH key ("Připojit znovu" on Začínáme) keeps gh's title,
+  // never the tool's name (#515).
+  expect(loginTitle("gh", "ssh", cs)).toBe("Připojit GitHub");
+  expect(loginTitle("gh", "ssh", messages("en"))).toBe("Connect GitHub");
   expect(loginTitle("composio", "install", cs)).toBe("Připojit aplikace");
   expect(loginTitle("wacli", "login", cs)).toBe("Připojit wacli");
   expect(cs.toolsSignInAction).toBe("Připojit");

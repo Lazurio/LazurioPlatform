@@ -141,7 +141,7 @@ beside that package**, under the same install authority, custody and guarded pro
 as a declared preparation. There is **no prepare script and no check script**. No owner
 is searched among the ancestors: a lockfile of the module or Organization above the
 package is never the application's. A package that names no `packageManager` installs
-and runs with the operator's Bun (`~/.local/bin/bun`), whichever version it is; one
+and runs with the user's Bun (`~/.local/bin/bun`), whichever version it is; one
 that pins `bun@x.y.z` still requires exactly that Bun, and any other `packageManager`
 is refused. **A package that declares nothing to install** (F25 addendum of 2026-10-07,
 issue #253: no dependency of any kind and no setting for one, no `workspaces`, no
@@ -162,7 +162,7 @@ owner directory), also outside the module's own repository: real modules share a
 contracts package of the Organization's root repository
 (`file:../../../../launchpad/contracts/v1` from `workspace/<module>/app/v3/`), which the
 replaced Launchpad installs. The reference is normalized as text and reached from the
-Organization directory through real directories owned by the operator (F23); the
+Organization directory through real directories owned by the user (F23); the
 install authority inventories that dependency, never the whole Organization. One that
 leaves the Organization is `preparation-dependency-outside-owner`, one that is not
 there `preparation-dependency-missing`, and one through a symlink or another account's
@@ -220,7 +220,7 @@ The authority also captures the bytes of owner-level `patchedDependencies` files
 relative to the explicit dependency owner, outside Git and derived dependency
 trees. Every parent directory and every patch file passes the checkout rule of
 decision F23 (a real directory, or a regular file of at most 1 MiB, owned by the
-operator; permission bits and link count are not reasons); a missing, symlinked or
+user; permission bits and link count are not reasons); a missing, symlinked or
 changed input cannot verify as unchanged. This
 does not apply patches, validate patch syntax, qualify workspace-level patch
 semantics or complete the remaining local dependency input snapshot.
@@ -259,8 +259,10 @@ This intermediate boundary is not completion of either candidate's full module j
 The development `launchpad` command can now opt into local application execution with
 both `--organization-directory` and `--bun-executable`. Without the explicit executable,
 discovery remains read-only. It does not download a toolchain or select one from PATH.
-The executable must match the module's exact Bun version when the package pins one
-(`packageManager`); a package that pins none uses it as it is (F25). Only HOME, PATH and optional
+A package that pins another exact Bun version (`packageManager`) runs that version,
+resolved as the App's runtime from the runtime cache of the account's HOME or fetched
+there with the executable as Bun's installer (decision F62); a package that pins none
+uses the executable as it is (F25). Only HOME, PATH and optional
 TMPDIR enter the selected process environment; module scripts still run as the local
 account and can access its files, so this is not a sandbox or provider permission check.
 
@@ -293,7 +295,7 @@ The lock uses the same `.operation-lock` mechanism as Folder operations, but is
 bound to the actual package/workspace dependency owner, not the Lazurio Folder.
 Unknown existing locks, replaced directories and unexpected contents remain refused.
 A killed owner can leave descendants and a retained lock; there is no automatic
-age/PID-based reclamation. Operator recovery and native Windows/network-filesystem
+age/PID-based reclamation. Recovery by the user and native Windows/network-filesystem
 support remain unqualified. This cooperative guard is not a same-user sandbox.
 
 The existing `scripts/smoke-application-ui.ts` now starts that compiled CLI command,
@@ -326,7 +328,8 @@ declared runtime, on top of the closed base `HOME`, `PATH` and optional `TMPDIR`
 | `COMPANYASCODE_APP_ID`, `COMPANYASCODE_RUNTIME_KEY`, `COMPANYASCODE_RUNTIME_SOURCE` | the runtime `id`, the runtime `id`, `main` | always |
 | `COMPANYASCODE_ORGANIZATION_ROOT` | the Organization root | an Organization's module, not a Personalspace module |
 | `LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN` | the loopback origin `<protocol>://<host>:<port>` of the entrypoint of a sibling module's default app, from its lease, read at this start (F26 addendum of 2026-10-10) | each `workspace/<slug>` the app declares in `required_module_slots` that is a module of its own Organization with a readable HTTP(S) default-app entrypoint; whether it runs is not asked (a required slot that is not there refuses the start) |
-| `LAZURIO_RUNTIME_SECRET_<NAME>` | the login password of the one item named exactly `<NAME>` in the Environment's vault collection, read before every start ([F46](decisions.md#f46--runtime-secrets-declared-names-read-from-the-environment-vault-before-every-start-fail-closed)) | each name of `lazurio.runtime` `secrets` and `optional_secrets` with a value, for an application of the Organization that owns the Environment; never to the preparation's processes |
+| `LAZURIO_RUNTIME_SECRET_<NAME>` | the login password of the one item named exactly `<NAME>` in the Environment's vault, or the one hidden field of a Secure note of that name (F54), read before every start ([F46](decisions.md#f46--runtime-secrets-declared-names-read-from-the-environment-vault-before-every-start-fail-closed)) | each name of `lazurio.runtime` `secrets` and `optional_secrets` with a value, for an application of the Organization that owns the Environment; never to the preparation's processes |
+| `LAZURIO_ORGANIZATION_FILES_DIR` | a directory with the Organization root's files the runtime declares in `organization_files`, as committed at the root's `HEAD`, and `revision.json`, made before every start (Module Standard, The Organization's files) | an Organization's module that declares `organization_files` |
 | `NODE_PATH` | `<application directory>/node_modules` | always |
 | `NODE_ENV`, `ASTRO_DEV_BACKGROUND`, `ASTRO_PREVIEW_BACKGROUND` | `development`, `1`, `1` | always |
 
@@ -340,15 +343,21 @@ only, never values:
 "optional_secrets": ["OPTIONAL_SERVICE_TOKEN"]
 ```
 
-Before every start the value of each is read from the Environment vault (F43): a
-sync, then the login password of the one item named exactly so in the Environment's
-collection. Only an application of the Organization that owns the Environment reads
-it; another mounted Organization's application and every Personalspace module do not.
+Before every start the value of each is read from the Environment's own vault (F43,
+F53): a sync, then the login password of the one item named exactly so anywhere in
+that vault, or the one hidden field of a Secure note of that name (F54: what an
+agent's secret request becomes; a note with two hidden fields is ambiguous). When a
+value is missing, the agent asks for it with `lazurio vault request --item <NAME>`
+and exactly one `--field "<the service's name for it>:secret"`, never in chat. On a work Environment only an application of the Organization that owns
+it reads it, on a personal Environment only a Personalspace module; another mounted
+Organization's application, a Personalspace module on a work Environment and an
+Organization's application on a personal one do not.
 That is a rule about declarations, not isolation: all Modules on one Environment run
 under its one account and are one trust domain (F46 point 3, root decision 0196).
 A required name without a value refuses the start with `runtime-secret-unavailable`
 and each name's reason (`missing`, `ambiguous`, `empty`, `not-connected`,
-`unreachable`, `other-organization`, `personalspace`, `workstation`, …); an optional
+`unreachable`, `other-organization`, `personalspace`, `personal-environment`,
+`workstation`, …); an optional
 name without an item, or one an unusable vault does not give, is only reported
 (`secretsNotProvided`) and the application starts without the variable, while an
 optional name held by more than one item or with an empty password refuses the start
@@ -387,9 +396,9 @@ leaves registry and Git dependencies as they are, but copies local `file:` depen
 again and runs the app package's own lifecycle scripts such as `postinstall`, so such a
 hook runs on every start), then the check. A check that passes ends the step: the application starts
 and prepare_script does not run. A check that exits non-zero is followed by the declared
-prepare_script and the check again, as the Lazurio Module Standard (root
-`manual/module-standard.md` ch. 3 and 10) requires; the application starts only when that
-check passes. The install comes first because the check verifies the module's own
+prepare_script and the check again, as the
+[Lazurio Module Standard](module-standard.md#the-preparation-lazuriopreparation) requires;
+the application starts only when that check passes. The install comes first because the check verifies the module's own
 preparation, while whether the installed tree matches the lockfile is the Platform's
 question: a check that passed on a tree installed for an earlier lockfile started an
 application that crashed on a dependency an update had added. The step that failed is
@@ -428,35 +437,6 @@ contracts remains the integrated milestone.
 Module-owned dependency/DB preparation and adaptation to the target standard follow
 [the architecture contract](../ARCHITECTURE.md#workspace-module-contract-and-first-usable-milestone).
 Do not replace that ownership with application-specific Platform DB provisioning.
-
-### Local draft verification — 2026-09-14
-
-The current integrated working tree passed `bun run check` on macOS ARM64 with
-Bun 1.4.2: 234 tests passed, one Windows-specific test was skipped, and none failed
-(235 tests across 42 files, 1525 assertions).
-Lint, TypeScript, the narrow public-input guard and standalone proof smoke passed.
-The separate Chromium harness passed in Czech and English: canonical inventory discovery
-and application selection in the panel, explicit frozen install and declared module preparation,
-start, healthy status, opening the synthetic page and stop through the browser, followed
-by the compiled CLI journey against the same lifecycle owner. Changing the selected
-module clears the preceding application result instead of showing stale readiness.
-
-Module preparation tests additionally run a declared script only after the install,
-refuse absent/option-like script selections, reject success when postconditions fail,
-and cancel a real preparation process with a live descendant. The retained guard
-reports group-stopped, the descendant's heartbeat stops, and partial synthetic data
-survives. This is POSIX local fixture evidence, not native Windows or arbitrary
-module/Git recovery qualification.
-
-This evidence applies to the local uncommitted draft and isolated synthetic fixtures,
-not an approved release or qualification of actual Organization bindings, either real
-candidate, clean-install, or VM/platform coverage. Repeat it on the exact review commit
-before treating it as commit-bound integration evidence.
-
-The canonical application inspection tests include the compiled CLI and exercise canonical-only acquisition,
-conflict quarantine, missing/foreign modules, invalid runtime and linked-parent refusal.
-Authenticated discovery tests reject browser-supplied directories and foreign origins,
-re-read changed canonical state and prove that discovery alone does not grant app control.
 
 ### Native artifact lifecycle runner
 
@@ -518,7 +498,7 @@ install/lifecycle/Doctor contract, each application's concrete requirements, and
 versioned preset inputs that produce a conforming starting application. Organizations
 select their allowed standards/presets through their existing rules owner. TypeScript
 and Bun are the first reference path, not a global ban on other qualified stacks.
-Presets give agents and operators, including non-developers, tested starting points;
+Presets give agents and users, including non-developers, tested starting points;
 they do not certify arbitrary subsequent application code.
 
 First document one standard and prove one reference preset through the existing
@@ -534,6 +514,13 @@ are Organization-owned code; changing a preset must not overwrite local customiz
 Preset format, upgrade mechanism and UI remain open. Community presets and other
 qualified stacks belong to the already planned marketplace, not another registry,
 catalog, service or plugin framework. This direction adds no rollout or release mandate.
+
+The tools a preset is built with are its [stack profile](stack-profiles.md) (decision
+[F69](decisions.md#f69--stack-profiles-the-exact-tools-a-module-is-built-with-changed-only-by-a-generation-transition-or-a-profile-release)):
+exact versions per kind of Module, changed only by a transition to the next App
+generation or by a dated release of the profiles. A generated or adopted module takes a
+release by its own pull request, never by an overwrite, so the rule above holds for tools
+too.
 
 Protocol observation: `HumanAndMachines/Lazurio` at
 `afa1c19fab473be6ee38094e5db769b6b0722e51`, specifically
@@ -552,8 +539,10 @@ It keeps missing legacy `apps` distinct from explicit `apps: []`. The pure
 application selector refuses to guess an app for a missing declaration and only
 selects the declared default or an explicitly requested declared package.
 
-The reader follows the published schema's conservative package-path character set;
-the older JavaScript validator is more permissive for path characters. Unsupported
+The reader follows the conservative package-path character set of the Root's published
+schema at that commit; the older JavaScript validator is more permissive for path
+characters. Since 2026-11-01 the contract this reader implements is the
+[Module Standard](module-standard.md#the-module-manifest-lazuriomodulejson). Unsupported
 legacy spellings must be reported, not normalized or silently renamed. Newline/NUL,
 accessor-valued objects and sparse/executable arrays are refused. Parsed snapshots
 do not grant provider rights, prove filesystem custody or authorize taking a port.
@@ -572,7 +561,7 @@ Accepted by Matěj on 2026-09-19 ([decision F8](decisions.md#f8--the-os-service-
 Implemented for Linux as systemd user services on 2026-09-19; macOS keeps
 session-scoped applications. What is **not** done is listed at the end of this section.
 
-**Motivation.** A product that updates itself must not make people accept interruption
+**Motivation.** A product that updates itself must not make users accept interruption
 of their work. While applications are children of the Launchpad process, every product
 activation and every Launchpad restart stops them.
 
@@ -748,7 +737,7 @@ the flag ([evidence, round 3](evidence/app-services-linux-arm64-2026-09-19.md)).
   session owner keeps its behaviour (it stops only its own application for its own
   preparation): a session application exists only inside that Launchpad session, so
   whoever operates that session is the one stopping it. Nothing here assumes that the
-  applications on a Machine belong to one person: on a shared Machine a service-owned
+  applications on a Machine belong to one user: on a shared Machine a service-owned
   application may be in use by others, which is exactly why it is never stopped as a
   side effect.
 - Authorization and declaration are rechecked at each operation boundary, as before.
@@ -845,14 +834,14 @@ which a written, enabled unit becomes necessary. It will be an explicit opt-in.
   change; a hosted workspace preset must decide it.
 - **macOS launchd** and Windows: macOS stays session-scoped; Windows is unqualified.
 - **Preparation without a Launchpad.** Since slice P5 `lazurio module start|stop|status|logs`
-  work from the CLI alone for service-owned applications, with the operator's Bun from
+  work from the CLI alone for service-owned applications, with the user's Bun from
   `~/.local/bin/bun`; `app-request` status and stop still work as below. Since F34
   `lazurio module prepare` is a CLI verb too (the explicit preparation, refused while
   another application of the Organization is managed). `clean-prepare` and a one-step
   `open` are not yet CLI verbs.
 - **Survival across a product activation** is not yet exercised (there is no activation
   of a running Launchpad yet); a graceful and a killed Launchpad are.
-- **Operator recovery of an interrupted preparation** stays explicit and unqualified:
+- **Recovery of an interrupted preparation by the user** stays explicit and unqualified:
   the retained record of a preparation whose owner died is never reclaimed
   automatically. It blocks preparing and starting that tree only; status and Stop are
   never blocked by it.
@@ -860,19 +849,27 @@ which a written, enabled unit becomes necessary. It will be an explicit opt-in.
   beyond the authorized module directory (named worktrees) is not part of the unit.
   Two live owners are serialized by the coordination lock; that is unit-tested, not
   yet natively qualified under load.
-- Upstream decision 0137 is **not amended yet** (below).
+- Decision 0137 is amended by decision 0167 (below, addendum of 2026-11-01).
 
 **Unchanged.** Bounded preparation subprocesses (frozen install, declared preparation
 and check scripts) keep the existing guarded-process ownership: they are short,
 deadline-bound and must die with their operation.
 
-**Upstream.** This changes the session semantics of upstream decision 0137, under
-which hosted applications live in the current Launchpad session. It is a [required
-upstream amendment](decisions.md#required-amendments-before-production-implementation)
-and **remains open**: this repository implements the accepted direction, it does not
-amend the upstream record. The rest of 0137 is preserved: nothing starts at cold
-start; health, catalog and background browser requests are not an Open; production
-accepts only a reproducible Build and uses neither the Launchpad nor worktrees.
+**Decision 0137.** This changes the session semantics of decision 0137, under which
+hosted applications live in the current Launchpad session. The rest of 0137 is
+preserved: nothing starts at cold start; health, catalog and background browser
+requests are not an Open; production accepts only a reproducible Build and uses neither
+the Launchpad nor worktrees.
+
+*Addendum of 2026-11-01:* decision 0167 amends 0137, as the
+[decision register](decision-register.md#0137--lifecycle-of-applications-started-by-the-launchpad)
+records: in the Platform's Launchpad, modules on Linux are services of the operating
+system that survive a Launchpad restart, and on macOS they stay bound to the session.
+Until 2026-11-01 this paragraph called the change a required amendment that remained
+open; the table of [required amendments](decisions.md#required-amendments-before-production-implementation)
+keeps that record.
+
+**Preview boundary (2026-10-20).** Normal module entry remains on stable `main`; development runs use separate loopback ports through the Environment browser. The target for stable entry is a built release: an app that declares its build starts from `main` as that build (F58), and one without still runs its declared dev command. See [the current contract](development-previews.md); do not replace this service to show a worktree.
 
 **What this does not mean.** It does not authorize installing units on any real
 Machine, does not make applications production deployments, does not make a service
@@ -963,7 +960,7 @@ qualification and installed CLI/Launchpad acceptance remain incomplete.
 `src/providers/github-repository.ts` performs a fixed read-only GraphQL query through
 an explicitly selected GitHub CLI executable and the caller's existing credential
 context. Viewer node ID and exact repository facts come from the same response.
-The expected viewer ID must come from the selected Operator context, not a profile
+The expected viewer ID must come from the selected user context, not a profile
 or repository name. Wrong viewer/repository, partial GraphQL errors, malformed
 fields, warnings, timeout and oversized output never produce positive evidence.
 Successful observations carry request start/completion times; they are not cached.
@@ -978,10 +975,15 @@ roster, IAM, credential store or provider binding model is introduced.
 The observation additionally reads repository `databaseId` and the owner's type,
 node ID, login and Organization `databaseId`. `compareGitHubBindings` compares these
 with the existing verified `organizationForgeBinding` / `repositoryForgeBinding`
-wire fields from `lazurio/lazurio.organization.v1.schema.json` at the same clean
-legacy commit cited below. No schema source was copied. Both stable decimal IDs
-and current locators must agree; unverified bindings, user-owned repositories,
-replacement IDs, renamed/transferred locators and missing identities do not match.
+wire fields of the Organization manifest's schema, first inspected in the Root's
+`lazurio/lazurio.organization.v1.schema.json` at the same clean legacy commit cited
+below. The adapter copies no schema source. Since 2026-11-01 this repository is the
+contract's authority: the [organization contract](organization-contract.md), its
+readers and its JSON Schema `src/organizations/lazurio.organization.v1.schema.json`,
+whose `organizationForgeBinding` and `repositoryForgeBinding` definitions state these
+wire fields. Both stable decimal IDs and current locators must agree; unverified
+bindings, user-owned repositories, replacement IDs, renamed/transferred locators and
+missing identities do not match.
 Case-only locator differences are accepted. This reads no local manifest and grants
 no permission: filesystem custody, manifest integrity and operation policy remain
 separate. It neither upgrades unverified records nor rewrites a manifest after rename.
@@ -1033,7 +1035,8 @@ user-owned repositories and missing/unsafe numeric IDs.
 `src/modules/runtime.ts` adds a new TypeScript reader for `lazurio.runtime.v1`,
 observed in `lazurio/schemas/lazurio-runtime.schema.json` and
 `lazurio/core/runtime-contract-lib.mjs` at the same legacy commit above (clean files).
-No legacy source is embedded. The pure runtime plan binds an explicitly declared
+No legacy source is embedded. Since 2026-11-01 the declaration's contract is the
+[Module Standard](module-standard.md#the-run-declaration-lazurioruntime). The pure runtime plan binds an explicitly declared
 package to matching company/module identity, an existing own package script, and
 the module's leases. Host/port values come only from that module, not app overrides.
 
@@ -1064,7 +1067,7 @@ fallback. Undeclared applications return the selector's blocked result.
 
 This POSIX development adapter requires a canonical module directory and checks every
 intermediate app directory. Directories and files follow the checkout rule of
-decision F23: owned by the operator, a real directory or a regular file of at most
+decision F23: owned by the user, a real directory or a regular file of at most
 1 MiB (16 MiB for a lockfile), with permission bits and link count not a reason; a
 refusal carries its rule (`declaration-not-regular`, `declaration-owner`,
 `declaration-too-large`, `directory-not-regular`, `directory-owner`). Reads use
@@ -1231,7 +1234,7 @@ responding. Both run with empty environments; Ubuntu had neither Bun nor Node in
 The first Linux attempt refused a group-writable fixture directory inherited from the
 guest umask. The runner and source test now request mode 0700 explicitly; product
 custody checks were not relaxed then. Decision F23 (2026-09-29) later accepted the
-write bits of the operator's own checkout. The corrected runner passed, then the VM
+write bits of the user's own checkout. The corrected runner passed, then the VM
 was stopped. This reused test VM is not a clean installer test. Linux evidence here
 does not cover pipe EOF, guard death, escaped descendants, Windows, Organization
 authorization or the still-missing user-facing app lifecycle commands and UI.
@@ -1261,7 +1264,7 @@ CLI/Launchpad acceptance. No Organization or Personalspace was mounted or used.
 
 `src/providers/git-checkout.ts` is a read-only POSIX development adapter using an
 explicit caller-qualified Git executable. It requires a canonical checkout root and
-Git/common directories owned by the operator (decision F23: their write bits are not a
+Git/common directories owned by the user (decision F23: their write bits are not a
 reason), observes their
 identities again, and reads one locally configured origin without includes. Nested
 paths are not accepted as checkout roots. Only exact GitHub HTTPS or SSH coordinates
@@ -1310,7 +1313,7 @@ and `organization-activation-lib.mjs` at the legacy commit above. That historica
 resolution is reference material for a controlled one-time conversion, where legacy-only,
 transition, projection drift and conflicts may need inspection. It is not the target
 runtime contract: normal application discovery reads the canonical document and
-resolves the root through the interim compatibility-state table in
+resolves the root through the compatibility-state table in
 `root-resolution.ts` (see `organization-contract.md`); it refuses missing/invalid
 canonical state and never adopts legacy state, while a malformed, stale or
 conflicting legacy projection fails closed instead of being ignored. Conversion
@@ -1355,12 +1358,14 @@ IDs remain required, and this bounded schema still accepts only the declared `ma
 branch. The old name restriction in the legacy runtime is not a target rule.
 Unverified absent/null roots remain
 representable, without adopting the still-pending owner-local project contract.
-Team fields follow the published schema, including optional exact team forge binding;
+Team fields follow the schema ([organization contract](organization-contract.md)),
+including optional exact team forge binding;
 the older runtime's shape check only verifies that teams is an array. Malformed team
 entries accepted by that weaker runtime are intentionally not silently adopted.
 
-Tests cover frozen-copy preservation, unverified optional roots and 44 malformed or
-conflicting variants. This parser verifies declaration shape and cross-field rules,
+Tests cover frozen-copy preservation, unverified optional roots and the accepted and
+malformed or conflicting variants of `tests/fixtures/organization-manifests.ts`, which
+the schema test shares. This parser verifies declaration shape and cross-field rules,
 not the correctness of the declared projection hash, agreement with modules inventory,
 legacy semantic equivalence, provider facts or operation permission. Those remain
 separate steps before a lifecycle consumer can use the Organization. No document is
@@ -1393,11 +1398,12 @@ public tests are independent fixtures. No real Organization files were enumerate
 
 ### Canonical Organization / inventory declaration binding
 
-**Experimental preview, not canonical adoption:** the existing Core manifest-family
-contract already defines canonical `lazurio.organization.json` and a temporary
-generated `company.gen3.json` projection. Platform still needs consumer convergence
-and a qualified owning rollout/finalization plan; it must not invent another schema.
-See [authority, provenance and current gaps](organization-contract.md). Decision 0144
+**Experimental preview, not canonical adoption:** the manifest-family contract defines
+canonical `lazurio.organization.json` and a temporary generated `company.gen3.json`
+projection. Conversion still needs a qualified owning rollout and finalization plan;
+nothing here invents another schema. See the
+[organization contract](organization-contract.md) for its schema, provenance and current
+gaps. Decision 0144
 settles the Machines/Environment boundary, not completion of this migration.
 Do not silently convert real Organizations or count this preview as Organization
 materialization for the hosted pilot. Template roots are excluded from application

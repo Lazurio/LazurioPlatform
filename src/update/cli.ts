@@ -1,11 +1,21 @@
 import { lstat, mkdtemp, rm } from "node:fs/promises";
+import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { handoverBrowserEntry } from "../browser/entry";
 import {
+  type BrowserLocale,
   convergeEnvironmentBrowser,
   type EnvironmentBrowser,
 } from "../browser/units";
+import {
+  type ComputerUse,
+  computerUseFinding,
+  convergeComputerUse,
+} from "../computer/computer";
+import { processPersonalspaceHolder } from "../content/holder";
+import { contentLockDirectory } from "../content/host";
+import { syncContent } from "../content/sync";
 import {
   type ExecutorReport,
   executorFinding,
@@ -15,12 +25,43 @@ import {
 import { type ExecutorHost, executorStatus } from "../executor/flow";
 import { processExecutorHost } from "../executor/host";
 import {
+  foreignEntriesText,
+  foreignEntriesUnreadableText,
+} from "../folder/foreign-entries";
+import {
   type FolderRefresh,
   folderRefreshText,
   shellWord,
 } from "../folder/refresh-needed";
-import { LaunchpadStartRefused } from "../launchpad/start-check";
+import {
+  describeFolderStateRefusal,
+  folderStateRefusal,
+  parseFolderStateRefusal,
+} from "../folder/state-error";
+import { FolderStateUnreadable } from "../folder/state-fields";
+import {
+  LaunchpadStartRefused,
+  readStartState,
+} from "../launchpad/start-check";
 import { hostedOperatorFolder } from "../machine/operator";
+import {
+  createModuleOperations,
+  type ModuleHost,
+  processModuleHost,
+} from "../modules/module-operations";
+import { provisionDeclaredTools } from "../organization-settings/tools";
+import type { PersonalspaceHolderRead } from "../organizations/personalspace";
+import type { AccessServiceLocation } from "../ssh-access/access-service";
+import {
+  type EnvironmentSshLocation,
+  hasRouteFiles,
+} from "../ssh-access/environments";
+import {
+  liveRoutesSource,
+  type ReadRoutesSource,
+  type RoutesDeclaration,
+} from "../ssh-access/routes";
+import { toolsEnvironmentOf } from "../tools/overview";
 import { runTool } from "../tools/status";
 import {
   type AttestationVerifier,
@@ -37,7 +78,21 @@ import {
   exitUsage,
   storageFailure,
   type UpdateError,
+  updateError,
 } from "./errors";
+import {
+  contentNotRun,
+  everythingText,
+  type ProductItem,
+  type UpdateItem,
+  type UpdateParts,
+  updateEverything,
+} from "./everything";
+import {
+  type FolderRefreshOutcome,
+  refreshFolderWhenBehind,
+  resumePreparedTransaction,
+} from "./folder-refresh";
 import {
   embeddedFixture,
   embeddedIdentity,
@@ -60,9 +115,11 @@ import {
 } from "./service-control";
 import {
   checkForUpdate,
+  type FolderForeignEntries,
   performUpdate,
   readStatus,
   type UpdateEnvironment,
+  type UpdateResult,
 } from "./update";
 
 /** `lazurio update …`, `lazurio install` and `lazurio --version`: the terminal
@@ -92,7 +149,7 @@ install [--verify-release <directory>] [--service systemd-user --folder <absolut
   install or update finds this base supervised (its Launchpad unit is this
   base's) in a Remote Environment whose handover declares this account the
   operator, with or without --service, it also ensures
-  lazurio-codex-app-server.service, which runs the operator's own codex
+  lazurio-codex-app-server.service, which runs the user's own codex
   app-server daemon start at boot; that step never fails the command and
   never stops or restarts a running daemon (codexAppServer in --json). There
   it also reads Executor's state (executor in --json) and never sets it up:
@@ -102,10 +159,24 @@ install [--verify-release <directory>] [--service systemd-user --folder <absolut
 install prompt [--locale cs|en] [--json]
   The prepared prompt for an agent who straightens a non-standard
   installation: the standard layout on this platform, what was found instead,
-  what the agent may do and what only on the operator's explicit instruction,
+  what the agent may do and what only on the user's explicit instruction,
   and how success is proven. Reads only; --json says "standard": true when
   nothing deviates.
-update [--version <vX.Y.Z[-rc.N]>] [--folder <absolute Folder>] [--json]
+update [--folder <absolute Folder>] [--json]
+  Brings everything up to date, in this order (root decision 0212 point 3):
+  the content (the clean primary checkouts of the Organizations this
+  Environment holds on their published branch, as lazurio organization sync
+  does), the tools (the Bun each app of a module that moved pins, fetched
+  into the runtime cache unless it is there already), the builds (every built
+  app someone opened whose checkout moved past its build is built and swapped
+  in), then Lazurio itself as below. Each part keeps its own lock and outcome,
+  and one that fails or cannot run never stops the next. The content, tools
+  and builds need the Folder (--folder, the supervised unit's, or in a Remote
+  Environment the declared operator's); without one only Lazurio is updated.
+  --json adds items, one per repository, pinned Bun, built app and the
+  product, to the product's own answer; the exit status is the product's.
+update --version <vX.Y.Z[-rc.N]> [--folder <absolute Folder>] [--json]
+  Lazurio itself only, exactly that tag.
   Checks the latest release (or exactly the named tag), verifies its Sigstore
   attestation, downloads, runs the new executable's self-check and, on a
   supervised installation, its Launchpad start read-only on a private socket.
@@ -116,16 +187,22 @@ update [--version <vX.Y.Z[-rc.N]>] [--folder <absolute Folder>] [--json]
   version stays active and its Launchpad shows Recovery mode or is not
   running; repair goes forward. Never moves below the highest version this
   installation ever accepted.
-  It never writes the Folder. When the Folder renders an older template
-  revision than the product, the result says "Folder refresh needed" with the
-  exact command (folderRefresh in --json). The Folder is --folder, the
-  supervised unit's, or in a Remote Environment the declared operator's.
+  After the switch, and also when nothing newer is found, the update
+  refreshes the Folder's generated files (AGENTS.md, manual/, the skills)
+  when they record an older template revision than the active version
+  renders: that version's own lazurio machine folder-refresh for the declared
+  operator's Folder in a Remote Environment, otherwise its profile-update
+  with the recorded choices. An edited generated file is never overwritten:
+  a blocked or failed refresh leaves the update successful and is named
+  (folderRefresh in --json: refreshed, unchanged, blocked or failed, with its
+  reason and path). The Folder is --folder, the supervised unit's, or in a
+  Remote Environment the declared operator's.
 update --check [--version <tag>] [--json]
   Verifies and reports; downloads and activates nothing.
   Exit 0 up to date, 10 update available.
 update status [--folder <absolute Folder>] [--json]
-  Running, active and latest known version, and a needed Folder refresh as
-  above; never touches the network.
+  Running, active and latest known version, and a Folder refresh that is
+  still needed (none ran yet, or it was blocked); never touches the network.
 self-check --json [--base <install base>] [--folder <absolute Folder> [--launchpad]]
   What this executable is and whether it can read the install base and the
   Folder's state; --launchpad also runs its Launchpad start read-only on a
@@ -157,6 +234,21 @@ export type CliContext = Readonly<{
    * base (decision F44, addendum of 2026-10-11); absent: they never do. This
    * process's in production. */
   executor?: (() => ExecutorHost) | undefined;
+  /** Where `lazurio update` synchronizes content and builds (root decision
+   * 0212 point 3): this process's module host and whose Personalspace this
+   * is. Absent: it does neither (tests of the product alone). */
+  modules?:
+    | (() => Readonly<{
+        host: ModuleHost;
+        personalspace?: PersonalspaceHolderRead | undefined;
+      }>)
+    | undefined;
+  /** Where `lazurio update` provisions the tools the Environment's
+   * Organization declares (decision F73): this process's PATH and home in
+   * production. Absent: no such part (tests of the other parts). */
+  organizationTools?:
+    | ((folder: string) => NonNullable<UpdateParts["organizationTools"]>)
+    | undefined;
 }>;
 
 export const processContext = (): CliContext =>
@@ -173,6 +265,17 @@ export const processContext = (): CliContext =>
         platform: process.platform,
         run: runTool,
       }),
+    modules: () => ({
+      host: processModuleHost(process.env, process.platform, process.execPath),
+      personalspace: processPersonalspaceHolder(process.env, process.platform),
+    }),
+    organizationTools: (folder: string) => (onStep, published) =>
+      provisionDeclaredTools(
+        folder,
+        toolsEnvironmentOf(process.env, process.platform, runTool),
+        onStep,
+        published,
+      ),
   });
 
 const usage = (message: string): CommandOutput =>
@@ -241,6 +344,19 @@ const hostedOperator = (context: CliContext) => async () =>
   context.hostedFolder !== undefined &&
   (await context.hostedFolder().catch(() => undefined)) !== undefined;
 
+/** The hosted operator Folder's language, which the Environment browser
+ * speaks (F39's addendum of 2026-12-04); null without such a Folder or when
+ * it cannot be read, and the browser then speaks English. */
+const hostedFolderLocale =
+  (context: CliContext) => async (): Promise<BrowserLocale | null> => {
+    const folder = await context.hostedFolder?.().catch(() => undefined);
+    if (folder === undefined) return null;
+    const state = await readStartState(folder, { locked: false }).catch(
+      () => null,
+    );
+    return state?.preferences.profile.locale ?? null;
+  };
+
 /** What install and update report of Executor for this base (decision F44,
  * addendum of 2026-10-11): its state, read where the context names where
  * Executor is set up, never a setup. */
@@ -272,11 +388,50 @@ export const executorAtStart =
       hosted: hostedOperator(context),
     })) === "hosted";
 
+/** Whether the Launchpad of this base sets the Environment's own vault up
+ * after it starts (decision F53): exactly where it sets Executor up
+ * (`executorAtStart`), a supervised base for the hosted operator; the vault
+ * itself then decides whether it needs a setup. */
+export const vaultAtStart = executorAtStart;
+
+/** What the Launchpad of this base finds for the Environment's routes on
+ * each tick (root decision 0224, decision F70's amendment of 2026-11-03,
+ * point 6): where it sets Executor up, what the live handover declares
+ * (`liveRoutesSource`), and a handover it cannot read throws, so the tick
+ * only lets expired routes go. Where it does not, `off` (it keeps no routes
+ * there) unless the Platform's route files are there: a missing or unreadable
+ * handover makes the hosted-operator check itself fail, and such a base was
+ * a hosted operator's, so it is `unconfirmed` and its tick still lets expired
+ * routes go. */
+export const routesAtStart =
+  (
+    context: CliContext,
+    base: string,
+    seams: Readonly<{
+      location?: EnvironmentSshLocation;
+      read?: ReadRoutesSource;
+    }> = {},
+  ) =>
+  async (): Promise<RoutesDeclaration> => {
+    const location = seams.location ?? {
+      home: homedir(),
+      uid: process.getuid?.(),
+    };
+    if (!(await executorAtStart(context, base)().catch(() => false)))
+      return (await hasRouteFiles(location))
+        ? { kind: "unconfirmed" }
+        : { kind: "off" };
+    const source = await (seams.read ?? liveRoutesSource())();
+    return Array.isArray(source)
+      ? { kind: "undeclared" }
+      : { kind: "declared", service: source as AccessServiceLocation };
+  };
+
 export async function updateEnvironment(
   context: CliContext,
   base: string,
-  /** The Folder a needed refresh is reported against; the supervised unit's
-   * when not named. */
+  /** The Folder a run refreshes and status reports against; the supervised
+   * unit's when not named. */
   folder?: string,
 ): Promise<UpdateEnvironment> {
   const fixture = embeddedFixture();
@@ -286,6 +441,12 @@ export async function updateEnvironment(
     env: context.env,
     run: context.run,
   });
+  // The Folder's refresh and the recovery of a prepared transaction run
+  // detached from this process on a supervised Linux base, as the
+  // Launchpad's own update does: an agent's tool call that ends, a session
+  // that closes or a caller's limit then cannot cut them off inside the
+  // Folder's transaction (#1205).
+  const detachRefresh = service !== null && context.platform === "linux";
   return Object.freeze({
     base,
     identity: context.identity,
@@ -297,6 +458,29 @@ export async function updateEnvironment(
     service,
     units: serviceUnits(context),
     folder: folder ?? service?.folder,
+    // The active version's own refresh (decision F17's addendum of
+    // 2026-10-30): from the handover for the declared operator's Folder.
+    refreshFolder: (refreshed, product) =>
+      refreshFolderWhenBehind({
+        base,
+        folder: refreshed,
+        product,
+        env: context.env,
+        operatorFolder: context.hostedFolder,
+        run: context.run,
+        detach: detachRefresh,
+      }),
+    resumeFolder: (resumed) =>
+      resumePreparedTransaction({
+        base,
+        folder: resumed,
+        // The recovery renders nothing; the revision is the refresh's input.
+        product: "",
+        env: context.env,
+        operatorFolder: context.hostedFolder,
+        run: context.run,
+        detach: detachRefresh,
+      }),
     entryUnits: () =>
       convergeEntryUnits({
         base,
@@ -313,6 +497,16 @@ export async function updateEnvironment(
         run: context.run ?? runProcess,
         hosted: hostedOperator(context),
         entry: () => handoverBrowserEntry(),
+        locale: hostedFolderLocale(context),
+      }),
+    computerUnits: () =>
+      convergeComputerUse({
+        base,
+        platform: context.platform,
+        env: context.env,
+        run: context.run ?? runProcess,
+        hosted: hostedOperator(context),
+        declared: async () => (await handoverBrowserEntry()) !== undefined,
       }),
     executorReport: (() => {
       const report = executorReport(context, base);
@@ -334,8 +528,9 @@ export async function updateEnvironment(
  * Also undefined, deliberately, where a hosted context is there but
  * unreadable (`hostedFolder` rejects, #83): none of these commands acts on a
  * Folder it was not given, so without one `organization`, `module` refuse as
- * `folder-unknown`, `chat link` answers without an entry and `update` reports
- * no Folder refresh; `lazurio doctor` names the unreadable handover. Only the
+ * `folder-unknown`, `chat link` answers without an entry and `update` neither
+ * refreshes nor reports a Folder; `lazurio doctor` names the unreadable
+ * handover. Only the
  * gh gate of `lazurio tools`, whose "none" would allow a person's sign-in,
  * reads the seam itself and refuses. */
 export async function standardFolder(
@@ -385,10 +580,17 @@ function render(result: Result, json: boolean, human: string): CommandOutput {
   if (json) return Object.freeze({ code, stdout: JSON.stringify(result) });
   if (!error) return Object.freeze({ code, stdout: human });
   // The one context value a person needs: which state a person must look at.
+  // What the other parts of `lazurio update` did stays on stdout.
   const path = error.context.path;
+  // A candidate that could not read the Folder's state says what about it.
+  const folderState =
+    error.context.reason === "folder-state"
+      ? parseFolderStateRefusal(error.context)
+      : undefined;
   return Object.freeze({
     code,
-    stderr: `Update failed: ${error.code}${path === undefined ? "" : ` (${path})`}`,
+    ...(human === "" ? {} : { stdout: human }),
+    stderr: `Update failed: ${error.code}${path === undefined ? "" : ` (${path})`}${folderState === undefined ? "" : `: the new version cannot read the Folder's state: ${describeFolderStateRefusal(folderState)}`}`,
   });
 }
 
@@ -445,8 +647,19 @@ export async function selfCheckCommand(
       ),
     });
   } catch (error) {
-    // No reason is printed: it could quote Folder content or a private path.
-    // A refused Launchpad probe names only its enumerated condition.
+    // No error message is printed: it could quote Folder content or a
+    // private path. A refused Launchpad probe names only its enumerated
+    // condition. A Folder state this version cannot read names its document,
+    // its condition, the field or output it is about and the template
+    // revisions, each in a checked shape (#782).
+    if (error instanceof FolderStateUnreadable) {
+      const refusal = folderStateRefusal(error);
+      return Object.freeze({
+        code: exitFailure,
+        stdout: JSON.stringify({ folderStateRefused: refusal }),
+        stderr: `Self-check failed: the Folder's state cannot be read by this version: ${describeFolderStateRefusal(refusal)}`,
+      });
+    }
     return Object.freeze({
       code: exitFailure,
       ...(error instanceof LaunchpadStartRefused
@@ -517,6 +730,14 @@ const browserFinding = (value: EnvironmentBrowser | undefined): string[] =>
     ? [value.next]
     : [];
 
+/** Computer Use in words after an installation (decision F59). */
+const computerLines = (value: ComputerUse | undefined): string[] =>
+  value?.state === "enabled" && computerUseFinding(value).length === 0
+    ? [
+        "Computer Use starts with this Environment (lazurio-computer.service) and Codex and Claude Code have it as the MCP server computer.",
+      ]
+    : computerUseFinding(value);
+
 /** Executor in words after an installation (decision F44). */
 const executorLines = (value: ExecutorReport | undefined): string[] =>
   value?.state === "running"
@@ -578,6 +799,7 @@ async function installText(
           "The Environment browser starts with this Environment (lazurio-display, lazurio-browser and lazurio-browser-view services).",
         ]
       : browserFinding(result.environmentBrowser)),
+    ...computerLines(result.computerUse),
     ...executorLines(result.executor),
     ...(standard
       ? []
@@ -706,6 +928,7 @@ export async function runInstallCommand(
         values.folder === undefined ? undefined : { folder: values.folder },
       hosted: hostedOperator(context),
       browserEntry: () => handoverBrowserEntry(),
+      browserLocale: hostedFolderLocale(context),
       executor: executorReport(context, base),
       release:
         directory === undefined
@@ -737,6 +960,79 @@ export async function runInstallCommand(
     if (error instanceof UsageError) return usage(error.message);
     return usage(synopsis);
   }
+}
+
+/** The product's answer as one item of `lazurio update`. */
+function productItem(result: UpdateResult): ProductItem {
+  if (result.kind === "updated")
+    return Object.freeze({
+      part: "product",
+      result: "updated",
+      from: result.from,
+      to: result.to,
+    });
+  if (result.kind === "up-to-date")
+    return Object.freeze({
+      part: "product",
+      result: "current",
+      version: result.running,
+    });
+  return Object.freeze({
+    part: "product",
+    result: "failed",
+    code: result.code,
+  });
+}
+
+/** The content, tools and builds of `lazurio update` for this Folder (root
+ * decision 0212 point 3): the content core with this install base's content
+ * lock, and the module core as its CLI owner: it reads the Bun the moved
+ * modules pin and makes it available with its own resolver (decision F62),
+ * swaps an app the service manager runs and leaves a session's app to its
+ * Launchpad's sweep, which then finds that Bun in the cache. Nothing without
+ * a Folder or without the context's module host: then `lazurio update` is
+ * Lazurio's alone and answers exactly as before. */
+function folderParts(
+  context: CliContext,
+  base: string,
+  folder: string | undefined,
+): Pick<
+  UpdateParts,
+  "content" | "organizationTools" | "tools" | "builds"
+> | null {
+  if (context.modules === undefined || folder === undefined) return null;
+  const { host, personalspace } = context.modules();
+  const content = host.dataMounts;
+  const operations = createModuleOperations({
+    folder,
+    owner: "cli",
+    host,
+    ...(personalspace === undefined ? {} : { personalspace }),
+  });
+  return {
+    content: async (onProgress) =>
+      content === undefined
+        ? contentNotRun("not-installed")
+        : syncContent(
+            folder,
+            {
+              ...content,
+              lockDirectory: contentLockDirectory(base),
+              retire: (organization, path) =>
+                operations.retire(organization, path),
+            },
+            { onProgress },
+          ),
+    ...(context.organizationTools === undefined
+      ? {}
+      : { organizationTools: context.organizationTools(folder) }),
+    tools: {
+      pins: (moved) => operations.runtimePins(moved),
+      resolve: operations.resolveBun,
+    },
+    builds: (onProgress, network) =>
+      operations.refreshBuilt(onProgress, network),
+  };
 }
 
 export async function runUpdateCommand(
@@ -780,8 +1076,8 @@ export async function runUpdateCommand(
     if (values.version !== undefined && exact === undefined)
       throw new UsageError("--version <vX.Y.Z[-rc.N]>");
     const base = installBase(context, values.base);
-    // The Folder a needed refresh is reported against: the named one, the
-    // supervised unit's, or on a hosted Machine the declared operator's.
+    // The Folder a run refreshes and status reports against: the named one,
+    // the supervised unit's, or on a hosted Machine the declared operator's.
     let environment = await updateEnvironment(context, base, values.folder);
     if (environment.folder === undefined)
       environment = Object.freeze({
@@ -813,6 +1109,7 @@ export async function runUpdateCommand(
                 ? [`state-invalid: ${status.stateInvalid}`]
                 : []),
               ...refresh(status.folderRefresh),
+              ...foreignLines(status.folderForeignEntries),
             ].join("\n")
           : "",
       );
@@ -829,35 +1126,133 @@ export async function runUpdateCommand(
             : "",
       );
     }
-    const result = await performUpdate(environment, exact);
+    // `--version` names Lazurio only; plain `update` brings everything up
+    // to date, Lazurio last (root decision 0212 point 3).
+    const parts =
+      exact === undefined
+        ? folderParts(context, base, environment.folder)
+        : null;
+    let answered: UpdateResult | undefined;
+    const items: readonly UpdateItem[] =
+      parts === null
+        ? []
+        : await updateEverything({
+            ...parts,
+            product: async () => {
+              answered = await performUpdate(environment);
+              return productItem(answered);
+            },
+          });
+    const result: UpdateResult =
+      parts === null
+        ? await performUpdate(environment, exact)
+        : (answered ??
+          Object.freeze({
+            kind: "error" as const,
+            ...updateError("internal"),
+          }));
+    const before = everythingText(items);
+    const withItems = { ...result, items };
+    const answer: Result = parts === null ? result : withItems;
     return render(
-      result,
+      answer,
       json,
-      result.kind === "updated"
-        ? [
-            `Updated from ${result.from} to ${result.to}.${
-              result.restartRequired
-                ? " A running Launchpad finishes the update when it restarts."
-                : ""
-            }`,
-            ...refresh(result.folderRefresh),
-            ...codexFinding(result.codexAppServer),
-            ...browserFinding(result.environmentBrowser),
-            ...executorFinding(result.executor),
-          ].join("\n")
-        : result.kind === "up-to-date"
-          ? [
-              `Lazurio ${result.running} is up to date.`,
-              ...refresh(result.folderRefresh),
-              ...codexFinding(result.codexAppServer),
-              ...browserFinding(result.environmentBrowser),
-              ...executorFinding(result.executor),
-            ].join("\n")
-          : "",
+      [...before, productText(result)].filter((line) => line !== "").join("\n"),
     );
   } catch (error) {
     return usage(error instanceof UsageError ? error.message : synopsis);
   }
+}
+
+/** What an agent does when the update's Folder refresh was refused, by the
+ * refusal's code (decision F17's addendum of 2026-10-30). */
+const refusalNext: Readonly<Record<string, string>> = {
+  drift:
+    "It was changed by hand and is never overwritten: with the user's consent, move their change out of it, then run the same lazurio update again.",
+  "unsafe-path":
+    "It is not a plain file of this account and is never overwritten: with the user's consent, move it away, then run the same lazurio update again.",
+  "folder-foreign-entry":
+    "It is not the Folder's own: with the user's consent, move it out of the Folder, then run the same lazurio update again.",
+  "folder-busy":
+    "Another Lazurio operation held the Folder; the next lazurio update refreshes it.",
+  "template-upgrade-required":
+    "A newer Lazurio rendered this Folder, and it is never downgraded.",
+};
+
+/** The Folder refresh of the run in words, for agents: nothing when none was
+ * needed or it changed nothing. */
+function refreshLines(outcome: FolderRefreshOutcome | null): string[] {
+  const withheld =
+    outcome?.personTextWithheld === true
+      ? [
+          "The user's own voice and instructions are saved but do not fit next to this version's rules in AGENTS.md, so they are set aside and the default voice applies. Tell the user: they shorten them in Settings (Communication voice and Own instructions).",
+        ]
+      : [];
+  if (outcome === null) return [];
+  if (outcome.state === "unchanged") return withheld;
+  if (outcome.state === "refreshed")
+    return [
+      "Refreshed the Folder's generated files (AGENTS.md, manual/, the skills) for this version.",
+      ...withheld,
+    ];
+  const named = `${outcome.reason ?? "internal"}${outcome.path === undefined ? "" : `: ${outcome.path}`}`;
+  if (outcome.state === "failed")
+    return [
+      `The Folder's generated files could not be refreshed (${named}). lazurio doctor names the Folder's state; an interrupted refresh is completed with lazurio profile-resume.`,
+    ];
+  return [
+    `The Folder's generated files were not refreshed (${named}). ${
+      refusalNext[outcome.reason ?? ""] ??
+      "Nothing was written; resolve it, then run the same lazurio update again."
+    }`,
+  ];
+}
+
+/** A hosted Folder's foreign top-level entries (decision F10's addendum of
+ * 2026-11-03): one line naming them and where they belong. */
+function foreignLines(value: FolderForeignEntries | undefined): string[] {
+  if (value === undefined) return [];
+  return "unreadable" in value
+    ? [foreignEntriesUnreadableText(value.folder)]
+    : [foreignEntriesText(value.folder, value.entries)];
+}
+
+/** Where the agent who updated reads what changed. The Apps card with this
+ * link is gone once the version is active, so the agent is the only one who
+ * can tell the user. The version that ran the update prints it. */
+const notesLine = (
+  result: Extract<UpdateResult, { kind: "updated" }>,
+): string =>
+  `Release notes: ${result.notesUrl} Read them, and those of any release skipped since ${result.from}. Tell the user briefly what changed for them and what the notes ask them to check.`;
+
+/** The product's own lines after `lazurio update`. */
+function productText(result: UpdateResult): string {
+  return result.kind === "updated"
+    ? [
+        `Updated from ${result.from} to ${result.to}.${
+          result.restartRequired
+            ? " A running Launchpad finishes the update when it restarts."
+            : ""
+        }`,
+        notesLine(result),
+        ...refreshLines(result.folderRefresh),
+        ...foreignLines(result.folderForeignEntries),
+        ...codexFinding(result.codexAppServer),
+        ...browserFinding(result.environmentBrowser),
+        ...computerUseFinding(result.computerUse),
+        ...executorFinding(result.executor),
+      ].join("\n")
+    : result.kind === "up-to-date"
+      ? [
+          `Lazurio ${result.running} is up to date.`,
+          ...refreshLines(result.folderRefresh),
+          ...foreignLines(result.folderForeignEntries),
+          ...codexFinding(result.codexAppServer),
+          ...browserFinding(result.environmentBrowser),
+          ...computerUseFinding(result.computerUse),
+          ...executorFinding(result.executor),
+        ].join("\n")
+      : "";
 }
 
 /** The one-line notice after other commands; reads `last-check.json` only. */

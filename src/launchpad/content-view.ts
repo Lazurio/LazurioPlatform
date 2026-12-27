@@ -1,4 +1,5 @@
 import type {
+  ContentFailure,
   ContentItem,
   ContentJob,
   ContentList,
@@ -6,12 +7,27 @@ import type {
   ContentStepState,
 } from "./content-client";
 import { refersTo } from "./content-client";
+import type { ContentBlock, GithubFact } from "./first-run";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
 
+/** Where a stopped preparation leads (first-run.ts `resolveOf`): Chat, the
+ * AI step, or the sentence that an Organization Admin prepares it. */
+export type Resolve = "chat" | "ai" | "admin";
+
+/** The failure codes of an Organization that is not prepared for this
+ * version of Lazurio yet: its root repository does not declare itself
+ * (`lazurio.organization.json`), or its declaration cannot be read. Only
+ * someone who can write that repository fixes it (root decision 0201 point
+ * 8). */
+export const unpreparedCodes: readonly string[] = Object.freeze([
+  "root-not-found",
+  "organization-unreadable",
+]);
+
 type Copy = Readonly<Record<MessageKey, string>>;
 
-// What Settings → Tento Environment says about the content of this
+// What Settings → Toto Prostředí says about the content of this
 // Environment (the wireframe's Prepare.tsx, prototypes-lazurio 45c92830):
 // what lives here, the steps of its preparation in plain words while it
 // runs, and when a step stops one plain sentence, the technical detail
@@ -27,8 +43,18 @@ export const contentStepKeys = Object.freeze({
     "preparation",
     "check",
   ]),
-  personalspace: Object.freeze(["find", "create", "clone", "check"]),
+  personalspace: Object.freeze([
+    "find",
+    "create",
+    "clone",
+    "bootstrap",
+    "push",
+    "check",
+  ]),
 });
+
+/** The Personalspace's steps that run only where it is created. */
+const creationSteps: readonly string[] = ["create", "bootstrap", "push"];
 
 const stepLabels: Readonly<
   Record<ContentItem["kind"], Readonly<Record<string, MessageKey>>>
@@ -44,6 +70,8 @@ const stepLabels: Readonly<
     find: "contentStepFind",
     create: "contentStepCreate",
     clone: "contentStepClone",
+    bootstrap: "contentStepBootstrap",
+    push: "contentStepPush",
     check: "contentStepCheck",
   },
 };
@@ -62,6 +90,8 @@ const failureSentences: Readonly<
     find: "contentFailedFind",
     create: "contentFailedCreate",
     clone: "contentFailedClone",
+    bootstrap: "contentFailedBootstrap",
+    push: "contentFailedPush",
     check: "contentFailedCheck",
   },
 };
@@ -79,17 +109,29 @@ export function contentStepLabel(
   return copy[label ?? "contentStepOther"];
 }
 
-/** The plain sentence of a step that stopped. */
+/** The plain sentence of a step that stopped. An Organization that is not
+ * prepared for this version of Lazurio (`code` one of `unpreparedCodes`,
+ * root decision 0201 point 8) says so, whichever step found it. */
 export function contentFailureSentence(
   kind: ContentItem["kind"],
   key: string,
   copy: Copy,
+  code = "",
 ): string {
+  if (kind === "organization" && unpreparedCodes.includes(code))
+    return copy.contentFailedUnready;
   const sentence = Object.hasOwn(failureSentences[kind], key)
     ? failureSentences[kind][key]
     : undefined;
   return copy[sentence ?? "contentFailedOther"];
 }
+
+/** What follows the stop's sentence, by where it leads (`resolveOf`). */
+const resolveSentence: Readonly<Record<Resolve, MessageKey>> = {
+  chat: "contentAgentFixes",
+  ai: "contentAgentAfterAi",
+  admin: "contentAdminPrepares",
+};
 
 /** The command the Launchpad runs for an item, as the prompt and
  * "Podrobnosti" name it. */
@@ -114,9 +156,10 @@ export type StepView = Readonly<{ key: string; label: string; mark: StepMark }>;
 /** The steps of one item while it is prepared or after it stopped: the
  * known sequence of its kind with each step's state from the job, steps the
  * job skipped left out, the ones not reached yet "next". The
- * Personalspace's "Zakládám" shows only where it runs: when GitHub has none
- * yet, or when the job does create it. Keys the job names that this page
- * does not know follow in the job's order. */
+ * Personalspace's "Zakládám", "Nastavuji" and "Ukládám na GitHub" show only
+ * where they run: when GitHub has none yet, or when the job does create it.
+ * Keys the job names that this page does not know follow in the job's
+ * order. */
 export function contentSteps(
   item: ContentItem,
   job: ContentJob | null,
@@ -129,7 +172,10 @@ export function contentSteps(
   const known: readonly string[] = contentStepKeys[item.kind];
   const keys = [
     ...known.filter((key) => {
-      if (item.kind !== "personalspace" || key !== "create") return true;
+      if (item.kind !== "personalspace" || !creationSteps.includes(key))
+        return true;
+      const reported = state(key);
+      if (reported !== undefined) return reported !== "skipped";
       const create = state("create");
       return create === undefined
         ? item.onGitHub === "missing"
@@ -163,13 +209,102 @@ export function contentSteps(
  * items); `failed` while the last installation stopped at an item that is
  * still not here; `missing` with the first item that is not here; `ready`
  * otherwise. */
+/** The Organizations whose root is in the Folder, by login, as a content
+ * reading lists them; none where the reading is not there. */
+export function presentOrganizations(
+  list: ContentList | null,
+): ReadonlySet<string> {
+  const logins = new Set<string>();
+  for (const item of list?.items ?? [])
+    if (item.kind === "organization" && item.state === "present")
+      logins.add(item.login);
+  return logins;
+}
+
+/** Whether an Organization arrived in the Folder between two content
+ * readings: its download in Začínáme finished. The first reading (`before`
+ * null) is no arrival. Composio's sign-in waits for the Organization
+ * (decision F42), so the page reads the tools again on an arrival and their
+ * rows offer it without a reload. */
+export function organizationArrived(
+  before: ReadonlySet<string> | null,
+  after: ReadonlySet<string>,
+): boolean {
+  if (before === null) return false;
+  for (const login of after) if (!before.has(login)) return true;
+  return false;
+}
+
 export type ContentFact =
   | Readonly<{ state: "loading" }>
   | Readonly<{ state: "unknown" }>
   | Readonly<{ state: "none" }>
-  | Readonly<{ state: "ready" }>
+  | Readonly<{
+      state: "ready";
+      /** An Organization that is here but resolves conflict, so its
+       * modules do not run (#1094): the basics are done, the line in Apps
+       * says so and offers Chat. */
+      conflicted?: Extract<ContentItem, { kind: "organization" }>;
+    }>
   | Readonly<{ state: "missing"; item: ContentItem }>
   | Readonly<{ state: "failed"; item: ContentItem | null; job: ContentJob }>;
+
+/** Who may prepare each stopped Organization's root, as `GET
+ * /api/content/root-access` answers for its login (root decision 0201 point
+ * 8): one answer per Organization, asked once, kept until `forget` (a new
+ * job). `get` answers null while it is asked; a late answer from before a
+ * `forget` is dropped. Several stopped rows each have their own (Pablo's
+ * review of #1224). */
+export function createRootAccess(
+  options: Readonly<{
+    read: (login: string) => Promise<boolean>;
+    changed: () => void;
+  }>,
+) {
+  const known = new Map<string, boolean | null>();
+  let generation = 0;
+  return Object.freeze({
+    get(login: string): boolean | null {
+      const key = login.toLowerCase();
+      if (!known.has(key)) {
+        known.set(key, null);
+        const asked = generation;
+        void options
+          .read(login)
+          .catch(() => false)
+          .then((write) => {
+            if (asked !== generation || known.get(key) !== null) return;
+            known.set(key, write);
+            options.changed();
+          });
+      }
+      return known.get(key) ?? null;
+    },
+    forget(): void {
+      generation += 1;
+      known.clear();
+    },
+  });
+}
+
+/** A job's unresolved stops, the one shown first first, then each item's
+ * own (`failures`, one per item; Pablo's reviews of #1224). */
+export function jobStops(job: ContentJob): readonly ContentFailure[] {
+  const all = [
+    ...(job.failure === undefined ? [] : [job.failure]),
+    ...(job.failures ?? []),
+  ];
+  return all.filter(
+    (stop, index) =>
+      all.findIndex((entry) => sameRef(entry.item, stop.item)) === index,
+  );
+}
+
+export const sameRef = (a: ContentRef, b: ContentRef) =>
+  a.kind === b.kind &&
+  (a.kind === "personalspace" ||
+    (b.kind === "organization" &&
+      a.login.toLowerCase() === b.login.toLowerCase()));
 
 export function contentFact(
   list: ContentList | null | "loading",
@@ -181,21 +316,44 @@ export function contentFact(
   if (!list.allowed || list.items.length === 0) return { state: "none" };
   const missing = list.items.filter((item) => item.state !== "present");
   if (job?.state === "failed") {
-    const failure = job.failure;
-    const stopped =
-      failure === undefined
-        ? (missing[0] ?? null)
-        : (list.items.find((item) => refersTo(failure.item, item)) ?? null);
-    if (stopped === null ? missing.length > 0 : stopped.state !== "present")
-      return { state: "failed", item: stopped, job };
+    // The first stop shown whose item is still not here: the one shown
+    // first, then each item's own (`failures`).
+    const stops = jobStops(job);
+    if (stops.length === 0) {
+      if (missing.length > 0)
+        return { state: "failed", item: missing[0] ?? null, job };
+    } else
+      for (const failure of stops) {
+        const stopped =
+          list.items.find((item) => refersTo(failure.item, item)) ?? null;
+        if (stopped === null ? missing.length > 0 : stopped.state !== "present")
+          return { state: "failed", item: stopped, job };
+      }
   }
   const [first] = missing;
-  return first === undefined
+  if (first !== undefined) return { state: "missing", item: first };
+  const conflicted = conflictedOrganization(list);
+  return conflicted === null
     ? { state: "ready" }
-    : { state: "missing", item: first };
+    : { state: "ready", conflicted };
 }
 
-/** One row of "Obsah Environmentu". */
+/** The first Organization that is here but whose root resolves conflict
+ * (#1094), or null. */
+export function conflictedOrganization(
+  list: ContentList | null,
+): Extract<ContentItem, { kind: "organization" }> | null {
+  for (const item of list?.items ?? [])
+    if (
+      item.kind === "organization" &&
+      item.state === "present" &&
+      item.reason === "organization-conflict"
+    )
+      return item;
+  return null;
+}
+
+/** One row of "Obsah Prostředí". */
 export type ContentRow = Readonly<{
   item: ContentItem;
   name: string;
@@ -204,8 +362,12 @@ export type ContentRow = Readonly<{
   /** The steps, while it runs or after it stopped here. */
   steps: readonly StepView[] | null;
   /** The stop: one plain sentence, and for "Podrobnosti" the command and
-   * the detail. */
-  failure: Readonly<{ sentence: string; details: string }> | null;
+   * the detail; `resolve` where its button leads. */
+  failure: Readonly<{
+    sentence: string;
+    details: string;
+    resolve: Resolve;
+  }> | null;
   /** Why an item cannot be prepared now, for "Podrobnosti". */
   reason: string | null;
 }>;
@@ -217,23 +379,40 @@ export type ContentView = Readonly<{
   action: Readonly<{ label: string; disabled: boolean }> | null;
   /** A sentence under the action: why it cannot be used now. */
   note: string | null;
+  /** The note only says that the content's turn comes after AI or GitHub:
+   * Začínáme leaves it out, as its numbered steps say the order (F36's
+   * addendum of 2026-10-16). */
+  turn: boolean;
   /** Whether the stopped installation can be handed to Chat. */
   resolve: boolean;
 }>;
 
-/** "Obsah Environmentu": a row per item and the one action. `github` says
- * whether GitHub is connected here (`unknown` does not block); `modules`
- * counts an Organization's modules once it is here. */
+/** "Obsah Prostředí": a row per item and the one action. `github` says
+ * whether GitHub is connected here (`unknown` does not block; connected
+ * badly, `incomplete`, blocks as missing does, #515, and so does the
+ * responsible user's own account where the persona's belongs,
+ * `own-account`); `blockedBy`,
+ * where given, what must come first (`contentBlockedBy` in first-run.ts, root
+ * decision 0201 point 3), and replaces `github`: the action, a download or
+ * "Zkusit znovu", is not offered before its turn, only a sentence why;
+ * `modules` counts an Organization's modules once it is here; `resolve`
+ * says where a stop leads (Chat when not given). */
 export function contentView(
   list: ContentList,
   job: ContentJob | null,
   copy: Copy,
   options: Readonly<{
-    github: "missing" | "connected" | "unknown";
+    github: GithubFact;
+    blockedBy?: ContentBlock | null;
     modules?: (login: string) => number | null;
     pluralModules?: (count: number) => string;
+    resolve?: Resolve;
+    /** Where an item's own stop leads, by its row (Pablo's review of
+     * #1224); `resolve` for every row when absent. */
+    resolveOf?: (item: ContentItem) => Resolve;
   }>,
 ): ContentView {
+  const resolve = options.resolve ?? "chat";
   const running = job?.state === "running";
   const fact = contentFact(list, job);
   const failedItem = fact.state === "failed" ? fact.item : null;
@@ -242,10 +421,27 @@ export function contentView(
       list.items.filter((item) => refersTo(step.item, item)),
     ),
   );
+  const stops = job === null ? [] : jobStops(job);
   const rows = list.items.map((item): ContentRow => {
     const name = contentName(item, copy);
-    const stoppedHere = fact.state === "failed" && failedItem === item;
     const present = item.state === "present";
+    // Its own stop among the job's: also one a run of other items carried
+    // from the run before and shows while it runs (Pablo's reviews of
+    // #1224).
+    const own =
+      job === null || present
+        ? undefined
+        : stops.find((stop) => refersTo(stop.item, item));
+    // A stop GitHub's rate limit caused waits while the limit lasts: the
+    // item runs again once GitHub answers, so its row offers no recovery
+    // (Pablo's review of #1224).
+    const limitWait = own?.cause !== undefined && options.github === "limited";
+    const stoppedHere =
+      !present &&
+      !limitWait &&
+      (own !== undefined || (fact.state === "failed" && failedItem === item));
+    const stop = own ?? (stoppedHere ? job?.failure : undefined);
+    const rowResolve = options.resolveOf?.(item) ?? resolve;
     const count =
       present && item.kind === "organization"
         ? (options.modules?.(item.login) ?? null)
@@ -254,36 +450,35 @@ export function contentView(
       ? count === null || options.pluralModules === undefined
         ? copy.contentPresent
         : `${copy.contentPresent} · ${options.pluralModules(count)}`
-      : running
-        ? reached.has(item)
-          ? copy.contentRunning
-          : copy.contentWaiting
+      : limitWait
+        ? copy.contentLimitWaiting
         : stoppedHere
           ? copy.contentStopped
-          : item.state === "blocked"
-            ? copy.contentBlocked
-            : copy.contentAbsent;
+          : running
+            ? reached.has(item)
+              ? copy.contentRunning
+              : copy.contentWaiting
+            : item.state === "blocked"
+              ? copy.contentBlocked
+              : copy.contentAbsent;
     const showSteps =
-      !present && job !== null && (running ? reached.has(item) : stoppedHere);
-    const failure =
-      stoppedHere && fact.state === "failed"
-        ? {
-            sentence: `${contentFailureSentence(item.kind, fact.job.failure?.key ?? "", copy)} ${copy.contentAgentFixes}`,
-            details: [
-              contentCommand(item),
-              ...(fact.job.failure === undefined
-                ? []
-                : [
-                    fact.job.failure.detail,
-                    fact.job.failure.code === ""
-                      ? ""
-                      : `(${fact.job.failure.code})`,
-                  ]),
-            ]
-              .filter((part) => part !== "")
-              .join("\n"),
-          }
-        : null;
+      !present &&
+      job !== null &&
+      (stoppedHere || (running && reached.has(item)));
+    const failure = stoppedHere
+      ? {
+          sentence: `${contentFailureSentence(item.kind, stop?.key ?? "", copy, stop?.code)} ${copy[resolveSentence[rowResolve]]}`,
+          resolve: rowResolve,
+          details: [
+            contentCommand(item),
+            ...(stop === undefined
+              ? []
+              : [stop.detail, stop.code === "" ? "" : `(${stop.code})`]),
+          ]
+            .filter((part) => part !== "")
+            .join("\n"),
+        }
+      : null;
     return {
       item,
       name,
@@ -297,12 +492,32 @@ export function contentView(
     };
   });
   const missing = list.items.filter((item) => item.state !== "present");
-  const blockedBy =
-    options.github === "missing"
-      ? copy.contentNeedsGithub
-      : !list.allowed
-        ? copy.contentNotAllowed
+  const block =
+    options.blockedBy !== undefined
+      ? options.blockedBy
+      : options.github === "missing" ||
+          options.github === "incomplete" ||
+          options.github === "own-account"
+        ? "github"
         : null;
+  const notYet =
+    block === "ai"
+      ? copy.contentNeedsAi
+      : block === "github"
+        ? copy.contentNeedsGithub
+        : block === "github-limit"
+          ? copy.contentNeedsGithubLimit
+          : null;
+  const blockedBy = !list.allowed ? copy.contentNotAllowed : null;
+  // Not its turn: no action, only why (nothing while it is not read yet).
+  if (!running && missing.length > 0 && block !== null)
+    return {
+      rows,
+      action: null,
+      note: notYet,
+      turn: notYet !== null,
+      resolve: fact.state === "failed",
+    };
   const action =
     running || missing.length === 0
       ? null
@@ -321,13 +536,20 @@ export function contentView(
     rows,
     action,
     note: action === null ? null : blockedBy,
+    turn: false,
     resolve: fact.state === "failed",
   };
 }
 
 /** The item a stopped installation is about, as the prompt names it. */
 export type PrepareTarget =
-  | Readonly<{ kind: "organization"; name: string; login: string }>
+  | Readonly<{
+      kind: "organization";
+      name: string;
+      login: string;
+      /** Here, but its root resolves conflict (#1094). */
+      conflict?: true;
+    }>
   | Readonly<{ kind: "personalspace" }>;
 
 /** The prepared prompt of "Vyřešit v Chatu" (the wireframe's
@@ -354,12 +576,19 @@ export function preparePrompt(
       : { kind: "organization", login: target.login },
   );
   const head =
-    failure === null
-      ? [fill(copy.preparePromptStopped, { what })]
-      : [
-          fill(copy.preparePromptStoppedAt, { what, step: failure.step }),
-          ...(failure.detail === "" ? [] : [failure.detail]),
-        ];
+    target.kind === "organization" && target.conflict === true
+      ? [
+          fill(copy.preparePromptConflict, {
+            name: target.name,
+            login: target.login,
+          }),
+        ]
+      : failure === null
+        ? [fill(copy.preparePromptStopped, { what })]
+        : [
+            fill(copy.preparePromptStoppedAt, { what, step: failure.step }),
+            ...(failure.detail === "" ? [] : [failure.detail]),
+          ];
   return [...head, "", fill(copy.preparePromptBody, { command })].join("\n");
 }
 
@@ -370,6 +599,9 @@ export function prepareContext(
   list: ContentList | null,
   job: ContentJob | null,
   copy: Copy,
+  /** A row's own item (Pablo's review of #1224): its own stop, also while
+   * a run of other items is under way; absent, the stop shown first. */
+  row?: ContentRef,
 ): Readonly<{
   target: PrepareTarget;
   failure: Readonly<{ step: string; detail: string }> | null;
@@ -377,6 +609,36 @@ export function prepareContext(
    * or the person's for the Personalspace; null when none is known. */
   login: string | null;
 }> | null {
+  if (row !== undefined) {
+    if (job === null) return null;
+    const own = jobStops(job).find((stop) => sameRef(stop.item, row));
+    const listed = list?.items.find((entry) => refersTo(row, entry)) ?? null;
+    if (own === undefined || listed?.state === "present") return null;
+    return contextOf(own, listed, copy);
+  }
+  // The same current state as the line in Apps (`contentFact`, Pablo's
+  // review of #1098): a stop the list has since overtaken (its item is here
+  // now) is no stop to resolve; an Organization here that does not run
+  // (#1094) is, with the prompt about its root.
+  if (list !== null) {
+    const fact = contentFact(list, job);
+    if (fact.state === "ready") {
+      const conflicted = fact.conflicted;
+      return conflicted === undefined
+        ? null
+        : {
+            target: {
+              kind: "organization",
+              name: conflicted.name ?? conflicted.login,
+              login: conflicted.login,
+              conflict: true,
+            },
+            failure: null,
+            login: conflicted.login,
+          };
+    }
+    if (fact.state !== "failed") return null;
+  }
   if (job?.state !== "failed") return null;
   const failure = job.failure;
   const ref = failure?.item ?? null;
@@ -384,6 +646,15 @@ export function prepareContext(
     ref === null || list === null
       ? null
       : (list.items.find((entry) => refersTo(ref, entry)) ?? null);
+  return contextOf(failure, item, copy);
+}
+
+function contextOf(
+  failure: ContentFailure | undefined,
+  item: ContentItem | null,
+  copy: Copy,
+): ReturnType<typeof prepareContext> {
+  const ref = failure?.item ?? null;
   const kind = ref?.kind ?? item?.kind;
   if (kind === undefined) return null;
   const step =

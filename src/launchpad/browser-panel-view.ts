@@ -1,17 +1,25 @@
-import { browserViewUrl } from "../browser/view";
-import { isTargetId, parseNewTabChoice } from "../shell/new-tab-protocol";
+import {
+  browserTimes,
+  browserViewUrl,
+  launchpadStrip,
+  parseNewTabChoice,
+  stripAppOf,
+  targetIdOf,
+  viewAddressOf,
+} from "../browser/contract/pure";
 import type { PublicEntry } from "./chat";
+import type { MessageKey } from "./messages";
 import {
   actionFailure,
   fill,
   hideAnswered,
   hideAsked,
   isNoBrowser,
-  launchpadStrip,
   type NewTabAnswer,
   type NewTabCopy,
   type NewTabOverview,
   type NewTabTab,
+  type PendingUndo,
   settleOverrides,
   type TabOverride,
   withOverride,
@@ -27,35 +35,17 @@ import {
 // `<lazurio-new-tab strip="launchpad" focus-address>`. "+" adds a Nová karta
 // after the others, as Chrome does, and opening the panel on an empty strip
 // shows one. × on a Nová karta takes it away; × on a tab lets go of the
-// Launchpad's hold, with Vrátit while the hub's grace lasts; closing a tab
-// for everyone is Přehled's Zavřít. The person's × on the strip's last entry
-// closes the panel, as T3 Code's does (root decision 0195 point 16). The
-// panel is offered only where the recorded entry routes the view
-// (`browserOrigin`): never on a workstation, which has no entry, and never in
-// Recovery mode. A view is framed only on exactly the recorded origin. Pure:
-// the DOM (browser-panel.ts) only draws this and asks.
-
-/** `GET /.lazurio/browser.json` (the server's `browserViewDocumentPath`):
- * the view's address for a new tab, or that there is none. */
-export const browserViewDocumentPath = "/.lazurio/browser.json";
-/** The hand-over (the server's `browserViewPath`): it redirects a link's
- * browser to the view, through the gateway's sign-in when the session has
- * expired. A frame cannot show that sign-in page; a new tab can. */
-export const browserHandOverPath = "/.lazurio/browser";
-
-/** The frame's attributes. `allow` lets the view use the clipboard (copying
- * out of the Environment browser, pasting into it) and full screen; the
- * sandbox is the one of T3 Code's panel (Lazurio/t3code#41): the view keeps
- * its own origin, cookie and scripts, and cannot navigate this page. */
-export const browserFrame = Object.freeze({
-  allow: "clipboard-read; clipboard-write; fullscreen",
-  referrerpolicy: "no-referrer",
-  sandbox:
-    "allow-scripts allow-same-origin allow-forms allow-popups allow-downloads allow-modals",
-});
-
-/** How often the strip reads the overview while the panel is open. */
-export const stripEveryMs = 5_000;
+// Launchpad's hold, with Vrátit while the hub's grace lasts, one Vrátit for
+// every tab one command let go of (F47 point 9's addendum of 2026-10-13);
+// closing a tab for everyone is Přehled's Zavřít. An entry's menu (the same
+// addendum) opens a tab's view on its own or frames it anew, and closes the
+// entry, the others or those to its right as × does. The person's × on the
+// strip's last entry closes the panel, as T3 Code's does (root decision 0195
+// point 16), and so does the menu's "Zavřít" there. The panel is offered
+// only where the recorded entry routes the view (`browserOrigin`): never on
+// a workstation, which has no entry, and never in Recovery mode. A view is
+// framed only on exactly the recorded origin. Pure: the DOM
+// (browser-panel.ts) only draws this and asks.
 
 /** The view's origin where the panel is offered, null where it is not: no
  * recorded entry (a workstation), an entry whose gateway routes no view, or
@@ -68,33 +58,23 @@ export function browserPanelOrigin(
 }
 
 /** The view's address in an answer of `GET /.lazurio/browser.json`: only
- * `{available: true, view}` whose `view` is an https URL on exactly `origin`
- * (the recorded `browserOrigin`), without credentials, as written. Never on
- * the page's own origin: the sandbox confines the frame only while it is
- * another origin. Anything else is null. */
+ * `{available: true, view}` whose `view` is a view address of the contract
+ * (`viewAddressOf`: a tab's or the bare origin) on exactly `origin`, the
+ * recorded `browserOrigin`, as the contract writes it. Never on the page's
+ * own origin: the sandbox confines the frame only while it is another
+ * origin. Anything else is null. */
 export function browserViewAddress(
   answer: unknown,
   origin: string,
   pageOrigin: string,
 ): string | null {
-  if (typeof answer !== "object" || answer === null) return null;
-  const { available, view } = answer as Record<string, unknown>;
-  if (available !== true || typeof view !== "string") return null;
-  try {
-    const url = new URL(view);
-    if (
-      url.protocol !== "https:" ||
-      url.origin !== origin ||
-      url.origin === pageOrigin ||
-      url.username ||
-      url.password ||
-      url.href !== view
-    )
-      return null;
-    return url.href;
-  } catch {
-    return null;
-  }
+  if (!isRecord(answer) || answer.available !== true) return null;
+  const address = viewAddressOf(answer.view);
+  return address !== null &&
+    address.origin === origin &&
+    address.origin !== pageOrigin
+    ? address.view
+    : null;
 }
 
 /** The view of one remote tab that the panel frames, under the same check
@@ -104,26 +84,21 @@ export function tabViewAddress(
   tab: string,
   pageOrigin: string,
 ): string | null {
-  if (!isTargetId(tab)) return null;
+  const id = targetIdOf(tab);
+  if (id === null) return null;
   return browserViewAddress(
-    { available: true, view: browserViewUrl(origin, tab.toUpperCase()) },
+    { available: true, view: browserViewUrl(origin, id) },
     origin,
     pageOrigin,
   );
 }
 
-/** The remote tab a view address shows: `<origin>/t/<id>` on exactly the
- * view's origin; null otherwise. */
+/** The remote tab a view address shows (`viewAddressOf`): `<origin>/t/<id>`
+ * on exactly the view's origin, in the contract's form, its id in upper
+ * case; null otherwise. */
 export function viewTabOf(view: unknown, origin: string): string | null {
-  if (typeof view !== "string" || view.length > 512) return null;
-  try {
-    const url = new URL(view);
-    if (url.origin !== origin || url.username || url.password) return null;
-    const tab = /^\/t\/([0-9A-Fa-f]{32})$/.exec(url.pathname)?.[1];
-    return tab === undefined ? null : tab.toUpperCase();
-  } catch {
-    return null;
-  }
+  const address = viewAddressOf(view);
+  return address !== null && address.origin === origin ? address.tab : null;
 }
 
 // ---- The strip -------------------------------------------------------------------
@@ -287,9 +262,13 @@ export type StripEvent =
   | Readonly<{ kind: "new-tab" }>
   /** An entry of the strip chosen, by its key. */
   | Readonly<{ kind: "select"; entry: string }>
-  /** × on a Nová karta: that entry goes. It is no remote tab, so nothing
-   * is let go of and there is no Vrátit. */
-  | Readonly<{ kind: "close-new-tab"; key: string }>
+  /** The person's × on an entry, or a close of one command over several
+   * entries (F47 point 9's addendum of 2026-10-13): the entries `keys` go
+   * at once. A Nová karta among them is no remote tab, so nothing is let go
+   * of and there is no Vrátit for it. The Launchpad lets go of every tab
+   * among them, which goes from the strip at once and stays gone while the
+   * release is on its way (`hideAsked`). */
+  | Readonly<{ kind: "close"; keys: readonly string[] }>
   /** The Nová karta `from` became this tab, which the Launchpad now holds:
    * a page it opened, or a tab chosen in its Přehled and held. That Nová
    * karta goes, and the panel shows the tab. */
@@ -297,12 +276,8 @@ export type StripEvent =
   /** A tab the Launchpad now holds, to show: a page's new tab viewed here,
    * a sign-in an Integrace opened in the Environment browser. */
   | Readonly<{ kind: "show"; tab: string; url?: string | undefined }>
-  /** × in the strip: the Launchpad lets go of the tab, which goes from the
-   * strip at once and stays gone while the release is on its way
-   * (`hideAsked`). */
-  | Readonly<{ kind: "releasing"; tab: string }>
-  /** The release is done: only an overview requested after now lifts the
-   * hide (`hideAnswered`). */
+  /** The release of a tab `close` let go of is done: only an overview
+   * requested after now lifts the hide (`hideAnswered`). */
   | Readonly<{ kind: "released"; tab: string }>
   /** The release failed: the tab is back. */
   | Readonly<{ kind: "release-failed"; tab: string }>
@@ -355,11 +330,20 @@ function apply(state: StripState, event: StripEvent): StripState {
       )
         ? { ...state, active: event.entry }
         : state;
-    case "close-new-tab":
+    case "close": {
+      const keys = new Set(event.keys);
       return {
         ...state,
-        newTabs: state.newTabs.filter((key) => key !== event.key),
+        newTabs: state.newTabs.filter((key) => !keys.has(key)),
+        overrides: stripEntries(state).reduce(
+          (overrides, entry) =>
+            entry.kind === "tab" && keys.has(entry.id)
+              ? hideAsked(overrides, entry.id)
+              : overrides,
+          state.overrides,
+        ),
       };
+    }
     case "chosen":
       return {
         ...state,
@@ -380,8 +364,6 @@ function apply(state: StripState, event: StripEvent): StripState {
               ],
         active: event.tab,
       };
-    case "releasing":
-      return { ...state, overrides: hideAsked(state.overrides, event.tab) };
     case "released":
     case "release-failed":
       return {
@@ -415,9 +397,8 @@ function apply(state: StripState, event: StripEvent): StripState {
   }
 }
 
-/** The person's own × on an entry of the strip. */
-const closedByPerson = (event: StripEvent): boolean =>
-  event.kind === "close-new-tab" || event.kind === "releasing";
+/** The person's own × on an entry of the strip, or a close of its menu. */
+const closedByPerson = (event: StripEvent): boolean => event.kind === "close";
 
 /** The strip after `event`. When what the panel showed is gone from the
  * strip (closed, released, ended, or held no more), it shows the entry that
@@ -470,54 +451,106 @@ export function stripTabs(
   return overview?.tabs ?? null;
 }
 
-// ---- What the frames say ----------------------------------------------------------
+// ---- A tab's menu --------------------------------------------------------------
 
-export type ViewMessage =
-  /** The page opened a new tab (F39 point 4): held for the Launchpad, then
-   * shown (F47 point 4). */
-  | Readonly<{ kind: "new-tab"; tab: string; url: string }>
-  /** The view's tab ended: it goes from the strip (F47 point 6). */
-  | Readonly<{ kind: "closed"; tab: string }>
-  /** Where the view's tab is now. */
-  | Readonly<{ kind: "info"; tab: string; title: string; url: string }>;
+// The menu of an entry of the strip (F47 point 9's addendum of 2026-10-13,
+// the wireframe's TabMenu): with the panel's head row gone, what the strip
+// offered for the shown tab, "Načíst znovu" and "Otevřít v nové kartě", is
+// here for each tab, beside the closes T3 Code's tab menu has.
+
+/** The closes of a menu: Zavřít, Zavřít ostatní, Zavřít vpravo. */
+export type CloseCommand = "close" | "close-others" | "close-right";
+export type TabMenuCommand = "open-separately" | "reload" | CloseCommand;
+export type TabMenuItem = Readonly<{
+  command: TabMenuCommand;
+  disabled: boolean;
+}>;
+export type TabMenu = Readonly<{
+  /** The entry's key. */
+  key: string;
+  /** What "Otevřít samostatně" opens in a new tab of the person's browser,
+   * without an opener: the tab's view (`tabViewAddress`). Null for a Nová
+   * karta, and for a tab the panel may not frame. */
+  view: string | null;
+  /** Its commands in groups, a line between two groups. */
+  groups: readonly (readonly TabMenuItem[])[];
+}>;
+
+/** The Launchpad's words for each command (messages.ts). */
+export const tabMenuLabels: Readonly<Record<TabMenuCommand, MessageKey>> = {
+  "open-separately": "browserOpenTab",
+  reload: "browserReload",
+  close: "browserTabClose",
+  "close-others": "browserTabCloseOthers",
+  "close-right": "browserTabCloseRight",
+};
+
+/** The entries a close of `key`'s menu takes, in the strip's order: Zavřít
+ * the entry itself, Zavřít ostatní every other one, Zavřít vpravo every one
+ * after it. None for an entry the strip does not have. */
+export function closedBy(
+  state: StripState,
+  key: string,
+  command: CloseCommand,
+): readonly string[] {
+  const keys = stripEntries(state).map(entryKey);
+  const at = keys.indexOf(key);
+  if (at < 0) return [];
+  switch (command) {
+    case "close":
+      return [key];
+    case "close-others":
+      return keys.filter((other) => other !== key);
+    case "close-right":
+      return keys.slice(at + 1);
+  }
+}
+
+/** The menu of the entry `key`: for a tab of the Environment browser,
+ * "Otevřít samostatně" and "Načíst znovu", then for every entry "Zavřít",
+ * "Zavřít ostatní" and "Zavřít vpravo", which work as its × does. A close
+ * with nothing to close is disabled, and so are the first two where the
+ * tab has no view the panel may frame (`origin` is the recorded view
+ * origin, null where the panel is not offered). Null for an entry the strip
+ * does not have. */
+export function tabMenu(
+  state: StripState,
+  key: string,
+  place: Readonly<{ origin: string | null; pageOrigin: string }>,
+): TabMenu | null {
+  const entry = stripEntries(state).find((item) => entryKey(item) === key);
+  if (entry === undefined) return null;
+  const closes = (["close", "close-others", "close-right"] as const).map(
+    (command): TabMenuItem => ({
+      command,
+      disabled: closedBy(state, key, command).length === 0,
+    }),
+  );
+  if (entry.kind === "new") return { key, view: null, groups: [closes] };
+  const view =
+    place.origin === null
+      ? null
+      : tabViewAddress(place.origin, entry.id, place.pageOrigin);
+  return {
+    key,
+    view,
+    groups: [
+      [
+        { command: "open-separately", disabled: view === null },
+        { command: "reload", disabled: view === null },
+      ],
+      closes,
+    ],
+  };
+}
+
+// ---- What the Launchpad answers --------------------------------------------------
+// (What a tab's frame says, the panel reads with the contract's
+// `acceptViewMessage`, C8.)
 
 type Data = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Data =>
   typeof value === "object" && value !== null && !Array.isArray(value);
-
-/** A message of the view frame (src/browser/people/client.ts), only from
- * that frame's window on the view's own origin, about a tab of that view;
- * null for anything else. */
-export function viewMessage(
-  event: Readonly<{ data: unknown; origin: string; fromFrame: boolean }>,
-  viewOrigin: string | null,
-): ViewMessage | null {
-  if (!event.fromFrame || viewOrigin === null || event.origin !== viewOrigin)
-    return null;
-  const data = event.data;
-  if (!isRecord(data)) return null;
-  const tab = viewTabOf(data.view, viewOrigin);
-  if (tab === null) return null;
-  switch (data.type) {
-    case "lazurio-browser:new-tab":
-      return typeof data.url === "string"
-        ? { kind: "new-tab", tab, url: data.url.slice(0, 2_048) }
-        : null;
-    case "lazurio-browser:closed":
-      return { kind: "closed", tab };
-    case "lazurio-browser:info":
-      return typeof data.title === "string" && typeof data.url === "string"
-        ? {
-            kind: "info",
-            tab,
-            title: data.title.slice(0, 500),
-            url: data.url.slice(0, 2_048),
-          }
-        : null;
-    default:
-      return null;
-  }
-}
 
 /** The Launchpad holds the tab (F47 point 4): `POST /api/new-tab/hold`
  * answered `200 {held: true}`, and nothing else. */
@@ -532,11 +565,13 @@ export function holdSucceeded(answer: NewTabAnswer): boolean {
 /** Why a hold failed, in Nová karta's words, and whether Zkusit znovu can
  * help: a tab that is gone (`gone` says it), an Environment without a
  * browser, or a Launchpad without its holder file cannot hold it by trying
- * again; a full holder can, once the person closed some tabs. */
+ * again; a full holder can, once the person closed some tabs. Any other
+ * reason the Launchpad gave is `failed`. */
 export function holdFailure(
   answer: NewTabAnswer,
   copy: NewTabCopy,
   gone: string = copy.holdGone,
+  failed: string = copy.holdFailed,
 ): Readonly<{ text: string; retry: boolean }> {
   const error = isRecord(answer.value) ? answer.value.error : undefined;
   if (answer.status === 404 && error === "not-found")
@@ -544,9 +579,22 @@ export function holdFailure(
   if (answer.status === 409 && error === "too-many-tabs")
     return { text: copy.holdFull, retry: true };
   return {
-    text: actionFailure(answer, copy.holdFailed, copy),
+    text: actionFailure(answer, failed, copy),
     retry: !isNoBrowser(answer) && error !== "holder-unavailable",
   };
+}
+
+/** Why Vrátit could not hold `failed` of a command's tabs again: as
+ * `holdFailure` says it, a tab that is gone as one Vrátit no longer brings
+ * back, for one tab or for several. */
+export function restoreFailure(
+  answer: NewTabAnswer,
+  copy: NewTabCopy,
+  failed: number,
+): Readonly<{ text: string; retry: boolean }> {
+  return failed > 1
+    ? holdFailure(answer, copy, copy.restoreTabsFailed, copy.holdTabsFailed)
+    : holdFailure(answer, copy, copy.restoreFailed);
 }
 
 /** The Launchpad let go of the tab: `POST /api/new-tab/release` answered
@@ -575,7 +623,7 @@ export function releaseText(
   const places = [
     ...new Set(
       others.map((hold) =>
-        !hold.strip.startsWith("t3-")
+        stripAppOf(hold.strip) !== "t3code"
           ? copy.placeElsewhere
           : hold.label.trim() === ""
             ? copy.placeOtherThread
@@ -590,6 +638,71 @@ export function releaseText(
         ? last
         : `${places.join(", ")}${copy.placesAnd}${last}`,
   });
+}
+
+/** A tab the Launchpad lets go of ends, as the overview tells: no agent
+ * works in it and no other place holds it, so it closes in the Environment
+ * once nothing views it (`releaseText`'s "closes"). Nothing known of it: it
+ * ends. */
+const releaseEnds = (tab: Pick<StripTab, "agents" | "holders"> | null) =>
+  tab === null ||
+  (tab.agents.length === 0 &&
+    tab.holders.every((hold) => hold.strip === launchpadStrip));
+
+/** The Vrátit of one command of the strip, its × or a close of a tab's menu
+ * (F47 point 9's addendum of 2026-10-13): every tab the command let go of,
+ * in the strip's order; what happens to them, one in `releaseText`'s words,
+ * several as all closing, all staying or some of each; the one of them the
+ * panel showed, shown there again; and whether one of them ends, which a
+ * later command that ends none never takes away (`replacesUndo`). Null when
+ * the command let go of no tab, a Nová karta alone. */
+export function letGoUndo(
+  tabs: readonly Readonly<{
+    id: string;
+    tab: Pick<StripTab, "agents" | "holders"> | null;
+  }>[],
+  shown: string | null,
+  copy: NewTabCopy,
+): PendingUndo | null {
+  const [one, ...more] = tabs;
+  if (one === undefined) return null;
+  const ending = tabs.filter((entry) => releaseEnds(entry.tab)).length;
+  return {
+    tabs: tabs.map((entry) => entry.id),
+    text:
+      more.length === 0
+        ? releaseText(one.tab, copy)
+        : ending === tabs.length
+          ? copy.closingTabs
+          : ending === 0
+            ? copy.releasedTabsStay
+            : copy.releasedTabsSome,
+    shown: tabs.some((entry) => entry.id === shown) ? shown : null,
+    ends: ending > 0,
+  };
+}
+
+/** Until when the strip offers the Vrátit of a command whose first release
+ * request went at `sentAt`: 1 s less than the hub's grace, which begins no
+ * earlier than that request (`browserTimes.undoMs`, decision F50 point 2),
+ * so Vrátit never outlives the tab. */
+export function letGoUndoUntil(sentAt: number): number {
+  return sentAt + browserTimes.undoMs;
+}
+
+/** Why letting go of `failed` of a command's tabs failed, in Nová karta's
+ * words: the cause where the answer names it, else that the tab, or the
+ * tabs, could not be taken out of the Launchpad. */
+export function releaseFailure(
+  answer: NewTabAnswer,
+  copy: NewTabCopy,
+  failed: number,
+): string {
+  return actionFailure(
+    answer,
+    failed > 1 ? copy.releaseTabsFailed : copy.releaseFailed,
+    copy,
+  );
 }
 
 /** What Nová karta's choice shows in the Launchpad's panel: a page it opened

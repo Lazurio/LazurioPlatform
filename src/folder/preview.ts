@@ -1,6 +1,12 @@
 import { createHash } from "node:crypto";
 import { renderManual } from "./manual";
-import { type OutputPath, outputPaths } from "./outputs";
+import {
+  changedOutputPaths,
+  type OutputPath,
+  outputPaths,
+  type RequiredOutputPath,
+  recordedOutputEntries,
+} from "./outputs";
 import { type FolderPlan, type ObservedFile, planOutputs } from "./reconcile";
 import {
   type InstructionSource,
@@ -9,6 +15,7 @@ import {
   parseInstructionSource,
   renderInstructions,
 } from "./render";
+import { renderSkills } from "./skills";
 import {
   isDigest,
   type OutputDigests,
@@ -16,18 +23,23 @@ import {
   parseInstructionManifest,
 } from "./state";
 
-export type RenderedOutputs = Readonly<Record<OutputPath, string>>;
-export type DesiredOutputs = Readonly<
-  Record<OutputPath, Readonly<{ content: string; digest: string }>>
+type OutputMap<T> = Readonly<
+  Record<RequiredOutputPath, T> & Partial<Record<OutputPath, T>>
+>;
+export type RenderedOutputs = OutputMap<string>;
+export type DesiredOutputs = OutputMap<
+  Readonly<{ content: string; digest: string }>
 >;
 
-// Every generated file of the Folder from one validated composition: AGENTS.md
-// and the manual, both in the profile locale (decision F14).
+// Every generated file of the Folder from one validated composition: AGENTS.md,
+// the manual and the skills, all in the profile locale (decision F14 and its
+// addendum of 2026-10-14).
 export function renderOutputs(input: unknown): RenderedOutputs {
   const source = parseInstructionSource(input);
   return Object.freeze({
     "AGENTS.md": renderInstructions(source),
     ...renderManual(source),
+    ...renderSkills(source),
   });
 }
 
@@ -36,8 +48,7 @@ export function desiredOutputs(source: InstructionSource): DesiredOutputs {
   const desired: Partial<
     Record<OutputPath, { content: string; digest: string }>
   > = {};
-  for (const path of outputPaths) {
-    const content = rendered[path];
+  for (const [path, content] of recordedOutputEntries(rendered)) {
     desired[path] = Object.freeze({
       content,
       digest: createHash("sha256").update(content).digest("hex"),
@@ -48,7 +59,12 @@ export function desiredOutputs(source: InstructionSource): DesiredOutputs {
 
 export function outputDigests(desired: DesiredOutputs): OutputDigests {
   return Object.freeze(
-    Object.fromEntries(outputPaths.map((path) => [path, desired[path].digest])),
+    Object.fromEntries(
+      recordedOutputEntries(desired).map(([path, output]) => [
+        path,
+        output.digest,
+      ]),
+    ),
   ) as OutputDigests;
 }
 
@@ -64,8 +80,6 @@ export async function previewConfiguredFolder(
     manifestInput === null ? null : parseInstructionManifest(manifestInput);
   if (manifest && manifest.preferenceRevision !== preferences.revision)
     throw new Error("Incomplete or mismatched Folder state");
-  if (preferences.customInstructions !== "")
-    throw new Error("Custom instruction composition is not implemented");
   return previewFolder(
     instructionSource(preferences),
     manifest?.outputs ?? null,
@@ -91,7 +105,8 @@ export async function previewFolder(
   }
   const desired = desiredOutputs(source);
   const observed: Partial<Record<OutputPath, ObservedFile>> = {};
-  for (const path of outputPaths) observed[path] = await inspect(path);
+  for (const path of changedOutputPaths(recorded, desired))
+    observed[path] = await inspect(path);
   const plan: FolderPlan = planOutputs(
     recorded,
     outputDigests(desired),

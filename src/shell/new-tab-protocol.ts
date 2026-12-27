@@ -1,4 +1,12 @@
-import { currentEnvironment, type Shell } from "./contract";
+import {
+  isStrip,
+  type NewTabChoice,
+  type NewTabTool,
+  parseNewTabChoice,
+  parseNewTabTools,
+  surfaceLanguageOf,
+} from "../browser/contract/pure";
+import { currentEnvironment, environmentIdOf, type Shell } from "./contract";
 import { shellElementInterface } from "./interface";
 
 // Nová karta's protocol (decision F47 points 1 and 2): the messages between
@@ -9,8 +17,10 @@ import { shellElementInterface } from "./interface";
 // exactly the frame's window on the page's origin, and the page's parent on
 // an origin of the Environment's own apps. Each side reads every message here,
 // field by field, and ignores one that is not of these shapes; members a
-// later version may add are ignored, as the shell's documents do. Pure: no
-// DOM, shared by the element, the page and their tests.
+// later version may add are ignored, as the shell's documents do. What an
+// app hands the element and hears back (its tools, the event and its choice)
+// is the Environment browser's contract (C10, src/browser/contract). Pure:
+// no DOM, shared by the element, the page and their tests.
 //
 //   page → host: {type: "lazurio-new-tab:ready"}
 //                {type: "lazurio-new-tab:choice", choice}
@@ -20,33 +30,11 @@ import { shellElementInterface } from "./interface";
 /** The Launchpad's page that draws Nová karta, on the origin of `apps`. */
 export const newTabPagePath = "/new-tab";
 
-/** The element's one event: `detail` is what the tab became. */
-export const newTabEventName = "lazurio-new-tab";
-
 export const newTabMessage = Object.freeze({
   ready: "lazurio-new-tab:ready",
   choice: "lazurio-new-tab:choice",
   host: "lazurio-new-tab:host",
 });
-
-/** One of the app's own surfaces, drawn under the address bar in this
- * order: a button with its label, the letter that opens it while nobody
- * types (`key`), and an icon by name from the page's own set (`icon`; an
- * unknown name draws the default one). */
-export type NewTabTool = Readonly<{
-  id: string;
-  label: string;
-  key?: string;
-  icon?: string;
-}>;
-
-/** What Nová karta became (F47 point 2): a remote tab an address opened
- * (`page`), a tab chosen in Přehled (`tab`), each with its view
- * (`https://browser.<…>/t/<id>`, F39 point 1), or one of the app's tools. */
-export type NewTabChoice =
-  | Readonly<{ kind: "page"; tab: string; view: string }>
-  | Readonly<{ kind: "tab"; tab: string; view: string }>
-  | Readonly<{ kind: "tool"; id: string }>;
 
 /** The app's colour roles (`--lazurio-*`) and their values. */
 export type NewTabTheme = Readonly<Record<string, string>>;
@@ -72,128 +60,6 @@ type Data = Readonly<Record<string, unknown>>;
 const isRecord = (value: unknown): value is Data =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** A strip's name is a holder file's name (F47 point 4): the alphabet of an
- * agent-browser session, the same rule as `isStrip` of the hub's
- * holds.ts, which this browser-side module cannot import. */
-const stripPattern = /^[A-Za-z0-9_-]{1,64}$/;
-export const isNewTabStrip = (value: unknown): value is string =>
-  typeof value === "string" && stripPattern.test(value);
-
-/** A remote tab's id: a DevTools target id, 32 hexadecimal digits. */
-const targetIdPattern = /^[0-9A-Fa-f]{32}$/;
-export const isTargetId = (value: unknown): value is string =>
-  typeof value === "string" && targetIdPattern.test(value);
-
-const namePattern = /^[a-z0-9][a-z0-9-]{0,31}$/;
-const keyPattern = /^[A-Za-z0-9]$/;
-/** At most this many tools: T3 Code has six. */
-export const maxNewTabTools = 12;
-const maxLabelLength = 48;
-
-const isLabel = (value: unknown): value is string =>
-  typeof value === "string" &&
-  value.trim() !== "" &&
-  value.length <= maxLabelLength &&
-  ![...value].some((character) => {
-    const code = character.charCodeAt(0);
-    return code < 0x20 || code === 0x7f;
-  });
-
-/** An optional member: undefined when absent, the text when it matches
- * `pattern`, null for anything else. */
-const optionalText = (
-  value: unknown,
-  pattern: RegExp,
-): string | undefined | null =>
-  value === undefined
-    ? undefined
-    : typeof value === "string" && pattern.test(value)
-      ? value
-      : null;
-
-/** The app's tools, or null when `value` is not a list of them: at most
- * `maxNewTabTools`, each with an id and a label, an optional letter and an
- * optional icon name, no id or letter twice. */
-export function parseNewTabTools(value: unknown): readonly NewTabTool[] | null {
-  if (!Array.isArray(value) || value.length > maxNewTabTools) return null;
-  const tools: NewTabTool[] = [];
-  const ids = new Set<string>();
-  const keys = new Set<string>();
-  for (const item of value) {
-    if (!isRecord(item)) return null;
-    const { id, label } = item;
-    const key = optionalText(item.key, keyPattern);
-    const icon = optionalText(item.icon, namePattern);
-    if (
-      typeof id !== "string" ||
-      !namePattern.test(id) ||
-      ids.has(id) ||
-      !isLabel(label) ||
-      key === null ||
-      icon === null
-    )
-      return null;
-    if (key !== undefined) {
-      if (keys.has(key.toLowerCase())) return null;
-      keys.add(key.toLowerCase());
-    }
-    ids.add(id);
-    tools.push(
-      Object.freeze({
-        id,
-        label,
-        ...(key === undefined ? {} : { key }),
-        ...(icon === undefined ? {} : { icon }),
-      }),
-    );
-  }
-  return Object.freeze(tools);
-}
-
-/** `value` when it is the view of the remote tab `tab` as the Launchpad
- * writes it (`browserViewUrl`): an https URL without credentials, query or
- * fragment whose path is exactly `/t/<tab>`, as written. Null otherwise. */
-export function newTabViewOf(value: unknown, tab: string): string | null {
-  if (typeof value !== "string" || value.length > 512) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" &&
-      url.username === "" &&
-      url.password === "" &&
-      url.search === "" &&
-      url.hash === "" &&
-      url.pathname === `/t/${tab}` &&
-      url.href === value
-      ? value
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-/** A choice of these three kinds and their exact members, or null: a tab's
- * id in upper case, as the hub writes it, with that tab's view. */
-export function parseNewTabChoice(value: unknown): NewTabChoice | null {
-  if (!isRecord(value)) return null;
-  switch (value.kind) {
-    case "page":
-    case "tab": {
-      if (!isTargetId(value.tab)) return null;
-      const tab = value.tab.toUpperCase();
-      const view = newTabViewOf(value.view, tab);
-      return view === null
-        ? null
-        : Object.freeze({ kind: value.kind, tab, view });
-    }
-    case "tool":
-      return typeof value.id === "string" && namePattern.test(value.id)
-        ? Object.freeze({ kind: "tool", id: value.id })
-        : null;
-    default:
-      return null;
-  }
-}
-
 /** A message of the page, or null for anything else. */
 export function parseNewTabPageMessage(
   value: unknown,
@@ -208,13 +74,22 @@ export function parseNewTabPageMessage(
     : Object.freeze({ type: newTabMessage.choice, choice });
 }
 
+/** The properties of the shell's interface v1 that are no colours: the
+ * rail's width, the host's tone, where Buddy's launcher stands and how wide
+ * its corner is. */
+const notColours: ReadonlySet<string> = new Set([
+  "--lazurio-rail-width",
+  "--lazurio-host-tone",
+  "--lazurio-buddy-right",
+  "--lazurio-buddy-bottom",
+  "--lazurio-buddy-clearance",
+]);
+
 /** The colour roles of the shell's interface v1 (F36's addendum of
- * 2026-10-04, evening), without the rail's width and the host's tone,
- * which are no colours. */
+ * 2026-10-04, evening), without the properties that are no colours. */
 export const newTabThemeRoles: readonly string[] = Object.freeze(
   shellElementInterface.properties.filter(
-    (property) =>
-      property !== "--lazurio-rail-width" && property !== "--lazurio-host-tone",
+    (property) => !notColours.has(property),
   ),
 );
 
@@ -266,11 +141,12 @@ export function parseNewTabHostMessage(
   if (!isRecord(value) || value.type !== newTabMessage.host) return null;
   const tools = parseNewTabTools(value.tools);
   const theme = parseNewTabTheme(value.theme);
+  const lang = surfaceLanguageOf(value.lang);
   if (
-    !isNewTabStrip(value.strip) ||
+    !isStrip(value.strip) ||
     tools === null ||
     typeof value.focusAddress !== "boolean" ||
-    (value.lang !== "cs" && value.lang !== "en") ||
+    lang === null ||
     theme === null
   )
     return null;
@@ -279,7 +155,7 @@ export function parseNewTabHostMessage(
     strip: value.strip,
     tools,
     focusAddress: value.focusAddress,
-    lang: value.lang,
+    lang,
     theme,
   });
 }
@@ -315,9 +191,11 @@ export function acceptNewTabHostMessage(
 }
 
 /** The origins that may host Nová karta: the current Environment's own apps
- * in its shell document (`apps`, `chat`, `automate`), the same ones the
- * page's `frame-ancestors` names. Apps as a path is the page's own origin (a
- * workstation). None on a page that belongs to no Environment. */
+ * in its shell document (`apps`, `chat`, `automate`) and the window of its
+ * own Buddy GEN4 (the document's `buddy` with a sign, on this Environment),
+ * the same ones the page's `frame-ancestors` names. Apps as a path is the
+ * page's own origin (a workstation). None on a page that belongs to no
+ * Environment. */
 export function newTabHostOrigins(
   shell: Shell,
   pageOrigin: string,
@@ -335,6 +213,12 @@ export function newTabHostOrigins(
       origins.add(new URL(address, pageOrigin).origin);
     } catch {}
   }
+  const buddy = shell.buddy;
+  if (
+    buddy?.signal !== undefined &&
+    environmentIdOf(buddy.origin) === environment.id
+  )
+    origins.add(buddy.origin);
   return Object.freeze([...origins]);
 }
 
@@ -358,13 +242,23 @@ export function newTabFrameSource(
   shell: Shell | null,
   base: string,
 ): URL | null {
+  return launchpadPageUrl(shell, base, newTabPagePath);
+}
+
+/** A page of the current Environment's Launchpad, as an element frames it;
+ * null without a current Environment or a usable address. */
+export function launchpadPageUrl(
+  shell: Shell | null,
+  base: string,
+  path: string,
+): URL | null {
   if (shell === null) return null;
   const environment = currentEnvironment(shell);
   if (environment === null) return null;
   try {
     const apps = new URL(environment.apps.apps, base);
     if (apps.protocol !== "https:" && apps.protocol !== "http:") return null;
-    return new URL(newTabPagePath, apps);
+    return new URL(path, apps);
   } catch {
     return null;
   }
@@ -386,7 +280,7 @@ export function newTabHostMessageOf(
     role: (name: string) => string;
   }>,
 ): NewTabHostMessage | null {
-  if (!isNewTabStrip(input.strip)) return null;
+  if (!isStrip(input.strip)) return null;
   let tools: readonly NewTabTool[] = [];
   if (input.tools !== null) {
     try {
@@ -405,8 +299,7 @@ export function newTabHostMessageOf(
     strip: input.strip,
     tools,
     focusAddress: input.focusAddress,
-    lang:
-      input.lang === "cs" || input.lang === "en" ? input.lang : input.locale,
+    lang: surfaceLanguageOf(input.lang) ?? input.locale,
     theme: Object.freeze(theme),
   });
 }

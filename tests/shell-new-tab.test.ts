@@ -1,14 +1,18 @@
 import { describe, expect, test } from "bun:test";
+import {
+  maxNewTabTools,
+  type NewTabChoice,
+  newTabEventName,
+  parseNewTabChoice,
+  parseNewTabTools,
+} from "../src/browser/contract/pure";
 import { parseShell, type Shell } from "../src/shell/contract";
 import { shellElementInterface } from "../src/shell/interface";
 import {
   acceptNewTabHostMessage,
   acceptNewTabPageMessage,
-  maxNewTabTools,
-  type NewTabChoice,
   type NewTabHostMessage,
   type NewTabPageMessage,
-  newTabEventName,
   newTabFrameSource,
   newTabHostMessageOf,
   newTabHostOrigins,
@@ -16,11 +20,9 @@ import {
   newTabPagePath,
   newTabReadyTargets,
   newTabThemeRoles,
-  parseNewTabChoice,
   parseNewTabHostMessage,
   parseNewTabPageMessage,
   parseNewTabTheme,
-  parseNewTabTools,
   themeValue,
 } from "../src/shell/new-tab-protocol";
 
@@ -173,6 +175,32 @@ describe("the page's messages", () => {
     for (const value of refused) expect(parseNewTabChoice(value)).toBeNull();
   });
 
+  test("a choice's view is a view address in the contract's strict form, on the view host of an Environment (decision F50 point 2)", () => {
+    for (const address of [
+      `https://browser.a.b.c.lazurio.io/t/${tab}`,
+      `https://browser.-vm.example.lazurio.io/t/${tab}`,
+      `https://t3code.vm-01.example.lazurio.io/t/${tab}`,
+      `https://example.com/t/${tab}`,
+    ])
+      expect(parseNewTabChoice({ kind: "tab", tab, view: address })).toBeNull();
+    // A view with its id in lower case is the tab's view, as the contract
+    // writes it.
+    expect(
+      parseNewTabChoice({
+        kind: "tab",
+        tab,
+        view: `${view}/t/${tab.toLowerCase()}`,
+      }),
+    ).toEqual({ kind: "tab", tab, view: `${view}/t/${tab}` });
+    // Another Environment's view is a view address all the same.
+    const other = `https://browser.vm-02.example.lazurio.io/t/${tab}`;
+    expect(parseNewTabChoice({ kind: "tab", tab, view: other })).toEqual({
+      kind: "tab",
+      tab,
+      view: other,
+    });
+  });
+
   test("the page says ready or what was chosen, and nothing else", () => {
     expect(parseNewTabPageMessage({ type: newTabMessage.ready })).toEqual({
       type: "lazurio-new-tab:ready",
@@ -304,15 +332,21 @@ describe("the host's message", () => {
         "--lazurio-surface": "#151515",
         "--lazurio-ink": "url(https://example.com/)",
         "--lazurio-rail-width": "64px",
+        "--lazurio-buddy-bottom": "112px",
         "--elsewhere": "#fff",
       }),
     ).toEqual({ "--lazurio-surface": "#151515" });
-    // The roles are the interface's colour roles, without the rail's width
-    // and the host's tone.
+    // The roles are the interface's colour roles, without the rail's width,
+    // the host's tone, where Buddy's launcher stands (decision F60) and how
+    // wide its corner is (F60's addendum of 2026-10-25).
     expect(newTabThemeRoles).toEqual(
       shellElementInterface.properties.filter(
         (role) =>
-          role !== "--lazurio-rail-width" && role !== "--lazurio-host-tone",
+          role !== "--lazurio-rail-width" &&
+          role !== "--lazurio-host-tone" &&
+          role !== "--lazurio-buddy-right" &&
+          role !== "--lazurio-buddy-bottom" &&
+          role !== "--lazurio-buddy-clearance",
       ),
     );
     expect(newTabThemeRoles).toHaveLength(12);
@@ -409,6 +443,43 @@ describe("where the page is and who may host it", () => {
       "https://t3code.vm-01.example.lazurio.io",
       "https://mausbot.vm-01.example.lazurio.io",
     ]);
+    // Buddy GEN4's window of this Environment hosts it too: his shared T3
+    // Code places Nová karta in its right panel there (#1128). Not a
+    // Buddy without a sign, nor another Environment's Buddy.
+    const quiet = {
+      state: "quiet",
+      since: null,
+      request: null,
+      startedBy: null,
+    } as const;
+    const withBuddy = (buddy: NonNullable<Shell["buddy"]>): Shell => ({
+      ...hosted,
+      buddy,
+    });
+    expect(
+      newTabHostOrigins(
+        withBuddy({
+          origin: "https://buddy.vm-01.example.lazurio.io",
+          signal: quiet,
+        }),
+        "https://launchpad.vm-01.example.lazurio.io",
+      ),
+    ).toEqual([
+      "https://launchpad.vm-01.example.lazurio.io",
+      "https://t3code.vm-01.example.lazurio.io",
+      "https://mausbot.vm-01.example.lazurio.io",
+      "https://buddy.vm-01.example.lazurio.io",
+    ]);
+    for (const buddy of [
+      { origin: "https://buddy.vm-01.example.lazurio.io" },
+      { origin: "https://buddy.someone.lazurio.io", signal: quiet },
+    ])
+      expect(
+        newTabHostOrigins(
+          withBuddy(buddy),
+          "https://launchpad.vm-01.example.lazurio.io",
+        ),
+      ).toHaveLength(3);
     expect(
       newTabHostOrigins(
         shellOf({ apps: "/", chat: null, automate: null }),

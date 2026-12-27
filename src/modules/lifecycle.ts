@@ -1,7 +1,11 @@
 import { dirname, join } from "node:path";
 import type { ApplicationRunner } from "./application-runner";
 import { object, text } from "./manifest";
-import { PreparationRefused, preparationRefusal } from "./preparation-refusal";
+import {
+  type PreparationReason,
+  PreparationRefused,
+  preparationRefusal,
+} from "./preparation-refusal";
 import { parseProcessLaunch } from "./process-launch";
 import { readModuleApplication } from "./read-application";
 import {
@@ -9,7 +13,10 @@ import {
   RuntimeSecretUnavailable,
   runtimeSecretReasons,
 } from "./runtime-secrets";
-import { RequiredSlotRefused } from "./sibling-origins";
+import {
+  type RequiredSlotReason,
+  RequiredSlotRefused,
+} from "./sibling-origins";
 
 type Selection = Readonly<{ company: string; module: string; package: string }>;
 type Operation =
@@ -70,6 +77,34 @@ function launchOf(input: unknown): {
   };
 }
 
+/** A built start (decision F58): the record of what the app serves
+ * (`served.json` beside its builds), which the Platform's static server
+ * reads at its start and again whenever it changes, so that a swap onto a
+ * new build never restarts it. An app with its own server (the addendum of
+ * 2026-10-21) is handed `output`, the installed output of the build it
+ * starts with, when it has a client. */
+export type BuiltServe = Readonly<{ served: string; output?: string }>;
+
+function builtServe(input: BuiltServe): BuiltServe {
+  const value = object(input, ["served"], ["output"]);
+  const served = text(value.served, /^\/.*\/served\.json$/);
+  const output = Object.hasOwn(value, "output")
+    ? text(value.output, /^\/./)
+    : undefined;
+  if ([served, output ?? ""].some((path) => path.split("/").includes("..")))
+    throw new Error("Invalid served path");
+  return Object.freeze(output === undefined ? { served } : { served, output });
+}
+
+/** Whether a run was started from this declaration: its whole digest, or
+ * for a built run the digest of what its process depends on (decision F58):
+ * the static serving digest, or the app's own server's. */
+const startedFrom = (plan: Plan, digest: string | null) =>
+  digest !== null &&
+  (plan.declarationDigest === digest ||
+    plan.staticDigest === digest ||
+    plan.serverDigest === digest);
+
 function selection(input: unknown): Selection {
   const value = object(input, ["company", "module", "package"]);
   return Object.freeze({
@@ -95,7 +130,23 @@ export function createApplicationLifecycle(adapters: {
   // The launch: `executable`, `cwd`, `args` and `env`, and optionally
   // `secretsNotProvided`, the optional runtime secrets the app starts
   // without (decision F46), which the start's answer reports.
-  prepareLaunch: (plan: Plan, cwd: string) => Promise<unknown>;
+  // With `production`, the app's own server from `main` (decision F58,
+  // addendum of 2026-10-21): its `start_script` in production mode, handed
+  // the installed output of its client's build when it has one.
+  prepareLaunch: (
+    plan: Plan,
+    cwd: string,
+    production?: Readonly<{ buildOutput: string | null }>,
+  ) => Promise<unknown>;
+  // The launch of a static app's built start (decision F58): the Platform's
+  // static server on the app's declared listener, serving `serve.root`. It
+  // runs nothing of the app, so it has no start-time step. Without it, a
+  // static app's built start is `invalid-or-unavailable`.
+  prepareStaticLaunch?: (
+    plan: Plan,
+    cwd: string,
+    serve: BuiltServe,
+  ) => Promise<unknown>;
   // Explicit module preparation. Preflight is read-only and checks its actual
   // dependency owner before any app stop. The effect owns bounded subprocess
   // cleanup; close remains retained if cleanup cannot be confirmed.
@@ -214,8 +265,7 @@ export function createApplicationLifecycle(adapters: {
     } catch {
       plan = null;
     }
-    const current =
-      plan !== null && plan.declarationDigest === state.declarationDigest;
+    const current = plan !== null && startedFrom(plan, state.declarationDigest);
     const listeners = [];
     if (plan && current)
       for (const listener of plan.listeners) {
@@ -243,7 +293,109 @@ export function createApplicationLifecycle(adapters: {
       listeners: Object.freeze(listeners),
     });
   }
+  // The start-time step (decisions F25, F34) inside a start or a build's
+  // preparation: null when it passed, otherwise the answer that ends the
+  // operation. Its subprocess ownership is retained like a preparation's.
+  async function startCheck(
+    value: Selection,
+    directory: string,
+    plan: Plan,
+    cwd: string,
+    check: NonNullable<typeof adapters.preflightStartCheck>,
+  ) {
+    const step = await check(plan, cwd);
+    preparations.add(step);
+    try {
+      if (closing) return Object.freeze({ kind: "closing" as const });
+      if ((await authorized(value, "start")) !== directory)
+        return Object.freeze({ kind: "denied" as const });
+      if (JSON.stringify(await read(value, directory)) !== JSON.stringify(plan))
+        return Object.freeze({
+          kind: "declaration-changed" as const,
+        });
+      const result = await step.run(preparationAbort.signal);
+      if ((await step.close()).kind !== "closed")
+        return Object.freeze({
+          kind: "preparation-cleanup-required" as const,
+        });
+      preparations.delete(step);
+      // A failure with a known reason keeps it (an install, a
+      // preparation script, decisions F25 and F34); a declared
+      // check that still fails is `prerequisites-not-ready`.
+      if (result.kind !== "prepared")
+        return Object.freeze(
+          result.reason === undefined
+            ? { kind: "prerequisites-not-ready" as const }
+            : {
+                kind: result.reason,
+                ...(result.file === undefined ? {} : { file: result.file }),
+              },
+        );
+      return null;
+    } finally {
+      if (preparations.has(step)) {
+        try {
+          if ((await step.close()).kind === "closed") preparations.delete(step);
+        } catch {
+          /* retain incomplete check ownership for shutdown */
+        }
+      }
+    }
+  }
   return Object.freeze({
+    /** A built app's build (decision F58: a static app's output, or the
+     * client of an app with its own server) begins with the app's start-time
+     * step, as a start would run it, under the same exclusion: its
+     * dependencies installed from the lockfile, its check, and its
+     * preparation when the check fails. The build script itself runs
+     * outside this queue, so that the Organization's other apps start and
+     * stop while it builds. */
+    prepareBuild(input: unknown) {
+      const value = selection(input);
+      return mutation(
+        value,
+        async () => {
+          if (closing) return Object.freeze({ kind: "closing" as const });
+          if (preparations.size)
+            return Object.freeze({
+              kind: "preparation-cleanup-required" as const,
+            });
+          const directory = await authorized(value, "start");
+          if (!directory) return Object.freeze({ kind: "denied" as const });
+          const cwd = applicationDirectory(value, directory);
+          try {
+            const plan = await read(value, directory);
+            if (plan.runtime.static === null && plan.runtime.server === null)
+              return Object.freeze({ kind: "not-static" as const });
+            if (adapters.preflightStartCheck) {
+              const refused = await startCheck(
+                value,
+                directory,
+                plan,
+                cwd,
+                adapters.preflightStartCheck,
+              );
+              if (refused !== null) return refused;
+            }
+            if (
+              JSON.stringify(await read(value, directory)) !==
+              JSON.stringify(plan)
+            )
+              return Object.freeze({ kind: "declaration-changed" as const });
+            return Object.freeze({ kind: "build-prepared" as const, cwd });
+          } catch (error) {
+            if (
+              error instanceof PreparationRefused ||
+              error instanceof RequiredSlotRefused ||
+              error instanceof RuntimeSecretUnavailable
+            )
+              throw error;
+            return Object.freeze({ kind: "invalid-or-unavailable" as const });
+          }
+        },
+        "start",
+      );
+    },
     prepare(input: unknown, mode: "prepare" | "clean-prepare" = "prepare") {
       if (!["prepare", "clean-prepare"].includes(mode))
         throw new Error("Invalid preparation mode");
@@ -298,12 +450,21 @@ export function createApplicationLifecycle(adapters: {
             );
           } catch (error) {
             // A preparation refused for a known reason keeps it, with its
-            // file relative to the module (decision F25); nothing was
-            // stopped. An answer, not a throw: a throw would leave the
-            // transaction's retained record behind.
+            // file relative to the module (decision F25), as does a module
+            // data mount that could not be provided, with its slot
+            // (launchpad-parity B7); nothing was stopped. An answer, not a
+            // throw: a throw would leave the transaction's retained record
+            // behind.
+            const refused: Readonly<{
+              reason: PreparationReason | RequiredSlotReason;
+              file: string;
+            }> | null =
+              error instanceof RequiredSlotRefused
+                ? { reason: error.reason, file: error.slot }
+                : preparationRefusal(error, directory);
             return Object.freeze({
               kind: "preparation-preflight-failed" as const,
-              ...preparationRefusal(error, directory),
+              ...refused,
             });
           }
           preparations.add(preparation);
@@ -369,8 +530,14 @@ export function createApplicationLifecycle(adapters: {
         mode,
       );
     },
-    start(input: unknown) {
+    /** Start the app: its development script, or with `serve` its built
+     * version (decision F58): a static app's output through the Platform's
+     * static server, which runs nothing of the app and so has no start-time
+     * step, or the app's own server in production mode after it (the
+     * addendum of 2026-10-21). */
+    start(input: unknown, serve?: BuiltServe) {
       const value = selection(input);
+      const served = serve === undefined ? undefined : builtServe(serve);
       return mutation(
         value,
         async () => {
@@ -403,55 +570,39 @@ export function createApplicationLifecycle(adapters: {
           let notProvided: readonly RuntimeSecretFinding[] = [];
           try {
             plan = await read(value, directory);
-            if (adapters.preflightStartCheck) {
-              const check = await adapters.preflightStartCheck(plan, cwd);
-              preparations.add(check);
-              try {
-                if (closing) return Object.freeze({ kind: "closing" as const });
-                if ((await authorized(value, "start")) !== directory)
-                  return Object.freeze({ kind: "denied" as const });
-                if (
-                  JSON.stringify(await read(value, directory)) !==
-                  JSON.stringify(plan)
-                )
-                  return Object.freeze({
-                    kind: "declaration-changed" as const,
-                  });
-                const result = await check.run(preparationAbort.signal);
-                if ((await check.close()).kind !== "closed")
-                  return Object.freeze({
-                    kind: "preparation-cleanup-required" as const,
-                  });
-                preparations.delete(check);
-                // A failure with a known reason keeps it (an install, a
-                // preparation script, decisions F25 and F34); a declared
-                // check that still fails is `prerequisites-not-ready`.
-                if (result.kind !== "prepared")
-                  return Object.freeze(
-                    result.reason === undefined
-                      ? { kind: "prerequisites-not-ready" as const }
-                      : {
-                          kind: result.reason,
-                          ...(result.file === undefined
-                            ? {}
-                            : { file: result.file }),
-                        },
-                  );
-              } finally {
-                if (preparations.has(check)) {
-                  try {
-                    if ((await check.close()).kind === "closed")
-                      preparations.delete(check);
-                  } catch {
-                    /* retain incomplete check ownership for shutdown */
-                  }
-                }
+            if (served !== undefined && plan.runtime.server === null) {
+              if (
+                plan.runtime.static === null ||
+                adapters.prepareStaticLaunch === undefined
+              )
+                return Object.freeze({
+                  kind: "invalid-or-unavailable" as const,
+                });
+              ({ launch, notProvided } = launchOf(
+                await adapters.prepareStaticLaunch(plan, cwd, served),
+              ));
+            } else {
+              if (adapters.preflightStartCheck) {
+                const refused = await startCheck(
+                  value,
+                  directory,
+                  plan,
+                  cwd,
+                  adapters.preflightStartCheck,
+                );
+                if (refused !== null) return refused;
               }
+              if (closing) return Object.freeze({ kind: "closing" as const });
+              ({ launch, notProvided } = launchOf(
+                await adapters.prepareLaunch(
+                  plan,
+                  cwd,
+                  served === undefined
+                    ? undefined
+                    : { buildOutput: served.output ?? null },
+                ),
+              ));
             }
-            if (closing) return Object.freeze({ kind: "closing" as const });
-            ({ launch, notProvided } = launchOf(
-              await adapters.prepareLaunch(plan, cwd),
-            ));
             if (launch.cwd !== cwd) throw new Error("Launch path mismatch");
             if (
               JSON.stringify(await read(value, directory)) !==
@@ -492,7 +643,15 @@ export function createApplicationLifecycle(adapters: {
             Object.freeze({
               application: value,
               launch,
-              declarationDigest: plan.declarationDigest,
+              // A built run carries what its process depends on only: the
+              // static server's serving part, or the app's own server's
+              // (decision F58).
+              declarationDigest:
+                served === undefined
+                  ? plan.declarationDigest
+                  : (plan.serverDigest ??
+                    plan.staticDigest ??
+                    plan.declarationDigest),
               ports: Object.freeze(plan.listeners.map((item) => item.port)),
             }),
           );
@@ -523,7 +682,7 @@ export function createApplicationLifecycle(adapters: {
       } catch {
         return Object.freeze({ kind: "declaration-changed" as const });
       }
-      if (plan.declarationDigest !== run.declarationDigest)
+      if (!startedFrom(plan, run.declarationDigest))
         return Object.freeze({ kind: "declaration-changed" as const });
       const listener = plan.listeners.find(
         (item) => item.role === "entrypoint",

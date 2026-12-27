@@ -13,15 +13,17 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  type BootTime,
   holderDirectory,
-  holderFileText,
   liveTabsPath,
+  writeLiveTabs,
+} from "../src/browser/contract/node";
+import type { TabFacts } from "../src/browser/contract/platform";
+import {
+  type BootTime,
+  holderFileText,
   parseHolder,
   parseHolderRecords,
-  writeLiveTabs,
-} from "../src/browser/people/holds";
-import type { TabFacts } from "../src/browser/people/hub";
+} from "../src/browser/contract/pure";
 import {
   initializeFolder,
   initializeHandoverFolder,
@@ -43,6 +45,7 @@ import {
   openTab,
   restoreTab,
 } from "../src/launchpad/new-tab/hub-client";
+import type { SystemSeams } from "../src/launchpad/new-tab/machine";
 import {
   parseMeminfo,
   parseUnitsMemory,
@@ -66,12 +69,16 @@ import {
   createSystemdUserRunner,
   organizationUnitPrefix,
 } from "../src/modules/systemd-user-runner";
+import type { Catalog } from "../src/organizations/catalog";
+import { embeddedIdentity } from "../src/update/identity";
 import {
   folderFixture,
+  heldBy,
   writePersonalspaceModule,
 } from "./fixtures/catalog-folder";
 import { binding, entries, withBrowser } from "./fixtures/machine-bindings";
 import organizationContext from "./fixtures/machine-context.json";
+import { freePort } from "./fixtures/ports";
 
 // Nová karta on the Launchpad (decision F47 step 2): the loopback client to
 // the view's hub, the Launchpad's holder file and its reconciliation with the
@@ -234,6 +241,9 @@ function fakeHost(
     meminfo?: string | null;
     memory?: Readonly<Record<string, string>>;
     clock?: () => BootTime | null;
+    /** The disk and `/proc/stat` and `/proc/loadavg`; none by default. */
+    system?: SystemSeams;
+    proc?: Readonly<{ stat: string; loadavg: string }>;
   } = {},
 ): NewTabHost & { calls: string[][]; events: string[] } {
   const calls: string[][] = [];
@@ -258,6 +268,8 @@ function fakeHost(
     runtimeDirectory,
     run,
     readFile: async (path) => {
+      if (path === "/proc/stat" && options.proc) return options.proc.stat;
+      if (path === "/proc/loadavg" && options.proc) return options.proc.loadavg;
       if (path !== "/proc/meminfo") return readFile(path, "utf8");
       const text = options.meminfo === undefined ? meminfo : options.meminfo;
       if (text === null) throw new Error("ENOENT");
@@ -265,6 +277,7 @@ function fakeHost(
     },
     bootClock: async () => (options.clock ? options.clock() : at(1_000)),
     log: (event) => events.push(event),
+    ...(options.system === undefined ? {} : { system: options.system }),
     calls,
     events,
   };
@@ -653,6 +666,7 @@ test("running Modules: each running unit of the catalog named by its Organizatio
     const modules = await runningModules({
       folder,
       host: runnerHost(listingManager(units)),
+      personalspace: heldBy("someone"),
     });
     expect(modules).toEqual([
       { org: "alpha", module: "web", app, unit: units[0]?.unit as string },
@@ -739,9 +753,19 @@ async function holderWorld(
     /** The hub's snapshot of the browser's live tabs. */
     list: (tabs: readonly string[], takenAt: BootTime) =>
       writeLiveTabs(listPath, tabs, takenAt),
-    stored: async () =>
-      parseHolderRecords("launchpad.json", await readFile(file, "utf8"))
-        ?.tabs ?? null,
+    // A file that holds nothing is removed (the contract's holder-file
+    // write, F50 point 1): no file holds nothing.
+    stored: async () => {
+      const text = await readFile(file, "utf8").catch(
+        (error: NodeJS.ErrnoException) => {
+          if (error.code === "ENOENT") return null;
+          throw error;
+        },
+      );
+      return text === null
+        ? []
+        : (parseHolderRecords("launchpad.json", text)?.tabs ?? null);
+    },
     listReads,
   };
 }
@@ -763,9 +787,12 @@ test("a holder file that breaks after a good read is never written over: neither
   // Unreadable instead of broken: the same.
   await writeFile(
     world.file,
-    holderFileText("launchpad", "Launchpad", [
-      { id: id(1), recordedAt: at(10) },
-    ]),
+    holderFileText(
+      "launchpad",
+      "Launchpad",
+      [{ id: id(1), recordedAt: at(10) }],
+      embeddedIdentity().version,
+    ),
   );
   await chmod(world.file, 0o000);
   try {
@@ -862,9 +889,12 @@ test("release takes hold's path: one operation at a time, the file read again fi
   expect(await readFile(file, "utf8")).toBe("{");
   await writeFile(
     file,
-    holderFileText("launchpad", "Launchpad", [
-      { id: id(2), recordedAt: at(100) },
-    ]),
+    holderFileText(
+      "launchpad",
+      "Launchpad",
+      [{ id: id(2), recordedAt: at(100) }],
+      embeddedIdentity().version,
+    ),
   );
   await chmod(file, 0o000);
   try {
@@ -873,9 +903,12 @@ test("release takes hold's path: one operation at a time, the file read again fi
     await chmod(file, 0o600);
   }
   expect(await stored()).toEqual([id(2)]);
-  // Readable again: the release goes through.
+  // Readable again: the release goes through, and the file that holds
+  // nothing any more is removed (the contract's holder-file write, F50
+  // point 1).
   await holder.release(id(2));
-  expect(await stored()).toEqual([]);
+  expect(holder.tabs()).toEqual([]);
+  await expect(readFile(file, "utf8")).rejects.toThrow("ENOENT");
 });
 
 test("the Launchpad's holder file is owner-only, replaced atomically, and read back with its record times by the Launchpad alone", async () => {
@@ -887,7 +920,11 @@ test("the Launchpad's holder file is owner-only, replaced atomically, and read b
   expect((await stat(world.file)).mode & 0o777).toBe(0o600);
   expect((await stat(world.directory)).mode & 0o777).toBe(0o700);
   const text = await readFile(world.file, "utf8");
+  // Decision F50 point 3: the file names its schema and the Platform release
+  // that wrote it, which this source run reports as its development version.
   expect(JSON.parse(text)).toEqual({
+    schema: "lazurio.browser-holder.v1",
+    contract: embeddedIdentity().version,
     strip: "launchpad",
     label: "Launchpad",
     tabs: [id(1), id(2)],
@@ -957,7 +994,9 @@ test("reconciliation: a tab closed for everyone, or ended, while no app shows it
   await world.holder.hold(id(2));
   // The hub's snapshot after the tab ended; no view and no strip shows it.
   await world.list([id(2)], at(110));
-  await until(async () => (await world.stored())?.length === 1);
+  // The holder remembers a file after writing it: once its memory has one
+  // tab, the file has too (#384).
+  await until(() => world.holder.tabs().length === 1);
   expect(await world.stored()).toEqual([{ id: id(2), recordedAt: at(100) }]);
   expect(world.holder.tabs()).toEqual([id(2)]);
 });
@@ -981,11 +1020,16 @@ test("reconciliation: a Launchpad that starts with stored ids that ended meanwhi
   await mkdir(world.directory, { recursive: true, mode: 0o700 });
   await writeFile(
     world.file,
-    holderFileText("launchpad", "Launchpad", [
-      { id: id(1), recordedAt: at(50) },
-      { id: id(2), recordedAt: at(50) },
-      { id: id(3), recordedAt: null },
-    ]),
+    holderFileText(
+      "launchpad",
+      "Launchpad",
+      [
+        { id: id(1), recordedAt: at(50) },
+        { id: id(2), recordedAt: at(50) },
+        { id: id(3), recordedAt: null },
+      ],
+      embeddedIdentity().version,
+    ),
     { mode: 0o600 },
   );
   await world.list([id(2)], at(100));
@@ -1042,10 +1086,15 @@ test("reconciliation: a record from an earlier boot goes when this boot's list l
   await mkdir(world.directory, { recursive: true, mode: 0o700 });
   await writeFile(
     world.file,
-    holderFileText("launchpad", "Launchpad", [
-      { id: id(1), recordedAt: at(5_000, earlierBoot) },
-      { id: id(2), recordedAt: at(5_000, earlierBoot) },
-    ]),
+    holderFileText(
+      "launchpad",
+      "Launchpad",
+      [
+        { id: id(1), recordedAt: at(5_000, earlierBoot) },
+        { id: id(2), recordedAt: at(5_000, earlierBoot) },
+      ],
+      embeddedIdentity().version,
+    ),
     { mode: 0o600 },
   );
   // Seconds since this boot are fewer than the earlier record's.
@@ -1126,8 +1175,9 @@ test("the holder reads the list again on its beat, retries the watch there, and 
   // Nothing went: the file is the same one.
   expect((await stat(world.file)).ino).toBe(written);
   await world.list([id(2)], at(110));
-  await until(async () => (await world.stored())?.length === 1);
+  await until(() => world.holder.tabs().length === 1);
   expect(world.holder.tabs()).toEqual([id(2)]);
+  expect((await world.stored())?.map((tab) => tab.id)).toEqual([id(2)]);
 });
 
 test("a burst of changes to the hub's list is one reconciliation", async () => {
@@ -1202,13 +1252,20 @@ async function routesWorld(
     holder?: boolean;
     modules?: readonly ModuleUnit[] | null;
     memory?: Readonly<Record<string, string>>;
+    system?: SystemSeams;
+    proc?: Readonly<{ stat: string; loadavg: string }>;
     runtime?: string;
     now?: () => number;
+    served?: Parameters<typeof createNewTabRoutes>[0]["served"];
+    catalog?: Parameters<typeof createNewTabRoutes>[0]["catalog"];
+    running?: Parameters<typeof createNewTabRoutes>[0]["modules"];
   } = {},
 ) {
   const runtime = options.runtime ?? (await temporary("new-tab-routes-"));
   const host = fakeHost(runtime, {
     ...(options.memory === undefined ? {} : { memory: options.memory }),
+    ...(options.system === undefined ? {} : { system: options.system }),
+    ...(options.proc === undefined ? {} : { proc: options.proc }),
     clock: () => at(100),
   });
   const holder =
@@ -1225,9 +1282,14 @@ async function routesWorld(
         : options.hub.entry,
     holder,
     host,
-    modules: async () => (options.modules === undefined ? [] : options.modules),
+    catalog:
+      options.catalog ?? (async () => ({ kind: "catalog", organizations: [] })),
+    modules:
+      options.running ??
+      (async () => (options.modules === undefined ? [] : options.modules)),
     headers: { "Cache-Control": "no-store" },
     ...(options.now === undefined ? {} : { now: options.now }),
+    ...(options.served === undefined ? {} : { served: options.served }),
   });
   const call = async (
     method: string,
@@ -1376,6 +1438,43 @@ test("the overview joins the hub's tabs, named by who opened them, with the memo
   expect(await call("GET", "/api/new-tab/overview?x=1")).toMatchObject({
     status: 400,
     body: { error: "invalid-query" },
+  });
+});
+
+test("the overview adds the Environment's disk and processor (F47 point 7, its addendum of 2026-11-12), and null where they cannot be read", async () => {
+  const GiB = 1024 * 1024 * 1024;
+  const left = 40 * 1024 * 1024;
+  const { call } = await routesWorld({
+    hub: standardHub([fact(1)]),
+    modules: [],
+    system: {
+      home: "/home/a",
+      // The home folder on the root's file system: not shown twice.
+      volume: async () => ({ device: 1, total: 60 * GiB, free: left }),
+    },
+    proc: {
+      stat: "cpu  100 0 0 900 0 0 0 0 0 0\ncpu0 1 0 0 1\ncpu1 1 0 0 1\n",
+      loadavg: "1.90 1.95 1.80 3/200 9\n",
+    },
+  });
+  const answer = await call("GET", "/api/new-tab/overview");
+  expect(answer.status).toBe(200);
+  expect(answer.body.disk).toEqual({
+    total: 60 * GiB,
+    used: 60 * GiB - left,
+    free: left,
+    home: null,
+  });
+  // The 5-minute load against the two cores, at most 100 %.
+  expect(answer.body.cpu).toEqual({ percent: 98, cores: 2, load: 1.95 });
+  // Without the disk and the processor's readings (off Linux).
+  const { call: elsewhere } = await routesWorld({
+    hub: standardHub([fact(1)]),
+    modules: [],
+  });
+  expect((await elsewhere("GET", "/api/new-tab/overview")).body).toMatchObject({
+    disk: null,
+    cpu: null,
   });
 });
 
@@ -1691,18 +1790,6 @@ test("the overview says the Launchpad's hold as the Launchpad last wrote it, bef
 
 // ---- In the Launchpad ---------------------------------------------------------
 
-const freePort = () => {
-  const probe = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response(""),
-  });
-  const port = probe.port;
-  probe.stop(true);
-  if (port === undefined) throw new Error("The probe listens on a port");
-  return port;
-};
-
 const { team: _team, ...withoutTeamOwner } = organizationContext.owner;
 
 test.skipIf(process.platform === "win32")(
@@ -1834,8 +1921,11 @@ test.skipIf(process.platform === "win32")(
     expect(hub.seen.filter((request) => request.method === "POST")).toEqual([]);
     const file = join(runtime, "lazurio-browser", "holders", "launchpad.json");
     const listPath = join(runtime, "lazurio-browser", "tabs.json");
-    const held = async () =>
-      parseHolder("launchpad.json", await readFile(file, "utf8"))?.tabs;
+    // A file that holds nothing is removed (F50 point 1): no file, no hold.
+    const held = async () => {
+      const text = await readFile(file, "utf8").catch(() => null);
+      return text === null ? [] : parseHolder("launchpad.json", text)?.tabs;
+    };
     const opened = await open(sameOrigin);
     expect(opened.status).toBe(201);
     const first = ((await opened.json()) as { tab: string }).tab;
@@ -1880,3 +1970,87 @@ test.skipIf(process.platform === "win32")(
     ]);
   },
 );
+
+test("one overview reads the catalog once, however many Modules run, and names them all by that reading; the next overview reads again, and a catalog that cannot be read leaves only the Modules unknown", async () => {
+  const hub = standardHub([fact(1)]);
+  const reading = (): Catalog => ({ kind: "catalog", organizations: [] });
+  const readings: Catalog[] = [];
+  const used: Catalog[] = [];
+  let readable = true;
+  const { call } = await routesWorld({
+    hub,
+    catalog: async () => {
+      if (!readable) throw new Error("unreadable");
+      const read = reading();
+      readings.push(read);
+      return read;
+    },
+    running: async (catalog) => {
+      used.push(catalog);
+      return Array.from({ length: 12 }, (_, index) => ({
+        org: "alpha",
+        module: `m${index}`,
+        app: "app/package.json",
+        unit: `lazurio-app-${index}.service`,
+      }));
+    },
+    served: async (_module, catalog) => {
+      used.push(catalog);
+      return { mode: "dev", commit: null };
+    },
+  });
+  const first = await call("GET", "/api/new-tab/overview");
+  expect(first.body.modules).toHaveLength(12);
+  expect(readings).toHaveLength(1);
+  expect(used).toHaveLength(13);
+  expect(used.every((catalog) => catalog === readings[0])).toBe(true);
+  used.length = 0;
+  await call("GET", "/api/new-tab/overview");
+  expect(readings).toHaveLength(2);
+  expect(used.every((catalog) => catalog === readings[1])).toBe(true);
+  readable = false;
+  const unknown = await call("GET", "/api/new-tab/overview");
+  expect(unknown.status).toBe(200);
+  expect(unknown.body.modules).toBeNull();
+  expect(unknown.body.tabs).toHaveLength(1);
+});
+
+test("a running static app is shown as its build and its commit, every other Module as its development server (decision F58)", async () => {
+  const hub = standardHub([fact(1)]);
+  const modules: ModuleUnit[] = [
+    {
+      org: "alpha",
+      module: "docs",
+      app: "app/package.json",
+      unit: "lazurio-app-aaa.service",
+    },
+    {
+      org: "alpha",
+      module: "api",
+      app: "app/package.json",
+      unit: "lazurio-app-bbb.service",
+    },
+  ];
+  const { call } = await routesWorld({
+    hub,
+    modules,
+    served: async (module) =>
+      module.module === "docs"
+        ? { mode: "built", commit: "c".repeat(40) }
+        : module.module === "api"
+          ? null
+          : { mode: "dev", commit: null },
+  });
+  const answer = await call("GET", "/api/new-tab/overview");
+  expect(answer.status).toBe(200);
+  expect(answer.body.modules).toEqual([
+    {
+      ...modules[0],
+      memory: null,
+      mode: "built",
+      commit: "c".repeat(40),
+      source: "main",
+    },
+    { ...modules[1], memory: null, mode: "dev", source: "main" },
+  ]);
+});

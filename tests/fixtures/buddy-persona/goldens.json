@@ -1,0 +1,555 @@
+{
+ "provenance": {
+  "installer": "buddy-install.sh",
+  "version": "2026-10-30.5",
+  "sha256": "7487e0c732a6d9fac296027d96afb591651a975b7e0189b9e0aceb6679f6c886",
+  "method": "the installer's own helper (heredoc h.py) run as `python3 -I h.py persona-check | persona-build` into real files",
+  "generator": "tests/fixtures/buddy-persona/generate-goldens.py",
+  "python": "3.13.13",
+  "unicode": "15.1.0"
+ },
+ "check": [
+  {
+   "id": "valid",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-tone",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"Kr\u00e1tce.\"\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-unknown-members",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"confirmed_at\": \"kdykoli\",\n  \"extra\": null\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-minified",
+   "text": "{\"schema_version\": \"lazurio.buddy-persona.v1\", \"buddy_name\": \"Rex\", \"address\": \"ty\", \"user\": {\"nominative\": \"Ada\", \"accusative\": \"Adu\", \"dative\": \"Ad\\u011b\"}}",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-tone-300",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-tone-carriage-return",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"a\\rb\"\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-tone-tab",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"a\\tb\"\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-tone-astral-300",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\"\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-name-60",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-name-astral-60",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-nominative-astral-32",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-dative-zero-width",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u200b\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-buddy-zero-width",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re\u200bx\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-buddy-nel",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"\u0085Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-buddy-spaces",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \" Rex \",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-percent",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada%\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-c1-dative",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u0090\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "valid-duplicate-key-last-wins",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"oni\", \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "bad-schema-missing",
+   "text": "{\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "schema_version"
+  },
+  {
+   "id": "bad-schema-other",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v2\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "schema_version"
+  },
+  {
+   "id": "bad-buddy-missing",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-empty",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-null",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": null,\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-number",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": 5,\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "crashed",
+   "error": "TypeError"
+  },
+  {
+   "id": "bad-buddy-zero",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": 0,\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-list",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": [\n    \"Rex\"\n  ],\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "crashed",
+   "error": "TypeError"
+  },
+  {
+   "id": "bad-buddy-61",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-astral-61",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-newline-end",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\\n\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-tab",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re\\tx\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-nul",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re\\u0000x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-us",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re\\u001fx\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-del",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re\u007fx\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-char-60",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re`x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-char-24",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re$x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-char-5c",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re\\\\x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-char-22",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re\\\"x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-char-3c",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re<x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-char-3e",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re>x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-char-7b",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re{x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-buddy-char-7d",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Re}x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "bad-address-missing",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "address"
+  },
+  {
+   "id": "bad-address-other",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"oni\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "address"
+  },
+  {
+   "id": "bad-address-case",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"Ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "address"
+  },
+  {
+   "id": "bad-address-list",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": [\n    \"ty\"\n  ],\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "address"
+  },
+  {
+   "id": "bad-user-missing",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\"\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-user-null",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": null\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-user-empty",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {}\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-user-list",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": [\n    \"Ada\"\n  ]\n}\n",
+   "outcome": "crashed",
+   "error": "AttributeError"
+  },
+  {
+   "id": "bad-user-string",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": \"Ada\"\n}\n",
+   "outcome": "crashed",
+   "error": "AttributeError"
+  },
+  {
+   "id": "bad-nominative-missing",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-accusative-missing",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.accusative"
+  },
+  {
+   "id": "bad-dative-missing",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.dative"
+  },
+  {
+   "id": "bad-dative-quote",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\\\"\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.dative"
+  },
+  {
+   "id": "bad-nominative-zero-width",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\u200b\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-accusative-zero-width",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Ad\u200bu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.accusative"
+  },
+  {
+   "id": "bad-nominative-leading-space",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \" Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-nominative-trailing-nbsp",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\u00a0\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-nominative-nel",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"\u0085Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-nominative-bom-char",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"\ufeffAda\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-nominative-line-separator",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"A\u2028da\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-nominative-paragraph-separator",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"A\u2029da\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-nominative-private-use",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"A\ue000da\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-nominative-c1",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"A\u0090da\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-nominative-astral-33",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\ud83e\udd96\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "bad-accusative-61",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.accusative"
+  },
+  {
+   "id": "bad-tone-empty",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"\"\n}\n",
+   "outcome": "refused",
+   "field": "tone"
+  },
+  {
+   "id": "bad-tone-null",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": null\n}\n",
+   "outcome": "refused",
+   "field": "tone"
+  },
+  {
+   "id": "bad-tone-number",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": 3\n}\n",
+   "outcome": "refused",
+   "field": "tone"
+  },
+  {
+   "id": "bad-tone-301",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n}\n",
+   "outcome": "refused",
+   "field": "tone"
+  },
+  {
+   "id": "bad-tone-newline",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"a\\nb\"\n}\n",
+   "outcome": "refused",
+   "field": "tone"
+  },
+  {
+   "id": "bad-document-array",
+   "text": "[{\"schema_version\": \"lazurio.buddy-persona.v1\", \"buddy_name\": \"Rex\", \"address\": \"ty\", \"user\": {\"nominative\": \"Ada\", \"accusative\": \"Adu\", \"dative\": \"Ad\\u011b\"}}]",
+   "outcome": "crashed",
+   "error": "AttributeError"
+  },
+  {
+   "id": "bad-document-string",
+   "text": "\"persona\"",
+   "outcome": "crashed",
+   "error": "AttributeError"
+  },
+  {
+   "id": "bad-document-empty",
+   "text": "",
+   "outcome": "crashed",
+   "error": "json.decoder.JSONDecodeError"
+  },
+  {
+   "id": "bad-document-not-json",
+   "text": "{schema_version: 1}",
+   "outcome": "crashed",
+   "error": "json.decoder.JSONDecodeError"
+  },
+  {
+   "id": "bad-document-bom",
+   "text": "\ufeff{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "crashed",
+   "error": "json.decoder.JSONDecodeError"
+  },
+  {
+   "id": "lone-surrogate-buddy",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"R\\ud800x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "buddy_name"
+  },
+  {
+   "id": "lone-surrogate-nominative",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"A\\udc00da\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "lone-surrogate-accusative",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"A\\ud83du\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.accusative"
+  },
+  {
+   "id": "lone-surrogate-dative",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\\udfff\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.dative"
+  },
+  {
+   "id": "lone-surrogate-tone",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"a\\ud800b\"\n}\n",
+   "outcome": "refused",
+   "field": "tone"
+  },
+  {
+   "id": "order-nominative-surrogate-before-accusative",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"A\\udc00da\",\n    \"accusative\": \"A$u\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "refused",
+   "field": "user.nominative"
+  },
+  {
+   "id": "valid-paired-surrogate-escape",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"R\\ud83e\\udd96x\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  },
+  {
+   "id": "nan-member",
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\", \"x\": NaN,\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "outcome": "accepted"
+  }
+ ],
+ "build": [
+  {
+   "id": "build-plain",
+   "values": {
+    "BI_BUDDY": "Rex",
+    "BI_ADDRESS": "ty",
+    "BI_NOM": "Ada",
+    "BI_ACC": "Adu",
+    "BI_DAT": "Ad\u011b",
+    "BI_TONE": ""
+   },
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  }\n}\n",
+   "sha256": "32d7204043fc3cbb54ab5a394e539b2c988074ebc229ed24f644ee2659ac5106",
+   "mode": "0o600"
+  },
+  {
+   "id": "build-tone",
+   "values": {
+    "BI_BUDDY": "Buddy",
+    "BI_ADDRESS": "vy",
+    "BI_NOM": "Bob",
+    "BI_ACC": "Boba",
+    "BI_DAT": "Bobovi",
+    "BI_TONE": "Kr\u00e1tce."
+   },
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Buddy\",\n  \"address\": \"vy\",\n  \"user\": {\n    \"nominative\": \"Bob\",\n    \"accusative\": \"Boba\",\n    \"dative\": \"Bobovi\"\n  },\n  \"tone\": \"Kr\u00e1tce.\"\n}\n",
+   "sha256": "a32adc8beb441e16a7c6e03c6f847e69bf03e11d5bfff80cf30875fbda88bf0d",
+   "mode": "0o600"
+  },
+  {
+   "id": "build-stripped",
+   "values": {
+    "BI_BUDDY": "  Rex\u00a0",
+    "BI_ADDRESS": " vy\t",
+    "BI_NOM": "\u3000\u0160\u00e1rka ",
+    "BI_ACC": " \u0160\u00e1rku",
+    "BI_DAT": "\u0160\u00e1rce\u0085",
+    "BI_TONE": "  "
+   },
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex\",\n  \"address\": \"vy\",\n  \"user\": {\n    \"nominative\": \"\u0160\u00e1rka\",\n    \"accusative\": \"\u0160\u00e1rku\",\n    \"dative\": \"\u0160\u00e1rce\"\n  }\n}\n",
+   "sha256": "923d0a7cc6949d59e3921fe5bde23b6bfcacedcee8acccbb395e348476873d35",
+   "mode": "0o600"
+  },
+  {
+   "id": "build-tone-quoting",
+   "values": {
+    "BI_BUDDY": "Rex \ud83e\udd96",
+    "BI_ADDRESS": "ty",
+    "BI_NOM": "Ada",
+    "BI_ACC": "Adu",
+    "BI_DAT": "Ad\u011b",
+    "BI_TONE": "\u0158\u00edkej \"ahoj\", cesta C:\\Users\\ada, 100% jistota, $HOME, `k\u00f3d`, {x} <b>, tab\there\rcr"
+   },
+   "text": "{\n  \"schema_version\": \"lazurio.buddy-persona.v1\",\n  \"buddy_name\": \"Rex \ud83e\udd96\",\n  \"address\": \"ty\",\n  \"user\": {\n    \"nominative\": \"Ada\",\n    \"accusative\": \"Adu\",\n    \"dative\": \"Ad\u011b\"\n  },\n  \"tone\": \"\u0158\u00edkej \\\"ahoj\\\", cesta C:\\\\Users\\\\ada, 100% jistota, $HOME, `k\u00f3d`, {x} <b>, tab\\there\\rcr\"\n}\n",
+   "sha256": "916e540812c8a4d84a715e72da886b2270d02ea8bb8cd7597365c3f5dd6685d0",
+   "mode": "0o600"
+  }
+ ]
+}

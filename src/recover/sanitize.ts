@@ -39,10 +39,15 @@ export const privateKinds = [
   "team",
   "github-login",
   "github-id",
+  // The Lazurio Auth subject of a free Environment's person (root decision
+  // 0216).
+  "subject",
   "tailnet-node",
   "machine-host",
   "peer",
   "hostname",
+  "vault-account",
+  "vault-name",
 ] as const;
 export type PrivateKind = (typeof privateKinds)[number];
 export type PrivateValue = Readonly<{ kind: PrivateKind; value: string }>;
@@ -78,6 +83,8 @@ const single: Partial<Record<PrivateKind, string>> = {
   home: "~",
   user: "<user>",
   host: "<host>",
+  "vault-account": "<vault-account>",
+  "vault-name": "<vault-name>",
 };
 const numbered: Record<PrivateKind, string> = {
   folder: "folder",
@@ -91,6 +98,9 @@ const numbered: Record<PrivateKind, string> = {
   team: "team",
   "github-login": "login",
   "github-id": "github-id",
+  subject: "subject",
+  "vault-account": "vault-account",
+  "vault-name": "vault-name",
   "tailnet-node": "node",
   "machine-host": "machine-host",
   peer: "peer",

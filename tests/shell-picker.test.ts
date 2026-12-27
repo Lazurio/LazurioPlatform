@@ -4,6 +4,7 @@ import { parseShell, type Shell } from "../src/shell/contract";
 import { shellMessages } from "../src/shell/messages";
 import { railWidth } from "../src/shell/styles";
 import {
+  columnHead,
   type SwitcherKind,
   switcherKey,
   switcherList,
@@ -131,11 +132,17 @@ test("the picker lists the space's Environments one line each, without the Organ
   expect(
     section?.rows.map((row) => [row.name, row.who, row.glyph, row.current]),
   ).toEqual([
-    ["Team Orbit", "sdílený Teamem", { kind: "icon", icon: "users" }, false],
-    ["Pracovní 2", "pracovní", { kind: "icon", icon: "user" }, false],
-    ["Pracovní 3", "pracovní", { kind: "icon", icon: "user" }, true],
-    ["Pracovní 4", "pracovní", { kind: "icon", icon: "user" }, false],
-    ["Pracovní 5", "pracovní", { kind: "icon", icon: "user" }, false],
+    ["Team Orbit", "Týmové Prostředí", { kind: "icon", icon: "users" }, false],
+    // Work that belongs to no person is the Organization's (F36's addendum
+    // of 2026-11-03).
+    ["Pracovní 2", "", { kind: "icon", icon: "building" }, false],
+    ["Pracovní 3", "", { kind: "icon", icon: "building" }, true],
+    ["Pracovní 4", "", { kind: "icon", icon: "building" }, false],
+    ["Pracovní 5", "", { kind: "icon", icon: "building" }, false],
+  ]);
+  expect(section?.groups.map((group) => [group.kind, group.title])).toEqual([
+    ["teams", "Týmy"],
+    ["organization", "Organizace"],
   ]);
   // No Environment and no line leads to the Organization's Dashboard.
   expect(
@@ -178,7 +185,7 @@ test("the picker's foot holds only Všechny Organizace; widened, the search fiel
   const picker = list(document(5), "picker");
   expect([picker.widen, picker.hints]).toEqual(["Všechny Organizace", []]);
   const widened = list(document(5), "picker", { widened: true });
-  expect(widened.search).toBe("Environment nebo Organizace…");
+  expect(widened.search).toBe("Prostředí nebo Organizace…");
   expect([widened.widen, widened.hints]).toEqual([null, []]);
   // Every space with Environments, each under its name; the empty
   // Organization has nothing to pick and no head to show.
@@ -190,7 +197,7 @@ test("the picker's foot holds only Všechny Organizace; widened, the search fiel
       section.rows.length,
     ]),
   ).toEqual([
-    ["personal", "Osobní", null, 1],
+    ["personal", "Buddy", null, 1],
     ["orbit", "Orbit Example", null, 5],
     ["acme", "Acme Example", null, 1],
   ]);
@@ -200,7 +207,7 @@ test("the picker's foot holds only Všechny Organizace; widened, the search fiel
 
 test("the jump to any Environment keeps the Organization's heads, the search field and the key hints", () => {
   const jump = list(document(5), "jump");
-  expect(jump.search).toBe("Environment nebo Organizace…");
+  expect(jump.search).toBe("Prostředí nebo Organizace…");
   expect(jump.widen).toBeNull();
   expect(jump.hints).toEqual([
     { key: "↑↓", word: "vybrat" },
@@ -218,7 +225,7 @@ test("the jump to any Environment keeps the Organization's heads, the search fie
       section.empty,
     ]),
   ).toEqual([
-    ["personal", "Osobní", null, 1, null],
+    ["personal", "Buddy", null, 1, null],
     [
       "orbit",
       null,
@@ -238,7 +245,7 @@ test("the jump to any Environment keeps the Organization's heads, the search fie
       null,
       ["Empty Example", "https://dashboard.example.invalid/orgs/empty"],
       0,
-      "Tady nemáš žádný Environment.",
+      "Tady nemáte žádné Prostředí.",
     ],
   ]);
   // The rows are the picker's one-line rows; the current one marked.
@@ -269,7 +276,7 @@ test("an Organization's Dashboard without an Environment: the picker says so and
       section.rows,
       section.empty,
     ]),
-  ).toEqual([["empty", null, [], "Tady nemáš žádný Environment."]]);
+  ).toEqual([["empty", null, [], "Tady nemáte žádné Prostředí."]]);
   expect([picker.search, picker.nothing, picker.widen, picker.start]).toEqual([
     null,
     null,
@@ -336,4 +343,119 @@ test("the rail is one step of the design system's grid: 64 px, the width it sets
   const step = /--lz-grid-step:\s*([^;]+);/.exec(hostTokens)?.[1]?.trim();
   expect(step).toBe("64px");
   expect(railWidth).toBe(step ?? "");
+});
+
+// Decision F28's addendum of 2026-10-18 (root decision 0207, addendum of the
+// same day): the picker's line says one of three kinds, an automated
+// Environment Pracovní and your own computer Váš počítač, which is no kind;
+// the gear names the Settings of that kind, and a missing app says where it
+// does not run.
+/** An Environment without the account's display name: named by its kind. */
+const unnamed = ({ name: _, ...environment }: ReturnType<typeof hosted>) =>
+  environment;
+
+test("the picker names three kinds, and your own computer has none, in both languages", () => {
+  const shell = parseShell({
+    schema: "lazurio.shell.v1",
+    locale: "cs",
+    current: "vm-02.orbit",
+    operator: { initials: "AB", login: "example", avatar: null },
+    environments: [
+      {
+        id: "example",
+        label: null,
+        kind: "personal",
+        organizations: [],
+        assignee: null,
+        apps: {
+          apps: "https://launchpad.example.lazurio.io/",
+          chat: null,
+          automate: null,
+        },
+      },
+      {
+        id: "laptop",
+        label: "Example-MacBook",
+        kind: "workstation",
+        organizations: [],
+        assignee: null,
+        apps: { apps: "/", chat: null, automate: null },
+      },
+      unnamed(hosted("vm-01", "orbit", "team", "")),
+      unnamed(hosted("vm-02", "orbit", "work", "")),
+      unnamed(hosted("vm-03", "orbit", "automated", "")),
+    ],
+    organizations: [
+      {
+        slug: "orbit",
+        name: "Orbit Example",
+        avatar: null,
+        dashboard: "https://dashboard.example.invalid/orgs/orbit",
+      },
+    ],
+    dashboard: "https://dashboard.example.invalid/home",
+    account: "https://dashboard.example.invalid/settings/account",
+    addOrganization: null,
+  });
+  if (shell === null) throw new Error("The fixture is a valid document");
+  const rows = (locale: "cs" | "en") =>
+    list(shell, "jump", { locale }).sections.flatMap((section) =>
+      section.rows.map((row) => [row.id, row.name, row.who]),
+    );
+  expect(rows("cs")).toEqual([
+    ["example", "Buddy", "Osobní"],
+    ["laptop", "Example-MacBook", "Váš počítač"],
+    ["vm-01.orbit", "Týmové", ""],
+    ["vm-02.orbit", "Pracovní", ""],
+    ["vm-03.orbit", "Pracovní", ""],
+  ]);
+  expect(rows("en")).toEqual([
+    ["example", "Personal", ""],
+    ["laptop", "Example-MacBook", "Your computer"],
+    ["vm-01.orbit", "Team", ""],
+    ["vm-02.orbit", "Work", ""],
+    ["vm-03.orbit", "Work", ""],
+  ]);
+  // Each Environment's head: the gear names the Settings of its kind, and a
+  // missing app where it does not run.
+  const head = (current: string, locale: "cs" | "en") => {
+    const page = { ...shell, current };
+    const model = columnHead(page, locale === "cs" ? cs : en, {
+      space: null,
+      active: "apps",
+      settings: null,
+    });
+    return [
+      model?.gear.label,
+      model?.tabs?.find((tab) => tab.app === "chat")?.missing,
+    ];
+  };
+  expect(head("example", "cs")).toEqual([
+    "Nastavení Osobního Prostředí",
+    "Chat v tomto Osobním Prostředí neběží",
+  ]);
+  expect(head("vm-01.orbit", "cs")).toEqual([
+    "Nastavení Týmového Prostředí",
+    null,
+  ]);
+  expect(head("vm-03.orbit", "cs")).toEqual([
+    "Nastavení Pracovního Prostředí",
+    null,
+  ]);
+  expect(head("laptop", "cs")).toEqual([
+    "Nastavení vašeho počítače",
+    "Chat na tomto počítači neběží",
+  ]);
+  expect(head("example", "en")).toEqual([
+    "Personal Environment Settings",
+    "Chat does not run in this Personal Environment",
+  ]);
+  expect(head("vm-02.orbit", "en")).toEqual([
+    "Work Environment Settings",
+    null,
+  ]);
+  expect(head("laptop", "en")).toEqual([
+    "Settings of your computer",
+    "Chat does not run on this computer",
+  ]);
 });

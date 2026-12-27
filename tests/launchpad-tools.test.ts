@@ -277,6 +277,8 @@ test.skipIf(process.platform === "win32")(
             realPath: join(other, "composio"),
             version: "0.7.1",
             standardPath: false,
+            // Lazurio's build of composio (decision F42 addendum (3)).
+            pinned: "0.4.3-lazurio.3",
             prompt: toolPrompt("composio", "en") as string,
           },
           {
@@ -340,12 +342,19 @@ test.skipIf(process.platform === "win32")(
       // What the page accepts is exactly what the server sends.
       expect(parseToolsOverview(JSON.parse(raw))).toEqual(JSON.parse(raw));
 
-      // Only the version command of each found tool ran, once.
-      expect(opened.commands).toEqual([
-        [join(standard, "gh"), "--version"],
-        [join(other, "composio"), "--version"],
-        [join(other, "gog"), "--version"],
-      ]);
+      // Only the version command of each found tool ran, once; the tools
+      // are read side by side, so in no particular order.
+      expect(
+        [...opened.commands].sort((a, b) =>
+          String(a[0]).localeCompare(String(b[0])),
+        ),
+      ).toEqual(
+        [
+          [join(standard, "gh"), "--version"],
+          [join(other, "composio"), "--version"],
+          [join(other, "gog"), "--version"],
+        ].sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      );
       for (const [directory, name] of [
         [standard, "gh"],
         [other, "composio"],
@@ -380,6 +389,7 @@ test.skipIf(process.platform === "win32")(
           "name",
           "offered",
           "path",
+          "pinned",
           "prompt",
           "purpose",
           "realPath",
@@ -708,9 +718,25 @@ test.skipIf(process.platform === "win32")(
       expect(parseToolsOverview(JSON.parse(raw))).toEqual(JSON.parse(raw));
       // Exactly the catalog probes of the installed tools ran, once each;
       // gh first with its JSON status, and since this gh answers none, with
-      // the text form.
+      // the text form. A reading that changes what is known of gh also makes
+      // the shell's setup read again in the background (F36's addendum of
+      // 2026-10-08), which asks GitHub for the account (`gh api user`); no
+      // page waits for it, so it may or may not have started by the time
+      // this answer arrives (it does more often since the answer awaits
+      // Composio's organization, #829). It is no sign-in probe, so it is
+      // left out here (#871).
+      const backgroundAccount = (command: readonly string[]) =>
+        command[0] === join(standard, "gh") &&
+        command[1] === "api" &&
+        command[2] === "user" &&
+        command.length === 3;
       expect(
-        opened.commands.filter((command) => command[1] !== "--version").sort(),
+        opened.commands
+          .filter(
+            (command) =>
+              command[1] !== "--version" && !backgroundAccount(command),
+          )
+          .sort(),
       ).toEqual(
         [
           [join(standard, "gh"), "auth", "status", "--json", "hosts"],
@@ -811,11 +837,11 @@ test.skipIf(process.platform === "win32")(
         ["neon", undefined],
       ]);
       expect(await agents()).toContain(
-        "The Operator left a note on it for agents in `manual/this-machine.md`.",
+        "The user left a note on it for agents in `manual/this-machine.md`.",
       );
       expect(await agents()).not.toContain("ClickUp");
       expect(await manual()).toContain(
-        "  Note from the Operator of this Environment:\n  > Use it for ClickUp and Gmail of Spectoda.\n  > Send nothing without my instruction.",
+        "  Note from the user of this Environment:\n  > Use it for ClickUp and Gmail of Spectoda.\n  > Send nothing without my instruction.",
       );
 
       // A change of the selection alone keeps the notes of the tools that
@@ -868,6 +894,87 @@ test.skipIf(process.platform === "win32")(
             ),
           ),
       ).toBe(false);
+    } finally {
+      await opened.close();
+    }
+  },
+);
+
+test.skipIf(process.platform === "win32")(
+  "Launchpad tools status answers a page's reading from the last minute; fresh and a tool operation read anew",
+  async () => {
+    const opened = await session(
+      (folder) => initializeFolder(folder, localProfile("en")),
+      async (home) => {
+        const standard = join(home, ".local", "bin");
+        await mkdir(standard, { recursive: true });
+        await fakeTool(standard, "gh", "2.86.0");
+        await fakeTool(standard, "composio", "0.7.1");
+        return [standard];
+      },
+    );
+    try {
+      // What a reading of the tools runs: the version commands and the
+      // sign-in probes (here composio's). A gh sign-in's reading may also
+      // lead the Launchpad to ask GitHub whose Personalspace this is, which
+      // is not counted.
+      const versions = () =>
+        opened.commands.filter((command) => command[1] === "--version").length;
+      const probes = () =>
+        opened.commands.filter((command) => command[1] === "whoami").length;
+      const read = async (body: unknown) => {
+        const response = await opened.call("/api/tools/status", body);
+        expect(response.status).toBe(200);
+        return (await response.json()) as Overview;
+      };
+      // A page's first reading, with the sign-ins: every found tool runs.
+      const first = await read({ signIn: true });
+      const once = versions();
+      expect(once).toBe(2);
+      expect(probes()).toBe(1);
+      // The next page's reading within the minute: the same facts, nothing
+      // run; without the sign-ins too, which the answer then leaves out.
+      expect(await read({ signIn: true })).toEqual(first);
+      const plain = await read({});
+      expect(plain.tools.some((tool) => "signIn" in tool)).toBe(false);
+      expect(plain.tools.map((tool) => tool.version)).toEqual(
+        first.tools.map((tool) => tool.version),
+      );
+      expect([versions(), probes()]).toEqual([once, 1]);
+      // The recorded part is read every time: a change of the Folder shows
+      // at once.
+      expect(
+        (
+          await opened.call("/api/tools/update", {
+            expectedRevision: first.revision,
+            tools: ["composio"],
+          })
+        ).status,
+      ).toBe(200);
+      const recorded = await read({ signIn: true });
+      expect(recorded.revision).toBe(first.revision + 1);
+      expect(
+        recorded.tools.find((tool) => tool.name === "composio")?.enabled,
+      ).toBe(true);
+      expect([versions(), probes()]).toEqual([once, 1]);
+      // "Refresh status": read anew.
+      await read({ signIn: true, fresh: true });
+      expect([versions(), probes()]).toEqual([2 * once, 2]);
+      for (const fresh of ["yes", 1, null]) {
+        const refused = await opened.call("/api/tools/status", {
+          signIn: true,
+          fresh,
+        });
+        expect(refused.status).toBe(400);
+      }
+      // A tool operation through this Launchpad (here a sign-in's cancel)
+      // drops the reading: the next page's reading reads anew.
+      await opened.call("/api/tools/login/cancel", {
+        tool: "gh",
+        session: "0".repeat(32),
+      });
+      await read({ signIn: true });
+      expect([versions(), probes()]).toEqual([3 * once, 3]);
     } finally {
       await opened.close();
     }

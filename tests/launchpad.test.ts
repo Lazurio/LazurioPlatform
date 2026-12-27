@@ -18,6 +18,7 @@ import { inspectToolsChange } from "../src/folder/inspect-tools-change";
 import { executionOs } from "../src/folder/platform";
 import { type PresetName, presetProfile } from "../src/folder/presets";
 import { refreshFolder } from "../src/folder/update-profile";
+import { resolvedVoice } from "../src/folder/voice";
 import { startLaunchpad } from "../src/launchpad/server";
 import { toolSelection } from "../src/tools/catalog";
 import { bindings } from "./fixtures/machine-bindings";
@@ -251,6 +252,18 @@ test.skipIf(process.platform === "win32")(
         preset: { name: "local", version: 1, selection: "derived" },
         allowedPresets: ["local"],
         machine: null,
+        voice: resolvedVoice(profile.locale as "cs" | "en"),
+        // The person's own instructions for agents: on their own computer
+        // there may be some, and none is saved yet.
+        ownInstructions: {
+          allowed: true,
+          ofOrganization: false,
+          text: "",
+          bytes: 0,
+          maxBytes: 4096,
+          messageApproval: true,
+          rolesAllowed: false,
+        },
         profile,
         tools: [
           { name: "gh", tier: "required", setup: "launchpad", enabled: true },
@@ -370,6 +383,17 @@ test.skipIf(process.platform === "win32")(
         ],
         machine: bindings.organization,
         profile: session.profile,
+        voice: resolvedVoice(session.profile.locale),
+        // A Work Environment's own instructions are the Organization's.
+        ownInstructions: {
+          allowed: true,
+          ofOrganization: true,
+          text: "",
+          bytes: 0,
+          maxBytes: 4096,
+          messageApproval: true,
+          rolesAllowed: false,
+        },
         tools: toolSelection([]),
       });
       const change = {

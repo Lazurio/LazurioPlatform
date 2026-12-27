@@ -1,5 +1,15 @@
-import { environmentIdOf, isEnvironmentId, isShellUrl } from "./contract";
-import type { EnvironmentGlyph, EnvironmentIdentity } from "./view";
+import {
+  acceptIdentityReply as acceptReply,
+  browserMessage,
+  identityReplyMessage,
+  identityRequestOf as requestOf,
+} from "../browser/contract/pure";
+import { isEnvironmentId, isShellUrl } from "./contract";
+import type {
+  EnvironmentGlyph,
+  EnvironmentIdentity,
+  OrganizationBadge,
+} from "./view";
 
 // How the Environment browser's view learns how the shell names its
 // Environment (F39's addendum of 2026-10-12). The view (another origin, in a
@@ -11,27 +21,27 @@ import type { EnvironmentGlyph, EnvironmentIdentity } from "./view";
 // draws the identity its own server put into the page, from the same
 // producer and the same `environmentIdentity` (src/browser/people).
 //
-//   view → host: {type: "lazurio-browser:identity-request"}
-//   host → view: {type: "lazurio-browser:identity", identity}
+//   view → host: {type: "lazurio-browser:identity-request", v: 1}
+//   host → view: {type: "lazurio-browser:identity", v: 1, identity}
 //
-// `identity` is an `EnvironmentIdentity` or null (the host does not know
-// that Environment): display words, an Organization's avatar address and
-// initials, nothing else. The host answers only a frame of its own page on
-// an origin of a view, about that origin's Environment, posting to exactly
-// that origin; it answers again whenever its answer changes (the account
-// arrives later). The view takes an answer only from its parent window, on
-// its parent's origin, about its own Environment. Each side reads every
-// message here field by field. Pure: no DOM, shared by the shell, the view
-// and their tests.
+// The messages, who may send them and their major are the Environment
+// browser's contract (C9, src/browser/contract): the host answers only a
+// frame of its own page on an origin of a view, about that origin's
+// Environment, posting to exactly that origin; it answers again whenever its
+// answer changes (the account arrives later). The view takes an answer only
+// from its parent window, on its parent's origin. What the answer says is
+// the shell's: `identity` is an `EnvironmentIdentity` or null (the host does
+// not know that Environment), display words, an Organization's avatar
+// address and initials (also as the badge on a person's photo, F39's
+// addendum of 2026-11-16, an optional member an older view skips), nothing
+// else, and the view takes it only about its
+// own Environment. Pure: no DOM, shared by the shell, the view and their
+// tests.
 
 export const identityMessage = Object.freeze({
-  request: "lazurio-browser:identity-request",
-  reply: "lazurio-browser:identity",
+  request: browserMessage.identityRequest,
+  reply: browserMessage.identity,
 });
-
-/** The label the gateway routes an Environment browser's view under
- * (`https://browser.<base>.lazurio.io`, decisions F38 and F39). */
-export const viewAppLabel = "browser";
 
 /** The id of the element of the view page that carries its own identity:
  * `<script type="application/json">` with `identityJson`. */
@@ -52,9 +62,37 @@ const display = (value: unknown, max: number): value is string =>
     return code < 0x20 || code === 0x7f;
   });
 
-const glyphIcons: readonly string[] = ["laptop", "user", "users", "bot"];
+const glyphIcons: readonly string[] = [
+  "laptop",
+  "user",
+  "users",
+  "bot",
+  "building",
+];
 
-/** A glyph of these three kinds and their exact members, or null. */
+/** An Organization's badge on a person's photo (F39's addendum of
+ * 2026-11-16), or null: its name, its avatar on a shell address or none,
+ * its initials. */
+function parseBadge(value: unknown): OrganizationBadge | null {
+  return isRecord(value) &&
+    display(value.name, 128) &&
+    (value.avatar === null || isShellUrl(value.avatar)) &&
+    display(value.initials, 8)
+    ? Object.freeze({
+        name: value.name,
+        avatar: value.avatar as string | null,
+        initials: value.initials,
+      })
+    : null;
+}
+
+/** A glyph of these four kinds and their exact members, or null. A
+ * person's (F36's addendum of 2026-11-03) is the newest: a view of an older
+ * release does not read it and draws the identity its own server gave. Its
+ * Organization's badge (F39's addendum of 2026-11-16) is an optional member:
+ * absent or not a badge (an address the shell does not allow, a name that
+ * is no display text), the photo alone, so the person is still drawn. An
+ * older view skips it. */
 export function parseEnvironmentGlyph(value: unknown): EnvironmentGlyph | null {
   if (!isRecord(value)) return null;
   switch (value.kind) {
@@ -69,6 +107,20 @@ export function parseEnvironmentGlyph(value: unknown): EnvironmentGlyph | null {
             initials: value.initials,
           })
         : null;
+    case "person": {
+      const badge = parseBadge(value.organization);
+      return display(value.name, 128) &&
+        (value.avatar === null || isShellUrl(value.avatar)) &&
+        display(value.initials, 8)
+        ? Object.freeze({
+            kind: "person",
+            name: value.name,
+            avatar: value.avatar as string | null,
+            initials: value.initials,
+            ...(badge === null ? {} : { organization: badge }),
+          })
+        : null;
+    }
     case "initials":
       return display(value.text, 8)
         ? Object.freeze({ kind: "initials", text: value.text })
@@ -77,7 +129,12 @@ export function parseEnvironmentGlyph(value: unknown): EnvironmentGlyph | null {
       return typeof value.icon === "string" && glyphIcons.includes(value.icon)
         ? Object.freeze({
             kind: "icon",
-            icon: value.icon as "laptop" | "user" | "users" | "bot",
+            icon: value.icon as
+              | "laptop"
+              | "user"
+              | "users"
+              | "bot"
+              | "building",
           })
         : null;
     default:
@@ -86,7 +143,8 @@ export function parseEnvironmentGlyph(value: unknown): EnvironmentGlyph | null {
 }
 
 /** An identity: an Environment id, its name and who line as the shell
- * document's text, and its glyph; null for anything else. Members a later
+ * document's text (the who line empty where the name already says the kind,
+ * `environmentWho`), and its glyph; null for anything else. Members a later
  * version may add are ignored. */
 export function parseEnvironmentIdentity(
   value: unknown,
@@ -96,7 +154,7 @@ export function parseEnvironmentIdentity(
   if (
     !isEnvironmentId(value.id) ||
     !display(value.name, 128) ||
-    !display(value.who, 128) ||
+    !(value.who === "" || display(value.who, 128)) ||
     glyph === null
   )
     return null;
@@ -132,17 +190,6 @@ export function parseEmbeddedIdentity(
   }
 }
 
-/** The Environment of a view's origin: the base host of
- * `https://browser.<base>.lazurio.io` (`environmentIdOf`, the one
- * derivation of an Environment's id); null for any other origin. */
-export function viewEnvironmentId(origin: string): string | null {
-  const id = environmentIdOf(origin);
-  return id !== null &&
-    origin.toLowerCase().startsWith(`https://${viewAppLabel}.`)
-    ? id
-    : null;
-}
-
 /** Whether `source` is the window of a frame of the page whose window is
  * `self`: its parent is that window. A frame's window answers `parent` on
  * any origin; a port or a worker has none. Wherever the frame stands in the
@@ -159,15 +206,17 @@ function frameOf(source: unknown, self: unknown): boolean {
 
 /** The host's side: the Environment a request asks about, or null. A
  * request counts only from a frame of this page (`self`) on a view's
- * origin, and it asks about that origin's Environment, never another. */
+ * origin, and it asks about that origin's Environment, never another (the
+ * contract's `identityRequestOf`). */
 export function identityRequestOf(
   event: Readonly<{ data: unknown; origin: string; source: unknown }>,
   self: unknown,
 ): string | null {
-  if (!isRecord(event.data) || event.data.type !== identityMessage.request)
-    return null;
-  if (!frameOf(event.source, self)) return null;
-  return viewEnvironmentId(event.origin);
+  return requestOf({
+    data: event.data,
+    origin: event.origin,
+    fromFrame: frameOf(event.source, self),
+  });
 }
 
 /** A frame's window, as the host answers it. */
@@ -206,10 +255,7 @@ export function createIdentityResponder(
     if (sent === entry.sent) return;
     entry.sent = sent;
     try {
-      frame.postMessage(
-        { type: identityMessage.reply, identity },
-        entry.origin,
-      );
+      frame.postMessage(identityReplyMessage(identity), entry.origin);
     } catch {}
   };
   return Object.freeze({
@@ -244,25 +290,25 @@ export function createIdentityResponder(
  * the parent window (`fromParent`), on the parent's origin as the browser
  * names it (`location.ancestorOrigins`, `ancestor`) or, where it names none,
  * on an app origin of an Environment (`https://<app>.<base>.lazurio.io`, the
- * only pages the view's `frame-ancestors` admits); and only about the view's
- * own Environment (`own`, its origin's), or none (the host does not know
- * it). */
+ * only pages the view's `frame-ancestors` admits), as the contract takes it
+ * (`acceptIdentityReply`); and only about the view's own Environment (`own`,
+ * its origin's), or none (the host does not know it). It keeps the majors
+ * the app's own message parser reads, which the view sends its messages in
+ * (`messageMajor`; null where the app names none). */
 export function acceptIdentityReply(
   event: Readonly<{ data: unknown; origin: string; fromParent: boolean }>,
   ancestor: string | null,
   own: string | null,
-): Readonly<{ identity: EnvironmentIdentity | null }> | null {
-  if (!event.fromParent) return null;
-  const named = ancestor !== null && ancestor !== "null";
-  if (
-    named ? event.origin !== ancestor : environmentIdOf(event.origin) === null
-  )
-    return null;
-  if (!isRecord(event.data) || event.data.type !== identityMessage.reply)
-    return null;
-  if (event.data.identity === null) return Object.freeze({ identity: null });
-  const identity = parseEnvironmentIdentity(event.data.identity);
+): Readonly<{
+  identity: EnvironmentIdentity | null;
+  majors: readonly number[] | null;
+}> | null {
+  const reply = acceptReply(event, ancestor);
+  if (reply === null) return null;
+  if (reply.identity === null)
+    return Object.freeze({ identity: null, majors: reply.majors });
+  const identity = parseEnvironmentIdentity(reply.identity);
   return identity === null || own === null || identity.id !== own
     ? null
-    : Object.freeze({ identity });
+    : Object.freeze({ identity, majors: reply.majors });
 }

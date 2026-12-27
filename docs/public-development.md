@@ -10,11 +10,19 @@ Publish names, formats and safe examples of configuration, not their secret valu
 Use obvious placeholders such as `<provided-by-owner>`; avoid realistic example
 tokens. Credential access remains with existing OS/provider/harness custody.
 Platform stores neither a new secret database nor copies of session credentials.
-The one exception is the Environment vault's own account (decision F43): the
-Platform creates that account, so it writes the account's generated master
-password, its API key and its one Bitwarden CLI session itself, owner-only,
-beside the CLI's store on that Environment and nowhere else. Every other
-secret stays in the vault. The shared GitHub App sign-in pilot
+The one exception is the Environment vault's own account (decisions F43 and
+F53): the Platform registers that account, so it writes the account's generated
+master password, its API key and its one Bitwarden CLI session itself,
+owner-only, beside the CLI's store on that Environment and nowhere else; the
+key of the Environment's own vault exists only in memory while the vault is
+created, then only in the vault, encrypted to the account. On a personal
+Environment the account is the agents' account its user created in their own
+Bitwarden (root decision 0203 point 7): the user enters its API key and master
+password once in the Launchpad, which checks them and then writes them, the same way
+and in the same place, and nowhere else; disconnecting removes them. Every other secret
+stays in the vault; a value a user enters for an agent's secret request (decision
+F54) passes through the Launchpad's memory to bw's standard input and is never
+written. The shared GitHub App sign-in pilot
 (decision F48) is a second exception while switched on: GitHub hands its expiring
 user/refresh pair to the Environment that signed in, so Platform keeps one
 owner-only chain in that Environment user's state directory, as gh keeps its own

@@ -1,6 +1,6 @@
 # Lazurio Platform architecture
 
-> **Approved target update, 2026-10-06 (root 0192):** [Account and Environment access](docs/environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
+> **Approved target update, 2026-10-06 (root 0192, since 2026-11-14 decisions 0245, 0246 and 0247):** [Account and Environment access](docs/environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Organization Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
 
 Status: implementation contract aligned with decision 0144, updated 2026-09-19. Product direction is supplied
 by Matěj; this document does not claim that the target is deployed. Decision
@@ -13,8 +13,8 @@ section below says so where it applies.
 
 ## Outcome and invariants
 
-Provide a stable, maintainable product for hundreds of people building their own
-Organizations, on local or hosted environments, including Buddy and AI Colleagues.
+Provide a stable, maintainable product for hundreds of users building their own
+Organizations, on local or hosted environments, including Buddy.
 Removing architectural debt is the purpose; converting JavaScript syntax alone is
 insufficient. **Lazurio Platform** is the chosen public source-available product and
 codebase. Its reviewed source produces Lazurio releases; a source checkout is never the
@@ -28,18 +28,29 @@ private data and credentials remain in their existing custody boundaries.
 2. Lazurio Folder Factory plans, generates and reconciles only enumerated Lazurio-owned
    instructions/configuration in a non-Git Lazurio Folder.
    Organization repos, Personalspace, Git state and runtime data are never generator inputs to overwrite.
-3. Every operation identifies the actual Operator, Machine Owner and higher host or hosting operator boundary.
+3. Every operation identifies the actual user, Machine Owner and higher host or hosting operator boundary.
    Owner-local work uses the existing Machine/filesystem boundary; GitHub remains
    access authority for connected provider operations. Text, local paths and profile
    labels cannot grant provider access (proposed binding distinction in decision F6).
    On a team workspace provider operations are attributed to the Team through the
-   brokered identity; a connected person is never presented as a named Operator
+   brokered identity; a connected user is never presented as a named individual
    without an actual identity proof.
 4. CLI and UI invoke the same use cases, validation and errors. Each persistent fact has one owner.
+   For business collaboration, first map the team's work to existing GitHub
+   mechanisms. A price list can use an issue for the reason, a pull request
+   for the proposed change, CODEOWNERS for routing and a branch rule for
+   required review. The Organization controls its own teams and permissions.
+   Lazurio can present this workflow in the team's language. Read access and
+   approval state from GitHub, submit changes through the authorized identity
+   and confirm the result there. Never maintain a parallel grant or approval
+   list. A GitHub role has the same meaning for a person and an agent.
+   An audit record explains a past action and grants no current rights.
+   Separate mandates for acting on behalf of others, independent review,
+   Organization Admin appointment and application access still apply.
 5. A failed operation preserves the last known usable generation or stops with recoverable evidence.
    Unknown state is a refusal to mutate, not permission to rebuild.
 6. The legacy source-working directory is an explicitly transitional path with a
-   retirement gate. A hosted workspace is either private (one person) or a team
+   retirement gate. A hosted workspace is either private (one user) or a team
    workspace (Organization-owned, brokered identity); both are first-class. What
    retires is ad-hoc sharing of a personal environment, not the team workspace.
 7. "Update Lazurio" (product bytes) and "Synchronize content" (Organization
@@ -72,15 +83,14 @@ Platform owns the environment inside the Machine. Platform consumes the upstream
 `lazurio.machine.json` read-only, with an exact schema/provenance pin, not another
 identity schema. Identity and Owner/Team names do not grant access. See the
 [handover consumer](docs/machine-handover.md) for the limited Linux/remote/human
-entrypoint and protected empty-layout initialization. Existing residents remain
-until their Platform replacement is qualified; current rollouts do not wait for it.
+entrypoint and protected empty-layout initialization.
 
-This boundary is accepted in [canonical decision 0144](https://github.com/HumanAndMachines/Lazurio/blob/main/manual/decision-register.md).
+This boundary is accepted in decision 0144 of the [decision register](docs/decision-register.md).
 Machines delivers the Machine online with its handover identity and selected installed
-Platform release. The local `lazurio` CLI and operator own Environment setup and
+Platform release. The local `lazurio` CLI and the user own Environment setup and
 updates afterwards; Machines is not a second Organization/module reconciler.
 The current increment is **foundation + Folder handover pilot, not Environment
-installation**. Machines must not remove its resident layer on that basis.
+installation**.
 Organization materialization, tools/sign-ins, the first real GitHub Release through the
 product update path and gateway
 integration remain separate qualification gates. Organization conversion remains an
@@ -88,7 +98,7 @@ experimental preview until consumer/rollout qualification. The existing Core sch
 is already authoritative; see [contract convergence](docs/organization-contract.md)
 and [module adoption](docs/module-adoption.md).
 The [tool and sign-in proposal](docs/environment-tools.md) separates explicit local
-preparation from operator-owned provider authentication; it does not claim either is implemented.
+preparation from user-owned provider authentication; it does not claim either is implemented.
 
 The nearest controlled pilot is one private canary VM, delivered by Machines, through
 a real GitHub Release, with one agreed preset/Organization/module, a real agent
@@ -112,7 +122,7 @@ are a historical record.
 | Lazurio Folder | Supported source checkout also acts as the working directory | Installed product outside a thin generated non-Git Lazurio Folder |
 | Distribution | Legacy npm gate explicitly expects package-only Launchpad unavailable | Full CLI and Launchpad work from installed artifacts, with source absent |
 | Runtime | Existing CLI/core boundaries and extensive preservation fixtures are useful evidence | Port proven invariants into small owner-focused TypeScript modules |
-| Hosted work | Shared Hosted Team Workspace is current documented model | Two first-class kinds: a private workspace for one person and an Organization-owned team workspace with a brokered identity; higher provider boundary stated for both |
+| Hosted work | Shared Hosted Team Workspace is current documented model | Two first-class kinds: a private workspace for one user and an Organization-owned team workspace with a brokered identity; higher provider boundary stated for both |
 | Profile | Existing resident build profiles and locale contracts; no complete profile switch capability | Versioned preferences regenerate only owned output through one core use case |
 | Dependency repair | Current decision 0133 rebuilds derived dependencies from the lockfile | Preserve that distinction: dependencies are rebuildable; user work is not |
 
@@ -121,9 +131,7 @@ Current-source observation is pinned to `HumanAndMachines/Lazurio` commit
 `distribution/npm-package-gate.mjs` expects `LAZURIO_LAUNCHPAD_RUNTIME_UNAVAILABLE`.
 This is evidence of a missing full-product packaging path, not evidence that every
 existing runtime is broken. Module length alone is not a refactoring criterion.
-The [adoption map](docs/legacy-adoption.md) specifies keep/adapt/remove decisions,
-the first installed discover/start/status/stop consumer, and the accepted read-only
-Doctor/explicit repair direction. Compatibility adapters must have retirement gates.
+Compatibility adapters must have retirement gates.
 
 ## Ownership and dependencies
 
@@ -162,8 +170,9 @@ execute directly from the CLI; application operations address the same OS-owned
 services through the same core. Boundary 5's service-manager ownership is implemented
 for Linux (systemd user services; status and stop also work from the CLI without a
 Launchpad, start and preparation do not);
-boundary 4's synchronization and boundary 7's typed requests are accepted direction,
-not implemented; see [module adoption](docs/module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos),
+boundary 4's synchronization of existing repositories is implemented (the
+Launchpad's sweep and `lazurio organization sync`, decision F9's amendment of
+2026-10-24) and boundary 7's typed requests are accepted direction, not implemented; see [module adoption](docs/module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos),
 [content synchronization](docs/content-sync.md) and
 [workspace presets](docs/workspace-presets.md).
 
@@ -185,7 +194,7 @@ installed executable, not a separate implementation of installation/profile logi
 | 2 | Workspace preset reference and explicit local overrides | The same Machine-local settings owner | Immutable reference plus revisioned overrides; never grants, rosters, tokens, mandates or analytics consent (accepted direction) |
 | 3 | Lazurio Folder generation and expected digests | Lazurio Folder Factory and its installed generation manifest | CLI or Launchpad invokes the shared core locally and replaces only listed owned paths |
 | 4 | Organization identity, repo and app declarations | Organization manifests | Discovery and lifecycle consume them; Platform source never creates a second allowlist |
-| 4 | Organization repository checkouts | Their Organization and Git; Platform coordinates explicit synchronization | Absent destinations materialized atomically; existing ones fast-forwarded; dirty, wrong-branch or diverged state blocks (accepted direction) |
+| 4 | Organization repository checkouts | Their Organization and Git; Platform coordinates explicit installation and synchronization | Absent destinations materialized atomically by the explicit installation; clean existing ones fast-forwarded by the Launchpad's sweep or `lazurio organization sync`; dirty, wrong-branch or diverged state blocks (implemented 2026-10-24) |
 | 4 | Git access, membership, publication permission | GitHub | Live checks for online mutations through the workspace's provider identity; offline state is not fresh authority |
 | 4 | Planning and delivery status | Owning Organization Mission Control | Links to code and knowledge; no product-local task ledger |
 | 5 | Module-specific preparation, dependencies and database setup | Owning module under its Organization's standard | Explicit module preparation through the shared core; read-only status never provisions or repairs |
@@ -224,14 +233,14 @@ No owner gets a competing recovery lock. Acquiring
 exclusion never clears a pending transaction. Unknown/legacy lock protocols remain
 refused; see the [lock and recovery contract](docs/migration-and-recovery.md).
 
-### The Operator's files
+### The user's files
 
 The Launchpad's Files page ([decision F35](docs/decisions.md#f35--files-the-operators-documents-through-the-launchpad))
 serves exactly the Documents folder of the account the Launchpad runs as,
 `<home>/Documents`, behind the admission every route already has: the gateway session on
-a Remote Environment, the session token locally. The folder is the Operator's own data,
+a Remote Environment, the session token locally. The folder is the user's own data,
 owned neither by the Folder nor by an Organization; the product writes there only what the
-Operator uploads, never replacing a file. One set of path rules in the shared core and one
+user uploads, never replacing a file. One set of path rules in the shared core and one
 Documents adapter serve the routes and `lazurio files link`, which prints the link agents
 hand over. Nothing about it grants access or creates a public link.
 
@@ -254,7 +263,7 @@ Equivalent selections and conditions must produce equivalent outcomes through CL
 and Launchpad, including understandable failures. Installer exit zero, a live process
 or HTTP 200 alone does not establish that this journey works. Opening the application
 must target the selected running instance; on a remote Machine, the access route must
-be qualified rather than assuming that the operator's browser runs on the server.
+be qualified rather than assuming that the user's browser runs on the server.
 
 ### Module-owned dependencies, Platform-owned coordination
 
@@ -347,7 +356,7 @@ such as Headscale and Vaultwarden, not the graph itself or a shared permission g
 
 Dashboard initially presents the whole-system overview and reasoning surface. It owns
 neither access nor a parallel copy of truth. GitHub remains the source and publication
-authority for each connected Organization (Environment entry: decision 0192), and
+authority for each connected Organization (Environment entry: decisions 0245, 0246 and 0247), and
 Machine facts remain local. Personalspace, credentials and
 private content are not centralized or crossed. If Dashboard later originates a desired
 change, that intent must write through to the fact's natural owner and the target Machine
@@ -373,10 +382,17 @@ workspace the gateway authenticates admission and Account login only names the s
 user; a self-hoster may supply their own qualified gateway configuration
 ([hosted entry](docs/hosted-entry.md)). GitHub is the authority for source permissions
 and publication (repository grants, Team capabilities, branch rules). Target entry into
-Environments follows decision 0192 ([Environment access](docs/environment-access.md)):
-a Lazurio account, active membership, an Admin-approved device and an Auth entry grant.
-Until Auth grants are deployed, the existing GitHub Team gates are the marked migration
-implementation; no second access list is created.
+Environments follows decisions 0245, 0246 and 0247 ([Environment access](docs/environment-access.md)):
+people enter only through a tailnet, with a Lazurio account, active membership, a
+device approved by the Organization Admin and a grant to the Environment or to an
+app. In GEN4 the Organization's Deployment Repo holds the boundaries of trust and
+Lazurio Auth holds their use, and every entry, by SSH or in the browser, is a
+short-lived credential that Auth issues and records. The one exception is the
+break-glass entry of the host's holder: its credential is kept in the host's
+custody and does not come from Auth, so it works when Auth or its key vault is
+unavailable.
+Until that is deployed, entries keep their present ways and the existing GitHub Team
+gates are the marked migration implementation; no second access list is created.
 An external implementer may help a customer deploy Lazurio for that customer's own
 internal use; that implementation work alone is not a competing managed Lazurio service.
 
@@ -414,7 +430,7 @@ or promise every possible combination. It does not grant access to private Perso
 | Axis | Meaning | Does not mean |
 | --- | --- | --- |
 | Platform | Detected OS, architecture, supported ABI and capabilities | Linux is Buddy; Windows is nontechnical |
-| Purpose | Human work, Buddy acting for a human, or AI Colleague seat | Organization role or permission |
+| Purpose | Human work, Buddy acting for a user, or automated work in an Environment (decision 0156) | Organization role or permission |
 | Expertise | Domain methods and task competence, e.g. senior marketing specialist | Proven quality from a senior label |
 | Collaboration / proactivity | Responsive drafts or proactive coordination within mandate | A persistent runtime, automatic access, merge or release authority |
 | Explanation detail | Concise outcome versus implementation detail | Different approval authority |
@@ -422,23 +438,28 @@ or promise every possible combination. It does not grant access to private Perso
 
 Validate supported combinations from the release manifest. Unknown combinations
 fail before mutation. Keep legacy machine enums as migration input, not guessed
-aliases. Roles such as Steward/Admin/Builder remain per Organization and provider-
-verified. They are not Machine kinds or independent distributions.
+aliases. Roles such as Organization Admin, Module Maintainer or Module Contributor
+([decision 0234](docs/decision-register.md#0234--the-names-of-access-roles-one-vocabulary-for-every-text-screen-and-agent))
+remain per Organization. The Module roles are verified live at the provider. An
+Organization Admin requires a verified appointment (decision 0245).
+GitHub ownership alone grants neither that appointment nor Environment access.
+If the appointment cannot be verified, stop before administrative work.
+Keep these roles separate from Machine kinds and product distributions.
 
 A hosted human environment is one of two first-class kinds (decision F2, upstream
 decisions 0147–0149). A **private hosted workspace** is dedicated to one named
-person, who signs in with their own provider identity; it may be owned by an
-Organization and then does not mount that human's private Personalspace. A **team
+user, who signs in with their own provider identity; it may be owned by an
+Organization and then does not mount that user's private Personalspace. A **team
 hosted workspace** is an Organization-owned Machine with one OS account to which
-several people connect: it holds no personal credentials and no Personalspace, its
+several users connect: it holds no personal credentials and no Personalspace, its
 provider identity is the brokered platform App identity, its changes go through pull
 requests, and attribution and revocation run through that brokered identity. A
 personal environment is never shared ad hoc. The kinds are selected by the four
 hosted [workspace presets](docs/workspace-presets.md): `hosted-personal` (the one
-personal VM of a person), `hosted-organization-personal` (an Organization-owned
-work VM assigned to one Operator), `hosted-organization-team` (an
+personal VM of a user), `hosted-organization-personal` (an Organization-owned
+work VM assigned to one user), `hosted-organization-team` (an
 Organization-owned team VM shared by a Team) and `hosted-organization-steward` (the
-Automated Environment of an Organization persona with one responsible Operator,
+Automated Environment of the Organization's Henry with one responsible user,
 upstream decision 0169; proposed). `hosted-personal` follows
 `machine.kind`; between the Organization presets the handover's
 `owner.assignment` (Machines v0.12.61, copied from the reviewed owner overlay,
@@ -446,10 +467,11 @@ never inferred) is the only selector, and a handover that carries none is chosen
 explicitly. The earlier names `hosted-private` and `hosted-team` were never
 implemented and have no compatibility path. The presets configure the Environment
 and grant nothing. Buddy
-belongs to its human's private boundary and is not a new Operator. An AI Colleague
-has its own seat, identity, dedicated environment and one human custodian; custody
-does not create access to another person's Personalspace. Organization-owned
-work assets remain Organization-owned even when used by one person.
+belongs to its user's private boundary and is not another user. Automated work has
+no seat of its own (decision 0156): it runs in an Automated Environment with one
+responsible user, and that custody does not create access to another user's
+Personalspace. Organization-owned
+work assets remain Organization-owned even when used by one user.
 
 An OS account or container is not sufficient proof of isolation, and the operator
 account named in the Machine identity is an OS execution account, not necessarily a
@@ -465,8 +487,8 @@ scope, decides what to do locally and what to delegate, supplies sufficient boun
 context, follows progress, independently verifies returned artifacts and completes
 the task or names a concrete blocker. Delegation is not completion.
 
-The working profile is defined per Machine, not globally per human identity. One
-person may use a developer/coordinator profile on one Machine and an everyday
+The working profile is defined per Machine, not globally per user. One
+user may use a developer/coordinator profile on one Machine and an everyday
 assistant profile on another. OS does not choose behavior. CLI/UI changes affect
 only the selected local installation; there is no automatic sync, global override
 engine or central Machine registry. Explicit profile import/copy may be considered
@@ -486,12 +508,12 @@ with custom instructions refining defaults. Conflicts with an invariant are surf
 for a decision, never silently resolved by last-write-wins. The generated AGENTS.md
 identifies its input revisions; custom source is the supported authoring surface.
 
-A proposed mandate is not effective authorization. The actual Operator in this
+A proposed mandate is not effective authorization. The actual user in this
 installation must supply explicit scope, consent provenance and revocation within
 live rights. Import cannot transfer the author's consent, credentials or active
 mandate. Mandates can concern a Machine (tools, version activation, owned processes) or
 an exact Organization (campaign, publication, merge). Each requires an authorized
-Operator and its own scope; Machine scope cannot grant Organization rights or the
+user and its own scope; Machine scope cannot grant Organization rights or the
 reverse. An action crossing both boundaries must satisfy both, plus live provider
 rights and higher constraints. Use the existing mandate owner/model, not profile
 metadata as a new IAM. Export
@@ -555,7 +577,7 @@ is rechecked at the operation boundary. A provider outage prevents claims of fre
 rights; safe local inspection may continue under the applicable local boundary.
 Revocation blocks unauthorized provider operations but does not delete local work.
 Wrong identity, stale path or inaccessible repo leads to explanation and a legal
-materialization route, not credential substitution or cloning another person's data.
+materialization route, not credential substitution or cloning another user's data.
 
 ## Profiles, evidence and assistance
 
@@ -587,10 +609,10 @@ Exact packaging and profile acquisition UI remain proposals. A profile transfers
 instructions, not proven competence or identical capabilities across harnesses.
 Codex and Claude Code are the initial supported consumers; others are future extensions.
 
-First work may use the Operator's own files or personal repositories in their own
+First work may use the user's own files or personal repositories in their own
 Personalspace. No Organization or Open Connector is required; external integrations
 are optional through supported tools and the applicable access boundary. Company
-repositories still belong to their Organization; another person's Personalspace
+repositories still belong to their Organization; another user's Personalspace
 is never an onboarding fixture or import source.
 
 ## Technical founder: local preparation before GitHub

@@ -2,11 +2,39 @@ import { environmentIdOf } from "../../shell/contract";
 import { environmentElement } from "../../shell/identity-element";
 import {
   acceptIdentityReply,
-  identityMessage,
   parseEmbeddedIdentity,
   viewIdentityElementId,
 } from "../../shell/identity-protocol";
 import { type EnvironmentIdentity, titleWithIdentity } from "../../shell/view";
+import {
+  addressBarTarget,
+  browserLanguage,
+  browserTimes,
+  browserViewUrl,
+  identityRequestMessage,
+  messageMajor,
+  targetIdOf,
+  viewClosedMessage,
+  viewInfoMessage,
+  viewNewTabMessage,
+  viewPath,
+  viewPathTab,
+} from "../contract/pure";
+import {
+  aloneAddress,
+  downloadFailedNotice,
+  downloadNotice,
+  handOffNotice,
+  menuStep,
+  type Notice,
+  NoticeLine,
+  ownTabView,
+  pictureKey,
+  pictureOf,
+} from "./bar";
+import { FileDrop, postFiles } from "./file-drop";
+import { maxUploadBytes, placeField, uploadFields } from "./files";
+import { FramePump } from "./frames";
 import {
   buttonBit,
   clampInto,
@@ -25,15 +53,17 @@ import {
   viewSize,
   wheelDelta,
 } from "./input-map";
+import { controlRect, type PickerMessage, PickerView } from "./picker-view";
 import {
-  addressOf,
   type ClientMessage,
   decodeFrame,
   type FrameHeader,
-  isTargetId,
+  type Picture,
   type ServerMessage,
   type ViewSize,
 } from "./protocol";
+import { viewStatus } from "./status";
+import { type Words, words } from "./words";
 
 // The script of the people's view of the Environment browser (decision
 // F39), served as `/assets/view.js` to the page of `page.ts`: one tab of a
@@ -45,83 +75,28 @@ import {
 // only to its own origin (inside an app's frame it also tells that app where
 // the tab is, and asks it how the Environment is named).
 
-const en = {
-  connecting: "Connecting…",
-  reconnecting: "The Environment browser is reconnecting…",
-  closed: "This tab no longer exists.",
-  openNewTab: "Open a new tab",
-  startFailed: "The new tab could not be opened.",
-  retry: "Try again",
-  newTab: "The page opened a new tab",
-  open: "Open",
-  dismiss: "Dismiss",
-  back: "Back",
-  forward: "Forward",
-  reload: "Reload",
-  stop: "Stop",
-  address: "Search or enter an address",
-  page: "Page in the Environment browser",
-  closeWindow: "Close the window",
-  ok: "OK",
-  cancel: "Cancel",
-  leaveTitle: "Leave this page?",
-  leaveText: "Changes you made may not be saved.",
-  stay: "Stay",
-  leave: "Leave",
-  file: "The page wants to upload a file",
-  files: "The page wants to upload files",
-  upload: "Upload",
-  uploading: "Uploading…",
-  uploadFailed: "The files could not be uploaded.",
-};
-type Words = { readonly [K in keyof typeof en]: string };
-const cs: Words = {
-  connecting: "Připojuji…",
-  reconnecting: "Prohlížeč Environmentu se znovu připojuje…",
-  closed: "Tahle záložka už neexistuje.",
-  openNewTab: "Otevřít novou záložku",
-  startFailed: "Novou záložku se nepodařilo otevřít.",
-  retry: "Zkusit znovu",
-  newTab: "Stránka otevřela novou záložku",
-  open: "Otevřít",
-  dismiss: "Zavřít",
-  back: "Zpět",
-  forward: "Vpřed",
-  reload: "Obnovit",
-  stop: "Zastavit",
-  address: "Hledat nebo zadat adresu",
-  page: "Stránka v prohlížeči Environmentu",
-  closeWindow: "Zavřít okno",
-  ok: "OK",
-  cancel: "Zrušit",
-  leaveTitle: "Opustit stránku?",
-  leaveText: "Provedené změny nemusí být uložené.",
-  stay: "Zůstat",
-  leave: "Opustit",
-  file: "Stránka chce nahrát soubor",
-  files: "Stránka chce nahrát soubory",
-  upload: "Nahrát",
-  uploading: "Nahrávám…",
-  uploadFailed: "Soubory se nepodařilo nahrát.",
-};
-
-const czech = navigator.language.toLowerCase().startsWith("cs");
-const say: Words = czech ? cs : en;
+// The browser's language (root decision 0191 point 33: framed, the shell's
+// once the identity answer carries it, F50's phase 3).
+const language = browserLanguage(navigator.language);
+const say: Words = words[language];
 
 // The person's shortcuts use ⌘ on a Mac, an iPhone and an iPad (whose
 // Safari says "Macintosh").
 const mac = /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
 
 // Inside an app's frame (web T3 Code's Browser panel, the Launchpad's right
-// panel) the view tells the app where the tab is and which new tab to open.
-// Only the app around it hears that; where the browser does not name it, any
-// may, and the service lets only the Environment's own origins frame the view
-// (F39 point 8).
+// panel) the view tells the app where the tab is and which new tab to open,
+// in the contract's messages (C8, C9). Only the app around it hears that;
+// where the browser does not name it, any may, and the service lets only the
+// Environment's own origins frame the view (F39 point 8). Each message goes
+// once, in the highest major both read: v1 until the app's identity answer
+// names its majors, and to an app that names none (F50 point 3).
 const embedded = window.parent !== window;
 const ancestor = location.ancestorOrigins?.item(0) ?? null;
 const parentOrigin = ancestor !== null && ancestor !== "null" ? ancestor : "*";
-function tell(message: Readonly<Record<string, string>>): void {
-  if (!embedded) return;
+let appMajors: readonly number[] | null = null;
+function tell(message: Readonly<{ type: string; v: number }>): void {
+  if (!embedded || messageMajor(appMajors) !== message.v) return;
   try {
     window.parent.postMessage(message, parentOrigin);
   } catch {}
@@ -185,13 +160,14 @@ if (embedded) {
     if (reply === null) return;
     replied = true;
     answered = reply.identity;
+    appMajors = reply.majors;
     renamed();
   });
   // Asked again while the app has not answered: its shell may start to
   // listen after this page asked.
-  for (const after of [0, 1_000, 4_000])
+  for (const after of browserTimes.identityAskMs)
     setTimeout(() => {
-      if (!replied) tell({ type: identityMessage.request });
+      if (!replied) tell(identityRequestMessage());
     }, after);
 }
 renamed();
@@ -271,7 +247,7 @@ const banner = byId("banner", HTMLDivElement);
 const favicon = byId("icon", HTMLLinkElement);
 const defaultIcon = favicon.href;
 
-document.documentElement.lang = czech ? "cs" : "en";
+document.documentElement.lang = language;
 label(back, say.back);
 label(forward, say.forward);
 label(reload, say.reload);
@@ -284,7 +260,6 @@ banner.textContent = say.reconnecting;
 type Info = Extract<ServerMessage, { t: "info" }>;
 type Dialog = Extract<ServerMessage, { t: "dialog" }>;
 type Files = Extract<ServerMessage, { t: "files" }>;
-type Frame = Readonly<{ header: FrameHeader; jpeg: Uint8Array }>;
 type Touch = {
   id: number;
   x: number;
@@ -329,6 +304,20 @@ const modifierKeys = new Set([
 ]);
 const sizeKey = (size: ViewSize) => `${size.width}x${size.height}@${size.dpr}`;
 
+/** The person's picture quality (F39's addendum of 2026-10-13), kept in the
+ * browser's storage of the view's origin: one choice per Environment on this
+ * device. Where the browser keeps no storage for the page it is Standard, and
+ * a choice holds for the page's life. Every viewer, the page's own and its
+ * pop-ups', says it in its `hello` and when the person changes it. */
+function storedPicture(): Picture {
+  try {
+    return pictureOf(localStorage.getItem(pictureKey));
+  } catch {
+    return "standard";
+  }
+}
+let picture: Picture = storedPicture();
+
 /** One remote tab in one box of the page: its socket, its frames and the
  * person's input to it. The page's own tab and each pop-up over it are one
  * viewer each. */
@@ -346,10 +335,24 @@ class Viewer {
   private retry: ReturnType<typeof setTimeout> | null = null;
   private retryMs = firstRetryMs;
   private ended = false;
+  /** The Environment's browser reconnects (the hub said so): the view is
+   * connected, but the tab is not loading anything meanwhile. */
+  private browserReconnecting = false;
   private bitmap: ImageBitmap | null = null;
   private header: FrameHeader | null = null;
-  private waiting: Frame | null = null;
-  private decoding = false;
+  /** The frames: the newest drawn while one decodes, each acknowledged once
+   * the view is done with it (F39's addendum of 2026-10-13). */
+  private readonly frames = new FramePump<Uint8Array, ImageBitmap>({
+    // The frame's bytes are a view of the socket's own ArrayBuffer.
+    decode: (jpeg) =>
+      createImageBitmap(
+        new Blob([jpeg as Uint8Array<ArrayBuffer>], { type: "image/jpeg" }),
+      ),
+    show: (bitmap, header) => this.show(bitmap, header),
+    ack: (frame) => {
+      this.send({ t: "ack", frame });
+    },
+  });
   private sizeTimer: ReturnType<typeof setTimeout> | null = null;
   private sentSize = "";
   private selection = "";
@@ -368,11 +371,16 @@ class Viewer {
   private frameRequest = 0;
   private readonly touches = new Map<number, Touch>();
   private dialog: HTMLDialogElement | null = null;
+  /** The view's own picker for a page's control (#970), while open. */
+  private picker: PickerView | null = null;
   private chooser: Readonly<{
     dialog: HTMLDialogElement;
     token: string;
     abort: AbortController;
   }> | null = null;
+  /** Files the person drops or pastes (#973), with this socket's token. */
+  private readonly drop: FileDrop;
+  private uploadToken: string | null = null;
 
   constructor(
     readonly id: string,
@@ -391,6 +399,13 @@ class Viewer {
     this.status.setAttribute("role", "status");
     this.box.append(this.screen, keys, this.status);
     parent.append(this.box);
+    this.drop = new FileDrop({
+      box: this.box,
+      token: () => this.uploadToken,
+      point: (event) => this.at(event, true),
+      post: (token, form) => postFiles(this.id, token, form),
+      say,
+    });
     this.listen();
     this.observer = new ResizeObserver(() => this.resized());
     this.observer.observe(this.box);
@@ -416,6 +431,7 @@ class Viewer {
     socket?.close();
     this.closeDialog();
     this.closeChooser(null);
+    this.picker?.close();
     this.showStatus();
   }
 
@@ -442,7 +458,7 @@ class Viewer {
     if (this.ended) return;
     const scheme = location.protocol === "https:" ? "wss" : "ws";
     const socket = new WebSocket(
-      `${scheme}://${location.host}/t/${this.id}/live`,
+      `${scheme}://${location.host}${viewPath(this.id)}/live`,
     );
     socket.binaryType = "arraybuffer";
     this.socket = socket;
@@ -450,7 +466,14 @@ class Viewer {
       if (this.socket !== socket) return;
       const size = this.size();
       this.sentSize = sizeKey(size);
-      this.send({ t: "hello", ...size, resize: this.options.resize });
+      this.send({
+        t: "hello",
+        ...size,
+        resize: this.options.resize,
+        picture,
+        acks: true,
+        visible: pageShown(),
+      });
       this.showStatus();
     });
     socket.addEventListener("message", (event: MessageEvent) => {
@@ -459,12 +482,13 @@ class Viewer {
       if (typeof event.data === "string") this.message(event.data);
       else if (event.data instanceof ArrayBuffer) {
         const frame = decodeFrame(event.data);
-        if (frame !== null) this.frame(frame);
+        if (frame !== null) this.frames.push(frame);
       }
     });
     socket.addEventListener("close", () => {
       if (this.socket !== socket) return;
       this.socket = null;
+      this.uploadToken = null;
       // What the remote page had down went with the socket.
       this.down.clear();
       this.touches.clear();
@@ -492,6 +516,25 @@ class Viewer {
       case "new-tab":
         offerNewTab(message.id, message.url);
         return;
+      case "hand-off": {
+        // A page of the person's Lazurio account (#504): their own browser
+        // opens it, never this one.
+        const found = handOffNotice(message.url, say);
+        if (found !== null)
+          showNotice(found.text, found.open, found.title, found.button);
+        return;
+      }
+      case "downloaded": {
+        // A file the tab downloaded, kept in ~/Downloads (F39's
+        // addendum of 2026-12-01): the person's own browser downloads it
+        // from the Files page.
+        const found = downloadNotice(message, say, language);
+        if (found !== null) offerDownload(found);
+        return;
+      }
+      case "download-failed":
+        offerDownload(downloadFailedNotice(message.name, say));
+        return;
       case "dialog":
         this.showDialog(message);
         return;
@@ -504,8 +547,22 @@ class Viewer {
       case "files-closed":
         this.closeChooser(message.token);
         return;
+      case "files-refused":
+        this.showRefused();
+        return;
+      case "upload-token":
+        this.uploadToken = message.token;
+        return;
+      case "picker":
+        this.showPicker(message);
+        return;
+      case "picker-closed":
+        if (this.picker?.token === message.token) this.picker.close();
+        return;
       case "browser":
         banner.hidden = message.state !== "reconnecting";
+        this.browserReconnecting = message.state === "reconnecting";
+        this.showStatus();
         return;
       case "closed":
         this.stop();
@@ -515,45 +572,34 @@ class Viewer {
   }
 
   private showStatus(): void {
-    this.status.hidden =
-      this.ended ||
-      (this.socket?.readyState === WebSocket.OPEN && this.bitmap !== null);
+    const status = viewStatus({
+      ended: this.ended,
+      open: this.socket?.readyState === WebSocket.OPEN,
+      drawn: this.bitmap !== null,
+      browserReconnecting: this.browserReconnecting,
+    });
+    this.status.hidden = status === "hidden";
+    if (status !== "hidden")
+      this.status.textContent =
+        status === "loading" ? say.loading : say.connecting;
   }
 
   // ---- Frames and size -----------------------------------------------------
 
-  private frame(frame: Frame): void {
-    // While one frame decodes only the newest waits: it is the current one.
-    this.waiting = frame;
-    if (!this.decoding) void this.decode();
-  }
-
-  private async decode(): Promise<void> {
-    this.decoding = true;
-    for (let frame = this.waiting; frame !== null; frame = this.waiting) {
-      this.waiting = null;
-      // The frame's bytes are a view of the socket's own ArrayBuffer.
-      const jpeg = frame.jpeg as Uint8Array<ArrayBuffer>;
-      const bitmap = await createImageBitmap(
-        new Blob([jpeg], { type: "image/jpeg" }),
-      ).catch(() => null);
-      if (bitmap === null) continue;
-      const before = this.header;
-      this.bitmap?.close();
-      this.bitmap = bitmap;
-      this.header = frame.header;
-      this.draw();
-      this.showStatus();
-      if (
-        before?.deviceWidth !== frame.header.deviceWidth ||
-        before?.deviceHeight !== frame.header.deviceHeight
-      )
-        this.options.viewport?.(
-          frame.header.deviceWidth,
-          frame.header.deviceHeight,
-        );
-    }
-    this.decoding = false;
+  /** A frame drawn: the newest that waited while the one before decoded
+   * (`FramePump`, which then acknowledges it). */
+  private show(bitmap: ImageBitmap, header: FrameHeader): void {
+    const before = this.header;
+    this.bitmap?.close();
+    this.bitmap = bitmap;
+    this.header = header;
+    this.draw();
+    this.showStatus();
+    if (
+      before?.deviceWidth !== header.deviceWidth ||
+      before?.deviceHeight !== header.deviceHeight
+    )
+      this.options.viewport?.(header.deviceWidth, header.deviceHeight);
   }
 
   private draw(): void {
@@ -871,6 +917,8 @@ class Viewer {
     // Key ups go elsewhere now: what the remote page has down goes up.
     keys.addEventListener("blur", () => this.releaseKeys(false, 0));
     keys.addEventListener("paste", (event) => {
+      // A copied file or a screenshot goes to the page as a file (#973).
+      if (this.drop.paste(event)) return;
       event.preventDefault();
       this.sendAll(
         textMessages(event.clipboardData?.getData("text/plain") ?? ""),
@@ -1069,7 +1117,11 @@ class Viewer {
     const dialog = element("dialog", "modal");
     const input = element("input");
     input.type = "file";
-    input.multiple = message.multiple;
+    // What the page's input asks for (#973): its types, or a folder.
+    const directory = message.directory === true;
+    input.multiple = message.multiple || directory;
+    input.webkitdirectory = directory;
+    if (message.accept !== undefined) input.accept = message.accept;
     const error = element("p", "error", say.uploadFailed);
     error.hidden = true;
     const cancel = () => {
@@ -1083,23 +1135,27 @@ class Viewer {
     });
     const submit = async () => {
       const form = new FormData();
-      for (const file of input.files ?? []) form.append("file", file);
+      const files = [...(input.files ?? [])];
+      for (const file of files) {
+        form.append(uploadFields.file, file);
+        // Each file's place as the person has it: a folder's files with
+        // their places in it, every name exactly as it is.
+        form.append(
+          uploadFields.path,
+          placeField(file.name, directory ? file.webkitRelativePath : ""),
+        );
+      }
+      if (files.reduce((sum, file) => sum + file.size, 0) > maxUploadBytes) {
+        error.textContent = say.tooLarge;
+        error.hidden = false;
+        return;
+      }
+      error.textContent = say.uploadFailed;
       upload.disabled = true;
       input.disabled = true;
       upload.textContent = say.uploading;
       error.hidden = true;
-      const done = await fetch(
-        `/t/${this.id}/files?token=${encodeURIComponent(token)}`,
-        {
-          method: "POST",
-          body: form,
-          credentials: "same-origin",
-          signal: abort.signal,
-        },
-      ).then(
-        (response) => response.ok,
-        () => false,
-      );
+      const done = await postFiles(this.id, token, form, abort.signal);
       if (abort.signal.aborted) return;
       if (done) {
         this.closeChooser(token);
@@ -1113,7 +1169,11 @@ class Viewer {
     const actions = element("div", "actions");
     actions.append(button(say.cancel, cancel), upload);
     dialog.append(
-      element("h2", "", message.multiple ? say.files : say.file),
+      element(
+        "h2",
+        "",
+        directory ? say.folder : message.multiple ? say.files : say.file,
+      ),
       input,
       error,
       actions,
@@ -1125,6 +1185,62 @@ class Viewer {
     this.chooser = { dialog, token, abort };
     this.showModal(dialog);
     input.focus();
+  }
+
+  /** The page asked for files without an input (#973): Chrome told it the
+   * choice was cancelled, and the person learns why nothing opened. */
+  private showRefused(): void {
+    this.closeDialog();
+    const dialog = element("dialog", "modal");
+    const close = () => this.closeDialog();
+    const ok = button(say.ok, close, "button primary");
+    const actions = element("div", "actions");
+    actions.append(ok);
+    dialog.append(
+      element("h2", "", say.filesRefused),
+      element("p", "message", say.filesRefusedText),
+      actions,
+    );
+    dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      close();
+    });
+    this.dialog = dialog;
+    this.showModal(dialog);
+    ok.focus();
+  }
+
+  /** A page's control would have opened a pop-up Chrome draws outside the
+   * page (#970): the view's own picker at the control. Its keys are the
+   * picker's until it closes; then they go to the page again, except on a
+   * touch screen, where that would open the keyboard. */
+  private showPicker(message: PickerMessage): void {
+    this.picker?.close();
+    const bitmap = this.bitmap;
+    const header = this.header;
+    const drawn =
+      bitmap === null
+        ? null
+        : containRect(
+            { width: this.box.clientWidth, height: this.box.clientHeight },
+            bitmap,
+          );
+    const picker = new PickerView({
+      message,
+      box: this.box,
+      control:
+        drawn === null || header === null
+          ? null
+          : controlRect(message.rect, drawn, header),
+      say,
+      send: (answer) => this.send(answer),
+      closed: () => {
+        if (this.picker !== picker) return;
+        this.picker = null;
+        if (!matchMedia("(pointer: coarse)").matches) this.focus();
+      },
+    });
+    this.picker = picker;
   }
 
   /** Closes the file chooser: any, or only the one of `token` (it was
@@ -1152,7 +1268,14 @@ let loading = false;
 let justFocused = false;
 let edited = false;
 let submitted = false;
+/** What the notice's Otevřít opens in a new tab of the person's browser:
+ * the view of a page's new tab, or another Environment's view; null for a
+ * notice that only says something. */
 let offered: string | null = null;
+
+/** One notice at a time, downloads one after another (F39's addendum of
+ * 2026-12-01). */
+const notices = new NoticeLine(renderNotice);
 
 const shown = (url: string) => (url === "about:blank" ? "" : url);
 
@@ -1172,12 +1295,10 @@ function showInfo(info: Info): void {
   const icon =
     info.favicon !== null && isHttps(info.favicon) ? info.favicon : defaultIcon;
   if (favicon.href !== icon) favicon.href = icon;
-  tell({
-    type: "lazurio-browser:info",
-    url: info.url,
-    title: info.title,
-    view: location.href,
-  });
+  // The tab by its view address in the contract's form, whatever the
+  // page's own address says.
+  const view = ownTabView(location.origin, main?.id ?? null, location.pathname);
+  if (view !== null) tell(viewInfoMessage(view, info.url, info.title));
 }
 
 function navigate(action: "back" | "forward" | "reload" | "stop"): void {
@@ -1207,13 +1328,37 @@ address.addEventListener("keydown", (event) => {
   if (event.isComposing) return;
   if (event.key === "Enter") {
     event.preventDefault();
-    const value = address.value.trim();
-    if (value === "" || main === null) return;
-    const url = addressOf(value);
-    submitted = true;
-    address.value = url;
-    main.send({ t: "goto", url });
-    main.focus();
+    if (main === null) return;
+    // The address bar is Chrome's, as Nová karta's (F50 point 2), and loads
+    // nothing on a view host in the Environment browser.
+    const target = addressBarTarget(address.value, location.origin);
+    switch (target.kind) {
+      case "none":
+        return;
+      case "page":
+        submitted = true;
+        address.value = target.url;
+        main.send({ t: "goto", url: target.url });
+        main.focus();
+        return;
+      case "tab":
+      case "new-tab":
+        address.value = shown(current);
+        void openOwnTab(target.kind === "tab" ? target.tab : null);
+        return;
+      case "foreign":
+        address.value = shown(current);
+        showNotice(say.foreignView, target.href, target.href);
+        return;
+      case "refused":
+        showNotice(
+          target.reason === "view"
+            ? say.addressRefused
+            : say.addressRefusedScheme,
+          null,
+        );
+        return;
+    }
   } else if (event.key === "Escape") {
     event.preventDefault();
     address.value = shown(current);
@@ -1227,29 +1372,235 @@ address.addEventListener("blur", () => {
   submitted = false;
 });
 
+// ---- Kvalita obrazu and Otevřít samostatně (F39's addendum of 2026-10-13) --
+
+const pictureBox = byId("picture-box", HTMLDivElement);
+const pictureButton = byId("picture", HTMLButtonElement);
+const pictureMenu = byId("picture-menu", HTMLDivElement);
+const pictureItems = [
+  ...pictureMenu.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'),
+];
+const alone = byId("alone", HTMLButtonElement);
+
+pictureMenu.setAttribute("aria-label", say.picture);
+byId("picture-title", HTMLDivElement).textContent = say.picture;
+for (const item of pictureItems) {
+  const saver = pictureOf(item.dataset.picture) === "saver";
+  const name = item.querySelector(".menu-label");
+  if (name !== null)
+    name.textContent = saver ? say.pictureSaver : say.pictureStandard;
+  const hint = item.querySelector(".menu-hint");
+  if (hint !== null) hint.textContent = say.pictureSaverHint;
+}
+// Only inside an app's frame: a view that is a tab of its own is the tab on
+// its own already.
+alone.hidden = !embedded;
+label(alone, say.openAlone);
+
+/** The button names the choice and is marked while Data saver is on; the
+ * menu checks the chosen item. */
+function showPicture(): void {
+  pictureButton.dataset.picture = picture;
+  label(
+    pictureButton,
+    `${say.picture}: ${picture === "saver" ? say.pictureSaver : say.pictureStandard}`,
+  );
+  for (const item of pictureItems)
+    item.setAttribute(
+      "aria-checked",
+      String(pictureOf(item.dataset.picture) === picture),
+    );
+}
+
+/** Whether the person's browser shows this page (the Page Visibility API):
+ * only a shown page keeps its remote tab awake (decision F57). A page in a
+ * hidden tab of the person's browser, or one the browser minimised, says
+ * so, and says it again when it is shown, which wakes a tab that slept
+ * meanwhile. */
+function pageShown(): boolean {
+  return document.visibilityState !== "hidden";
+}
+document.addEventListener("visibilitychange", () => {
+  const visible = pageShown();
+  main?.send({ t: "visible", visible });
+  for (const popup of popups.values())
+    popup.viewer.send({ t: "visible", visible });
+});
+
+/** A choice for the page's own tab and every pop-up over it, at once; a
+ * viewer whose socket is down says it in its next `hello`. */
+function applyPicture(next: Picture): void {
+  if (next === picture) return;
+  picture = next;
+  showPicture();
+  main?.send({ t: "picture", picture });
+  for (const popup of popups.values())
+    popup.viewer.send({ t: "picture", picture });
+}
+
+/** The person's choice, kept for this Environment on this device. */
+function choosePicture(next: Picture): void {
+  try {
+    if (next === "saver") localStorage.setItem(pictureKey, next);
+    else localStorage.removeItem(pictureKey);
+  } catch {}
+  applyPicture(next);
+}
+
+function openMenu(focus: "chosen" | "first" | "last"): void {
+  pictureMenu.hidden = false;
+  pictureButton.setAttribute("aria-expanded", "true");
+  const chosen = pictureItems.findIndex(
+    (item) => pictureOf(item.dataset.picture) === picture,
+  );
+  const index =
+    focus === "first"
+      ? 0
+      : focus === "last"
+        ? pictureItems.length - 1
+        : Math.max(0, chosen);
+  pictureItems[index]?.focus();
+}
+
+function closeMenu(returnFocus: boolean): void {
+  if (pictureMenu.hidden) return;
+  pictureMenu.hidden = true;
+  pictureButton.setAttribute("aria-expanded", "false");
+  if (returnFocus) pictureButton.focus();
+}
+
+// Enter and Space on the button click it.
+pictureButton.addEventListener("click", () => {
+  if (pictureMenu.hidden) openMenu("chosen");
+  else closeMenu(true);
+});
+pictureButton.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  openMenu(event.key === "ArrowDown" ? "first" : "last");
+});
+pictureMenu.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeMenu(true);
+    return;
+  }
+  // Tab moves on, and the menu closes behind it.
+  if (event.key === "Tab") {
+    closeMenu(false);
+    return;
+  }
+  const focused = document.activeElement;
+  const next = menuStep(
+    event.key,
+    focused instanceof HTMLButtonElement ? pictureItems.indexOf(focused) : -1,
+    pictureItems.length,
+  );
+  if (next === null) return;
+  event.preventDefault();
+  pictureItems[next]?.focus();
+});
+for (const item of pictureItems)
+  item.addEventListener("click", () => {
+    closeMenu(false);
+    choosePicture(pictureOf(item.dataset.picture));
+    // The keys go back to the page, as after the bar's other buttons.
+    main?.focus();
+  });
+// A press anywhere else closes the menu and still does what it does; so does
+// leaving the window (a click in the app around the view).
+document.addEventListener(
+  "pointerdown",
+  (event) => {
+    if (event.target instanceof Node && pictureBox.contains(event.target))
+      return;
+    closeMenu(false);
+  },
+  true,
+);
+window.addEventListener("blur", () => closeMenu(false));
+// Another tab of this browser changed the choice for this Environment.
+window.addEventListener("storage", (event) => {
+  if (event.key === pictureKey || event.key === null)
+    applyPicture(storedPicture());
+});
+showPicture();
+
+alone.addEventListener("click", () => {
+  const view = aloneAddress(embedded, location.origin, main?.id ?? null);
+  if (view !== null) window.open(view, "_blank", "noopener");
+});
+
+/** The notice above the page: its text, what its button opens in a new tab
+ * of the person's own browser (none without the button), its title and the
+ * button's label, Otevřít unless said otherwise. */
+function showNotice(
+  text: string,
+  open: string | null,
+  title = text,
+  button = say.open,
+): void {
+  notices.notice({ text, open, title, button });
+}
+
+function renderNotice(found: Notice): void {
+  offered = found.open;
+  noticeText.textContent = found.text;
+  noticeText.title = found.title;
+  noticeOpen.textContent = found.button;
+  noticeOpen.hidden = found.open === null;
+  notice.hidden = false;
+}
+
 /** A page's new tab without access to its opener (F39 point 4): offered with
  * one click, and to the app around the view. */
 function offerNewTab(id: string, url: string): void {
-  if (!isTargetId(id)) return;
-  offered = id;
-  noticeText.textContent = `${say.newTab}: ${url}`;
-  noticeText.title = url;
-  notice.hidden = false;
-  tell({
-    type: "lazurio-browser:new-tab",
-    view: new URL(`/t/${id}`, location.href).href,
-    url,
-  });
+  const tab = targetIdOf(id);
+  if (tab === null) return;
+  showNotice(`${say.newTab}: ${url}`, viewPath(tab), url);
+  tell(viewNewTabMessage(browserViewUrl(location.origin, tab), url));
+}
+
+/** A tab of this Environment's view typed into the bar, or a new one for
+ * its bare origin (`tab` null), which the Environment browser never loads
+ * inside a tab (F50 point 2): inside an app's frame the app opens it as a
+ * tab of its own, as it does a page's new tab; on its own the view goes to
+ * it. Its own tab just takes the focus. */
+async function openOwnTab(tab: string | null): Promise<void> {
+  if (tab !== null && tab === main?.id) {
+    main.focus();
+    return;
+  }
+  if (!embedded) {
+    location.assign(viewPath(tab));
+    return;
+  }
+  const id = tab ?? (await createTab());
+  if (id === null) {
+    showNotice(say.startFailed, null);
+    return;
+  }
+  tell(
+    viewNewTabMessage(
+      browserViewUrl(location.origin, id),
+      tab === null ? "about:blank" : "",
+    ),
+  );
 }
 
 function dismissNotice(): void {
   notice.hidden = true;
   offered = null;
-  main?.focus();
+  // The next download waiting for its turn, else back to the page.
+  if (!notices.dismissed()) main?.focus();
+}
+
+function offerDownload(found: Notice): void {
+  notices.offer(found);
 }
 
 noticeOpen.addEventListener("click", () => {
-  if (offered !== null) window.open(`/t/${offered}`, "_blank", "noopener");
+  if (offered !== null) window.open(offered, "_blank", "noopener");
   dismissNotice();
 });
 noticeClose.addEventListener("click", dismissNotice);
@@ -1268,8 +1619,9 @@ new ResizeObserver(() => {
   for (const popup of popups.values()) popup.fit();
 }).observe(popupLayer);
 
-function openPopup(id: string, url: string): void {
-  if (!isTargetId(id) || popups.has(id)) return;
+function openPopup(opened: string, url: string): void {
+  const id = targetIdOf(opened);
+  if (id === null || popups.has(id)) return;
   const panel = element("section", "popup");
   panel.setAttribute("role", "dialog");
   panel.setAttribute("aria-label", hostOf(url));
@@ -1337,11 +1689,14 @@ function showEnd(text: string, action: string, act: () => void): HTMLElement {
 }
 
 function tabClosed(): void {
-  for (const control of [back, forward, reload, address])
+  closeMenu(false);
+  for (const control of [back, forward, reload, address, alone])
     control.disabled = true;
   showEnd(say.closed, say.openNewTab, () => location.assign("/"));
-  // The app around the view drops the tab from its strip (F47 point 6).
-  tell({ type: "lazurio-browser:closed", view: location.href });
+  // The app around the view drops the tab from its strip (F47 point 6),
+  // named by its view address in the contract's form.
+  const view = ownTabView(location.origin, main?.id ?? null, location.pathname);
+  if (view !== null) tell(viewClosedMessage(view));
 }
 
 /** A new remote tab at the page area's size (F39 point 1); null when the
@@ -1366,7 +1721,7 @@ async function createTab(): Promise<string | null> {
       typeof body === "object" && body !== null
         ? (body as { id?: unknown }).id
         : undefined;
-    return isTargetId(id) ? id : null;
+    return targetIdOf(id);
   } catch {
     return null;
   }
@@ -1379,17 +1734,19 @@ function open(id: string, fresh: boolean): void {
     closed: tabClosed,
   });
   area.append(popupLayer);
+  alone.disabled = false;
   main.start();
   // A new tab waits for an address, as a browser's new tab does.
   if (fresh) address.focus();
   else main.focus();
 }
 
-/** `/t/<id>` views that tab; `/` opens a new one and takes its address. */
+/** `/t/<id>` views that tab, in the contract's form of a view address
+ * (`viewPathTab`); `/` opens a new one and takes its address. */
 async function start(): Promise<void> {
-  const viewed = /^\/t\/([^/]+)$/.exec(location.pathname)?.[1];
-  if (viewed !== undefined || location.pathname !== "/") {
-    if (viewed !== undefined && isTargetId(viewed)) open(viewed, false);
+  if (location.pathname !== "/") {
+    const viewed = viewPathTab(location.pathname);
+    if (viewed !== null) open(viewed, false);
     else tabClosed();
     return;
   }
@@ -1405,7 +1762,7 @@ async function start(): Promise<void> {
     });
     return;
   }
-  history.replaceState(null, "", `/t/${id}`);
+  history.replaceState(null, "", viewPath(id));
   open(id, true);
 }
 

@@ -31,8 +31,8 @@ base or the Folder. When something is broken it prints
 
 **Filing is not this command's act.** It is the repair agent's, under the standing
 mandate for issues (root decision 0163): after a duplicate search, with a body that
-passed the gate below, and shown to the operator in the chat. Closing and
-prioritizing stay with the Operator.
+passed the gate below, and shown to the user in the chat. Closing and
+prioritizing stay with the user.
 
 **Exit status:** `0` healthy or nothing installed, `3` broken, `2` usage, `1` the
 command itself failed (no reason printed: it could quote a private path). `3` is new
@@ -57,6 +57,8 @@ Skipped is never "broken". Ids and codes are never renamed or reused.
 | `self-check-failed` | R5 | The ACTIVE executable's `self-check --json --base --folder`, run once by its immutable path and judged by the updater's own rule (`requireSelfCheck`) | `self-check-failed` (context `reason`, `exitCode`) | `not-installed` |
 | `launchpad-unit` | (R4's evidence) | `systemctl --user show` of `lazurio-launchpad.service`, only when that unit carries the installer's marker and a user manager exists (Linux, `XDG_RUNTIME_DIR`) | `unit-not-loaded`, `unit-failed`, `unit-restarting` (`auto-restart`), `unit-inactive` | `no-user-manager`, `not-supervised`, `user-manager-unreachable`, `unit-state-unknown` |
 | `launchpad-health` | (R4's evidence) | `GET /health` on the socket under the base | `launchpad-not-answering` (supervised only), `launchpad-version-mismatch`, `launchpad-recovery-mode` (the `503 {mode, check, reason}` answer of a Launchpad in Recovery mode; context `check` `start-refused` and `refusal`, why its start was refused) | `not-installed`, `not-supervised` |
+
+**A Folder change in flight is read again** (#1400). A profile or tools change writes its transaction and finishes it within a second. One reading that meets it sees `folder-state-pending`, or a self-check that failed on the Folder's state (`reason` `folder-state`, or `launchpad-refused` with a Folder refusal). This happens, for example, at the first start of a release that renders the Folder anew. So `folder-state` and `self-check-failed` are read again, up to three more times a second apart (`folderSettle`). A transaction left behind, or a state this version cannot read, is still there and is reported as before. A self-check failure of any other reason is reported at once, even while the Folder is mid-change.
 
 When several fail, the issue is about the first in this order, the one closest to the
 cause; all failed ids are listed. R1 `start-refused`, R3 `activation-unhealthy` and
@@ -147,7 +149,7 @@ The sanitizer and the gate below hold for both tiers.
 The sanitizer (`src/recover/sanitize.ts`) sits **beside** `src/tools/redact.ts` and
 reuses its credential shapes and its plain-text rule, which now have one exported
 home there. It does not change redact.ts's behaviour: redact.ts decides what of a
-tool's output a person on this Machine may see and withholds every long run; a
+tool's output a user on this Machine may see and withholds every long run; a
 public issue needs known identifiers replaced and must keep the commits and digests
 the product prints. Loosening redact.ts for that would loosen the tools screen too.
 
@@ -164,8 +166,9 @@ Per line, in this order:
 3. Known private values of this Machine become stable placeholders, matched as whole
    names, case-insensitively, longest first, in one pass: the Folder path
    `<folder>`, the install base `<base>`, the home `~`, the account `<user>`, the
-   host name and its short form `<host>`, and numbered `<org-n>`, `<repo-n>`,
-   `<machine-n>`, `<team-n>`, `<login-n>`, `<github-id-n>`, `<node-n>`,
+   host name and its short form `<host>`, the Environment's vault account
+   `<vault-account>` and its vault's name `<vault-name>`, and numbered `<org-n>`,
+   `<repo-n>`, `<machine-n>`, `<team-n>`, `<login-n>`, `<github-id-n>`, `<node-n>`,
    `<machine-host-n>`, `<peer-n>`, `<hostname-n>`. Sources: the process (home,
    `USER`, `LOGNAME`, the account name, the host name), the names under the
    Folder's `organizations/` and under each Organization's `workspace/`,
@@ -175,7 +178,9 @@ Per line, in this order:
    declares them (the checkout directory need not be the login, `<Owner>_GEN3`;
    nothing else of those files is read), the Machine binding the Folder records and the Machine
    handover (Machine, Owner, Team, assignment login and id, tailnet node, host,
-   custody repository, peers and their hosts, the hosted entry's hostnames).
+   custody repository, peers, an assigned peer's Environment id and their hosts, the
+   hosted entry's hostnames, and the
+   own vault's account, name and host, decision F53).
 4. A long run (32 or more of `[A-Za-z0-9+/_=-]`) withholds the line unless it is
    exactly a 40- or 64-character lowercase hex digest that is either the running or
    active executable's commit or directly follows a label the product prints
@@ -202,7 +207,7 @@ only. A link longer than 8000 characters carries the title only too.
 
 Known limits, stated rather than hidden:
 
-- A person's GitHub login is known only from the Machine binding or the handover. On a
+- A user's GitHub login is known only from the Machine binding or the handover. On a
   workstation it is not read from `gh` (that would be a sign-in probe and possibly
   network); where it equals the account name it is covered by that.
 - Values shorter than two characters and `localhost` are not treated as private.
@@ -223,7 +228,7 @@ The Launchpad shows the same result in two places, read-only:
   completely (`asset-missing`, or its bundle fails the same check a normal start
   makes), every page path answers the check and the reason as plain text instead.
 - **In normal mode** it is Settings → Recovery (`/settings/recovery`), in the T3 Code
-  settings pattern of the other sections, so operators can find it. On a healthy
+  settings pattern of the other sections, so users can find it. On a healthy
   installation it shows the checks and says so. It runs only when the section is
   opened and on "Check again", because the check runs the active executable's
   self-check.
@@ -236,13 +241,13 @@ What the page shows:
 2. The verdict and every check with its outcome, code or skip reason and context.
 3. When broken: the prompt for a repair agent with **Copy the prompt** (on a hosted
    Machine it goes into a new chat in T3 Code, on a workstation into the agent app
-   the operator uses; decided 2026-09-28, Q3 of the shaping) and, on a hosted Machine,
+   the user uses; decided 2026-09-28, Q3 of the shaping) and, on a hosted Machine,
    **Open T3 Code**, the recorded entry's T3 Code origin in a new tab, the prepared issue
    (title, body preview, **Copy the gh command**, which copies `issue.shell`, and the
    prefilled `issues/new` link opening in a new tab) or, when the gate refused the
    body, only the kinds of what survived, the tier-1 evidence exactly as the issue
    carries it, and the sentence that nothing was filed.
-4. The journal tail (tier 2) never appears unless the operator presses **Show journal
+4. The journal tail (tier 2) never appears unless the user presses **Show journal
    (stays on this Machine)**; it is not in the page until then.
 
 `GET /api/recovery` returns exactly the object `lazurio recover --json --folder
@@ -264,7 +269,7 @@ fragment token, and `/api/recovery` requires it (and this listener's own Host), 
 every read of the normal page does; the plain-text reason and the typed refusals of
 the other routes carry only enumerated ids and need none.
 
-Filing stays the repair agent's act (root decision 0163); the page gives the operator
+Filing stays the repair agent's act (root decision 0163); the page gives the user
 the same prompt and body the agent would use, and Q2 (an issue on every entry into
 Recovery mode) is met by the agent's step 7, not by the page.
 

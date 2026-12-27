@@ -21,3 +21,15 @@ test("every tool logo belongs to a curated tool and is a bundled, inert drawing"
   for (const name of ["gh", "codex", "composio", "bitwarden", "wacli"])
     expect(toolIcons[name]).toBeDefined();
 });
+
+test("the Tools page's visual hierarchy keeps recovery messages on readable theme ink", async () => {
+  const page = await Bun.file(
+    new URL("../src/launchpad/index.html", import.meta.url),
+  ).text();
+  // theme-palettes.test.ts checks this pair at 4.5:1 for every theme.
+  expect(page).toContain("--muted-fg: var(--lz-ink-muted)");
+  expect(page).toMatch(/\n\.row-status\s*\{[^}]*color:\s*var\(--muted-fg\)/);
+  for (const id of ["catalog-status", "ssh-status", "recovery-status"]) {
+    expect(page).toContain(`id="${id}" class="row-status"`);
+  }
+});

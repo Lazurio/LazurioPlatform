@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { planProfileChange } from "../src/folder/change-profile";
-import { outputPaths } from "../src/folder/outputs";
+import { outputPaths, recordedOutputPaths } from "../src/folder/outputs";
 import { outputDigests, previewFolder } from "../src/folder/preview";
+import { recordedFile } from "../src/folder/reconcile";
 import { instructionSource } from "../src/folder/render";
 import { parseFolderPreferences } from "../src/folder/state";
 import { bindings } from "./fixtures/machine-bindings";
@@ -30,15 +31,12 @@ async function fixture(preferences = current) {
   const outputs = outputDigests(preview.desired);
   return {
     manifest: {
-      schemaVersion: 2,
+      schemaVersion: 9,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
     },
-    inspect: async (path: keyof typeof outputs) => ({
-      kind: "regular" as const,
-      digest: outputs[path],
-    }),
+    inspect: async (path: keyof typeof outputs) => recordedFile(outputs, path),
   };
 }
 
@@ -61,7 +59,10 @@ test("profile change binds one next revision and matching output without mutatin
   expect(result.previous).toEqual(manifest.outputs);
   // A locale change rewrites AGENTS.md and the manual, which follows it.
   expect(result.files).toEqual(
-    outputPaths.map((path) => ({ kind: "replace", path })),
+    recordedOutputPaths(result.desired).map((path) => ({
+      kind: "replace",
+      path,
+    })),
   );
   expect(JSON.stringify({ current, manifest })).toBe(snapshot);
   expect(
@@ -291,6 +292,7 @@ test("stale, incomplete, incompatible and custom state blocks before inventory",
   // longer matches them is drift.
   const older = {
     ...manifest,
+    schemaVersion: 9,
     templateRevision: "base-instructions-3",
     outputs: Object.fromEntries(
       outputPaths.map((path) => [path, "c".repeat(64)]),
@@ -311,7 +313,10 @@ test("stale, incomplete, incompatible and custom state blocks before inventory",
   expect(upgrade.previous).toEqual(older.outputs);
   expect(upgrade.manifest.templateRevision).toBe(manifest.templateRevision);
   expect(upgrade.files).toEqual(
-    outputPaths.map((path) => ({ kind: "replace", path })),
+    outputPaths.map((path) => ({
+      kind: upgrade.desired[path] ? "replace" : "remove",
+      path,
+    })),
   );
   expect(
     await planProfileChange(
@@ -338,6 +343,11 @@ test("stale, incomplete, incompatible and custom state blocks before inventory",
         recorded,
       ),
     ).toEqual({ kind: "blocked", reason: "template-upgrade-required" });
+  // Own instructions are a recorded preference that the Folder renders
+  // (root decision 0233): preferences that hold a text the recorded bytes do
+  // not carry are incomplete state, and the text is never dropped by a
+  // change. That a change keeps and renders it is in
+  // folder-own-instructions.test.ts.
   expect(
     await planProfileChange(
       { ...current, customInstructions: "Do not drop this" },
@@ -346,7 +356,7 @@ test("stale, incomplete, incompatible and custom state blocks before inventory",
       changed,
       inspect,
     ),
-  ).toEqual({ kind: "blocked", reason: "custom-composition-unavailable" });
+  ).toEqual({ kind: "blocked", reason: "incomplete-state" });
   expect(
     await planProfileChange(
       current,

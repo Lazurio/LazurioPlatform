@@ -10,20 +10,49 @@ import {
 
 type Copy = Readonly<Record<MessageKey, string>>;
 
+/** Whether Escape leaves Settings for the Apps home: only on a Settings
+ * route, and not while something else has it: the shell's guide explaining
+ * the page (decision F56's addendum of 2026-10-18; Escape closes the
+ * explanation instead), an open dialog, or a field being typed in. */
+export function escapeLeavesSettings(
+  input: Readonly<{
+    view: PageRoute["view"];
+    guiding: boolean;
+    dialog: boolean;
+    typing: boolean;
+  }>,
+): boolean {
+  return (
+    input.view === "settings" &&
+    !input.guiding &&
+    !input.dialog &&
+    !input.typing
+  );
+}
+
 // The frame of the page in the Lazurio shell (decision F36): beside the rail,
-// one left column that holds the Apps column (search, all modules, Files and
-// one Organization's modules) on the Apps home and the Files page and the
+// one left column that holds the Apps column (all modules, Files, Integrace,
+// Trezor and the favourites) on the Apps home and the pages beside it and the
 // settings navigation on a settings route with "Back" at its foot, a header
-// with the breadcrumb on Settings and Files only, and one view shown at a
-// time. The route is the path; the page never reloads to change it, so the
+// with the breadcrumb on Settings, Files and Trezor only, and one view shown
+// at a time. The route is the path; the page never reloads to change it, so the
 // credential held in page memory stays (docs/launchpad-development.md).
 export function createShell(
   options: Readonly<{
     copy: () => Copy;
     /** The display name of an Organization slug, once the catalog knows it. */
     displayName?: (organization: string) => string | undefined;
+    /** An offer's title in the Marketplace the page shows, by its id. */
+    offerTitle?: (offer: string) => string | undefined;
     /** Called after every move, with the route now shown. */
     onRoute?: (route: PageRoute) => void;
+    /** The route shown for a route asked for: on a public Environment
+     * Integrace and Trezor show Apps in their place, Nastavení → Nástroje
+     * Settings (decision F55). Absent: every route is itself. */
+    place?: (route: PageRoute) => PageRoute;
+    /** Whether the shell's guide explains the page now (decision F56):
+     * Escape then closes the explanation and the page stays. */
+    guiding?: () => boolean;
   }>,
 ) {
   const find = <T extends HTMLElement>(selector: string): T => {
@@ -77,15 +106,21 @@ export function createShell(
     for (const action of actions)
       action.hidden = action.dataset.sectionAction !== (section ?? frame);
     for (const link of navLinks)
-      if (link.dataset.section === section)
+      if (
+        link.dataset.section === section ||
+        (link.dataset.section === "connections" && section === "ssh")
+      )
         link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
-    // A module sits under its Organization in the breadcrumb.
-    crumbOrganization.hidden = route.view !== "module";
-    if (route.view === "module")
+    // A module, and a service repository's page, sit under their
+    // Organization in the breadcrumb.
+    const underOrganization =
+      route.view === "module" || route.view === "repository";
+    crumbOrganization.hidden = !underOrganization;
+    if (route.view === "module" || route.view === "repository")
       crumbOrganizationLink.href = organizationPath(route.organization);
     // The breadcrumb is a navigation landmark only where it has a parent.
-    if (route.view === "settings" || route.view === "module")
+    if (route.view === "settings" || underOrganization)
       crumbs.removeAttribute("role");
     else crumbs.setAttribute("role", "none");
     relabel();
@@ -94,14 +129,19 @@ export function createShell(
 
   function relabel() {
     const copy = options.copy();
-    const title = routeTitle(route, copy, options.displayName);
+    const title = routeTitle(
+      route,
+      copy,
+      options.displayName,
+      options.offerTitle,
+    );
     heading.textContent = title.heading;
     document.title = title.document;
     crumbsLabel.textContent =
       routeFrame(route) === "settings"
         ? copy.settingsBreadcrumb
         : copy.catalogBreadcrumb;
-    if (route.view === "module")
+    if (route.view === "module" || route.view === "repository")
       crumbOrganizationLink.textContent =
         options.displayName?.(route.organization) ?? route.organization;
   }
@@ -114,6 +154,7 @@ export function createShell(
     how: Readonly<{ history: "push" | "replace"; focus: boolean }>,
   ) {
     if (pinned) next = route;
+    else if (options.place !== undefined) next = options.place(next);
     const path = routePath(next);
     const moved = routePath(route) !== path;
     if (moved)
@@ -218,7 +259,9 @@ export function createShell(
   );
 
   // Escape leaves Settings (T3 Code's useEscapeToGoBack) unless something
-  // else already took it: an open dialog, the open sheet, a form field.
+  // else already took it (`escapeLeavesSettings`). The guide's own listener
+  // comes after this one (it is added when an explanation opens), so the
+  // guide is asked here.
   document.addEventListener("keydown", (event) => {
     if (
       event.key !== "Escape" ||
@@ -234,11 +277,15 @@ export function createShell(
     }
     const target = event.target;
     if (
-      route.view !== "settings" ||
-      document.querySelector("dialog[open]") !== null ||
-      (target instanceof HTMLElement &&
-        (target.isContentEditable ||
-          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)))
+      !escapeLeavesSettings({
+        view: route.view,
+        guiding: options.guiding?.() === true,
+        dialog: document.querySelector("dialog[open]") !== null,
+        typing:
+          target instanceof HTMLElement &&
+          (target.isContentEditable ||
+            ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)),
+      })
     )
       return;
     event.preventDefault();
@@ -255,6 +302,11 @@ export function createShell(
     navigate(path: string) {
       closeSheet(false);
       go(pageRoute(path), { history: "push", focus: true });
+    },
+    /** Shows the route again once what places it changed (the entry was
+     * read), replacing the address. */
+    replace() {
+      go(route, { history: "replace", focus: false });
     },
     /** Shows `next` and stays there: Recovery mode (docs/recovery.md). */
     pin(next: PageRoute) {

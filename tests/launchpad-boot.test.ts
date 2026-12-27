@@ -16,8 +16,9 @@ import {
 } from "../src/launchpad/boot";
 import { launchpadBoot } from "../src/launchpad/boot-document";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
+import { notModified } from "../src/launchpad/http-conditions";
 import { messages } from "../src/launchpad/messages";
-import { notModified, shellEtag, shellSource } from "../src/launchpad/page";
+import { shellEtag, shellSource } from "../src/launchpad/page";
 import { startRecoveryMode } from "../src/launchpad/recovery-mode";
 import { startLaunchpad } from "../src/launchpad/server";
 import {
@@ -26,11 +27,15 @@ import {
 } from "../src/launchpad/setup-state";
 import { shellDocument } from "../src/launchpad/shell-document";
 import { LaunchpadStartRefused } from "../src/launchpad/start-check";
+import { appsTheme } from "../src/launchpad/theme-view";
 import { readFolderCatalog } from "../src/organizations/catalog";
 import { parseShell, type ShellSetup } from "../src/shell/contract";
+import { environmentThemeCss } from "../src/shell/theme";
+import { shellThemeOf } from "../src/theme/palettes";
 import type { ToolRunner } from "../src/tools/status";
 import { folderFixture, writeOrganization } from "./fixtures/catalog-folder";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
+import { freePort } from "./fixtures/ports";
 
 // The hosted page's first paint (F36's addendum of 2026-10-08): a hosted
 // Launchpad serves its page, after admission only, with its boot document
@@ -39,17 +44,6 @@ import { organizationWithEntry } from "./fixtures/machine-bindings";
 // gateway; and `/.lazurio/shell.json` never waits for GitHub.
 
 const posixTest = test.skipIf(process.platform === "win32");
-
-const freePort = () => {
-  const probe = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response(""),
-  });
-  const port = probe.port ?? 0;
-  probe.stop(true);
-  return port;
-};
 
 test("the boot document reads back as written, and nothing in it ends its script", () => {
   const hostile = "Ex </script><script>alert(1)</script> <!-- \u2028\u2029";
@@ -68,6 +62,7 @@ test("the boot document reads back as written, and nothing in it ends its script
       t3codeOrigin: "https://t3code.workspace.example.lazurio.io",
       moduleOriginTemplate: "https://{module}.workspace.example.lazurio.io",
     },
+    vaultInApps: false,
   };
   const named = {
     ...boot,
@@ -105,6 +100,7 @@ test("the boot document reads back as written, and nothing in it ends its script
       shell: { schema: "other" },
       catalog: { kind: "other" },
       entry: { launchpadOrigin: "http://insecure.example" },
+      vaultInApps: "false",
     }),
   );
   expect(broken).toEqual({
@@ -112,7 +108,12 @@ test("the boot document reads back as written, and nothing in it ends its script
     shell: null,
     catalog: null,
     entry: null,
+    vaultInApps: null,
   });
+  // A document without the member (an older Launchpad's) leaves Trezor to
+  // the page's preset.
+  const { vaultInApps: _, ...older } = JSON.parse(bootJson(boot));
+  expect(parseBoot(JSON.stringify(older))?.vaultInApps).toBeNull();
 });
 
 test("the boot document carries the shell document without setup, the catalog and only the entry's public parts", async () => {
@@ -351,14 +352,45 @@ posixTest(
       expect(answer.headers.get("cache-control")).toBe("no-store");
       expect(answer.headers.get("content-type")).toContain("text/html");
       const html = await answer.text();
-      expect(html).toContain('<html lang="cs" data-lazurio-shell="host">');
+      // The host's own marks, and the Environment's theme as Apps shows it
+      // (root decision 0208): the default, Lazurio, on <html> and in its
+      // style at the end of the head, after the page's own bundled tokens,
+      // whose values it replaces.
+      expect(html).toContain(
+        '<html lang="cs" data-lazurio-shell="host" data-lazurio-appearance="device" data-lazurio-environment-theme="lazurio">',
+      );
+      const themeStyle =
+        /<style data-lazurio-environment-theme>\n([\s\S]*?)<\/style>/.exec(
+          html,
+        );
+      expect(themeStyle?.[1]).toBe(
+        environmentThemeCss(
+          appsTheme(shellThemeOf({ theme: "lazurio", revision: 0 })),
+        ),
+      );
+      expect(themeStyle?.index ?? -1).toBeGreaterThan(
+        html.lastIndexOf('<link rel="stylesheet"'),
+      );
+      expect(themeStyle?.index ?? -1).toBeLessThan(html.indexOf("</head>"));
       const cs = messages("cs");
       expect(html).toContain(`data-message="appsAll">${cs.appsAll}<`);
       expect(html).toContain(`data-message="toolsTitle">${cs.toolsTitle}<`);
       expect(html).toContain(`data-message="settingsBack">${cs.settingsBack}<`);
+      // The first paint names this work Environment's kind, as the page
+      // script does (F28's addendum of 2026-10-18).
       expect(html).toContain(
-        `aria-live="polite">${cs.catalogLoading}</p>\n<div id="catalog-body"`,
+        'data-message="machineTitle">Toto Pracovní Prostředí<',
       );
+      expect(html).toContain(
+        `<p id="catalog-status" class="row-status" role="status" aria-live="polite">${cs.catalogLoading}</p>`,
+      );
+      // One update card, hidden until the page knows its state (#1530).
+      expect(html).toContain(
+        '<section id="update" class="update" hidden aria-labelledby="update-heading">',
+      );
+      expect(html).toContain(`data-message="updateTitle">${cs.updateTitle}<`);
+      expect(html).not.toContain('id="update-notice"');
+      expect(html).toContain('<div id="catalog-body" class="stack"></div>');
       expect(html).not.toContain(">Reading Organizations…<");
       // One boot document, at the end of the head; the hostile name is
       // escaped in it and reads back whole.
@@ -371,6 +403,9 @@ posixTest(
       expect(boot?.locale).toBe("cs");
       expect(boot?.shell?.locale).toBe("cs");
       expect(boot?.shell?.setup).toBeUndefined();
+      expect(boot?.shell?.theme).toEqual(
+        shellThemeOf({ theme: "lazurio", revision: 0 }),
+      );
       expect(
         boot?.shell?.organizations.find((entry) => entry.slug === "example")
           ?.name,
@@ -654,6 +689,71 @@ posixTest(
       expect(html).not.toContain(bootElementId);
     } finally {
       await recovery.close();
+    }
+  },
+  30_000,
+);
+
+posixTest(
+  "hosted: serving its own page reads the tools with their sign-ins, which the page's first reading then shares; Nová karta reads none",
+  async () => {
+    // Only a reading of the tools runs a version command: gh's, counted.
+    let versions = 0;
+    const run: ToolRunner = async (command) => {
+      if (command[1] === "--version") versions += 1;
+      await Bun.sleep(100);
+      return {
+        exitCode: 1,
+        stdout: "",
+        stderr: "You are not logged into any GitHub hosts.",
+      };
+    };
+    const app = await hosted({ run });
+    try {
+      const { base, valid, entry } = app;
+      const post = (body: unknown) =>
+        fetch(`${base}/api/tools/status`, {
+          method: "POST",
+          headers: {
+            ...valid,
+            origin: entry.externalOrigin,
+            "sec-fetch-site": "same-origin",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+      await Bun.sleep(200);
+      // Not as an uninstalled Launchpad starts, and not for Nová karta.
+      expect(versions).toBe(0);
+      const tab = await fetch(`${base}/new-tab`, { headers: valid });
+      expect(tab.status).toBe(200);
+      await tab.text();
+      await Bun.sleep(200);
+      expect(versions).toBe(0);
+      // The page: the tools are read now, while its files load.
+      const page = await fetch(`${base}/settings/tools`, { headers: valid });
+      await page.text();
+      for (let attempt = 0; attempt < 100 && versions === 0; attempt++)
+        await Bun.sleep(20);
+      expect(versions).toBe(1);
+      // The page's first reading, with the sign-ins, is that reading.
+      const answer = await post({ signIn: true, allowStale: true });
+      expect(answer.status).toBe(200);
+      const overview = (await answer.json()) as {
+        stale?: boolean;
+        tools: { name: string; installed: boolean; signIn?: unknown }[];
+      };
+      expect(overview.stale).toBeUndefined();
+      expect(overview.tools.find((tool) => tool.name === "gh")?.installed).toBe(
+        true,
+      );
+      expect(versions).toBe(1);
+      // A malformed field is refused, as the others are.
+      const refused = await post({ signIn: true, allowStale: "yes" });
+      expect(refused.status).toBe(400);
+      expect(await refused.json()).toEqual({ error: "invalid-allow-stale" });
+    } finally {
+      await app.close();
     }
   },
   30_000,

@@ -1,6 +1,6 @@
 # Lazurio Platform
 
-> **Approved target update, 2026-10-06 (root 0192):** [Account and Environment access](docs/environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
+> **Approved target update, 2026-10-06 (root 0192, since 2026-11-14 decisions 0245, 0246 and 0247):** [Account and Environment access](docs/environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Organization Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
 
 **Install Lazurio with one command** (Linux x64 and arm64, macOS on Apple silicon):
 
@@ -29,7 +29,7 @@ install curl). Details:
 [First installation](docs/update.md#first-installation).
 
 **Lazurio Platform** is the public, source-available TypeScript product and codebase.
-Its reviewed source produces versioned Lazurio releases; people install those releases
+Its reviewed source produces versioned Lazurio releases; users install those releases
 and do not clone the source repository for daily work.
 
 An installed release contains CLI, Launchpad and the **Lazurio Folder Factory**. Folder
@@ -53,16 +53,15 @@ installs itself (a signed-in GitHub CLI checks it independently as well); the in
 `lazurio` verifies the attestation of every later update itself,
 updates through one activation path, initializes or adopts a Lazurio Folder from the
 Machine handover with a workspace preset, re-renders its generated files when Machines
-rewrites that handover (`lazurio machine folder-refresh`), and runs the Launchpad. Hosted Machines still run the legacy resident beside
-it until the hosted entry and content synchronization land; existing installations
-remain on their current implementation until then.
+rewrites that handover (`lazurio machine folder-refresh`), and runs the Launchpad.
+Existing installations remain on their current implementation until the hosted entry
+and content synchronization land.
 
 - [Architecture and ownership](ARCHITECTURE.md)
 - [Decisions, alternatives and required amendments](docs/decisions.md)
 - [Migration, upgrade and recovery](docs/migration-and-recovery.md)
 - [Build and qualification lifecycle](docs/release-cycle.md)
 - [Product update contract](docs/update.md)
-- [Selective Launchpad adoption and Doctor direction](docs/legacy-adoption.md)
 - [Developer commands and conventions](docs/development.md)
 - [Future shared marketplace](docs/marketplace.md)
 - [Elastic License 2.0 and output boundaries](docs/licensing.md)
@@ -73,11 +72,12 @@ remain on their current implementation until then.
 - [Hosted entry: admission versus identity](docs/hosted-entry.md)
 - [Acceptance and implementation slices](docs/acceptance.md)
 - [Stack experiment and evidence](docs/stack-evidence.md)
+- [Stack profiles of Modules](docs/stack-profiles.md)
 - [Agent contribution contract](AGENTS.md)
 
-The target includes local and hosted human work, Buddy and AI Colleague environments.
-A hosted workspace is either private, dedicated to one person, or an
-Organization-owned team workspace that several people connect to without personal
+The target includes local and hosted human work and the Personal Environment with Buddy.
+A hosted workspace is either private, dedicated to one user, or an
+Organization-owned team workspace that several users connect to without personal
 credentials; a personal environment is never shared ad hoc. OS/CPU, purpose and
 collaboration preferences are separate axes; they do not create product forks.
 "Update Lazurio" (product) and "Synchronize content" (Organization repositories) are

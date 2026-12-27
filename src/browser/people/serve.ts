@@ -1,8 +1,10 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { processDocumentsHost } from "../../files/documents";
 import { readShellInputs, shellDocument } from "../../launchpad/shell-document";
+import { readMachineContext } from "../../machine/context";
 import { hostedOperatorFolder } from "../../machine/operator";
 import { shellMessages } from "../../shell/messages";
 import {
@@ -10,16 +12,21 @@ import {
   environmentIdentity,
 } from "../../shell/view";
 import { ensureAgentBrowserIdleTimeout } from "../agent-browser-config";
-import { browserCdpPort, browserScreenSize } from "../units";
-import { agentBrowserSocketDirectory } from "../window";
 import {
+  agentBrowserSocketDirectory,
   holderDirectory,
   holdsReader,
   liveTabsPath,
   readBootClock,
+  replaceOwnerFile,
   watchHolds,
   writeLiveTabs,
-} from "./holds";
+} from "../contract/node";
+import { browserCdpPort, browserScreenSize } from "../units";
+import { sweepCookies } from "./cookies";
+import { accountDownloads } from "./downloads";
+import { pressureSource } from "./pressure";
+import { rememberedPath } from "./remembered";
 import { loopbackBrowser, startViewService } from "./service";
 
 /** `lazurio browser serve --port <port> --origin <origin>`: the people's view
@@ -74,6 +81,27 @@ export async function readViewIdentity(
     : environmentIdentity(shell, shell.current, shellMessages(shell.locale));
 }
 
+/** Whether this Environment is public (root decision 0204, decision F55),
+ * for the cookie sweep (#504): the handover's `entry.audience`, or, where it
+ * cannot be read, the shell document of the declared operator's Folder,
+ * which records it. Not public when neither can be read. */
+export async function readViewPublic(
+  handover: () => Promise<"public" | undefined> = async () =>
+    (await readMachineContext()).context.entry?.audience,
+  folder: () => Promise<string | undefined> = hostedOperatorFolder,
+): Promise<boolean> {
+  try {
+    return (await handover()) === "public";
+  } catch {}
+  try {
+    const found = await folder();
+    if (found === undefined) return false;
+    return shellDocument(await readShellInputs(found)).audience === "public";
+  } catch {
+    return false;
+  }
+}
+
 export async function runViewService(
   args: readonly string[],
   env: Readonly<Record<string, string | undefined>>,
@@ -109,6 +137,27 @@ export async function runViewService(
     );
   const sockets = agentBrowserSocketDirectory(env);
   const liveTabs = liveTabsPath(env);
+  // The tabs that sleep and the ids of the woken ones (decision F57), next to
+  // the list of live tabs: owner-only, gone at a reboot with the tabs.
+  const sleepFile =
+    liveTabs === undefined ? undefined : join(dirname(liveTabs), "sleep.json");
+  // The last address of every tab by its id (F57's addendum of 2026-11-03):
+  // state, not runtime, because the links that name the tabs outlast a
+  // reboot.
+  const rememberedFile = rememberedPath(env);
+  // The browser's downloads are kept in ~/Downloads and offered through
+  // this Environment's Files page (F39's addendum of 2026-12-01, F35's of
+  // 2026-12-03):
+  // the handover's Launchpad serves it; without one nothing is offered.
+  const downloads = accountDownloads(
+    processDocumentsHost(
+      await hostedOperatorFolder().catch(() => undefined),
+      env,
+    ),
+    async () =>
+      (await readMachineContext()).context.entry?.launchpad.external_origin ??
+      null,
+  );
   const service = startViewService({
     origin: options.origin,
     port: options.port,
@@ -116,6 +165,7 @@ export async function runViewService(
     identity: () => readViewIdentity(),
     hub: {
       connect: loopbackBrowser(browserCdpPort),
+      sweepCookies: async (cdp) => sweepCookies(cdp, await readViewPublic()),
       holds: holdsReader({ holders, sockets }, { log }),
       watchHolds: (changed) => watchHolds([holders, sockets], changed),
       ...(liveTabs === undefined
@@ -124,6 +174,31 @@ export async function runViewService(
             writeTabs: (ids, takenAt) => writeLiveTabs(liveTabs, ids, takenAt),
             bootClock: () => readBootClock(),
           }),
+      ...(sleepFile === undefined
+        ? {}
+        : {
+            sleepState: {
+              read: async () => {
+                try {
+                  return await readFile(sleepFile, "utf8");
+                } catch (error) {
+                  if ((error as NodeJS.ErrnoException).code === "ENOENT")
+                    return null;
+                  throw error;
+                }
+              },
+              write: (text) => replaceOwnerFile(sleepFile, text),
+            },
+          }),
+      ...(rememberedFile === undefined
+        ? {}
+        : { remembered: ownerFileStore(rememberedFile) }),
+      // The pressure rule (decision F57 point 6) reads Linux's PSI and
+      // meminfo; elsewhere there is nothing to read and the rule is off.
+      ...(process.platform === "linux"
+        ? { pressure: pressureSource({ log }) }
+        : {}),
+      downloads,
       uploadDirectory: join(
         runtime?.startsWith("/") ? runtime : tmpdir(),
         "lazurio-browser-uploads",
@@ -138,4 +213,20 @@ export async function runViewService(
   });
   await service.stop();
   return 0;
+}
+
+/** One owner-only file the hub reads and replaces whole: null while it does
+ * not exist. */
+function ownerFileStore(path: string) {
+  return {
+    read: async () => {
+      try {
+        return await readFile(path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+        throw error;
+      }
+    },
+    write: (text: string) => replaceOwnerFile(path, text),
+  };
 }

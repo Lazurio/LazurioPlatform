@@ -10,10 +10,11 @@ import {
 import { createLastReport, keptVisit, lastVisit } from "../src/shell/last";
 import { accountLastBySpace, mergeAccount } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
+import { parseHostScreens } from "../src/shell/screen-protocol";
 import { accountSourceOf } from "../src/shell/state";
 import {
   columnHead,
-  columnSetupLine,
+  columnSetupPrompt,
   environmentGlyph,
   environmentIdentity,
   environmentName,
@@ -287,7 +288,7 @@ test("the rail on the personal Dashboard rings no space and marks the logo; on a
   });
 });
 
-test("from a Dashboard page a space leads to the account's last Environment there in the recorded app, else its first Environment's Apps, else its Dashboard", () => {
+test("from a Dashboard page an Organization leads to Apps of the account's last Environment there, your personal space in the recorded app, else the first Environment's Apps, else its Dashboard", () => {
   const read = account({
     lastBySpace: {
       example: { environment: "vm-03.example", app: "chat" },
@@ -300,21 +301,15 @@ test("from a Dashboard page a space leads to the account's last Environment ther
     app: null,
     last: (space) => last.get(space) ?? null,
   });
-  expect(spaces.map((space) => [space.space, space.href, space.sub])).toEqual([
+  expect(spaces.map((space) => [space.space, space.href])).toEqual([
     // No visit: the first Environment, in Apps.
-    ["personal", "https://launchpad.ada.lazurio.io/", "1 Environment"],
-    // The visit, in the app it recorded.
-    [
-      "example",
-      "https://t3code.vm-03.example.lazurio.io/",
-      "2 Environments · last Work",
-    ],
+    ["personal", "https://launchpad.ada.lazurio.io/"],
+    // The visit's Environment, in Apps: on the Dashboard an Organization
+    // opens Apps, never the Chat its visit recorded (F36's addendum of
+    // 2026-11-09).
+    ["example", "https://launchpad.vm-03.example.lazurio.io/"],
     // No Environment: its Dashboard.
-    [
-      "other-example",
-      "https://dashboard.lazurio.ai/orgs/other-example",
-      en.spaceEmpty,
-    ],
+    ["other-example", "https://dashboard.lazurio.ai/orgs/other-example"],
   ]);
   // A recorded app the Environment does not run opens its Apps; a visit of
   // an Environment the space does not hold is no visit, and the first one
@@ -372,7 +367,7 @@ test("the column head names the Organization on its Dashboard: its avatar, name,
         initials: "EW",
       },
       name: "Example Works",
-      who: "Dashboard Organizace",
+      who: "Přehled Organizace",
     },
     gear: {
       href: "https://dashboard.lazurio.ai/orgs/example/settings",
@@ -456,6 +451,22 @@ test("the Settings beside a picker: an Organization's under its page, an Environ
       apps: { apps: "/", chat: null, automate: null },
     }),
   ).toBe("/settings");
+  // A host that draws them itself, with the checks of every host's screen.
+  const own = (screens: string | null) =>
+    environmentSettingsHref(hosted, parseHostScreens(screens));
+  expect(own('{"settings":"/settings/lazurio/environment"}')).toBe(
+    "/settings/lazurio/environment",
+  );
+  for (const none of [
+    null,
+    "{",
+    '{"files":"/lazurio/files"}',
+    '{"settings":"https://elsewhere.example/settings"}',
+    '{"settings":"//elsewhere.example"}',
+  ])
+    expect(own(none)).toBe(
+      "https://launchpad.vm-01.example.lazurio.io/settings",
+    );
 });
 
 test("the picker's list on an Organization's Dashboard lists its Environments, none current and no head; the jump marks the Organization's head as where you are", () => {
@@ -472,9 +483,10 @@ test("the picker's list on an Organization's Dashboard lists its Environments, n
   const [section] = picker.sections;
   expect(picker.sections).toHaveLength(1);
   expect(section?.head).toBeNull();
+  // People first, then Teams (F36's addendum of 2026-11-03).
   expect(section?.rows.map((row) => [row.id, row.current, row.href])).toEqual([
-    ["vm-01.example", false, "https://launchpad.vm-01.example.lazurio.io/"],
     ["vm-03.example", false, "https://launchpad.vm-03.example.lazurio.io/"],
+    ["vm-01.example", false, "https://launchpad.vm-01.example.lazurio.io/"],
   ]);
   // Nothing current: the cursor starts on the first Environment.
   expect(picker.start).toBe(0);
@@ -570,9 +582,9 @@ test("nothing is reported or remembered from a page that is no Environment's", a
     space: "example",
     environment: "vm-01.example",
   });
-  // The switch and the setup line have nothing to show there.
+  // The switch and the setup prompt have nothing to show there.
   expect(switchTabs(shell, cs, "apps")).toEqual([]);
-  expect(columnSetupLine(shell, cs, "chat")).toBeNull();
+  expect(columnSetupPrompt(shell, cs, "chat")).toBeNull();
 });
 
 // Who provides the account.
@@ -742,7 +754,7 @@ test("without the account relay (404) or with a refusal (401) nothing is written
 
 // Environment pages are unchanged.
 
-test("on an Environment's page the column head is the picker, the gear, the switch and the setup line as before", () => {
+test("on an Environment's page the column head is the picker, the gear, the switch and the setup prompt as before", () => {
   const work = shellDocument({
     preset: "hosted-organization-personal",
     machine: organizationWithEntry(20000, "vm-01.example.lazurio.io"),
@@ -798,7 +810,12 @@ test("on an Environment's page the column head is the picker, the gear, the swit
             here,
             picker: {
               id: environment.id,
-              glyph: environmentGlyph(shell, environment, here),
+              glyph: environmentGlyph(
+                shell,
+                environment,
+                here,
+                environmentName(environment, copy),
+              ),
               name: environmentName(environment, copy),
               who: environmentWho(environment, copy),
             },
@@ -810,19 +827,19 @@ test("on an Environment's page the column head is the picker, the gear, the swit
                 (environment.apps.apps === "/"
                   ? "/settings"
                   : `${environment.apps.apps}settings`),
-              label: copy.settings,
+              label: copy.settings[environment.kind],
               current: active === "settings",
             },
             tabs: switchTabs(shell, copy, app),
-            setup: columnSetupLine(shell, copy, app),
+            setup: columnSetupPrompt(shell, copy, app),
           });
         }
   }
-  // The setup line still shows in Chat.
+  // The setup prompt shows in Chat (and in Apps and Automate).
   expect(
     columnHead(work, cs, { space: null, active: "chat", settings: null })?.setup
       ?.text,
-  ).toBe(cs.setupGithub);
+  ).toBe("Dokončit nastavení (0 ze 3)");
   // And the switch keeps its three tabs.
   expect(
     columnHead(workstation, en, {

@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
 import { messages } from "../src/launchpad/messages";
 import {
+  moduleCopy,
   moduleLink,
   moduleResultMessage,
   moduleSettling,
   moduleStatusView,
+  offersDevelopment,
   parseModuleResult,
 } from "../src/launchpad/module-view";
 import type {
@@ -238,11 +240,24 @@ test("the sentence after Start or Stop names what happened or why not", () => {
     ["preparation-install-failed", "app/bun.lock"],
     ["preparation-script-failed", "app/package.json"],
     ["preparation-toolchain-mismatch", "app/package.json"],
+    // The Bun the package pins could not be had (decision F62): named by the
+    // package that pins it.
+    ["runtime-unavailable", "app/package.json"],
+    ["runtime-integrity-failed", "app/package.json"],
+    ["runtime-version-unknown", "app/package.json"],
+    ["runtime-disk-full", "app/package.json"],
+    ["runtime-unsupported-platform", "app/package.json"],
     // A required slot that is not there (root decision 0176 point 4) names
     // the slot, relative to the Organization root.
     ["required-slot-undeclared", "workspace/prices"],
     ["required-slot-planned", "workspace/prices"],
     ["required-slot-missing", "workspace/prices"],
+    // A module's own data mount it could not provide (launchpad-parity B7)
+    // names its slot too.
+    ["data-mount-denied", "workspace/orders/db"],
+    ["data-mount-occupied", "workspace/orders/db"],
+    ["data-mount-unavailable", "workspace/orders/db"],
+    ["data-mount-clone-failed", "workspace/orders/db"],
   ] as const)
     for (const copy of [en, cs]) {
       const sentence = moduleResultMessage({ ...refusal(reason), file }, copy);
@@ -255,6 +270,38 @@ test("the sentence after Start or Stop names what happened or why not", () => {
     "Refused: something-new.",
   );
   expect(moduleResultMessage(null, en)).toBe(en.appResultUnknown);
+});
+
+test("on a Team Environment a data mount GitHub refuses names the Team's access, never a person's account (#488)", () => {
+  const denied = {
+    ...refusal("data-mount-denied"),
+    file: "workspace/orders/db",
+  };
+  for (const copy of [en, cs]) {
+    const team = moduleResultMessage(denied, moduleCopy(copy, true));
+    const own = moduleResultMessage(denied, moduleCopy(copy, false));
+    expect(team).toContain("workspace/orders/db");
+    expect(team).not.toBe(own);
+    expect(own).toBe(moduleResultMessage(denied, copy));
+    // Every other refusal reads the same on both.
+    const unavailable = {
+      ...refusal("data-mount-unavailable"),
+      file: "workspace/orders/db",
+    };
+    expect(moduleResultMessage(unavailable, moduleCopy(copy, true))).toBe(
+      moduleResultMessage(unavailable, copy),
+    );
+  }
+  expect(moduleResultMessage(denied, moduleCopy(en, true))).not.toContain(
+    "your GitHub account",
+  );
+  expect(moduleResultMessage(denied, moduleCopy(en, true))).toContain("Team");
+  expect(moduleResultMessage(denied, moduleCopy(cs, true))).not.toContain(
+    "váš účet",
+  );
+  expect(moduleResultMessage(denied, moduleCopy(cs, true))).toContain(
+    "Týmové Prostředí",
+  );
 });
 
 test("the page keeps reading the status only while a started app settles", () => {
@@ -284,11 +331,18 @@ test("a start refused for its runtime secrets names each one and why, and a star
     parseModuleResult({ ...refused, secrets: [{ name: "EXTERNAL_API_KEY" }] }),
   ).toBeNull();
   expect(moduleResultMessage(refused, en)).toBe(
-    "The app was not started: it needs secrets that this Environment's vault did not give it. EXTERNAL_API_KEY, SECOND_KEY: no item of this name in the Environment's collection; THIRD_KEY: more than one item of this name in the Environment's collection. Values are never shown; add or fix the item named exactly like the secret in the Environment's collection and start again.",
+    "The app was not started: it needs secrets that this Environment's vault did not give it. EXTERNAL_API_KEY, SECOND_KEY: no item of this name in this Environment's vault; THIRD_KEY: more than one item of this name in this Environment's vault. Values are never shown; add or fix the item named exactly like the secret in this Environment's vault and start again.",
   );
   const czech = moduleResultMessage(refused, cs);
-  expect(czech).toContain("EXTERNAL_API_KEY, SECOND_KEY: v kolekci");
-  expect(czech).toContain("THIRD_KEY: v kolekci Environmentu je víc položek");
+  expect(czech).toContain("EXTERNAL_API_KEY, SECOND_KEY: v trezoru");
+  expect(czech).toContain(
+    "THIRD_KEY: v trezoru tohoto Prostředí je víc položek",
+  );
+  // In the Environment it is shown in, the vault is that kind's (F28's
+  // addendum of 2026-10-18).
+  expect(moduleResultMessage(refused, messages("cs", "team"))).toContain(
+    "THIRD_KEY: v trezoru tohoto Týmového Prostředí je víc položek",
+  );
   expect(moduleStatusView(refused, cs).code).toBe("runtime-secret-unavailable");
   for (const copy of [en, cs])
     for (const reason of [
@@ -319,9 +373,173 @@ test("a start refused for its runtime secrets names each one and why, and a star
   });
   expect(parseModuleResult(started)).toEqual(started);
   expect(moduleResultMessage(started, en)).toBe(
-    `${en.moduleStartedHealthy} Started without these optional secrets, so the capabilities that need them are off: OPTIONAL_KEY: the vault is not connected (Settings → Tools → bitwarden).`,
+    `${en.moduleStartedHealthy} Started without these optional secrets, so the capabilities that need them are off: OPTIONAL_KEY: the vault is not set up yet (Settings → Tools → bitwarden).`,
   );
   expect(moduleResultMessage(started, cs)).toContain(
     "Spuštěno bez těchto volitelných tajných údajů",
   );
+});
+
+test("a static app's build (decision F58): building before it runs, its outcomes, and a build that failed offers the development version, in both languages", () => {
+  const build = {
+    mode: null,
+    served: null,
+    current: null,
+    building: {
+      commit: "a".repeat(40),
+      at: "2026-10-20T08:00:00.000Z",
+      queued: false,
+    },
+    failure: null,
+  } as const;
+  const building = moduleStatusView(
+    answer({ state: "stopped", healthy: false, runtime: null, build }),
+    cs,
+  );
+  expect(building).toMatchObject({
+    dot: "starting",
+    text: "Sestavuje se…",
+    action: null,
+  });
+  // A build waiting for its turn behind another app's reads the same.
+  expect(
+    moduleStatusView(
+      answer({
+        state: "stopped",
+        healthy: false,
+        runtime: null,
+        build: {
+          ...build,
+          building: {
+            commit: null,
+            at: "2026-10-20T08:00:00.000Z",
+            queued: true,
+          },
+        },
+      }),
+      en,
+    ),
+  ).toMatchObject({ dot: "starting", text: "Building…", action: null });
+  for (const [outcome, english] of [
+    ["build-pending", en.moduleBuildPending],
+    ["built", en.moduleBuilt],
+    ["current", en.moduleBuildCurrent],
+  ] as const)
+    expect(moduleResultMessage(answer({ outcome }), en)).toBe(english);
+  const failed: ModuleBlocked = {
+    ...refusal("build-script-failed"),
+    build: {
+      mode: null,
+      served: null,
+      current: null,
+      building: null,
+      failure: {
+        commit: "b".repeat(40),
+        at: "2026-10-20T08:01:00.000Z",
+        reason: "build-script-failed",
+        log: "~/.cache/lazurio/builds/alpha/web/web-0123/logs/b.log",
+      },
+    },
+  };
+  // Plain words, never the log's path (that is for the CLI and the agent).
+  expect(moduleResultMessage(failed, cs)).toBe(
+    "Aplikaci se nepodařilo sestavit.",
+  );
+  expect(moduleResultMessage(failed, en)).toBe("The app could not be built.");
+  // With an earlier build (an explicit build that failed), it keeps running.
+  const withPrevious: ModuleBlocked = {
+    ...failed,
+    build: {
+      ...(failed.build as NonNullable<ModuleBlocked["build"]>),
+      current: {
+        key: "e".repeat(40),
+        commit: "e".repeat(40),
+        at: "2026-10-20T07:00:00.000Z",
+        dirty: false,
+      },
+    },
+  };
+  expect(moduleResultMessage(withPrevious, cs)).toBe(
+    "Nejnovější verzi se nepodařilo sestavit. Dál běží předchozí verze.",
+  );
+  expect(moduleResultMessage(withPrevious, en)).toBe(
+    "The newest version could not be built. The previous version keeps running.",
+  );
+  for (const result of [failed, withPrevious])
+    for (const copy of [en, cs]) {
+      expect(moduleResultMessage(result, copy)).not.toContain("/");
+      expect(moduleStatusView(result, copy).text).not.toContain("/");
+    }
+  expect(offersDevelopment(failed)).toBe(true);
+  expect(offersDevelopment(refusal("build-timed-out"))).toBe(true);
+  // Other refusals and answers never offer it.
+  expect(offersDevelopment(refusal("port-occupied"))).toBe(false);
+  expect(offersDevelopment(refusal("build-busy"))).toBe(false);
+  expect(offersDevelopment(answer())).toBe(false);
+  expect(offersDevelopment(null)).toBe(false);
+  for (const reason of [
+    "build-timed-out",
+    "build-output-missing",
+    "build-output-unservable",
+    "build-busy",
+    "checkout-changing",
+  ])
+    for (const copy of [en, cs])
+      expect(moduleResultMessage(refusal(reason), copy)).not.toContain(reason);
+});
+
+test("a running built app whose newest build failed says so in plain words; one that runs its development version does not; a built run that ended offers its development version (decision F58)", () => {
+  const failure = {
+    commit: "d".repeat(40),
+    at: "2026-10-20T08:02:00.000Z",
+    reason: "build-script-failed",
+    log: "~/.cache/lazurio/builds/alpha/web/web-0123/logs/d.log",
+  };
+  const build = {
+    mode: "built" as const,
+    served: { key: "e".repeat(40), commit: "e".repeat(40) },
+    current: {
+      key: "e".repeat(40),
+      commit: "e".repeat(40),
+      at: "2026-10-20T08:00:00.000Z",
+      dirty: false,
+    },
+    building: null,
+    failure,
+  };
+  expect(moduleStatusView(answer({ build }), cs).buildNote).toBe(
+    "Nejnovější verzi se nepodařilo sestavit. Dál běží předchozí verze.",
+  );
+  expect(
+    moduleStatusView(answer({ build: { ...build, failure: null } }), en)
+      .buildNote,
+  ).toBeUndefined();
+  expect(
+    moduleStatusView(
+      answer({ build: { ...build, mode: "dev", served: null } }),
+      en,
+    ).buildNote,
+  ).toBeUndefined();
+  // A built run that ended by itself (an app's own server whose new commit
+  // does not start, the addendum of 2026-10-21) offers the development
+  // version; a development run that ended does not.
+  const ended = { state: "ended" as const, healthy: false, runtime: null };
+  expect(
+    moduleStatusView(
+      answer({ ...ended, build: { ...build, failure: null } }),
+      cs,
+    ),
+  ).toMatchObject({
+    dot: "failed",
+    text: cs.moduleEnded,
+    action: "stop",
+    development: true,
+  });
+  expect(
+    moduleStatusView(
+      answer({ ...ended, build: { ...build, mode: "dev", served: null } }),
+      cs,
+    ).development,
+  ).toBeUndefined();
+  expect(moduleStatusView(answer(ended), cs).development).toBeUndefined();
 });

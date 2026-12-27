@@ -9,14 +9,19 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { initializeFolder } from "../../src/folder/initialize-folder";
+import {
+  initializeFolder,
+  initializeHandoverFolder,
+} from "../../src/folder/initialize-folder";
+import type { MachineBinding } from "../../src/folder/machine-binding";
 import { executionOs } from "../../src/folder/platform";
-import { presetProfile } from "../../src/folder/presets";
+import { type PresetName, presetProfile } from "../../src/folder/presets";
 import { updateTools } from "../../src/folder/update-profile";
 import type { ExecutorEndpoint } from "../../src/integrations/executor-client";
 import type { IntegrationsSeams } from "../../src/launchpad/integrations-routes";
 import { startLaunchpad } from "../../src/launchpad/server";
 import { toolsEnvironmentOf } from "../../src/tools/overview";
+import { writeOrganization } from "./catalog-folder";
 import { type FakeExecutor, startFakeExecutor } from "./fake-executor-api";
 
 // The world of the Integrace contract (decision F42): a private home whose
@@ -33,11 +38,21 @@ export type FakeAccount = {
   status: string;
   alias: string | null;
   word_id: string;
+  /** The provider's identity Composio keeps for it (a mail address, a
+   * login); only Lazurio's build prints it. */
+  display_name?: string;
 };
 
 export type FakeComposioState = {
   signedIn: boolean;
   removeYes: boolean;
+  /** Lazurio's build (decision F42, addendum (3)): `connections list`
+   * prints every account's id, its alias (null for none) and its
+   * `display_name` where it has one. */
+  lazurioBuild?: boolean;
+  /** What `--version` prints: by default the build's where `lazurioBuild`,
+   * else 0.4.1 (Composio's own CLI). */
+  version?: string;
   next: number;
   accounts: FakeAccount[];
   /** The preview's stand-in: a link's account is active at once. */
@@ -45,6 +60,17 @@ export type FakeComposioState = {
   /** The current organization `whoami` names: `First` by default, none
    * where null. */
   organization?: string | null;
+  /** The account's organizations `orgs list` prints, `organization` the
+   * current one by its name; `orgs switch --org-id` makes one current. With
+   * `created_at`, as Lazurio's build prints it from 0.4.3-lazurio.3 on. */
+  organizations?: { id: string; name: string; created_at?: string }[];
+  /** `orgs switch` fails, as a CLI that cannot reach Composio would. */
+  switchFails?: boolean;
+  /** The key of the sign-in `login --no-wait` started, which `login --poll`
+   * completes once `approve` in the state's directory holds it. */
+  pendingLogin?: string;
+  /** A factor on the schedule of `login --poll` (1: the CLI's own). */
+  pollScale?: number;
 };
 
 /** Executor's console token: it may reach the fake Executor only. */
@@ -84,6 +110,8 @@ const toolkits = [
   "github",
   "linear",
   "todoist",
+  // Composio has it; Lazurio's catalog does not (#534).
+  "wispr_flow",
 ].map((slug) => ({
   name: slug,
   slug,
@@ -100,6 +128,10 @@ export type IntegrationsWorld = Readonly<{
   executor: FakeExecutor;
   /** The Executor host the Launchpad gets: the fake's port, this account. */
   executorHost: (owned?: boolean) => ExecutorEndpoint;
+  /** Holds every proof of Executor's listener from now until `release`, as
+   * a slow `lsof` on a busy Environment would; `held` counts the proofs
+   * that wait. */
+  holdListener: () => Readonly<{ held: () => number; release: () => void }>;
 }>;
 
 export async function integrationsWorld(
@@ -141,6 +173,7 @@ export async function integrationsWorld(
   await chmod(join(control, "auth.json"), 0o600);
   const executor = await startFakeExecutor(tokenCanary, options.executorSeed);
   const uid = process.getuid?.() ?? 0;
+  let gate: { opened: Promise<void>; waiting: number } | null = null;
   return {
     home,
     path: bin,
@@ -149,8 +182,32 @@ export async function integrationsWorld(
       dataDir: join(home, ".executor"),
       port: executor.port,
       uid,
-      ownsListener: async () => owned,
+      ownsListener: async () => {
+        const held = gate;
+        if (held !== null) {
+          held.waiting += 1;
+          await held.opened;
+        }
+        return owned;
+      },
     }),
+    holdListener: () => {
+      let open = () => {};
+      const held = {
+        opened: new Promise<void>((resolve) => {
+          open = resolve;
+        }),
+        waiting: 0,
+      };
+      gate = held;
+      return {
+        held: () => held.waiting,
+        release: () => {
+          if (gate === held) gate = null;
+          open();
+        },
+      };
+    },
   };
 }
 
@@ -277,15 +334,45 @@ export async function worldLaunchpad(
     /** The tools switched on for agents (composio, wacli…). */
     tools?: readonly string[];
     seams?: Partial<IntegrationsSeams>;
+    /** A Remote Environment's Folder instead of a computer's: its preset,
+     * its Machine binding (without an entry, so the Launchpad keeps the
+     * local token) and the Organization root it owns, by slug and display
+     * name. */
+    handover?: Readonly<{
+      preset: PresetName;
+      machine: MachineBinding;
+      organization?: Readonly<{ slug: string; displayName: string }>;
+    }>;
   }> = {},
 ) {
   const folder = join(parent, "Lazurio");
-  await initializeFolder(
-    folder,
-    presetProfile("local", executionOs(process.platform), {
-      locale: options.locale ?? "en",
-    }),
+  const profile = presetProfile(
+    options.handover?.preset ?? "local",
+    executionOs(process.platform),
+    { locale: options.locale ?? "en" },
   );
+  if (options.handover === undefined) await initializeFolder(folder, profile);
+  else {
+    await mkdir(join(folder, "organizations"), {
+      recursive: true,
+      mode: 0o700,
+    });
+    if (options.handover.preset === "hosted-personal")
+      await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+    await initializeHandoverFolder(folder, {
+      preset: options.handover.preset,
+      machine: options.handover.machine,
+      profile,
+    });
+    const organization = options.handover.organization;
+    if (organization !== undefined)
+      await writeOrganization(folder, organization.slug, {
+        slug: organization.slug,
+        state: "current",
+        modules: [],
+        displayName: organization.displayName,
+      });
+  }
   if (options.tools !== undefined && options.tools.length > 0) {
     const updated = await updateTools(folder, 1, [...options.tools].sort());
     if (updated.kind !== "updated") throw new Error("Tools not recorded");
