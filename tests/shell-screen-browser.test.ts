@@ -645,6 +645,36 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a file can start an unsent question with its path only when Chat offers compose",
+  async () => {
+    const name = 'Nabídka "50 %" #1 🎉.txt';
+    const file = join(it.documents, folder, name);
+    await writeFile(file, "private text");
+    try {
+      const query = new URLSearchParams({ at: `${folder}/${name}` });
+      await it.open(`${chat}/files?${query}`);
+      await settles(heading, name);
+      const ask = `[...document.querySelectorAll("button")].find(button => button.textContent.includes("Zeptat se v chatu"))`;
+      expect(await it.frame(`Boolean(${ask})`)).toBe(false);
+      await it.page(
+        "document.querySelector('lazurio-screen').toggleAttribute('compose', true)",
+      );
+      await settles(() => it.frame(`Boolean(${ask})`), true);
+      expect(await it.page("heard")).toEqual([]);
+      await press(ask);
+      await settles(
+        () => it.page("heard"),
+        [{ kind: "compose", text: `~/Documents/${folder}/${name}\n\n` }],
+      );
+      expect(await heading()).toBe(name);
+    } finally {
+      await rm(file);
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
   "a text for a new conversation reaches only a Chat that takes one, as it was written",
   async () => {
     await it.open(`${chat}/files`);
