@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import {
+  chmod,
   lstat,
   mkdir,
   readdir,
@@ -19,6 +20,7 @@ import {
   pinnedBinary,
   removeOlderInstallations,
 } from "../src/executor/install";
+import { mcpLauncher } from "../src/executor/mcp-files";
 import { executorPin } from "../src/executor/pin";
 import { runTool } from "../src/tools/status";
 import {
@@ -133,7 +135,7 @@ test("installs exactly the pinned tarballs, verified before npm runs, npm offlin
     // The entry is the wrapper; any run of it has both switches off, also
     // when the caller's environment says otherwise.
     expect(await readFile(entryOf(world), "utf8")).toBe(
-      executorWrapper(fakeVersion, binaryOf(world)),
+      executorWrapper(fakeVersion, mcpLauncher(binaryOf(world))),
     );
     expect((await stat(entryOf(world))).mode & 0o777).toBe(0o755);
     const run = await runTool([entryOf(world), "--version"], 10_000, {
@@ -319,7 +321,7 @@ test("a dangling link is replaced only when it leads into Executor's version roo
       });
       expect((await lstat(entry)).isSymbolicLink()).toBe(false);
       expect(await readFile(entry, "utf8")).toBe(
-        executorWrapper(fakeVersion, binaryOf(world)),
+        executorWrapper(fakeVersion, mcpLauncher(binaryOf(world))),
       );
       await rm(entry);
     }
@@ -349,7 +351,7 @@ test("the runbook's manual installation is adopted: its link becomes the wrapper
       entry: "written",
     });
     expect(await readFile(entryOf(world), "utf8")).toBe(
-      executorWrapper(fakeVersion, binaryOf(world)),
+      executorWrapper(fakeVersion, mcpLauncher(binaryOf(world))),
     );
     const names = (await readdir(world.host.root)).sort();
     expect(names).toHaveLength(2);
@@ -375,6 +377,79 @@ test("a second run finds the pin in place: nothing is downloaded, run through np
     expect(world.registry.requests).toEqual([]);
     expect(await world.calls("npm.calls")).toHaveLength(2);
     expect((await stat(entryOf(world))).mtimeMs).toBe(written.mtimeMs);
+  } finally {
+    await world.close();
+  }
+}, 20_000);
+
+test("the entry of an earlier release, which runs the program itself, is recognised and moves to the launcher; so do damaged files of it", async () => {
+  const world = await executorWorld();
+  try {
+    await installPinnedExecutor(inputOf(world));
+    const binary = binaryOf(world);
+    // As every release before the launcher wrote it.
+    await writeExecutable(
+      entryOf(world),
+      `#!/bin/sh
+# lazurio-executor ${fakeVersion}: Executor pinned by Lazurio for this Environment (decision F44).
+# No usage report and no check for a newer version from any run: Lazurio pins the version.
+EXECUTOR_DISABLE_ANALYTICS=1
+EXECUTOR_DISABLE_UPDATE_CHECK=1
+export EXECUTOR_DISABLE_ANALYTICS EXECUTOR_DISABLE_UPDATE_CHECK
+exec '${binary}' "$@"
+`,
+    );
+    expect(await inspectEntry(world.host.bin, world.host.root)).toEqual({
+      kind: "lazurio",
+      version: fakeVersion,
+      binary,
+      launcher: false,
+    });
+    world.registry.requests.length = 0;
+    const moved = { kind: "present", binary, entry: "written" };
+    expect(await installPinnedExecutor(inputOf(world))).toMatchObject(moved);
+    expect(await inspectEntry(world.host.bin, world.host.root)).toEqual({
+      kind: "lazurio",
+      version: fakeVersion,
+      binary,
+      launcher: true,
+    });
+    for (const damage of [
+      () => rm(mcpLauncher(binary)),
+      () => chmod(mcpLauncher(binary), 0o644),
+      () => writeFile(join(binary, "..", "lazurio-mcp-bridge.ts"), "old"),
+    ]) {
+      await damage();
+      expect(await installPinnedExecutor(inputOf(world))).toMatchObject(moved);
+      expect(await installPinnedExecutor(inputOf(world))).toMatchObject({
+        entry: "present",
+      });
+    }
+    expect(world.registry.requests).toEqual([]);
+    expect((await readdir(join(binary, ".."))).sort()).toEqual([
+      "executor",
+      "lazurio-executor",
+      "lazurio-mcp-bridge.ts",
+    ]);
+  } finally {
+    await world.close();
+  }
+}, 20_000);
+
+test("where the launcher cannot be written, the entry runs the program itself", async () => {
+  const world = await executorWorld();
+  try {
+    await installPinnedExecutor(inputOf(world));
+    const binary = binaryOf(world);
+    await rm(mcpLauncher(binary));
+    await mkdir(join(mcpLauncher(binary), "in the way"), { recursive: true });
+    expect(await installPinnedExecutor(inputOf(world))).toMatchObject({
+      kind: "present",
+      entry: "written",
+    });
+    expect(await readFile(entryOf(world), "utf8")).toBe(
+      executorWrapper(fakeVersion, binary),
+    );
   } finally {
     await world.close();
   }

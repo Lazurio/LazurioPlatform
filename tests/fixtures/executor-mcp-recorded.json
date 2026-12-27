@@ -1,0 +1,2161 @@
+{
+  "a session: requests, JSON and streamed answers, an error": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "method": "tools/list",
+          "params": {}
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "two",
+        "result": {
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "progressToken": 5
+            },
+            "name": "execute",
+            "arguments": {
+              "code": "1"
+            }
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 3,
+        "result": {
+          "as": "json"
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/message",
+        "params": {
+          "n": 1
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 4,
+        "result": {
+          "as": "batch"
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 5,
+        "error": {
+          "code": -32601,
+          "message": "Method not found"
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "tools/list",
+          "params": {}
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": "two",
+          "method": "tools/call",
+          "params": {
+            "_meta": {
+              "progressToken": 5
+            },
+            "name": "execute",
+            "arguments": {
+              "code": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "method": "test/json"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 4,
+          "method": "test/batch"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 5,
+          "method": "test/error"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "streaming: progress before the answer": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/progress",
+        "params": {
+          "progressToken": 5,
+          "progress": 1
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/progress",
+        "params": {
+          "progressToken": 5,
+          "progress": 2
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/progress",
+        "params": {
+          "progressToken": 5,
+          "progress": 3
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "done": true
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/progress"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "the event stream's framing": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/a"
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/b"
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "text": "Příliš žluťoučký 🐎"
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/framing"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "the server's own notifications and requests": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/tools/list_changed"
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 900,
+        "method": "roots/list"
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "notified": true
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "method": "tools/list",
+          "params": null
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/notify"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 900,
+          "result": {
+            "roots": []
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "tools/list"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "elicitation inside a call": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "ask-1",
+        "method": "elicitation/create",
+        "params": {
+          "message": "Allow?",
+          "requestedSchema": {
+            "type": "object",
+            "properties": {}
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "answered": {
+            "action": "accept",
+            "content": {
+              "yes": true
+            }
+          }
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/elicit"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": "ask-1",
+          "result": {
+            "action": "accept",
+            "content": {
+              "yes": true
+            }
+          }
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "cancelling a call": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "error": {
+          "code": -32800,
+          "message": "cancelled",
+          "data": {
+            "by": "client"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "method": "tools/list",
+          "params": null
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/slow"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/cancelled",
+          "params": {
+            "requestId": 1,
+            "reason": "user"
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "tools/list"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "large payloads both ways": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "text": "žžžžž… (4194304)"
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "length": 4194371
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "what is not JSON-RPC on stdin is dropped": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "crlf",
+        "result": {
+          "method": "a",
+          "params": null
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "split",
+        "result": {
+          "method": "b",
+          "params": {
+            "_meta": {
+              "progressToken": "t",
+              "x": 1
+            },
+            "y": 2
+          }
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": "crlf",
+          "method": "a"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 7,
+          "error": {
+            "code": 1,
+            "message": "m"
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": "split",
+          "method": "b",
+          "params": {
+            "_meta": {
+              "progressToken": "t",
+              "x": 1
+            },
+            "y": 2
+          }
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "the standing stream drops, is refused once and comes back": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "dropped": true
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/tools/list_changed"
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 900,
+        "method": "roots/list"
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "notified": true
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/drop-standing",
+          "params": {
+            "refuse": true
+          }
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "test/notify"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "a stream with event ids is resumed": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": "resumable",
+        "result": {
+          "replayed": true
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": "resumable",
+          "method": "test/resume"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": "resume-7",
+        "body": {}
+      }
+    ],
+    "exit": 0
+  },
+  "an answer that breaks off: the session goes on": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "method": "notifications/before"
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 2,
+        "result": {
+          "method": "tools/list",
+          "params": null
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/drop-answer"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "tools/list"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "an expired session ends the command": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      },
+      {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "expired": true
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/expire"
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "method": "tools/list"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "a failing server ends the command": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/500"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "an answer of another type ends the command": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/plain"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "the daemon stops during a session": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      }
+    ],
+    "exit": 0
+  },
+  "stdin closes during a call": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/never"
+        }
+      }
+    ],
+    "exit": 0
+  },
+  "SIGTERM during a call": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "method": "test/never"
+        }
+      }
+    ],
+    "exit": 130
+  },
+  "SIGINT at rest": {
+    "stdout": [
+      {
+        "jsonrpc": "2.0",
+        "id": 0,
+        "result": {
+          "protocolVersion": "2025-06-18",
+          "capabilities": {},
+          "serverInfo": {
+            "name": "scripted",
+            "version": "1"
+          }
+        }
+      }
+    ],
+    "http": [
+      {
+        "health": true,
+        "credential": false
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": null,
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 0,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "elicitation": {}
+            },
+            "clientInfo": {
+              "name": "test",
+              "version": "1"
+            }
+          }
+        }
+      },
+      {
+        "method": "POST",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "application/json, text/event-stream",
+        "contentType": "application/json",
+        "lastEventId": null,
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/initialized"
+        }
+      },
+      {
+        "method": "GET",
+        "path": "/mcp",
+        "host": "localhost:port",
+        "authorized": true,
+        "session": "session-1",
+        "protocol": null,
+        "accept": "text/event-stream",
+        "contentType": null,
+        "lastEventId": null,
+        "body": {}
+      }
+    ],
+    "exit": 130
+  }
+}

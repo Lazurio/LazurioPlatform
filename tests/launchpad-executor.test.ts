@@ -1,5 +1,5 @@
 import { expect, spyOn, test } from "bun:test";
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -275,6 +275,7 @@ const runningStatus: ExecutorStatus = {
   installed: "1.6.10",
   address: "127.0.0.1:4789",
   entry: "lazurio",
+  mcp: "bridge",
   service: "running",
   settings: "current",
   answering: true,
@@ -356,6 +357,46 @@ test("the start sets Executor up once from each state Lazurio's setup moves on, 
     await older.close();
   }
 }, 90_000);
+
+test("the start moves a running Executor's entry of an earlier release to the launcher and leaves the service, the agents and the program alone", async () => {
+  const world = await executorWorld();
+  try {
+    await executorSetup(world.host);
+    const entry = join(world.host.bin, "executor");
+    const current = await readFile(entry, "utf8");
+    await writeExecutable(
+      entry,
+      current.replace("/lazurio-executor'", "/executor'"),
+    );
+    expect(await executorStatus(world.host)).toMatchObject({
+      state: "running",
+      mcp: "program",
+    });
+    world.registry.requests.length = 0;
+    const before = {
+      systemctl: (await world.calls("systemctl.calls")).length,
+      npm: await world.calls("npm.calls"),
+    };
+    const routes = createExecutorRoutes({ host: () => world.host });
+    expect(await routes.atStart()).toBe(true);
+    await routes.settled();
+    expect(await executorStatus(world.host)).toMatchObject({
+      state: "running",
+      mcp: "bridge",
+    });
+    expect(await readFile(entry, "utf8")).toBe(current);
+    expect(world.registry.requests).toEqual([]);
+    expect(await world.calls("npm.calls")).toEqual(before.npm);
+    expect(
+      (await world.calls("systemctl.calls"))
+        .slice(before.systemctl)
+        .every((line) => line.startsWith("--user show ")),
+    ).toBe(true);
+    expect(await routes.atStart()).toBe(false);
+  } finally {
+    await world.close();
+  }
+}, 30_000);
 
 test("the start sets up nothing that runs, conflicts, is not Lazurio's here or is a newer pin's", async () => {
   const cases: readonly (readonly [

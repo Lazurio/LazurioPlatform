@@ -1022,11 +1022,20 @@ Remote Environments on Linux only; on this computer it is the second wave
   `npm-missing` or `node-missing`, before any download.
 - **Entry**: `~/.local/bin/executor` is Lazurio's marked wrapper; it sets
   `EXECUTOR_DISABLE_ANALYTICS=1` and `EXECUTOR_DISABLE_UPDATE_CHECK=1` for every run
-  and runs `~/.local/share/executor-cli/<version>/lib/node_modules/executor-<target>/bin/executor`.
+  and runs `~/.local/share/executor-cli/<version>/lib/node_modules/executor-<target>/bin/executor`
+  through Lazurio's launcher beside it (`lazurio-executor`, `src/executor/mcp-files.ts`).
   A link into `~/.local/share/executor-cli/` (the runbook's manual link, or one left
   dangling by a removed older pin) is replaced; any other entry is a conflict and is
   never touched, also a dangling link that leads anywhere else. A wrapper of a newer
   pin is never replaced.
+- **`executor mcp`** (`src/executor/mcp-bridge.ts`, F44's addendum of 2026-12-27): with
+  exactly that argument and the pinned version's daemon answering on `127.0.0.1:4789`,
+  the launcher runs a small bridge with the Bun inside the pinned program instead of
+  loading all of Executor; in every other case, and in any doubt before the session
+  starts, it runs the program with the caller's arguments. `ps` shows
+  `executor --smol … lazurio-mcp-bridge.ts run <version> 4789`. A new pin records the
+  program's own exchanges again (`tests/fixtures/executor-mcp-record.ts`) before the
+  bridge is accepted for it.
 - **Service** (`src/executor/service.ts`): Executor's own unit
   `sh.executor.daemon.service`, written by `executor install` (`127.0.0.1:4789`,
   data in `~/.executor`), and Lazurio's drop-in
@@ -1045,7 +1054,7 @@ Remote Environments on Linux only; on this computer it is the second wave
   not Lazurio's, never changed), `absent` (not installed), `unknown`. Running chats
   keep their tools; new chats see `executor`.
 - **States** (`src/executor/flow.ts`, `kind: "executor-status"` with `version`,
-  `installed`, `address`, `entry`, `service`, `settings`, `answering`, `linger`,
+  `installed`, `address`, `entry`, `mcp` (`bridge` or `program`), `service`, `settings`, `answering`, `linger`,
   `agents`): `running`, `not-installed`, `outdated`, `not-running`, `incomplete`,
   `conflict`, or `unsupported` with `reason` (`workstation`, `handover-unreadable`,
   `not-operator`); a setup that stopped adds `failure` (`stage`: `preflight`,

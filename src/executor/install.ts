@@ -20,6 +20,12 @@ import { fetchOfficial, type InstallFetch } from "../tools/install";
 import { resolveOnPath, type ToolRunner, versionOf } from "../tools/status";
 import { compareVersions } from "../update/version";
 import {
+  mcpFilesCurrent,
+  mcpLauncher,
+  programOf,
+  writeMcpFiles,
+} from "./mcp-files";
+import {
   type ExecutorPin,
   type ExecutorTarball,
   type ExecutorTarget,
@@ -41,7 +47,9 @@ import {
 // Agents and the service run the program itself: the standard entry
 // `~/.local/bin/executor` (decision 0161 point 6) is a small wrapper Lazurio
 // writes, marked as its own, that turns Executor's analytics and its check
-// for a newer version off and runs the pinned program, so no run of this
+// for a newer version off and runs the pinned program through Lazurio's
+// launcher beside it (`mcp-files.ts`: exactly `executor mcp` goes to the
+// running daemon without loading the program), so no run of this
 // Environment's `executor`, a version probe or `executor mcp` included, calls
 // home, and nothing needs Node once it is installed. A link
 // `~/.local/bin/executor` into `~/.local/share/executor-cli/` (the runbook's
@@ -97,12 +105,14 @@ export type ExecutorEntry =
   /** A link into the version root, dangling or not (the runbook's manual
    * layout, a removed older pin): Lazurio replaces it with its wrapper. */
   | Readonly<{ kind: "replaceable" }>
-  /** Lazurio's wrapper; `version` and `binary` are null when its text is not
-   * of this release's form. */
+  /** Lazurio's wrapper; `version` and `binary` (the program, whether the
+   * wrapper runs it itself or through the launcher) are null when its text is
+   * not of this release's form. */
   | Readonly<{
       kind: "lazurio";
       version: string | null;
       binary: string | null;
+      launcher: boolean;
     }>
   /** Anything else, `~/.local` or `~/.local/bin` that is not a directory
    * included: never replaced. */
@@ -142,9 +152,12 @@ export const pinnedBinary = (
 
 const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
 
-/** The text of `~/.local/bin/executor`. Both variables are set for every run,
- * whatever the caller's environment says. */
-export function executorWrapper(version: string, binary: string): string {
+/** The text of `~/.local/bin/executor`, which runs `command`: the launcher,
+ * or the program itself where the launcher could not be written and in
+ * releases before it. Both variables are set for every run, whatever the
+ * caller's environment says. Earlier releases accept only this form, so it
+ * stays as it is. */
+export function executorWrapper(version: string, command: string): string {
   return [
     "#!/bin/sh",
     `${wrapperMarker}${version}: Executor pinned by Lazurio for this Environment (decision F44).`,
@@ -152,27 +165,28 @@ export function executorWrapper(version: string, binary: string): string {
     "EXECUTOR_DISABLE_ANALYTICS=1",
     "EXECUTOR_DISABLE_UPDATE_CHECK=1",
     "export EXECUTOR_DISABLE_ANALYTICS EXECUTOR_DISABLE_UPDATE_CHECK",
-    `exec ${quote(binary)} "$@"`,
+    `exec ${quote(command)} "$@"`,
     "",
   ].join("\n");
 }
 
-/** The version and program of a wrapper of exactly this release's form. */
+/** The version and program of a wrapper of exactly this form. */
 function parseWrapper(
   text: string,
-): Readonly<{ version: string | null; binary: string | null }> {
+): Omit<Extract<ExecutorEntry, { kind: "lazurio" }>, "kind"> {
   const version = new RegExp(`^${wrapperMarker}(\\S+): `, "m").exec(
     text.split("\n")[1] ?? "",
   )?.[1];
   const exec = /^exec '((?:[^']|'\\'')*)' "\$@"$/m.exec(text)?.[1];
-  const binary = exec?.replaceAll(`'\\''`, "'");
+  const command = exec?.replaceAll(`'\\''`, "'");
   if (
     version === undefined ||
-    binary === undefined ||
-    text !== executorWrapper(version, binary)
+    command === undefined ||
+    text !== executorWrapper(version, command)
   )
-    return { version: null, binary: null };
-  return { version, binary };
+    return { version: null, binary: null, launcher: false };
+  const binary = programOf(command);
+  return { version, binary, launcher: command !== binary };
 }
 
 async function readHead(path: string, bytes: number): Promise<string | null> {
@@ -238,9 +252,11 @@ export async function inspectEntry(
   return { kind: "lazurio", ...parseWrapper(text) };
 }
 
-/** `~/.local/bin/executor` as the wrapper of `binary`: written when absent,
- * replaceable or another wrapper of Lazurio; left alone (`conflict`) when it
- * is anything else, also when it became something else meanwhile. */
+/** `~/.local/bin/executor` as the wrapper of `binary` through the launcher
+ * beside it, whose files are written first: written when absent, replaceable
+ * or another wrapper of Lazurio; left alone (`conflict`) when it is anything
+ * else, also when it became something else meanwhile. Where the launcher
+ * cannot be written, the wrapper runs the program itself. */
 export async function ensureExecutorEntry(
   bin: string,
   root: string,
@@ -249,13 +265,19 @@ export async function ensureExecutorEntry(
 ): Promise<"written" | "present" | "conflict"> {
   const current = await inspectEntry(bin, root);
   if (current.kind === "foreign") return "conflict";
-  const wanted = executorWrapper(version, binary);
   if (
     current.kind === "lazurio" &&
     current.version === version &&
-    current.binary === binary
+    current.binary === binary &&
+    current.launcher &&
+    (await mcpFilesCurrent(version, binary))
   )
     return "present";
+  const command = await writeMcpFiles(version, binary).then(
+    () => mcpLauncher(binary),
+    () => binary,
+  );
+  const wanted = executorWrapper(version, command);
   const entry = join(bin, "executor");
   await mkdir(bin, { recursive: true, mode: 0o755 });
   const temporary = join(
@@ -618,6 +640,10 @@ async function placePinned(
       await writeFile(join(staging, installMarker), markerOf(pin, target), {
         mode: 0o600,
         flag: "wx",
+      });
+      // Before the switch: the entry of the same version may name them.
+      await writeMcpFiles(pin.version, pinnedBinary(input.root, target, pin), {
+        at: staged,
       });
       const prefix = pinnedPrefix(input.root, pin);
       if (

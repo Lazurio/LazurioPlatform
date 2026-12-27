@@ -18,6 +18,7 @@ import {
   pinnedBinary,
   removeOlderInstallations,
 } from "./install";
+import { mcpFilesCurrent } from "./mcp-files";
 import {
   type ExecutorPin,
   executorAddress,
@@ -132,6 +133,10 @@ export type ExecutorFacts = Readonly<{
   /** Always the loopback address: the service listens nowhere else. */
   address: string;
   entry: "lazurio" | "missing" | "conflict";
+  /** What `executor mcp` runs while the daemon answers: the small bridge, or
+   * the whole program (an entry of an earlier release, a launcher that could
+   * not be written). Both work, so it changes no state. */
+  mcp: "bridge" | "program";
   service: ExecutorService;
   /** Lazurio's drop-in of the service. */
   settings: "current" | "missing" | "different";
@@ -232,6 +237,7 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
   let installed: string | null = null;
   let binary: string | null =
     target === undefined ? null : pinnedBinary(host.root, target, pin);
+  let mcp: ExecutorFacts["mcp"] = "program";
   if (
     entry.kind === "lazurio" &&
     entry.version !== null &&
@@ -242,6 +248,13 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
   ) {
     installed = entry.version;
     binary = entry.binary;
+    // The files of a newer release are that release's to judge.
+    if (
+      entry.launcher &&
+      (older(pin.version, entry.version) ||
+        (await mcpFilesCurrent(entry.version, entry.binary)))
+    )
+      mcp = "bridge";
   }
   const service =
     binary === null
@@ -272,6 +285,7 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
         : entry.kind === "lazurio" && installed !== null
           ? ("lazurio" as const)
           : ("missing" as const),
+    mcp,
     service: serviceWord(service),
     settings: service?.settings ?? "missing",
     answering: service?.answering ?? false,
