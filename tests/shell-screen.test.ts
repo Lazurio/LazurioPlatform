@@ -170,7 +170,11 @@ describe("the screen protocol", () => {
   });
 
   test("the frame's address is the current Environment's Launchpad", () => {
-    expect(screenPagePaths).toEqual(["/screen/files", "/screen/apps"]);
+    expect(screenPagePaths).toEqual([
+      "/screen/files",
+      "/screen/apps",
+      "/screen/connections",
+    ]);
     expect(screenFrameSource(shellOf(), `${chat}/x`, "files")?.href).toBe(
       `${launchpad}/screen/files`,
     );

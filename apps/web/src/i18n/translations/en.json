@@ -161,5 +161,184 @@
       "name"
     ]
   ],
-  "744985ab3a0d1e4e": "Cancel"
+  "744985ab3a0d1e4e": "Cancel",
+  "d35254d57d471af6": "Integrations",
+  "99dc2bc33b72657d": "Accounts",
+  "b93d7d26051783d3": "How it works",
+  "fe39aead201acfe6": "All agents of this Environment use the connected account.",
+  "5bb63ca3e0077c3a": "You sign in to the Application with your Lazurio account. The sign-in stays in this Environment.",
+  "cf28759a114cf4d7": [
+    "It connects directly: you sign in at ",
+    [
+      "name"
+    ],
+    ". The sign-in stays in this Environment."
+  ],
+  "671e005187e3bb8c": "It connects through Composio, a service of another company, which holds the sign-in. You sign in to Composio first.",
+  "aac56a88ef5f31d2": "It connects through Composio, a service of another company, which holds the sign-in.",
+  "d48c728e9a86e579": [
+    "The tool ",
+    [
+      "tool"
+    ],
+    " of this Environment serves it. You change its sign-in in the tools."
+  ],
+  "714e8f10b64ff29a": [
+    "It connects with the tool ",
+    [
+      "tool"
+    ],
+    " of this Environment."
+  ],
+  "2415dbf39cc5d418": "It signs in through a company app, which an Admin of the Organization sets up once for everybody.",
+  "0f99e0f9a32ee7db": "Composio is a service of another company. In an Organization its Admin allows it.",
+  "9298ad020fe55228": "Nothing in this Environment connects it.",
+  "739bc53e56694bf4": "It lets in only selected programs. Ask an agent in Claude Code or Codex to connect it; it is not shown here.",
+  "23fff7018c58fda9": "Writing works only when an agent connects it in Claude Code or Codex. That is not shown here.",
+  "54696ff0d5fe1b8e": "Connect",
+  "99d47886a56b92c6": "You sign in to it once and then connect further apps from here.",
+  "01027413e2544f0c": "Another company runs it. It holds the sign-ins of the apps you connect through it.",
+  "b518ba7d2e786b3e": "You do not have to have it. The other apps connect without it.",
+  "bcb402102ef893b9": "What is it?",
+  "e5927c07a419c262": "What is Composio?",
+  "beed6c22990cf939": [
+    "A service that joins Lazurio with apps it cannot connect by itself. Apps of this list that go through it: ",
+    [
+      "count"
+    ],
+    "."
+  ],
+  "1219b3daad464ccf": "A service that joins Lazurio with apps it cannot connect by itself, such as Outlook, Slack or Trello.",
+  "1b6bcf7ef4d56e50": "It is off here. In an Organization its Admin allows it.",
+  "10da7d087cc8511f": "Close",
+  "0f44c2e0617bd9c2": "Account without a name",
+  "efe494823426a7f9": "Sign in again",
+  "f7fb3d2fbe739eec": "Finish",
+  "c692c133fd042255": "Disconnect",
+  "86a99c2fdac34df7": "Manage",
+  "d49482589fd0dee7": "+ Account",
+  "3e8abe547668066d": "Open the tools",
+  "70a487ed4333624d": "What it needs",
+  "1da469c629fc3dbf": "Connect again",
+  "be53fcb88a74fd09": "Edit",
+  "7c16da895b8f6c2a": "Update",
+  "c67f4d709e4519f6": "The connections could not be read.",
+  "5430f6b2fdc30446": "Open Integrations",
+  "c5ffa9540cff7aa3": "This app is not among the integrations.",
+  "bb451a540ee6aba9": "Check the connections",
+  "d4fd34a7dc28ad2b": "Search apps",
+  "41e06925933efc89": "Checking the connections…",
+  "861ca0e8903bf8c9": "The connections could not be read again. You see how they stood before.",
+  "406334700447a3b2": "The tools of this Environment could not be read.",
+  "1a18538581271533": "Direct connections could not be read. New ones cannot be made now.",
+  "b413ea62842e2dfc": "Connections through Composio could not be read.",
+  "ef515d5620dec7df": "Which Applications of the Organization you may use could not be verified.",
+  "6ec964754de2f808": "Reading the connections…",
+  "cb5e33098e07a648": [
+    "Apps found: ",
+    [
+      "count"
+    ]
+  ],
+  "189f0ba3e3edc4ca": "Search results",
+  "9a38adbf0fc9d21a": "Your connections",
+  "a6945342bd129f76": "Cannot be verified now",
+  "757120ac52be1d5f": "Whether these are connected could not be told now. What you connected stays connected.",
+  "5c6c9c1200507768": [
+    "Show all (",
+    [
+      "count"
+    ],
+    ")"
+  ],
+  "7349dd9d050abcc2": "What to connect?",
+  "83d3274ac358f073": "Add more",
+  "a2771901b7b37388": "Field of the apps",
+  "f4f035037ac532aa": "Did you not find an app?",
+  "43cdbce5d6c45699": "If it has an MCP server, you can add it.",
+  "789bb57bf5468137": "Composio may have it. If it has an MCP server, you can add it.",
+  "1e0b748d31293258": "An own MCP server cannot be added now: direct connections do not work in this Environment.",
+  "53fc9eb17731638e": "Search in Composio",
+  "d5018072aae29407": "Add an own MCP server",
+  "4059c17d167ecc56": "Your Organization's Applications",
+  "a8a38d63c2ea61a0": "Mail and calendar",
+  "eabbcbffe1823d7f": "Communication",
+  "551e472731923f02": "Documents and files",
+  "70ec804689c986a6": "Projects and tasks",
+  "483ab8e35e5cf3a4": "Sales and CRM",
+  "9cf081dbd1cf227d": "Development",
+  "01dbb550592e3abf": "Marketing",
+  "c383bd973a731291": "Finance",
+  "1ba73c78066f8f9d": "Other",
+  "9b9d5d0fde9affc6": "Your own MCP servers",
+  "479399190a553894": "Organization",
+  "87b9a691320a0874": "Mail",
+  "2f0785ddbef95e07": "Documents",
+  "ecba5df38e97ffdd": "Projects",
+  "1753a59631047767": "Sales",
+  "522719c640c15e2e": "Your own",
+  "e8a0a5d48277d3d9": [
+    [
+      "name"
+    ],
+    " · sign-in expired"
+  ],
+  "ff3140ce52a19808": [
+    [
+      "name"
+    ],
+    " · sign-in not finished"
+  ],
+  "dd930d95f9993186": [
+    [
+      "name"
+    ],
+    " · does not work"
+  ],
+  "b18f0e7202215ea1": [
+    [
+      "name"
+    ],
+    " · cannot be verified now"
+  ],
+  "88cc9b4c88bd7f45": [
+    [
+      "name"
+    ],
+    " · extra, not used"
+  ],
+  "f3f59a25e91d8796": [
+    "Connected with the tool ",
+    [
+      "tool"
+    ]
+  ],
+  "923433741e1c10a2": "Connected",
+  "3b2bc8d43bde36b8": "Composio is connected, but agents do not use it: it is off in the tools.",
+  "649262eb5e1f6479": "An agent connects it in Claude Code or Codex.",
+  "bcfb6cbce840a317": "Google's company app is not set up yet.",
+  "224032065eddb3ea": "Microsoft's company app is not set up yet.",
+  "485282832937ffe2": "Its company app is not set up yet.",
+  "a0a6f10d28354f6c": "It connects through Composio, which is off here.",
+  "afaead660668424a": "It cannot be connected here.",
+  "9052ec822facbcc8": "Sign-in expired",
+  "8163329a8cb5c22b": "Sign-in not finished",
+  "6b99bc3635144af0": "Agents cannot be connected to it now.",
+  "c4bc1878f175a6a3": "Agents do not use it yet.",
+  "94530ab1f90b94fa": "Connected, but the sign-in will expire",
+  "5ada4dd68270c9ff": "Added",
+  "555a0a2d8f152b5f": [
+    "Connected · tools: ",
+    [
+      "count"
+    ]
+  ],
+  "3d7a303d3e2151e2": "Starting…",
+  "db330a304b3c7a17": "Not connected",
+  "f15e42c56390d9ad": "It could not be started",
+  "44e3b628023e51ae": "Connected. Update it, so that accounts can be disconnected here.",
+  "aba5d5634bdb82a5": "It does not work in the organization of this Environment.",
+  "28814cbc2ec70cd8": "Connected, but agents do not use it: it is off in the tools.",
+  "2dce20e35519f7ec": "A service through which you connect further apps, such as Outlook, Slack or Trello.",
+  "9aab4d009646cee6": "A service for further apps, such as Outlook, Slack or Trello. It is off here."
 }
