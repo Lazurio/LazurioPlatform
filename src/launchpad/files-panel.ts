@@ -10,6 +10,7 @@ import {
   listPath,
   modifiedFormat,
   placeLabel,
+  sameEntries,
   uploadOutcome,
   uploadPath,
   zipName,
@@ -89,6 +90,16 @@ export function createFilesPanel(
   let loading = false;
   let reads = 0;
   let note = "";
+  // The list on the page: its entries, and what else its rows are written
+  // from. Null while the page shows anything but a list. A row reads whether
+  // a download is a plain link only when it is clicked, so that is not here.
+  let drawn: Readonly<{
+    entries: readonly FilesEntry[];
+    folder: string;
+    copy: Copy;
+    locale: "cs" | "en";
+    timeZone: string;
+  }> | null = null;
   const uploads: Upload[] = [];
   let sending = false;
   let dragging = 0;
@@ -288,12 +299,36 @@ export function createFilesPanel(
     return [list];
   }
 
+  // A list that would come out the same stays as it is: a large folder takes
+  // seconds to draw on a slow computer, and the row in focus, a selection
+  // and the scroll position stay with it.
+  function drawList(entries: readonly FilesEntry[], folder: readonly string[]) {
+    const next = {
+      entries,
+      folder: folderKey(folder),
+      copy: options.copy(),
+      locale: options.locale(),
+      timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
+    };
+    if (
+      drawn === null ||
+      drawn.folder !== next.folder ||
+      drawn.copy !== next.copy ||
+      drawn.locale !== next.locale ||
+      drawn.timeZone !== next.timeZone ||
+      !sameEntries(drawn.entries, entries)
+    )
+      body.replaceChildren(...listView(entries, folder));
+    drawn = next;
+  }
+
   function render() {
     const copy = options.copy();
     if (active()) navLink.setAttribute("aria-current", "page");
     else navLink.removeAttribute("aria-current");
     refreshButton.disabled = loading;
-    if (path === null) return;
+    // Away from the page nothing below is seen; the way back draws it.
+    if (path === null || !active()) return;
     const folder = path;
     // The two folders the page serves, the one shown marked.
     places.setAttribute("aria-label", copy.filesPlaces);
@@ -328,13 +363,16 @@ export function createFilesPanel(
       ? zipPath(folder, place)
       : filesHref(folder, place);
     status.textContent = state === null && loading ? copy.filesLoading : note;
+    if (state?.kind === "loaded") {
+      drawList(state.listing.entries, folder);
+      return;
+    }
+    drawn = null;
     if (state === null) {
       body.replaceChildren();
       return;
     }
-    if (state.kind === "loaded")
-      body.replaceChildren(...listView(state.listing.entries, folder));
-    else if (state.kind === "file") {
+    if (state.kind === "file") {
       const callout = element("div", "callout files-callout");
       const download = downloadLink(
         folder,

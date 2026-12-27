@@ -60,6 +60,25 @@ export function filesError(value: unknown): string | null {
   return typeof error === "string" ? error : null;
 }
 
+/** Whether two readings of a folder list the same entries in the same order,
+ * so that the list on the page still stands. */
+export const sameEntries = (
+  one: readonly FilesEntry[],
+  other: readonly FilesEntry[],
+): boolean =>
+  one === other ||
+  (one.length === other.length &&
+    one.every((entry, index) => {
+      const against = other[index];
+      return (
+        against !== undefined &&
+        entry.name === against.name &&
+        entry.kind === against.kind &&
+        entry.size === against.size &&
+        entry.modifiedAt === against.modifiedAt
+      );
+    }));
+
 // The Documents need no `place`: their requests stay as they always were.
 const query = (path: readonly string[], place: FilesPlace) =>
   `path=${encodeURIComponent(path.join("/"))}${place === "documents" ? "" : `&place=${place}`}`;
