@@ -293,6 +293,9 @@ test.skipIf(process.platform === "win32")(
       expect(reads).toBe(0);
       const page = await fetch(`${base}/`, { headers: valid });
       expect(page.status).toBe(503);
+      expect(page.headers.get("content-security-policy")).toBe(
+        "frame-ancestors 'self'",
+      );
       expect(await page.text()).toContain('id="section-recovery"');
       const answer = await fetch(`${base}/api/recovery`, { headers: valid });
       expect([answer.status, (await answer.json()).verdict]).toEqual([
