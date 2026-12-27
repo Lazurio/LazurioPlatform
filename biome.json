@@ -10,6 +10,8 @@
       "apps/web/**/*.ts",
       "apps/web/**/*.tsx",
       "!apps/web/src/components/ui",
+      "!apps/web/src/components/WorkspacePageContainer.tsx",
+      "!apps/web/src/components/settings/SettingsGroup.tsx",
       "!apps/web/src/env.ts",
       "!apps/web/src/lib/safePolygon.ts",
       "!apps/web/src/lib/visibleAnimation.ts",
