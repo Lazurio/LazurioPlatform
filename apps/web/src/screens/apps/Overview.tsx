@@ -146,7 +146,7 @@ export const Overview: AppsPage = ({ titleRef }) => {
 
 /** The personal space is checked with GitHub; while that takes, or where it
  * did not answer, the catalog is read again. */
-function usePersonalspaceReread(
+export function usePersonalspaceReread(
   sources: AppsSources | null,
   refresh: () => void,
 ) {

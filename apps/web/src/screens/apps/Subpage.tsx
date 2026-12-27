@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { type ComponentProps, lazy } from "react";
+import { type ComponentProps, lazy, type ReactNode } from "react";
 import { Notice } from "~/components/Notice";
 import { Page } from "~/components/Page";
 import { Unfinished } from "~/components/Unfinished";
@@ -10,19 +10,26 @@ import { focusRing } from "./look";
 
 const VaultPage = lazy(() => import("../vault/VaultPage"));
 
-/** The way back from a page inside Apps, above its name. */
-function Back() {
-  const gt = useGT();
+/** The way up from a page inside Apps. */
+export function BackLink({
+  children,
+  ...place
+}: Readonly<{ at: string; page: string; children: ReactNode }>) {
   return (
     <PlaceLink
-      at=""
-      page="/"
+      {...place}
       className={`-ms-1 flex w-max items-center gap-1 rounded-md px-1 py-1 text-muted-foreground text-sm hover:text-foreground ${focusRing}`}
     >
       <Icon name="back" size={16} />
-      {gt`Back to Apps`}
+      {children}
     </PlaceLink>
   );
+}
+
+/** The way back from a page inside Apps, above its name. */
+export function Back() {
+  const gt = useGT();
+  return <BackLink at="" page="/">{gt`Back to Apps`}</BackLink>;
 }
 
 /** A page inside Apps. */

@@ -12,11 +12,17 @@ import { launchpadPageUrl, themeValue } from "./new-tab-protocol";
 // DOM, shared by the element, the pages and their tests.
 //
 //   element → page: {type: "lazurio-screen:hello"}
-//                   {type: "lazurio-screen:host", at, lang, dark, theme}
+//                   {type: "lazurio-screen:host", at, lang, dark, theme, compose?}
 //   page → element: {type: "lazurio-screen:ready", version}
 //                   {type: "lazurio-screen:navigate", at}
 //                   {type: "lazurio-screen:close"}
+//                   {type: "lazurio-screen:compose", text}
 //                   {type: "lazurio-screen:unavailable"}
+//
+// `compose` asks the app to open a new conversation with a text ready in its
+// field. The app only prepares it: the person sends it. A page asks only an
+// app that said it can (`compose: true` of `host`), and says nothing but the
+// text: no project, no model, no path.
 //
 // No message carries a session, a token, an address outside the screen or
 // anything of the app's own content.
@@ -50,10 +56,12 @@ export const screenMessage = Object.freeze({
   ready: "lazurio-screen:ready",
   navigate: "lazurio-screen:navigate",
   close: "lazurio-screen:close",
+  compose: "lazurio-screen:compose",
   unavailable: "lazurio-screen:unavailable",
 });
 
 const maxPlace = 8192;
+const maxText = 16_384;
 
 /** What a screen takes over of Chat's look, by the names it has in both: the
  * screen is drawn with the same components and stylesheet as Chat
@@ -129,6 +137,15 @@ export function screenPlace(value: unknown): string | null {
   return /[\u0000-\u001f\u007f]/.test(value) ? null : value;
 }
 
+/** A text for a new conversation: some, of a bounded length, and of ASCII's
+ * control characters only line breaks and tabs. Null for anything else. */
+export function screenText(value: unknown): string | null {
+  if (typeof value !== "string" || value === "" || value.length > maxText)
+    return null;
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: refused here
+  return /[\u0000-\u0008\u000b-\u001f\u007f]/.test(value) ? null : value;
+}
+
 export type ScreenHostMessage = Readonly<{
   type: typeof screenMessage.host;
   at: string;
@@ -136,12 +153,16 @@ export type ScreenHostMessage = Readonly<{
   /** Whether the app shows itself dark. */
   dark: boolean;
   theme: ScreenTheme;
+  /** The app opens a new conversation with a text it is given. Absent where
+   * it does not. */
+  compose?: true;
 }>;
 
 export type ScreenPageMessage =
   | Readonly<{ type: typeof screenMessage.ready; version: number }>
   | Readonly<{ type: typeof screenMessage.navigate; at: string }>
   | Readonly<{ type: typeof screenMessage.close }>
+  | Readonly<{ type: typeof screenMessage.compose; text: string }>
   | Readonly<{ type: typeof screenMessage.unavailable }>;
 
 type Data = Readonly<Record<string, unknown>>;
@@ -164,6 +185,10 @@ export function parseScreenPageMessage(
     }
     case screenMessage.close:
       return { type: screenMessage.close };
+    case screenMessage.compose: {
+      const text = screenText(value.text);
+      return text === null ? null : { type: screenMessage.compose, text };
+    }
     case screenMessage.unavailable:
       return { type: screenMessage.unavailable };
     default:
@@ -192,6 +217,7 @@ export function parseScreenHostMessage(
     lang,
     dark: value.dark,
     theme: screenTheme((role) => theme[role]),
+    ...(value.compose === true ? { compose: true } : {}),
   };
 }
 
@@ -241,7 +267,8 @@ export const screenFrameSource = (
 ): URL | null => launchpadPageUrl(shell, base, screenPagePath(name));
 
 /** What the element says to its page: the place, the language, whether the
- * app is dark and its look as it holds on the element. */
+ * app is dark, its look as it holds on the element and whether it takes a
+ * text for a new conversation. */
 export function screenHostMessageOf(
   input: Readonly<{
     at: string | null;
@@ -249,6 +276,8 @@ export function screenHostMessageOf(
     /** The shell document's language, when the element has no `lang`. */
     locale: "cs" | "en";
     dark: boolean;
+    /** Whether the element has `compose`. */
+    compose: boolean;
     role: (name: string) => string;
   }>,
 ): ScreenHostMessage {
@@ -258,6 +287,7 @@ export function screenHostMessageOf(
     lang: surfaceLanguageOf(input.lang) ?? input.locale,
     dark: input.dark,
     theme: screenTheme(input.role),
+    ...(input.compose ? { compose: true } : {}),
   };
 }
 

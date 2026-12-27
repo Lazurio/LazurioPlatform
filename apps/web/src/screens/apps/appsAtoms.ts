@@ -253,6 +253,14 @@ export async function setStar(
   if (saving().size === 0) appAtomRegistry.refresh(accountAtom);
 }
 
+/** The reads of what the person may do in what the catalog lists. */
+const rights = new Set<Atom.Atom<unknown>>();
+
+/** Asks for the catalog and those rights again. */
+export function askAgain() {
+  for (const atom of [catalogAtom, ...rights]) appAtomRegistry.refresh(atom);
+}
+
 /** What the Launchpad has said so far; null before it said anything. */
 export const sourcesAtom = Atom.make((get): AppsSources | null => {
   const read = get(catalogAtom);
@@ -260,10 +268,16 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
   if (catalog == null) return null;
   const known = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
     Option.getOrUndefined(AsyncResult.value(get(atom)));
+  let asking = false;
   const allowed = <A, E>(
     atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
     none: A,
-  ) => verified(get(atom), none);
+  ) => {
+    rights.add(atom);
+    const answer = get(atom);
+    if (AsyncResult.isInitial(answer)) asking = true;
+    return verified(answer, none);
+  };
   get(storedAtom);
   const saving = get(savingAtom);
   const account = known(accountAtom);
@@ -288,13 +302,15 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
     )
       roles.set(organization, allowed(rolesAtom(key), nobody));
   }
+  const holder =
+    catalog.personalspace === undefined ? null : allowed(holderAtom, null);
   return {
     catalog,
     entry: boot?.entry ?? known(entryAtom) ?? null,
     shell: boot?.shell ?? known(shellAtom) ?? null,
     account,
-    holder:
-      catalog.personalspace === undefined ? null : allowed(holderAtom, null),
+    holder,
+    asking,
     favorites: (group) => favorites.get(group.organization) ?? [],
     saving: (group, key) => saving.has(starId(slugOf(group.organization), key)),
     roles: (group) => roles.get(group.organization) ?? nobody,

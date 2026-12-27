@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Skeleton } from "~/components/ui/skeleton";
 import { placeAtom } from "~/host/host";
+import { newAppPlace } from "./newAppPlace";
 import { Overview } from "./Overview";
 import { Preferences, Skills, Vault } from "./Subpage";
 
@@ -24,6 +25,7 @@ const pages: Readonly<Record<string, AppsPage>> = {
   skills: Skills,
   preferences: Preferences,
   vault: Vault,
+  new: lazy(() => import("./NewAppPage")),
 };
 
 /** Apps: every application the person has here and what belongs to them,
@@ -41,7 +43,8 @@ export default function AppsScreen() {
   }, []);
 
   if (at === null) return null;
-  const Shown = Object.hasOwn(pages, at) ? pages[at] : undefined;
+  const page = newAppPlace(at) === null ? at : "new";
+  const Shown = Object.hasOwn(pages, page) ? pages[page] : undefined;
   return (
     <Suspense fallback={<Skeleton className="m-6 h-9 w-60 animate-late" />}>
       {Shown === undefined ? (

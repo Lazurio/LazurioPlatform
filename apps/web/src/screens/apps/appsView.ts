@@ -91,6 +91,8 @@ export type AppsSources = Readonly<{
   roles: (group: CatalogGroupEntry) => Roles;
   /** The personal space's verified holder. */
   holder: string | null;
+  /** Whether GitHub was not heard yet on what the person may do. */
+  asking?: boolean;
 }>;
 export type Roles = Readonly<{ owner: boolean; member: boolean }>;
 

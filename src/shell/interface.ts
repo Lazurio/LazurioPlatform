@@ -67,7 +67,8 @@
 // `current`, and on `<lazurio-profile>` the attribute `screens`. Which
 // screens there are only grows; what a place inside one means and the
 // messages with its page (screen-protocol.ts, versioned on its own) are not
-// promised.
+// promised. A later addition to that addendum gave the element the attribute
+// `compose` and its event the kind `compose`.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -114,8 +115,10 @@ export const shellElementInterface = Object.freeze({
     "lazurio-profile": Object.freeze(["layout", "lang", "screens"]),
     // One screen of the Platform in the host's main area (F36's addendum of
     // 2026-12-26): its name (`files`), the place inside it, kept by the host
-    // in its own address (absent: where the screen starts), and the language.
-    "lazurio-screen": Object.freeze(["screen", "at", "lang"]),
+    // in its own address (absent: where the screen starts), the language, and
+    // `compose`, there where the host opens a new conversation with a text
+    // it is given, unsent.
+    "lazurio-screen": Object.freeze(["screen", "at", "lang", "compose"]),
   }),
   /** Values of `layout`, the first where it is absent or another: the tools
    * as rows of a wide panel or tiles of a phone's page; the profile as a row
@@ -146,7 +149,9 @@ export const shellElementInterface = Object.freeze({
    * `lazurio-screen`, on `<lazurio-screen>`, asks the host to go to another
    * place of the screen, which it then sets as `at`, or to leave it, which
    * Escape inside the screen asks (`detail`: `{kind: "navigate", at}` or
-   * `{kind: "close"}`). */
+   * `{kind: "close"}`), or, only with `compose`, to open a new conversation
+   * with `text` ready in its field, which the person sends themselves
+   * (`{kind: "compose", text}`). */
   events: Object.freeze([
     "lazurio-navigate",
     "lazurio-app",
