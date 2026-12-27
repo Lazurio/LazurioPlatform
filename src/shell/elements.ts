@@ -438,9 +438,14 @@ const documentReads = createDocumentReads(async () => {
   // A page without its document still reads the account, whose `401`
   // re-enters the Environment to sign in again (state.ts).
   if (shell === null) state.documentUnavailable();
-  // Drawn again only when it says something else.
-  if (shell !== null && JSON.stringify(shell) !== JSON.stringify(state.local()))
-    state.provideShell(shell);
+  if (shell !== null) {
+    // Drawn again only when it says something else.
+    if (JSON.stringify(shell) !== JSON.stringify(state.local()))
+      state.provideShell(shell);
+    // The same document still names the theme, which another tab may have
+    // taken from this page meanwhile.
+    else theme.provide(shell.theme ?? null);
+  }
   // Recovery may return exactly the document the rail still shows.
   if (generation !== documentGeneration) return;
   publishAppsLocale(shell);

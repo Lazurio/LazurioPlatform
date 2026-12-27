@@ -194,6 +194,28 @@ posixTest(
       expect(
         await after(last(".", {}), last("workspace/web", { result: "denied" })),
       ).toEqual({ roots: [alpha, ""], module: 404 });
+      // Unsaved work holds the checkout up before git asks for it; GitHub
+      // itself was asked, and said that the access ended.
+      expect(
+        await after(
+          last(".", {}),
+          last("workspace/web", {
+            result: "blocked",
+            reason: "dirty",
+            removal: {
+              since: "2026-12-27T00:00:00.000Z",
+              viewer: 1,
+              repository: "alpha/web",
+            },
+          }),
+        ),
+      ).toEqual({ roots: [alpha, ""], module: 404 });
+      // No answer is no refusal: an outage of GitHub says this of a root.
+      expect(
+        await after(
+          last(".", { result: "unavailable", reason: "owner-unverified" }),
+        ),
+      ).toEqual({ roots: [alpha, web, ""], module: 200 });
       // A later run that never asked GitHub again changes nothing on it.
       expect(
         await after(
