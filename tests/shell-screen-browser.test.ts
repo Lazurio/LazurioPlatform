@@ -477,10 +477,16 @@ test.skipIf(!runs)(
 
     it.state.slow = true;
     try {
-      await choose("zrušeno.bin", 50_000_000);
-      await press("document.querySelector('button[aria-label*=zrušeno]')");
+      await choose("první.bin", 50_000_000);
+      await choose("druhý.bin", 200_000);
+      await press("document.querySelector('button[aria-label*=druhý]')");
+      await press("document.querySelector('button[aria-label*=první]')");
+      // Only the one that still waited is surely not stored.
       await settles(
-        async () => /zrušeno\.bin.*Zrušeno/.test(String(await uploads())),
+        async () =>
+          /první\.binZrušeno\. Pokud se soubor stihl nahrát, .*druhý\.binZrušeno$/.test(
+            String(await uploads()),
+          ),
         true,
       );
     } finally {
@@ -519,7 +525,7 @@ const uploads = () =>
   );
 
 test.skipIf(!runs)(
-  "an upload cancelled after its last byte is not said to be cancelled: the file may be there",
+  "an upload cancelled once the server has the file: the screen says that it may be there, and the list shows it",
   async () => {
     await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
     await settles(place, folder);
@@ -531,12 +537,12 @@ test.skipIf(!runs)(
     try {
       await choose("pozdě.bin", 200_000);
       await settles(async () => existsSync(stored), true);
-      // The browser says a moment later that the last byte left.
-      await settles(async () => /99 %/.test(String(await uploads())), true);
       await press("document.querySelector('button[aria-label*=pozdě]')");
       await settles(
         async () =>
-          /pozdě\.bin.*nepodařilo ověřit/.test(String(await uploads())),
+          /pozdě\.binZrušeno\. Pokud se soubor stihl nahrát, /.test(
+            String(await uploads()),
+          ),
         true,
       );
     } finally {
