@@ -17,12 +17,18 @@ import { launchpadPageUrl, themeValue } from "./new-tab-protocol";
 //                   {type: "lazurio-screen:navigate", at}
 //                   {type: "lazurio-screen:close"}
 //                   {type: "lazurio-screen:compose", text}
+//                   {type: "lazurio-screen:changed"}
 //                   {type: "lazurio-screen:unavailable"}
 //
 // `compose` asks the app to open a new conversation with a text ready in its
 // field. The app only prepares it: the person sends it. A page asks only an
 // app that said it can (`compose: true` of `host`), and says nothing but the
 // text: no project, no model, no path.
+//
+// `changed` says that the page saved something the Environment's document
+// tells every app, its theme or its language. The element then reads that
+// document again, as it does when the app is shown again, and the app hears
+// of a new theme and language the way it always does.
 //
 // No message carries a session, a token, an address outside the screen or
 // anything of the app's own content.
@@ -57,6 +63,7 @@ export const screenMessage = Object.freeze({
   navigate: "lazurio-screen:navigate",
   close: "lazurio-screen:close",
   compose: "lazurio-screen:compose",
+  changed: "lazurio-screen:changed",
   unavailable: "lazurio-screen:unavailable",
 });
 
@@ -163,6 +170,7 @@ export type ScreenPageMessage =
   | Readonly<{ type: typeof screenMessage.navigate; at: string }>
   | Readonly<{ type: typeof screenMessage.close }>
   | Readonly<{ type: typeof screenMessage.compose; text: string }>
+  | Readonly<{ type: typeof screenMessage.changed }>
   | Readonly<{ type: typeof screenMessage.unavailable }>;
 
 type Data = Readonly<Record<string, unknown>>;
@@ -189,6 +197,8 @@ export function parseScreenPageMessage(
       const text = screenText(value.text);
       return text === null ? null : { type: screenMessage.compose, text };
     }
+    case screenMessage.changed:
+      return { type: screenMessage.changed };
     case screenMessage.unavailable:
       return { type: screenMessage.unavailable };
     default:

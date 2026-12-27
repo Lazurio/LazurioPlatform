@@ -70,11 +70,12 @@ describe("the screen protocol", () => {
       expect(screenPlace(wrong)).toBeNull();
   });
 
-  test("the page's messages: ready with its version, navigate with a place, close and unavailable", () => {
+  test("the page's messages: ready with its version, navigate with a place, close, changed and unavailable", () => {
     for (const message of [
       { type: "lazurio-screen:ready", version: 1 },
       { type: "lazurio-screen:navigate", at: "Smlouvy" },
       { type: "lazurio-screen:close" },
+      { type: "lazurio-screen:changed" },
       { type: "lazurio-screen:unavailable" },
     ]) {
       expect(parseScreenPageMessage({ ...message, extra: "x" })).toEqual(

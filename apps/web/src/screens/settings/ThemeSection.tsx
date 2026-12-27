@@ -7,6 +7,7 @@ import {
   SettingsSection,
 } from "~/components/settings/settingsLayout";
 import { RadioGroup } from "~/components/ui/radio-group";
+import { environmentChanged } from "~/host/host";
 import { useHere } from "./environmentAtoms";
 import { ReadingRow } from "./ReadingRow";
 import { ask, readAgain, useReading } from "./readings";
@@ -82,6 +83,7 @@ function Stones({
         body: { theme, revision: view.revision },
       }).catch(() => null),
     );
+    environmentChanged();
     const { last: over } = await readAgain(themeAtom);
     setPending(null);
     setAnswer({ theme, outcome, over });

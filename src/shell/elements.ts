@@ -430,14 +430,22 @@ let requestedGeneration = 0;
 const documentReads = createDocumentReads(async () => {
   const generation = requestedGeneration;
   if (generation !== documentGeneration) return;
+  const declared = theme.current();
   const shell = parseShell(await readShellDocumentJson());
   if (generation !== documentGeneration) return;
+  // Another tab declared a theme meanwhile, and this answer may be older.
+  if (shell !== null && theme.current() !== declared) return readDocument();
   // A page without its document still reads the account, whose `401`
   // re-enters the Environment to sign in again (state.ts).
   if (shell === null) state.documentUnavailable();
-  // Drawn again only when it says something else.
-  if (shell !== null && JSON.stringify(shell) !== JSON.stringify(state.local()))
-    state.provideShell(shell);
+  if (shell !== null) {
+    // Drawn again only when it says something else.
+    if (JSON.stringify(shell) !== JSON.stringify(state.local()))
+      state.provideShell(shell);
+    // The same document still names the theme, which another tab may have
+    // taken from this page meanwhile.
+    else theme.provide(shell.theme ?? null);
+  }
   // Recovery may return exactly the document the rail still shows.
   if (generation !== documentGeneration) return;
   publishAppsLocale(shell);
@@ -470,9 +478,13 @@ function rereadDocument(): void {
         bubbleHost.getAttribute("version") !== "production"))
   )
     askViewer();
-  if (!requested || document.documentElement.dataset.lazurioShell === "host")
-    return;
-  readDocument();
+  readDocumentAgain();
+}
+
+/** The document alone again, on a page that read it itself. */
+function readDocumentAgain(): void {
+  if (requested && document.documentElement.dataset.lazurioShell !== "host")
+    readDocument();
 }
 
 // The page's events that bring the theme (and the document) again: the
@@ -2554,6 +2566,7 @@ export function defineShellElements(scriptUrl?: string): void {
         shell: personsDocument,
         listen: (changed) => state.listen(changed),
         request: requestDocument,
+        reread: readDocumentAgain,
       }),
     );
   if (!customElements.get("lazurio-buddy"))
