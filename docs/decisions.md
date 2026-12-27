@@ -10001,11 +10001,11 @@ stand on it (Verified, below).
    itself, on its own origin, and the one it shows. Its links to those lead inside the app.
    `<lazurio-profile screens>` takes the same: with `settings` in it, the Settings of the
    Environment in the person's menu are the host's own, so that there is one Settings.
-8. **What a screen saves holds in Chat at once.** Where a save may change what the
-   Environment's document tells every app, its theme or its language, the page says
-   `changed` and the element reads the document again, as it does when the app is shown
-   again. Chat takes the language, and of its own themes the one with the same id, unless
-   the person picked another one in Chat.
+8. **What a screen saves holds in Chat at once** (approved by an owner on 2026-12-27). Where
+   a save may change what the Environment's document tells every app, its theme or its
+   language, the page says `changed` and the element reads the document again, as it does
+   when the app is shown again. Chat takes the language, and of its own themes the one with
+   the same id, unless the person picked another one in Chat.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
