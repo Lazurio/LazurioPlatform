@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { uploadResult } from "./uploadAtoms";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { cancelUpload, upload, uploadResult, uploadsAtom } from "./uploadAtoms";
 
 test("only an answer that says so means that an upload is not stored", () => {
   const said = (status: number, answer: unknown) => {
@@ -31,4 +32,35 @@ test("only an answer that says so means that an upload is not stored", () => {
   for (const answer of [null, {}, { name: 7 }, "a.pdf"])
     expect(said(201, answer)).toBe("unanswered");
   expect(said(200, null)).toBe("unanswered");
+});
+
+test("only an upload that has not begun is surely not stored once it is cancelled", () => {
+  const real = globalThis.XMLHttpRequest;
+  // The server may have the whole file before the browser says that the last
+  // byte left. This one never says it.
+  class Silent extends EventTarget {
+    readonly upload = new EventTarget();
+    open() {}
+    setRequestHeader() {}
+    send() {}
+    abort() {
+      this.dispatchEvent(new Event("abort"));
+    }
+  }
+  globalThis.XMLHttpRequest = Silent as unknown as typeof XMLHttpRequest;
+  try {
+    upload([new File(["a"], "a.txt"), new File(["b"], "b.txt")], []);
+    const states = () =>
+      appAtomRegistry.get(uploadsAtom).map(({ state }) => state);
+    expect(states().map(({ kind }) => kind)).toEqual(["sending", "queued"]);
+    const [first, second] = appAtomRegistry.get(uploadsAtom);
+    cancelUpload(second?.id ?? 0);
+    cancelUpload(first?.id ?? 0);
+    expect(states()).toEqual([
+      { kind: "cancelled", begun: true },
+      { kind: "cancelled", begun: false },
+    ]);
+  } finally {
+    globalThis.XMLHttpRequest = real;
+  }
 });
