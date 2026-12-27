@@ -3,7 +3,7 @@ import {
   parseShellAccount,
   type ShellAccount,
 } from "@lazurio/platform/shell/contract";
-import { accesses, githubLinked } from "./accountView";
+import { accesses, applications, githubLinked } from "./accountView";
 
 const environment = (id: string, kind: string, githubId?: number) => ({
   id,
@@ -23,6 +23,7 @@ const environment = (id: string, kind: string, githubId?: number) => ({
 const account = (
   environments: readonly unknown[],
   identity?: Readonly<{ githubId?: number; subject?: string }>,
+  extra: object = {},
 ): ShellAccount => {
   const read = parseShellAccount({
     schema: "lazurio.account.v1",
@@ -35,6 +36,7 @@ const account = (
     favourites: {},
     preferences: { openApps: "tab" },
     identity,
+    ...extra,
   });
   if (read === null) throw new Error("Expected a valid account document");
   return read;
@@ -76,4 +78,40 @@ test("GitHub is linked only where the account proves it", () => {
   expect(githubLinked(null)).toBe(false);
   expect(githubLinked(account([]))).toBe(false);
   expect(githubLinked(account([], { githubId: 7 }))).toBe(true);
+});
+
+test("every application the person may open is there once", () => {
+  const organization = {
+    slug: "acme",
+    name: "Acme",
+    avatar: null,
+    dashboard: "https://dashboard.lazurio.ai/orgs/acme",
+  };
+  const app = (module: string, url: string) => ({
+    organization: "acme",
+    module,
+    name: module,
+    url,
+    role: "user",
+  });
+  const read = account([], undefined, {
+    organizations: [organization],
+    sharedApplications: [
+      {
+        ...app("orders", "https://orders.vm-01.example.lazurio.io"),
+        host: { login: "bob" },
+      },
+    ],
+    applications: [
+      app("orders", "https://orders.acme.lazurio.app"),
+      app("stock", "https://stock.acme.lazurio.app"),
+    ],
+  });
+  expect(
+    applications(read).map(({ name, host }) => [name, host?.login ?? null]),
+  ).toEqual([
+    ["orders", "bob"],
+    ["stock", null],
+  ]);
+  expect(applications(account([]))).toEqual([]);
 });

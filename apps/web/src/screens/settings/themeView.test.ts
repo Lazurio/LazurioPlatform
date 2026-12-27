@@ -23,7 +23,14 @@ test("a change of the theme says who was faster", () => {
       status,
       value: { kind: "blocked", reason },
     });
-  expect(themeOutcome({ ok: true, status: 200, value: {} })).toBe("saved");
+  const answered = (value: unknown) =>
+    themeOutcome({ ok: true, status: 200, value });
+  expect(
+    answered(themeAnswer({ theme: "lazurio", revision: 1, setAt: null })),
+  ).toBe("saved");
+  // Not the Launchpad's answer to it, so nobody knows it was changed.
+  expect(answered({})).toBe("failed");
+  expect(answered(null)).toBe("failed");
   expect(refused(409, "theme-changed")).toBe("changed");
   expect(refused(409, "theme-busy")).toBe("failed");
   expect(refused(403, "public-environment")).toBe("fixed");

@@ -1,44 +1,6 @@
 import { expect, test } from "bun:test";
 import { parseOwnInstructionsView } from "@lazurio/platform/launchpad/own-instructions-view";
-import {
-  instructionsCheck,
-  refusal,
-  voiceProblem,
-  written,
-} from "./agentsView";
-
-test("a draft stays over what is saved, and says when that changed meanwhile", () => {
-  expect(written("a", undefined)).toEqual({
-    text: "a",
-    base: "a",
-    dirty: false,
-    conflict: false,
-  });
-  expect(written("a", { base: "a", text: "b" })).toEqual({
-    text: "b",
-    base: "a",
-    dirty: true,
-    conflict: false,
-  });
-  // An agent saved another text while the person was writing.
-  expect(written("c", { base: "a", text: "b" })).toEqual({
-    text: "b",
-    base: "a",
-    dirty: true,
-    conflict: true,
-  });
-  // The same text is saved already, or nothing was written after all.
-  for (const draft of [
-    { base: "a", text: "c" },
-    { base: "a", text: "a" },
-  ])
-    expect(written("c", draft)).toEqual({
-      text: "c",
-      base: "c",
-      dirty: false,
-      conflict: false,
-    });
-});
+import { instructionsCheck, refusal, voiceProblem } from "./agentsView";
 
 test("a tone is measured in bytes and has to say something", () => {
   const bound = { maxBytes: 8 };

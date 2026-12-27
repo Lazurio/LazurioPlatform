@@ -3,6 +3,7 @@ import type {
   ContentItem,
   ContentJob,
 } from "@lazurio/platform/launchpad/content-client";
+import type { GithubFact } from "@lazurio/platform/launchpad/first-run";
 import { buddyState, contentStates } from "./environmentView";
 
 const item = (
@@ -16,8 +17,14 @@ const item = (
   ...(reason === undefined ? {} : { reason }),
 });
 const ref = (login: string) => ({ kind: "organization" as const, login });
-const states = (items: readonly ContentItem[], job: ContentJob | null) =>
-  contentStates({ allowed: true, items }, job).map((each) => each.state);
+const states = (
+  items: readonly ContentItem[],
+  job: ContentJob | null,
+  github: GithubFact = "unknown",
+) =>
+  contentStates({ allowed: true, items }, job, github).map(
+    (each) => each.state,
+  );
 
 describe("the Environment's content", () => {
   test("without a preparation each item says what it is", () => {
@@ -62,15 +69,46 @@ describe("the Environment's content", () => {
       "absent",
     ]);
   });
+
+  test("one GitHub's limit stopped waits while the limit lasts", () => {
+    const job: ContentJob = {
+      id: "1",
+      state: "failed",
+      steps: [],
+      failure: {
+        item: ref("a"),
+        key: "clone",
+        code: "x",
+        detail: "",
+        cause: { kind: "github-rate-limit" },
+      },
+    };
+    const items = [item("a", "absent")];
+    expect(states(items, job, "limited")).toEqual(["limit"]);
+    expect(states(items, job, "connected")).toEqual(["stopped"]);
+  });
 });
 
 test("Buddy is the Environment's own, else the one the account names, and is never claimed when he does not answer", () => {
   const own = { signIn: "not-needed", persona: null } as const;
+  const account = (buddy: boolean) => ({ read: true, buddy });
   expect([
-    buddyState(null, false),
-    buddyState(null, true),
-    buddyState({ ...own, state: "works" }, false),
-    buddyState({ ...own, state: "unknown", reason: "not-running" }, true),
-    buddyState({ ...own, state: "unknown" }, true),
-  ]).toEqual(["none", "available", "available", "not-running", "unknown"]);
+    buddyState(null, account(false)),
+    buddyState(null, account(true)),
+    buddyState({ ...own, state: "works" }, account(false)),
+    buddyState(
+      { ...own, state: "unknown", reason: "not-running" },
+      account(true),
+    ),
+    buddyState({ ...own, state: "unknown" }, account(true)),
+    // The account did not answer: nobody knows whether it names one.
+    buddyState(null, { read: false, buddy: false }),
+  ]).toEqual([
+    "none",
+    "available",
+    "available",
+    "not-running",
+    "unknown",
+    "unknown",
+  ]);
 });

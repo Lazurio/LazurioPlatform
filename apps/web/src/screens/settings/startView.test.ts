@@ -5,7 +5,7 @@ import {
   parseVaultMembership,
   parseVaultPage,
 } from "@lazurio/platform/launchpad/vault-page-view";
-import { basicSteps, devicesStep, vaultStep } from "./startView";
+import { basicSteps, devicesStep, onboarding, vaultStep } from "./startView";
 
 test("a basic nothing could read is not done", () => {
   expect(basicSteps(undefined)).toBeNull();
@@ -71,10 +71,11 @@ test("the vault is done once the person can enter it", () => {
 });
 
 test("a phone or a key sets the devices, a failed reading does not unset them", () => {
-  const phones = (devices: object[]) =>
+  const phones = (devices: object[], state = "ready", reason?: string) =>
     parseConnectionsOverview({
       kind: "connections",
-      state: "ready",
+      state,
+      reason,
       devices,
       restart: false,
     });
@@ -98,4 +99,18 @@ test("a phone or a key sets the devices, a failed reading does not unset them", 
   expect(devicesStep(phones([]), ssh([outside]))).toBe("missing");
   expect(devicesStep(phones([]), ssh(null))).toBe("unknown");
   expect(devicesStep(null, ssh([]))).toBe("unknown");
+  // Codex did not answer, so its phones are not known to be none.
+  const silent = phones([], "no-remote-control", "no-daemon");
+  expect(devicesStep(silent, ssh([]))).toBe("unknown");
+  const old = phones([], "no-remote-control", "unsupported");
+  expect(devicesStep(old, ssh([]))).toBe("missing");
+});
+
+test("only an Environment with first steps of its own offers them", () => {
+  expect(onboarding({}, "hosted-organization-personal")).toBe("basics");
+  expect(onboarding({}, "hosted-organization-team")).toBe("none");
+  expect(onboarding({ audience: "public" }, null)).toBe("demo");
+  expect(
+    onboarding({ audience: "public" }, "hosted-organization-personal"),
+  ).toBe("demo");
 });
