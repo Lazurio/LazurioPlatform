@@ -383,20 +383,29 @@ about a minute:
 
 **One connection.** A run that reads with the person's own SSH and asks about more than one
 repository opens one SSH connection to `git@github.com` for them (`src/content/ssh-connection.ts`):
-an OpenSSH master beside the first repository's own connection, which never waits for it;
-the other `ls-remote` and `fetch` commands are sessions over it. It is the same `ssh` with
-the person's configuration, keys and host key checking, its socket is in a directory of
-this run alone (`/tmp/lazurio-ssh-*`, mode 0700; a socket's path is limited to 104 bytes
-on macOS), and it ends with the run. When the run's process is killed, the master ends 30 s
-after its last session and only the directory stays. It is a shortcut
-and never an answer: a command that fails over it is asked again over a connection of its
-own within the same bound, and only that answer counts, so a broken connection is never
-`repository-denied` or any other answer about a repository. Nothing is shared on Windows,
-where `GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand` names another command, where the
-person's configuration shares connections itself (`ControlPath`, `ControlMaster`), for an
-origin that does not lead exactly to `git@github.com`, or when the master does not open;
-those commands run as before. F70's routes between Environments keep refusing shared
-connections; this connection has one fixed destination and no configured path.
+the first repository's connection is an OpenSSH master, and the run's `ls-remote` and
+`fetch` commands are sessions over it. It is the same `ssh` with the person's
+configuration, keys and host key checking. Its socket is in a directory of this run alone
+(`/tmp/lazurio-ssh-*`, mode 0700; a socket's path is limited to 104 bytes on macOS). The
+master stays in the foreground below a small shell that holds a pipe from the run's
+process: when that process ends, also when it is killed, the shell removes the directory
+and ends its own process group.
+
+Opening the master is the first repository's own sign-in: refused or unanswered, that is
+its answer. After that the connection is a shortcut and never an answer: a command that
+fails over it is asked again over a connection of its own, at most four at once, and only
+that answer counts, so a broken connection is never `repository-denied` or any other
+answer about a repository. The one failure taken from it is GitHub's own `Repository not
+found` for the checkout that opened it. So a key that asks for a touch or a confirmation
+is asked for at most as often as with a connection per repository, normally once.
+
+Nothing is shared on Windows, where `GIT_SSH_COMMAND`, `GIT_SSH` or `core.sshCommand`
+names a command (`git config --global core.sshCommand ssh` therefore turns it off), where
+the person's configuration shares connections or goes to the background itself
+(`ControlPath`, `ControlMaster`, `ForkAfterAuthentication`), for an origin that does not
+lead exactly to `git@github.com`, or when the master cannot be made; those commands run
+as before. F70's routes between Environments keep refusing shared connections; this
+connection has one fixed destination and no configured path.
 
 **An absent repository** (*amended on 2026-11-01*, [F9's addendum](decisions.md#addendum-of-2026-11-01-a-synchronization-clones-a-declared-module-once-it-is-readable)):
 nothing at the place (for a data mount, nothing or an empty directory) is cloned by

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
-import { chmod, lstat, readdir, readFile, rm } from "node:fs/promises";
+import { chmod, lstat, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
@@ -36,10 +36,9 @@ const opensshTest = test.skipIf(
 );
 
 let world: World | undefined;
-let after: (() => Promise<void>) | undefined;
+const after: (() => Promise<void>)[] = [];
 afterEach(async () => {
-  await after?.();
-  after = undefined;
+  for (const end of after.splice(0)) await end();
   await world?.close();
   world = undefined;
 });
@@ -122,8 +121,12 @@ async function advance(current: World, name: string) {
 
 type Mode =
   | "works"
-  /** The master never signs in. */
+  /** The master cannot be made, for a reason of its own. */
+  | "unmade"
+  /** GitHub refuses the sign-in of every connection. */
   | "refused"
+  /** Every sign-in waits for a person who does not answer. */
+  | "unanswered"
   /** The master signs in, then every session over it fails in the words of
    * an ended access. */
   | "broken"
@@ -152,14 +155,21 @@ for last in "$@"; do
 done
 case " $* " in
   *" -G "*) cat '${join(current.root, "ssh.configuration")}'; exit;;
-  *" -O exit "*) rm -f "$socket"; exit;;
-  *" -M "*) [ ${mode} = refused ] && exit 255; : > "$socket"; exit 0;;
 esac
+[ ${mode} = unmade ] && case " $* " in *" -M "*) echo "unix_listener: cannot bind to path: Permission denied" >&2; exit 255;; esac
+if [ -z "$socket" ] || [ "$1" = -M ]; then
+  [ ${mode} = refused ] && { echo "git@github.com: Permission denied (publickey)." >&2; exit 255; }
+  [ ${mode} = unanswered ] && exec sleep 60
+fi
+[ "$1" = -M ] && { : > "$socket"; exec sleep 60; }
 if [ -n "$socket" ]; then
   [ ${mode} = broken ] && { echo "ERROR: Repository not found. Permission denied" >&2; exit 255; }
   [ ${mode} = silent ] && exec sleep 60
 fi
-cd '${current.remotes}' && eval "git \${last#git-}"
+cd '${current.remotes}' || exit 1
+repository=\${last#*\\'}; repository=\${repository%\\'}
+[ -d "$repository" ] || { printf 'ERROR: Repository not found.\\n' >&2; exit 1; }
+eval "git \${last#git-}"
 `,
   );
   await chmod(join(bin, "ssh"), 0o755);
@@ -171,7 +181,6 @@ cd '${current.remotes}' && eval "git \${last#git-}"
       return {
         configuration: lines.filter((line) => line.startsWith("-G ")),
         masters: lines.filter((line) => line.startsWith("-M ")),
-        ended: lines.filter((line) => line.startsWith("-O exit ")),
         shared: sessions.filter((line) => line.includes("ControlPath=")),
         own: sessions.filter((line) => !line.includes("ControlPath=")),
       };
@@ -223,7 +232,7 @@ const socketOf = (line: string | undefined) =>
   /ControlPath=(\S+)/.exec(line ?? "")?.[1] as string;
 
 posixTest(
-  "a run opens one connection for every repository after the first, with the person's own host key checking, and leaves nothing behind",
+  "a run opens one connection for all its repositories, with the person's own host key checking, and leaves nothing behind",
   async () => {
     world = await createWorld();
     const { folder, root } = await organization(world, 3);
@@ -244,10 +253,9 @@ posixTest(
     ).toBe(commit);
     const calls = await ssh.calls();
     expect(calls.masters).toHaveLength(1);
-    // The root never waits for the master; three heads and one fetch use it.
-    expect(calls.own).toHaveLength(1);
-    expect(calls.shared).toHaveLength(4);
-    expect(calls.ended).toHaveLength(1);
+    // Four heads and one fetch.
+    expect(calls.own).toHaveLength(0);
+    expect(calls.shared).toHaveLength(5);
     const socket = socketOf(calls.masters[0]);
     // Below macOS's 104 bytes with the suffix ssh binds it under first.
     expect(`${socket}.0123456789abcdef`.length).toBeLessThan(104);
@@ -302,8 +310,8 @@ posixTest(
       "workspace/m0": "denied:repository-denied",
     });
     const calls = await ssh.calls();
-    expect(calls.shared).toHaveLength(3);
-    expect(calls.own).toHaveLength(2);
+    expect(calls.shared).toHaveLength(4);
+    expect(calls.own).toHaveLength(1);
   },
   60_000,
 );
@@ -322,16 +330,61 @@ posixTest(
 );
 
 posixTest(
-  "a master that cannot sign in leaves every repository its own connection",
+  "a master that cannot be made leaves every repository its own connection",
   async () => {
     world = await createWorld();
     const { folder } = await organization(world, 2);
-    const ssh = await standIn(world, "refused");
+    const ssh = await standIn(world, "unmade");
     expect(await answers(folder, hostOf(world, ssh.path))).toEqual(current(2));
     const calls = await ssh.calls();
     expect(calls.masters).toHaveLength(1);
     expect(calls.shared).toHaveLength(0);
+    expect(calls.own).toHaveLength(3);
     expect(existsSync(dirname(socketOf(calls.masters[0])))).toBe(false);
+  },
+  60_000,
+);
+
+for (const [mode, answer] of [
+  ["refused", "denied:repository-denied"],
+  ["unanswered", "unavailable:remote-unavailable"],
+] as const)
+  posixTest(
+    `a sign-in that is ${mode} is the root's answer, asked for once, as with its own connection`,
+    async () => {
+      world = await createWorld();
+      const { folder } = await organization(world, 2);
+      const ssh = await standIn(world, mode);
+      const started = Date.now();
+      expect(
+        await answers(folder, hostOf(world, ssh.path), { timeoutMs: 3_000 }),
+      ).toEqual({ ".": answer });
+      expect(Date.now() - started).toBeLessThan(8_000);
+      const calls = await ssh.calls();
+      expect(calls.masters).toHaveLength(1);
+      expect(calls.shared).toHaveLength(0);
+      expect(calls.own).toHaveLength(0);
+      expect(existsSync(dirname(socketOf(calls.masters[0])))).toBe(false);
+    },
+    60_000,
+  );
+
+posixTest(
+  "a root GitHub does not show is denied without a second sign-in",
+  async () => {
+    world = await createWorld();
+    const { folder } = await organization(world, 2);
+    await rm(join(world.remotes, "Alpha", "alpha_GEN3.git"), {
+      recursive: true,
+    });
+    const ssh = await standIn(world, "works");
+    expect(await answers(folder, hostOf(world, ssh.path))).toEqual({
+      ".": "denied:repository-denied",
+    });
+    const calls = await ssh.calls();
+    expect(calls.masters).toHaveLength(1);
+    expect(calls.shared).toHaveLength(1);
+    expect(calls.own).toHaveLength(0);
   },
   60_000,
 );
@@ -342,6 +395,10 @@ for (const [name, configuration] of [
     "hostname github.com\ncontrolmaster false\ncontrolpath /home/person/.ssh/cm\n",
   ],
   ["ControlMaster auto", "hostname github.com\ncontrolmaster auto\n"],
+  [
+    "ForkAfterAuthentication",
+    "hostname github.com\ncontrolmaster false\nforkafterauthentication yes\n",
+  ],
   ["no answer to ssh -G", ""],
 ] as const)
   posixTest(
@@ -450,86 +507,142 @@ test("only GitHub's own SSH address is shared, and Windows shares nothing", () =
 });
 
 posixTest(
-  "without a place for the socket nothing is shared, and closing ends a master that is still signing in",
+  "without a place for the socket nothing is shared, and commands on their own connections run four at once",
   async () => {
     world = await createWorld();
     const ssh = await standIn(world, "works");
-    const input = {
+    const nowhere = sharedConnection({
       path: ssh.path,
       platform: process.platform,
       run: runTool,
       env: { PATH: ssh.path },
-    };
-    const nowhere = sharedConnection({
-      ...input,
-      directory: join(world.root, "missing"),
+      parent: join(world.root, "missing"),
     });
-    expect(await nowhere.socket()).toBeNull();
     expect(await nowhere.shared()).toBe(false);
+    expect(await nowhere.way(world.root, 5_000)).toEqual({ kind: "own" });
+    expect(await nowhere.shared()).toBe(false);
+    let running = 0;
+    let most = 0;
+    await Promise.all(
+      Array.from({ length: 11 }, (_, index) =>
+        nowhere
+          .alone(async () => {
+            most = Math.max(most, ++running);
+            await Bun.sleep(5);
+            running--;
+            if (index % 3 === 0) throw new Error("ended");
+          })
+          .catch(() => {}),
+      ),
+    );
+    expect(most).toBe(4);
+    expect(running).toBe(0);
     await nowhere.close();
     expect((await ssh.calls()).masters).toHaveLength(0);
-
-    const pid = join(world.root, "master.pid");
-    await writeFile(
-      join(world.root, "bin", "ssh"),
-      `#!/bin/sh
-[ "$1" = -G ] && { echo "hostname github.com"; exit; }
-echo $$ > '${pid}.new' && mv '${pid}.new' '${pid}'
-exec sleep 60
-`,
-    );
-    const slow = sharedConnection({ ...input, directory: world.root });
-    expect(await slow.socket()).toBeNull();
-    while (!existsSync(pid)) await Bun.sleep(10);
-    const master = Number(await readFile(pid, "utf8"));
-    const started = Date.now();
-    await slow.close();
-    expect(Date.now() - started).toBeLessThan(5_000);
-    expect(() => process.kill(master, 0)).toThrow();
-    expect(
-      (await readdir(world.root)).filter((name) =>
-        name.startsWith("lazurio-ssh-"),
-      ),
-    ).toEqual([]);
   },
   30_000,
 );
 
-opensshTest(
-  "a real OpenSSH master carries the run in a private directory, and its loss in the middle changes no answer",
+const alive = (pid: number) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+posixTest(
+  "a run's process that is killed takes its master, what the master started and the socket's directory with it",
   async () => {
     world = await createWorld();
-    const { folder } = await organization(world, 3);
-    const directory = join(world.root, "openssh");
-    const bin = join(world.root, "bin");
-    await mkdir(directory);
-    await mkdir(bin);
-    for (const name of ["host", "client"])
-      await ok([
-        "ssh-keygen",
-        "-q",
-        "-t",
-        "ed25519",
-        "-N",
-        "",
-        "-f",
-        join(directory, name),
-      ]);
-    const port = await new Promise<number>((resolve) => {
-      const server = createServer().listen(0, "127.0.0.1", () => {
-        const { port } = server.address() as { port: number };
-        server.close(() => resolve(port));
-      });
-    });
-    const serve = join(directory, "serve");
+    const ssh = await standIn(world, "works");
+    const pids = join(world.root, "pids");
+    // A master with a helper of its own, as a ProxyCommand is.
     await writeFile(
-      serve,
-      `#!/bin/sh\nPATH='${Bun.env.PATH}'\ncd '${world.remotes}' && eval "git \${SSH_ORIGINAL_COMMAND#git-}"\n`,
+      join(world.root, "bin", "ssh"),
+      `#!/bin/sh
+[ "$1" = -G ] && { echo "hostname github.com"; exit; }
+for last in "$@"; do
+  case "$last" in ControlPath=*) socket=\${last#ControlPath=};; esac
+done
+sleep 60 &
+echo "$$ $!" > '${pids}'
+: > "$socket"
+wait
+`,
     );
-    await chmod(serve, 0o755);
+    const script = join(world.root, "run.ts");
     await writeFile(
-      join(directory, "server"),
-      `ListenAddress 127.0.0.1:${port}
+      script,
+      `import { sharedConnection } from ${JSON.stringify(join(import.meta.dir, "../src/content/ssh-connection"))};
+import { runTool } from ${JSON.stringify(join(import.meta.dir, "../src/tools/status"))};
+const path = ${JSON.stringify(ssh.path)};
+const way = await sharedConnection({ path, platform: process.platform, run: runTool, env: { PATH: path } }).way(${JSON.stringify(world.root)}, 10_000);
+console.log(JSON.stringify(way));
+await Bun.sleep(60_000);
+`,
+    );
+    const child = Bun.spawn([process.execPath, script], {
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    const { value } = await child.stdout.getReader().read();
+    const way = JSON.parse(new TextDecoder().decode(value));
+    expect(way).toMatchObject({ kind: "session", opener: true });
+    const [master, helper] = (await readFile(pids, "utf8"))
+      .trim()
+      .split(" ")
+      .map(Number) as [number, number];
+    expect(alive(master) && alive(helper)).toBe(true);
+    child.kill("SIGKILL");
+    await child.exited;
+    const deadline = Date.now() + 5_000;
+    while (
+      (alive(master) || alive(helper) || existsSync(dirname(way.socket))) &&
+      Date.now() < deadline
+    )
+      await Bun.sleep(20);
+    expect(alive(master)).toBe(false);
+    expect(alive(helper)).toBe(false);
+    expect(existsSync(dirname(way.socket))).toBe(false);
+  },
+  30_000,
+);
+
+/** A real OpenSSH server for the world's remotes, and an `ssh` on PATH: the
+ * real client, only sent there as this account, with `configuration` more. */
+async function openssh(current: World, configuration: string[] = []) {
+  const directory = join(current.root, "openssh");
+  const bin = join(current.root, "bin");
+  await mkdir(directory);
+  await mkdir(bin);
+  for (const name of ["host", "client"])
+    await ok([
+      "ssh-keygen",
+      "-q",
+      "-t",
+      "ed25519",
+      "-N",
+      "",
+      "-f",
+      join(directory, name),
+    ]);
+  const port = await new Promise<number>((resolve) => {
+    const server = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as { port: number };
+      server.close(() => resolve(port));
+    });
+  });
+  const serve = join(directory, "serve");
+  await writeFile(
+    serve,
+    `#!/bin/sh\nPATH='${Bun.env.PATH}'\ncd '${current.remotes}' && eval "git \${SSH_ORIGINAL_COMMAND#git-}"\n`,
+  );
+  await chmod(serve, 0o755);
+  await writeFile(
+    join(directory, "server"),
+    `ListenAddress 127.0.0.1:${port}
 HostKey ${join(directory, "host")}
 AuthorizedKeysFile ${join(directory, "client.pub")}
 PidFile none
@@ -538,14 +651,14 @@ UsePAM no
 PasswordAuthentication no
 ForceCommand ${serve}
 `,
-    );
-    await writeFile(
-      join(directory, "known"),
-      `github.com ${await readFile(join(directory, "host.pub"), "utf8")}`,
-    );
-    await writeFile(
-      join(directory, "client.config"),
-      `Host github.com
+  );
+  await writeFile(
+    join(directory, "known"),
+    `github.com ${await readFile(join(directory, "host.pub"), "utf8")}`,
+  );
+  await writeFile(
+    join(directory, "client.config"),
+    `Host github.com
   HostName 127.0.0.1
   Port ${port}
   HostKeyAlias github.com
@@ -554,13 +667,12 @@ ForceCommand ${serve}
   UserKnownHostsFile ${join(directory, "known")}
   GlobalKnownHostsFile /dev/null
   StrictHostKeyChecking yes
-`,
-    );
-    // The real client, only sent to this server as this account.
-    const real = (await ok(["sh", "-c", "command -v ssh"])) as string;
-    await writeFile(
-      join(bin, "ssh"),
-      `#!/bin/bash
+${configuration.map((line) => `  ${line}\n`).join("")}`,
+  );
+  const real = await ok(["sh", "-c", "command -v ssh"]);
+  await writeFile(
+    join(bin, "ssh"),
+    `#!/bin/bash
 arguments=()
 for argument in "$@"; do
   [ "$argument" = git@github.com ] && argument='${userInfo().username}@github.com'
@@ -568,66 +680,155 @@ for argument in "$@"; do
 done
 exec '${real}' -F '${join(directory, "client.config")}' "\${arguments[@]}"
 `,
+  );
+  await chmod(join(bin, "ssh"), 0o755);
+  const log = join(directory, "log");
+  const server = Bun.spawn(
+    [sshd, "-D", "-e", "-f", join(directory, "server")],
+    { stdout: "ignore", stderr: Bun.file(log) },
+  );
+  after.push(async () => {
+    server.kill();
+    await server.exited;
+  });
+  const path = `${bin}:${Bun.env.PATH}`;
+  for (let tries = 0; ; tries++) {
+    const listening = await Bun.connect({
+      hostname: "127.0.0.1",
+      port,
+      socket: { data() {} },
+    }).then(
+      (socket) => {
+        socket.end();
+        return true;
+      },
+      () => false,
     );
-    await chmod(join(bin, "ssh"), 0o755);
-    const server = Bun.spawn(
-      [sshd, "-D", "-e", "-f", join(directory, "server")],
-      { stdout: "ignore", stderr: Bun.file(join(directory, "log")) },
-    );
-    after = async () => {
-      server.kill();
-      await server.exited;
-    };
-    const path = `${bin}:${Bun.env.PATH}`;
-    const env = { PATH: path, HOME: world.home };
-    for (let tries = 0; ; tries++) {
-      const probe = await runChild(
-        [join(bin, "ssh"), "git@github.com", "git-upload-pack 'none'"],
-        { env },
-      );
-      if (probe.stderr.includes("none")) break;
-      if (tries === 50) throw new Error(probe.stderr);
-      await Bun.sleep(100);
-    }
-    const host = hostOf(world, path);
-    const connections = async () =>
-      (await readFile(join(directory, "log"), "utf8")).split(
-        "Accepted publickey",
-      ).length - 1;
-    const before = await connections();
-    expect(await answers(folder, host)).toEqual(current(3));
-    // The root's own connection and the shared one.
-    expect((await connections()) - before).toBe(2);
+    if (listening) break;
+    if (tries === 100) throw new Error(await readFile(log, "utf8"));
+    await Bun.sleep(50);
+  }
+  return {
+    directory,
+    path,
+    signIns: async () =>
+      (await readFile(log, "utf8")).split("Accepted publickey").length - 1,
+  };
+}
 
-    // The master ends while the run goes on.
+opensshTest(
+  "a real OpenSSH master carries the run in a private directory, and its loss in the middle changes no answer",
+  async () => {
+    world = await createWorld();
+    const { folder, root } = await organization(world, 3);
+    const server = await openssh(world);
+    const host = hostOf(world, server.path);
+    expect(await answers(folder, host)).toEqual(current(3));
+    expect(await server.signIns()).toBe(1);
+
     const connection = host.git.shareConnection?.();
     if (!connection) throw new Error("Nothing shared");
-    expect(await connection.socket()).toBeNull();
-    const socket = (await connection.socket()) as string;
-    expect((await lstat(dirname(socket))).mode & 0o777).toBe(0o700);
-    expect((await lstat(socket)).isSocket()).toBe(true);
+    const way = await connection.way(root, 20_000);
+    if (way.kind !== "session") throw new Error(JSON.stringify(way));
+    expect((await lstat(dirname(way.socket))).mode & 0o777).toBe(0o700);
+    expect((await lstat(way.socket)).isSocket()).toBe(true);
     const head = () =>
       host.git.remoteHead(
-        join(folder, "organizations", "alpha_GEN3"),
+        root,
         { kind: "account", connection },
         "main",
         20_000,
       );
     expect((await head()).kind).toBe("commit");
+    expect(await server.signIns()).toBe(2);
     await ok(
       [
-        join(bin, "ssh"),
+        join(world.root, "bin", "ssh"),
         "-O",
         "exit",
         "-o",
-        `ControlPath=${socket}`,
+        `ControlPath=${way.socket}`,
         "git@github.com",
       ],
-      { env },
+      { env: { PATH: server.path, HOME: world.home } },
     );
     expect((await head()).kind).toBe("commit");
+    expect(await server.signIns()).toBe(3);
     await connection.close();
-    expect(existsSync(dirname(socket))).toBe(false);
+    expect(existsSync(dirname(way.socket))).toBe(false);
+  },
+  60_000,
+);
+
+opensshTest(
+  "a key whose every use a person confirms is confirmed once for a run, refused once, and a ProxyCommand runs once",
+  async () => {
+    world = await createWorld();
+    const { folder } = await organization(world, 3);
+    const proxied = join(world.root, "proxied");
+    const proxy = join(world.root, "proxy");
+    await writeFile(
+      proxy,
+      `#!/bin/sh\necho run >> '${proxied}'\nexec '${process.execPath}' '${proxy}.ts' "$1"\n`,
+    );
+    await chmod(proxy, 0o755);
+    await writeFile(
+      `${proxy}.ts`,
+      `import { connect } from "node:net";
+const socket = connect(Number(process.argv[2]), "127.0.0.1");
+process.stdin.pipe(socket);
+socket.pipe(process.stdout);
+socket.on("close", () => process.exit());
+`,
+    );
+    const server = await openssh(world, [`ProxyCommand ${proxy} %p`]);
+    const asked = join(world.root, "asked");
+    const verdict = join(world.root, "verdict");
+    const askpass = join(world.root, "askpass");
+    await writeFile(
+      askpass,
+      `#!/bin/sh\necho asked >> '${asked}'\nexit "$(cat '${verdict}')"\n`,
+    );
+    await chmod(askpass, 0o755);
+    const agent = join(world.root, "agent");
+    const running = Bun.spawn(["ssh-agent", "-D", "-a", agent], {
+      env: {
+        PATH: Bun.env.PATH,
+        HOME: world.home,
+        DISPLAY: ":none",
+        SSH_ASKPASS: askpass,
+        SSH_ASKPASS_REQUIRE: "force",
+      },
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    after.push(async () => {
+      running.kill();
+      await running.exited;
+    });
+    for (let tries = 0; !existsSync(agent) && tries < 100; tries++)
+      await Bun.sleep(20);
+    const key = join(server.directory, "client");
+    await ok(["ssh-add", "-q", "-c", key], {
+      env: { PATH: Bun.env.PATH, HOME: world.home, SSH_AUTH_SOCK: agent },
+    });
+    // Only the agent holds the key now.
+    await rm(key);
+    const host = hostOf(world, server.path, { SSH_AUTH_SOCK: agent });
+    const count = async (file: string) =>
+      existsSync(file)
+        ? (await readFile(file, "utf8")).split("\n").length - 1
+        : 0;
+    await writeFile(verdict, "0");
+    expect(await answers(folder, host)).toEqual(current(3));
+    expect(await count(asked)).toBe(1);
+    expect(await count(proxied)).toBe(1);
+    await writeFile(verdict, "1");
+    expect(await answers(folder, host)).toEqual({
+      ".": "denied:repository-denied",
+    });
+    expect(await count(asked)).toBe(2);
+    expect(await count(proxied)).toBe(2);
   },
   60_000,
 );

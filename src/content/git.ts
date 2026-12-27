@@ -10,6 +10,7 @@ import { repositoryPattern } from "./model";
 import {
   reachesSharedDestination,
   type SharedConnection,
+  type SharedWay,
   sharedConnection,
 } from "./ssh-connection";
 
@@ -479,23 +480,19 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     // GIT_SSH names a program that may not take ssh's options.
     return environment.env.GIT_SSH !== undefined ? undefined : plainSsh;
   };
-  // The socket of the run's shared connection, where this checkout's git
-  // would run plain `ssh git@github.com`.
-  const sharedSocket = async (
+  // The run's shared connection, where this checkout's git would run plain
+  // `ssh git@github.com`.
+  const sharedWay = async (
     directory: string,
-    remote: SyncRemote,
+    connection: SharedConnection,
     ssh: string | undefined,
-  ) => {
-    if (
-      remote.kind !== "account" ||
-      remote.connection === undefined ||
-      ssh !== plainSsh
-    )
-      return null;
+    timeoutMs: number,
+  ): Promise<SharedWay> => {
+    if (ssh !== plainSsh) return { kind: "own" };
     const url = await read(directory, ["ls-remote", "--get-url", "origin"]);
     return url !== null && reachesSharedDestination(url)
-      ? remote.connection.socket()
-      : null;
+      ? connection.way(directory, timeoutMs)
+      : { kind: "own" };
   };
   // One network command of a synchronization; its answer, classified.
   const network = async (
@@ -516,7 +513,8 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
     let variables: Record<string, string>;
     let home: string | undefined;
     let left = timeoutMs;
-    let throughShared: SharedConnection | undefined;
+    let connection: SharedConnection | undefined;
+    let throughShared = false;
     if (remote.kind === "anonymous") {
       const seam = environment.anonymousOrigin;
       if (
@@ -570,35 +568,56 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         SSH_ASKPASS: "",
         GIT_OPTIONAL_LOCKS: "0",
       };
-      const started = Date.now();
-      const socket = await sharedSocket(directory, remote, ssh);
-      if (socket !== null && remote.kind === "account") {
-        const result = await environment
-          .run(argv, sharedTimeoutMs, {
-            ...variables,
-            GIT_SSH_COMMAND: `${plainSsh} -o ControlMaster=no -o ControlPath=${socket}`,
-          })
-          .catch(() => null);
-        if (
-          result !== null &&
-          result !== "timeout" &&
-          (result.exitCode === 0 || result.exitCode === 2)
-        )
-          return {
-            kind: "ran",
-            exitCode: result.exitCode,
-            stdout: result.stdout,
-          };
-        // Never an answer about the repository: a connection that broke
-        // fails every command on it alike. Asked again below, on its own.
-        throughShared = remote.connection;
+      connection = remote.kind === "account" ? remote.connection : undefined;
+      if (connection !== undefined) {
+        const started = Date.now();
+        const remaining = () =>
+          Math.max(1_000, timeoutMs - (Date.now() - started));
+        const way = await sharedWay(directory, connection, ssh, timeoutMs);
+        if (way.kind === "ended")
+          return way.output === null
+            ? { kind: "unavailable" }
+            : classifyNetworkFailure(way.output);
+        if (way.kind === "session") {
+          const result = await environment
+            .run(argv, Math.min(sharedTimeoutMs, remaining()), {
+              ...variables,
+              GIT_SSH_COMMAND: `${plainSsh} -o ControlMaster=no -o ControlPath=${way.socket}`,
+            })
+            .catch(() => null);
+          if (
+            result !== null &&
+            result !== "timeout" &&
+            (result.exitCode === 0 || result.exitCode === 2)
+          )
+            return {
+              kind: "ran",
+              exitCode: result.exitCode,
+              stdout: result.stdout,
+            };
+          // GitHub's own refusal, over the connection this very checkout
+          // opened: what its own connection would say, without a second
+          // sign-in.
+          if (
+            way.opener &&
+            result !== null &&
+            result !== "timeout" &&
+            /^ERROR: Repository not found\.$/m.test(result.stderr)
+          )
+            return { kind: "denied" };
+          // Otherwise never an answer about the repository: a connection
+          // that broke fails every command on it alike. Asked again below,
+          // on its own.
+          throughShared = true;
+        }
+        left = remaining();
       }
-      left = Math.max(1_000, timeoutMs - (Date.now() - started));
     }
     try {
-      const result = await environment.run(argv, left, variables);
-      if (result !== "timeout" && result.exitCode === 0)
-        throughShared?.distrust();
+      const ask = () => environment.run(argv, left, variables);
+      const result = await (connection?.alone(ask) ?? ask());
+      if (throughShared && result !== "timeout" && result.exitCode === 0)
+        connection?.distrust();
       if (result === "timeout") return { kind: "unavailable" };
       if (result.exitCode === 0 || result.exitCode === 2)
         return {

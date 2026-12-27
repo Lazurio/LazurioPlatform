@@ -1,19 +1,20 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { lstat, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { ToolRunner } from "../tools/status";
 import { resolveOnPath } from "../tools/status";
 
 // One SSH connection to GitHub for one synchronization (docs/content-sync.md,
 // "One connection"): most of a repository's network step is the TCP, key
-// exchange and sign-in of a connection of its own. An OpenSSH master opened
-// for this run alone carries the run's git commands as sessions instead.
+// exchange and sign-in of a connection of its own. The first repository's
+// connection is opened as an OpenSSH master, and the run's other git commands
+// are sessions over it.
 //
-// It is only ever a shortcut. The master is the same `ssh` with the person's
-// own configuration, keys and host key checking; a command that does not
-// succeed over it is asked again over a connection of its own, and only that
-// answer counts (`network` in git.ts). Where the person shares connections
-// themselves, or anything here fails, nothing is shared.
+// It is the same `ssh` with the person's own configuration, keys and host key
+// checking. Where the person shares connections themselves, or the master
+// cannot be made, nothing is shared. A person is never asked for a key more
+// often than when each repository signs in by itself: the master stands for
+// the first one's sign-in, and any other repository signs in at most once.
 
 /** The one destination that is shared: GitHub as Git's SSH remotes name it. */
 export const sharedDestination = "git@github.com";
@@ -23,13 +24,25 @@ export const sharedDestination = "git@github.com";
 export const reachesSharedDestination = (url: string) =>
   url.startsWith("git@github.com:") || url.startsWith("ssh://git@github.com/");
 
+/** How one git command reaches GitHub:
+ * - `session`: over the master at `socket`; `opener`, when the master was
+ *   opened for this very command and checkout;
+ * - `ended`: opening the master for this command ended as its own connection
+ *   would have, with ssh's words, or null when the time ran out;
+ * - `own`: a connection of its own. */
+export type SharedWay =
+  | Readonly<{ kind: "session"; socket: string; opener: boolean }>
+  | Readonly<{ kind: "ended"; output: string | null }>
+  | Readonly<{ kind: "own" }>;
+
 export type SharedConnection = Readonly<{
-  /** The master's socket for one command to `sharedDestination`, or null: use
-   * a connection of its own. The first command starts the master and never
-   * waits for it, so a run of one repository is as fast as without it. */
-  socket(): Promise<string | null>;
-  /** Whether a started master is there. */
+  /** For one command to `sharedDestination` from the checkout `directory`.
+   * The first one opens the master, within its own time. */
+  way(directory: string, timeoutMs: number): Promise<SharedWay>;
+  /** Whether a master is there. */
   shared(): Promise<boolean>;
+  /** Runs a command on a connection of its own: `ownConnections` at once. */
+  alone<T>(work: () => Promise<T>): Promise<T>;
   /** The master did not carry a command that then succeeded without it:
    * nothing more goes over it. */
   distrust(): void;
@@ -37,11 +50,33 @@ export type SharedConnection = Readonly<{
   close(): Promise<void>;
 }>;
 
-/** How long the master may take before the run goes on without it. */
-const openTimeoutMs = 15_000;
-/** The master ends by itself this long after its last session, so it does
- * not outlive a run whose process was killed. */
-const persistSeconds = 30;
+/** As many connections at once as a synchronization without a master has. */
+export const ownConnections = 4;
+
+// The master lives in a process group of its own below this shell, whose
+// standard input is a pipe only the run's process holds. When that process
+// ends, however it ends, the pipe closes and the shell removes the socket's
+// directory and ends its own group: the master and what it started, nothing
+// else.
+const keeper = `directory=$1; shift
+end() { trap '' TERM INT HUP; rm -rf -- "$directory"; kill -KILL 0; }
+trap end TERM INT HUP
+exec 3<&0
+{ read -r _ <&3; kill -TERM 0; } 2>/dev/null &
+"$@" </dev/null 3<&- &
+wait $!
+end`;
+
+/** ssh's own words for a connection or a sign-in that failed, which the
+ * command's own connection would have met alike; never a failure to make the
+ * master's socket. */
+const signInFailed = (output: string) =>
+  !/^(?:unix_listener|muxserver)/m.test(output) &&
+  /Permission denied|Too many authentication failures|Could not resolve hostname|Connection (?:timed out|refused|reset)|Operation timed out|Network is unreachable|No route to host/i.test(
+    output,
+  );
+
+const maxOutput = 64 * 1024;
 
 export function sharedConnection(
   input: Readonly<{
@@ -51,122 +86,160 @@ export function sharedConnection(
     /** The environment the run's network commands get. */
     env: Readonly<Record<string, string>>;
     /** Test seam: where the socket's private directory is made. */
-    directory?: string | undefined;
+    parent?: string | undefined;
   }>,
 ): SharedConnection {
-  let opening: Promise<string | null> | undefined;
-  let stop = () => {};
-  let closed = false;
-  let distrusted = false;
-  let executable: string | undefined;
-  let directory: string | undefined;
+  type Opened =
+    | Readonly<{ kind: "open"; socket: string }>
+    | Exclude<SharedWay, { kind: "session" }>;
+  let opening: Promise<Opened> | undefined;
+  let end: (() => Promise<void>) | undefined;
+  let usable = true;
 
-  const open = async (): Promise<string | null> => {
-    executable = await resolveOnPath("ssh", input.path, input.platform);
-    if (executable === undefined) return null;
-    // The person's own shared connection stays theirs. `ssh -G` prints the
+  const open = async (checkout: string, timeoutMs: number): Promise<Opened> => {
+    const own = { kind: "own" } as const;
+    const deadline = Date.now() + timeoutMs;
+    const ssh = await resolveOnPath("ssh", input.path, input.platform);
+    if (ssh === undefined) return own;
+    // The person's own shared connection stays theirs, and a master that
+    // goes to the background would leave this run. `ssh -G` prints the
     // configuration that applies and connects nowhere.
     const configured = await input.run(
-      [executable, "-G", sharedDestination],
+      [ssh, "-G", sharedDestination],
       5_000,
       input.env,
+      { cwd: checkout },
     );
     if (
       configured === "timeout" ||
       configured.exitCode !== 0 ||
       !/^hostname /m.test(configured.stdout) ||
       /^controlpath (?!none$)/m.test(configured.stdout) ||
-      /^controlmaster (?!(?:false|no)$)/m.test(configured.stdout)
+      /^controlmaster (?!(?:false|no)$)/m.test(configured.stdout) ||
+      /^forkafterauthentication yes$/m.test(configured.stdout)
     )
-      return null;
+      return own;
     // `/tmp`, not the temporary directory: a socket's path has at most 104
     // bytes on macOS, whose TMPDIR alone takes about half. mkdtemp makes it
     // new and for this account only (0700).
-    directory = await mkdtemp(join(input.directory ?? "/tmp", "lazurio-ssh-"));
+    const directory = await mkdtemp(
+      join(input.parent ?? "/tmp", "lazurio-ssh-"),
+    );
     const socket = join(directory, "s");
-    if (closed) return null;
-    const ready = await new Promise<boolean>((resolve) => {
-      // `-f` with ControlPersist: this process ends once the connection is
-      // signed in and its socket listens; the master stays behind it. No
-      // stream of ours goes to either, since the master would hold it open.
-      const child = spawn(
-        executable as string,
-        [
-          "-M",
-          "-N",
-          "-f",
-          "-o",
-          "BatchMode=yes",
-          "-o",
-          `ControlPath=${socket}`,
-          "-o",
-          `ControlPersist=${persistSeconds}`,
-          "-o",
-          "ConnectTimeout=10",
-          // A connection that died silently ends within about 20 s.
-          "-o",
-          "ServerAliveInterval=5",
-          "-o",
-          "ServerAliveCountMax=3",
-          "-o",
-          "ClearAllForwardings=yes",
-          sharedDestination,
-        ],
-        { env: { ...input.env }, stdio: "ignore", detached: true },
-      );
-      stop = () => {
+    const child = spawn(
+      "/bin/sh",
+      [
+        "-c",
+        keeper,
+        "sh",
+        directory,
+        ssh,
+        "-M",
+        "-N",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        `ControlPath=${socket}`,
+        "-o",
+        "ControlPersist=no",
+        // A connection that died silently ends within about 20 s.
+        "-o",
+        "ServerAliveInterval=5",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-o",
+        "ClearAllForwardings=yes",
+        sharedDestination,
+      ],
+      {
+        cwd: checkout,
+        env: { ...input.env },
+        stdio: ["pipe", "ignore", "pipe"],
+        detached: true,
+      },
+    );
+    let output = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (text: string) => {
+      output = (output + text).slice(0, maxOutput);
+    });
+    child.stderr.on("error", () => {});
+    child.stdin.on("error", () => {});
+    const said = new Promise<void>((resolve) => {
+      child.stderr.once("close", resolve);
+    });
+    let gone = false;
+    const closed = new Promise<void>((resolve) => {
+      const done = async () => {
+        gone = true;
+        usable = false;
+        // Its last words; never waited for longer, since what a
+        // ProxyCommand left in the background may hold the stream open.
+        await Promise.race([said, Bun.sleep(200)]);
+        child.stderr.destroy();
+        resolve();
+      };
+      child.once("error", done);
+      child.once("exit", done);
+    });
+    end = async () => {
+      child.stdin.end();
+      const late = setTimeout(() => {
         try {
-          // Its own group: a ProxyCommand goes with it.
           if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
         } catch {}
-      };
-      const timer = setTimeout(() => stop(), openTimeoutMs);
-      const done = (value: boolean) => {
-        clearTimeout(timer);
-        stop = () => {};
-        resolve(value);
-      };
-      child.once("error", () => done(false));
-      child.once("exit", (code) => done(code === 0));
-    });
-    return ready ? socket : null;
+      }, 2_000);
+      await closed;
+      clearTimeout(late);
+      await rm(directory, { recursive: true, force: true }).catch(() => {});
+    };
+    // ssh makes the socket once it is signed in, already listening.
+    while (!gone && Date.now() < deadline) {
+      if (await lstat(socket).catch(() => null))
+        return { kind: "open", socket };
+      await Bun.sleep(10);
+    }
+    const timedOut = !gone;
+    await end();
+    if (timedOut) return { kind: "ended", output: null };
+    return signInFailed(output) ? { kind: "ended", output } : own;
   };
 
-  const opened = async () => {
-    const socket = (await opening) ?? null;
-    return closed || distrusted ? null : socket;
-  };
+  let running = 0;
+  const waiting: (() => void)[] = [];
   return Object.freeze({
-    async socket() {
-      if (opening !== undefined) return opened();
-      if (!closed) opening = open().catch(() => null);
-      return null;
+    async way(directory, timeoutMs) {
+      const opener = opening === undefined;
+      opening ??= open(directory, timeoutMs).catch(() => ({ kind: "own" }));
+      const opened = await opening;
+      if (opened.kind === "open")
+        return usable
+          ? { kind: "session", socket: opened.socket, opener }
+          : { kind: "own" };
+      return opener ? opened : { kind: "own" };
     },
-    shared: async () => (await opened()) !== null,
+    shared: async () => (await opening)?.kind === "open" && usable,
+    async alone(work) {
+      if (running >= ownConnections)
+        await new Promise<void>((resolve) => waiting.push(resolve));
+      else running++;
+      try {
+        return await work();
+      } finally {
+        // The place goes to the next one, or is free.
+        const next = waiting.shift();
+        if (next) next();
+        else running--;
+      }
+    },
     distrust() {
-      distrusted = true;
+      usable = false;
     },
     async close() {
-      closed = true;
-      stop();
-      const socket = await opening;
-      if (socket && executable !== undefined)
-        await input
-          .run(
-            [
-              executable,
-              "-O",
-              "exit",
-              "-o",
-              `ControlPath=${socket}`,
-              sharedDestination,
-            ],
-            2_000,
-            input.env,
-          )
-          .catch(() => {});
-      if (directory !== undefined)
-        await rm(directory, { recursive: true, force: true }).catch(() => {});
+      usable = false;
+      // A run closes once its commands have ended, so nothing is opening.
+      await opening;
+      await end?.();
     },
   });
 }

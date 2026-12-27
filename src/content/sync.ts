@@ -151,7 +151,8 @@ export type SyncRequest = Readonly<{
 
 /** About a minute per repository, four at a time: a slow network never
  * holds the sweep's other work for long. Eight over the run's one shared
- * connection, where a repository starts no connection or helper of its own. */
+ * connection; no more than four of them ever have one of their own
+ * (`ownConnections`). */
 export const syncTimeoutMs = 60_000;
 export const syncConcurrency = 4;
 export const sharedSyncConcurrency = 8;
