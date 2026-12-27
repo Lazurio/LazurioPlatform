@@ -9979,17 +9979,18 @@ stand on it (Verified, below).
    Launchpad same-origin. No message carries a session, a token, an address outside the
    screen or anything of a conversation. Chat hands over the language, whether it is dark
    and its colours under the names both have (`screenThemeRoles`), each checked before it is
-   used. One text may go the other way, to be confirmed by an owner: where the host
+   used. One text may go the other way (approved by an owner on 2026-12-27): where the host
    declares `compose`, the screen may hand it a text of at most 16,384 characters, which
    Chat puts unsent into the field of a new conversation (`{kind: "compose", text}`); the
    person sends it.
 4. **Only the Environment's own Chat may place a screen.** The page's `frame-ancestors`
    names that origin alone, and the page answers only it. The page and its files exist only
    where the handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere they
-   are 404. It loads nothing from other origins, with one exception to be confirmed by an
-   owner: Apps shows the pictures of templates from the template's public repository at the
-   offered commit, as the Launchpad's Marketplace does, and sends no referrer. The frame is
-   sandboxed: no navigation of the app around it, and a tab opened from it is a normal one.
+   are 404. It loads nothing from other origins, with one exception, approved by an owner on
+   2026-12-27: Apps shows the pictures of templates from the template's public repository at
+   the offered commit, as the Launchpad's Marketplace does, and sends no referrer. The frame
+   is sandboxed: no navigation of the app around it, and a tab opened from it is a normal
+   one.
 5. **Silence is said outside the frame.** A page that is not `ready` within 5 seconds of being
    asked for, one of another protocol version and one that lost its session are covered by the
    element's own words, with the way to open the page in a tab and to try again. A page is
@@ -10003,11 +10004,11 @@ stand on it (Verified, below).
    itself, on its own origin, and the one it shows. Its links to those lead inside the app.
    `<lazurio-profile screens>` takes the same: with `settings` in it, the Settings of the
    Environment in the person's menu are the host's own, so that there is one Settings.
-8. **What a screen saves holds in Chat at once.** Where a save may change what the
-   Environment's document tells every app, its theme or its language, the page says
-   `changed` and the element reads the document again, as it does when the app is shown
-   again. Chat takes the language, and of its own themes the one with the same id, unless
-   the person picked another one in Chat.
+8. **What a screen saves holds in Chat at once** (approved by an owner on 2026-12-27). Where
+   a save may change what the Environment's document tells every app, its theme or its
+   language, the page says `changed` and the element reads the document again, as it does
+   when the app is shown again. Chat takes the language, and of its own themes the one with
+   the same id, unless the person picked another one in Chat.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -25486,6 +25487,8 @@ changes with it, so they are written anew instead of being moved.
    listed as such. The licence is in the package (MIT, `LICENSE.t3code`).
 3. **Icons are Lazurio's own**, drawn for the target design. T3's components import
    `lucide-react`; an alias gives them Lazurio's, and Lucide's only where there is none.
+   The drawings are under MIT, for anyone to use, Lazurio Chat's repository first (an owner,
+   2026-12-27; [licensing](licensing.md)). One of them, `key`, is Lucide's.
 4. **Built by Bun into the executable**, as the shell's script is, and loaded when a screen is
    first asked for. Nothing is added to a page of today's Launchpad. The shell's script, which
    every app loads, takes on only `<lazurio-screen>` and its protocol (9 kB, 2 kB compressed)
