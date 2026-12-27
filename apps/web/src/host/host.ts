@@ -9,6 +9,7 @@ import {
 } from "@lazurio/platform/shell/screen-protocol";
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { composing } from "./keys";
 
 // A screen's side of `<lazurio-screen>` (decision F36's addendum of
 // 2026-12-26), the same for every screen: it answers the element, takes
@@ -108,9 +109,7 @@ export function connectHost(
       event.key === "Escape" &&
       !event.repeat &&
       !event.defaultPrevented &&
-      !event.isComposing &&
-      // Safari ends a composition first and names the key after.
-      event.keyCode !== 229
+      !composing(event)
     )
       post({ type: screenMessage.close });
   });
