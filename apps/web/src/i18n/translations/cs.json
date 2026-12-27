@@ -21,6 +21,20 @@
   "8f1f7fa05825af7f": "Složku se nepodařilo načíst.",
   "e4c2c55f50e86723": "Otevřít Soubory",
   "54aa046892677e0e": "Zkusit znovu",
+  "91a722809443c87f": "Novou aplikaci tu založit nemůžete, nebo se to teď nepodařilo ověřit.",
+  "29726f12e05ee5bd": "Otevřít Lazurio",
+  "e1a7c86b8558e6db": "Tento Chat zadání nové aplikace zatím nepřevezme. Založte ji v Lazuriu.",
+  "e04f13145dc71ca0": "Kroky",
+  "551bae95700d6200": "Způsob",
+  "e2db01cec7ce378d": "Zadání",
+  "79bcadca1736f390": "Vznikne ve vašem osobním prostoru. Vyberte hotovou šablonu, nebo popište, co potřebujete.",
+  "ed49510f28a3eae9": [
+    "Vznikne v Organizaci ",
+    [
+      "name"
+    ],
+    ". Vyberte hotovou šablonu, nebo popište, co potřebujete."
+  ],
   "62d108a1c0910cf0": "Aplikace",
   "9a84a86c93b7ce21": "Hledat aplikaci",
   "a47b0908c3d827ed": "Aplikace se nepodařilo načíst.",
@@ -30,6 +44,36 @@
   "91d323d2804be1f1": "Zatím tu není žádná Organizace, a proto ani aplikace.",
   "942f3954475af38b": "Další v Aplikacích",
   "2169c8a2b26b10cc": "Šablony aplikací",
+  "b6b46d87812c67d3": "Hledat šablonu",
+  "079f5d1ed2fd5c3b": "Žádnou šablonu sem zatím nejde přidat.",
+  "04e1838ebfc85acb": "Hledání neodpovídá žádná šablona.",
+  "fb382bd45a325761": "Zpráva se otevře v nové konverzaci, zatím neodeslaná. Ještě ji tam můžete upravit.",
+  "a9b2bb02292d9db0": "Teď se nepodařilo ověřit, že tu smíte založit aplikaci. Co jste napsali, zůstane.",
+  "f0b940a62418d3f6": "Co má nová aplikace umět?",
+  "6dda38f13f76eb8d": "Stačí pár vět vlastními slovy. Na zbytek se agent doptá.",
+  "4e893a79e5f1f74a": "Zpět na výběr",
+  "7b3b7b1ecaf1c7d9": "Popište účel aplikace",
+  "796a8bce40c6c717": "Např. Chci s týmem plánovat výjezdy. Potřebuji přehled termínů, míst a lidí na každou cestu.",
+  "8a84451257a1a93c": [
+    "Popis je příliš dlouhý: ",
+    [
+      "count"
+    ],
+    " z ",
+    [
+      "most"
+    ],
+    " znaků. Zkraťte ho, prosím."
+  ],
+  "1d02bf508e3922c0": "Nová aplikace ze šablony",
+  "c2782a2a7ca0e38f": [
+    "Nová aplikace ze šablony ",
+    [
+      "title"
+    ]
+  ],
+  "f4c20c7563f4e9c9": "Tuto šablonu sem nejde přidat.",
+  "fd7644f367784a8c": "Podívat se na šablonu podrobně",
   "3625049ca3119da9": "Skilly",
   "89a3785eaca40d44": "Osobní preference",
   "042b498c58dc4402": "Trezor",
@@ -44,6 +88,13 @@
   "82d9625338708d43": "Otevřít Nastavení",
   "8f8a9426a5f37c41": "Načíst uložené znění",
   "f3d098bea18ce46d": "Zpět do Aplikací",
+  "8167a900012a8474": "Začít ze šablony",
+  "5506ac47d457ba9f": "Vezměte hotovou aplikaci a agent ji upraví pro vás.",
+  "5b92a84232482a68": "Vybrat šablonu níže",
+  "1684d4e0bcbe151d": "Postavit od nuly",
+  "aa5e9d771b0e249f": "Popište běžnými slovy, co potřebujete. Agent s vámi připraví žádost.",
+  "a7be7f71abe81a41": "Popište běžnými slovy, co potřebujete. Agent aplikaci navrhne a postaví s vámi.",
+  "fafab8f9b22e83da": "Popsat vlastní aplikaci",
   "0a085ac1cf9d4ed3": "Tady uvidíte, co vaši agenti umějí, a budete to moct zapnout nebo vypnout. Do té doby se zeptejte agenta v konverzaci.",
   "4aa0229d97fef38d": "Otevřít trezor",
   "30ff214bd54f3904": "Trezor tu zatím není. Otevře se ve vlastní kartě.",

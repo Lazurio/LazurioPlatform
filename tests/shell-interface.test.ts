@@ -47,7 +47,7 @@ const themeValues = Object.fromEntries(
 // addendum of 2026-11-17 added the font family "Inter Variable", and removed
 // nothing; its addendum of 2026-12-26 added `<lazurio-screen>` with its
 // attributes and its event, and `screens` and `current` on
-// `<lazurio-tools>`, and removed nothing.
+// `<lazurio-tools>`, and later `compose` on the screen, and removed nothing.
 
 test("the promised interface v1 is exactly this", () => {
   expect(JSON.parse(JSON.stringify(shellElementInterface))).toEqual({
@@ -61,7 +61,7 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-environment": ["environment", "lang", "space"],
       "lazurio-tools": ["layout", "lang", "screens", "current"],
       "lazurio-profile": ["layout", "lang"],
-      "lazurio-screen": ["screen", "at", "lang"],
+      "lazurio-screen": ["screen", "at", "lang", "compose"],
     },
     layouts: {
       "lazurio-tools": ["rows", "tiles"],

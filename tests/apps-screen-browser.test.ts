@@ -11,6 +11,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
+import { builtInMarketplace } from "../src/launchpad/marketplace";
 import { builtWeb, webFilesPath } from "../src/launchpad/web-build";
 import type { CatalogOrganization } from "../src/organizations/catalog";
 import { accountDocument } from "./fixtures/account-document";
@@ -53,6 +54,23 @@ const host = `<!doctype html><title>Chat</title>
   addEventListener("message", ({ data, source }) => {
     if (data.type === "lazurio-screen:ready")
       source.postMessage({ type: "lazurio-screen:host", at: "", lang: "en", dark: false, theme: {} }, origin);
+  });
+</script>`;
+
+/** A Chat that keeps the place and takes a message a screen prepares. */
+const composingHost = `<!doctype html><title>Chat</title>
+<style>body { margin: 0; } iframe { width: 100%; height: 700px; border: 0; }</style>
+<iframe src="/screen/apps"></iframe>
+<script>
+  window.messages = [];
+  const screen = document.querySelector("iframe");
+  const say = () => screen.contentWindow.postMessage({ type: "lazurio-screen:host", at: new URLSearchParams(location.search).get("at") ?? "", lang: "en", dark: false, theme: {}, compose: true }, origin);
+  addEventListener("popstate", say);
+  addEventListener("message", ({ data }) => {
+    if (data.type === "lazurio-screen:compose") messages.push(data);
+    if (data.type === "lazurio-screen:navigate")
+      history.pushState(null, "", "?" + new URLSearchParams({ at: data.at }));
+    if (data.type === "lazurio-screen:ready" || data.type === "lazurio-screen:navigate") say();
   });
 </script>`;
 
@@ -174,6 +192,8 @@ async function answer(request: Request): Promise<Response> {
         }),
       );
     }
+    case "/api/marketplace":
+      return Response.json(builtInMarketplace);
     case "/api/organizations/example/owner":
       return answers.roles === null
         ? new Response(null, { status: 503 })
@@ -207,6 +227,7 @@ async function world() {
     fetch(request) {
       const { pathname } = new URL(request.url);
       if (pathname === "/") return html(host);
+      if (pathname === "/composing") return html(composingHost);
       if (pathname === "/screen/apps") return html(web.page);
       const file = pathname.startsWith(webFilesPath)
         ? web.files[pathname.slice(webFilesPath.length)]
@@ -247,15 +268,15 @@ async function world() {
       "Target.createBrowserContext",
     )) as { browserContextId: string };
     return {
-      tab: () => tab(browserContextId),
+      tab: (path = "/") => tab(browserContextId, path),
       leave: () =>
         cdp.send("Target.disposeBrowserContext", { browserContextId }),
     };
   }
   /** A tab with the screen in its frame. */
-  async function tab(browserContextId: string) {
+  async function tab(browserContextId: string, path: string) {
     const { targetId } = (await cdp.send("Target.createTarget", {
-      url: origin,
+      url: `${origin}${path}`,
       browserContextId,
     })) as { targetId: string };
     const { sessionId } = (await cdp.send("Target.attachToTarget", {
@@ -267,9 +288,11 @@ async function world() {
     // Every tab takes the keys as if it were the one in front.
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     /** In the frame, which is on this page's own origin. */
-    async function frame(expression: string) {
+    const frame = (expression: string) =>
+      page(`(({ document, window }) => (${expression}))(frames[0])`);
+    async function page(expression: string) {
       const { result, exceptionDetails } = (await send("Runtime.evaluate", {
-        expression: `(({ document, window }) => (${expression}))(frames[0])`,
+        expression,
         awaitPromise: true,
         returnByValue: true,
         userGesture: true,
@@ -279,6 +302,9 @@ async function world() {
     }
     return {
       frame,
+      page,
+      /** Types into what has the focus. */
+      type: (text: string) => send("Input.insertText", { text }),
       async key(key: string, code: number, text?: string) {
         for (const type of ["keyDown", "keyUp"])
           await send("Input.dispatchKeyEvent", {
@@ -471,4 +497,133 @@ test.skipIf(!runs)(
     await settles(access, []);
   },
   60_000,
+);
+
+/** Clicks the link or the button of this name, once it is there. */
+const press = (tab: Tab, name: string) =>
+  settles(
+    () =>
+      tab.frame(
+        `(() => { const found = [...document.querySelectorAll("a, button")].find((each) => each.textContent.includes(${JSON.stringify(name)}) && !each.disabled); found?.click(); return found !== undefined; })()`,
+      ),
+    true,
+  );
+const title = (tab: Tab) => () =>
+  tab.frame("document.querySelector('h1')?.textContent");
+const field = "document.querySelector('textarea')";
+const prepared = (tab: Tab) => tab.page("messages") as Promise<unknown[]>;
+
+test.skipIf(!runs)(
+  "a new app from scratch: the person's words survive leaving and a reload and go to Chat as one unsent message",
+  async () => {
+    answers.roles = { owner: true, member: true };
+    const tab = await person.tab("/composing");
+    await press(tab, "New app");
+    await settles(title(tab), "New app");
+    await press(tab, "Build from scratch");
+    await settles(title(tab), "What should the new app do?");
+    const submit = "document.querySelector('button[type=submit]')";
+    expect(await tab.frame(`${submit}.disabled`)).toBe(true);
+    // Nothing to hand over: not even by a form sent past the button.
+    await tab.frame("document.querySelector('form').requestSubmit()");
+    await tab.frame(`${field}.focus()`);
+    await tab.type("Trips of our team\nwith dates & places");
+    await settles(() => tab.frame(`${submit}.disabled`), false);
+
+    await tab.page("history.back()");
+    await settles(title(tab), "New app");
+    await tab.page("history.forward()");
+    await settles(
+      () => tab.frame(`${field}.value`),
+      "Trips of our team\nwith dates & places",
+    );
+    await tab.page("location.reload()");
+    await settles(
+      () => tab.frame(`${field}.value`),
+      "Trips of our team\nwith dates & places",
+    );
+    expect(await prepared(tab)).toEqual([]);
+    await press(tab, "Continue in Chat");
+    await settles(async () => (await prepared(tab)).length, 1);
+    const [message] = (await prepared(tab)) as { type: string; text: string }[];
+    expect(Object.keys(message ?? {}).sort()).toEqual(["text", "type"]);
+    expect(message?.text).toContain("Example Works");
+    expect(message?.text).toContain("Trips of our team\nwith dates & places");
+
+    // More than a brief takes is said and never handed over without it.
+    await tab.frame(`${field}.focus()`);
+    await tab.type("x".repeat(4_000));
+    await settles(() => tab.frame(`${submit}.disabled`), true);
+    expect(
+      await tab.frame("document.querySelector('[role=alert]').textContent"),
+    ).toContain("4000 characters");
+    expect(
+      await tab.frame(
+        "document.documentElement.scrollWidth <= window.innerWidth",
+      ),
+    ).toBe(true);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a new app from a template hands over what the person chose, a member's as a request",
+  async () => {
+    answers.roles = { owner: false, member: true };
+    const tab = await person.tab("/composing?at=new/example");
+    await settles(title(tab), "New app");
+    const { title: name } = builtInMarketplace.offers[0] as {
+      title: { en: string };
+    };
+    await press(tab, name.en);
+    await settles(title(tab), `New app from the template ${name.en}`);
+    await press(tab, "Continue in Chat");
+    await settles(async () => (await prepared(tab)).length, 1);
+    const [message] = (await prepared(tab)) as { text: string }[];
+    expect(message?.text).toContain("Example Works");
+    expect(message?.text).toContain("Admin");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "what was written stays, but is not handed over, once the role cannot be verified",
+  async () => {
+    answers.roles = { owner: true, member: true };
+    const tab = await person.tab("/composing?at=new/example/describe");
+    await settles(title(tab), "What should the new app do?");
+    await tab.frame(`${field}.focus()`);
+    await tab.type("Trips");
+    answers.roles = null;
+    await comeBack(tab);
+    await settles(
+      () => tab.frame("document.querySelector('button[type=submit]').disabled"),
+      true,
+    );
+    await tab.frame("document.querySelector('form').requestSubmit()");
+    await Bun.sleep(300);
+    expect(await prepared(tab)).toEqual([]);
+    expect(await tab.frame(`${field}.value`)).toBe("Trips");
+    answers.roles = { owner: true, member: true };
+    await comeBack(tab);
+    await press(tab, "Continue in Chat");
+    await settles(async () => (await prepared(tab)).length, 1);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "a Chat that takes no message keeps New app in a tab of its own",
+  async () => {
+    answers.roles = { owner: true, member: true };
+    const tab = await person.tab();
+    await settles(
+      () =>
+        tab.frame(
+          "[...document.querySelectorAll('a')].find((each) => each.textContent.includes('New app'))?.target",
+        ),
+      "_blank",
+    );
+  },
+  30_000,
 );

@@ -11,6 +11,7 @@ import {
   screenHostOrigins,
   screenPagePaths,
   screenPlace,
+  screenText,
 } from "../src/shell/screen-protocol";
 
 // F36's addendum of 2026-12-26: a screen of the Platform inside Chat. The
@@ -100,6 +101,7 @@ describe("the screen protocol", () => {
       lang: "cs",
       locale: "en",
       dark: true,
+      compose: false,
       role: (name) =>
         name === "--foreground"
           ? " #fff "
@@ -140,9 +142,56 @@ describe("the screen protocol", () => {
         lang: null,
         locale: "en",
         dark: false,
+        compose: false,
         role: () => "",
       }),
     ).toMatchObject({ at: "", lang: "en", theme: {} });
+  });
+
+  test("compose: a text for a new conversation, only from a page whose app takes it", () => {
+    const longest = "x".repeat(16_384);
+    for (const text of ["a", " ", "Řádek\n\tdruhý 🙂", longest]) {
+      expect(screenText(text)).toBe(text);
+      expect(
+        parseScreenPageMessage({
+          type: "lazurio-screen:compose",
+          text,
+          project: "x",
+        }),
+      ).toEqual({ type: "lazurio-screen:compose", text });
+    }
+    for (const text of [
+      undefined,
+      null,
+      7,
+      "",
+      `${longest}x`,
+      "a\r\nb",
+      "a\u0000",
+      "a\u001b[1m",
+      "a\u007f",
+    ])
+      expect(
+        parseScreenPageMessage({ type: "lazurio-screen:compose", text }),
+      ).toBeNull();
+
+    const says = (compose: boolean) =>
+      screenHostMessageOf({
+        at: null,
+        lang: "cs",
+        locale: "cs",
+        dark: false,
+        compose,
+        role: () => "",
+      });
+    expect(says(true).compose).toBe(true);
+    expect(parseScreenHostMessage(says(true))).toEqual(says(true));
+    expect(says(false)).not.toHaveProperty("compose");
+    // Anything but `true` is an app that does not take it.
+    for (const compose of [false, "true", 1, null])
+      expect(
+        parseScreenHostMessage({ ...says(false), compose }),
+      ).not.toHaveProperty("compose");
   });
 
   test("each side hears only the other: its frame on the page's origin, its parent on the Chat's", () => {

@@ -21,6 +21,13 @@ export const placeAtom = Atom.make<string | null>(null).pipe(
   Atom.withLabel("host:place"),
 );
 
+/** Whether Chat opens a new conversation with a text it is given. An older
+ * one does not: a screen then leads where it did without it. */
+export const composeAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("host:compose"),
+);
+
 let origins: readonly string[] = [];
 
 function post(message: Readonly<Record<string, unknown>>) {
@@ -30,6 +37,12 @@ function post(message: Readonly<Record<string, unknown>>) {
 /** Asks Chat to show another place of this screen. */
 export function navigate(at: string): void {
   post({ type: screenMessage.navigate, at });
+}
+
+/** Asks Chat for a new conversation with this text in its field. Nothing is
+ * sent: the person reads it there and sends it. Only where `composeAtom`. */
+export function compose(text: string): void {
+  post({ type: screenMessage.compose, text });
 }
 
 /** What this page cannot say itself, the element says outside the frame:
@@ -75,6 +88,7 @@ export function connectHost(
       return;
     }
     wear(message);
+    appAtomRegistry.set(composeAtom, message.compose === true);
     document.documentElement.lang = message.lang;
     void speak(message.lang).then(() =>
       appAtomRegistry.set(placeAtom, message.at),

@@ -9979,7 +9979,10 @@ stand on it (Verified, below).
    Launchpad same-origin. No message carries a session, a token, an address outside the
    screen or anything of a conversation. Chat hands over the language, whether it is dark
    and its colours under the names both have (`screenThemeRoles`), each checked before it is
-   used.
+   used. One text may go the other way, to be confirmed by an owner: where the host
+   declares `compose`, the screen may hand it a text of at most 16,384 characters, which
+   Chat puts unsent into the field of a new conversation (`{kind: "compose", text}`); the
+   person sends it.
 4. **Only the Environment's own Chat may place a screen.** The page's `frame-ancestors`
    names that origin alone, and the page answers only it. The page and its files exist only
    where the handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere they

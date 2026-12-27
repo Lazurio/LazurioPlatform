@@ -21,6 +21,20 @@
   "8f1f7fa05825af7f": "The folder could not be read.",
   "e4c2c55f50e86723": "Open Files",
   "54aa046892677e0e": "Try again",
+  "91a722809443c87f": "You cannot start an app here, or it could not be verified now.",
+  "29726f12e05ee5bd": "Open Lazurio",
+  "e1a7c86b8558e6db": "This Chat does not take the brief for a new app yet. Start it in Lazurio.",
+  "e04f13145dc71ca0": "Steps",
+  "551bae95700d6200": "Method",
+  "e2db01cec7ce378d": "Brief",
+  "79bcadca1736f390": "It will be in your personal space. Choose a ready template, or describe what you need.",
+  "ed49510f28a3eae9": [
+    "It will belong to the Organization ",
+    [
+      "name"
+    ],
+    ". Choose a ready template, or describe what you need."
+  ],
   "62d108a1c0910cf0": "Apps",
   "9a84a86c93b7ce21": "Search for an app",
   "a47b0908c3d827ed": "Your apps could not be read.",
@@ -30,6 +44,36 @@
   "91d323d2804be1f1": "There is no Organization here yet, so there are no apps.",
   "942f3954475af38b": "More in Apps",
   "2169c8a2b26b10cc": "App templates",
+  "b6b46d87812c67d3": "Search for a template",
+  "079f5d1ed2fd5c3b": "No template can be added here yet.",
+  "04e1838ebfc85acb": "No template matches the search.",
+  "fb382bd45a325761": "A message opens in a new conversation, not sent yet. You can still change it there.",
+  "a9b2bb02292d9db0": "It cannot be verified now that you may start an app here. What you wrote stays.",
+  "f0b940a62418d3f6": "What should the new app do?",
+  "6dda38f13f76eb8d": "A few sentences in your own words are enough. The agent asks about the rest.",
+  "4e893a79e5f1f74a": "Back to the choice",
+  "7b3b7b1ecaf1c7d9": "Describe what the app is for",
+  "796a8bce40c6c717": "For example: I want to plan trips with my team. I need an overview of dates, places and people for each one.",
+  "8a84451257a1a93c": [
+    "The description is too long: ",
+    [
+      "count"
+    ],
+    " of ",
+    [
+      "most"
+    ],
+    " characters. Shorten it, please."
+  ],
+  "1d02bf508e3922c0": "New app from a template",
+  "c2782a2a7ca0e38f": [
+    "New app from the template ",
+    [
+      "title"
+    ]
+  ],
+  "f4c20c7563f4e9c9": "This template cannot be added here.",
+  "fd7644f367784a8c": "See the template in detail",
   "3625049ca3119da9": "Skills",
   "89a3785eaca40d44": "Personal preferences",
   "042b498c58dc4402": "Vault",
@@ -44,6 +88,13 @@
   "82d9625338708d43": "Open Settings",
   "8f8a9426a5f37c41": "Load what is saved",
   "f3d098bea18ce46d": "Back to Apps",
+  "8167a900012a8474": "Start from a template",
+  "5506ac47d457ba9f": "Take a ready application and an agent adapts it to you.",
+  "5b92a84232482a68": "Choose a template below",
+  "1684d4e0bcbe151d": "Build from scratch",
+  "aa5e9d771b0e249f": "Say in your own words what you need. An agent prepares the request with you.",
+  "a7be7f71abe81a41": "Say in your own words what you need. An agent designs and builds it with you.",
+  "fafab8f9b22e83da": "Describe your own app",
   "0a085ac1cf9d4ed3": "Here you will see what your agents can do and will be able to switch it on and off. Until then, ask an agent in a conversation.",
   "4aa0229d97fef38d": "Open the vault",
   "30ff214bd54f3904": "The vault is not here yet. It opens in a tab of its own.",

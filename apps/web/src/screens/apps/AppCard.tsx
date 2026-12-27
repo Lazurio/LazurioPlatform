@@ -1,13 +1,17 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { NewModuleOffer } from "@lazurio/platform/launchpad/apps-view";
 import { useGT } from "gt-react";
 import { useLayoutEffect, useRef } from "react";
 import { Button } from "~/components/ui/button";
+import { composeAtom } from "~/host/host";
+import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { AppMenu } from "./AppMenu";
 import { setStar, starsPending } from "./appsAtoms";
 import type { AppCard, AppsGroup, AppsSources, Copy } from "./appsView";
 import { cardLook, focusRing } from "./look";
+import { newAppAt, targetOf } from "./newAppPlace";
 
 /** An application's stone, or a folder where it has none. */
 export function Stone({
@@ -134,39 +138,49 @@ export function AppCardItem({
   );
 }
 
-/** Where a new application begins: today on the Launchpad's page, whose
- * dialog hands the person's words to an agent. */
+/** Where a new application begins: here, where Chat takes the brief, else on
+ * the Launchpad's page, whose dialog hands the person's words to an agent. */
 export function NewAppCard({
   offer,
   page,
 }: Readonly<{ offer: NewModuleOffer; page: string }>) {
   const gt = useGT();
-  return (
-    <li>
-      <a
-        href={page}
-        target="_blank"
-        rel="noopener"
+  const composes = useAtomValue(composeAtom);
+  const look = cn(
+    cardLook,
+    "items-center justify-center border-foreground/20 border-dashed bg-muted/40 text-center transition-colors hover:border-foreground/40 hover:bg-accent/40",
+    focusRing,
+  );
+  const inside = (
+    <>
+      <span
         className={cn(
-          cardLook,
-          "items-center justify-center border-foreground/20 border-dashed bg-muted/40 text-center transition-colors hover:border-foreground/40 hover:bg-accent/40",
-          focusRing,
+          "grid shrink-0 place-items-center rounded-full border bg-background text-muted-foreground",
+          stoneSize,
         )}
       >
-        <span
-          className={cn(
-            "grid shrink-0 place-items-center rounded-full border bg-background text-muted-foreground",
-            stoneSize,
-          )}
-        >
-          <Icon name="plus" size={22} />
-        </span>
-        <span className={cn(cardName, "mt-3.5")}>{gt`New app`}</span>
-        <span className={cardText}>
-          {offer.variant === "member"
-            ? gt`Describe it to an agent, who prepares a request for an Organization Admin.`
-            : gt`Describe it and an agent builds it with you.`}
-        </span>
+        <Icon name="plus" size={22} />
+      </span>
+      <span className={cn(cardName, "mt-3.5")}>{gt`New app`}</span>
+      <span className={cardText}>
+        {offer.variant === "member"
+          ? gt`Describe it to an agent, who prepares a request for an Organization Admin.`
+          : gt`Describe it and an agent builds it with you.`}
+      </span>
+    </>
+  );
+  if (composes)
+    return (
+      <li>
+        <PlaceLink at={newAppAt(targetOf(offer))} page={page} className={look}>
+          {inside}
+        </PlaceLink>
+      </li>
+    );
+  return (
+    <li>
+      <a href={page} target="_blank" rel="noopener" className={look}>
+        {inside}
         <Icon
           name="external"
           size={15}

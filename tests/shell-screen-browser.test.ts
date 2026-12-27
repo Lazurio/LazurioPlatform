@@ -608,6 +608,33 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a text for a new conversation reaches only a Chat that takes one, as it was written",
+  async () => {
+    await it.open(`${chat}/files`);
+    await settles(place, "Soubory");
+    const text = "Nová aplikace\n\tpro výjezdy <b>& lidi</b>";
+    const hand = (value: string) =>
+      it.frame(
+        `parent.postMessage({ type: "lazurio-screen:compose", text: ${JSON.stringify(value)} }, "${chat}")`,
+      );
+    await hand(text);
+    await Bun.sleep(300);
+    expect(await it.page("heard")).toEqual([]);
+
+    await it.page(
+      "document.querySelector('lazurio-screen').toggleAttribute('compose', true)",
+    );
+    await hand("\u001b[2Jnot this");
+    await hand("");
+    await hand(text);
+    await settles(() => it.page("heard"), [{ kind: "compose", text }]);
+    // The place and the page in the frame stay as they were.
+    expect(await place()).toBe("Soubory");
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
   "a page of another origin gets nothing of a screen",
   async () => {
     const before = it.asked.length;

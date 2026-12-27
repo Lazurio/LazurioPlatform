@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Notice } from "~/components/Notice";
 import { OwnTab } from "~/components/OwnTab";
 import { Page } from "~/components/Page";
@@ -9,22 +9,29 @@ import { Icon } from "~/icons/Icon";
 import type { AppsPage } from "./AppsScreen";
 import { focusRing } from "./look";
 
+/** The way up from a page inside Apps. */
+export function BackLink({
+  children,
+  ...place
+}: Readonly<{ at: string; page: string; children: ReactNode }>) {
+  return (
+    <PlaceLink
+      {...place}
+      className={`-ms-1 flex w-max items-center gap-1 rounded-md px-1 py-1 text-muted-foreground text-sm hover:text-foreground ${focusRing}`}
+    >
+      <Icon name="back" size={16} />
+      {children}
+    </PlaceLink>
+  );
+}
+
 /** A page inside Apps, with the way back above its name. */
 export function Subpage(props: Omit<ComponentProps<typeof Page>, "above">) {
   const gt = useGT();
   return (
     <Page
       {...props}
-      above={
-        <PlaceLink
-          at=""
-          page="/"
-          className={`-ms-1 flex w-max items-center gap-1 rounded-md px-1 py-1 text-muted-foreground text-sm hover:text-foreground ${focusRing}`}
-        >
-          <Icon name="back" size={16} />
-          {gt`Back to Apps`}
-        </PlaceLink>
-      }
+      above={<BackLink at="" page="/">{gt`Back to Apps`}</BackLink>}
     />
   );
 }

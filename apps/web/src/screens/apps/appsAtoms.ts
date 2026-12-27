@@ -250,10 +250,15 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
   if (catalog == null) return null;
   const known = <A, E>(atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>) =>
     Option.getOrUndefined(AsyncResult.value(get(atom)));
+  let asking = false;
   const allowed = <A, E>(
     atom: Atom.Atom<AsyncResult.AsyncResult<A, E>>,
     none: A,
-  ) => verified(get(atom), none);
+  ) => {
+    const answer = get(atom);
+    if (AsyncResult.isInitial(answer)) asking = true;
+    return verified(answer, none);
+  };
   get(changesAtom);
   const account = known(accountAtom);
   const kept = get(accountFavoritesAtom);
@@ -277,13 +282,15 @@ export const sourcesAtom = Atom.make((get): AppsSources | null => {
     )
       roles.set(organization, allowed(rolesAtom(key), nobody));
   }
+  const holder =
+    catalog.personalspace === undefined ? null : allowed(holderAtom, null);
   return {
     catalog,
     entry: boot?.entry ?? known(entryAtom) ?? null,
     shell: boot?.shell ?? known(shellAtom) ?? null,
     account,
-    holder:
-      catalog.personalspace === undefined ? null : allowed(holderAtom, null),
+    holder,
+    asking,
     favorites: (group) => favorites.get(group.organization) ?? [],
     roles: (group) => roles.get(group.organization) ?? nobody,
   };

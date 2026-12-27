@@ -21,8 +21,9 @@ import {
 // link are the app's as everywhere else in it.
 //
 // Attributes (interface v1, additive): `screen` (its name), `at` (the place
-// inside it, absent: its start) and `lang`. The event's `detail` is
-// `{kind: "navigate", at}` or `{kind: "close"}`.
+// inside it, absent: its start), `lang`, and `compose` (there or not: the app
+// opens a new conversation with a text it is given). The event's `detail` is
+// `{kind: "navigate", at}`, `{kind: "close"}` or `{kind: "compose", text}`.
 //
 // A page that does not answer in time, one of another version and one that
 // lost its session are covered by the element's own words, outside the
@@ -95,7 +96,7 @@ export function screenElement(
   seams: ScreenElementSeams,
 ): CustomElementConstructor {
   return class LazurioScreen extends HTMLElement {
-    static observedAttributes = ["screen", "at", "lang"];
+    static observedAttributes = ["screen", "at", "lang", "compose"];
     private readonly root: ShadowRoot;
     private frame: HTMLIFrameElement | null = null;
     private source: string | null = null;
@@ -174,6 +175,7 @@ export function screenElement(
         lang: this.getAttribute("lang"),
         locale: seams.shell()?.locale ?? "en",
         dark: isDarkScheme(styles.colorScheme, this.scheme.matches),
+        compose: this.hasAttribute("compose"),
         // The document's text size: the page's own root takes it.
         role: (name) =>
           name === "font-size"
@@ -308,11 +310,19 @@ export function screenElement(
           return;
         case screenMessage.close:
           this.announce({ kind: "close" });
+          return;
+        case screenMessage.compose:
+          if (this.hasAttribute("compose"))
+            this.announce({ kind: "compose", text: message.text });
       }
     }
 
     private announce(
-      detail: Readonly<{ kind: "navigate"; at: string } | { kind: "close" }>,
+      detail: Readonly<
+        | { kind: "navigate"; at: string }
+        | { kind: "close" }
+        | { kind: "compose"; text: string }
+      >,
     ) {
       if (!this.ready) return;
       this.dispatchEvent(
