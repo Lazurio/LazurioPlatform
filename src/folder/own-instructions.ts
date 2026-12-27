@@ -236,7 +236,7 @@ export function parseOwnInstructionsEdit(input: unknown): OwnInstructionsEdit {
 
 /** Where a person has own instructions: on their own computer, a Personal
  * Environment and a Work Environment assigned to them. Never on a Team
- * Environment or an Environment with automations, where several people or a
+ * Environment or an Autonomous Environment, where several people or a
  * persona work, and never on a public Environment, whatever preset its
  * Folder records (the Try overlay lies over the preset). */
 export function ownInstructionsAllowed(
@@ -325,7 +325,7 @@ export function approvalWithSettings(origin: string | undefined): Words {
   };
 }
 
-/** On an Environment with automations (the product owner, 2026-12-26): a bot
+/** On an Autonomous Environment (the product owner, 2026-12-26): a bot
  * may write to people without an approved wording only within a mandate a
  * person recorded for messages. There is no switch either. */
 export const messagesMandate: Words = Object.freeze({

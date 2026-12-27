@@ -1547,7 +1547,7 @@ export const questionTool: Text = {
 // F14's addendum of 2026-11-06) a habit of the person goes there on their
 // word, through the command, and what is the Organization's goes to the
 // Organization; the manual says how to tell the two apart. Elsewhere (a Team
-// Environment, an Environment with automations, a public one) the rule keeps
+// Environment, an Autonomous Environment, a public one) the rule keeps
 // pointing to the harness's personal instructions.
 export function rememberRule(ownInstructions: boolean): Text {
   return ownInstructions
@@ -1875,7 +1875,7 @@ export function renderInstructions(input: unknown): string {
 /** Who the agent of this folder is, first of all (#1710): a harness gives a
  * thread the AGENTS.md of the folder it starts in, so the file names the
  * role. Buddy's folder names his (`who` in buddy-gen4.ts). Not where the
- * folder's agents are no person's workers: on an Environment with automations
+ * folder's agents are no person's workers: on an Autonomous Environment
  * they are the persona's bots (`botTeamSection`), and on a public one they
  * work for its visitors (`visitorsSection`). */
 const chatRole: Text = {

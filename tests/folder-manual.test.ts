@@ -96,12 +96,20 @@ for (const locale of ["cs", "en"] as const) {
           "designated Organization Owner or Organization Admin",
         ])
       expect(manual).toContain(phrase);
-    for (const text of [agents, manual]) {
-      expect(text).toContain(
-        cs
-          ? "Pracovní Prostředí s automatizacemi"
-          : "Work Environment with automations",
+    const label = cs
+      ? "Pracovní Prostředí s automatizacemi"
+      : "Work Environment with automations";
+    // Only the two explanations of the current UI may use the old name.
+    for (const path of ["AGENTS.md", ...manualPaths] as const) {
+      const text = outputs[path];
+      const explainsLabel =
+        path === "AGENTS.md" || path === "manual/mechanisms.md";
+      const labels = text.match(
+        /(?:Pracovní )?Prostředí s automatizacemi|(?:Work )?Environments? with automations|automation Environments?/gi,
       );
+      expect(labels ?? [], path).toEqual(explainsLabel ? [label] : []);
+    }
+    for (const text of [agents, manual]) {
       expect(text).not.toMatch(
         /jen tři|znají tři druhy|only three kinds|know three kinds|plain Work Environment/,
       );
@@ -3323,7 +3331,7 @@ test("named administrative-station route rules bind to the exception record, tar
       ownerRoleNotStandingIn:
         "samotná role Vlastníka Organizace ji pro vstup nikdy nenahrazuje a s koncem role Admina Organizace výjimka končí",
       noWidening:
-        "Tato výjimka nerozšiřuje přístupy na jiný cíl, jiný účel ani opačný směr, nikdy nemíří do Osobního Prostředí ani do jiné Organizace a nikdy se nevztahuje na Osobní, Týmové, veřejné, citlivé ani Prostředí s automatizacemi jako zdroj",
+        "Tato výjimka nerozšiřuje přístupy na jiný cíl, jiný účel ani opačný směr, nikdy nemíří do Osobního Prostředí ani do jiné Organizace a nikdy se nevztahuje na Osobní, Týmové, veřejné, citlivé ani Autonomní Prostředí jako zdroj",
       edgeKey: "`-i <klíč hrany> -o IdentitiesOnly=yes`",
       pinnedHostKey:
         "`HostKeyAlias`, vyhrazený soubor `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, nikdy `ssh-keyscan` ani obecný `~/.ssh/known_hosts`",
@@ -3344,7 +3352,7 @@ test("named administrative-station route rules bind to the exception record, tar
       ownerRoleNotStandingIn:
         "the Organization Owner role alone never stands in for it for entry, and the exception ends when the Organization Admin role ends",
       noWidening:
-        "This exception widens no access to any other target, purpose or reverse direction, never targets a Personal Environment or another Organization, and never applies to a Personal, Team, public or sensitive Environment or an Environment with automations as the source",
+        "This exception widens no access to any other target, purpose or reverse direction, never targets a Personal Environment or another Organization, and never applies to a Personal, Team, public, sensitive or Autonomous Environment as the source",
       edgeKey: "`-i <edge key> -o IdentitiesOnly=yes`",
       pinnedHostKey:
         "`HostKeyAlias`, a dedicated `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, never `ssh-keyscan` and never the general `~/.ssh/known_hosts`",
