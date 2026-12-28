@@ -2043,7 +2043,7 @@ Routine Lazurio, Folder and T3 Code updates run inside each Environment, OS secu
 ### 0264 — A request in building an Organization: one person on turn, one ask, a short card on top
 
 - **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-12-27
-- **Related:** 0103, 0163, 0211, 0218, 0222, 0230, 0265
+- **Related:** 0089, 0103, 0163, 0211, 0218, 0222, 0230, 0265
 
 While people and agents build an Organization, they ask each other for things through issues and pull requests: access, a change to an Application, a repair. In every such request it is clear at once whose turn it is, what they are to do and when it is done. GitHub holds the request and its answer. Lazurio shows them in the team's language and lets a person answer without GitHub; it keeps no second list of them and adds no approval process of its own.
 
@@ -2086,7 +2086,7 @@ In GitHub's sidebar only the assignee is required. Type, priority and labels are
 - Steps carry the link to where to go and what the person should see there.
 - The card speaks to the person on turn, without version numbers, ports or identifiers. What the agent does not know, it says.
 - The agent prepares two to four options. A recommendation gives its reason; Publication (making public, merging, sending, paying) gets none.
-- At the second consent to the same thing the agent offers a standing mandate and records it in the Organization's rules.
+- At the second consent to the same thing the agent offers a standing mandate and states its exact scope. It records the mandate in the Organization's rules only after the person who may decide the matter has explicitly accepted that scope (0089).
 - A note for other agents has no card and is filed only for a real defect or an obstacle that outlives the task.
 - A pull request that wants nothing from a person needs only an understandable title and first sentence.
 
