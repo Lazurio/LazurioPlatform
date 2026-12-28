@@ -8,7 +8,8 @@ name: Qualify
 #   and runs one of J1-J7 (J7 on Linux only) -> one evidence line each
 #   (lazurio.qualification.v1)
 #   -> the artifact qualification-<tag>, which the release job of the final
-#   tag vX.Y.Z requires.
+#   tag vX.Y.Z requires, from a run that succeeded as a whole: the whole check
+#   on macOS at the candidate's commit is part of it.
 #
 # A workflow of its own, started by the Release run (workflow_run), not a job
 # of release.yml: release.yml is the trust entry point of every installed
@@ -59,7 +60,8 @@ jobs:
         run: |
           pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-rc\.(0|[1-9][0-9]*)$'
           if ! [[ "$REQUESTED" =~ $pattern ]]; then
-            # The Release run of a final tag: there is no candidate to qualify.
+            # The Release run of a final tag or a Ring 0 preview: there is no
+            # candidate to qualify.
             if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
               echo "::error::Not a release candidate tag: expected vX.Y.Z-rc.N"
               exit 1
@@ -254,6 +256,33 @@ jobs:
             sudo rm -f /etc/lazurio/lazurio.machine.json
             sudo userdel --force --remove lazurio-kit || true
           fi
+
+  # The whole `bun run check` on macOS at the candidate's commit, as the
+  # nightly run of check.yml does it on main (its comments say why two serial
+  # shards and 15 s). A failed shard fails this run, and the release job of the
+  # final tag accepts only a successful one.
+  macos-tests:
+    name: macOS tests (${{ matrix.shard }}/2)
+    needs: resolve
+    if: needs.resolve.outputs.tag != ''
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ needs.resolve.outputs.tag }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - run: bun install --frozen-lockfile
+      - if: matrix.shard == 1
+        run: bun run check:static
+      - run: bun test --shard=${{ matrix.shard }}/2 --timings=tests/timings.json --timeout=15000
 
   evidence:
     name: Qualification evidence

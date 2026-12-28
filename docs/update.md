@@ -112,7 +112,9 @@ into the binary together with its numeric repository and owner IDs. There are no
 Lazurio signing keys, no metadata service and no second origin.
 
 **Publishing.** A protected tag `vX.Y.Z` starts `.github/workflows/release.yml`.
-It builds `lazurio-<target>` for every supported target, writes `manifest.json`,
+It builds `lazurio-<target>` for every supported target (a
+[Ring 0 preview](release-cycle.md#the-ring-0-preview), `vX.Y.Z-preview.N`, for the
+Linux ones only), writes `manifest.json`,
 builds the shell artifact `lazurio-shell.tar.gz` (below), creates one Sigstore
 bundle with `actions/attest` whose subjects are the manifest, every binary,
 `install.sh` and the shell artifact of the tag, attaches everything to a draft
@@ -276,7 +278,9 @@ is refused; a version equal to the high-water mark but not active is allowed,
 because an installation rolled back by a release before the change of 2026-09-28
 sits below its mark and must be able to return to it. Nothing goes below the
 floor. GitHub prereleases are invisible to `latest`, so a release
-candidate reaches only the Machines that ask for it. This is the whole canary
+candidate or a Ring 0 preview reaches only the Machines that ask for it. A release
+whose manifest has no entry for the installation's target, as a preview has none for
+macOS, is refused with `target-unsupported` before an executable is requested. This is the whole canary
 mechanism; there are no channels. A Machine that activated a release candidate
 follows that line: it takes the next version at or above it, and returning to an
 older line is a new installation.
