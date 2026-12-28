@@ -459,10 +459,10 @@ In GEN3 the explicit `lazurio organization install` is the only bounded bootstra
 
 ### 0139 — GitHub Issues hold open technical problems
 
-- **Status:** in force (amended by 0163 and 0264) · **Applies to:** GEN3 and GEN4
+- **Status:** in force (amended by 0163); the change by 0264 (amended 2026-12-28) is decided, not yet deployed · **Applies to:** GEN3 and GEN4
 - **Related:** 0163, 0264
 
-GitHub Issues in the exact owning repository are the only authority for open technical problems; their visibility and live GitHub rights keep the repository and Organization boundaries. Mission Control keeps the plan, priority, responsibility and delivery state. An uncertainty alone opens no issue (0163, amended 2026-12-28 by 0264). A Task Agent writes an issue without asking first (0163), after checking for duplicates and sanitizing, and without a safe target it returns a sanitized draft. The legacy `ISSUES.open.json` and `ISSUES.resolved.json` are frozen migration input without synchronization or authority.
+GitHub Issues in the exact owning repository are the only authority for open technical problems and uncertainties; their visibility and live GitHub rights keep the repository and Organization boundaries. Mission Control keeps the plan, priority, responsibility and delivery state. A question or an uncertainty opens no issue and goes into the handoff (amended 2026-12-28 by 0264; decided, not yet deployed: until the Folder's guidance says so, agents file those too, as in 0163). A Task Agent writes an issue without asking first (0163), after checking for duplicates and sanitizing, and without a safe target it returns a sanitized draft. The legacy `ISSUES.open.json` and `ISSUES.resolved.json` are frozen migration input without synchronization or authority.
 
 ### 0140 — A tool is ready only when it works from the user's PATH
 
@@ -2092,7 +2092,7 @@ Silence is not consent and closes nothing by itself.
 
 **What it does not solve.** GitHub cannot tell a person from their agent when both work under one account; there the rule remains that an agent records a decision only on that person's explicit word. In a private repository on a free plan GitHub does not enforce the approval, and whoever may write can bypass it. Someone who may only read a repository cannot set an assignee: the person responsible for the repository sees the request in Lazurio and takes it over, and no rights are given out because of it. GitHub does not know rights outside GitHub, for example in a bank; there the command takes the person from the field, who passes the matter on when needed.
 
-**What runs today.** Nothing has changed yet. First the Folder's guidance stops telling agents to file every uncertainty. The field, the command and the four points come next, and the guidance and the skill they replace leave in the same release; in an Organization the four points apply once its fields are filled in. The Approvals screen follows. Until then agents follow 0163 and 0230 as before. The product owner decided this on 2026-12-27 and rewrote it on 2026-12-28.
+**What runs today.** Nothing has changed yet. First the Folder's guidance stops telling agents to file every uncertainty. The field, the command and the four points come next, and the guidance and the skill they replace leave in the same release; in an Organization the four points apply once its fields are filled in. The Approvals screen follows. Until then agents follow 0139, 0163 and 0230 as before. The product owner decided this on 2026-12-27 and rewrote it on 2026-12-28.
 
 ### 0265 — One term, an Application: "Module" ends, and access is to the Application or to its repository
 
