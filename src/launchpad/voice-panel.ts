@@ -9,6 +9,18 @@ export type VoiceView = Readonly<{
   defaultText: string;
   maxBytes: number;
 }>;
+
+/** The product wraps its source at a fixed width. Let the editor wrap each
+ * paragraph instead, keeping the person's own line breaks verbatim. */
+export function voiceForEditor(voice: VoiceView): VoiceView {
+  const reflow = (text: string) => text.replace(/(?<!\n)\n(?!\n)/g, " ");
+  return {
+    ...voice,
+    text: voice.mode === "default" ? reflow(voice.text) : voice.text,
+    defaultText: reflow(voice.defaultText),
+  };
+}
+
 export type VoiceDraft = {
   saved: VoiceView;
   text: string;
@@ -20,9 +32,10 @@ export const voiceDirty = (draft: VoiceDraft) =>
 // A profile reload updates the saved baseline, retaining a draft in each
 // language. This is page memory, scoped to the one Environment this page serves.
 export function reconcileVoice(
-  saved: VoiceView,
+  voice: VoiceView,
   draft?: VoiceDraft,
 ): VoiceDraft {
+  const saved = voiceForEditor(voice);
   return draft !== undefined && voiceDirty(draft)
     ? { ...draft, saved }
     : { saved, text: saved.text, mode: saved.mode };

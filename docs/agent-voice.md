@@ -135,6 +135,10 @@ instruction block above for the current locale. Matěj selected this
 full-text editing model on 2026-10-13: users should see what agents follow and
 edit that text directly, rather than start with an empty optional addition.
 
+In both editors, a single line break in the product default displays as a space.
+Blank lines separate paragraphs. Restoring the default shows that same text and
+saving the restoration clears the override. Custom text keeps its line breaks.
+
 The editable text is the full Environment voice. Save uses the exact edited
 text; it does not append the old default behind the user's back. Cancel
 restores the saved text. Restore default puts the complete current product

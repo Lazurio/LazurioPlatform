@@ -2,7 +2,10 @@ import {
   type FolderProfile,
   parseFolderProfile,
 } from "@lazurio/platform/folder/profile";
-import type { VoiceView } from "@lazurio/platform/launchpad/voice-panel";
+import {
+  type VoiceView,
+  voiceForEditor,
+} from "@lazurio/platform/launchpad/voice-panel";
 
 /** What `POST /api/profile` says of this Environment that Settings show. */
 export type Profile = Readonly<{
@@ -48,13 +51,13 @@ export function parseProfile(value: unknown): Profile | null {
         isRecord(machine) && typeof machine.name === "string"
           ? machine.name
           : null,
-      voice: {
+      voice: voiceForEditor({
         locale: voice.locale,
         mode: voice.mode,
         text: voice.text,
         defaultText: voice.defaultText,
         maxBytes: voice.maxBytes,
-      },
+      }),
       ownInstructions: value.ownInstructions,
     };
   } catch {
