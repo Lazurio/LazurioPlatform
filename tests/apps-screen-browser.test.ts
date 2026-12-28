@@ -358,6 +358,9 @@ async function world() {
     return {
       frame,
       page,
+      /** Whether the main pointer is a finger. */
+      touch: (enabled: boolean) =>
+        send("Emulation.setTouchEmulationEnabled", { enabled }),
       /** Types into what has the focus. */
       type: (text: string) => send("Input.insertText", { text }),
       async key(key: string, code: number, text?: string) {
@@ -427,28 +430,37 @@ async function comeBack(tab: Tab) {
 }
 
 test.skipIf(!runs)(
-  "Apps follows the list width, including 30rem, without replacing the focused card",
+  "Apps are rows in a narrow panel and stay cards on a phone, with the focus kept",
   async () => {
     const tab = await person.tab();
     await drawn(tab);
     await tab.frame(`void ${star("stock")}.focus()`);
-    const measure = (width: number) =>
-      tab.frame(`(() => {
+    const measure = async (width: number) => {
+      await tab.page(
+        `void (document.querySelector("iframe").style.width = "${width}px")`,
+      );
+      return tab.frame(`(() => {
       const button = ${star("stock")};
       const card = button.closest("li");
-      const list = card.closest("section").parentElement;
-      list.style.width = "${width}rem";
-      const grid = card.closest("ul");
+      const style = (of) => window.getComputedStyle(of);
       return [
-        window.getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+        style(card.closest("ul")).gridTemplateColumns.split(" ").length,
         card.offsetHeight,
         card.firstElementChild.offsetWidth,
+        style(document.querySelector("h1")).fontSize,
         button === document.activeElement,
       ];
     })()`);
-    expect(await measure(30)).toEqual([1, 60, 34, true]);
-    expect(await measure(31)).toEqual([2, 158, 44, true]);
-    expect(await measure(22)).toEqual([1, 60, 34, true]);
+    };
+    const row = [1, 60, 34, "18px", true];
+    const card = [2, expect.any(Number), 44, "26px", true];
+    expect(await measure(512)).toEqual(row);
+    expect(await measure(513)).toEqual(card);
+    expect(await measure(390)).toEqual(row);
+    await tab.touch(true);
+    expect(await measure(390)).toEqual(card);
+    await tab.touch(false);
+    expect(await measure(390)).toEqual(row);
   },
 );
 

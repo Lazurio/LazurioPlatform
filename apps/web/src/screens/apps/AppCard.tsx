@@ -65,11 +65,11 @@ function useFocusKept(id: string) {
 }
 
 const stoneSize =
-  "size-11 [@container(max-width:30rem)]:row-span-2 [@container(max-width:30rem)]:size-[34px] @min-[46rem]:size-13.5";
+  "size-11 panel:row-span-2 panel:size-[34px] @min-[46rem]:size-13.5";
 const cardName =
-  "wrap-anywhere line-clamp-2 font-semibold text-base leading-5.5 [@container(max-width:30rem)]:mt-0 [@container(max-width:30rem)]:block [@container(max-width:30rem)]:truncate [@container(max-width:30rem)]:text-[14px] [@container(max-width:30rem)]:font-[560] [@container(max-width:30rem)]:leading-[19px] @min-[46rem]:text-lg @min-[46rem]:leading-6";
+  "wrap-anywhere line-clamp-2 font-semibold text-base leading-5.5 panel:mt-0 panel:block panel:truncate panel:text-[14px] panel:font-[560] panel:leading-[19px] @min-[46rem]:text-lg @min-[46rem]:leading-6";
 const cardText =
-  "mt-1 line-clamp-3 text-[0.8125rem] text-muted-foreground leading-4.5 [@container(max-width:30rem)]:col-start-2 [@container(max-width:30rem)]:mt-0 [@container(max-width:30rem)]:block [@container(max-width:30rem)]:truncate [@container(max-width:30rem)]:text-[12.5px] [@container(max-width:30rem)]:leading-[17px] @min-[46rem]:text-sm @min-[46rem]:leading-5";
+  "mt-1 line-clamp-3 text-[0.8125rem] text-muted-foreground leading-4.5 panel:col-start-2 panel:mt-0 panel:block panel:truncate panel:text-[12.5px] panel:leading-[17px] @min-[46rem]:text-sm @min-[46rem]:leading-5";
 
 /** One application: the whole card opens it in a tab of its own. A stopped
  * one is started by the Environment as it opens. */
@@ -110,7 +110,7 @@ export function AppCardItem({
         </a>
       </h4>
       <p className={cardText}>{card.description}</p>
-      <div className="absolute end-2 top-2 flex [@container(max-width:30rem)]:relative [@container(max-width:30rem)]:inset-auto [@container(max-width:30rem)]:col-start-3 [@container(max-width:30rem)]:row-span-2 [@container(max-width:30rem)]:row-start-1 [@container(max-width:30rem)]:pointer-coarse:[&>button]:size-11 @min-[46rem]:end-3 @min-[46rem]:top-3">
+      <div className="absolute end-2 top-2 flex panel:relative panel:inset-auto panel:col-start-3 panel:row-span-2 panel:row-start-1 @min-[46rem]:end-3 @min-[46rem]:top-3">
         {star === null || own === null ? null : (
           <Button
             ref={starRef}
@@ -129,7 +129,7 @@ export function AppCardItem({
               "aria-disabled:transition-opacity aria-disabled:delay-300",
               card.favorite
                 ? "text-amber-600! dark:text-amber-400!"
-                : "pointer-fine:not-group-hover:not-group-focus-within:opacity-0 [@container(max-width:30rem)]:opacity-100!",
+                : "pointer-fine:not-group-hover:not-group-focus-within:opacity-0 panel:opacity-100!",
             )}
           >
             <Icon name="star" fill={card.favorite ? "currentColor" : "none"} />
@@ -190,7 +190,7 @@ export function NewAppCard({
         <Icon
           name="external"
           size={15}
-          className="absolute end-4 top-4 text-muted-foreground [@container(max-width:30rem)]:static [@container(max-width:30rem)]:col-start-3 [@container(max-width:30rem)]:row-span-2 [@container(max-width:30rem)]:row-start-1"
+          className="absolute end-4 top-4 text-muted-foreground panel:static panel:col-start-3 panel:row-span-2 panel:row-start-1"
         />
         <span className="sr-only">{gt`(opens in a new tab)`}</span>
       </a>

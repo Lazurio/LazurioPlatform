@@ -226,7 +226,7 @@ function Waiting() {
       {["a", "b", "c", "d", "e", "f"].map((key) => (
         <Skeleton
           key={key}
-          className="h-41 rounded-2xl [@container(max-width:30rem)]:h-[60px] [@container(max-width:30rem)]:rounded-[12px]"
+          className="h-41 rounded-2xl panel:h-[60px] panel:rounded-[12px]"
         />
       ))}
     </div>

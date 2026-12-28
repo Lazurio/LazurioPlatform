@@ -3,13 +3,14 @@
 export const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
-/** The Apps screen uses rows through 30rem of list space, then two or three cards. */
+/** Three cards beside each other, on a phone two, very narrow one. Rows in a
+ * narrow `panel` (styles.css). */
 export const cardGrid =
-  "grid grid-cols-2 gap-3 [@container(max-width:30rem)]:grid-cols-1 @min-[46rem]:grid-cols-3 @min-[46rem]:gap-4";
+  "grid grid-cols-1 gap-3 @min-[19.75rem]:grid-cols-2 panel:grid-cols-1 @min-[46rem]:grid-cols-3 @min-[46rem]:gap-4";
 
 export const cardLook =
   "relative flex h-full min-h-39.5 min-w-0 flex-col rounded-2xl border bg-card p-3.5 @min-[46rem]:min-h-41 @min-[46rem]:p-5";
 
 // Only the overview switches to rows. The new app page also uses cardLook.
 export const appRow =
-  "[@container(max-width:30rem)]:grid [@container(max-width:30rem)]:min-h-[60px] [@container(max-width:30rem)]:grid-cols-[34px_minmax(0,1fr)_auto] [@container(max-width:30rem)]:grid-rows-2 [@container(max-width:30rem)]:items-center [@container(max-width:30rem)]:gap-x-3 [@container(max-width:30rem)]:rounded-[12px] [@container(max-width:30rem)]:px-3 [@container(max-width:30rem)]:py-2.5 [@container(max-width:30rem)]:pointer-coarse:py-[7px] [@container(max-width:30rem)]:text-start";
+  "panel:grid panel:min-h-[60px] panel:grid-cols-[34px_minmax(0,1fr)_auto] panel:grid-rows-2 panel:items-center panel:gap-x-3 panel:rounded-[12px] panel:px-3 panel:py-2.5 panel:text-start";

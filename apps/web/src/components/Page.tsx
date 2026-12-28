@@ -30,7 +30,7 @@ export function Page({
       className={cn(
         "wrap-anywhere min-w-0 text-balance font-semibold tracking-tight outline-none",
         above === undefined
-          ? "text-[1.625rem] leading-9 sm:text-3xl sm:leading-10"
+          ? "text-[1.625rem] leading-9 panel:text-lg panel:leading-7 sm:text-3xl sm:leading-10"
           : "text-2xl leading-8",
       )}
     >
