@@ -14,7 +14,7 @@ ${baseCss}
 `;
 
 export const toolsCss = `${panelCss}
-nav { display: grid; gap: 2px; }
+nav { display: grid; }
 .tool { display: flex; min-width: 0; min-height: 33px; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 7px; font-size: 13px; font-weight: 450; line-height: 1.3; text-decoration: none; }
 .tool svg { width: 17px; height: 17px; flex: none; color: var(--shell-ink-muted); }
 .tool span { min-width: 0; overflow-wrap: anywhere; }
@@ -32,8 +32,8 @@ svg[width="0"] { position: absolute; color-scheme: var(--lazurio-color-scheme, i
 .rim { fill: url(#rim); }
 .front { fill: url(#glaze); --ice: url(#frost); }
 .shine { stroke: url(#shine); stroke-width: .5; }
-.apps .ice { fill: var(--ice, inherit); }
-.link .ice { stroke: var(--ice, inherit); }
+#tile-apps .ice { fill: var(--ice, inherit); }
+#tile-link .ice { stroke: var(--ice, inherit); }
 :is(.link, .automate) .rim { stroke: url(#rim); fill: none; }
 :is(.link, .automate) .front { stroke: url(#glaze); fill: none; }
 :is(.link, .automate) .shine { display: none; }

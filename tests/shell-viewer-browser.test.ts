@@ -547,7 +547,9 @@ test.skipIf(chrome === null)(
           tools.append(...extras);
           const slot = () => tools.shadowRoot.querySelector("slot");
           out.tiles = [customElements.get("lazurio-tools").supportsTileSlot, slot()];
+          tools.shadowRoot.querySelector("a").focus();
           tools.setAttribute("layout", "tiles");
+          out.tiles.push(tools.shadowRoot.activeElement === tools.shadowRoot.querySelector("a"));
           out.tiles.push(slot().previousElementSibling === tools.shadowRoot.querySelector("a:last-of-type"),
             slot().assignedElements().map(e => e.textContent),
             extras.every(e => e.getBoundingClientRect().width > 0));
@@ -643,7 +645,7 @@ test.skipIf(chrome === null)(
       expect(result).toEqual({
         off: [none, false, false, null, 0, [false]],
         on: all,
-        tiles: [true, null, true, ["Usage", "Settings"], true, null, 0],
+        tiles: [true, null, true, true, ["Usage", "Settings"], true, null, 0],
         tools: [
           ["Apps", apps],
           ["Files", `${apps}files`],

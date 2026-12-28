@@ -1316,6 +1316,7 @@ export class LazurioTools extends PanelElement {
       this.root.replaceChildren();
       return;
     }
+    const focused = this.root.activeElement;
     const nav = element("nav");
     nav.setAttribute("aria-label", copy.tools);
     for (const tool of tools) {
@@ -1330,6 +1331,11 @@ export class LazurioTools extends PanelElement {
     this.root.replaceChildren(nav);
     if (tiles) this.root.prepend(tilePaints());
     this.mark();
+    // Changing layout replaces the icons, but the same link keeps focus.
+    if (focused instanceof HTMLAnchorElement)
+      [...nav.querySelectorAll("a")]
+        .find((item) => item.href === focused.href)
+        ?.focus({ preventScroll: true });
   }
   /** Marks the screen the host shows now (`current`). */
   private mark() {

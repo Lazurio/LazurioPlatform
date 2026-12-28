@@ -5,7 +5,7 @@ export const focusRing =
 
 /** The Apps screen uses rows through 30rem of list space, then two or three cards. */
 export const cardGrid =
-  "grid grid-cols-1 gap-3 [@container(max-width:30rem)]:grid-cols-1! @min-[19.75rem]:grid-cols-2 @min-[46rem]:grid-cols-3 @min-[46rem]:gap-4";
+  "grid grid-cols-2 gap-3 [@container(max-width:30rem)]:grid-cols-1 @min-[46rem]:grid-cols-3 @min-[46rem]:gap-4";
 
 export const cardLook =
   "relative flex h-full min-h-39.5 min-w-0 flex-col rounded-2xl border bg-card p-3.5 @min-[46rem]:min-h-41 @min-[46rem]:p-5";
