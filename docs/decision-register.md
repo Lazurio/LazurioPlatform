@@ -2043,15 +2043,15 @@ Routine Lazurio, Folder and T3 Code updates run inside each Environment, OS secu
 ### 0264 — A request in building an Organization: one person on turn, one ask, a short card on top
 
 - **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-12-27
-- **Related:** 0103, 0163, 0211, 0218, 0222, 0230
+- **Related:** 0103, 0163, 0211, 0218, 0222, 0230, 0265
 
-While people and agents build an Organization, they ask each other for things through issues and pull requests: access, a change to a module, a repair. In every such request it is clear at once whose turn it is, what they are to do and when it is done. GitHub holds the request and its answer. Lazurio shows them in the team's language and lets a person answer without GitHub; it keeps no second list of them and adds no approval process of its own.
+While people and agents build an Organization, they ask each other for things through issues and pull requests: access, a change to an Application, a repair. In every such request it is clear at once whose turn it is, what they are to do and when it is done. GitHub holds the request and its answer. Lazurio shows them in the team's language and lets a person answer without GitHub; it keeps no second list of them and adds no approval process of its own.
 
-**Where it holds.** The standard holds in an Organization once its `AGENTS.md` carries the table of who answers for what (below). Elsewhere nothing changes. It covers building the Organization: access and roles, modules, Applications, integrations, rules, Environments, payments for services and help with a failure. The place decides: the Organization's root repository, every module in its catalog, including websites, prototypes and knowledge bases, and `infra`. It does not cover data repositories or everyday work in applications, such as documents, orders or messages to clients: an agent asks about that in the chat or records it in the module, and files nothing on GitHub. An approval inside an application, for example of invoices, belongs to its module, which builds it; changing the module for that purpose is a change of a module, and the standard covers it.
+**Where it holds.** The standard holds in an Organization once its `AGENTS.md` carries the table of who answers for what (below). Elsewhere nothing changes. It covers building the Organization: access and roles, Applications, integrations, rules, Environments, payments for services and help with a failure. The place decides: the Organization's root repository, the repository of every Application in its catalog (0265), including websites, prototypes and knowledge bases, and `infra`. It does not cover data repositories or everyday work in Applications, such as documents, orders or messages to clients: an agent asks about that in the chat or records it in the Application, and files nothing on GitHub. An approval inside an Application, for example of invoices, belongs to that Application and is built in it; changing the Application for that purpose is a change of an Application, and the standard covers it.
 
 **Six rules.**
 
-1. **First find out whether to ask at all.** What a person may arrange themselves the agent does with them, and no request arises: their chat and scheduled tasks, their Environment, a module they answer for. When somebody already asks for the same thing, the person joins that request. What can be looked up, the agent looks up first.
+1. **First find out whether to ask at all.** What a person may arrange themselves the agent does with them, and no request arises: their chat and scheduled tasks, their Environment, an Application they answer for. When somebody already asks for the same thing, the person joins that request. What can be looked up, the agent looks up first.
 2. **One person is on turn.** The assignee on GitHub is the one who takes the next step, never a role and never two people. The agent sets the assignee when it files the request; a mention does not pass the turn. Whoever already has the matter, or was asked for it and may do it, keeps it; otherwise the table decides. When the person asked does not answer within three working days, the requester passes the matter to the deputy. When nobody can tell whose matter it is, it stays with whoever filed it, and the agent asks them whom to pass it to; a request without an assignee is read the same way. A pull request is taken to its end by its assignee (0222), who asks one person or bot for a review, waits for it and stays the assignee. A person's agent reads the code for them; the person gets a card only when they are to decide or to try the result.
 3. **One ask.** *Decide* when nobody has said yes yet. *Do* when somebody has, or when no yes is needed. *Try* when it is finished and the person it concerns is to confirm it. Of several questions the agent asks the one the work stands on and proposes answers to the others. A new obstacle or a new wish is a new request, and the original links to it.
 4. **A card on top, the technical part below it.** A card means that something is wanted from a person; a request without a card is an agent's work. The card is short, in the team's language, and is rewritten at every handover. The title says the same in a few words. The conversation holds only the person's answer, "I'll take it", the result and handovers.
@@ -2073,10 +2073,10 @@ In GitHub's sidebar only the assignee is required. Type, priority and labels are
 | For agents, the collapsed technical part | Pro agenty |
 
 ```
-**Decide:** May the colleague read the finance applications?
+**Decide:** May the colleague read the finance Applications?
 **Why:** They prepare papers for the accountant and now ask someone to send them each time.
 **Options:** 1. Yes, to read (recommended, they do not need to write) · 2. Yes, to write as well · 3. No
-**Done when:** the colleague opens the finance applications.
+**Done when:** the colleague opens the finance Applications.
 **Waiting on this:** the papers for December, since 27 December.
 **Next:** The agent who asks sets the access and tells the colleague.
 
@@ -2095,7 +2095,7 @@ In GitHub's sidebar only the assignee is required. Type, priority and labels are
 | Matter | On turn |
 | --- | --- |
 | Access, a role, a new colleague, a device, a new Environment, the first publication of an Application or a website | Organization Admin |
-| A change of a module, its next version, a failure of a module | whoever answers for the module |
+| A change of an Application, its next version, a failure of an Application | whoever answers for the Application |
 | A rule for the whole Organization, personal data, payments for services, company accounts | Organization Owner |
 | A failure of Lazurio or of a server | whoever operates the Environment |
 | Whoever answers for it lacks the right | Organization Admin |
