@@ -33,7 +33,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const starts: string[] = [];
     const activation = {
@@ -175,7 +174,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const starts: string[] = [];
     let release: () => void = () => {};

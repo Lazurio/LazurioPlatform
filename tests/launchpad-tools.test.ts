@@ -154,7 +154,6 @@ const localProfile = (locale: "cs" | "en") => ({
   purpose: "human",
   locale,
   detail: "concise",
-  coordination: "direct",
 });
 
 test.skipIf(process.platform === "win32")(

@@ -73,7 +73,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     };
     await initializeFolder(folder, profile);
     const app = await startLaunchpad(folder);
@@ -218,7 +217,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     };
     await initializeFolder(folder, profile);
     const app = await startLaunchpad(folder);
@@ -595,7 +593,7 @@ test.skipIf(process.platform === "win32")(
         await (
           await session.call("/api/update", {
             expectedRevision: 1,
-            profile: { ...session.profile, coordination: "coordinator" },
+            profile: { ...session.profile, detail: "technical" },
           })
         ).json(),
       ).toEqual({ kind: "updated", revision: 2 });

@@ -185,7 +185,6 @@ posixTest(
         purpose: "human",
         locale: "en",
         detail: "concise",
-        coordination: "direct",
       });
       const binary = join(root, "cli");
       const build = Bun.spawn(
@@ -387,7 +386,6 @@ posixTest(
         purpose: "human",
         locale: "en",
         detail: "concise",
-        coordination: "direct",
       });
       const app = await startLaunchpad(folder, undefined, {
         organizationDirectory: root,

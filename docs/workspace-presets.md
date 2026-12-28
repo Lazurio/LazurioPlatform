@@ -27,7 +27,7 @@ A named, versioned, declarative composition, shipped as data in
 | --- | --- |
 | Machine kinds | Which handover kinds the preset is allowed on (`workstation`, `personal-vm`, `workspace-vm`) |
 | Composition | The fixed profile axes the preset pins: `access` and `purpose` |
-| Defaults | Initial `locale`, `detail` and `coordination`; the user may change them |
+| Defaults | Initial `locale` and `detail`; the user may change them |
 | Personalspace policy | `present` (intimate, one user) or `never` (Organization-owned Machine) |
 | Provider identity | The user's own sign-in, the brokered Organization identity, or Henry's own account |
 | Enabled surfaces | Which installed surfaces are offered, for example Launchpad, hosted entry and Lazurio MausBot |
@@ -306,7 +306,7 @@ above applies.
 | Machine identity: kind, name, Owner (a user or Organization + Team), tailnet node | The handover, recorded at adoption as part of the **Machine binding**; immutable, except the Owner Organization `folder-refresh` corrects to the lower-cased `organization_key` ([F10, addendum 2026-11-11](decisions.md#f10--workspace-presets-and-typed-owner-requests)) | Shown only |
 | Host (where the Machine runs, decision F10's addendum of 2026-11-01), assignment and relationships when the handover carries them, handover digest | The current handover; `machine folder-refresh` re-records them in the binding | Shown only |
 | Preset | Derived, confirmed or explicitly chosen among the selectable presets; a recorded one stays valid within the allow-list | Changeable through the ordinary preview → apply profile change, to the recorded preset or a selectable one; fixed on a public Environment (the Try overlay) |
-| Communication axes `locale`, `detail`, `coordination` | Preset defaults, then the user | Changeable through the same flow |
+| Communication axes `locale`, `detail` | Preset defaults, then the user | Changeable through the same flow |
 | Fixed axes `access`, `purpose` | The preset's composition | Not controls; a request whose fixed axes disagree with the preset is a blocked plan |
 
 There is one change path. CLI (`profile-preview`/`profile-update --preset`), Launchpad

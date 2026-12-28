@@ -64,7 +64,6 @@ const noChoices = {
   preset: undefined,
   locale: undefined,
   detail: undefined,
-  coordination: undefined,
 } as const;
 const legacy = ["launchpad.gen3.json", "launchpad.gen3.local.json"];
 

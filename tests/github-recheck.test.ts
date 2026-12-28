@@ -169,7 +169,6 @@ posixTest(
       purpose: "human",
       locale: "cs",
       detail: "concise",
-      coordination: "direct",
     });
     const app = await startLaunchpad(
       folder,

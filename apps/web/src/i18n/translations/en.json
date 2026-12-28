@@ -420,10 +420,6 @@
   "fe4b26f73bce13c4": "How closely agents explain their work.",
   "bcd7b741e4aa6eac": "Concise",
   "3955054f7804352e": "Technical",
-  "dc7a4e66f1716fa4": "Coordination",
-  "f1a2248d1908ce4d": "Direct work: the agent does the task alone. Coordinator: it may hand parts of the work to other agents, checks the result and finishes the job.",
-  "63b86da779f24bc6": "Direct work",
-  "22e18a62399d020f": "Coordinator",
   "8d6e4dcee41f3f65": "Write a tone, or restore the default one.",
   "12baa11a26162e33": [
     "The tone is longer than ",

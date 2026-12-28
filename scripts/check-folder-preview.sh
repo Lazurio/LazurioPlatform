@@ -33,7 +33,7 @@ preview() {
   language=$2
   shift 2
   run "$status" folder-preview --folder "$fixture" --access remote \
-    --purpose human --locale "$language" --detail concise --coordination direct "$@"
+    --purpose human --locale "$language" --detail concise "$@"
 }
 
 run 0 --help
@@ -66,6 +66,6 @@ if grep -F "$fixture" "$temporary/err" >/dev/null; then
   echo 'Private fixture path leaked in error' >&2
   exit 1
 fi
-run 1 folder-preview --access remote --purpose human --locale en --detail concise --coordination direct
+run 1 folder-preview --access remote --purpose human --locale en --detail concise
 test ! -s "$temporary/out"
 echo 'PASS: standalone cs/en preview, unowned file, drift, symlink, invalid input and protected fixture bytes'

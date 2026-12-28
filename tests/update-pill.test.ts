@@ -930,7 +930,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     await renderedBy(folder, "base-instructions-8");
     const { run, calls } = refreshRunner(world.base);

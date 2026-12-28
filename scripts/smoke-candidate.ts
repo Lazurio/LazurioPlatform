@@ -63,8 +63,6 @@ try {
     "human",
     "--detail",
     "technical",
-    "--coordination",
-    "coordinator",
   ];
   // A new Folder states the workspace preset it was initialized with
   // (docs/workspace-presets.md); a workstation Folder gets the local one.

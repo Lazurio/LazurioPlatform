@@ -359,7 +359,7 @@ Implementation and release qualification cover:
    entrypoint bridge; missing/truncated instructions fail qualification. Keep evidence of
    actual loaded revisions and traces. Text snapshots alone are insufficient.
 
-The profile architecture in [ARCHITECTURE.md](../ARCHITECTURE.md#coordinator-collaboration-contract)
+The profile architecture in [ARCHITECTURE.md](../ARCHITECTURE.md#collaboration-contract)
 and [F5](decisions.md#f5--profiles-evidence-and-the-single-marketplace) remains the
 owner of custom profile composition. The approved voice setting uses that existing persistence and activation mechanism.
 

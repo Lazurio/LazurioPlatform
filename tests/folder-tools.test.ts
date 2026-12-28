@@ -85,7 +85,6 @@ const profile = {
   purpose: "human",
   locale: "en",
   detail: "concise",
-  coordination: "direct",
 } as const;
 const stored = {
   schemaVersion: 2,
@@ -786,7 +785,7 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-224");
+  expect(instructionTemplateRevision).toBe("base-instructions-226");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
@@ -810,7 +809,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-224");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-226");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(

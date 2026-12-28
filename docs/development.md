@@ -43,7 +43,7 @@ Test consumer-visible behavior and meaningful rejection/recovery paths. Do not m
 
 Recommend PR CI on native macOS, Linux and Windows using the exact Bun pin and frozen lockfile; run `bun run check` on every matrix entry. Pin third-party actions to verified immutable commits, keep permissions read-only and avoid secrets in pull-request jobs. No workflow is included in this proof: native runner/action selection and provider setup require their own verified implementation. Every OS/CPU advertised as supported needs native acceptance evidence, not just successful cross-compilation or a generic OS matrix.
 
-The first real Launchpad consumer should add Playwright for browser flows, error states and accessibility checks. Profile activation and migration additionally need native filesystem/process fixtures, interruption, dirty Git/worktree preservation, concurrent invocation and rollback tests. Coordinator profiles need actual harness evals. Coverage percentages alone do not prove these invariants. Keep fixtures synthetic and scoped; never use live organization or Personalspace data.
+The first real Launchpad consumer should add Playwright for browser flows, error states and accessibility checks. Profile activation and migration additionally need native filesystem/process fixtures, interruption, dirty Git/worktree preservation, concurrent invocation and rollback tests. Coverage percentages alone do not prove these invariants. Keep fixtures synthetic and scoped; never use live organization or Personalspace data.
 
 ## Public inputs: implemented narrow guard
 
@@ -70,12 +70,14 @@ directories on macOS, not personal data. Windows explicitly remains unsupported 
 this adapter. Linux proof results above do not qualify this new adapter on Linux.
 
 `src/folder/profile.ts` validates the internal composed profile input independently
-of the preview proof. Execution OS, access context, purpose, locale, detail and
-coordination are separate required fields. Configuration syntax is not a support
-matrix, identity check or authorization grant. The four launch journey fixtures in
-both languages exercise parsing only, not generated instructions, UI translation or
-native runtime support. Persistence, custom-source composition and capability checks
-remain subsequent consumers; do not store this internal shape as a supported schema.
+of the preview proof. Execution OS, access context, purpose, locale and detail are
+separate required fields; `coordination`, which Folders recorded before
+`base-instructions-226`, is read, dropped and never written again. Configuration
+syntax is not a support matrix, identity check or authorization grant. The four
+launch journey fixtures in both languages exercise parsing only, not generated
+instructions, UI translation or native runtime support. Persistence, custom-source
+composition and capability checks remain subsequent consumers; do not store this
+internal shape as a supported schema.
 
 `src/folder/render.ts` renders the base instruction template in Czech or English
 from validated profile input. Template revision and normalized profile are included
@@ -132,13 +134,15 @@ is claimed. The full local check passed with 23 tests and 217 assertions after t
 entrypoint was added; this extends the earlier foundation evidence above.
 
 For readable profile selection, `bun run src/cli.ts --help` documents an alternative
-to JSON: pass all of `--access`, `--purpose`, `--locale`, `--detail` and
-`--coordination`. The execution OS is detected automatically. For example, append
-`--access remote --purpose human --locale cs --detail concise --coordination direct`
-to `folder-preview --folder <canonical-fixture-path>`. These choices go through the
-same profile validator and preview use case as JSON; mixing the two forms is rejected.
-This is a noninteractive development preview, not completed first-run onboarding.
-`--previous-digest` is a supplied test input, not evidence that a file is owned.
+to JSON: pass all of `--access`, `--purpose`, `--locale` and `--detail`.
+`--coordination` is still accepted without effect, because the updater of an older
+release passes it when it refreshes the Folder. The execution OS is detected
+automatically. For example, append `--access remote --purpose human --locale cs
+--detail concise` to `folder-preview --folder <canonical-fixture-path>`. These
+choices go through the same profile validator and preview use case as JSON; mixing
+the two forms is rejected. This is a noninteractive development preview, not
+completed first-run onboarding. `--previous-digest` is a supplied test input, not
+evidence that a file is owned.
 
 `profile-preview --folder <canonical-fixture-path> --expected-revision <revision>`
 uses the same profile choices but reads the fixture's `.lazurio/preferences.json`

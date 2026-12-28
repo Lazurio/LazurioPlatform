@@ -111,7 +111,6 @@ describe.skipIf(process.platform !== "linux")("lazurio brain there", () => {
       preset: undefined,
       locale: undefined,
       detail: undefined,
-      coordination: undefined,
     });
     return processBrainHost({
       hostedFolder: async () => lazurio,

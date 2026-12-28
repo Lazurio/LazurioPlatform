@@ -78,7 +78,6 @@ const profile = {
   purpose: "human",
   locale: "cs",
   detail: "concise",
-  coordination: "direct",
 };
 test("shared preview produces equivalent proposals and refuses drift", async () => {
   const first = await previewFolder(source(profile), null, async () => ({

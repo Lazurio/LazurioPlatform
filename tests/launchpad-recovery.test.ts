@@ -53,7 +53,6 @@ async function localFolder() {
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   });
   return { parent, folder, state: join(folder, ".lazurio") };
 }

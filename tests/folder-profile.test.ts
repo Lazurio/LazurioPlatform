@@ -7,7 +7,6 @@ const base = {
   purpose: "human",
   locale: "cs",
   detail: "concise",
-  coordination: "direct",
 } as const;
 test("four launch journey configurations share independent Czech and English choices", () => {
   const journeys = [

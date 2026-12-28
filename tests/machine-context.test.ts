@@ -576,7 +576,6 @@ test("machine folder-refresh accepts a known --preset and nothing else", () => {
     preset: "hosted-organization-steward",
     locale: undefined,
     detail: undefined,
-    coordination: undefined,
   });
 });
 test("a wrong machine invocation prints the help on stderr with exit 2, not a failed Folder operation", async () => {

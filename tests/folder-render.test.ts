@@ -38,7 +38,6 @@ test("localized profile output deterministically feeds reconciliation", () => {
   const profile = presetProfile("hosted-organization-team", "linux", {
     locale: "cs",
     detail: "technical",
-    coordination: "coordinator",
   });
   const source = {
     preset: "hosted-organization-team",

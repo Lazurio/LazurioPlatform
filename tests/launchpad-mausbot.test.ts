@@ -702,7 +702,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const app = await startLaunchpad(
       folder,

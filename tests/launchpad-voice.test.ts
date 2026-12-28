@@ -24,7 +24,6 @@ test("Launchpad saves an active voice through the Folder transaction and rejects
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   const app = await startLaunchpad(folder);
   const url = new URL(app.url);

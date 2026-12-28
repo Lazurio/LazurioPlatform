@@ -431,7 +431,6 @@ test.skipIf(!posix)(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const run = async (...args: string[]) => {
       const output = await runToolsCommand([...args, "--json"], context);
@@ -1172,7 +1171,6 @@ exit 1
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const run = async (...args: string[]) => {
       const output = await runToolsCommand([...args, "--json"], context);

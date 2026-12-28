@@ -64,7 +64,7 @@ function Profiled({
 
 type Part = Readonly<{ saving: Saving }>;
 
-type Chosen = Pick<FolderProfile, "locale" | "detail" | "coordination">;
+type Chosen = Pick<FolderProfile, "locale" | "detail">;
 
 function Choices({
   reading,
@@ -144,12 +144,6 @@ function Choices({
         gt`Detail`,
         gt`How closely agents explain their work.`,
         { concise: gt`Concise`, technical: gt`Technical` },
-      )}
-      {choice(
-        "coordination",
-        gt`Coordination`,
-        gt`Direct work: the agent does the task alone. Coordinator: it may hand parts of the work to other agents, checks the result and finishes the job.`,
-        { direct: gt`Direct work`, coordinator: gt`Coordinator` },
       )}
     </SettingsSection>
   );

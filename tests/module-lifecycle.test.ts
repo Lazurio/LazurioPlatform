@@ -170,7 +170,6 @@ posixTest(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const deadlines = { ...applicationRequestDeadlines, normalMs: 300 };
     const slow = () => Bun.sleep(1_000);
@@ -242,7 +241,6 @@ posixTest(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const app = await startLaunchpad(folder, {
       runner: createSessionRunner(binary),
@@ -423,7 +421,6 @@ posixTest(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     let cleanRuns = 0;
     let ordinaryRuns = 0;
@@ -579,7 +576,6 @@ posixTest(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const app = await startLaunchpad(folder, {
       runner: createSessionRunner(binary),
@@ -931,7 +927,6 @@ posixTest(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     let release = () => {};
     let entered = () => {};

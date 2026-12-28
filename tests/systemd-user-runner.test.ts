@@ -822,7 +822,6 @@ posixTest(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const manager = createFakeServiceManager();
     const adapters = (): Parameters<typeof createApplicationLifecycle>[0] => ({

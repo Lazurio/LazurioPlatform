@@ -1190,7 +1190,7 @@ beside it, and the layer lets every click through.
   `files-list`, `composio-apps` (the corner's Composio link), `vault-row` (the vault's
   row, and the picture of a Personal Environment's connection), `vault-open` (the row's
   actions), Settings' `start-steps`, `start-optional`, `general-language`,
-  `general-detail`, `general-coordination`, `general-apply`, `voice-text`,
+  `general-detail`, `general-apply`, `voice-text`,
   `voice-save`, `machine-facts`, `machine-support`, `tools`, `ssh-prompt`,
   `ssh-devices`, and those a panel draws once read (`drawnMarks`): `integration-on` and
   `integration-connect` (the first connected app, the first Connect),
@@ -1385,7 +1385,7 @@ the frame.
 
 | Before | Now |
 | --- | --- |
-| Environment profile: Workspace preset, Language, Detail, Coordination, Preview, Apply previewed change, the status line | Settings → General, one group of rows; Preview and Apply in its last row |
+| Environment profile: Workspace preset, Language, Detail, Preview, Apply previewed change, the status line | Settings → General, one group of rows; Preview and Apply in its last row |
 | Reload profile | Settings → General, page action in the header |
 | JSON of the last answer (`#result`) | Settings → General, behind "Technical details" |
 | This Environment (read-only handover) | Settings → This Environment (Czech "Tento Environment"): "Obsah Environmentu", then the kind, whom it belongs to and who works in it in a person's words, the recorded technical facts folded under "Pro podporu" (root decision 0188) |

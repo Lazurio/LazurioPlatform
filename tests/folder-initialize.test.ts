@@ -31,7 +31,6 @@ for (const stop of [
         purpose: "human",
         locale: "en",
         detail: "concise",
-        coordination: "direct",
       };
       try {
         const run = initializeFolder(folder, profile, async (step) => {
