@@ -95,6 +95,30 @@ test("a refusal takes the list away, and an error after it does not bring it bac
   }
 });
 
+for (const [status, body] of [
+  [403, '{"error":'],
+  [404, ""],
+] as const) {
+  test(`an unreadable ${status} clears the list even if the next read fails`, async () => {
+    const at = `refused-${status}`;
+    answer = () => listing(at, file);
+    await opens(at);
+    const beside = listedFileAtom(`${at}/a.txt`);
+    ends.push(appAtomRegistry.mount(beside));
+    expect(appAtomRegistry.get(beside)?.name).toBe("a.txt");
+
+    const denied = () =>
+      new Response(body, {
+        status,
+        headers: { "Content-Type": "application/json" },
+      });
+    expect(await readsAgain(at, denied)).toEqual([at, "failed", false]);
+    expect(appAtomRegistry.get(beside)).toBeUndefined();
+    expect(await readsAgain(at, dropped)).toEqual([at, "failed", true]);
+    expect(appAtomRegistry.get(beside)).toBeUndefined();
+  });
+}
+
 test("who is turned away sees no list any more", async () => {
   const realWindow = globalThis.window;
   Object.assign(globalThis, { window: { parent: { postMessage() {} } } });
@@ -143,6 +167,8 @@ test("a folder that was not read is read again by itself, ever less often and no
     // Back online: at once, and then as at first.
     asked.mockClear();
     browser.dispatchEvent(new Event("online"));
+    // A second signal must not interrupt the read in progress.
+    browser.dispatchEvent(new Event("online"));
     await settled();
     expect(asked).toHaveBeenCalledTimes(1);
     expect(await during(6)).toBe(2);
@@ -150,6 +176,10 @@ test("a folder that was not read is read again by itself, ever less often and no
     // Nobody looks; then somebody does.
     page.hidden = true;
     page.dispatchEvent(new Event("visibilitychange"));
+    asked.mockClear();
+    browser.dispatchEvent(new Event("online"));
+    await settled();
+    expect(asked).toHaveBeenCalledTimes(0);
     expect(await during(600)).toBe(0);
     page.hidden = false;
     page.dispatchEvent(new Event("visibilitychange"));

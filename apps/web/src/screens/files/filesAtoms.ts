@@ -35,10 +35,10 @@ async function readFolder(
   const folder = folderOf(at);
   if (folder === null) return { at, folder: [], state: { kind: "missing" } };
   const response = await askLaunchpad(countedListPath(folder), { signal });
-  const state = filesState(folder, response.ok, await response.json());
-  // The Launchpad's own refusal says what holds now. An error of it or of
-  // what stands before it says nothing about the folder.
+  // A refusal still clears the list when its body is empty or cut short.
   const refused = response.status >= 400 && response.status < 500;
+  const body = await response.json().catch(() => null);
+  const state = filesState(folder, response.ok, body);
   if (state.kind === "failed" && !refused)
     throw new Error("The folder was not read");
   return { at, folder, state };

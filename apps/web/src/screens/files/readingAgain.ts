@@ -13,14 +13,18 @@ export function keepReading(at: string): () => void {
   const folder = folderAtom(at);
   let tries = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const readIfIdle = () => {
+    // A reading under way is not cut short: the line may only be slow.
+    if (!document.hidden && !appAtomRegistry.get(folder).waiting)
+      appAtomRegistry.refresh(folder);
+  };
   const wait = () => {
     clearTimeout(timer);
     const seconds = waits[tries];
     if (seconds === undefined || document.hidden) return;
     timer = setTimeout(() => {
       tries += 1;
-      // A reading under way is not cut short: the line may only be slow.
-      if (!appAtomRegistry.get(folder).waiting) appAtomRegistry.refresh(folder);
+      readIfIdle();
       wait();
     }, seconds * 1000);
   };
@@ -29,7 +33,7 @@ export function keepReading(at: string): () => void {
     wait();
   };
   const online = () => {
-    appAtomRegistry.refresh(folder);
+    readIfIdle();
     again();
   };
   window.addEventListener("online", online);
