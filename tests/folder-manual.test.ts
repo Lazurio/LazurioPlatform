@@ -61,6 +61,78 @@ import { tryBinding } from "./fixtures/try-environments";
 
 const os = executionOs(process.platform);
 
+for (const locale of ["cs", "en"] as const) {
+  test(`agents distinguish Autonomous from Work even under the old label (${locale})`, () => {
+    const cs = locale === "cs";
+    const outputs = renderOutputs({
+      preset: "hosted-organization-steward",
+      machine: bindings.automated,
+      profile: presetProfile("hosted-organization-steward", "linux", {
+        locale,
+      }),
+    });
+    const agents = outputs["AGENTS.md"];
+    expect(agents).toContain(
+      cs
+        ? "Osobní, Pracovní, Týmové a Autonomní Prostředí"
+        : "Personal, Work, Team and Autonomous Environment",
+    );
+    const manual = outputs["manual/mechanisms.md"];
+    for (const phrase of cs
+      ? [
+          "Osobní Prostředí",
+          "Pracovní Prostředí",
+          "Týmové Prostředí",
+          "Autonomní Prostředí",
+          "I v Pracovním Prostředí mohou běžet automatizace",
+          "určený Vlastník nebo Admin Organizace",
+        ]
+      : [
+          "Personal Environment",
+          "Work Environment",
+          "Team Environment",
+          "Autonomous Environment",
+          "A Work Environment can also run automations",
+          "designated Organization Owner or Organization Admin",
+        ])
+      expect(manual).toContain(phrase);
+    const label = cs
+      ? "Pracovní Prostředí s automatizacemi"
+      : "Work Environment with automations";
+    // Only the two explanations of the current UI may use the old name.
+    for (const path of ["AGENTS.md", ...manualPaths] as const) {
+      const text = outputs[path];
+      const explainsLabel =
+        path === "AGENTS.md" || path === "manual/mechanisms.md";
+      const labels = text.match(
+        /(?:Pracovní )?Prostředí s automatizacemi|(?:Work )?Environments? with automations|automation Environments?/gi,
+      );
+      expect(labels ?? [], path).toEqual(explainsLabel ? [label] : []);
+    }
+    for (const text of [agents, manual]) {
+      expect(text).not.toMatch(
+        /jen tři|znají tři druhy|only three kinds|know three kinds|plain Work Environment/,
+      );
+    }
+    const glossary = outputs["manual/glossary.md"];
+    const row = glossary
+      .split("\n")
+      .filter((line) =>
+        line.startsWith(
+          cs ? "| Autonomní Prostředí |" : "| Autonomous Environment |",
+        ),
+      );
+    expect(row).toHaveLength(1);
+    expect(row[0]).toContain("Henry");
+    expect(row[0]).toContain("hosted-organization-steward");
+    expect(outputs["manual/this-machine.md"]).toContain(
+      cs
+        ? "Autonomní Prostředí Henryho Organizace"
+        : "Autonomous Environment of the Organization's Henry",
+    );
+  });
+}
+
 // The manual follows the Folder locale under the same file names. Both
 // languages are written paragraph by paragraph side by side, so they have the
 // same lines and the same sections; only `this-machine.md`, `working-here.md`
@@ -1962,9 +2034,7 @@ test("an Organization's Environment asks who needs a secret before it names one 
 //   and Headscale the network (root decision 0192); no text says GitHub is
 //   the only access authority;
 // - "AI Kolega" and the AI seat are gone, and so is the retired name
-//   "Automated Environment": an Environment with automations is an ordinary
-//   work Environment named Henry, which the glossary says once (root decision
-//   0170, addendum of 2026-10-19);
+//   "Automated Environment" (0170, 0207).
 // - the Git and GitHub rules and the fork guidance in the manual, with one
 //   pointer in AGENTS.md wherever something can be merged or pushed;
 // - the safe habits: disk space only with certainty, a time from `date -u`,
@@ -2023,26 +2093,6 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
 
       const agents = outputs["AGENTS.md"];
       const workingHere = outputs["manual/working-here.md"];
-      // The glossary says once what a Henry Environment is.
-      const henry = outputs["manual/glossary.md"]
-        .split("\n")
-        .filter((line) =>
-          line.startsWith(
-            cs ? "| Environment Henry |" : "| Henry Environment |",
-          ),
-        );
-      expect([
-        ...where,
-        henry.length,
-        henry.every((line) =>
-          line.includes(
-            cs
-              ? "Obyčejný pracovní Environment Organizace s nastavenými automatizacemi"
-              : "An ordinary work Environment of an Organization with automations set up",
-          ),
-        ),
-        henry.every((line) => line.includes("0170")),
-      ]).toEqual([...where, 1, true, true]);
       // Publication stays exactly as defined, and the user allows it (the
       // Publication block, F14 addendum of 2026-10-28).
       for (const sentence of cs
@@ -3281,7 +3331,7 @@ test("named administrative-station route rules bind to the exception record, tar
       ownerRoleNotStandingIn:
         "samotná role Vlastníka Organizace ji pro vstup nikdy nenahrazuje a s koncem role Admina Organizace výjimka končí",
       noWidening:
-        "Tato výjimka nerozšiřuje přístupy na jiný cíl, jiný účel ani opačný směr, nikdy nemíří do Osobního Prostředí ani do jiné Organizace a nikdy se nevztahuje na Osobní, Týmové, veřejné, citlivé ani Prostředí s automatizacemi jako zdroj",
+        "Tato výjimka nerozšiřuje přístupy na jiný cíl, jiný účel ani opačný směr, nikdy nemíří do Osobního Prostředí ani do jiné Organizace a nikdy se nevztahuje na Osobní, Týmové, veřejné, citlivé ani Autonomní Prostředí jako zdroj",
       edgeKey: "`-i <klíč hrany> -o IdentitiesOnly=yes`",
       pinnedHostKey:
         "`HostKeyAlias`, vyhrazený soubor `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, nikdy `ssh-keyscan` ani obecný `~/.ssh/known_hosts`",
@@ -3302,7 +3352,7 @@ test("named administrative-station route rules bind to the exception record, tar
       ownerRoleNotStandingIn:
         "the Organization Owner role alone never stands in for it for entry, and the exception ends when the Organization Admin role ends",
       noWidening:
-        "This exception widens no access to any other target, purpose or reverse direction, never targets a Personal Environment or another Organization, and never applies to a Personal, Team, public or sensitive Environment or an Environment with automations as the source",
+        "This exception widens no access to any other target, purpose or reverse direction, never targets a Personal Environment or another Organization, and never applies to a Personal, Team, public, sensitive or Autonomous Environment as the source",
       edgeKey: "`-i <edge key> -o IdentitiesOnly=yes`",
       pinnedHostKey:
         "`HostKeyAlias`, a dedicated `UserKnownHostsFile`, `StrictHostKeyChecking=yes`, never `ssh-keyscan` and never the general `~/.ssh/known_hosts`",
