@@ -68,7 +68,7 @@ document.
 
 ## Module stones
 
-Source revision: `ceb620eef70060c343e9f525b5d462f61a705044`. The 27 module icons use the cut lazurite artwork from the design system
+Source revision: `146cce364ecd17c3e79f970a2caa76da59bd6738`. The 27 module icons use the cut lazurite artwork from the design system
 (`content/brand/icons`, 96 × 96 transparent PNG). The previous multicolour
 stones are deprecated. Keep the existing filenames and generic semantic
 selection in `src/shell/stones.ts`. When a file changes, update `stonesRevision`
