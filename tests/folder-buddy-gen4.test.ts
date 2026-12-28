@@ -99,6 +99,12 @@ test("Buddy's profile takes over from coordinating threads; the employee's acts 
         ? "I v Autonomním Prostředí zadáváš práci rovnou Chatu."
         : "Even in an Autonomous Environment, give work directly to the Chat.",
     );
+    // The coordinator is not everywhere yet, so Buddy must not rely on it unseen.
+    expect(buddy).toContain(
+      locale === "cs"
+        ? "Kde ho nevidíš, nic takového nečekej a střety hlídej sám."
+        : "Where you do not see it, expect none of that and watch for conflicts yourself.",
+    );
     expect(buddy).toContain("0089");
     expect(buddy).toMatch(/## (Převzetí|Taking over)/);
     expect(employee).toContain("0220");
