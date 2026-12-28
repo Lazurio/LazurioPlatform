@@ -46,6 +46,7 @@ import type {
   CatalogRepository,
 } from "../src/organizations/catalog";
 import { shellMessages } from "../src/shell/messages";
+import { stonesRevision } from "../src/shell/stones";
 import { type SwitchTab, switchTabs } from "../src/shell/view";
 import {
   binding,
@@ -243,25 +244,29 @@ test("two sections, Workspace with every module in catalog order and Productions
     [
       "Knowledgebase",
       "Znalosti, rozhodnutí a dokumentace",
-      "/.lazurio/stones/knowledgebase-96.png",
+      `/.lazurio/stones/knowledgebase-96.png?v=${stonesRevision}`,
     ],
     [
       "deals",
       "Obchodní případy, nabídky a práce se zákazníky.",
-      "/.lazurio/stones/deals-96.png",
+      `/.lazurio/stones/deals-96.png?v=${stonesRevision}`,
     ],
     [
       "website",
       "Webový obsah, stránky a veřejná prezentace.",
-      "/.lazurio/stones/website-lazurio-96.png",
+      `/.lazurio/stones/website-lazurio-96.png?v=${stonesRevision}`,
     ],
-    ["notes", "Bez aplikace", "/.lazurio/stones/clients-96.png"],
+    [
+      "notes",
+      "Bez aplikace",
+      `/.lazurio/stones/clients-96.png?v=${stonesRevision}`,
+    ],
   ]);
   expect(workspace.some((tile) => "note" in tile)).toBe(false);
   expect(mission?.name).toBe("Mission Control");
   expect(mission?.kind === "module" && mission.stone).toEqual({
     key: "control",
-    src: "/.lazurio/stones/mission-control-96.png",
+    src: `/.lazurio/stones/mission-control-96.png?v=${stonesRevision}`,
     accent: "var(--lz-blue-500)",
   });
   // The menu's "Informace o modulu" is the module's overview.

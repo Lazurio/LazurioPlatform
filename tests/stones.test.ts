@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { readdir } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stoneFilePaths } from "../src/shell/stone-files";
 import {
@@ -9,6 +10,7 @@ import {
   stoneFiles,
   stoneKeys,
   stoneOf,
+  stonesRevision,
 } from "../src/shell/stones";
 
 // Decision F36: a module's Lazurio stone by a generic semantic key only, a
@@ -73,9 +75,30 @@ test("every key has a vendored stone and a colour; keys that share a drawing sha
     const file = stoneFiles[key];
     expect(vendored).toContain(file);
     expect(stoneAccents[file]).toBe("var(--lz-blue-500)");
-    expect(stoneOf(key).src).toBe(`/.lazurio/stones/${file}`);
+    expect(stoneOf(key).src).toBe(
+      `/.lazurio/stones/${file}?v=${stonesRevision}`,
+    );
   }
   expect(stoneOf("dashboard").accent).toBe(stoneOf("datasheet").accent);
+});
+
+test("changed drawings get a new address, so no browser keeps the old ones", async () => {
+  const directory = join(
+    import.meta.dir,
+    "..",
+    "src",
+    "shell",
+    "vendor",
+    "stones",
+  );
+  const digest = createHash("sha256");
+  for (const file of (await readdir(directory)).sort()) {
+    const bytes = await readFile(join(directory, file));
+    digest.update(
+      `${file}\0${createHash("sha256").update(bytes).digest("hex")}\n`,
+    );
+  }
+  expect(stonesRevision).toBe(digest.digest("hex").slice(0, 12));
 });
 
 test("a title loses its trailing version", () => {

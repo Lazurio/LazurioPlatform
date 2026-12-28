@@ -71,7 +71,8 @@ document.
 Source revision: `ceb620eef70060c343e9f525b5d462f61a705044`. The 23 module icons use the cut lazurite artwork from the design system
 (`content/brand/icons`, 96 × 96 transparent PNG). The previous multicolour
 stones are deprecated. Keep the existing filenames and generic semantic
-selection in `src/shell/stones.ts`. The table records the exact source bytes.
+selection in `src/shell/stones.ts`. When a file changes, update `stonesRevision`
+there, so browsers load the new drawing at once. The table records the exact source bytes.
 
 | File | Source path | SHA-256 |
 | --- | --- | --- |

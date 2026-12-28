@@ -167,6 +167,12 @@ export const stoneAccents: Readonly<Record<string, string>> =
  * Environment. */
 export const stoneBase = "/.lazurio/stones/";
 
+/** The digest of the vendored drawings, part of every stone's address. The
+ * files are served as immutable for a week under unchanged names, so without
+ * it a browser keeps showing the drawing it already has after an update.
+ * `tests/stones.test.ts` fails with the new value when a drawing changes. */
+export const stonesRevision = "b1df30fb5b96";
+
 /** The stone of a key: its file's address and its colour. */
 export const stoneOf = (
   key: StoneKey,
@@ -174,7 +180,7 @@ export const stoneOf = (
   const file = stoneFiles[key];
   return {
     key,
-    src: `${stoneBase}${file}`,
+    src: `${stoneBase}${file}?v=${stonesRevision}`,
     accent: stoneAccents[file] ?? "var(--lz-accent)",
   };
 };
