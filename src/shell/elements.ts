@@ -1908,6 +1908,9 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   };
 
   connectedCallback() {
+    // Set by a host before the script defined the element, `open` would stand
+    // in front of the accessor for good; without Buddy it asked nothing.
+    if (Object.hasOwn(this, "open")) Reflect.deleteProperty(this, "open");
     window.addEventListener("focus", this.cameBack);
     document.addEventListener("visibilitychange", this.cameBack);
     const before = bubbleHost;
@@ -1970,6 +1973,28 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
         state.documentMissing(),
       ),
     );
+  }
+
+  /** Whether Buddy's window is in view, the panel or full screen (interface
+   * v1, decision F60's addendum of 2026-12-27); false without Buddy and
+   * while `hidden` hides the element. */
+  get open(): boolean {
+    return this.bubble?.inView() ?? false;
+  }
+  /** False closes the window and moves no focus; true is the launcher's
+   * click, so the window opens only once Buddy proves available, and the
+   * event `lazurio-buddy` says when. What already holds changes nothing. */
+  set open(open: boolean) {
+    const wanted = Boolean(open);
+    if (wanted === this.open) return;
+    if (!wanted) this.bubble?.close();
+    // Hidden, there is no launcher to click.
+    else if (!this.hasAttribute("hidden")) this.clickLauncher();
+  }
+  /** The launcher's click. */
+  private clickLauncher(): void {
+    this.askNoticesOnce();
+    this.bubble?.toggle();
   }
 
   /** Whether this element shows Buddy's bubble now: it follows the origin
@@ -2094,10 +2119,7 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
         if (model !== null)
           this.view ??= createBuddyBubbleView(this, {
             logo,
-            toggle: () => {
-              this.askNoticesOnce();
-              this.bubble?.toggle();
-            },
+            toggle: () => this.clickLauncher(),
             escape: () => this.bubble?.escape() ?? false,
             follow: (href, event) => this.followMeeting(href, event),
             store: browserStore(),
@@ -2118,6 +2140,15 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
         }
       },
       focus: (target) => this.view?.focus(target),
+      hidden: () => this.hasAttribute("hidden"),
+      opened: (open) =>
+        this.dispatchEvent(
+          new CustomEvent("lazurio-buddy", {
+            detail: { open },
+            bubbles: true,
+            composed: true,
+          }),
+        ),
       viewing: () =>
         document.visibilityState === "visible" && document.hasFocus(),
       guide: {
@@ -2327,6 +2358,9 @@ export class LazurioBuddy extends HTMLElement implements GuideElement {
   private askNoticesOnce(): void {
     if (this.signalSource === null || (this.bubble?.windowShown() ?? true))
       return;
+    // A page that sets `open` without the person's click: the browser would
+    // refuse, and this origin would never ask again.
+    if (navigator.userActivation?.isActive === false) return;
     if (
       !shouldAskBuddyNotices({
         permission: notificationPermission(),

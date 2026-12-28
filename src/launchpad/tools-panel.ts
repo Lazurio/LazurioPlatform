@@ -1,7 +1,9 @@
 import { composioDashboard } from "../integrations/composio-source";
 import { executorToolName, vaultToolName } from "../tools/catalog";
+import { toolIcons } from "../tools/icons";
 import type { ToolOverview, ToolsOverview } from "../tools/overview";
 import type { ToolSignIn } from "../tools/status";
+import { appMark } from "./app-mark";
 import {
   composioNameStep,
   composioScene,
@@ -1489,6 +1491,9 @@ export function createToolsPanel(
     const title = element("h3", "row-title", tool.name);
     if (tool.command !== tool.name)
       title.append(element("code", "", tool.command));
+    // Use the same mark as on the Integrations page.
+    const ident = element("div", "row-ident");
+    ident.append(appMark(tool.name, toolIcons[tool.name]), text);
     // On a Team Environment gh working as the Organization's App identity
     // reads "Works as lazurio-for-github[bot]", and Composio's sentence
     // names the Team's Composio account.
@@ -1746,7 +1751,7 @@ export function createToolsPanel(
       field.append(label, toggler);
       controls.append(field);
     }
-    main.append(text, controls);
+    main.append(ident, controls);
     item.append(main);
 
     const details = element("details", "row-details");

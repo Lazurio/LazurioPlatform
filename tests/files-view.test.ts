@@ -2,12 +2,15 @@ import { expect, test } from "bun:test";
 import {
   countedListPath,
   downloadPath,
+  fileExtension,
+  fileKind,
   filesCrumbs,
   filesHref,
   filesState,
   formatSize,
   listPath,
   modifiedFormat,
+  parseFilesLayout,
   parseFilesListing,
   uploadOutcome,
   uploadPath,
@@ -196,6 +199,28 @@ test("an upload says where it landed, or why not, in words", () => {
   expect(uploadOutcome("a.docx", 0, null, messages("cs")).text).toBe(
     "Nahrání se nezdařilo. Zkuste to znovu.",
   );
+});
+
+test("a file's kind comes from its extension, whatever its case", () => {
+  expect(fileKind("Výroční zpráva 2026.DOCX")).toBe("document");
+  expect(fileKind("report-zari.pdf")).toBe("pdf");
+  expect(fileKind("plan.xlsx")).toBe("spreadsheet");
+  expect(fileKind("deck.pptx")).toBe("presentation");
+  expect(fileKind("foto.JPG")).toBe("image");
+  expect(fileKind("archiv.tar.gz")).toBe("other");
+  expect(fileKind(".hidden")).toBe("other");
+  expect(fileKind("x.constructor")).toBe("other");
+  expect(fileKind("x.__proto__")).toBe("other");
+  expect(fileKind("README")).toBe("other");
+  expect(fileExtension("a.b.Zip")).toBe("zip");
+  expect(fileExtension(".env")).toBe("");
+});
+
+test("the stored layout is the grid only when the grid was chosen", () => {
+  expect(parseFilesLayout("grid")).toBe("grid");
+  expect(parseFilesLayout("list")).toBe("list");
+  expect(parseFilesLayout(null)).toBe("list");
+  expect(parseFilesLayout("<b>")).toBe("list");
 });
 
 // F35's addendum of 2026-12-03: the Downloads folder's requests carry

@@ -416,3 +416,50 @@ inBrowser("a row that stayed follows how downloads work now", async () => {
         return seen;`),
   ).toEqual([false, "fetched", true]);
 });
+
+inBrowser(
+  "the grid keeps the list's rows and loads no file contents, even for images",
+  async () => {
+    expect(
+      await run(`
+        await page.go("/downloads");
+        await page.next().answer([
+          { ...page.entries(1)[0], name: "Fotografie.JPG" },
+          { ...page.entries(1)[0], name: "Výroční zpráva.pdf" },
+        ]);
+        const before = page.rows();
+        const grid = document.querySelector('#files-layout [data-layout="grid"]');
+        const list = document.querySelector('#files-layout [data-layout="list"]');
+        grid.click();
+        await page.painted();
+        const result = {
+          rows: page.rows().every((row, i) => row === before[i]),
+          display: getComputedStyle(page.list()).display,
+          icons: page.rows().map((row) => row.querySelector("[data-file]").dataset.file),
+          images: page.list().querySelectorAll("img").length,
+          requests: performance.getEntriesByType("resource")
+            .filter((entry) => entry.name.includes("/api/files/download") || entry.name.includes("Fotografie.JPG")).length,
+          reads: page.waiting(),
+          download: before[0].querySelector(".files-name").pathname,
+          selected: grid.getAttribute("aria-checked"),
+          saved: localStorage.getItem("lazurio.files.layout"),
+        };
+        grid.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+        return { ...result, focus: document.activeElement === list,
+          restored: list.getAttribute("aria-checked") };
+      `),
+    ).toEqual({
+      rows: true,
+      display: "grid",
+      icons: ["image", "pdf"],
+      images: 0,
+      requests: 0,
+      reads: 0,
+      download: "/downloads/Fotografie.JPG",
+      selected: "true",
+      saved: "grid",
+      focus: true,
+      restored: "true",
+    });
+  },
+);

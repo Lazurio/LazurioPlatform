@@ -843,8 +843,11 @@ function fakeBubble(
     focus: [] as string[],
     posted: [] as Posted[],
     played: [] as string[],
+    // What the page hears of his window, and where the focus was by then.
+    opened: [] as Readonly<{ open: boolean; focus: string | undefined }>[],
   };
   const page = {
+    hidden: false,
     origin: options.origin === undefined ? buddy : options.origin,
     shell: mergeAccount(
       shellOf("work"),
@@ -890,6 +893,10 @@ function fakeBubble(
       log.focus.push(target);
     },
     viewing: () => page.viewing,
+    hidden: () => page.hidden,
+    opened: (open) => {
+      log.opened.push({ open, focus: log.focus.at(-1) });
+    },
     guide: {
       known: () => options.known ?? principleIds,
       playing: () => page.playing,
@@ -2304,4 +2311,98 @@ test("the view keeps a bubble Buddy is not available on hidden, and its picture 
 
 test("the card's missing action is hidden by the stylesheet too", () => {
   expect(buddyBubbleCss).toContain(".meet-action[hidden] { display: none; }");
+});
+
+// F60's addendum of 2026-12-27: the page hears when his window comes into
+// view and leaves it, whoever caused it, and may close it. The element's
+// `open` and its event over these are in
+// tests/shell-buddy-window-browser.test.ts.
+test("the page hears every change of his window once, after the focus moved, and none between the panel and full screen", () => {
+  const { bubble, log, page, fromFrame } = fakeBubble();
+  const heard = () => log.opened.splice(0);
+  bubble.update();
+  expect(heard()).toEqual([]);
+  bubble.toggle();
+  expect(bubble.inView()).toBe(true);
+  expect(heard()).toEqual([{ open: true, focus: "frame" }]);
+  bubble.toggle();
+  expect(bubble.inView()).toBe(false);
+  expect(heard()).toEqual([{ open: false, focus: "launcher" }]);
+  // Full screen and back, by the frame and by Escape; then Escape closes.
+  bubble.toggle();
+  heard();
+  fromFrame({ type: "lazurio.buddy.layout", v: 1, mode: "fullscreen" });
+  fromFrame({ type: "lazurio.buddy.layout", v: 1, mode: "panel" });
+  fromFrame({ type: "lazurio.buddy.layout", v: 1, mode: "fullscreen" });
+  expect(bubble.inView()).toBe(true);
+  bubble.escape();
+  bubble.changed();
+  expect(heard()).toEqual([]);
+  bubble.escape();
+  expect(heard()).toEqual([{ open: false, focus: "launcher" }]);
+  // The frame's own close.
+  bubble.toggle();
+  fromFrame({ type: "lazurio.buddy.layout", v: 1, mode: "closed" });
+  expect(heard().map(({ open }) => open)).toEqual([true, false]);
+  // An explanation the frame asked for: the window steps aside and returns.
+  bubble.toggle();
+  heard();
+  fromFrame({ type: "lazurio.guide.play", v: 1, explainer: "files" });
+  expect(heard().map(({ open }) => open)).toEqual([false]);
+  page.playing = null;
+  bubble.guided({ type: "done", explainer: "files" });
+  expect(heard().map(({ open }) => open)).toEqual([true]);
+  // The host hides the element and shows it again.
+  page.hidden = true;
+  bubble.changed();
+  expect(bubble.inView()).toBe(false);
+  page.hidden = false;
+  bubble.changed();
+  expect(heard().map(({ open }) => open)).toEqual([false, true]);
+});
+
+test("the page hears his window go when Buddy is lost: his origin, his availability, or the meeting's hello", () => {
+  const lost: readonly ((fake: ReturnType<typeof fakeBubble>) => void)[] = [
+    ({ bubble, page }) => {
+      page.origin = null;
+      bubble.update();
+    },
+    ({ bubble }) => bubble.reachability(false),
+    ({ bubble, page }) => {
+      page.meeting = { step: "introduce", href: meetHref, lang: "cs" };
+      bubble.changed();
+    },
+  ];
+  for (const lose of lost) {
+    const fake = fakeBubble();
+    fake.bubble.update();
+    fake.bubble.toggle();
+    lose(fake);
+    expect(fake.bubble.inView()).toBe(false);
+    expect(fake.log.opened.map(({ open }) => open)).toEqual([true, false]);
+  }
+});
+
+test("the page closes his window: no focus moves, the frame stays, a closed one stays as it is", () => {
+  const { bubble, last, log, page, fromFrame } = fakeBubble();
+  bubble.update();
+  bubble.close();
+  expect(log.opened).toEqual([]);
+  bubble.toggle();
+  const frame = last()?.frame;
+  bubble.close();
+  expect(last()).toMatchObject({ layout: "closed", frame });
+  expect(log.focus).toEqual(["frame"]);
+  expect(log.opened.map(({ open }) => open)).toEqual([true, false]);
+  bubble.close();
+  expect(log.opened).toHaveLength(2);
+  // Opened over an explanation the frame asked for and closed by the page:
+  // the explanation's end does not bring it back.
+  bubble.toggle();
+  fromFrame({ type: "lazurio.guide.play", v: 1, explainer: "files" });
+  bubble.open();
+  bubble.close();
+  page.playing = null;
+  bubble.guided({ type: "done", explainer: "files" });
+  expect(last()?.layout).toBe("closed");
 });

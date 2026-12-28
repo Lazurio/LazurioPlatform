@@ -23246,6 +23246,45 @@ who opens a Module's page straight from a link.
   decided with B5.
 - Not yet checked live.
 
+### F60 addendum of 2026-12-27: a page knows Buddy's window and closes it
+
+**Why.** A Chat page is to show a second figure with its own window beside Buddy, with at most one
+of the two windows open. Interface v1 said nothing about Buddy's window, so the page looked for the
+launcher's button in the element's shadow root and clicked it (Lazurio/lazurio-chat#73). What the
+bubble draws is not promised (point 6), so any redrawing of the button would break that page.
+
+- **Interface v1 grows** by the property `open` of `<lazurio-buddy>` (`elementProperties` in
+  `interface.ts`) and the event `lazurio-buddy` with `detail: {open}`. Nothing promised is renamed
+  or removed, so the version stays 1. A page meets older v1 scripts too and checks
+  `"open" in element`.
+- **`open`** is true while the window is in view, the panel or full screen. It is false without
+  Buddy and while the host's `hidden` hides the element, and turns true again with the element
+  where the window stayed open.
+- **`open = false`** closes the window as every other close does, the frame and what is written in
+  it kept, but moves no focus: the page has just moved it or is about to. Where the focus was
+  inside the window, the browser returns it to where it was before the window opened.
+- **`open = true`** is the launcher's click with everything it does, the check of his origin
+  included (the addendum of 2026-12-09), so the window may open a moment later or not at all. The
+  browser's question about notices needs the person's gesture, so it is left for the next click
+  where the page sets `open` without one. Without Buddy, or `hidden`, nothing happens.
+- **The same value** does nothing. A window whose check is still under way is not open yet, so
+  `open = false` does not call it off; the event says when it opens.
+- **The event** bubbles, is composed and not cancelable. It follows every change of `open`, after
+  the window is drawn and the focus moved, whoever caused it. The way between the panel and full
+  screen changes nothing. A window that steps aside for an explanation leaves and returns, so it
+  is told twice.
+- **Unchanged:** how the bubble looks, where it stands, his sign and the protocol
+  `lazurio.buddy.*` v1. The frame still never opens the window.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Methods `show()` and `close()` with an attribute for the state | Three names for one fact, and an attribute a host could set would be a second way to open; rejected for one property |
+| A cancelable event before the window opens | The page would decide over the person's click on Buddy; it only needs to know; rejected |
+
+**Verified by** `tests/shell-buddy.test.ts` (when the page hears it and what closing leaves),
+`tests/shell-buddy-window-browser.test.ts` (the real element of the built shell in headless Chrome)
+and `tests/shell-interface.test.ts` (the promised names).
+
 ## F61 — Buddy's chat is a thread of the Environment's shared T3 Code
 
 **Decided by Matěj (Organization Admin) on 2026-10-22, amended with root decision 0210 on
