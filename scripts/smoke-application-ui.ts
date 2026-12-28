@@ -45,7 +45,6 @@ try {
     purpose: "human",
     locale,
     detail: "concise",
-    coordination: "direct",
   });
   const organizationDirectory = join(root, "Organization");
   const directory = join(organizationDirectory, "workspace/fixture");

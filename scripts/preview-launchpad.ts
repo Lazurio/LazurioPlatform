@@ -417,7 +417,6 @@ if (mode === "local")
     purpose: "human",
     locale,
     detail: "concise",
-    coordination: "direct",
   });
 else {
   await mkdir(folder, { mode: 0o700 });

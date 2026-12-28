@@ -20967,6 +20967,13 @@ removed sentences, ids and keys gone), `tests/start-view.test.ts`,
 `tests/environment-wording.test.ts`, and in headless Chrome against the hosted and
 personal previews (root decision 0178).
 
+**Addendum of 2026-12-28.** The coordination choice is removed: Obecné has no such row,
+its guide no such step and the page no mark `general-coordination`. One rule in the
+generated `AGENTS.md` replaces it (`base-instructions-226`): a Chat finishes its own task,
+may use subagents and starts no new Chats unless the user asks for it there; the Chat
+Coordinator, Buddy or a person starts them. A `coordination` recorded before is read and
+dropped.
+
 ### F56 addendum (3) of 2026-10-19: the six principles in motion
 
 **Decided by Matěj (Organization Admin) with F56 (root decision 0180's addendum of

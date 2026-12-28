@@ -27,7 +27,7 @@ profile() {
   language=$3
   shift 3
   run "$status" "$command" --folder "$fixture" --access remote --purpose human \
-    --locale "$language" --detail concise --coordination direct "$@"
+    --locale "$language" --detail concise "$@"
 }
 profile 0 folder-init en
 grep -Fx '{"kind":"initialized","revision":1}' "$temporary/out" >/dev/null

@@ -724,10 +724,9 @@ async function runOtherCommand(args: string[]): Promise<number> {
 folder-preview --folder <absolute Folder directory>
   --access <local|remote> --purpose <human|buddy|ai_colleague>
   --locale <cs|en> --detail <concise|technical>
-  --coordination <direct|coordinator>
 
-All five choices are required. OS is detected in the Environment that runs the command.
-Alternatively supply --profile <JSON> instead of the five profile choices.
+All four choices are required. OS is detected in the Environment that runs the command.
+Alternatively supply --profile <JSON> instead of the four profile choices.
 Optional --previous-digest <sha256> is inventory input, not proof of ownership.
 The directory must already exist and be caller-owned, non-shared and stable.
 No files are written by folder-preview. No command installs or migrates Lazurio.
@@ -868,6 +867,10 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
       purpose: { type: "string" },
       locale: { type: "string" },
       detail: { type: "string" },
+      // Without effect. An updater of a release before base-instructions-226
+      // runs this version's `profile-update` with it (refresh-needed.ts), so
+      // refusing it would fail the Folder refresh of that update. It goes
+      // once no installation updates from such a release.
       coordination: { type: "string" },
     },
   });
@@ -1115,7 +1118,6 @@ This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 
     purpose: values.purpose,
     locale: values.locale,
     detail: values.detail,
-    coordination: values.coordination,
   };
   if (
     values.profile !== undefined &&

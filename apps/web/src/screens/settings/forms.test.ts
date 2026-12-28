@@ -85,7 +85,6 @@ const read = (revision: number) =>
       purpose: "human",
       locale: "cs",
       detail: "technical",
-      coordination: "direct",
     },
     voice: {
       locale: "cs",

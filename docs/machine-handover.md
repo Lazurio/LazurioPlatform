@@ -284,8 +284,8 @@ not yet adopted Folder:
 a re-run on an adopted Folder is never ambiguous. Optional `--preset <name>` picks another preset the handover
 offers (recorded as an explicit choice): on a handover that states `owner.assignment`
 only the derived one, so any other is `preset-not-allowed` with `allowed` naming it;
-without it any preset of the machine kind; optional `--locale`, `--detail` and
-`--coordination` override the preset's defaults and stay changeable in the Launchpad.
+without it any preset of the machine kind; optional `--locale` and `--detail`
+override the preset's defaults and stay changeable in the Launchpad.
 `lazurio machine inspect` prints the validated handover and its digest.
 
 ### Refresh after a handover rewrite

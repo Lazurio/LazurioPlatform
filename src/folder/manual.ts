@@ -1978,8 +1978,8 @@ const glossary: readonly Text[] = [
     "| Workspace preset | A named, versioned composition of the profile's fixed axes, defaults, Personalspace policy, identity mode and surfaces. |",
   ),
   t(
-    "| Profil (profile) | Komunikační osy generovaných instrukcí (`locale`, `detail`, `coordination`) a pevné osy, které určuje preset. Jazyk Folderu (`locale`) se volí při založení; uživatel ho mění v Nastavení → Obecné → Jazyk. |",
-    "| Profile | The communication axes of the generated instructions (`locale`, `detail`, `coordination`) plus the fixed axes the preset pins. The Folder's language (`locale`) is chosen at creation; the user changes it in Settings → General → Language. |",
+    "| Profil (profile) | Komunikační osy generovaných instrukcí (`locale`, `detail`) a pevné osy, které určuje preset. Jazyk Folderu (`locale`) se volí při založení; uživatel ho mění v Nastavení → Obecné → Jazyk. |",
+    "| Profile | The communication axes of the generated instructions (`locale`, `detail`) plus the fixed axes the preset pins. The Folder's language (`locale`) is chosen at creation; the user changes it in Settings → General → Language. |",
   ),
   t(
     "| Revize šablon (template revision) | Verze generovaného textu, kterou nese každý generovaný soubor; novější release produktu Folder převykreslí sám při `lazurio update`, nebo při refreshi či změně profilu. |",
