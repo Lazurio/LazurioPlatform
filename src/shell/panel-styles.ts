@@ -15,15 +15,15 @@ ${baseCss}
 
 export const toolsCss = `${panelCss}
 nav { display: grid; gap: 2px; }
-.tool { display: flex; min-width: 0; min-height: 36px; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--lz-radius-sm); font-size: 14px; line-height: 1.3; text-decoration: none; }
-.tool svg { width: 16px; height: 16px; flex: none; color: var(--shell-ink-muted); }
+.tool { display: flex; min-width: 0; min-height: 33px; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 7px; font-size: 13px; font-weight: 450; line-height: 1.3; text-decoration: none; }
+.tool svg { width: 17px; height: 17px; flex: none; color: var(--shell-ink-muted); }
 .tool span { min-width: 0; overflow-wrap: anywhere; }
-.tool:active, .tool[aria-current] { background: var(--shell-hover); }
-.tool[aria-current] { font-weight: var(--lz-weight-akce); }
+.tool:active { background: var(--shell-hover); }
+.tool[aria-current] { background: var(--shell-selected); }
 .tool[aria-current] svg { color: inherit; }
 .tool:focus-visible { outline-offset: -2px; }
-:host([layout="tiles"]) nav { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-:host([layout="tiles"]) .tool { min-height: 104px; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; border-radius: var(--lz-radius-md); background: var(--shell-raised); box-shadow: inset 0 0 0 1px var(--shell-line); font-size: 15px; font-weight: var(--lz-weight-akce); }
+:host([layout="tiles"]) nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:host([layout="tiles"]) .tool { min-height: 116px; flex-direction: column-reverse; align-items: flex-start; justify-content: space-between; gap: 4px; padding: 13.5px 18px; border: 1px solid var(--shell-line); border-radius: 23px; background: var(--shell-raised); font-size: 18px; font-weight: 555; letter-spacing: -0.012em; line-height: 1.2; }
 :host([layout="tiles"]) .tool svg { width: 24px; height: 24px; }
 :host([layout="tiles"]) .tool:is(:active, [aria-current]) { background: var(--shell-hover); }
 @media (hover: hover) and (pointer: fine) { .tool:hover, :host([layout="tiles"]) .tool:hover { background: var(--shell-hover); } }

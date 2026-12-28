@@ -539,6 +539,20 @@ test.skipIf(chrome === null)(
 
           refresh(); await shell(on);
           out.on = drawn();
+          const extras = ["Usage", "Settings"].map(label => {
+            const button = document.createElement("button");
+            button.textContent = label;
+            return button;
+          });
+          tools.append(...extras);
+          const slot = () => tools.shadowRoot.querySelector("slot");
+          out.tiles = [customElements.get("lazurio-tools").supportsTileSlot, slot()];
+          tools.setAttribute("layout", "tiles");
+          out.tiles.push(slot().previousElementSibling === tools.shadowRoot.querySelector("a:last-of-type"),
+            slot().assignedElements().map(e => e.textContent),
+            extras.every(e => e.getBoundingClientRect().width > 0));
+          tools.setAttribute("layout", "rows");
+          out.tiles.push(slot(), extras[0].getClientRects().length);
           out.tools = [...tools.shadowRoot.querySelectorAll("a")].map(a => [a.textContent, a.href]);
           heard.length = 0;
           header.focus();
@@ -624,6 +638,7 @@ test.skipIf(chrome === null)(
       expect(result).toEqual({
         off: [none, false, false, null, 0, [false]],
         on: all,
+        tiles: [true, null, true, ["Usage", "Settings"], true, null, 0],
         tools: [
           ["Apps", apps],
           ["Files", `${apps}files`],

@@ -132,6 +132,11 @@ export const shellElementInterface = Object.freeze({
     "lazurio-tools": Object.freeze(["rows", "tiles"]),
     "lazurio-profile": Object.freeze(["row", "icon", "none"]),
   }),
+  /** On the registered constructor. When true, the unnamed slot in the
+   * tiles layout places host children after the links, in document order. */
+  staticProperties: Object.freeze({
+    "lazurio-tools": Object.freeze(["supportsTileSlot"]),
+  }),
   /** Methods a host calls from its own controls: `show` opens the profile's
    * menu, `showEnvironments` the list of Environments (the one ⌘⇧E opens).
    * Neither does anything while the panel is not ready (`subscribePanel`).

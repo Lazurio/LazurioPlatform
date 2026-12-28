@@ -1280,6 +1280,7 @@ abstract class PanelElement extends ShellElement {
 }
 
 export class LazurioTools extends PanelElement {
+  static readonly supportsTileSlot = true;
   static observedAttributes = ["layout", "lang", "screens", "current"];
   private drawn = "";
   constructor() {
@@ -1297,7 +1298,8 @@ export class LazurioTools extends PanelElement {
             parseHostScreens(this.getAttribute("screens")),
           );
     // Links that did not change stay, and with them the focus.
-    const next = JSON.stringify(tools);
+    const tiles = this.getAttribute("layout") === "tiles";
+    const next = JSON.stringify([tools, tiles]);
     if (next === this.drawn) {
       this.mark();
       return;
@@ -1315,6 +1317,7 @@ export class LazurioTools extends PanelElement {
       link.append(icon(tool.icon), element("span", undefined, tool.label));
       nav.append(link);
     }
+    if (tiles) nav.append(document.createElement("slot"));
     this.root.replaceChildren(nav);
     this.mark();
   }

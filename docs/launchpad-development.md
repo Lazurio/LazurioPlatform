@@ -698,6 +698,16 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `profile.showEnvironments()` and the profile's menu with `profile.show()`. The host
   names the current Environment with `<lazurio-environment lang>` and no `environment`,
   as anywhere else. The panel reports the last Environment used as the rail does (S8).
+  **Extra Chat tiles (optional in v1).** Once the panel is ready, check
+  `customElements.get("lazurio-tools")?.supportsTileSlot === true`. If true,
+  put one direct child per extra tile inside `<lazurio-tools layout="tiles">`,
+  without a wrapper or a `slot` attribute. The default slot follows all available
+  Platform links in the same two-column grid (12 px gap, 116 px minimum tile
+  height). Children follow in DOM and keyboard order. Chat styles and labels its
+  own links and buttons and handles their actions. Rows have no slot. When the
+  flag is missing, render the extra tiles separately below the element. In both
+  cases keep the existing `subscribePanel` gate.
+
 - **A host page that is no Environment's** ([F36's addendum of
   2026-10-05](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),
   the Dashboard). Such a host provides both documents itself and draws the same rail
