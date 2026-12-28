@@ -226,6 +226,23 @@ type Flow = {
   heldSince: number | null;
 };
 
+/** Asking a tab for its page's last state (`chromeFull`). */
+type Refresh = {
+  /** Chrome may have dropped what the page drew after the newest frame. */
+  missed: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** When it was last asked: the next frame is the answer, and the one after
+   * it tells whether the page had stopped at all. */
+  at: number;
+  phase: "asked" | "answered" | "over";
+  /** How long the page has to be silent (`quietMs`): the last pauses between
+   * its changes, the least wait, and since when Chrome waits for nothing but
+   * the next change. */
+  pauses: number[];
+  wait: number;
+  since: number;
+};
+
 type Tab = {
   targetId: string;
   /** The tab's id as views, holder files and the lists name it: its target
@@ -251,6 +268,8 @@ type Tab = {
   flows: Map<Viewer, Flow>;
   /** Opens the gate when a viewer that holds it stalls (`stallMs`). */
   ackTimer: ReturnType<typeof setTimeout> | null;
+  /** The page's last state, when Chrome may have dropped it (`chromeFull`). */
+  refresh: Refresh;
   /** A screencast frame came since the tab was last watched: the first
    * screenshot, if it is slower, is older and is not shown. */
   live: boolean;
@@ -416,6 +435,22 @@ const ackThreshold = 1 << 20;
  * stops the others' picture only briefly. */
 const frameWindow = 2;
 const stallMs = 2_000;
+/** What the page draws while Chrome waits for the acks of three frames,
+ * Chrome drops, and the acks alone never bring it: a page that stops
+ * changing then would stay on an old frame until it paints again. So once a
+ * frame came with that many unacknowledged (two as the hub counts them: an
+ * ack and a frame cross on the way) and acks bring no frame for a while,
+ * the screencast starts again, whose first frame is the page as it is. At
+ * most once in `refreshEveryMs`: the page is asked later, never not at all.
+ * The while is twice the longest of the page's last pauses between changes
+ * (`keptPauses`), within `quietMs`, and its least doubles each time a page
+ * went on after it: a page that changes a few times a second for ever is soon
+ * not restarted, which on a slow link would send its frames too early and add
+ * to the lag. A page silent for the longest starts from the shortest again. */
+const chromeFull = 2;
+const quietMs = Object.freeze({ shortest: 100, longest: 1_250 });
+const keptPauses = 4;
+const refreshEveryMs = 1_000;
 /** Unacknowledged frames remembered per viewer: enough for any window, and
  * a bound for a viewer that never acknowledges. */
 const keptUnacked = 32;
@@ -714,7 +749,7 @@ export class BrowserHub {
     this.cdp?.close();
     this.cdp = null;
     for (const tab of this.tabs.values()) {
-      this.clearTimers(tab);
+      this.retireTab(tab);
       if (tab.fall !== null) clearTimeout(tab.fall.timer);
     }
     for (const sleeper of this.sleeping.values()) this.clearSleeper(sleeper);
@@ -1850,7 +1885,7 @@ export class BrowserHub {
     // tombstone, which the reconnect settles (decision F57).
     for (const [targetId, tab] of [...this.tabs])
       if (tab.viewers.size === 0) {
-        this.clearTimers(tab);
+        this.retireTab(tab);
         this.tabs.delete(targetId);
         if (this.byId.get(tab.id) === targetId) this.byId.delete(tab.id);
       }
@@ -1963,6 +1998,15 @@ export class BrowserHub {
         lastFrame: null,
         flows: new Map(),
         ackTimer: null,
+        refresh: {
+          missed: false,
+          timer: null,
+          at: 0,
+          phase: "over",
+          pauses: [],
+          wait: quietMs.shortest,
+          since: 0,
+        },
         live: false,
         selection: "",
         dialog: null,
@@ -2124,7 +2168,12 @@ export class BrowserHub {
     });
     await this.meta(tab);
     if (tab.metaTimer === null && tab.watched)
-      tab.metaTimer = setInterval(() => void this.meta(tab), metaEveryMs);
+      tab.metaTimer = setInterval(() => {
+        void this.meta(tab);
+        // Nothing to do, unless Chrome refused to start it (a navigation
+        // that swaps the page's process).
+        void this.updateScreencast(tab);
+      }, metaEveryMs);
     await this.firstFrame(tab);
     await this.updateScreencast(tab);
   }
@@ -2141,6 +2190,7 @@ export class BrowserHub {
     if (tab.resizeTimer !== null) clearTimeout(tab.resizeTimer);
     tab.resizeTimer = null;
     tab.failed.clear();
+    this.forgetRefresh(tab);
     if (cdp !== null && session !== null)
       void cdp.send("Network.disable", {}, session).catch(() => undefined);
     if (cdp === null || session === null || tab.screencast === null) return;
@@ -2244,7 +2294,8 @@ export class BrowserHub {
    * Standard's before any has. */
   private async firstFrame(tab: Tab): Promise<void> {
     const cdp = this.cdp;
-    if (cdp === null || tab.sessionId === null) return;
+    const session = tab.sessionId;
+    if (cdp === null || session === null || !tab.watched) return;
     const quality =
       screencastFor(tab.viewers)?.quality ?? pictureFrames.standard.quality;
     try {
@@ -2252,10 +2303,11 @@ export class BrowserHub {
         cdp.send(
           "Page.captureScreenshot",
           { format: "jpeg", quality },
-          tab.sessionId,
+          session,
         ),
-        cdp.send("Page.getLayoutMetrics", {}, tab.sessionId),
+        cdp.send("Page.getLayoutMetrics", {}, session),
       ]);
+      if (!tab.watched || this.cdp !== cdp || tab.sessionId !== session) return;
       const viewport = metrics.cssVisualViewport as
         | { clientWidth?: number; clientHeight?: number }
         | undefined;
@@ -2278,8 +2330,9 @@ export class BrowserHub {
   }
 
   /** (Re)starts the screencast that serves every viewer (`screencastFor`)
-   * whenever its size or its quality changes, once per change. */
-  private async updateScreencast(tab: Tab): Promise<void> {
+   * whenever its size or its quality changes, once per change, or `again` as
+   * it is (`refresh`). */
+  private async updateScreencast(tab: Tab, again = false): Promise<void> {
     const cdp = this.cdp;
     const session = tab.sessionId;
     if (cdp === null || session === null || !tab.watched) return;
@@ -2290,6 +2343,7 @@ export class BrowserHub {
     if (wanted === null) return;
     const before = tab.screencast;
     if (
+      !again &&
       before !== null &&
       before.width === wanted.width &&
       before.height === wanted.height &&
@@ -2330,6 +2384,17 @@ export class BrowserHub {
       bytes: encodeFrame({ ...header, seq: tab.seq }, jpeg),
     };
     for (const viewer of tab.viewers) this.offer(tab, viewer);
+  }
+
+  /** Whether a frame is, to the byte, the tab's newest one. */
+  private isNewest(tab: Tab, header: FrameHeader, jpeg: Uint8Array): boolean {
+    const newest = tab.lastFrame;
+    return (
+      newest !== null &&
+      Buffer.from(encodeFrame({ ...header, seq: newest.seq }, jpeg)).equals(
+        newest.bytes,
+      )
+    );
   }
 
   /** Sends a viewer the tab's newest frame when it does not have it yet and
@@ -2429,6 +2494,61 @@ export class BrowserHub {
       void cdp
         .send("Page.screencastFrameAck", { sessionId: ackSession }, session)
         .catch(() => undefined);
+    const { refresh } = tab;
+    refresh.since = now;
+    if (refresh.missed)
+      refresh.timer ??= setTimeout(
+        () => this.refresh(tab),
+        Math.max(
+          refresh.wait,
+          Math.min(2 * Math.max(0, ...refresh.pauses), quietMs.longest),
+          refresh.at + refreshEveryMs - now,
+        ),
+      );
+  }
+
+  /** The page as it is now: the same screencast, started again. */
+  private refresh(tab: Tab): void {
+    const { refresh } = tab;
+    refresh.timer = null;
+    if (!tab.watched) return;
+    refresh.at = Date.now();
+    refresh.phase = "asked";
+    void this.updateScreencast(tab, true);
+  }
+
+  /** No refresh waits any more: a frame came, or another screencast. */
+  private forgetRefresh(tab: Tab): void {
+    if (tab.refresh.timer !== null) clearTimeout(tab.refresh.timer);
+    tab.refresh.timer = null;
+    tab.refresh.missed = false;
+  }
+
+  /** A screencast frame came: whether it is a refresh's answer, and what it
+   * tells of the page's pace (`quietMs`). */
+  private refreshSeen(tab: Tab): boolean {
+    const { refresh } = tab;
+    this.forgetRefresh(tab);
+    refresh.missed = tab.owed >= chromeFull;
+    const now = Date.now();
+    const pause = now - refresh.since;
+    refresh.since = now;
+    if (refresh.phase === "asked") {
+      refresh.phase = "answered";
+      return true;
+    }
+    if (pause >= quietMs.longest) {
+      refresh.pauses = [];
+      refresh.wait = quietMs.shortest;
+    } else {
+      refresh.pauses.push(pause);
+      if (refresh.pauses.length > keptPauses) refresh.pauses.shift();
+      // It had not stopped: the refresh was not needed.
+      if (refresh.phase === "answered")
+        refresh.wait = Math.min(2 * refresh.wait, quietMs.longest);
+    }
+    refresh.phase = "over";
+    return false;
   }
 
   /** A new screencast, or none: Chrome forgets the acks it waited for. */
@@ -2437,6 +2557,7 @@ export class BrowserHub {
     tab.owed = 0;
     if (tab.ackTimer !== null) clearTimeout(tab.ackTimer);
     tab.ackTimer = null;
+    this.forgetRefresh(tab);
   }
 
   private pageEvent(tab: Tab, event: CdpEvent): void {
@@ -2450,19 +2571,20 @@ export class BrowserHub {
         tab.ackSession = Number(p.sessionId);
         tab.owed += 1;
         tab.live = true;
-        if (size !== null && tab.watched)
-          this.deliver(
-            tab,
-            {
-              width: size.width,
-              height: size.height,
-              deviceWidth: Number(metadata.deviceWidth),
-              deviceHeight: Number(metadata.deviceHeight),
-              offsetTop: Number(metadata.offsetTop ?? 0),
-              pageScaleFactor: Number(metadata.pageScaleFactor ?? 1),
-            },
-            jpeg,
-          );
+        const refreshed = this.refreshSeen(tab);
+        if (size !== null && tab.watched) {
+          const header = {
+            width: size.width,
+            height: size.height,
+            deviceWidth: Number(metadata.deviceWidth),
+            deviceHeight: Number(metadata.deviceHeight),
+            offsetTop: Number(metadata.offsetTop ?? 0),
+            pageScaleFactor: Number(metadata.pageScaleFactor ?? 1),
+          };
+          // A refresh that brought what the viewers have is not sent on.
+          if (!refreshed || !this.isNewest(tab, header, jpeg))
+            this.deliver(tab, header, jpeg);
+        }
         this.maybeAck(tab);
         return;
       }
@@ -3969,11 +4091,10 @@ export class BrowserHub {
       void this.ensureKeeper();
     }
     if (tab === undefined) return;
-    this.clearTimers(tab);
+    this.retireTab(tab);
     this.tabs.delete(targetId);
     if (this.byId.get(tab.id) === targetId) this.byId.delete(tab.id);
     this.publishTabs();
-    if (tab.sessionId !== null) this.bySession.delete(tab.sessionId);
     this.frames.removeTab(targetId);
     for (const [token, chooser] of this.fileChoosers)
       if (chooser.targetId === targetId) this.fileChoosers.delete(token);
@@ -3999,7 +4120,13 @@ export class BrowserHub {
     }
   }
 
-  private clearTimers(tab: Tab): void {
+  private retireTab(tab: Tab): void {
+    // A reply still on the way must not let watch set another timer or
+    // updateScreencast start the stream it stopped.
+    if (tab.sessionId !== null) this.bySession.delete(tab.sessionId);
+    tab.sessionId = null;
+    tab.watched = false;
+    tab.screencast = null;
     for (const timer of [
       tab.graceTimer,
       tab.resizeTimer,
@@ -4007,6 +4134,7 @@ export class BrowserHub {
       tab.selectionTimer,
       tab.pendingOpen?.timer ?? null,
       tab.ackTimer,
+      tab.refresh.timer,
     ])
       if (timer !== null) clearTimeout(timer);
     tab.graceTimer = null;
@@ -4016,6 +4144,7 @@ export class BrowserHub {
     tab.selectionTimer = null;
     tab.pendingOpen = null;
     tab.ackTimer = null;
+    tab.refresh.timer = null;
     if (tab.metaTimer !== null) clearInterval(tab.metaTimer);
     tab.metaTimer = null;
   }

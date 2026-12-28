@@ -109,9 +109,10 @@ export function SettingsRow({
 }
 
 export function SettingsPageContainer({
+  banner,
   children,
   ...props
-}: ComponentPropsWithRef<"div">) {
+}: ComponentPropsWithRef<"div"> & { banner?: ReactNode }) {
   return (
     <div
       {...props}
@@ -119,6 +120,7 @@ export function SettingsPageContainer({
       data-settings-page-scroll
     >
       <WorkspacePageContainer className="gap-8">
+        {banner}
         {children}
       </WorkspacePageContainer>
     </div>

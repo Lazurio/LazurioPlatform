@@ -1,5 +1,4 @@
 import "./i18n/initializeI18n";
-import "./styles.css";
 import { bootElementId, parseBoot } from "@lazurio/platform/launchpad/boot";
 import {
   screenNames,

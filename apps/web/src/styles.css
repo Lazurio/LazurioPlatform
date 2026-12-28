@@ -2,6 +2,12 @@
    rules its components rely on. What Lazurio's screens add stands below it. */
 @import "./index.css";
 
+/* A screen stands where one of Chat's own pages would. Those lay a plain
+   background over the grain of the body, so a screen goes without it too. */
+body {
+  background-image: none;
+}
+
 /* Inter from the Environment (`/.lazurio/fonts`), the family T3's stack names. */
 @font-face {
   font-family: "Inter Variable";
