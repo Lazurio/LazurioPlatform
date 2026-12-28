@@ -68,11 +68,12 @@
 // screens there are only grows; what a place inside one means and the
 // messages with its page (screen-protocol.ts, versioned on its own) are not
 // promised. A later addition to that addendum gave the element the attribute
-// `compose` and its event the kind `compose`. F60's addendum of 2026-12-27
-// added, in version 1, the property `open` of `<lazurio-buddy>` and its event
-// `lazurio-buddy`: a page with another window of its own beside Buddy's keeps
-// at most one of them open, and until then could only look for the launcher's
-// button in the shadow root, which is not promised.
+// `compose` and its event the kind `compose`, and the next one the attributes
+// `phone` and `fit`. F60's addendum of 2026-12-27 added, in version 1, the
+// property `open` of `<lazurio-buddy>` and its event `lazurio-buddy`: a page
+// with another window of its own beside Buddy's keeps at most one of them
+// open, and until then could only look for the launcher's button in the
+// shadow root, which is not promised.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -120,9 +121,18 @@ export const shellElementInterface = Object.freeze({
     // One screen of the Platform in the host's main area (F36's addendum of
     // 2026-12-26): its name (`files`), the place inside it, kept by the host
     // in its own address (absent: where the screen starts), the language, and
-    // `compose`, there where the host opens a new conversation with a text
-    // it is given, unsent.
-    "lazurio-screen": Object.freeze(["screen", "at", "lang", "compose"]),
+    // what the host says by an attribute that is there or not: `compose`, it
+    // opens a new conversation with a text it is given, unsent; `phone`, it
+    // shows itself as on a phone; `fit`, the screen is one part of a page of
+    // the host and the element is as tall as what it shows.
+    "lazurio-screen": Object.freeze([
+      "screen",
+      "at",
+      "lang",
+      "compose",
+      "phone",
+      "fit",
+    ]),
   }),
   /** Values of `layout`, the first where it is absent or another: the tools
    * as rows of a wide panel or tiles of a phone's page; the profile as a row

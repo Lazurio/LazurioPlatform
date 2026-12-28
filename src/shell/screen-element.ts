@@ -5,7 +5,6 @@ import {
   isDarkScheme,
   type ScreenHostMessage,
   screenFrameSource,
-  screenHostFlags,
   screenHostMessageOf,
   screenMessage,
   screenNameOf,
@@ -22,9 +21,10 @@ import {
 // link are the app's as everywhere else in it.
 //
 // Attributes (interface v1, additive): `screen` (its name), `at` (the place
-// inside it, absent: its start), `lang`, and those that are there or not
-// (`screenHostFlags`): `compose`, `phone` and `fit`. The event's `detail` is
-// `{kind: "navigate", at}`, `{kind: "close"}` or `{kind: "compose", text}`.
+// inside it, absent: its start), `lang`, and those that are there or not:
+// `compose`, `phone` and `fit` (screen-protocol.ts, `screenHostFlags`). The
+// event's `detail` is `{kind: "navigate", at}`, `{kind: "close"}` or
+// `{kind: "compose", text}`.
 //
 // A page that does not answer in time, one of another version and one that
 // lost its session are covered by the element's own words, outside the
@@ -115,7 +115,14 @@ export function screenElement(
   seams: ScreenElementSeams,
 ): CustomElementConstructor {
   return class LazurioScreen extends HTMLElement {
-    static observedAttributes = ["screen", "at", "lang", ...screenHostFlags];
+    static observedAttributes = [
+      "screen",
+      "at",
+      "lang",
+      "compose",
+      "phone",
+      "fit",
+    ];
     private readonly root: ShadowRoot;
     private frame: HTMLIFrameElement | null = null;
     private source: string | null = null;
