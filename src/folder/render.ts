@@ -1887,8 +1887,8 @@ const chatRole: Text = {
  * the person's. It says who starts new Chats, so that an Environment has one
  * coordinator; whether threads message each other is `threadsRule`'s. */
 const ownTaskRule: Text = {
-  cs: "- Drž se zadání a dostupných nástrojů a svůj úkol dotáhni sám. Smíš si vzít subagenty; jejich výsledek ověř a práci dokonči. Nové Chaty (vlákna) nezakládej, pokud o to uživatel v Chatu výslovně nepožádá: zakládá je Koordinátor Chatu, Buddy nebo člověk.",
-  en: "- Stay within scope and available tools, and finish your task yourself. You may use subagents; verify their result and complete the work. Start no new Chats (threads) unless the user explicitly asks for it in the Chat: the Chat Coordinator, Buddy or a person starts them.",
+  cs: "- Drž se zadání a dostupných nástrojů a svůj úkol dotáhni sám. Smíš si vzít subagenty; jejich výsledek ověř a práci dokonči. Nové Chaty (vlákna) nezakládej, pokud o to uživatel v Chatu výslovně nepožádá: zakládá je člověk nebo Buddy a tam, kde běží, také Koordinátor Chatu.",
+  en: "- Stay within scope and available tools, and finish your task yourself. You may use subagents; verify their result and complete the work. Start no new Chats (threads) unless the user explicitly asks for it in the Chat: a person or Buddy starts them and, where one runs, the Chat Coordinator.",
 };
 
 function composeInstructions(

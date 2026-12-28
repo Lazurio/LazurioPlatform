@@ -43,7 +43,7 @@ Test consumer-visible behavior and meaningful rejection/recovery paths. Do not m
 
 Recommend PR CI on native macOS, Linux and Windows using the exact Bun pin and frozen lockfile; run `bun run check` on every matrix entry. Pin third-party actions to verified immutable commits, keep permissions read-only and avoid secrets in pull-request jobs. No workflow is included in this proof: native runner/action selection and provider setup require their own verified implementation. Every OS/CPU advertised as supported needs native acceptance evidence, not just successful cross-compilation or a generic OS matrix.
 
-The first real Launchpad consumer should add Playwright for browser flows, error states and accessibility checks. Profile activation and migration additionally need native filesystem/process fixtures, interruption, dirty Git/worktree preservation, concurrent invocation and rollback tests. Coordinator profiles need actual harness evals. Coverage percentages alone do not prove these invariants. Keep fixtures synthetic and scoped; never use live organization or Personalspace data.
+The first real Launchpad consumer should add Playwright for browser flows, error states and accessibility checks. Profile activation and migration additionally need native filesystem/process fixtures, interruption, dirty Git/worktree preservation, concurrent invocation and rollback tests. Coverage percentages alone do not prove these invariants. Keep fixtures synthetic and scoped; never use live organization or Personalspace data.
 
 ## Public inputs: implemented narrow guard
 

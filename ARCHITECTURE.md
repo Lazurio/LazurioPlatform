@@ -489,7 +489,8 @@ the task or names a concrete blocker. Delegation is not completion.
 
 This is one rule in the generated `AGENTS.md`, not a profile choice: a Chat finishes
 its own task, may use subagents and verifies their result, and starts no new Chats
-unless the user asks for it there. The Chat Coordinator, Buddy or a person starts them.
+unless the user asks for it there. A person or Buddy starts them and, where one runs,
+the Chat Coordinator.
 
 The working profile is defined per Machine, not globally per user. One
 user may use a developer profile on one Machine and an everyday

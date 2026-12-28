@@ -157,6 +157,11 @@ test.skipIf(process.platform === "win32")(
         result: { kind: "refreshed", revision: 2 },
       });
       await expectRenderedAgain(folder);
+      // Once is enough: nothing asks for another round.
+      expect(await refreshMachineFolder(folder, binding(personal))).toEqual({
+        code: 0,
+        result: { kind: "unchanged" },
+      });
     }),
 );
 
