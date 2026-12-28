@@ -191,9 +191,9 @@ a save the person may open a prepared issue with the text in this repository
 („Poslat Lazuriu jako podnět“); nothing is sent by the product, and the form says
 before the click that opening the link hands the text to GitHub in the address.
 
-Where Buddy has his own folder, two smaller forms follow (#1710): „Jen pro
-Buddyho“ ("Only for Buddy") and „Jen pro vlákna Lazurio Chatu“ ("Only for Lazurio
-Chat threads"). Each saves its own text through the same route, which then names the
+Where Buddy has his own folder, the shared form is „Buddy i Chaty“ ("Buddy and Chats").
+Two smaller forms follow (#1710), „Jen Buddy“ ("Buddy only") and „Jen Chaty“
+("Chats only"). Each saves its own text through the same route, which then names the
 role (`for`), and its counter counts that text together with the shared one, because
 the two share the bound of 4,096 bytes.
 

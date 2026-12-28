@@ -1,6 +1,18 @@
 import { expect, test } from "bun:test";
 import { parseOwnInstructionsView } from "@lazurio/platform/launchpad/own-instructions-view";
+import cs from "~/i18n/translations/cs.json";
+import en from "~/i18n/translations/en.json";
 import { instructionsCheck, refusal, voiceProblem } from "./agentsView";
+
+test("the instruction titles name the same audience in both languages", () => {
+  const titles = Object.entries(en).map(([key, text]) => [
+    text,
+    cs[key as keyof typeof cs],
+  ]);
+  expect(titles).toContainEqual(["Buddy and Chats", "Buddy i Chaty"]);
+  expect(titles).toContainEqual(["Buddy only", "Jen Buddy"]);
+  expect(titles).toContainEqual(["Chats only", "Jen Chaty"]);
+});
 
 test("a tone is measured in bytes and has to say something", () => {
   const bound = { maxBytes: 8 };
