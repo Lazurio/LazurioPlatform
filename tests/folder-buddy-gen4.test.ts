@@ -94,6 +94,11 @@ test("Buddy's profile takes over from coordinating threads; the employee's acts 
           ? "živá práva účtu bez ohledu na typ"
           : "live grants for every account type",
       );
+    expect(buddy).toContain(
+      locale === "cs"
+        ? "I v Autonomním Prostředí zadáváš práci rovnou Chatu."
+        : "Even in an Autonomous Environment, give work directly to the Chat.",
+    );
     expect(buddy).toContain("0089");
     expect(buddy).toMatch(/## (Převzetí|Taking over)/);
     expect(employee).toContain("0220");

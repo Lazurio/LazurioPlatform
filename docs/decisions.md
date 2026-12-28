@@ -15318,6 +15318,14 @@ moves out of the Personal Environment.
   that the coordinator alone uses it is an instruction, not a permission.
 - **Apps → Brain** stays a page of a Personal Environment.
 
+**Addendum 2026-12-28 to point 1 (decided, not yet deployed).** For the Chat
+Coordinator (0169), this supersedes the limits in “Where” and “Apps → Brain”
+above. The Brain extends to Team Environments as well as Work and Autonomous
+Environments. In a Work Environment the person and the Organization Admin
+can see its map in Apps. See 0046 for the private GitHub repository and what
+it holds, and 0233 for access to work notes and the conditions for rollout.
+The rule for other agents stays the same.
+
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Machines keep managing GBrain | Machines manage it only on free Environments; the interim installs on paid ones had no manager and no updates; rejected |
