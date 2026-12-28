@@ -90,14 +90,23 @@ const read = (revision: number) =>
     voice: {
       locale: "cs",
       mode: "default",
-      text: "",
-      defaultText: "",
+      text: "One\nline.\n\nNext\nparagraph.",
+      defaultText: "One\nline.\n\nNext\nparagraph.",
       maxBytes: 4096,
     },
   });
 const updated = () => Response.json({ kind: "updated" });
 const save = (text: string) =>
   forms.saveForm("own", text, profile(), "/api/save", { text });
+
+test("the initial tone and the restore preset wrap at the width of the field", () => {
+  const expected = "One line.\n\nNext paragraph.";
+  expect(profile().voice).toMatchObject({
+    mode: "default",
+    text: expected,
+    defaultText: expected,
+  });
+});
 
 test("a draft outlives the page, and goes from the browser once it is saved", async () => {
   expect(form("own:chat")?.draft).toEqual({ base: "", text: "left" });

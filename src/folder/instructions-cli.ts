@@ -28,9 +28,7 @@ export const folderInstructionsHelp = `folder instructions show [--for chat|budd
   assigned to one person have them; a Team Environment, an Environment with
   automations and a public Environment have none. Read-only.
   Without --for every command speaks about the shared text, which every agent
-  gets. --for chat is the text only for the threads of Lazurio Chat, the
-  agents who work for the user in the Lazurio Folder; --for buddy the text
-  only for Buddy, the user's partner, who works in his own Folder. Each
+  gets. Use --for chat for Chats only and --for buddy for Buddy only. Each
   AGENTS.md holds the shared text and the text of its own role, never that of
   the other. A text for one role can be saved where Buddy has his Folder; the
   shared text and a role's text together take the ${maxOwnInstructionsBytes} bytes.
@@ -101,12 +99,18 @@ const none: Words = {
 
 // Whom a text is for, as a sentence of the answers names it.
 const roleNames: Readonly<Record<InstructionRole, Words>> = {
-  chat: { cs: "vlákna Lazurio Chatu", en: "Lazurio Chat threads" },
+  chat: { cs: "Chaty", en: "Chats" },
   buddy: { cs: "Buddyho", en: "Buddy" },
 };
+const instructionTitles = {
+  shared: { cs: "Buddy i Chaty", en: "Buddy and Chats" },
+  chat: { cs: "Jen Chaty", en: "Chats only" },
+  buddy: { cs: "Jen Buddy", en: "Buddy only" },
+  all: { cs: "Vlastní pokyny", en: "Own instructions" },
+};
 const noRoles: Words = {
-  cs: "Zvláštní pokyny jen pro Buddyho nebo jen pro vlákna Lazurio Chatu tu nejsou, protože Buddy v tomto Prostředí nemá vlastní složku. Společné pokyny uložíš bez --for.",
-  en: "There are no separate instructions only for Buddy or only for Lazurio Chat threads here, because Buddy has no folder of his own in this Environment. Without --for you save the shared instructions.",
+  cs: "Zvláštní pokyny jen pro Buddyho nebo jen pro Chaty tu nejsou, protože Buddy v tomto Prostředí nemá vlastní složku. Společné pokyny uložíš bez --for.",
+  en: "There are no separate instructions only for Buddy or only for Chats here, because Buddy has no folder of his own in this Environment. Without --for you save the shared instructions.",
 };
 
 const invalid: Readonly<
@@ -399,7 +403,10 @@ export async function runFolderInstructionsCommand(
         : `The recorded text is not rendered; \`lazurio folder instructions clear${suffix}\` removes it.`;
     };
     const shown = allowed
-      ? sizeLine(locale, role, { ...result, text: own.text })
+      ? sizeLine(locale, role ?? (recorded.rolesAllowed ? "shared" : "all"), {
+          ...result,
+          text: own.text,
+        })
       : own.text === ""
         ? unavailable
         : `${unavailable} ${notRendered(role)}`;
@@ -650,7 +657,7 @@ const roleWords: Outcomes = {
 // One text of `show`: how large it is, and the text itself.
 function sizeLine(
   locale: Locale,
-  role: InstructionRole | undefined,
+  role: keyof typeof instructionTitles,
   own: Readonly<{
     text: string;
     bytes: number;
@@ -660,28 +667,28 @@ function sizeLine(
   }>,
 ): string {
   const words: Words =
-    role === undefined
+    role === "shared" || role === "all"
       ? own.text === ""
         ? {
-            cs: "Vlastní pokyny: žádné (0 z {maxBytes} bajtů). Revize Folderu {revision}.",
-            en: "Own instructions: none (0 of {maxBytes} bytes). Folder revision {revision}.",
+            cs: "{title}: žádné (0 z {maxBytes} bajtů). Revize Folderu {revision}.",
+            en: "{title}: none (0 of {maxBytes} bytes). Folder revision {revision}.",
           }
         : {
-            cs: "Vlastní pokyny ({bytes} z {maxBytes} bajtů), revize Folderu {revision}:",
-            en: "Own instructions ({bytes} of {maxBytes} bytes), Folder revision {revision}:",
+            cs: "{title} ({bytes} z {maxBytes} bajtů), revize Folderu {revision}:",
+            en: "{title} ({bytes} of {maxBytes} bytes), Folder revision {revision}:",
           }
       : own.text === ""
         ? {
-            cs: "Pokyny jen pro {roleName}: žádné. Revize Folderu {revision}.",
-            en: "Instructions only for {roleName}: none. Folder revision {revision}.",
+            cs: "{title}: žádné. Revize Folderu {revision}.",
+            en: "{title}: none. Folder revision {revision}.",
           }
         : {
-            cs: "Pokyny jen pro {roleName} ({bytes} bajtů, se společnými pokyny {totalBytes} z {maxBytes}), revize Folderu {revision}:",
-            en: "Instructions only for {roleName} ({bytes} bytes, {totalBytes} of {maxBytes} with the shared instructions), Folder revision {revision}:",
+            cs: "{title} ({bytes} bajtů, se společnými pokyny {totalBytes} z {maxBytes}), revize Folderu {revision}:",
+            en: "{title} ({bytes} bytes, {totalBytes} of {maxBytes} with the shared instructions), Folder revision {revision}:",
           };
   const line = fill(words[locale], {
     ...own,
-    roleName: role === undefined ? "" : roleNames[role][locale],
+    title: instructionTitles[role][locale],
   });
   return own.text === "" ? line : `${line}\n${own.text}`;
 }

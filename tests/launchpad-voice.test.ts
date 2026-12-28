@@ -152,3 +152,23 @@ test("language changes and refresh retain dirty drafts but refresh an untouched 
   expect(reconcileVoice(restored.saved, restored)).toEqual(restored);
   expect(voiceDirty(restored)).toBe(true);
 });
+
+test("only the product's tone reflows, without changing the saved voice or creating a draft", () => {
+  const source = "First\nparagraph.\n\nSecond\nparagraph.";
+  const shown = "First paragraph.\n\nSecond paragraph.";
+  const voice: VoiceView = {
+    locale: "en",
+    mode: "default",
+    text: source,
+    defaultText: source,
+    maxBytes: 8192,
+  };
+  const draft = reconcileVoice(voice);
+  expect(draft.text).toBe(shown);
+  expect(voiceDirty(draft)).toBe(false);
+  expect(voice.text).toBe(source);
+  const own = reconcileVoice({ ...voice, mode: "custom" });
+  expect(own.text).toBe(source);
+  expect(own.saved.defaultText).toBe(shown);
+  expect(voiceDirty(own)).toBe(false);
+});

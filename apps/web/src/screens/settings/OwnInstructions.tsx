@@ -55,8 +55,8 @@ function Instructions({
   const text = useText(saving, at, view.text);
   const { bytes, shared, problem } = instructionsCheck(view, text.text);
   const names: Readonly<Record<InstructionRole, string>> = {
-    buddy: gt`For Buddy only`,
-    chat: gt`For the threads of Lazurio Chat only`,
+    buddy: gt`Buddy only`,
+    chat: gt`Chats only`,
   };
   const hint = () => {
     if (role === undefined)
@@ -65,7 +65,7 @@ function Instructions({
       return gt`No agent gets these instructions now, because Buddy has no folder of his own here. You can remove them.`;
     return role === "buddy"
       ? gt`Only Buddy gets these, together with the shared ones above.`
-      : gt`Only the threads of Lazurio Chat get these, together with the shared ones above.`;
+      : gt`Only Chats get these, together with the shared ones above.`;
   };
   const problems = {
     blank: gt`There are only spaces. Write the instructions, or remove them.`,
@@ -78,7 +78,7 @@ function Instructions({
       name={
         role === undefined
           ? view.rolesAllowed
-            ? gt`For Buddy and the threads of Lazurio Chat`
+            ? gt`Buddy and Chats`
             : gt`For all agents`
           : names[role]
       }
