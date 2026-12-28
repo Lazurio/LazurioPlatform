@@ -142,7 +142,9 @@ the shell wireframe draws it (`HumanAndMachine-ai/prototypes-lazurio` 1acd615,
 toggle), which the wireframe does not draw, is Iconoir's `app-window` exactly
 as `iconoir-react` 7.12.1 ships it (`AppWindow`). Iconoir's licence is copied
 byte-for-byte from the design system at the pinned commit
-(`content/brand/icons/LICENSE-iconoir.txt`).
+(`content/brand/icons/LICENSE-iconoir.txt`). The phone tool tiles in
+`src/shell/icons.ts` also use Iconoir (MIT, [licence](LICENSE-iconoir.txt)),
+with shapes and relief adapted from the Lazurio Chat prototype (e0d2d362).
 
 | File | Source path | SHA-256 |
 | --- | --- | --- |

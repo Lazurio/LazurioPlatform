@@ -224,7 +224,10 @@ function Waiting() {
     <div role="status" className={cn(cardGrid, "animate-late")}>
       <span className="sr-only">{gt`Reading your apps…`}</span>
       {["a", "b", "c", "d", "e", "f"].map((key) => (
-        <Skeleton key={key} className="h-41 rounded-2xl" />
+        <Skeleton
+          key={key}
+          className="h-41 rounded-2xl [@container(max-width:30rem)]:h-[60px] [@container(max-width:30rem)]:rounded-[12px]"
+        />
       ))}
     </div>
   );

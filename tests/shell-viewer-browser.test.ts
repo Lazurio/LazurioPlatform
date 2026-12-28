@@ -604,9 +604,11 @@ test.skipIf(chrome === null)(
           document.addEventListener("lazurio-navigate", event => announced.push(event.detail.href));
           document.addEventListener("click", event => event.preventDefault());
           const settings = () => profile.shadowRoot.querySelector(".profile-menu a.switcher-row");
+          out.labels = [settings().textContent];
           out.settings = [settings().getAttribute("href")];
           profile.setAttribute("screens", '{"settings":"/settings/lazurio/environment"}');
           out.settings.push(settings().getAttribute("href"));
+          out.labels.push(settings().textContent);
           profile.show();
           settings().addEventListener("click", event => event.preventDefault());
           settings().click();
@@ -623,6 +625,9 @@ test.skipIf(chrome === null)(
           const {signOut, ...without} = on;
           refresh(); await shell({...without, locale:"cs", audience:"public"}); await viewer(account);
           out.noSignOut = profile.shadowRoot.querySelector("[data-entry=sign-out]");
+          out.labels.push(settings().textContent);
+          profile.setAttribute("screens", '{"settings":"/settings"}');
+          out.labels.push(settings().textContent);
           out.czech = [...tools.shadowRoot.querySelectorAll("a")].map(a => a.textContent);
           refresh(); await shell(off);
           out.turnedOff = drawn();
@@ -663,6 +668,12 @@ test.skipIf(chrome === null)(
         verified: [offered[0], 1],
         stale: [false, none, false, 0],
         current: [true, all, true, 1],
+        labels: [
+          "Work Environment Settings",
+          "Settings",
+          "Nastavení Pracovního Prostředí",
+          "Nastavení",
+        ],
         settings: [
           `${apps}settings`,
           "/settings/lazurio/environment",

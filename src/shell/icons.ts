@@ -80,3 +80,59 @@ export function icon(name: ShellIcon, size = 18): SVGSVGElement {
   svg.innerHTML = paths[name];
   return svg;
 }
+
+// Chat's phone tiles. Iconoir shapes adapted for relief (MIT, see
+// vendor/LICENSE-iconoir.txt). One paint set per tools shadow root, with
+// the Environment accent supplied by the host in panel-styles.ts.
+export function tilePaints(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("width", "0");
+  svg.setAttribute("height", "0");
+  svg.innerHTML = `<defs>
+    <linearGradient id="glaze" x1=".15" x2=".42" y2="1">
+      <stop stop-color="#d2ddfd"/><stop offset=".33" stop-color="#8297fd"/>
+      <stop offset=".67" stop-color="#3a48ef"/><stop offset="1" stop-color="#0d12db"/>
+    </linearGradient>
+    <linearGradient id="frost" x1=".15" x2=".7" y2="1">
+      <stop/><stop offset=".5"/><stop offset="1"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".15" x2="1" y2=".2">
+      <stop stop-color="#94abff"/><stop offset=".33" stop-color="#2633cd"/>
+      <stop offset=".67" stop-color="#0b0e91"/><stop offset="1" stop-color="#3540e8"/>
+    </linearGradient>
+    <linearGradient id="shine" x1=".15" x2=".36" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+  </defs>`;
+  return svg;
+}
+
+const tileShapes = {
+  apps: `<rect x="2" y="2" width="8.8" height="8.8" rx="2.45"/>
+    <rect x="13.2" y="2" width="8.8" height="8.8" rx="2.45" class="ice"/>
+    <rect x="2" y="13.2" width="8.8" height="8.8" rx="2.45" class="ice"/>
+    <rect x="13.2" y="13.2" width="8.8" height="8.8" rx="2.45"/>`,
+  folder: `<path d="M1 18V5Q1 3 3 3H8Q9 3 10 4L12 6H21Q23 6 23 8V18Q23 20 21 20H3Q1 20 1 18Z"/>
+    <rect x="3" y="7.4" width="18" height="11" rx="1.3" fill="white"/>
+    <defs><path id="lip" d="M1 19 1.8 11Q2 9 4 9H21.5Q23.8 9 23.45 11L22.5 19Q22.25 21 20.25 21H3Q1 21 1 19Z"/></defs>
+    <use href="#lip" y="1" fill="url(#rim)"/><use href="#lip"/>`,
+  link: `<g fill="none" stroke-width="4">
+    <path d="M14 12C14 9.5 11.68 7 8.86 7H7.14C4.3 7 2 9.24 2 12S4.3 17 7.14 17"/>
+    <path class="ice" d="M10 12C10 14.49 12.32 17 15.14 17H16.86C19.7 17 22 14.76 22 12S19.7 7 16.86 7"/>
+    </g>`,
+  automate: paths.automate.replaceAll('stroke="currentColor"', ""),
+};
+
+export function tileIcon(name: keyof typeof tileShapes): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", `relief ${name}`);
+  svg.setAttribute("viewBox", "0 0 24 24");
+  // Only fixed module data, like icon() above.
+  svg.innerHTML = `<defs><g id="tile-${name}">${tileShapes[name]}</g></defs>
+    <use href="#tile-${name}" y="1.4" class="rim"/>
+    <use href="#tile-${name}" class="front"/>
+    <use href="#tile-${name}" class="shine"/>`;
+  return svg;
+}

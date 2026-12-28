@@ -427,6 +427,32 @@ async function comeBack(tab: Tab) {
 }
 
 test.skipIf(!runs)(
+  "Apps follows the list width, including 30rem, without replacing the focused card",
+  async () => {
+    const tab = await person.tab();
+    await drawn(tab);
+    await tab.frame(`void ${star("stock")}.focus()`);
+    const measure = (width: number) =>
+      tab.frame(`(() => {
+      const button = ${star("stock")};
+      const card = button.closest("li");
+      const list = card.closest("section").parentElement;
+      list.style.width = "${width}rem";
+      const grid = card.closest("ul");
+      return [
+        window.getComputedStyle(grid).gridTemplateColumns.split(" ").length,
+        card.offsetHeight,
+        card.firstElementChild.offsetWidth,
+        button === document.activeElement,
+      ];
+    })()`);
+    expect(await measure(30)).toEqual([1, 60, 34, true]);
+    expect(await measure(31)).toEqual([2, 158, 44, true]);
+    expect(await measure(22)).toEqual([1, 60, 34, true]);
+  },
+);
+
+test.skipIf(!runs)(
   "a star set with the keyboard keeps the focus, though its card moves",
   async () => {
     const tab = await person.tab();
