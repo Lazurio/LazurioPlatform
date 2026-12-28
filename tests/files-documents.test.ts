@@ -352,10 +352,14 @@ test.skipIf(!posix || process.getuid?.() === 0)(
         ["unreadable", null],
       ]);
       for (const { name, contents } of listed) {
-        const kinds = await listDocuments(docs, await entry(docs, [name])).then(
-          (inside) => inside.map(({ kind }) => kind),
-          () => null,
-        );
+        // A folder nobody may read has no listing. Bun 1.4 on macOS refuses
+        // to resolve even its path.
+        const kinds = await entry(docs, [name])
+          .then((folder) => listDocuments(docs, folder))
+          .then(
+            (inside) => inside.map(({ kind }) => kind),
+            () => null,
+          );
         expect([name, contents]).toEqual([
           name,
           kinds && {
