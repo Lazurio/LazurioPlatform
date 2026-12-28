@@ -33,7 +33,6 @@ async function launchpad() {
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   });
   const switches: { tool: string; release: () => void }[] = [];
   const app = await startLaunchpad(

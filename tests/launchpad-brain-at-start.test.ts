@@ -42,7 +42,6 @@ async function launchpad(
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   const base = join(world.parent, "b");
   await mkdir(join(base, "update"), { recursive: true });

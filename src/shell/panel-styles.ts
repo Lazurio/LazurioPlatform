@@ -14,20 +14,50 @@ ${baseCss}
 `;
 
 export const toolsCss = `${panelCss}
-nav { display: grid; gap: 2px; }
-.tool { display: flex; min-width: 0; min-height: 36px; align-items: center; gap: 8px; padding: 6px 10px; border-radius: var(--lz-radius-sm); font-size: 14px; line-height: 1.3; text-decoration: none; }
-.tool svg { width: 16px; height: 16px; flex: none; color: var(--shell-ink-muted); }
+nav { display: grid; }
+.tool { display: flex; min-width: 0; min-height: 33px; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 7px; font-size: 13px; font-weight: 450; line-height: 1.3; text-decoration: none; }
+.tool svg { width: 17px; height: 17px; flex: none; color: var(--shell-ink-muted); }
 .tool span { min-width: 0; overflow-wrap: anywhere; }
-.tool:active, .tool[aria-current] { background: var(--shell-hover); }
-.tool[aria-current] { font-weight: var(--lz-weight-akce); }
+.tool:active { background: var(--shell-hover); }
+.tool[aria-current] { background: var(--lazurio-selected, var(--shell-hover)); }
 .tool[aria-current] svg { color: inherit; }
 .tool:focus-visible { outline-offset: -2px; }
-:host([layout="tiles"]) nav { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
-:host([layout="tiles"]) .tool { min-height: 104px; flex-direction: column; align-items: flex-start; justify-content: space-between; padding: 14px; border-radius: var(--lz-radius-md); background: var(--shell-raised); box-shadow: inset 0 0 0 1px var(--shell-line); font-size: 15px; font-weight: var(--lz-weight-akce); }
-:host([layout="tiles"]) .tool svg { width: 24px; height: 24px; }
+:host([layout="tiles"]) nav { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+:host([layout="tiles"]) .tool { min-height: 116px; flex-direction: column; align-items: flex-start; justify-content: space-between; gap: 4px; padding: 13.5px 18px; border: 1px solid var(--shell-line); border-radius: 23px; background: var(--shell-raised); font-size: 18px; font-weight: 555; letter-spacing: -0.012em; line-height: 1.2; }
+svg[width="0"] { position: absolute; color-scheme: var(--lazurio-color-scheme, inherit); }
+.tool .relief { width: 46px; height: 46px; margin-left: -2px; overflow: visible; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.apps { transform: rotate(-6deg) skewX(-5deg); }
+.folder { transform: rotate(-6deg); }
+.link { transform: rotate(-32deg); }
+.rim { fill: url(#rim); }
+.front { fill: url(#glaze); --ice: url(#frost); }
+.shine { stroke: url(#shine); stroke-width: .5; }
+#tile-apps .ice { fill: var(--ice, inherit); }
+#tile-link .ice { stroke: var(--ice, inherit); }
+:is(.link, .automate) .rim { stroke: url(#rim); fill: none; }
+:is(.link, .automate) .front { stroke: url(#glaze); fill: none; }
+:is(.link, .automate) .shine { display: none; }
+.automate { stroke-width: 2; }
+#frost stop:first-child { stop-color: light-dark(#d2ddfd, white); }
+#frost stop:nth-child(2) { stop-color: light-dark(#7083f7, #d2ddfd); }
+#frost stop:last-child { stop-color: light-dark(#3a48ef, #7083f7); }
+:host([data-tinted]) { --lz-accent: inherit; --glass: color-mix(in oklab, var(--lz-accent) 85%, black); }
+:host([data-tinted]) :is(#glaze, #frost) stop:first-child { stop-color: color-mix(in oklab, var(--glass) 22%, white); }
+:host([data-tinted]) :is(#glaze, #frost) stop:nth-child(2) { stop-color: color-mix(in oklab, var(--glass) 60%, white); }
+:host([data-tinted]) #glaze stop:nth-child(n+3) { stop-color: var(--glass); }
+:host([data-tinted]) #frost stop:last-child { stop-color: color-mix(in oklab, var(--glass) 80%, white); }
+:host([data-tinted]) #rim stop:first-child { stop-color: color-mix(in oklab, var(--glass) 55%, white); }
+:host([data-tinted]) #rim stop:nth-child(n+2) { stop-color: color-mix(in oklab, var(--glass) 62%, black); }
 :host([layout="tiles"]) .tool:is(:active, [aria-current]) { background: var(--shell-hover); }
 @media (hover: hover) and (pointer: fine) { .tool:hover, :host([layout="tiles"]) .tool:hover { background: var(--shell-hover); } }
 @media (pointer: coarse) { .tool { min-height: 44px; } }
+`;
+
+export const panelEnvironmentCss = `
+@media (max-width: 767px) {
+  :host(:not([environment], [space])) :is(.identity-glyph, .identity-who) { display: none; }
+  :host(:not([environment], [space])) .identity-name { font-size: 16px; font-weight: 525; }
+}
 `;
 
 export const profileCss = `${panelCss}
@@ -37,8 +67,9 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 /* Nothing of its own, yet on the page, so its dialogs show. */
 :host([layout="none"]) { position: absolute; width: 0; height: 0; }
 :host([layout="none"]) .profile { display: none; }
-.avatar { display: grid; width: 28px; height: 28px; flex: none; place-items: center; overflow: hidden; border-radius: 50%; background: var(--shell-mark); box-shadow: inset 0 0 0 1px var(--shell-mark-line); color: var(--shell-mark-ink); font-size: 11px; font-weight: var(--lz-weight-akce); object-fit: cover; }
+.avatar { display: grid; width: 32px; height: 32px; flex: none; place-items: center; overflow: hidden; border-radius: 50%; background: var(--shell-mark); box-shadow: inset 0 0 0 1px var(--shell-mark-line); color: var(--shell-mark-ink); font-size: 11px; font-weight: var(--lz-weight-akce); object-fit: cover; }
 .profile { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: var(--lz-radius-sm); background: transparent; text-align: left; cursor: pointer; }
+:host(:not([layout="icon"], [layout="none"])) .profile { min-height: 55px; border-radius: 7px; }
 .profile:active, .profile[aria-expanded="true"] { background: var(--shell-hover); }
 .profile:focus-visible { outline-offset: -2px; }
 :host([layout="icon"]) { width: 44px; }
@@ -46,22 +77,29 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 :host([layout="icon"]) .profile .profile-words { display: none; }
 .profile-words { display: grid; min-width: 0; line-height: 1.3; }
 .profile-name, .profile-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.profile-name { font-size: 14px; font-weight: var(--lz-weight-akce); }
-.profile-where { color: var(--shell-ink-muted); font-size: 12px; }
+.profile-name { font-size: 13px; font-weight: 560; }
+.profile-where { color: color-mix(in oklab, var(--shell-ink) 80%, var(--lazurio-surface, var(--shell-raised))); font-size: 11px; }
 .switcher-list { overscroll-behavior: contain; }
 
-.profile-menu { --shell-line: color-mix(in oklab, var(--shell-overlay-ink) 14%, var(--shell-overlay)); --shell-ink-muted: color-mix(in oklab, var(--shell-overlay-ink) 62%, var(--shell-overlay)); --shell-entry-hover: color-mix(in oklab, var(--shell-overlay-ink) 7%, var(--shell-overlay)); --shell-ink: var(--shell-overlay-ink); --shell-mark: var(--shell-overlay); --shell-mark-ink: var(--shell-overlay-ink); --shell-mark-line: var(--shell-line);
-  position: fixed; inset: var(--menu-inset, 0); width: min(288px, 100% - 24px); max-width: none; max-height: var(--menu-room, calc(100dvh - 24px)); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--shell-line); border-radius: var(--lz-radius-md); background: var(--shell-overlay); color: var(--shell-ink); box-shadow: var(--lz-shadow-float); transition: opacity 120ms ease-out, transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+.profile-menu { --shell-line: color-mix(in oklab, var(--shell-overlay-ink) 14%, var(--shell-overlay)); --shell-entry-hover: color-mix(in oklab, var(--shell-overlay-ink) 7%, var(--shell-overlay)); --shell-ink: var(--shell-overlay-ink); --shell-mark: var(--shell-overlay); --shell-mark-ink: var(--shell-overlay-ink); --shell-mark-line: var(--shell-line);
+  position: fixed; inset: var(--menu-inset, 0); width: min(288px, 100% - 24px); max-width: none; max-height: var(--menu-room, calc(100dvh - 24px)); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 14px; background: var(--shell-overlay); color: var(--shell-ink); box-shadow: 0 0 0 .5px var(--shell-line), 0 12px 32px -8px #0003, 0 2px 6px -2px #0001; transition: opacity 120ms ease-out, transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
 .profile-menu::backdrop { background: transparent; }
 .profile-menu .switcher-list { padding: 6px; }
-.profile-menu .switcher-row { min-height: 36px; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.profile-menu .switcher-row { min-height: 36px; gap: 12px; padding: 0 10px; border-radius: 8px; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .profile-menu .switcher-row:active { background: var(--shell-entry-hover); }
 .profile-menu .switcher-row:focus-visible { outline-offset: -2px; }
+.profile-menu .switcher-glyph, .profile-menu .switcher-glyph svg { width: 16px; height: 16px; }
 .profile-menu .switcher-name { font-weight: 400; }
-.profile-menu hr { height: 1px; margin: 6px 8px; border: 0; background: var(--shell-line); }
-.profile-head { display: flex; min-width: 0; align-items: center; gap: 10px; padding: 8px 8px 10px; }
-/* The row beside the menu already says who and where. */
-:host(:not([layout="icon"], [layout="none"])) .profile-head { display: none; }
+.profile-menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--shell-line); }
+.profile-head { display: flex; min-width: 0; align-items: center; gap: 12px; margin: -6px -6px 6px; padding: 16px 16px 14px; border-bottom: 1px solid var(--shell-line); }
+.profile-head .avatar { width: 40px; height: 40px; font-size: 14px; }
+.profile-head .profile-name { font-size: 15px; font-weight: 500; line-height: 20px; }
+.profile-head .profile-where { font-size: 13px; line-height: 18px; color: var(--shell-ink-muted); }
+.sheet-head { display: none; }
+.switcher-box, .profile-menu { --shell-ink-muted: color-mix(in oklab, var(--shell-overlay-ink) 80%, var(--shell-overlay)); }
+.switcher-search input::placeholder { color: var(--shell-ink-muted); opacity: 1; }
+.switcher-search:focus-within { box-shadow: inset 0 -2px var(--shell-focus); }
+.switcher-dialog :is(a, button):focus-visible { outline-offset: -2px; }
 @starting-style { .profile-menu[open] { opacity: 0; } }
 
 @media (hover: hover) and (pointer: fine) {
@@ -77,6 +115,20 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 }
 /* On a phone the menu comes from the bottom edge, whatever opened it. */
 @media (max-width: 767px) {
+  dialog.switcher-dialog { inset: auto 0 0; width: 100%; max-width: none; max-height: min(82dvh, 100dvh - 24px); margin: 0; padding: 6px 0 env(safe-area-inset-bottom, 0px); border: 0; border-radius: 22px 22px 0 0; overflow: hidden; }
+  dialog.switcher-dialog[open] { display: flex; flex-direction: column; }
+  .switcher-dialog::before { content: ""; flex: none; width: 36px; height: 5px; margin: 2px auto 4px; background: var(--shell-line); border-radius: 5px; }
+  .sheet-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 4px 8px 4px 17px; }
+  .sheet-head h2 { flex: 1; margin: 0; font-size: 17px; font-weight: 600; }
+  .sheet-head button { display: grid; width: 44px; height: 44px; place-items: center; border: 0; border-radius: 50%; background: var(--shell-selected); cursor: pointer; }
+  .sheet-head button:active { background: var(--shell-entry-hover); }
+  .switcher-search input { font-size: 16px; min-height: 28px; }
+  .switcher-search .kbd, .switcher-foot { display: none; }
+  .switcher-row, .switcher-head { min-height: 44px; }
+  .switcher-head { flex-wrap: wrap; gap: 6px 10px; font-size: 13px; overflow-wrap: anywhere; }
+  .switcher-head-name { flex: 1; min-width: 0; }
+  .switcher-row { border-radius: 7px; }
+  .switcher-name { font-weight: 550; line-height: 20px; }
   .profile-menu { inset: auto 0 0; width: 100%; max-height: calc(100dvh - 48px); margin: 0; border-width: 1px 0 0; border-radius: var(--lz-radius-md) var(--lz-radius-md) 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
   .profile-menu::backdrop { background: rgb(0 0 0 / 25%); }
   @starting-style { .profile-menu[open] { opacity: 1; transform: translateY(100%); } }

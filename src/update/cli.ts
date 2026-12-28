@@ -686,9 +686,9 @@ function installedCommand(entry: PathEntry | null, base: string): string {
 async function firstStep(home: string, command: string): Promise<string[]> {
   const folder = join(home, "Lazurio");
   const init = (path: string) =>
-    `  ${command} folder-init --folder ${path} --access local --purpose human --locale en --detail concise --coordination direct`;
+    `  ${command} folder-init --folder ${path} --access local --purpose human --locale en --detail concise`;
   const choices =
-    "The Folder's language and style are your choice: --locale cs, --detail technical and --coordination coordinator are the alternatives.";
+    "The Folder's language and style are your choice: --locale cs and --detail technical are the alternatives.";
   const launchpad = `  ${command} launchpad --folder ${shellWord(folder)}`;
   let exists = true;
   try {

@@ -1091,7 +1091,6 @@ test.skipIf(!posix)(
       purpose: "human",
       locale: "cs",
       detail: "concise",
-      coordination: "direct",
     });
     const home = join(parent, "home");
     const vault = await startFakeVault(home);
@@ -1186,7 +1185,6 @@ test.skipIf(!posix)(
       purpose: "human",
       locale: "cs",
       detail: "concise",
-      coordination: "direct",
     });
     const home = join(parent, "home");
     const vault = await startFakeVault(home);

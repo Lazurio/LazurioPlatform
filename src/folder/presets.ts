@@ -63,7 +63,6 @@ export type WorkspacePreset = Readonly<{
   defaults: Readonly<{
     locale: FolderProfile["locale"];
     detail: FolderProfile["detail"];
-    coordination: FolderProfile["coordination"];
   }>;
   personalspace: "present" | "never";
   // `persona-account`: the own machine GitHub user account of the
@@ -78,7 +77,6 @@ export type WorkspacePreset = Readonly<{
 const defaults = Object.freeze({
   locale: "en",
   detail: "concise",
-  coordination: "direct",
 } as const);
 const hosted = Object.freeze(["launchpad", "hosted-entry"] as const);
 
@@ -507,6 +505,5 @@ export function presetProfile(
     ...preset.composition,
     locale: choices.locale ?? preset.defaults.locale,
     detail: choices.detail ?? preset.defaults.detail,
-    coordination: choices.coordination ?? preset.defaults.coordination,
   });
 }

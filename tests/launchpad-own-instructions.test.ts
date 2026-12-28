@@ -56,7 +56,6 @@ async function localSession() {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   return session(parent, folder);
 }

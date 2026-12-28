@@ -698,6 +698,16 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `profile.showEnvironments()` and the profile's menu with `profile.show()`. The host
   names the current Environment with `<lazurio-environment lang>` and no `environment`,
   as anywhere else. The panel reports the last Environment used as the rail does (S8).
+  **Extra Chat tiles (optional in v1).** Once the panel is ready, check
+  `customElements.get("lazurio-tools")?.supportsTileSlot === true`. If true,
+  put one direct child per extra tile inside `<lazurio-tools layout="tiles">`,
+  without a wrapper or a `slot` attribute. The default slot follows all available
+  Platform links in the same two-column grid (12 px gap, 116 px minimum tile
+  height). Children follow in DOM and keyboard order. Chat styles and labels its
+  own links and buttons and handles their actions. Rows have no slot. When the
+  flag is missing, render the extra tiles separately below the element. In both
+  cases keep the existing `subscribePanel` gate.
+
 - **A host page that is no Environment's** ([F36's addendum of
   2026-10-05](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),
   the Dashboard). Such a host provides both documents itself and draws the same rail
@@ -1180,7 +1190,7 @@ beside it, and the layer lets every click through.
   `files-list`, `composio-apps` (the corner's Composio link), `vault-row` (the vault's
   row, and the picture of a Personal Environment's connection), `vault-open` (the row's
   actions), Settings' `start-steps`, `start-optional`, `general-language`,
-  `general-detail`, `general-coordination`, `general-apply`, `voice-text`,
+  `general-detail`, `general-apply`, `voice-text`,
   `voice-save`, `machine-facts`, `machine-support`, `tools`, `ssh-prompt`,
   `ssh-devices`, and those a panel draws once read (`drawnMarks`): `integration-on` and
   `integration-connect` (the first connected app, the first Connect),
@@ -1375,7 +1385,7 @@ the frame.
 
 | Before | Now |
 | --- | --- |
-| Environment profile: Workspace preset, Language, Detail, Coordination, Preview, Apply previewed change, the status line | Settings → General, one group of rows; Preview and Apply in its last row |
+| Environment profile: Workspace preset, Language, Detail, Preview, Apply previewed change, the status line | Settings → General, one group of rows; Preview and Apply in its last row |
 | Reload profile | Settings → General, page action in the header |
 | JSON of the last answer (`#result`) | Settings → General, behind "Technical details" |
 | This Environment (read-only handover) | Settings → This Environment (Czech "Tento Environment"): "Obsah Environmentu", then the kind, whom it belongs to and who works in it in a person's words, the recorded technical facts folded under "Pro podporu" (root decision 0188) |

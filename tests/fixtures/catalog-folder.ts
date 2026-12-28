@@ -235,7 +235,6 @@ export async function folderFixture(run: (folder: string) => Promise<void>) {
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     // folder-init creates organizations/ (and nothing in it).
     const alpha = await writeOrganization(folder, "alpha_GEN3", {

@@ -216,7 +216,6 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
         purpose: "human",
         locale: "en",
         detail: "concise",
-        coordination: "direct",
       });
       // The Launchpad probe of the compiled bytes: the start sequence against
       // the real Folder and its embedded page, read-only, on a private socket.

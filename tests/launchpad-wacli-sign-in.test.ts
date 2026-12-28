@@ -89,7 +89,6 @@ async function launchpad(
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   });
   const journal: LoginJournalEntry[] = [];
   const app = await startLaunchpad(

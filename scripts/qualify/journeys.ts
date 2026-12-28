@@ -361,6 +361,7 @@ const folderInit = (executable: string) =>
     "en",
     "--detail",
     "concise",
+    // The previous release still requires it; this one ignores it.
     "--coordination",
     "direct",
   ]);

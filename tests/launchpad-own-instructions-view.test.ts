@@ -1243,11 +1243,19 @@ const withRoles = (shared: string, chat: string, buddy: string) => ({
 });
 
 test("a role's form names whom its text is for, sends the role with it and says who gets it, in both languages", async () => {
+  for (const [copy, title] of [
+    [cs, "Buddy i Chaty"],
+    [en, "Buddy and Chats"],
+  ] as const) {
+    const at = page(copy);
+    at.load(withRoles("Shared.", "", ""));
+    expect(at.says()).toContain(title);
+  }
   for (const [copy, role, title, saved] of [
-    [cs, "buddy", "Jen pro Buddyho", cs.ownSavedBuddy],
-    [cs, "chat", "Jen pro vlákna Lazurio Chatu", cs.ownSavedChat],
-    [en, "buddy", "Only for Buddy", en.ownSavedBuddy],
-    [en, "chat", "Only for Lazurio Chat threads", en.ownSavedChat],
+    [cs, "buddy", "Jen Buddy", cs.ownSavedBuddy],
+    [cs, "chat", "Jen Chaty", cs.ownSavedChat],
+    [en, "buddy", "Buddy only", en.ownSavedBuddy],
+    [en, "chat", "Chats only", en.ownSavedChat],
   ] as const) {
     const at = page(copy, role);
     at.load(withRoles("Shared.", "For chat.", "For Buddy."));

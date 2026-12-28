@@ -24,7 +24,6 @@ const profile = {
   purpose: "human",
   locale: "en",
   detail: "concise",
-  coordination: "direct",
 };
 for (const scenario of ["foreign-identical", "edit-during-resume"] as const) {
   test.skipIf(process.platform === "win32")(

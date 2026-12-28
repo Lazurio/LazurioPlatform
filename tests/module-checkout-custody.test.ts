@@ -86,7 +86,6 @@ async function world(name: string, body: (world: World) => Promise<void>) {
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const organization = await writeOrganization(folder, "gamma", {
       slug: "gamma",
@@ -440,7 +439,6 @@ async function cloned(name: string, body: (clone: Clone) => Promise<void>) {
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const organization = join(folder, "organizations", "gamma");
     await git(parent, "clone", "-q", repository, organization);

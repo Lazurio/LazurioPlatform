@@ -318,7 +318,6 @@ async function environment(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
   else {
     await mkdir(folder, { mode: 0o700 });

@@ -16,7 +16,6 @@ const noChoices = {
   preset: undefined,
   locale: undefined,
   detail: undefined,
-  coordination: undefined,
 } as const;
 
 async function adoptedFolder() {

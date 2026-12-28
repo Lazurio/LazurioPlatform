@@ -53,7 +53,6 @@ const choices = (locale: "cs" | "en") => ({
   preset: undefined,
   locale,
   detail: undefined,
-  coordination: undefined,
 });
 
 /** A Personal Environment, with Buddy's folder beside the Lazurio Folder
@@ -287,7 +286,7 @@ posix(
       },
     });
     expect((await f.run("show")).stdout).toBe(
-      `Vlastní pokyny (${size} z 4096 bajtů), revize Folderu ${revision}:\n${both}\n\nPokyny jen pro Buddyho (${own} bajtů, se společnými pokyny ${total} z 4096), revize Folderu ${revision}:\n${only.buddy}`,
+      `Buddy i Chaty (${size} z 4096 bajtů), revize Folderu ${revision}:\n${both}\n\nJen Buddy (${own} bajtů, se společnými pokyny ${total} z 4096), revize Folderu ${revision}:\n${only.buddy}`,
     );
     expect(await f.json("show", "--for", "buddy")).toEqual({
       code: 0,
@@ -303,11 +302,19 @@ posix(
       },
     });
     expect((await f.run("show", "--for", "chat")).stdout).toBe(
-      `Pokyny jen pro vlákna Lazurio Chatu: žádné. Revize Folderu ${revision}.`,
+      `Jen Chaty: žádné. Revize Folderu ${revision}.`,
     );
     expect(
       (await f.run("set", "--text", only.buddy, "--for", "buddy")).stdout,
     ).toBe("Beze změny: pokyny jen pro Buddyho už takto znějí.");
+    const english = await home("en");
+    expect((await english.run("show")).stdout).toStartWith("Buddy and Chats:");
+    expect((await english.run("show", "--for", "chat")).stdout).toStartWith(
+      "Chats only:",
+    );
+    expect((await english.run("show", "--for", "buddy")).stdout).toStartWith(
+      "Buddy only:",
+    );
     // A role is one of the two; everything else is a usage error.
     for (const role of ["Buddy", "agent", ""])
       expect((await f.run("show", "--for", role)).code).toBe(2);

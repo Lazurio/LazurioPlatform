@@ -216,7 +216,9 @@ export function ownInstructionsForm(
   return Object.freeze({
     title:
       role === undefined
-        ? copy.ownTitle
+        ? draft.saved.rolesAllowed
+          ? copy.ownTitleShared
+          : copy.ownTitle
         : role === "buddy"
           ? copy.ownTitleBuddy
           : copy.ownTitleChat,

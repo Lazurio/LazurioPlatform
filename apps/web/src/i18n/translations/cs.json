@@ -444,10 +444,6 @@
   "fe4b26f73bce13c4": "Jak podrobně agenti vysvětlují svou práci.",
   "bcd7b741e4aa6eac": "Stručně",
   "3955054f7804352e": "Technicky",
-  "dc7a4e66f1716fa4": "Koordinace",
-  "f1a2248d1908ce4d": "Přímá práce: agent úkol udělá sám. Koordinátor: smí část práce předat dalším agentům, výsledek ověří a práci dokončí.",
-  "63b86da779f24bc6": "Přímá práce",
-  "22e18a62399d020f": "Koordinátor",
   "8d6e4dcee41f3f65": "Napište tón, nebo obnovte výchozí.",
   "12baa11a26162e33": [
     "Tón je delší než ",
@@ -470,12 +466,12 @@
   "74908b24399b3ed6": "Schvalovat před odesláním",
   "6b24a7fed87fd7d7": "Totéž platí pro Buddyho.",
   "f80e67235e262e8c": "Vlastní pokyny pro agenty",
-  "fcd9400ad5f603c1": "Jen pro Buddyho",
-  "a6aedb7becdedb91": "Jen pro vlákna Lazurio Chatu",
+  "527bc508761b0340": "Jen Buddy",
+  "4faa4b680cad2713": "Jen Chaty",
   "aef18e71831cb987": "Řekněte agentům, jak s vámi mají pracovat: jak odpovídat, na co se ptát, co dělat vždy. Nic tím neudělujete; při střetu platí pravidla Lazuria a Organizace.",
   "c541513ca57336b3": "Tyto pokyny teď žádný agent nedostává, protože tu Buddy nemá vlastní složku. Můžete je odebrat.",
   "e2e23b8f6b029e5f": "Dostane je jen Buddy, spolu se společnými pokyny výš.",
-  "3410ed4ebf4617a0": "Dostanou je jen vlákna Lazurio Chatu, spolu se společnými pokyny výš.",
+  "be69039a901baa73": "Dostanou je jen Chaty, spolu se společnými pokyny výš.",
   "2f4c494ba304da9e": "Text obsahuje jen mezery. Napište pokyny, nebo je odeberte.",
   "0a88fc3ebd9da628": [
     "Text je delší než ",
@@ -492,7 +488,7 @@
     " bajtů. Zkraťte jeden z obou textů; písmeno s diakritikou zabere dva bajty."
   ],
   "20d8d65de350556f": "Vlastní pokyny jsou prostý text. Odstraňte řídicí znaky, třeba zkopírované z terminálu.",
-  "c70a1ac975ac0f7d": "Pro Buddyho i vlákna Lazurio Chatu",
+  "a1434865a1988908": "Buddy i Chaty",
   "74a5a39ffea052d6": "Pro všechny agenty",
   "92c069061f0d8aeb": [
     [

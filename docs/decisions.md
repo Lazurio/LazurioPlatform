@@ -3071,6 +3071,8 @@ VM exists before any person signs in; on a laptop the Dashboard serves it after 
 Account sign-in and the Launchpad writes it into the Folder. Both end in the same Folder
 state, so the Dashboard changes preset and profile everywhere through the one typed
 request with an expected revision (F10), and `folder-refresh` re-renders.
+*The coordination axis was removed on 2026-12-28 (F56 addendum (2), its addendum of that
+day).*
 
 **What this replaces.** The legacy root repository is decomposed by owner rather than
 migrated as files: Launchpad, Guide, templates and scripts → the Platform executable;
@@ -15320,6 +15322,14 @@ moves out of the Personal Environment.
   that the coordinator alone uses it is an instruction, not a permission.
 - **Apps → Brain** stays a page of a Personal Environment.
 
+**Addendum 2026-12-28 to point 1 (decided, not yet deployed).** For the Chat
+Coordinator (0169), this supersedes the limits in “Where” and “Apps → Brain”
+above. The Brain extends to Team Environments as well as Work and Autonomous
+Environments. In a Work Environment the person and the Organization Admin
+can see its map in Apps. See 0046 for the private GitHub repository and what
+it holds, and 0233 for access to work notes and the conditions for rollout.
+The rule for other agents stays the same.
+
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Machines keep managing GBrain | Machines manage it only on free Environments; the interim installs on paid ones had no manager and no updates; rejected |
@@ -20960,6 +20970,13 @@ removed sentences, ids and keys gone), `tests/start-view.test.ts`,
 `tests/tools-view.test.ts`, `tests/recovery-view.test.ts`,
 `tests/environment-wording.test.ts`, and in headless Chrome against the hosted and
 personal previews (root decision 0178).
+
+**Addendum of 2026-12-28.** The coordination choice is removed: Obecné has no such row,
+its guide no such step and the page no mark `general-coordination`. One rule in the
+generated `AGENTS.md` replaces it (`base-instructions-226`): a Chat finishes its own task,
+may use subagents and starts no new Chats unless the user asks for it there; a person or
+Buddy starts them and, where one runs, the Chat Coordinator. A `coordination` recorded
+before is read and dropped.
 
 ### F56 addendum (3) of 2026-10-19: the six principles in motion
 

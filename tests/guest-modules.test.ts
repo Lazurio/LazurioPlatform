@@ -499,7 +499,6 @@ async function hostFolder(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const root = await writeOrganization(folder, "HostOrg_GEN3", {
       slug: "hostorg",
@@ -557,7 +556,6 @@ async function sharedHost(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const root = await writeOrganization(folder, "HostOrg_GEN3", {
       slug: "hostorg",
@@ -908,7 +906,6 @@ test.skipIf(!posix)(
         purpose: "human",
         locale: "en",
         detail: "concise",
-        coordination: "direct",
       });
       await writeOrganization(folder, "HostOrg_GEN3", {
         slug: "hostorg",
@@ -956,7 +953,6 @@ test.skipIf(!posix)(
         purpose: "human",
         locale: "en",
         detail: "concise",
-        coordination: "direct",
       });
       await writeOrganization(folder, "HostOrg_GEN3", {
         slug: "hostorg",

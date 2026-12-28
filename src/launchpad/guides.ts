@@ -271,19 +271,14 @@ export const buddyGuide = (copy: Copy): PageGuideInput => ({
   ],
 });
 
-/** Settings → Obecné: the language, how agents explain and coordinate,
- * and the preview before a change. */
+/** Settings → Obecné: the language, how agents explain, and the
+ * preview before a change. */
 export const generalGuide = (copy: Copy): PageGuideInput => ({
   id: "settings-general",
   title: copy.settingsGeneral,
   steps: [
     { text: copy.guideGeneralLanguage, at: "general-language" },
     { text: copy.guideGeneralDetail, at: "general-detail" },
-    {
-      text: copy.guideGeneralCoordination,
-      sub: copy.guideGeneralCoordinationSub,
-      at: "general-coordination",
-    },
     { text: copy.guideGeneralApply, at: "general-apply" },
   ],
 });

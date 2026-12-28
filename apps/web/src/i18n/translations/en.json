@@ -420,10 +420,6 @@
   "fe4b26f73bce13c4": "How closely agents explain their work.",
   "bcd7b741e4aa6eac": "Concise",
   "3955054f7804352e": "Technical",
-  "dc7a4e66f1716fa4": "Coordination",
-  "f1a2248d1908ce4d": "Direct work: the agent does the task alone. Coordinator: it may hand parts of the work to other agents, checks the result and finishes the job.",
-  "63b86da779f24bc6": "Direct work",
-  "22e18a62399d020f": "Coordinator",
   "8d6e4dcee41f3f65": "Write a tone, or restore the default one.",
   "12baa11a26162e33": [
     "The tone is longer than ",
@@ -446,12 +442,12 @@
   "74908b24399b3ed6": "Approve before sending",
   "6b24a7fed87fd7d7": "The same holds for Buddy.",
   "f80e67235e262e8c": "Your instructions for agents",
-  "fcd9400ad5f603c1": "For Buddy only",
-  "a6aedb7becdedb91": "For the threads of Lazurio Chat only",
+  "527bc508761b0340": "Buddy only",
+  "4faa4b680cad2713": "Chats only",
   "aef18e71831cb987": "Tell agents how to work with you: how to answer, what to ask about, what to do always. This grants nothing; where they conflict, the rules of Lazurio and of the Organization hold.",
   "c541513ca57336b3": "No agent gets these instructions now, because Buddy has no folder of his own here. You can remove them.",
   "e2e23b8f6b029e5f": "Only Buddy gets these, together with the shared ones above.",
-  "3410ed4ebf4617a0": "Only the threads of Lazurio Chat get these, together with the shared ones above.",
+  "be69039a901baa73": "Only Chats get these, together with the shared ones above.",
   "2f4c494ba304da9e": "There are only spaces. Write the instructions, or remove them.",
   "0a88fc3ebd9da628": [
     "The text is longer than ",
@@ -468,7 +464,7 @@
     " bytes together. Shorten one of the two texts; a letter with a diacritic takes two bytes."
   ],
   "20d8d65de350556f": "The instructions are plain text. Remove the control characters, for example those copied from a terminal.",
-  "c70a1ac975ac0f7d": "For Buddy and the threads of Lazurio Chat",
+  "a1434865a1988908": "Buddy and Chats",
   "74a5a39ffea052d6": "For all agents",
   "92c069061f0d8aeb": [
     [

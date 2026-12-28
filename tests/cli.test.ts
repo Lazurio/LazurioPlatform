@@ -50,7 +50,6 @@ test.skipIf(process.platform === "win32")(
         purpose: "human",
         locale: "en",
         detail: "concise",
-        coordination: "direct",
       };
       const interrupted = join(temporary, "interrupted-init");
       await expect(
@@ -306,7 +305,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const entry = resolve("src/cli.ts");
     const run = async (args: string[]) => {
@@ -355,8 +353,6 @@ test.skipIf(process.platform === "win32")(
         "en",
         "--detail",
         "concise",
-        "--coordination",
-        "direct",
       ];
       const fromChoices = await run([
         "folder-preview",

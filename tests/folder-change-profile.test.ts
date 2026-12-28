@@ -19,7 +19,6 @@ const current = parseFolderPreferences({
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   },
 });
 async function fixture(preferences = current) {

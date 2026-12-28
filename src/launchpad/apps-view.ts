@@ -203,6 +203,10 @@ const descriptionKeys: Readonly<Record<StoneKey, MessageKey>> = {
   website: "appsDescriptionWebsite",
   examples: "appsDescriptionExamples",
   database: "appsDescriptionDatabase",
+  calendar: "appsDescriptionCalendar",
+  time: "appsDescriptionTime",
+  project: "appsDescriptionProject",
+  cash: "appsDescriptionCash",
   app: "appsDescriptionApp",
   system: "appsDescriptionSystem",
 };

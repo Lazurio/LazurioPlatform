@@ -296,7 +296,6 @@ test("a guest whose access was lost stays checked out but leaves Apps, and comes
       purpose: "human",
       locale: "cs",
       detail: "concise",
-      coordination: "direct",
     });
     const root = await writeOrganization(folder, "HostOrg_GEN3", {
       slug: "hostorg",
@@ -383,7 +382,6 @@ test("a shared Module cloned before and now refused by GitHub loses its name eve
       purpose: "human",
       locale: "cs",
       detail: "concise",
-      coordination: "direct",
     });
     const root = await writeOrganization(folder, "HostOrg_GEN3", {
       slug: "hostorg",

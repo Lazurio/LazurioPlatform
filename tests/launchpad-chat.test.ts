@@ -731,7 +731,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     let ran = false;
     const app = await startLaunchpad(

@@ -38,6 +38,10 @@ export const stoneKeys = [
   "database",
   "export",
   "system",
+  "calendar",
+  "time",
+  "project",
+  "cash",
   "app",
 ] as const;
 export type StoneKey = (typeof stoneKeys)[number];
@@ -111,6 +115,11 @@ const fallback: readonly (readonly [StoneKey, readonly string[]])[] = [
   ["export", ["export", "exports", "download", "downloads"]],
   ["database", ["database", "db", "repository", "storage", "ledger", "mint"]],
   ["system", ["system", "server", "infrastructure", "infra"]],
+  // Last, so a module that already had its own stone keeps it.
+  ["calendar", ["calendar", "calendars", "scheduling"]],
+  ["time", ["time", "timesheet", "timesheets", "attendance"]],
+  ["project", ["project", "projects"]],
+  ["cash", ["cash", "wallet"]],
 ];
 
 /** The stone's semantic key: the declared `icon` when it is a known key,
@@ -154,6 +163,10 @@ export const stoneFiles: Readonly<Record<StoneKey, string>> = {
   profitability: "profitability-96.png",
   marketing: "content-96.png",
   export: "exports-96.png",
+  calendar: "shifts-96.png",
+  time: "schedule-96.png",
+  project: "projects-96.png",
+  cash: "cash-96.png",
 };
 
 /** The colour of each drawing (a design-system token): two keys that share a
@@ -171,7 +184,7 @@ export const stoneBase = "/.lazurio/stones/";
  * files are served as immutable for a week under unchanged names, so without
  * it a browser keeps showing the drawing it already has after an update.
  * `tests/stones.test.ts` fails with the new value when a drawing changes. */
-export const stonesRevision = "b1df30fb5b96";
+export const stonesRevision = "733dec780b6b";
 
 /** The stone of a key: its file's address and its colour. */
 export const stoneOf = (

@@ -30,7 +30,6 @@ test.skipIf(!posix)(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     let connects = 0;
     const host: ConnectionsHost = {

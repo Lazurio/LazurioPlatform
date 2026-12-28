@@ -65,7 +65,6 @@ async function createWorld() {
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   });
   return { root, home, base, folder, state: join(folder, ".lazurio") };
 }

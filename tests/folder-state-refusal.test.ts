@@ -43,7 +43,6 @@ const preferences = {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   },
   customInstructions: "",
 };

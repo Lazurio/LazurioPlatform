@@ -57,13 +57,14 @@ const en = {
     "Tell agents how to work with you: how to answer, what to ask about, what to always do. This grants nothing; where they conflict, Lazurio's and the Organization's rules win.",
   // Where Buddy has his folder (#1710): the text above is the shared one,
   // and each role has a form of its own under it.
-  ownHintShared: "Buddy and Lazurio Chat threads both get them.",
-  ownTitleBuddy: "Only for Buddy",
+  ownTitleShared: "Buddy and Chats",
+  ownHintShared: "Buddy and Chats both get them.",
+  ownTitleBuddy: "Buddy only",
   ownHintBuddy:
     "Only Buddy, your partner, gets these, together with the shared instructions above.",
-  ownTitleChat: "Only for Lazurio Chat threads",
+  ownTitleChat: "Chats only",
   ownHintChat:
-    "Only Lazurio Chat threads, the agents who work for you, get these, together with the shared instructions above.",
+    "Only Chats get these, together with the shared instructions above.",
   ownHintNoRoles:
     "No agent gets these now, because Buddy has no folder of his own here. You can remove them.",
   ownCount: "{bytes} of {maxBytes} bytes",
@@ -75,7 +76,7 @@ const en = {
   ownSaved:
     "Saved. The instructions are in the AGENTS.md of {this}; new agent conversations that read it get them.",
   ownSavedBuddy: "Saved. Buddy gets them in new conversations.",
-  ownSavedChat: "Saved. New Lazurio Chat threads get them.",
+  ownSavedChat: "Saved. New Chats get them.",
   ownRemoved:
     "The own instructions are removed. New conversations no longer get them.",
   ownTooLong:
@@ -599,6 +600,10 @@ const en = {
   appsDescriptionDatasheet: "Structured data and technical source materials.",
   appsDescriptionPricebook: "Price lists, rates, and sales materials.",
   appsDescriptionInvoice: "Invoices, customers, and payment records.",
+  appsDescriptionCalendar: "Events, dates and schedules.",
+  appsDescriptionTime: "Time worked and attendance.",
+  appsDescriptionProject: "Projects and their documents.",
+  appsDescriptionCash: "Cash on hand and its movements.",
   appsDescriptionInstallation: "Customer delivery and related project work.",
   appsDescriptionDashboard: "Company overview, results, and key metrics.",
   appsDescriptionProfitability:
@@ -1158,9 +1163,6 @@ const en = {
   detail: "Detail",
   concise: "Concise",
   technical: "Technical",
-  coordination: "Coordination",
-  direct: "Direct",
-  coordinator: "Coordinator",
   preview: "Preview",
   reload: "Reload profile",
   apply: "Apply previewed change",
@@ -1229,8 +1231,6 @@ const en = {
   guideBuddyPersona: "What Buddy is called and what he calls you",
   guideGeneralLanguage: "The language of the page and the agents",
   guideGeneralDetail: "How fully agents explain their work",
-  guideGeneralCoordination: "Whether agents work alone or delegate",
-  guideGeneralCoordinationSub: "and then check the result",
   guideGeneralApply: "Preview a change first",
   guideVoiceHow: "How agents write {in this}",
   guideVoiceTeam: "One voice for everyone in a Team Environment",
@@ -2622,13 +2622,14 @@ const cs: Record<MessageKey, string> = {
   ownTitle: "Vlastní pokyny pro agenty",
   ownHint:
     "Řekněte agentům, jak s vámi mají pracovat: jak odpovídat, na co se ptát, co dělat vždy. Nic tím neudělujete; při střetu platí pravidla Lazuria a Organizace.",
-  ownHintShared: "Dostane je Buddy i vlákna Lazurio Chatu.",
-  ownTitleBuddy: "Jen pro Buddyho",
+  ownTitleShared: "Buddy i Chaty",
+  ownHintShared: "Dostane je Buddy i Chaty.",
+  ownTitleBuddy: "Jen Buddy",
   ownHintBuddy:
     "Tyto pokyny dostane jen Buddy, váš parťák, spolu se společnými pokyny výš.",
-  ownTitleChat: "Jen pro vlákna Lazurio Chatu",
+  ownTitleChat: "Jen Chaty",
   ownHintChat:
-    "Tyto pokyny dostanou jen vlákna Lazurio Chatu, agenti, kteří pro vás pracují, spolu se společnými pokyny výš.",
+    "Tyto pokyny dostanou jen Chaty, spolu se společnými pokyny výš.",
   ownHintNoRoles:
     "Tyto pokyny teď žádný agent nedostává, protože tu Buddy nemá vlastní složku. Můžete je odebrat.",
   ownCount: "{bytes} z {maxBytes} bajtů",
@@ -2640,7 +2641,7 @@ const cs: Record<MessageKey, string> = {
   ownSaved:
     "Uloženo. Pokyny jsou v AGENTS.md {tohoto}; dostanou je nové konverzace agentů, které ho čtou.",
   ownSavedBuddy: "Uloženo. Buddy je dostane v nových konverzacích.",
-  ownSavedChat: "Uloženo. Dostanou je nová vlákna Lazurio Chatu.",
+  ownSavedChat: "Uloženo. Dostanou je nové Chaty.",
   ownRemoved: "Vlastní pokyny jsou odebrané. Nové konverzace je už nedostanou.",
   ownTooLong:
     "Text je delší než {maxBytes} bajtů. Zkraťte ho; písmeno s diakritikou zabere dva bajty.",
@@ -3146,6 +3147,10 @@ const cs: Record<MessageKey, string> = {
   appsDescriptionDatasheet: "Strukturovaná data a technické podklady.",
   appsDescriptionPricebook: "Ceníky, sazby a obchodní podklady.",
   appsDescriptionInvoice: "Faktury, odběratelé a evidence úhrad.",
+  appsDescriptionCalendar: "Události, termíny a plánování.",
+  appsDescriptionTime: "Odpracovaný čas a docházka.",
+  appsDescriptionProject: "Projekty a jejich podklady.",
+  appsDescriptionCash: "Hotovost a její pohyby.",
   appsDescriptionInstallation:
     "Realizace u zákazníků a návazná projektová práce.",
   appsDescriptionDashboard:
@@ -3672,9 +3677,6 @@ const cs: Record<MessageKey, string> = {
   detail: "Podrobnost",
   concise: "Stručně",
   technical: "Technicky",
-  coordination: "Koordinace",
-  direct: "Přímá práce",
-  coordinator: "Koordinátor",
   preview: "Náhled",
   reload: "Načíst aktuální profil",
   apply: "Použít zobrazenou změnu",
@@ -3722,8 +3724,6 @@ const cs: Record<MessageKey, string> = {
   guideBuddyPersona: "Jak se Buddy jmenuje a jak vás oslovuje",
   guideGeneralLanguage: "Jazyk stránky i agentů",
   guideGeneralDetail: "Jak podrobně agenti vysvětlují svou práci",
-  guideGeneralCoordination: "Jestli agenti pracují sami, nebo delegují",
-  guideGeneralCoordinationSub: "a výsledek pak ověří",
   guideGeneralApply: "Změnu nejdřív zobrazte v náhledu",
   guideVoiceHow: "Jak agenti {v tomto} píšou",
   guideVoiceTeam: "V Týmovém Prostředí jeden tón pro všechny",

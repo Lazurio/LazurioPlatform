@@ -187,7 +187,6 @@ export function compositions() {
         profile: presetProfile(environment.preset, environment.os, {
           locale,
           detail: "technical",
-          coordination: "coordinator",
         }),
         tools: optionalTools,
         toolNotes: { [optionalTools[0] ?? "gh"]: "Use it for the example." },

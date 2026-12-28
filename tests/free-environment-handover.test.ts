@@ -542,7 +542,6 @@ const initChoices = {
   preset: undefined,
   locale: "en",
   detail: undefined,
-  coordination: undefined,
 } as const;
 
 /** Every entry under `root`, by `lstat`, never following a link: what a
