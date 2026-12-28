@@ -46,8 +46,11 @@ import { upload } from "./uploadAtoms";
  * than a screen holds. */
 const firstRows = 100;
 
-/** What stands over the files: small, so that the files stay the main thing. */
-const small = "text-xs sm:text-xs";
+/* What stands over the files is small, so that the files stay the main thing. A
+   finger gets more room. The width does not tell: beside Chat the frame is
+   narrow on a computer too. */
+const small = "h-8 text-xs pointer-coarse:h-9 sm:text-xs";
+const viewSize = "h-7 w-8 px-0 pointer-coarse:h-8 pointer-coarse:w-9";
 
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -148,7 +151,10 @@ export function FolderView({
           value={order}
           onValueChange={(value) => setOrder(value as FilesOrder)}
         >
-          <SelectTrigger aria-label={gt`Sort by`} className="w-auto">
+          <SelectTrigger
+            aria-label={gt`Sort by`}
+            className="min-h-8 w-auto text-xs pointer-coarse:min-h-9 pointer-coarse:text-base sm:text-xs"
+          >
             <SelectValue />
           </SelectTrigger>
           <SelectPopup align="end" alignItemWithTrigger={false}>
@@ -167,18 +173,10 @@ export function FolderView({
           }}
           className="ms-auto"
         >
-          <Toggle
-            value="grid"
-            aria-label={gt`Grid`}
-            className="h-8 w-9 px-0 sm:h-7 sm:w-8"
-          >
+          <Toggle value="grid" aria-label={gt`Grid`} className={viewSize}>
             <Icon name="apps" />
           </Toggle>
-          <Toggle
-            value="list"
-            aria-label={gt`List`}
-            className="h-8 w-9 px-0 sm:h-7 sm:w-8"
-          >
+          <Toggle value="list" aria-label={gt`List`} className={viewSize}>
             <Icon name="menu" />
           </Toggle>
         </ToggleGroup>
