@@ -585,7 +585,7 @@ test("the generated Folder tells agents who enters Služby serveru, that the Tea
     "- Přiřazení: Služby serveru (decision 0209). Vstupují sem jen Admini Organizace",
   );
   expect(agents).toContain(
-    "uživatelům je to ale Pracovní Prostředí jménem Služby serveru, nikdy Týmové.",
+    "Služby serveru jsou součástí serveru Organizace, nejsou Prostředím a nezabírají slot.",
   );
   expect(agents).toContain(
     "- Uživatel: Admin Organizace, který je právě připojený.",
@@ -597,14 +597,14 @@ test("the generated Folder tells agents who enters Služby serveru, that the Tea
   const manual = czech["manual/this-machine.md"];
   expect(manual).toContain("Jde ale o Služby serveru (decision 0209)");
   expect(manual).toContain(
-    "Tenhle Environment (Služby serveru, decision 0209) je v pracovní zóně Organizace `example`.",
+    "Služby serveru (rozhodnutí 0209) jsou v pracovní zóně Organizace `example`.",
   );
   expect(manual).not.toContain(
     "Příchozí spojení přijímá jen od členů živého GitHub Teamu, ke kterému je svázaný",
   );
   const english = render(servicesBinding, "en");
   expect(english["AGENTS.md"]).toContain(
-    "- Assignment: Server services (decision 0209).",
+    "Server services are part of the Organization’s server. They are not an Environment and take no slot.",
   );
   expect(english["AGENTS.md"]).toContain(
     "- User: whichever Organization Admin is connected now.",

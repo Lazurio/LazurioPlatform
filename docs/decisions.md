@@ -3973,6 +3973,8 @@ prompt gh`, not rendered into the Folder) states this target state for an agent.
 
 ### F19: gh on a Team Environment (addendum of 2026-09-28)
 
+> The [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment) supersedes the list of kinds below.
+
 There are three kinds of Environment: Personal, Work (one operator) and Work Team
 (shared by several operators). "A Team VM is to work out of the box with the signed-in
 bot of the organization. So there is no need to sign in gh." A Team Environment
@@ -5787,6 +5789,9 @@ only to the operator's own processes.
 
 ## F27 — The Steward preset for the Automated Environment
 
+> For the current kind and name see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+> The Steward preset and its onboarding are unchanged.
+
 **Proposed 2026-09-30 (upstream decision 0169; plan DEV-6632, milestone M2); implemented
 locally; derived from the handover since the re-pin to Machines #277 (amendment below).** A fifth [workspace preset](workspace-presets.md) (F10),
 `hosted-organization-steward`, for the fourth kind of Environment, **Automated**: the
@@ -5859,6 +5864,9 @@ explicitly by the operator, so nothing is switched silently.
 | `folder-refresh --preset <derived>` (selected) | One explicit option on the existing refresh, same planner and transaction; takes only the derived preset |
 
 ### Addendum 2026-10-30 (Matěj): the Automated Environment has the onboarding of a Work Environment
+
+> For the current kind and name see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+> The Steward preset and its onboarding are unchanged.
 
 **Decided by Matěj (Organization Admin) on 2026-10-30 (plan DEV-6665). It changes root
 decision 0188 point 3 for the Automated Environment through root decision 0188's
@@ -6049,6 +6057,8 @@ manual's handoff block now has the agent say "Připravil jsem vám pull request"
 agents, and the prompts a person hands to an agent in their own words, keep ty; English is
 unchanged. Template revision `base-instructions-48`.
 
+> For the current Czech names see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+
 **Addendum 2026-10-15 (Matěj, Organization Admin; root decision 0170 with its addendum of
 2026-10-15): in Czech the place people work in is „Prostředí“.** This replaces point 1 and
 the 2026-10-05 addendum for Czech; English is unchanged (Environment, Remote Environment).
@@ -6083,6 +6093,8 @@ wording itself is held by the brand voice page of design-system-lazurio
 aplikace“).
 
 ### F28 addendum of 2026-10-18: three kinds of Environment, and your computer without a kind
+
+> The [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment) supersedes the list of kinds below.
 
 **Decided by Matěj (Organization Admin) on 2026-10-18 (root decision 0207, its addendum of
 2026-10-18; plan DEV-6612, after the Lazurio prototype at
@@ -6191,6 +6203,27 @@ and in headless Chrome (root decision 0178) against the preview, which takes `te
 `automated` after its mode for a Team or an Automated Environment, in both languages:
 the picker, Obecné and Toto Prostředí on a work, a Team, an Automated and a personal
 Environment and on a computer. These are no rendered-page CI gates.
+
+### F28 addendum of 2026-12-12: the Autonomous Environment
+
+**Decided 2026-12-12, confirmed 2026-12-27.** The [full amendment to 0207](decision-register.md#0207--environment-kinds-and-the-personal-product-buddy)
+also covers 0156, 0169, 0170 and Server services under 0209. It supersedes the
+classification in F27 and the older F28 addenda. Use Personal, Work, Team and
+Autonomous Environment (Osobní, Pracovní, Týmové and Autonomní Prostředí).
+The user's own computer still has no kind.
+
+A Work Environment is assigned to one person. Automations can run there without
+changing its kind. In an Autonomous Environment the Organization entrusts work
+to an agent, for example the Organization's Henry. A designated Organization
+Owner or Organization Admin answers for it. Server services are part of the
+Organization's server and take no Environment slot. Access rules stay unchanged.
+
+**Implementation.** The Folder instructions and manual use the new names.
+The interface can still show the same Autonomous Environment as “Work Environment
+with automations” (Pracovní Prostředí s automatizacemi). This amendment leaves
+the shell, presets, identifiers such as `automated` and `automation`, and
+onboarding unchanged. For GitHub identity and entry see
+[0254, points 13 and 15](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows).
 
 ## F29 — Entry units of a Remote Environment: the Launchpad, T3 Code and the operator's Codex app-server
 

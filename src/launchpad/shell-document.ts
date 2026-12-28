@@ -89,10 +89,9 @@ export const presetKinds: Readonly<Record<PresetName, ShellEnvironmentKind>> = {
 /** The kind people are shown for this Environment: its preset's, except two
  * that take it from the binding. A public Environment is the Try overlay's
  * `shownKind`, a Team one, whatever preset its Folder recorded (decision
- * F55's addendum of 2026-10-20). The services Environment of a server,
- * Služby serveru (root decision 0209 point 3), has the Team preset because it
- * acts on GitHub as a Team Environment does, but to people it is a work
- * Environment. Root decision 0207: no fourth kind. */
+ * F55's addendum of 2026-10-20). Server services use the Team preset
+ * for GitHub. The shell still shows Work for this binding, though Server
+ * services belong to the server and have no Environment kind (0207, 0209). */
 export function environmentKind(
   preset: PresetName,
   machine: MachineBinding | null,
@@ -251,8 +250,8 @@ export function teamLabel(
 }
 
 /** The person a work Environment is assigned to, for its "who" line: only
- * an operator's. The services Environment of a server is a work one that
- * nobody is assigned to. */
+ * an operator's. The shell shows Server services as Work, but the
+ * binding names no assignee. */
 export function assigneeLogin(
   machine: MachineBinding | null,
   kind: ShellEnvironmentKind,

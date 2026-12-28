@@ -515,7 +515,7 @@ export const drawnMarks = Object.freeze([
 /** What the page knows that a variant may be chosen by. */
 export type PageGuideFacts = Readonly<{
   /** The current Environment's kind in the shell's document; null while it
-   * is not known. An automated Environment is a work one. */
+   * is not known. The shell still groups Autonomous under Work. */
   kind: ShellEnvironmentKind | null;
   locale: "cs" | "en";
   /** Whether Composio is allowed here, as Integrace last read it; null
