@@ -749,7 +749,7 @@ export class BrowserHub {
     this.cdp?.close();
     this.cdp = null;
     for (const tab of this.tabs.values()) {
-      this.clearTimers(tab);
+      this.retireTab(tab);
       if (tab.fall !== null) clearTimeout(tab.fall.timer);
     }
     for (const sleeper of this.sleeping.values()) this.clearSleeper(sleeper);
@@ -1885,7 +1885,7 @@ export class BrowserHub {
     // tombstone, which the reconnect settles (decision F57).
     for (const [targetId, tab] of [...this.tabs])
       if (tab.viewers.size === 0) {
-        this.clearTimers(tab);
+        this.retireTab(tab);
         this.tabs.delete(targetId);
         if (this.byId.get(tab.id) === targetId) this.byId.delete(tab.id);
       }
@@ -2294,7 +2294,8 @@ export class BrowserHub {
    * Standard's before any has. */
   private async firstFrame(tab: Tab): Promise<void> {
     const cdp = this.cdp;
-    if (cdp === null || tab.sessionId === null) return;
+    const session = tab.sessionId;
+    if (cdp === null || session === null || !tab.watched) return;
     const quality =
       screencastFor(tab.viewers)?.quality ?? pictureFrames.standard.quality;
     try {
@@ -2302,10 +2303,11 @@ export class BrowserHub {
         cdp.send(
           "Page.captureScreenshot",
           { format: "jpeg", quality },
-          tab.sessionId,
+          session,
         ),
-        cdp.send("Page.getLayoutMetrics", {}, tab.sessionId),
+        cdp.send("Page.getLayoutMetrics", {}, session),
       ]);
+      if (!tab.watched || this.cdp !== cdp || tab.sessionId !== session) return;
       const viewport = metrics.cssVisualViewport as
         | { clientWidth?: number; clientHeight?: number }
         | undefined;
@@ -4089,11 +4091,10 @@ export class BrowserHub {
       void this.ensureKeeper();
     }
     if (tab === undefined) return;
-    this.clearTimers(tab);
+    this.retireTab(tab);
     this.tabs.delete(targetId);
     if (this.byId.get(tab.id) === targetId) this.byId.delete(tab.id);
     this.publishTabs();
-    if (tab.sessionId !== null) this.bySession.delete(tab.sessionId);
     this.frames.removeTab(targetId);
     for (const [token, chooser] of this.fileChoosers)
       if (chooser.targetId === targetId) this.fileChoosers.delete(token);
@@ -4119,7 +4120,13 @@ export class BrowserHub {
     }
   }
 
-  private clearTimers(tab: Tab): void {
+  private retireTab(tab: Tab): void {
+    // A reply still on the way must not let watch set another timer or
+    // updateScreencast start the stream it stopped.
+    if (tab.sessionId !== null) this.bySession.delete(tab.sessionId);
+    tab.sessionId = null;
+    tab.watched = false;
+    tab.screencast = null;
     for (const timer of [
       tab.graceTimer,
       tab.resizeTimer,

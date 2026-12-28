@@ -134,6 +134,8 @@ class FakeBrowser {
   historyFailures = 0;
   /** How many times `Page.startScreencast` fails first, for the same reason. */
   screencastFailures = 0;
+  /** A tab can close before Chrome answers a command. */
+  holdReply: { method: string; until: Promise<void> } | null = null;
   /** What `Page.getNavigationHistory` answers, where a test names it. */
   history: {
     currentIndex: number;
@@ -190,6 +192,7 @@ class FakeBrowser {
           params: { ...params },
           ...(sessionId === undefined ? {} : { sessionId }),
         });
+        if (this.holdReply?.method === method) await this.holdReply.until;
         return this.answer(
           method,
           params as Record<string, unknown>,
@@ -2754,6 +2757,68 @@ test("a refresh Chrome refuses is tried again", async () => {
   await settle(2_200);
   expect(starts()).toBe(3);
   hub.stop();
+});
+
+test("a tab closed while the view opens cannot start a retry timer for its refused screencast", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const hub = await flowHub(browser);
+  const reply = Promise.withResolvers<void>();
+  const method = "Network.enable";
+  browser.holdReply = { method, until: reply.promise };
+  browser.screencastFailures = 3;
+  try {
+    await flowViewer(hub, id(1), true);
+    await until(() => browser.called(method).length === 1);
+    // The viewer's hello asked for a screencast while watch still waited.
+    expect(browser.called("Page.startScreencast")).toHaveLength(1);
+    browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    reply.resolve();
+    await settle(2_200);
+    expect(browser.called("Page.startScreencast")).toHaveLength(1);
+    expect(browser.called("Page.captureScreenshot")).toHaveLength(0);
+  } finally {
+    reply.resolve();
+    hub.stop();
+  }
+});
+
+test("a late first screenshot reaches only the tab still open", async () => {
+  const browser = new FakeBrowser([tab(1), tab(2)]);
+  const hub = await flowHub(browser);
+  const reply = Promise.withResolvers<void>();
+  const method = "Page.captureScreenshot";
+  browser.holdReply = { method, until: reply.promise };
+  try {
+    const closed = await flowViewer(hub, id(1), true);
+    const open = await flowViewer(hub, id(2), true);
+    await until(() => browser.called(method).length === 2);
+    browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    reply.resolve();
+    await until(() => open.got.length === 1);
+    expect(closed.got).toHaveLength(0);
+  } finally {
+    reply.resolve();
+    hub.stop();
+  }
+});
+
+test("a tab closed while Chrome stops the old screencast cannot restart it", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { hub, starts, catchUp } = await heldPage(browser);
+  const reply = Promise.withResolvers<void>();
+  const method = "Page.stopScreencast";
+  browser.holdReply = { method, until: reply.promise };
+  try {
+    await catchUp();
+    await until(() => browser.called(method).length === 1);
+    browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    reply.resolve();
+    await settle();
+    expect(starts()).toBe(1);
+  } finally {
+    reply.resolve();
+    hub.stop();
+  }
 });
 
 test("a resize, another quality, the last viewer leaving, a closed tab and a lost browser take over a refresh that waits", async () => {
