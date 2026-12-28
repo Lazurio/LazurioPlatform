@@ -997,6 +997,24 @@ test("buddy-vlakna: no question tool on a round, and a status file's first sente
   expect(skill("en")).toContain("at its source");
 });
 
+test("Buddy begins messages to threads with the mark by which the Folder tells agents to know him", () => {
+  // A Chat held back two records the user had approved: Buddy had only
+  // introduced himself, while the Chat's rules ask for the mark.
+  const mark = "Buddy za <jméno uživatele>";
+  for (const locale of locales) {
+    expect(renderOutputs(source(locale))["AGENTS.md"]).toContain(mark);
+    expect(
+      renderBuddyFolder(source(locale), "buddy", persona)[
+        ".agents/skills/buddy-vlakna/SKILL.md"
+      ],
+    ).toContain(
+      locale === "cs"
+        ? `Zadání i každou zprávu vláknu začni „${mark}:“`
+        : `Begin a brief and every message to a thread with “${mark}:”`,
+    );
+  }
+});
+
 // Buddy 2026-12-07 (LZD-0033): a pending question of the question tool stops
 // the main thread's scheduled tasks, rounds and threads' messages included,
 // so the rule stands in AGENTS.md itself, which every model loads on every

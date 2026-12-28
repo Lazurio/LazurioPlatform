@@ -1976,7 +1976,8 @@ shipped at the time.
   questions and says „publikuj“, or Buddy for them with his mark. When work is published is the
   Publication block's to say, the same for work he hands over. His own role and rules are his
   folder's `AGENTS.md` (`src/folder/buddy-gen4.ts`): he rests an irreversible step only on a
-  consent that named it.
+  consent that named it. His skill `buddy-vlakna` tells him to begin every brief and message to
+  a thread with that mark.
 
 ### F14: Git, GitHub, forks and safe habits
 

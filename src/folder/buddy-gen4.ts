@@ -538,9 +538,11 @@ const threadsSkill: FolderSkill = {
       "- Přehled: `t3_thread_list`, `t3_thread_search`; obsah: `t3_thread_read` s malým `limit`. Vlákno, na které se ptáš, si vždy přečti, než o něm odpovíš.",
       "- Overview: `t3_thread_list`, `t3_thread_search`; content: `t3_thread_read` with a small `limit`. Always read a thread before you answer about it.",
     ),
+    // The mark the Folder tells every agent to know him by (buddySection in
+    // render.ts). Without it agents hold back work the user approved.
     t(
-      "- V první větě se představ jako Buddy, ne uživatel. Rozliš, co řekl uživatel a co jsi rozhodl ty.",
-      "- Identify yourself as Buddy in the first sentence. Distinguish the user's words from your own decisions.",
+      "- Zadání i každou zprávu vláknu začni „Buddy za <jméno uživatele>:“. Podle této stopy agenti poznají, že jednáš za uživatele; bez ní souhlas s Publikací nepřijmou a práce stojí. Rozliš, co řekl uživatel a co jsi rozhodl ty.",
+      "- Begin a brief and every message to a thread with “Buddy za <jméno uživatele>:” (Czech for “Buddy for <the user's name>”). By this mark agents know that you act for the user; without it they do not accept consent to Publication and the work waits. Distinguish the user's words from your own decisions.",
     ),
     ...threadUpdates,
     t(
