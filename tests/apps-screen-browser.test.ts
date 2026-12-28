@@ -410,6 +410,12 @@ async function settles(ask: () => unknown, expected: unknown) {
   expect(last).toEqual(expected);
 }
 
+/** Loads the page again. The old one answers until the new one is there. */
+async function reload(tab: Tab) {
+  await tab.page("window.reloading = true; location.reload()");
+  await settles(() => tab.page("typeof window.reloading"), "undefined");
+}
+
 const star = (name: string) =>
   `document.querySelector('button[aria-label="Favourite: ${name}"]')`;
 const starredIn = (tab: Tab) => () =>
@@ -638,12 +644,12 @@ test.skipIf(!runs)(
       () => tab.frame(`${field}.value`),
       "Trips of our team\nwith dates & places",
     );
-    await tab.page("location.reload()");
+    await reload(tab);
     await settles(
       () => tab.frame(`${field}.value`),
       "Trips of our team\nwith dates & places",
     );
-    expect(await prepared(tab)).toEqual([]);
+    await settles(() => prepared(tab), []);
     await press(tab, "Continue in Chat");
     await settles(async () => (await prepared(tab)).length, 1);
     const [message] = (await prepared(tab)) as { type: string; text: string }[];
@@ -886,7 +892,7 @@ test.skipIf(!runs)(
         "[...document.querySelectorAll('ol > li')].map((each) => each.textContent)",
       ),
     ).toEqual(["Read <b>it</b>."]);
-    await tab.page("location.reload()");
+    await reload(tab);
     await settles(title(tab), "check-delivery");
     await tab.page("history.back()");
     await settles(title(tab), "Skills");

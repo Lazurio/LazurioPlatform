@@ -451,7 +451,9 @@ test.skipIf(!runs)(
     ).toEqual([true, "rgb(1, 2, 3)"]);
     await click(report);
     await settles(heading, report);
-    await it.page("location.reload()");
+    // The old page answers until the new one is there.
+    await it.page("window.reloading = true; location.reload()");
+    await settles(() => it.page("typeof window.reloading"), "undefined");
     await settles(heading, report);
     for (const width of [390, 1280]) {
       await it.size(width);
