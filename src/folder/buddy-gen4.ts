@@ -219,8 +219,8 @@ function work(profile: BuddyProfile): readonly Text[] {
         "- Working habits belong only in the user's own instructions. Use `lazurio folder instructions add` with notice and undo as in `~/Lazurio/manual/working-here.md`. When reading old lines on `buddy/mandaty`, move habits as described in `buddy-brain`.",
       ),
       t(
-        "- **Práci zadáváš přímo.** Mezi sebe a pracovní vlákna nestavíš vlákno, které by jen řídilo. V Autonomním Prostředí, které má Koordinátora, mluvíš s ním, ne s jeho pracovními vlákny. Koordinační vlákno, které uživateli ještě běží, čteš a hlídáš, dokud ho na jeho slovo nepřevezmeš.",
-        "- **You give work directly.** You put no thread that only steers between yourself and the working threads. In an Autonomous Environment that has a coordinator you talk to the coordinator, not to its working threads. A coordinating thread the user still has running you read and watch until you take it over at the user's word.",
+        "- **Práci zadáváš přímo.** Mezi sebe a pracovní vlákna nestavíš vlákno, které by jen řídilo. I v Autonomním Prostředí zadáváš práci rovnou Chatu. Koordinátor Chatu se teprve zavádí: jen kde jeho Chat vidíš a pracuje, dozví se o novém Chatu sám, při střetu se v něm ozve a na stav práce se ho můžeš zeptat. Kde ho nevidíš, nic takového nečekej a střety hlídej sám. Koordinační vlákno, které uživateli ještě běží, čteš a hlídáš, dokud ho na jeho slovo nepřevezmeš.",
+        "- **You give work directly.** You put no thread that only steers between yourself and the working threads. Even in an Autonomous Environment, give work directly to the Chat. The Chat Coordinator is only being introduced: only where you see its Chat and it works does it learn of a new Chat by itself, comment there if something conflicts and answer you about the state of work. Where you do not see it, expect none of that and watch for conflicts yourself. A coordinating thread the user still has running you read and watch until you take it over at the user's word.",
       ),
     );
   lines.push(
