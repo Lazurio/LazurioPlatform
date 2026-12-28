@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { constants, type Stats } from "node:fs";
 import {
+  access,
   copyFile,
   link,
   lstat,
@@ -363,6 +364,8 @@ async function children(
 // the counting took this long.
 const countedNames = 1000;
 const countingMs = 500;
+// Counted at once; more of them gain little and hold up other readings.
+const countedAtOnce = 8;
 
 /** Null for a file, a folder too large to count, one that cannot be read and
  * one there was no time for. */
@@ -373,13 +376,27 @@ async function contentsOf(
 ): Promise<FolderContents | null> {
   if (entry.kind !== "directory" || late()) return null;
   try {
-    const names = await readdir(entry.real);
-    if (names.length > countedNames) return null;
+    const found = await readdir(entry.real, { withFileTypes: true });
+    if (found.length > countedNames) return null;
+    // The directory itself says which name is a file and which a folder, so
+    // nothing has to be asked of each. A link and a name it says nothing of
+    // are looked up, and so is every name of a folder that gives its names
+    // but lets nobody in to them: its listing is empty.
+    const open = await access(entry.real, constants.X_OK).then(
+      () => true,
+      () => false,
+    );
     let files = 0;
     let folders = 0;
-    for (const name of names) {
+    for (const one of found) {
       if (late()) return null;
-      const kind = (await childEntry(documents, entry, name))?.kind;
+      const said = one.isFile() ? "file" : one.isDirectory() ? "directory" : "";
+      const kind =
+        !open || said === ""
+          ? (await childEntry(documents, entry, one.name))?.kind
+          : segmentRefusal(one.name, documents.platform) === null
+            ? said
+            : undefined;
       if (kind === "file") files += 1;
       else if (kind === "directory") folders += 1;
     }
@@ -387,6 +404,24 @@ async function contentsOf(
   } catch {
     return null;
   }
+}
+
+/** What each entry holds, in their order, a few folders at a time. */
+async function allContents(
+  documents: Documents,
+  entries: readonly DocumentEntry[],
+  now: () => number,
+): Promise<readonly (FolderContents | null)[]> {
+  const until = now() + countingMs;
+  const late = () => now() >= until;
+  const counted: (FolderContents | null)[] = entries.map(() => null);
+  const left = entries.entries();
+  const count = async () => {
+    for (const [index, entry] of left)
+      counted[index] = await contentsOf(documents, entry, late);
+  };
+  await Promise.all(Array.from({ length: countedAtOnce }, count));
+  return counted;
 }
 
 /** The visible entries of a directory, folders first, then by name; with
@@ -397,23 +432,24 @@ export async function listDocuments(
   options: Readonly<{ contents?: boolean }> = {},
   now: () => number = Date.now,
 ): Promise<readonly ListedEntry[]> {
-  const listed: ListedEntry[] = [];
   const found = await children(documents, directory);
-  const until = now() + countingMs;
-  const late = () => now() >= until;
-  for (const { name, entry } of found)
-    listed.push(
-      Object.freeze({
-        name,
-        kind: entry.kind,
-        size: entry.kind === "file" ? entry.size : null,
-        modifiedAt: entry.modified.toISOString(),
-        ...(options.contents === true
-          ? { contents: await contentsOf(documents, entry, late) }
-          : {}),
-      }),
-    );
-  return listed;
+  const contents =
+    options.contents === true
+      ? await allContents(
+          documents,
+          found.map(({ entry }) => entry),
+          now,
+        )
+      : null;
+  return found.map(({ name, entry }, index) =>
+    Object.freeze({
+      name,
+      kind: entry.kind,
+      size: entry.kind === "file" ? entry.size : null,
+      modifiedAt: entry.modified.toISOString(),
+      ...(contents === null ? {} : { contents: contents[index] ?? null }),
+    }),
+  );
 }
 
 export type TreeEntry =

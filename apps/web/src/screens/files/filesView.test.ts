@@ -5,7 +5,7 @@ import {
   fileType,
   folderOf,
   pathOnDisk,
-  shortTime,
+  shortTimes,
 } from "./filesView";
 
 describe("the Files screen", () => {
@@ -77,11 +77,10 @@ describe("the Files screen", () => {
     const now = new Date(2026, 11, 26, 22, 30);
     const said = (...at: [number, number, number, number, number]) =>
       ["cs", "en"].map((locale) =>
-        shortTime(
-          new Date(...at).toISOString(),
+        shortTimes(
           locale as "cs" | "en",
           now,
-        ).replace(/\s/g, " "),
+        )(new Date(...at).toISOString()).replace(/\s/g, " "),
       );
     expect(said(2026, 11, 26, 9, 5)).toEqual(["9:05", "9:05 AM"]);
     expect(said(2026, 11, 25, 23, 59)).toEqual(["Včera", "Yesterday"]);

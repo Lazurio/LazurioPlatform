@@ -8,6 +8,7 @@ import {
   readFile,
   realpath,
   rm,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -164,6 +165,8 @@ async function world() {
   const state = {
     signedIn: true,
     slow: false,
+    /** Whether the Launchpad does not answer behind the gateway. */
+    down: false,
     /** How long the gateway holds an answer, in ms. */
     held: (_path: string): number => 0,
     /** Resolves once the gateway may pass on the answer it already has. */
@@ -195,6 +198,8 @@ async function world() {
           status: 401,
           headers: { "content-security-policy": "frame-ancestors 'none'" },
         });
+      if (state.down)
+        return new Response("<h1>Bad gateway</h1>", { status: 502 });
       const headers = new Headers(request.headers);
       headers.set("host", `launchpad.${host}`);
       headers.set("cookie", cookie);
@@ -630,6 +635,95 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a long folder shows its first rows and then all of them, and read again it keeps the rows that say the same",
+  async () => {
+    const name = "dlouhá";
+    const long = join(it.documents, name);
+    await mkdir(long);
+    const then = new Date("2026-10-02T08:30:00.000Z");
+    for (let index = 0; index < 300; index += 1) {
+      const file = join(long, `${String(index).padStart(3, "0")}.txt`);
+      await writeFile(file, "x");
+      await utimes(file, then, then);
+    }
+    const rows = "[...document.querySelectorAll('li a span[title]')]";
+    const names = () =>
+      it.frame(`${rows}.map((row) => row.title).sort().join()`);
+    const all = (await readdir(long)).sort();
+    try {
+      await it.open(`${chat}/files`);
+      await settles(place, "Soubory");
+      // What stood on the page after each change of it: rows, and the count
+      // that the heading says.
+      await it.frame(`(() => {
+        const drawn = document.documentElement.dataset;
+        drawn.drawn = "";
+        new MutationObserver(() => {
+          if (document.querySelector('[aria-current=page]')?.textContent !== ${JSON.stringify(name)}) return;
+          const now = ${rows}.length + "/" + document.querySelector('h2 span')?.textContent + " ";
+          if (!drawn.drawn.endsWith(now)) drawn.drawn += now;
+        }).observe(document.getElementById('root'), { childList: true, subtree: true });
+      })()`);
+      await click(name);
+      await settles(names, all.join());
+      expect(await it.frame("document.documentElement.dataset.drawn")).toBe(
+        "100/300 300/300 ",
+      );
+
+      // A row in focus and a selection in another one outlive a new reading.
+      await it.frame(`(() => {
+        const drawn = ${rows};
+        for (const row of drawn) row.dataset.kept = "yes";
+        drawn[250].closest('a').focus();
+        getSelection().selectAllChildren(drawn[200]);
+      })()`);
+      const held = () =>
+        it.frame(
+          "[document.activeElement.textContent, getSelection().toString()]",
+        );
+      const before = await held();
+      await writeFile(join(long, all[7] as string), "changed");
+      await rm(join(long, all[8] as string));
+      await writeFile(join(long, "nový.txt"), "new");
+      await Bun.sleep(2_100);
+      await it.frame(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+      );
+      const now = (await readdir(long)).sort();
+      await settles(names, now.join());
+      expect(
+        await it.frame(`${rows}.filter((row) => row.dataset.kept).length`),
+      ).toBe(299);
+      expect(await held()).toEqual(before);
+
+      // The list follows the search, and comes back whole.
+      const search = (text: string) =>
+        it.frame(`(() => {
+          const field = document.querySelector('input[type=search]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(text)});
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          return field.value;
+        })()`);
+      expect(await search("29")).toBe("29");
+      await settles(names, now.filter((each) => each.includes("29")).join());
+      await search("nothing like this");
+      await settles(
+        () =>
+          it.frame(
+            "document.querySelector('section p[role=status]')?.textContent",
+          ),
+        "Žádný soubor neodpovídá hledání.",
+      );
+      await search("");
+      await settles(names, now.join());
+    } finally {
+      await rm(long, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
   "a download of a file that is gone leaves the screen and Chat's history as they were",
   async () => {
     const gone = join(it.documents, folder, "smazáno.txt");
@@ -992,6 +1086,65 @@ test.skipIf(!runs)(
     }
   },
   60_000,
+);
+
+test.skipIf(!runs)(
+  "a list that cannot be read again stays with what was searched in it, says so, and is read by itself once the Launchpad answers",
+  async () => {
+    const said = "nemusí být aktuální";
+    const words = () => it.frame("document.body.innerText");
+    const says = async (text: string) => String(await words()).includes(text);
+    const returns = () =>
+      it.frame(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+      );
+    const late = join(it.documents, folder, "mezitím.txt");
+    await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
+    await settles(place, folder);
+    await settles(() => it.frame(`${link(inner)} !== null`), true);
+    await it.frame(`(() => {
+      const field = document.querySelector('input[type=search]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, "e");
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.focus();
+    })()`);
+    const field = () =>
+      it.frame(
+        "document.activeElement.type === 'search' && document.activeElement.value",
+      );
+    it.state.down = true;
+    try {
+      await writeFile(late, "written meanwhile");
+      await Bun.sleep(2_100);
+      await returns();
+      await settles(() => says(said), true);
+      expect(await field()).toBe("e");
+      expect(await says("mezitím.txt")).toBe(false);
+
+      it.state.down = false;
+      await settles(() => says("mezitím.txt"), true, 30_000);
+      expect(await says(said)).toBe(false);
+      expect(await field()).toBe("e");
+
+      // A folder that is gone is no list to keep.
+      await rm(late);
+      await it.open(`${chat}/files`);
+      await mkdir(join(it.documents, "krátce"));
+      await writeFile(join(it.documents, "krátce", "tu.txt"), "here");
+      await it.open(`${chat}/files?at=${encodeURIComponent("krátce")}`);
+      await settles(() => says("tu.txt"), true);
+      await rm(join(it.documents, "krátce"), { recursive: true });
+      await Bun.sleep(2_100);
+      await returns();
+      await settles(() => says("Tato složka nebo soubor neexistuje."), true);
+      expect(await says("tu.txt")).toBe(false);
+    } finally {
+      it.state.down = false;
+      await rm(late, { force: true });
+      await rm(join(it.documents, "krátce"), { recursive: true, force: true });
+    }
+  },
+  90_000,
 );
 
 test.skipIf(!runs)(
