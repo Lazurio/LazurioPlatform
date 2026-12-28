@@ -193,7 +193,6 @@ async function staticModule(
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   });
   const organization = await writeOrganization(folder, "alpha", {
     slug: "alpha",

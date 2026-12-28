@@ -281,7 +281,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const state = join(folder, ".lazurio");
     const listing = async () => (await readdir(state)).sort();
@@ -326,7 +325,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     // What a branch's build left in a live Folder: its template revision and
     // an output no release renders.
@@ -377,7 +375,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     expect(await launchpadHealth(world.base)).toBeNull();
     const before = (await readdir(layout(world.base).update)).sort();

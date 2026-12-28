@@ -79,7 +79,6 @@ async function home(
         preset: undefined,
         locale,
         detail: undefined,
-        coordination: undefined,
       })
     ).code,
   ).toBe(0);

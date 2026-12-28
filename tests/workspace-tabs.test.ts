@@ -56,7 +56,6 @@ async function withFolder(run: (folder: string) => Promise<void>) {
       purpose: "human",
       locale: "cs",
       detail: "concise",
-      coordination: "direct",
     });
     await run(folder);
   } finally {

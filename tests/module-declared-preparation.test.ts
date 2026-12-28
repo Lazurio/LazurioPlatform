@@ -99,7 +99,6 @@ async function world(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
     const organization = await writeOrganization(folder, "delta", {
       slug: "delta",

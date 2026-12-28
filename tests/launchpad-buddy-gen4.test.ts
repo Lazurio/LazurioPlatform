@@ -172,7 +172,6 @@ posix("Buddy GEN4's names go to ~/Buddy", async () => {
           preset: undefined,
           locale: "cs",
           detail: undefined,
-          coordination: undefined,
         })
       ).code,
     ).toBe(0);
@@ -292,7 +291,6 @@ posix(
             preset: undefined,
             locale: "cs",
             detail: undefined,
-            coordination: undefined,
           })
         ).code,
       ).toBe(0);

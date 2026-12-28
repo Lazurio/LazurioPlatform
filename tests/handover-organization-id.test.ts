@@ -89,7 +89,6 @@ const noChoices = {
   preset: undefined,
   locale: undefined,
   detail: undefined,
-  coordination: undefined,
 } as const;
 const { team: _team, ...operatorOwner } = organization.owner;
 const keyed = (login: string, key: string, id?: number) =>

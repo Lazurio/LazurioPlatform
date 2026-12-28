@@ -146,7 +146,6 @@ const noChoices = {
   preset: undefined,
   locale: "cs",
   detail: undefined,
-  coordination: undefined,
 } as const;
 
 async function home() {

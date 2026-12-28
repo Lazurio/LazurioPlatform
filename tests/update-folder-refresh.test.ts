@@ -60,7 +60,6 @@ const profile = {
   purpose: "human",
   locale: "en",
   detail: "concise",
-  coordination: "direct",
 } as const;
 const unchangedProfile = (folder: string, revision = 1) => [
   "profile-update",
@@ -76,8 +75,6 @@ const unchangedProfile = (folder: string, revision = 1) => [
   "en",
   "--detail",
   "concise",
-  "--coordination",
-  "direct",
 ];
 
 let parent: string | undefined;
@@ -103,7 +100,6 @@ async function hostedFolder(folder: string) {
     preset: undefined,
     locale: undefined,
     detail: undefined,
-    coordination: undefined,
   });
 }
 

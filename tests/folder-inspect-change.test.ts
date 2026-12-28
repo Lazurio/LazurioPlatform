@@ -31,7 +31,6 @@ test.skipIf(process.platform === "win32")(
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     };
     const requested = { ...profile, locale: "cs" };
     const request = { profile: requested };

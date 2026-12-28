@@ -80,7 +80,6 @@ const localProfile = {
   purpose: "human",
   locale: "en",
   detail: "concise",
-  coordination: "direct",
 } as const;
 
 type World = Readonly<{

@@ -263,7 +263,6 @@ async function servicesFolder() {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   // The services Environment's Organization, bound to the handover's owner
   // by its own slug, with one productionspace repository of its own, and a
@@ -365,7 +364,6 @@ test("the owner is the one Organization settings and Composio name (`selectOwner
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   for (const slug of ["first", "second"])
     await writeOrganization(folder, slug, {
@@ -393,7 +391,6 @@ async function emptyServicesFolder(withOrganizations = true) {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   if (!withOrganizations)
     await rm(join(folder, "organizations"), { recursive: true, force: true });

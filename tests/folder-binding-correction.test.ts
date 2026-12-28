@@ -87,7 +87,6 @@ const noChoices = {
   preset: undefined,
   locale: undefined,
   detail: undefined,
-  coordination: undefined,
 } as const;
 const installRequest = { kind: "organization", login: key } as const;
 

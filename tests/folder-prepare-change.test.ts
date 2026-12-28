@@ -44,7 +44,6 @@ async function fixture() {
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     };
     const { preview, preferences, manifest } = await writeRenderedFolder(
       folder,

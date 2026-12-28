@@ -33,7 +33,6 @@ test.skipIf(process.platform !== "linux")(
       preset: undefined,
       locale: undefined,
       detail: undefined,
-      coordination: undefined,
     });
     const host = processBrainHost({
       hostedFolder: async () => folder,

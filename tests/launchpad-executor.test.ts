@@ -70,7 +70,6 @@ async function session(
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   // The health socket of the base: a short path, within a socket's limit.
   const base = join(world.parent, "b");

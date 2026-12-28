@@ -3750,7 +3750,6 @@ test("startLaunchpad runs the independent 15s PeerLink lease tick at startup and
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   });
   const baseDir = join(parent, "b");
   await mkdir(join(baseDir, "update"), { recursive: true });

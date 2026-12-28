@@ -46,7 +46,6 @@ async function session(
     purpose: "human",
     locale: "en",
     detail: "concise",
-    coordination: "direct",
   });
   const app = await startLaunchpad(
     folder,

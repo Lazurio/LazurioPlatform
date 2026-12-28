@@ -53,7 +53,6 @@ const choices = (locale: "cs" | "en") => ({
   preset: undefined,
   locale,
   detail: undefined,
-  coordination: undefined,
 });
 
 /** A Personal Environment, with Buddy's folder beside the Lazurio Folder

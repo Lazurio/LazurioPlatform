@@ -145,7 +145,6 @@ async function fixtureFolder(parent: string, place: "hosted" | "local") {
       purpose: "human",
       locale: "en",
       detail: "concise",
-      coordination: "direct",
     });
   const home = join(parent, "home");
   await mkdir(home);

@@ -153,7 +153,6 @@ async function launchpad(w: Awaited<ReturnType<typeof world>>) {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   const app = await startLaunchpad(
     folder,
