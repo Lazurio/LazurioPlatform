@@ -22,7 +22,7 @@ import {
   localeOf,
   pathOnDisk,
   placeOf,
-  shortTime,
+  shortTimes,
 } from "./filesView";
 
 /** One file: its preview, download and a way to ask about it in Chat. */
@@ -45,7 +45,7 @@ export function FileView({
     <Page title={name} titleRef={nameRef} above={<FilesPath path={path} />}>
       <p className="mt-1 min-h-4.5 text-muted-foreground text-xs leading-4.5">
         {entry
-          ? `${formatSize(entry.size ?? 0, locale)} · ${shortTime(entry.modifiedAt, locale, new Date())}`
+          ? `${formatSize(entry.size ?? 0, locale)} · ${shortTimes(locale, new Date())(entry.modifiedAt)}`
           : null}
       </p>
       <Stale stale={stale}>

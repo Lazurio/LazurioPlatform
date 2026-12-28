@@ -299,6 +299,121 @@ test.skipIf(!posix)(
   },
 );
 
+/** A folder of every sort of name, beside what a listing of it has to say. */
+async function everySort(base: string, documents: string) {
+  const sorts = join(documents, "sorts");
+  await mkdir(join(sorts, "folder"), { recursive: true });
+  await mkdir(join(sorts, ".hidden-folder"));
+  await mkdir(join(documents, ".secret"));
+  await writeFile(join(documents, ".secret", "in.txt"), "");
+  await writeFile(join(base, "outside.txt"), "outside");
+  for (const file of ["a.txt", ".hidden", ".lazurio-upload-0123.part"])
+    await writeFile(join(sorts, file), "");
+  for (const [name, target] of [
+    ["to-file", join(sorts, "a.txt")],
+    ["to-folder", join(sorts, "folder")],
+    ["to-itself", join(sorts, "to-itself")],
+    ["up", documents],
+    ["broken", join(sorts, "gone")],
+    ["outside", join(base, "outside.txt")],
+    ["outside-folder", base],
+    ["into-hidden", join(documents, ".secret", "in.txt")],
+    [".hidden-link", join(sorts, "a.txt")],
+  ] as const)
+    await symlink(target, join(sorts, name));
+  await mkfifo(join(sorts, "pipe"));
+  // a.txt and to-file; folder, to-folder and up.
+  return { files: 2, folders: 3 };
+}
+
+test.skipIf(!posix || process.getuid?.() === 0)(
+  "a folder's count is what its own listing holds: links, hidden and special names, folders nobody may read or enter",
+  async () => {
+    const { root: base, host, documents } = await home();
+    const docs = await opened(host);
+    const sorts = await everySort(base, documents);
+    for (const [folder, mode] of [
+      ["no-entry", 0o444],
+      ["unreadable", 0o311],
+      ["locked", 0o000],
+    ] as const) {
+      await mkdir(join(documents, folder, "inner"), { recursive: true });
+      await writeFile(join(documents, folder, "a.txt"), "");
+      await chmod(join(documents, folder), mode);
+    }
+    try {
+      const listed = await listDocuments(docs, await entry(docs, []), {
+        contents: true,
+      });
+      expect(listed.map((item) => [item.name, item.contents])).toEqual([
+        ["locked", null],
+        ["no-entry", { files: 0, folders: 0 }],
+        ["sorts", sorts],
+        ["unreadable", null],
+      ]);
+      for (const { name, contents } of listed) {
+        const kinds = await listDocuments(docs, await entry(docs, [name])).then(
+          (inside) => inside.map(({ kind }) => kind),
+          () => null,
+        );
+        expect([name, contents]).toEqual([
+          name,
+          kinds && {
+            files: kinds.filter((kind) => kind === "file").length,
+            folders: kinds.filter((kind) => kind === "directory").length,
+          },
+        ]);
+      }
+    } finally {
+      for (const folder of ["no-entry", "unreadable", "locked"])
+        await chmod(join(documents, folder), 0o700);
+    }
+  },
+);
+
+test.skipIf(!posix)(
+  "a file system that does not say what a name is gets the same counts",
+  async () => {
+    const { root: base, host, documents } = await home();
+    const sorts = await everySort(base, documents);
+    // In a process of its own: there every directory keeps silent about what
+    // its names are.
+    const script = join(base, "untyped.ts");
+    await writeFile(
+      script,
+      `import { mock } from "bun:test";
+import * as real from "node:fs/promises";
+const { readdir } = real;
+let untyped = 0;
+mock.module("node:fs/promises", () => ({
+  ...real,
+  readdir: async (path, options) => {
+    const found = await readdir(path, options);
+    if (options?.withFileTypes !== true) return found;
+    const no = () => false;
+    return found.map(({ name }) => {
+      untyped += 1;
+      return { name, isFile: no, isDirectory: no, isSymbolicLink: no };
+    });
+  },
+}));
+const { listDocuments, openDocuments, resolveDocument } = await import(${JSON.stringify(join(import.meta.dir, "../src/files/documents.ts"))});
+const documents = await openDocuments(${JSON.stringify(host)}, { create: false });
+const listed = await listDocuments(documents, await resolveDocument(documents, []), { contents: true });
+console.log(JSON.stringify({ contents: listed[0].contents, untyped }));
+`,
+    );
+    const child = Bun.spawn([process.execPath, script], {
+      stdout: "pipe",
+      stderr: "inherit",
+    });
+    expect(await new Response(child.stdout).json()).toEqual({
+      contents: sorts,
+      untyped: 15,
+    });
+  },
+);
+
 test.skipIf(!posix)(
   "a listing of many folders stops counting in time and still holds all of them",
   async () => {
@@ -311,7 +426,9 @@ test.skipIf(!posix)(
       await writeFile(join(folder, "b.txt"), "");
     }
     const root = await entry(docs, []);
-    // Each look at the clock costs a millisecond: three of them a folder.
+    // Each look at the clock costs a millisecond: three of them a folder, so
+    // 166 folders fit in half a second. A few are counted at a time, and the
+    // last of them are cut off after a look or two.
     let time = 0;
     const listed = await listDocuments(docs, root, { contents: true }, () => {
       time += 1;
@@ -320,12 +437,15 @@ test.skipIf(!posix)(
     expect(listed.map((item) => item.name)).toEqual(
       Array.from({ length: 300 }, (_, index) => `${index}`),
     );
-    const counted = listed.filter((item) => item.contents !== null);
-    expect(counted).toHaveLength(166);
-    for (const [index, item] of listed.entries())
-      expect(item.contents).toEqual(
-        index < 166 ? { files: 2, folders: 0 } : null,
-      );
+    const counted = listed.flatMap((item, index) =>
+      item.contents === null ? [] : [index],
+    );
+    expect(counted.length).toBeGreaterThan(150);
+    expect(counted.length).toBeLessThanOrEqual(166);
+    // Counted whole or not at all, and in the order of the listing.
+    for (const index of counted)
+      expect(listed[index]?.contents).toEqual({ files: 2, folders: 0 });
+    expect(counted.at(-1)).toBeLessThan(counted.length + 8);
     // Nothing was looked at once the time was up.
     expect(time).toBeLessThan(700);
   },

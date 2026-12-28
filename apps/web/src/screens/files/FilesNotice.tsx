@@ -6,6 +6,23 @@ import { Button } from "~/components/ui/button";
 import { navigate } from "~/host/host";
 import { folderAtom } from "./filesAtoms";
 
+/** Over a list that could not be read again. */
+export function OldList({ at }: Readonly<{ at: string }>) {
+  const gt = useGT();
+  const retry = useAtomRefresh(folderAtom(at));
+  return (
+    <div
+      role="status"
+      className="mb-4.5 flex flex-wrap items-center gap-3 text-muted-foreground text-sm"
+    >
+      {gt`The folder could not be read again, so what you see may be out of date.`}
+      <Button variant="outline" onClick={retry}>
+        {gt`Try again`}
+      </Button>
+    </div>
+  );
+}
+
 /** Why there is no folder to show, and what can be done about it. */
 export function FilesNotice({
   at,
