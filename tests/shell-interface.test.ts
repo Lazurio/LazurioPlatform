@@ -70,6 +70,7 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-tools": ["rows", "tiles"],
       "lazurio-profile": ["row", "icon", "none"],
     },
+    staticProperties: { "lazurio-tools": ["supportsTileSlot"] },
     methods: { "lazurio-profile": ["show", "showEnvironments"] },
     elementProperties: { "lazurio-buddy": ["open"] },
     active: ["chat", "apps", "automate", "settings"],

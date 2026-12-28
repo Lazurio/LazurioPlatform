@@ -64,7 +64,7 @@ import {
   type GuideLayer,
 } from "./guide";
 import { createGuideLayer } from "./guide-layer";
-import { icon, type ShellIcon } from "./icons";
+import { icon, type ShellIcon, tileIcon, tilePaints } from "./icons";
 import {
   drawIdentity,
   environmentElement,
@@ -77,7 +77,7 @@ import { appOf, keptVisit, reportLast } from "./last";
 import { fillShell, type ShellCopy, shellMessages } from "./messages";
 import { newTabElement } from "./new-tab-element";
 import { registerGuide } from "./offline-guide";
-import { profileCss, toolsCss } from "./panel-styles";
+import { panelEnvironmentCss, profileCss, toolsCss } from "./panel-styles";
 import { screenElement } from "./screen-element";
 import { parseHostScreens } from "./screen-protocol";
 import { accountSourceOf, createShellState } from "./state";
@@ -595,9 +595,12 @@ abstract class ShellElement extends HTMLElement {
     return state.listen(changed);
   }
   /** The words in the `lang` attribute's language, else the document's. */
-  protected copy(shell: Readonly<{ locale: Shell["locale"] }>): ShellCopy {
+  protected language(shell: Readonly<{ locale: Shell["locale"] }>) {
     const lang = this.getAttribute("lang");
-    return shellMessages(lang === "cs" || lang === "en" ? lang : shell.locale);
+    return lang === "cs" || lang === "en" ? lang : shell.locale;
+  }
+  protected copy(shell: Readonly<{ locale: Shell["locale"] }>): ShellCopy {
+    return shellMessages(this.language(shell));
   }
   /** The space you are in; null on the personal Dashboard. */
   protected here(shell: Shell): string | null {
@@ -1280,6 +1283,7 @@ abstract class PanelElement extends ShellElement {
 }
 
 export class LazurioTools extends PanelElement {
+  static readonly supportsTileSlot = true;
   static observedAttributes = ["layout", "lang", "screens", "current"];
   private drawn = "";
   constructor() {
@@ -1296,8 +1300,13 @@ export class LazurioTools extends PanelElement {
             copy,
             parseHostScreens(this.getAttribute("screens")),
           );
+    this.toggleAttribute(
+      "data-tinted",
+      !!shell?.theme && shell.theme.id !== "lazurio",
+    );
     // Links that did not change stay, and with them the focus.
-    const next = JSON.stringify(tools);
+    const tiles = this.getAttribute("layout") === "tiles";
+    const next = JSON.stringify([tools, tiles]);
     if (next === this.drawn) {
       this.mark();
       return;
@@ -1307,16 +1316,26 @@ export class LazurioTools extends PanelElement {
       this.root.replaceChildren();
       return;
     }
+    const focused = this.root.activeElement;
     const nav = element("nav");
     nav.setAttribute("aria-label", copy.tools);
     for (const tool of tools) {
       const link = this.link(tool.href, "tool");
       if (tool.screen !== undefined) link.dataset.screen = tool.screen;
-      link.append(icon(tool.icon), element("span", undefined, tool.label));
+      const label = element("span", undefined, tool.label);
+      if (tiles) link.append(label, tileIcon(tool.icon));
+      else link.append(icon(tool.icon), label);
       nav.append(link);
     }
+    if (tiles) nav.append(document.createElement("slot"));
     this.root.replaceChildren(nav);
+    if (tiles) this.root.prepend(tilePaints());
     this.mark();
+    // Changing layout replaces the icons, but the same link keeps focus.
+    if (focused instanceof HTMLAnchorElement)
+      [...nav.querySelectorAll("a")]
+        .find((item) => item.href === focused.href)
+        ?.focus({ preventScroll: true });
   }
   /** Marks the screen the host shows now (`current`). */
   private mark() {
@@ -1333,6 +1352,12 @@ export class LazurioTools extends PanelElement {
 // page shows, since a dialog inside a hidden part of the page would not show.
 // Taken before the app sees the keys, and only when the list opens.
 const profiles = new Set<LazurioProfile>();
+
+// Only the current name in a Chat that actually places a panel profile.
+// The Environment browser has its own factory instance and keeps its mark.
+const phoneName = new CSSStyleSheet();
+phoneName.replaceSync(panelEnvironmentCss);
+phoneName.disabled = true;
 let panelShortcutInstalled = false;
 function installPanelShortcut() {
   if (panelShortcutInstalled) return;
@@ -1389,6 +1414,7 @@ export class LazurioProfile extends PanelElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     profiles.delete(this);
+    if (profiles.size === 0) phoneName.disabled = true;
     this.clear();
   }
 
@@ -1433,10 +1459,22 @@ export class LazurioProfile extends PanelElement {
     if (this.picker.open) return true;
     // The menu gives the focus back first, so the list returns it there.
     this.menu.close();
-    this.switcher = openSwitcher(this.picker, this, shell, this.copy(shell), {
+    const copy = this.copy(shell);
+    this.switcher = openSwitcher(this.picker, this, shell, copy, {
       here: this.here(shell),
       app: "chat",
     });
+    this.picker.setAttribute("aria-label", copy.switcher);
+    this.switcher.box.removeAttribute("role");
+    this.switcher.box.removeAttribute("aria-label");
+    const header = element("div", "sheet-head");
+    const close = element("button");
+    close.type = "button";
+    close.setAttribute("aria-label", copy.buddyClose);
+    close.append(icon("xmark", 17));
+    close.addEventListener("click", () => this.picker.close());
+    header.append(element("h2", undefined, copy.switcher), close);
+    this.picker.prepend(header);
     return true;
   }
 
@@ -1451,6 +1489,7 @@ export class LazurioProfile extends PanelElement {
 
   protected render() {
     const shell = this.panel();
+    phoneName.disabled = shell === null;
     if (shell === null) {
       this.clear();
       return;
@@ -1482,7 +1521,13 @@ export class LazurioProfile extends PanelElement {
         environmentSettingsHref(environment, screens),
         "switcher-row",
       );
-      settings.append(...rowWords("settings", copy.settings[environment.kind]));
+      const title =
+        screens.settings === undefined
+          ? copy.settings[environment.kind]
+          : this.language(shell) === "cs"
+            ? "Nastavení"
+            : "Settings";
+      settings.append(...rowWords("settings", title));
       settings.addEventListener("click", close);
       rows.push(settings);
     }
@@ -2608,7 +2653,7 @@ export function defineShellElements(scriptUrl?: string): void {
   if (!customElements.get("lazurio-environment"))
     customElements.define(
       "lazurio-environment",
-      environmentElement({
+      class extends environmentElement({
         identity: (environment, lang, space) => {
           const shell = state.drawn();
           return shell === null
@@ -2617,7 +2662,12 @@ export function defineShellElements(scriptUrl?: string): void {
         },
         listen: (changed) => state.listen(changed),
         request: requestShell,
-      }),
+      }) {
+        constructor() {
+          super();
+          this.shadowRoot?.adoptedStyleSheets.push(phoneName);
+        }
+      },
     );
   if (!customElements.get("lazurio-tools"))
     customElements.define("lazurio-tools", LazurioTools);

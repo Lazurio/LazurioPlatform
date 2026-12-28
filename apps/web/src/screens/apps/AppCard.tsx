@@ -10,7 +10,7 @@ import { cn } from "~/lib/utils";
 import { AppMenu } from "./AppMenu";
 import { setStar, starsPending } from "./appsAtoms";
 import type { AppCard, AppsGroup, AppsSources, Copy } from "./appsView";
-import { cardLook, focusRing } from "./look";
+import { appRow, cardLook, focusRing } from "./look";
 import { newAppAt, targetOf } from "./newAppPlace";
 
 /** An application's stone, or a folder where it has none. */
@@ -64,11 +64,12 @@ function useFocusKept(id: string) {
   return ref;
 }
 
-const stoneSize = "size-11 @min-[46rem]:size-13.5";
+const stoneSize =
+  "size-11 panel:row-span-2 panel:size-[34px] @min-[46rem]:size-13.5";
 const cardName =
-  "wrap-anywhere line-clamp-2 font-semibold text-base leading-5.5 @min-[46rem]:text-lg @min-[46rem]:leading-6";
+  "wrap-anywhere line-clamp-2 font-semibold text-base leading-5.5 panel:mt-0 panel:block panel:truncate panel:text-[14px] panel:font-[560] panel:leading-[19px] @min-[46rem]:text-lg @min-[46rem]:leading-6";
 const cardText =
-  "mt-1 line-clamp-3 text-[0.8125rem] text-muted-foreground leading-4.5 @min-[46rem]:text-sm @min-[46rem]:leading-5";
+  "mt-1 line-clamp-3 text-[0.8125rem] text-muted-foreground leading-4.5 panel:col-start-2 panel:mt-0 panel:block panel:truncate panel:text-[12.5px] panel:leading-[17px] @min-[46rem]:text-sm @min-[46rem]:leading-5";
 
 /** One application: the whole card opens it in a tab of its own. A stopped
  * one is started by the Environment as it opens. */
@@ -91,6 +92,7 @@ export function AppCardItem({
     <li
       className={cn(
         cardLook,
+        appRow,
         "group shadow-xs/5 transition-colors has-[[data-app]:focus-visible]:ring-2 has-[[data-app]:focus-visible]:ring-ring hover:border-foreground/20 hover:bg-accent/40",
       )}
     >
@@ -108,7 +110,7 @@ export function AppCardItem({
         </a>
       </h4>
       <p className={cardText}>{card.description}</p>
-      <div className="absolute end-2 top-2 flex @min-[46rem]:end-3 @min-[46rem]:top-3">
+      <div className="absolute end-2 top-2 flex panel:relative panel:inset-auto panel:col-start-3 panel:row-span-2 panel:row-start-1 @min-[46rem]:end-3 @min-[46rem]:top-3">
         {star === null || own === null ? null : (
           <Button
             ref={starRef}
@@ -127,7 +129,7 @@ export function AppCardItem({
               "aria-disabled:transition-opacity aria-disabled:delay-300",
               card.favorite
                 ? "text-amber-600! dark:text-amber-400!"
-                : "pointer-fine:not-group-hover:not-group-focus-within:opacity-0",
+                : "pointer-fine:not-group-hover:not-group-focus-within:opacity-0 panel:opacity-100!",
             )}
           >
             <Icon name="star" fill={card.favorite ? "currentColor" : "none"} />
@@ -151,6 +153,7 @@ export function NewAppCard({
   const composes = useAtomValue(composeAtom);
   const look = cn(
     cardLook,
+    appRow,
     "items-center justify-center border-foreground/20 border-dashed bg-muted/40 text-center transition-colors hover:border-foreground/40 hover:bg-accent/40",
     focusRing,
   );
@@ -187,7 +190,7 @@ export function NewAppCard({
         <Icon
           name="external"
           size={15}
-          className="absolute end-4 top-4 text-muted-foreground"
+          className="absolute end-4 top-4 text-muted-foreground panel:static panel:col-start-3 panel:row-span-2 panel:row-start-1"
         />
         <span className="sr-only">{gt`(opens in a new tab)`}</span>
       </a>

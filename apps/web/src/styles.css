@@ -48,3 +48,11 @@ body {
     }
   }
 }
+
+/* In a narrow panel beside Chat a page has a small name and Apps are rows. A
+   phone is as narrow, yet there it is a whole page. */
+@custom-variant panel {
+  @media (max-width: 32rem) and (not (pointer: coarse)) {
+    @slot;
+  }
+}
