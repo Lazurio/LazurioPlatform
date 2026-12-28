@@ -10010,6 +10010,12 @@ stand on it (Verified, below).
    one of `screenNames`, `at` a place inside it: one string whose meaning only the screen
    knows, the empty one its start. The event `lazurio-screen` says where the screen wants to
    go (`{kind: "navigate", at}`) or that Escape was not used in it (`{kind: "close"}`).
+   The host says the rest by attributes that are there or not: `compose` (point 3); `phone`,
+   that Chat shows itself as on a phone, which a frame narrower than its window cannot tell
+   by itself; and `fit`, that the screen is one part of a page of Chat. With `fit` the page
+   draws no margins and no scrolling and says how tall it is, and the element is as tall.
+   Only `settings` can be such a part, one section of it among Chat's own. Any other screen
+   fills its place and scrolls by itself, with `fit` as without.
 2. **Chat owns the address, the history and the way back.** The page never touches either.
    It asks, Chat changes its own address and sets `at` again. A folder is therefore one step
    of one history, and a reload, a copied link and Back work as everywhere else in Chat.
@@ -10017,10 +10023,11 @@ stand on it (Verified, below).
    Launchpad same-origin. No message carries a session, a token, an address outside the
    screen or anything of a conversation. Chat hands over the language, whether it is dark
    and its colours under the names both have (`screenThemeRoles`), each checked before it is
-   used. One text may go the other way (approved by an owner on 2026-12-27): where the host
-   declares `compose`, the screen may hand it a text of at most 16,384 characters, which
-   Chat puts unsent into the field of a new conversation (`{kind: "compose", text}`); the
-   person sends it.
+   used. Until the page has them it draws no ground of its own, so that Chat shows through
+   and a dark one never flashes white. One text may go the other way (approved by an owner on
+   2026-12-27): where the host declares `compose`, the screen may hand it a text of at most
+   16,384 characters, which Chat puts unsent into the field of a new conversation
+   (`{kind: "compose", text}`); the person sends it.
 4. **Only the Environment's own Chat may place a screen.** The page's `frame-ancestors`
    names that origin alone, and the page answers only it. The page and its files exist only
    where the handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere they

@@ -9,6 +9,7 @@ import {
 import { environmentCss } from "../src/shell/identity-styles";
 import { shellElementInterface } from "../src/shell/interface";
 import { shellMessages } from "../src/shell/messages";
+import { screenHostFlags } from "../src/shell/screen-protocol";
 import { accountSourceOf } from "../src/shell/state";
 import { columnHeadCss, railCss } from "../src/shell/styles";
 import { environmentThemeCss } from "../src/shell/theme";
@@ -47,10 +48,10 @@ const themeValues = Object.fromEntries(
 // addendum of 2026-11-17 added the font family "Inter Variable", and removed
 // nothing; its addendum of 2026-12-26 added `<lazurio-screen>` with its
 // attributes and its event, `screens` and `current` on `<lazurio-tools>` and
-// `screens` on `<lazurio-profile>`, and later `compose` on the screen, and
-// removed nothing; F60's addendum of 2026-12-27 added the property `open` of
-// `<lazurio-buddy>` (`elementProperties`) and its event `lazurio-buddy`, and
-// removed nothing.
+// `screens` on `<lazurio-profile>`, and later `compose`, `phone` and `fit` on
+// the screen, and removed nothing; F60's addendum of 2026-12-27 added the
+// property `open` of `<lazurio-buddy>` (`elementProperties`) and its event
+// `lazurio-buddy`, and removed nothing.
 
 test("the promised interface v1 is exactly this", () => {
   expect(JSON.parse(JSON.stringify(shellElementInterface))).toEqual({
@@ -64,7 +65,7 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-environment": ["environment", "lang", "space"],
       "lazurio-tools": ["layout", "lang", "screens", "current"],
       "lazurio-profile": ["layout", "lang", "screens"],
-      "lazurio-screen": ["screen", "at", "lang", "compose"],
+      "lazurio-screen": ["screen", "at", "lang", "compose", "phone", "fit"],
     },
     layouts: {
       "lazurio-tools": ["rows", "tiles"],
@@ -187,6 +188,10 @@ test("the elements keep every promised name", async () => {
     expect(observed("LazurioProfile")).toContain(attribute);
   for (const attribute of shellElementInterface.elements["lazurio-screen"])
     expect(observed("LazurioScreen", screen)).toContain(attribute);
+  // What the host says by an attribute that is there or not reaches the page
+  // from the protocol's own list, so nothing in it may stay unpromised.
+  for (const flag of screenHostFlags)
+    expect(shellElementInterface.elements["lazurio-screen"]).toContain(flag);
   for (const method of shellElementInterface.methods["lazurio-profile"])
     expect(source).toMatch(new RegExp(`^  ${method}\\(\\): `, "m"));
   const buddy = source.slice(source.indexOf("class LazurioBuddy "));

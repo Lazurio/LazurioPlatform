@@ -21,7 +21,7 @@ export function ReadingRow<A>({
   const gt = useGT();
   if (reading.state === "loading")
     return (
-      <div className="px-3 py-3 sm:px-4" aria-busy="true">
+      <div className="px-4 py-3.5 phone:px-4.5 phone:py-3" aria-busy="true">
         <Skeleton className="h-9 animate-late" />
       </div>
     );

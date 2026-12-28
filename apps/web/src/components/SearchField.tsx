@@ -36,7 +36,13 @@ export function SearchField({
     }
   };
   return (
-    <InputGroup className={cn("min-w-0", className)}>
+    <InputGroup
+      variant="ghost"
+      className={cn(
+        "h-9.5 min-w-0 rounded-[0.6875rem] bg-muted text-sm hover:bg-muted has-[input:focus-visible,textarea:focus-visible]:bg-muted pointer-coarse:h-11 pointer-coarse:text-base **:[input]:h-full",
+        className,
+      )}
+    >
       <InputGroupAddon>
         <Icon name="search" />
       </InputGroupAddon>

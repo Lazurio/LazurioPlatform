@@ -46,6 +46,12 @@ import { upload } from "./uploadAtoms";
  * than a screen holds. */
 const firstRows = 100;
 
+/* What stands over the files is small, so that the files stay the main thing. A
+   finger gets more room. The width does not tell: beside Chat the frame is
+   narrow on a computer too. */
+const small = "h-8 text-xs pointer-coarse:h-9 sm:text-xs";
+const viewSize = "h-7 w-8 px-0 pointer-coarse:h-8 pointer-coarse:w-9";
+
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
@@ -138,7 +144,7 @@ export function FolderView({
           label={gt`Search this folder`}
           value={search}
           onChange={setSearch}
-          className="flex-1 max-sm:basis-full"
+          className="h-8 flex-1 rounded-lg max-sm:basis-full"
         />
         <Select
           items={orders}
@@ -147,7 +153,7 @@ export function FolderView({
         >
           <SelectTrigger
             aria-label={gt`Sort by`}
-            className="w-auto max-sm:flex-1"
+            className="min-h-8 w-auto text-xs pointer-coarse:min-h-9 pointer-coarse:text-base sm:text-xs"
           >
             <SelectValue />
           </SelectTrigger>
@@ -165,19 +171,12 @@ export function FolderView({
           onValueChange={([value]) => {
             if (value !== undefined) setView(value as FilesView);
           }}
+          className="ms-auto"
         >
-          <Toggle
-            value="grid"
-            aria-label={gt`Grid`}
-            className="h-8 w-9 px-0 sm:h-7 sm:w-8"
-          >
+          <Toggle value="grid" aria-label={gt`Grid`} className={viewSize}>
             <Icon name="apps" />
           </Toggle>
-          <Toggle
-            value="list"
-            aria-label={gt`List`}
-            className="h-8 w-9 px-0 sm:h-7 sm:w-8"
-          >
+          <Toggle value="list" aria-label={gt`List`} className={viewSize}>
             <Icon name="menu" />
           </Toggle>
         </ToggleGroup>
@@ -206,28 +205,32 @@ export function FolderView({
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5">
           {shown.types.length === 0 ? null : (
             <ToggleGroup
-              variant="outline"
+              variant="default"
               aria-label={gt`File type`}
               value={[shown.type || "all"]}
               onValueChange={([value]) =>
                 setType(value === undefined || value === "all" ? "" : value)
               }
-              className="flex-wrap gap-1.5 *:rounded-lg! *:border!"
+              className="flex-wrap gap-1.5"
             >
               {["all", ...shown.types].map((each) => (
                 <Toggle
                   key={each}
                   value={each}
-                  className="px-2.5 text-[0.8125rem] data-pressed:border-foreground/40! sm:text-xs"
+                  className={cn(
+                    "border-border bg-popover px-2.5 data-pressed:border-muted-foreground data-pressed:bg-foreground/4",
+                    small,
+                  )}
                 >
                   {each === "all" ? gt`All` : each}
                 </Toggle>
               ))}
             </ToggleGroup>
           )}
-          <div className="ms-auto flex flex-wrap gap-1.5 max-sm:w-full max-sm:*:flex-1">
+          <div className="ms-auto flex flex-wrap gap-1.5">
             <Button
               variant="outline"
+              className={small}
               render={
                 <DownloadLink at={placeOf(folder)} href={zipPath(folder)}>
                   <Icon name="download" />
@@ -235,7 +238,13 @@ export function FolderView({
                 </DownloadLink>
               }
             />
-            <Button onClick={() => input.current?.click()}>
+            <Button
+              className={cn(
+                "border-foreground bg-foreground text-background shadow-none [:hover,[data-pressed]]:bg-foreground/90",
+                small,
+              )}
+              onClick={() => input.current?.click()}
+            >
               <Icon name="up" />
               {gt`Upload files`}
             </Button>
