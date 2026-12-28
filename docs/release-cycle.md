@@ -16,9 +16,11 @@ compatibility is tested as one delivered product. Profile/preferences schemas re
 their separate contract versions; they are not independently drifting binaries.
 
 ```text
-reviewed PR + CI → main → tag vX.Y.Z-rc.N → release workflow builds and attests every target
+reviewed PR + CI → main → tag vX.Y.Z-preview.N → release workflow builds and attests Linux only
+                      → Ring 0 preview (prerelease) on the example Environments; optional, repeatable
+                 main → tag vX.Y.Z-rc.N → release workflow builds and attests every target
                       → release candidate (prerelease, reached only by exact tag)
-                      → qualify.yml: journeys J1–J7 on disposable runners
+                      → qualify.yml: journeys J1–J7 on disposable runners, the whole check on macOS
                       → canary: every hosted Machine of the pilot Organization on the candidate,
                         then the recorded smoke test's green light (no minimum window)
                       → tag vX.Y.Z at the candidate's source → final release (latest)
@@ -35,10 +37,42 @@ authorized decision — the protected tag and the required reviewer of the `rele
 environment. Releases are immutable; a final version is a new tag built from the
 qualified source, never a renamed candidate.
 
+### The Ring 0 preview
+
+`vX.Y.Z-preview.N` brings a change to the example Environments of the pilot
+Organization before a candidate is cut. They run Linux, so the release workflow
+tests the tagged source on Linux and builds `linux-x64` and `linux-arm64` only
+(`scripts/release-plan.ts`): a preview does not wait for a macOS runner, of which
+GitHub at times has none. Everything else is the path of every release: the
+protected tag, one Sigstore attestation, the reviewer of `release`, an immutable
+prerelease reached only by its exact tag.
+
+- **It never becomes a final release.** The final tag's gate reads the canary record
+  and the qualification of a `vX.Y.Z-rc.N` alone, and `qualify.yml` does not qualify
+  a preview. A version for people always starts from a candidate built for every
+  target.
+- **It reaches nobody else.** `latest` never points to a preview, and only a verified
+  `latest` feeds the notice of a newer version. Asked for by name on macOS,
+  `lazurio update` refuses it with `target-unsupported` before downloading an
+  executable, and `install.sh` finds no executable to download; nothing changes there.
+- **It is not proof.** A preview has not passed the journeys. It is for the example
+  Environments only and does not stand in for the canary, which runs the candidate.
+- **It comes before the candidate.** Versions order
+  `X.Y.Z-preview.N < X.Y.Z-rc.N < X.Y.Z`, and no Environment goes below its floor. Cut
+  previews of a version before its first candidate; after `vX.Y.Z-rc.1` a fix is the
+  next candidate. A preview of the next version is right only once this version is
+  released: an Environment that took it can no longer take this version's candidate,
+  so it could not be part of its canary.
+
+The generated notes of a candidate, and of a preview, start at the previous
+candidate; the notes of a final release are built from candidates and final releases.
+Previews change neither.
+
 ### Independent release review (proposed, pending activation)
 
-For both candidate and final tags, keep the protected `v*` tag policy, qualification
-and canary requirements. Before activation, check the reviewers configured on
+For preview, candidate and final tags alike, keep the protected `v*` tag policy, and
+for a final tag the qualification and canary requirements. Before activation, check
+the reviewers configured on
 `release` in GitHub and verify that
 self-review is blocked and that administrators cannot bypass the gate. This
 proposal grants no access. Until those checks pass, do not rely on an alternate.
@@ -182,8 +216,19 @@ origin and a fixture Sigstore trust root that a release build never contains.
 ## Qualification and the canary
 
 There is no program rollback ([recovery mode](recovery-mode.md), root decision 0166),
-so a release is proven before it reaches any Machine. Three gates stand between a
+so a release is proven before it reaches any Machine outside the example
+Environments, which may also run a [Ring 0 preview](#the-ring-0-preview). Three gates stand between a
 candidate and a final release; each refuses on its own.
+
+**Before a candidate: the nightly check.** `check.yml` runs the whole check on `main`
+on Linux and macOS every night; a push to `main` runs it on Linux only. A failure is a
+red scheduled run on the Actions page, and GitHub notifies whoever last changed the
+schedule. Look at the last one before cutting a candidate and repair a red one first; a job cancelled because no
+macOS runner was free is run again (`gh run rerun <id> --failed`):
+
+```sh
+gh run list --repo Lazurio/LazurioPlatform --workflow check.yml --event schedule --limit 1
+```
 
 **1. Qualification.** When the Release workflow has published a prerelease
 `vX.Y.Z-rc.N`, it starts `.github/workflows/qualify.yml` (`workflow_run`; a
@@ -280,6 +325,12 @@ failed) and fails unless every journey of a target (J7 on `linux-x64` only) is `
 exactly once on every target, for
 exactly the bytes and the commit of the candidate's published manifest.
 
+The same run also carries the whole `bun run check` on `macos-15` at the candidate's
+tag, in the two serial shards of the nightly run (`macos-tests`). It writes no
+evidence line: a failed or cancelled shard fails the run, and the final tag accepts
+only a run that succeeded. A shard that got no runner is run again with
+`gh run rerun <id> --failed`; the journeys that passed stay.
+
 **2. Canary.** The pilot Organization is LazurioExampleOrganization (GitHub id
 325048785), the public reference Organization with fictional data, and it is the
 first rollout ring of every release (decision 0204 in the
@@ -374,10 +425,13 @@ record lands after the candidate). The job `qualified` of `release.yml` runs bef
 anything is built, drafted or put to the `release` reviewer, and refuses unless:
 the tag carries a canary record `qualification/canary/vX.Y.Z-rc.N.json` (the highest
 N wins) that passes `check-canary.ts --provenance`; the tag differs from that candidate's only in
-those two directories; and a successful Qualify run of the default branch left the
+those two directories; and a successful Qualify run of the default branch, the macOS
+check included, left the
 artifact `qualification-vX.Y.Z-rc.N` whose evidence passes `evidence.ts check`
 against the candidate's published manifest. A prerelease passes this job untouched;
-it is qualified after it is published.
+a candidate is qualified after it is published. The final release is then built for
+every target, macOS included, or not published: `scripts/release-manifest.ts` fails
+without any one of them.
 
 **Only a merged record counts.** `--provenance` asks GitHub about the record's
 `pullRequest` and Git about the tag: the pull request is merged, into the default

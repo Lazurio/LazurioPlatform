@@ -3,11 +3,13 @@ name: Platform checks
 # A pull request runs the static checks and the tests, the tests in two
 # time-balanced shards, each with four worker processes (`bun test
 # --parallel`) on a Linux runner of its own; one that changes only Markdown
-# documentation runs the guard lane. Every push to main runs the same on Linux
-# and the whole check on macOS, the safety net after each merge; the release
-# candidates' macOS journeys run in qualify.yml. A manual run (Run workflow)
-# does what a push to main does, on any branch: the way to see the macOS jobs
-# of a change to this file before it merges.
+# documentation runs the guard lane. Every push to main runs the same on
+# Linux. Every night the whole check runs on main on Linux and on macOS; macOS
+# runners are scarce, so a push does not queue for one. A red nightly run is
+# repaired before the next release candidate is cut; qualify.yml runs the same
+# macOS check on the candidate itself, and no final release passes without it.
+# A manual run (Run workflow) does what the nightly run does, on any branch:
+# the way to see the macOS jobs of a change to this file before it merges.
 #
 # A pull request that changes the readiness check or the module templates
 # (`macos` of the scope job) also runs their tests on macOS: twice a change
@@ -19,11 +21,13 @@ name: Platform checks
 # checks: keep their names. Each is a small job that fails unless every part
 # it stands for passed. A skipped job reports as passed: the Linux one always
 # runs, the macOS one runs wherever its parts run (on a pull request only
-# with `macos`).
+# with `macos`, on a push to main never).
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: "17 1 * * *"
   workflow_dispatch:
 
 permissions:
@@ -54,7 +58,7 @@ jobs:
           fetch-depth: 2
       # Documentation only: every changed path, renames as both their paths,
       # is Markdown under docs/ or at the top level. Anything else, an empty
-      # or failed diff, and every push to main run everything.
+      # or failed diff, and every event but a pull request run everything.
       # macOS: a changed path of the readiness check, its tests or the module
       # templates; a failed diff runs them too.
       - id: scope
@@ -143,7 +147,7 @@ jobs:
 
   macos-tests:
     name: macOS tests (${{ matrix.shard }}/2)
-    if: github.event_name != 'pull_request'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -151,7 +155,7 @@ jobs:
     runs-on: macos-15
     # The serial `bun run check` outgrew one job: in November 2026 its tests
     # alone took about 1780 s on macos-15, and the 30-minute job was cancelled
-    # on every push (#1065). Split by tests/timings.json, each shard runs
+    # every time (#1065). Split by tests/timings.json, each shard runs
     # about 940 s of tests, 16 minutes. The tests stay serial: on macOS the
     # parallel form of the Linux jobs fails tests that pass serially (#641).
     timeout-minutes: 25
@@ -194,7 +198,8 @@ jobs:
     name: check (macos-15)
     needs: [scope, macos-tests, macos-readiness]
     if: >-
-      always() && (github.event_name != 'pull_request' ||
+      always() && (github.event_name == 'schedule' ||
+      github.event_name == 'workflow_dispatch' ||
       needs.scope.outputs.macos == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 5

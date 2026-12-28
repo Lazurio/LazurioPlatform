@@ -4,7 +4,9 @@ name: Release
 #
 #   tag vX.Y.Z[-rc.N] -> check; a final tag also: its candidate was qualified
 #                        (qualify.yml) and passed the canary
-#                     -> build every target on its own runner
+#                     -> build every target on its own runner; a Ring 0
+#                        preview vX.Y.Z-preview.N builds the Linux ones only
+#                        and never waits for macOS (scripts/release-plan.ts)
 #                     -> publish: manifest, ONE Sigstore attestation over the
 #                        manifest, every executable, install.sh and the shell
 #                        artifact, a draft release with everything attached,
@@ -43,22 +45,16 @@ jobs:
       tag: ${{ steps.resolve.outputs.tag }}
       version: ${{ steps.resolve.outputs.version }}
       prerelease: ${{ steps.resolve.outputs.prerelease }}
+      matrix: ${{ steps.resolve.outputs.matrix }}
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
       - id: resolve
-        run: |
-          tag="$GITHUB_REF_NAME"
-          pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if [[ "$GITHUB_REF" != "refs/tags/$tag" ]] || ! [[ "$tag" =~ $pattern ]]; then
-            echo "::error::Not a release tag: expected vMAJOR.MINOR.PATCH[-prerelease]"
-            exit 1
-          fi
-          prerelease=false
-          if [[ "$tag" == *-* ]]; then prerelease=true; fi
-          {
-            echo "tag=$tag"
-            echo "version=${tag#v}"
-            echo "prerelease=$prerelease"
-          } >> "$GITHUB_OUTPUT"
+        run: bun run scripts/release-plan.ts "$GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
 
   check:
     name: Check the tagged source
@@ -113,7 +109,7 @@ jobs:
           # reaches any Machine. A refusal here happens before anything is
           # built, drafted or put to the reviewer.
           if [[ "$PRERELEASE" == "true" ]]; then
-            echo "$TAG is a candidate: qualify.yml qualifies it once it is published."
+            echo "$TAG is a prerelease: qualify.yml qualifies a candidate once it is published."
             exit 0
           fi
           refuse() {
@@ -144,9 +140,10 @@ jobs:
             ':(exclude)qualification/' ':(exclude)docs/evidence/')
           [[ -z "$changed" ]] ||
             refuse "$TAG differs from $candidate outside qualification/ and docs/evidence/: $changed"
-          # 4. Its qualification: the evidence of a successful Qualify run of
-          #    the default branch, every journey ok on every target for the
-          #    bytes the candidate's release published.
+          # 4. Its qualification: a successful Qualify run of the default
+          #    branch, which includes the whole check on macOS at the
+          #    candidate's commit, and its evidence, every journey ok on every
+          #    target for the bytes the candidate's release published.
           gh release download "$candidate" --repo "$GITHUB_REPOSITORY" --pattern manifest.json \
             --dir "$RUNNER_TEMP/candidate"
           artifact=""
@@ -174,16 +171,8 @@ jobs:
     needs: [resolve, check, qualified]
     strategy:
       fail-fast: true
-      matrix:
-        include:
-          # Each executable is built on a runner of its own target, so it is
-          # run and asked for its identity before it is uploaded.
-          - target: linux-x64
-            os: ubuntu-24.04
-          - target: linux-arm64
-            os: ubuntu-24.04-arm
-          - target: darwin-arm64
-            os: macos-15
+      # The targets of this tag, each on a runner of its own.
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
@@ -271,14 +260,14 @@ jobs:
       # ONE attestation whose subjects are the manifest, every executable,
       # install.sh and the shell artifact. Clients require their digests to be
       # AMONG the subjects, so an added subject changes nothing for them.
+      # `lazurio-*-*` are the executables, lazurio-<os>-<arch>: the manifest
+      # step above failed unless every target of this tag is there.
       - id: attest
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-path: |
             ${{ runner.temp }}/release/manifest.json
-            ${{ runner.temp }}/release/lazurio-linux-x64
-            ${{ runner.temp }}/release/lazurio-linux-arm64
-            ${{ runner.temp }}/release/lazurio-darwin-arm64
+            ${{ runner.temp }}/release/lazurio-*-*
             ${{ runner.temp }}/release/install.sh
             ${{ runner.temp }}/release/lazurio-shell.tar.gz
       - name: The bundle is a release asset
@@ -301,6 +290,10 @@ jobs:
           flags=(--draft --verify-tag --title "$TAG")
           if [[ "$PRERELEASE" == "true" ]]; then
             flags+=(--prerelease --generate-notes)
+            start=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+              --jq '.[] | {tag_name, draft, prerelease}' \
+              | bun run scripts/release-notes.ts start --version "$VERSION")
+            if [[ -n "$start" ]]; then flags+=(--notes-start-tag "$start"); fi
           else
             # Final releases carry the qualified candidate's tree outside
             # qualification/ and docs/evidence/, while their parent on main
@@ -333,9 +326,7 @@ jobs:
           gh release create "$TAG" "${flags[@]}" \
             "$RUNNER_TEMP/release/manifest.json" \
             "$RUNNER_TEMP/release/lazurio.sigstore.json" \
-            "$RUNNER_TEMP/release/lazurio-linux-x64" \
-            "$RUNNER_TEMP/release/lazurio-linux-arm64" \
-            "$RUNNER_TEMP/release/lazurio-darwin-arm64" \
+            "$RUNNER_TEMP"/release/lazurio-*-* \
             "$RUNNER_TEMP/release/install.sh" \
             "$RUNNER_TEMP/release/lazurio-shell.tar.gz"
       - name: Ordering gate, immediately before publishing
