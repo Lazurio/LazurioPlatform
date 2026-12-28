@@ -43,7 +43,7 @@ on, and only the operational details stay internal.
 
 ## Recording a decision
 
-A new decision takes the next free number, **0264**, by a pull request to this
+A new decision takes the next free number, **0266**, by a pull request to this
 file. Check `main` again before the merge, because a parallel pull request may
 take the same number, and fix a collision by renumbering before the merge. An
 amendment is folded into the entry with its date. An internal decision gets a
@@ -679,8 +679,8 @@ Agents, application texts, human-readable command output and generated instructi
 
 ### 0171 — Lazurio Module Standard
 
-- **Status:** in force; in GEN4 the restart backoff and the refusal `module-nonconformant` are not implemented, and the generations and readiness of 0249 are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-09-30 (amended 2026-10-13, 2026-10-24, 2026-10-28 and 2026-11-05, by 0195 and by 0225 on 2026-11-01, by 0249 on 2026-11-17) · **GEN4 counterpart:** F34
-- **Related:** 0026, 0041, 0161, 0173, 0174, 0195, 0225, 0249, F25, F26, F52, F62
+- **Status:** in force; in GEN4 the restart backoff and the refusal `module-nonconformant` are not implemented, and the generations and readiness of 0249 are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-09-30 (amended 2026-10-13, 2026-10-24, 2026-10-28 and 2026-11-05, by 0195 and by 0225 on 2026-11-01, by 0249 on 2026-11-17, terms by 0265 on 2026-12-27) · **GEN4 counterpart:** F34
+- **Related:** 0026, 0041, 0161, 0173, 0174, 0195, 0225, 0249, 0265, F25, F26, F52, F62
 
 The Launchpad implements no workarounds for deviating modules; all modules and Organizations converge on one maintainable standard, whose full text and authority is `docs/module-standard.md` in Lazurio Platform since 0225, together with its Organization contract: TypeScript strict, a single-process start, a declared preparation, a closed runtime environment, the repository boundary, disjoint port pools and the canonical Organization manifest. The stack is Vite, React and TypeScript for interface and data applications, Astro for websites and knowledge bases and Bun for services, with `@lazurio/module-kit` as the only runtime library of a module and Python modules through `uv` under the same contract. The Launchpad prepares before start, runs a closed environment, supervises with a bounded backoff (1 s, 5 s, 30 s, then `failed`) and treats an occupied port as the module's error; opening a module from `main` runs its built version while a worktree preview runs `dev` (0195), and after the cutover a non-conforming module is refused as `module-nonconformant`. A module keeps at most two App generations, `lazurio module setup` (checks `MS-01` to `MS-14`) and the doctor check conformance, and a person's own module is created with `lazurio module create personalspace/<slug>` as a private repository on their own account; module generation moves into the Platform as the single generator, and the Root's scaffold stays the generator of the Organization shape until that shape has moved too. The Bun an application pins exactly in `package.json#packageManager` is that application's runtime: Lazurio uses the user's Bun when it matches, otherwise a verified copy from its runtime cache or the official npm distribution with its integrity checked, never silently another version, and an Organization's Henry may converge pins up to Lazurio's default version and merge patch and minor bumps itself on green CI with a fresh independent approval, while a major bump goes to the Organization's Owner. Repositories created from Lazurio templates run all gates on Linux for every pull request and push to `main`, and run Windows and macOS only for pull requests that change code, migrations, toolchain or workflows, or on demand. Since 2026-11-05 an App with an interface for people offers its main actions to agents as WebMCP tools in its page, through the same server API as the interface and never completing a publication on its own (`MS-15`). Since 0249 the standard names five generations by where a Module's data are, V0 (no app) to V4 (a database in Server Services), and is the rule every Module with an app is brought to so that it can be deployed as an Application; the criteria a Module meets to pass the check that it is ready as an Application are to be defined in the standard together with that check, and until they are, no Module is presented as ready by them.
 
@@ -802,8 +802,8 @@ The rail switches spaces: from the top the Lazurio logo (Dashboard), search (⌘
 
 ### 0186 — A Team's access to a Module is the live GitHub grant
 
-- **Status:** in force; the amendments of 2026-11-05 by 0231 and of 2026-11-06 by 0232 are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-04 (amended 2026-11-05 by 0231 and 2026-11-06 by 0232)
-- **Related:** 0023, 0041, 0185, 0194, 0230, 0231, 0232, F37
+- **Status:** in force; the amendments of 2026-11-05 by 0231 and of 2026-11-06 by 0232 are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-04 (amended 2026-11-05 by 0231 and 2026-11-06 by 0232; terms by 0265 on 2026-12-27)
+- **Related:** 0023, 0041, 0185, 0194, 0230, 0231, 0232, 0265, F37
 
 Which Teams reach a Module is decided by the live grant on GitHub; `teams` in the Organization manifest is only the default when a Module is created (`lazurio module create --teams`) and a layout declaration, not an access authority. The Dashboard changes the grant (Organization settings → Modules, or Module access from Apps) with the acting person's own rights through a narrow GitHub app, Lazurio Administration Access, whose one-time user token it discards after the change, so GitHub's audit names the person and neither the Lazurio for GitHub app nor the Team broker can change access. A Steward's switch, a maintainer's under 0231, is a request that an Admin approves (0230), and an Admin's switch is its own approval. Under 0231 Lazurio Auth becomes the authority for Teams, module access and maintainers, and the GitHub grant is derived from it with the acting Admin's own rights and read back, so that a change made directly on GitHub shows as a mismatch rather than a second authority; until then the live GitHub grant decides as above. The shell writes the person's favourite Modules and last Environment to their Lazurio account through the Environment's gateway with the person's token, limited to a fixed list of paths under `/.lazurio/account/`; the Dashboard knows which Environment asks from a signed token, never from a header, and the Launchpad, apps and agents never see the token. Several Environments of one Team are named in order of creation (Team <name>, Team <name> 2 and so on), and an Organization's Admin may rename any Environment.
 
@@ -868,8 +868,8 @@ A Remote Environment under full memory slows down but does not freeze and stays 
 
 ### 0196 — Module data: the Environment's ceiling, narrowing in the app, and a verified identity that is not a key
 
-- **Status:** in force; the amendment of 2026-11-05 by 0231 is decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-10 (amended 2026-11-05 by 0231)
-- **Related:** 0035, 0171, 0177, 0192, 0198, 0203, 0231, F46
+- **Status:** in force; the amendment of 2026-11-05 by 0231 is decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-10 (amended 2026-11-05 by 0231; terms by 0265 on 2026-12-27)
+- **Related:** 0035, 0171, 0177, 0192, 0198, 0203, 0231, 0265, F46
 
 Lazurio controls entry to a Module's application (application admin, application user or no entry, 0231) and passes it who came and with which application role through its module kit, while what each person may do inside is the Organization's own rules in its code and data, for which Lazurio offers a recommended practice that the Organization may adopt or redefine. Data are reached by the Environment, not by a person: the Organization's Admin gives the Environment its data access through the vault (the Environment's ceiling, 0198 and 0203), the Launchpad hands a Module only the secrets it declares, a capability only some Environments have is declared as `optional_secrets`, and the Modules of all Organizations on one Environment run under its single account as one trust domain. Whoever has the whole Environment has root and works with the whole ceiling, whoever has only an app sees the part the Organization's rules allow, narrowed by the Module's server on every request including APIs, downloads, WebSockets and direct URLs, and this narrowing is a service of the Environment's operator, not isolation against them; where it must hold against the operator, an Organization-run app or a store that verifies identity itself serves the data. Inside the Environment that statement comes from the Environment's gateway and holds as far as the Environment does (0231); an identity for use outside the Environment is signed by Lazurio Auth, never by the Environment, is short-lived, valid for one exact Environment and app and never a key to data. Either way a Module with restricted rights always has a server part and the browser never gets access to its store. The Module's architect chooses repository-db or a database (a database when the ceiling must differ between Environments within one data set, personal data must be deletable, an outside service writes, writes are many, or people from several Environments work on the same data at once), and the agent explains this trade-off and recommends one. The repository-db draft stays shared per Environment, a person with restricted rights sees only changes to records they can access, and only someone who sees the whole draft may Publish it.
 
@@ -1088,8 +1088,8 @@ The full decision is internal to the HumanAndMachine-ai Organization. Its public
 
 ### 0221 — Guest Modules: an Organization may host another Organization's Module in its workspace
 
-- **Status:** in force; deployment in progress · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-30 (amended 2026-10-31, 2026-11-21 and 2026-11-22)
-- **Related:** 0041, 0186, 0217, 0219, F67
+- **Status:** in force; deployment in progress · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-30 (amended 2026-10-31, 2026-11-21, 2026-11-22 and, for its terms, by 0265 on 2026-12-27)
+- **Related:** 0041, 0186, 0217, 0219, 0265, F67
 
 An Organization may host a Module of another, home Organization as a shared Module: it is mounted in the host's workspace under `workspace/<HomeOrganization>_GEN3/<repository>`, with repository-db data under `…/db`, its slot in the host's `modules.manifest.json` carries `home_organization` and the home repository's remote, and the home Organization's folder has its own README.md and AGENTS.md saying that these Modules belong to another Organization. The root CLI and the Platform clone and update shared Modules with the user's own rights, relate their identity to the home Organization and never run them as the host's applications, and changes go by pull request to the home repository under the home Organization's rules, review and Publication. Hosting changes no owner, visibility or grant: access follows live GitHub rights (0186), nothing is copied between Organizations, a person without access to the home repository does not get the shared Module, client Organizations' data are never shared this way, and the folders of shared Modules are the only exception to the flat `workspace/` (0041).
 
@@ -1173,8 +1173,8 @@ Until Lazurio carries requests, an agent files a request as an issue in the Orga
 
 ### 0231 — Access in an Organization: Owner, Admin and members; module access and maintainers; application admins and users
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-05 (names amended by 0234 on 2026-11-08) · **Amended:** 2026-11-17 (by 0249), 2026-12-07 (Module Contributor merge and separate publication)
-- **Related:** 0021, 0023, 0060, 0062, 0146, 0175, 0186, 0192, 0195, 0196, 0228, 0230, 0232, 0234, 0239, 0249, F40
+- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-05 (names amended by 0234 on 2026-11-08) · **Amended:** 2026-11-17 (by 0249), 2026-12-07 (Module Contributor merge and separate publication), 2026-12-27 (terms by 0265)
+- **Related:** 0021, 0023, 0060, 0062, 0146, 0175, 0186, 0192, 0195, 0196, 0228, 0230, 0232, 0234, 0239, 0249, 0265, F40
 
 Access in an Organization has three levels, and every text, product screen and agent names a role together with its level, by the names of 0234: admin and user never stand alone. At the level of the Organization there are the Organization Owner, who owns the GitHub Organization and gets no access to Environments by that alone (0228), the Organization Admin (0228), and every other person, an Organization Member, whose possibilities follow from the accesses below. At the level of a Module there are the Module Contributor, who has the right to the Module's source code, builds the Module and runs it on their own Environment, and the Module Maintainer, whose source-review and merge rights follow 0232; production publication is separate and is governed by 0249; the Module Reader of 0232 reads it and changes nothing, and none of them is an Organization role. At the level of an application there are the Application Admin and the Application User. Builder, Steward and User are no longer Organization roles (0062): in earlier entries Builder reads as a Module Contributor, Steward as a Module Maintainer and the Organization User as an Organization Member who is no Module Contributor, and identifiers and machine values such as `--role builder|steward` are renamed only by their own migration (0234). The bare word user keeps the meaning of 0175, the person agents work for, and an agent asked to make someone an admin or a user without the level asks which one is meant: the Organization or which application.
 
@@ -1186,8 +1186,8 @@ A Module learns who came and with which role only from Lazurio's module kit, who
 
 ### 0232 — Access to a Module has levels, an Organization Admin locks a Module, and a lost grant removes the Environment's copy
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4; removing a copy GEN4 · **Decided:** 2026-11-06 (amended 2026-11-06: one overview, a level covers the Module's data, a level for one person; names by 0234 on 2026-11-08; merging a reviewed own pull request clarified on 2026-12-07 by 0249) · **Amended:** 2026-12-17 (responsibility for a Module)
-- **Related:** 0103, 0186, 0192, 0230, 0231, 0234
+- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4; removing a copy GEN4 · **Decided:** 2026-11-06 (amended 2026-11-06: one overview, a level covers the Module's data, a level for one person; names by 0234 on 2026-11-08; merging a reviewed own pull request clarified on 2026-12-07 by 0249) · **Amended:** 2026-12-17 (responsibility for a Module), 2026-12-27 (terms by 0265)
+- **Related:** 0103, 0186, 0192, 0230, 0231, 0234, 0265
 
 A Team's access to a Module has levels, the Module roles of 0234, shown in the Dashboard, each of them a live GitHub grant until 0231 is deployed. Where a Module's repository can have branch rules, no access is no grant of the Team, the Module Reader is `pull`, the Module Contributor is `push` and the Module Maintainer is `maintain`. The Module Reader reads a Module and changes nothing. `triage` and `admin` are shown and never rewritten. The write stays that of 0186: an Organization Admin's choice uses the one-time token, and a request names the level (0230).
 
@@ -1236,8 +1236,8 @@ A person may keep their own files at the top level of their Folder beside the na
 
 ### 0234 — The names of access roles: one vocabulary for every text, screen and agent
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-08 (amended by 0228 on 2026-11-13) · **Amended:** 2026-11-15, 2026-11-17 (by 0249), 2026-11-18, 2026-12-17 (Module Maintainer and publication)
-- **Related:** 0062, 0156, 0169, 0175, 0186, 0192, 0216, 0228, 0231, 0232, 0239, 0245, 0247, 0249
+- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-08 (amended by 0228 on 2026-11-13) · **Amended:** 2026-11-15, 2026-11-17 (by 0249), 2026-11-18, 2026-12-17 (Module Maintainer and publication), 2026-12-27 (by 0265: the roles of an Application's repository)
+- **Related:** 0062, 0156, 0169, 0175, 0186, 0192, 0216, 0228, 0231, 0232, 0239, 0245, 0247, 0249, 0265
 
 Every role of access has one name in each language and one identifier, and every text, product screen, agent instruction, document and new identifier uses them. A Czech text uses only the Czech names and an English text only the English ones, never a mix; the identifier is the same in both. A role is a term: it starts with a capital letter and always names its level.
 
@@ -1246,13 +1246,15 @@ Every role of access has one name in each language and one identifier, and every
 | Organization | Vlastník Organizace | Organization Owner | `organization-owner` | the owner role of the GitHub Organization (GitHub's `admin` organization role) and the `Owner` role of the Organization's authority client in Lazurio Auth |
 | Organization | Admin Organizace | Organization Admin | `organization-admin` | the `organization-admin` role in Lazurio Auth (0228); until it is deployed, the appointment by which an Organization Owner names the Admin (0245), and never the Owner role itself |
 | Organization | Člen Organizace | Organization Member | `organization-member` | membership in Lazurio Auth, which needs no GitHub account (0192, 0231); until 0231 is deployed, the live membership of the GitHub Organization |
-| Module | Čtenář modulu | Module Reader | `module-reader` | GitHub `pull` |
-| Module | Přispěvatel modulu | Module Contributor | `module-contributor` | GitHub `push` where the repository can have branch rules |
-| Module | Správce modulu | Module Maintainer | `module-maintainer` | GitHub `maintain`, or `push` where the repository cannot have branch rules (0232) |
+| Repository of an Application | Čtenář Repozitáře Aplikace | Repository Reader | `repository-reader` (was `module-reader`) | GitHub `pull` |
+| Repository of an Application | Přispěvatel Repozitáře Aplikace | Repository Contributor | `repository-contributor` (was `module-contributor`) | GitHub `push` where the repository can have branch rules |
+| Repository of an Application | Správce Repozitáře Aplikace | Repository Maintainer | `repository-maintainer` (was `module-maintainer`) | GitHub `maintain`, or `push` where the repository cannot have branch rules (0232) |
 | Application | Admin aplikace | Application Admin | `application-admin` | the module kit's `appRole: "admin"` |
 | Application | Uživatel aplikace | Application User | `application-user` | the module kit's `appRole: "user"` |
 | Environment | Přidělený uživatel | Assigned User | `environment-assigned-user` | the `environment-assignee` role in Lazurio Auth |
 | Environment | servisní vstup | service entry | `environment-service-entry` | the `environment-service` role in Lazurio Auth, and the Organization Admin's entry (0228) |
+
+Since 0265 the three roles of source code are roles of the Application's repository. Below and in other entries a Module Reader, a Module Contributor and a Module Maintainer are the same three roles under their earlier names. The former identifiers stay valid until their own migration.
 
 The Organization Owner owns the GitHub Organization, appoints and removes Organization Admins and gets no access to Environments by that alone (0228). The Organization Admin manages the Organization's members, Teams, accesses and Environments. Every other person is an Organization Member. A Module Reader reads a Module's source and changes nothing. A Module Contributor builds the Module and proposes changes. A Module Maintainer may also merge into protected `main` under the repository rules. See 0232 for who is responsible and 0249 for the separate permission to publish. A person without a Module role has no access to the Module. What an Application Admin and an Application User may do is the Organization's rule in the Module's code (0231). Without any setting, the Application Admins are the Organization Admin and, in a development version, whoever has the whole Environment where it runs (0231). A Module role also gives an application role (0249): a Module Reader is an Application User and a Module Contributor or Module Maintainer an Application Admin, unless the Organization Admin switched that automatic entry off for the application; anyone else has an application role only by a grant to them, their Team or the whole Organization. The Assigned User is the person a Work Environment is assigned to (0216). Service entry is a kind of entry, not a role: entry to an Environment for someone other than its Assigned User. The Organization Admin has it to every Environment of the Organization by the role (0228), and anyone else has it only when it is granted for one Environment.
 
@@ -1264,7 +1266,7 @@ These names end and are not used for roles: Builder, Steward and Organization Us
 
 **Who performs the Admin's acts, the integrator and the server operator (amended 2026-11-18).** Only an appointed Organization Admin performs the Admin's administrative acts; an Organization Owner who wants to perform them appoints themselves an Admin (0245). The transitional rule by which an active Organization Owner performed them until the role in Lazurio Auth was deployed has ended, and the Owner role never stood in for the Admin role for access. Two parties get one name each and are not roles. The integrator ("integrátor") is whoever introduces Lazurio into an Organization and administers it there; it holds the Organization Admin role only by an Owner's appointment and only until it hands the role over to a person of the Organization (0245). The server operator ("provozovatel serverů") is Lazurio where it runs an Organization's servers; it holds no role in the Organization. Neither word is another name for the Organization Admin, and "Lazurio's operator" in earlier texts means the server operator.
 
-**Module and Application (amended 2026-11-15 and by 0249 on 2026-11-17).** Texts for people use two terms with one link, a Module ("Modul") and an Application ("Aplikace"), as 0249 defines them: the Module is the source code and data in the Organization's repositories, given by the Module roles (0232), and the Application is its released version at `https://<application>.<organization>.lazurio.app`, without source code, used with the Application User or Application Admin role (0231, 0239). Whoever has the Module has its Application; access to the Application gives no access to the Module. The app a Module runs in an Environment is its development version ("vývojová verze"), a term for the people who build the Module. A Module points to its Application and the Application names its Module, and managing who uses an Application is not presented as access to a Module. "Organization Module" ("Modul Organizace"), "Organization Application" ("Aplikace Organizace"), "a module's application" ("aplikace modulu") and "production application" ("produkční aplikace") end in texts for people; in earlier texts the last three mean the Application or, for an app on an Environment, its development version.
+**Module and Application (amended 2026-11-15 and by 0249 on 2026-11-17; replaced by 0265 on 2026-12-27).** Since 0265 there is one term, an Application, and its repository. Until a text is changed, it uses two terms with one link, a Module ("Modul") and an Application ("Aplikace"), as 0249 defines them: the Module is the source code and data in the Organization's repositories, given by the Module roles (0232), and the Application is its released version at `https://<application>.<organization>.lazurio.app`, without source code, used with the Application User or Application Admin role (0231, 0239). Whoever has the Module has its Application; access to the Application gives no access to the Module. The app a Module runs in an Environment is its development version ("vývojová verze"), a term for the people who build the Module. A Module points to its Application and the Application names its Module, and managing who uses an Application is not presented as access to a Module. "Organization Module" ("Modul Organizace"), "Organization Application" ("Aplikace Organizace"), "a module's application" ("aplikace modulu") and "production application" ("produkční aplikace") end in texts for people; in earlier texts the last three mean the Application or, for an app on an Environment, its development version.
 
 ### 0235 — Names in `lazurio.io`: one shared DNS project, a challenge zone for each server, one writer of address records
 
@@ -1597,8 +1599,10 @@ The product owner decided this on 2026-12-20; the record is kept in the developm
 
 ### 0249 — Module and Application: two terms for people, every Module with an app becomes an Application, and its development version stays in the Environment
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-17 · **Amended:** 2026-11-22, 2026-11-25 (Pracovat and Stavět), 2026-12-06 (the release branch; the STAGING label and the Environment's branch), 2026-12-07 (explicit production publication), 2026-12-09 (STAGING and DEV of `app/v4` over a synthetic database); 2026-12-09 (which version a tile opens: the Module's manifest); 2026-12-09 (Buddy knows the window and works through the Application's tools); 2026-12-17 (Application tiles and connections in Integrations), 2026-12-17 (delegated publication), 2026-12-18 (activation in Integrations followed by guidance from Chat), 2026-12-27 (skills of the Organization)
-- **Related:** 0146, 0162, 0171, 0172, 0180, 0192, 0195, 0205, 0209, 0225, 0231, 0232, 0234, 0239, 0245, 0248, 0252, 0254
+- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-11-17 · **Amended:** 2026-11-22, 2026-11-25 (Pracovat and Stavět), 2026-12-06 (the release branch; the STAGING label and the Environment's branch), 2026-12-07 (explicit production publication), 2026-12-09 (STAGING and DEV of `app/v4` over a synthetic database); 2026-12-09 (which version a tile opens: the Module's manifest); 2026-12-09 (Buddy knows the window and works through the Application's tools); 2026-12-17 (Application tiles and connections in Integrations), 2026-12-17 (delegated publication), 2026-12-18 (activation in Integrations followed by guidance from Chat), 2026-12-27 (skills of the Organization), 2026-12-27 (by 0265: one term, an Application)
+- **Related:** 0146, 0162, 0171, 0172, 0180, 0192, 0195, 0205, 0209, 0225, 0231, 0232, 0234, 0239, 0245, 0248, 0252, 0254, 0265
+
+*Since 0265 (2026-12-27) there is one term, an Application: what this entry calls a Module is the Application with its repository, and what it calls an Application is that Application's production version. The rules below hold with that reading.*
 
 People are told about two things only, a Module and an Application. A **Module** ("Modul") is the source code and data of one module in the Organization's repositories; whoever has the Module in their Environment has its full context and works on it with agents, and the Module roles of 0232 give access to it. An **Application** ("Aplikace") is what people open at `https://<application>.<organization>.lazurio.app` with their Lazurio account, without the source code, served by the Organization's application host of 0239. The app that a Module runs in an Environment, at the Environment's own address, is the Application's **development version** ("vývojová verze"): the state of `main` (0195), not necessarily the version people have in the Application, used by the people who build the Module and by their agents to try and check a change; its address is an internal link for them, a staging of `main`. Texts for people no longer say "Organization Module", "Organization Application", "a module's application" or "production application"; a text for builders names the development version where the difference matters. Identifiers, deployed values, command names and stored fields keep their names (0234).
 
@@ -1965,8 +1969,8 @@ Reports of security vulnerabilities in Lazurio are received by Lazurio's product
 
 ### 0261 — A personal module is the same module as an Organization's: one person, no production, and a planned move into an Organization
 
-- **Status:** decided, implementation in progress · **Applies to:** GEN4 · **Decided:** 2026-12-05 · **Amended:** 2026-12-06
-- **Related:** 0051, 0091, 0153, 0171, 0207, 0239, 0245, 0247, 0249, F36, F52
+- **Status:** decided, implementation in progress · **Applies to:** GEN4 · **Decided:** 2026-12-05 · **Amended:** 2026-12-06, 2026-12-27 (terms by 0265)
+- **Related:** 0051, 0091, 0153, 0171, 0207, 0239, 0245, 0247, 0249, 0265, F36, F52
 
 A Personal Environment works for its person as an Organization of one would, with the person as the administrator of that one Environment, but it is not an Organization. Its Personalspace stays the person's private repository on their own account (0051, 0091). No GitHub Organization, Organization Admin, Team or second root is created for it, and it always serves exactly one person. Working together is what Organizations are for.
 
@@ -2029,3 +2033,49 @@ Routine Lazurio, Folder and T3 Code updates run inside each Environment, OS secu
 **What it amends.** Amends 0205 by allowing an organization-hosted stateless self-hosted runner inside a closed network alongside the GitHub-hosted runner; amends 0209 by scoping Server Services to GEN4 Proxmox servers and omitting them in GEN5; amends 0239 by allowing an Organization's application host in GEN5 to run on a standalone customer-supplied VM behind corporate VPN without Proxmox port forwarding, without a tailnet for Application users and without Server Services; amends 0246 by allowing a closed self-hosted Headscale tailnet with embedded DERP inside an Organization's perimeter with zero outbound traffic to external DERP servers.
 
 **What runs today.** GEN4 runs on Proxmox servers; GEN5 is decided and tracked in the development Organization's Mission Control, not yet deployed. The product owner decided this on 2026-12-11.
+
+### 0265 — One term, an Application: "Module" ends, and access is to the Application or to its repository
+
+- **Status:** decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-12-27 · **Amended:** 2026-12-28 (order of the change; Applications that cannot be opened)
+- **Related:** 0171, 0186, 0196, 0221, 0231, 0232, 0234, 0249, 0261
+
+People did not know what a Module is and how it differs from an Application. The word ends everywhere: in product screens, documentation and instructions for agents, and also in files, commands, APIs and stored records, in every Organization. What was called a Module is an **Application**, and its source code is the **repository of the Application**.
+
+**The vocabulary.** A Czech text uses only the Czech names and an English text only the English ones.
+
+| Czech | English | What it is | Until now |
+| --- | --- | --- | --- |
+| Aplikace | Application | one piece of an Organization's work: what people open, with its repository, data, skills and accesses | a Module and its Application |
+| Repozitář Aplikace | repository of the Application | its source code | a Module's repository |
+| Datový repozitář Aplikace | data repository of the Application | the data it keeps in a repository | a Module's data repository |
+| produkční verze | production version | the version people open at the Organization's address (PROD in 0249) | an Application |
+| vývojová verze | development version | the version that runs in an Environment (STAGING and DEV in 0249) | an app of a Module |
+| nasdílená Aplikace | shared Application | an Application of another Organization in the workspace (0221) | a shared or guest Module |
+| osobní Aplikace | personal Application | a person's own Application in their Personal Environment, without production (0261) | a personal module |
+| Přístup do Aplikace | access to the Application | entry to its interface, as an Application User or an Application Admin | the same |
+| Přístup do Repozitáře Aplikace | access to the repository | the source code, as a Repository Reader, a Repository Contributor or a Repository Maintainer (0234) | access to a Module |
+| balíček | package | one runnable package of an Application, for example `app/v2` beside `app/v3`; a term for the people who build it | an item of `apps` |
+
+**An Application that cannot be opened.** A repository that runs nothing, such as data, exports or tools only (V0 in 0249), is an Application too. It is listed among all the other Applications with a note that it cannot be opened. As everywhere, a person sees only the Applications they have access to.
+
+**What is no Application.** The Organization's root repository, its `infra` and its Mission Control data are not Applications, as they were no Modules. The word stays where it means something else: a module of a programming language and the name of other software. Past records keep their wording.
+
+**Skills and access.** A skill belongs to an Application or to the Organization (0249, point 11). Access is given to the Application or to its repository, and the two stay separate: the first never gives the source code. Whoever has the repository enters the Application as 0249 says. This decision changes no one's access, no rule of who may give it and no owner of data.
+
+**How the change is made.** The order is fixed, and each step is verified before the next one starts:
+
+1. A missing or unknown file never stops a running Application. An Application is retired only when that is said.
+2. This decision and its vocabulary.
+3. Texts for people. Commands, files and stored values keep their names.
+4. Every part of Lazurio reads both the old and the new names and still writes the old ones.
+5. The files of the Organizations are converted one by one, first Lazurio's own. The way back is tried beforehand. An Organization is converted only when everything that reads its files knows the new names.
+6. The stored records of access in Lazurio Auth are converted one Organization at a time, whole or not at all. Everyone's effective access is the same before and after; otherwise the conversion is taken back.
+7. The old names are removed once it is measured that nothing reads or writes them any more, not even a version one may return to.
+
+The conversion of customers' Organizations, step 6 and step 7 each wait for a separate consent of the product owner. The conversion of names is no part of the move of an Organization to GEN4.
+
+**Names for machines.** An old name never gets a new meaning. A new name that something already uses differently is not taken. The deployed identifiers keep their values until their own migration (0234), and a missing list of packages stays different from an empty one.
+
+**Reading earlier entries.** In every earlier entry a Module is the Application with its repository, a Module role is the role of the same level in the repository (0234), and an Application at the Organization's address is the production version. Those entries are not rewritten word by word. This decision replaces the pair of terms of 0249 and amends the terms of 0171, 0186, 0196, 0221, 0231, 0232, 0234 and 0261. Their rules hold.
+
+**What runs today.** Texts, files and commands still say Module. The product owner decided this on 2026-12-27 and confirmed the order on 2026-12-28; the literal wording is in this decision's pull request.
