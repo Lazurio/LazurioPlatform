@@ -1793,7 +1793,7 @@ shipped at the time.
   → Questions say why a question in a message fails and how to ask the user to do something. For
   the update request, `AGENTS.md` keeps that „Aktualizuj“ is the consent, and the steps (tools,
   every checkout, missing modules, the report) are a bullet of the update section of
-  `manual/troubleshooting.md`. For open questions, `AGENTS.md` keeps filing without asking, the
+  `manual/troubleshooting.md`. For open problems, `AGENTS.md` keeps filing without asking, the
   clean-up before filing, the public repository clause and the limits of the mandate, and the
   manual keeps when to stop and that an issue is not a plan.
 - **The budget.** The generated `AGENTS.md` stays under 32 KiB with the longest custom voice,
@@ -2027,12 +2027,14 @@ one Machine).
 
 ### F14: issues, review findings and missing rights
 
-- **Open questions go to GitHub Issues and do not stop the work (2026-09-28, decision 0163).**
-  An agent files an open technical problem, uncertainty or finding it cannot resolve at once as
-  a GitHub Issue in the exact owning repository without asking first, after a duplicate check
-  and after removing secrets, Personalspace and Organization content outside its boundary. It
-  continues with everything that does not depend on the answer and stops only where it cannot
-  continue safely or the decision is the user's. It does not close, assign or prioritize issues
+- **Open problems go to GitHub Issues and do not stop the work (2026-09-28, decision 0163).**
+  An agent files a real defect, or an obstacle that outlives its task, as a GitHub Issue in the
+  exact owning repository without asking first, after a duplicate check and after removing
+  secrets, Personalspace and Organization content outside its boundary. Since 2026-12-28 (0163,
+  amended by 0264) a question or an uncertainty opens no issue: it goes into the handoff, and
+  when the work depends on it, the agent asks the user. The agent continues with everything that
+  does not depend on the answer and stops only where it cannot continue safely or the decision
+  is the user's. It does not close, assign or prioritize issues
   without instruction; plan, priority and responsibility stay in the Organization's Mission
   Control. Creating an issue is not a Publication that needs the user's mandate. `AGENTS.md`
   states this rule and the next one each in a short paragraph, and `manual/working-here.md` each

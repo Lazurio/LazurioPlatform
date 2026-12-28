@@ -337,7 +337,7 @@ issue it lacks:
    digest is kept.
 3. **A residual check that fails closed.** If any known private value survives,
    `--issue-body` (or `--attachment`) refuses and the agent hands the body to the user
-   (decision 0163; the Folder's `manual/working-here.md`, Open questions).
+   (decision 0163; the Folder's `manual/working-here.md`, Open problems).
 4. **Journal-sized bounds.** 80 lines and 8 KB for the tail; the body under 6 KB so it
    fits a prefilled issue link.
 
@@ -349,7 +349,7 @@ body; it is also part of J6.
 
 Decision 0163 ([decision register](decision-register.md)) lets the agent file an
 issue after a duplicate check and sanitization without asking (the Folder's
-`manual/working-here.md`, Open questions). The user sees what leaves: the page shows the
+`manual/working-here.md`, Open problems). The user sees what leaves: the page shows the
 exact sanitized bundle, and the agent shows the body in the chat in the turn it sends
 it. Closing and prioritizing stay with the user. The product's public repository
 is `Lazurio/LazurioPlatform` (Issues enabled); the Folder's routing names it for

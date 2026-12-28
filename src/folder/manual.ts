@@ -477,8 +477,8 @@ function readOnlyProposal(preset: PresetName): readonly Text[] {
       "- **With push,** take the usual path: a worktree and a pull request (the section Your work, Publication, Release above).",
     ),
     t(
-      "- **Bez práva push** pull request nezkoušej. Do toho repozitáře zapiš issue s návrhem: co se má změnit, proč, a navržený text nebo diff. Duplicity a obsah zkontroluj jako u každého issue; když issue zapsat nejde, platí oddíl o otevřených otázkách výše.",
-      "- **Without push,** do not try a pull request. File an issue in that repository with the proposal: what should change, why, and the proposed text or diff. Check duplicates and content as for every issue; when filing is not possible, the section on open questions above holds.",
+      "- **Bez práva push** pull request nezkoušej. Do toho repozitáře zapiš issue s návrhem: co se má změnit, proč, a navržený text nebo diff. Duplicity a obsah zkontroluj jako u každého issue; když issue zapsat nejde, platí oddíl o otevřených problémech výše.",
+      "- **Without push,** do not try a pull request. File an issue in that repository with the proposal: what should change, why, and the proposed text or diff. Check duplicates and content as for every issue; when filing is not possible, the section on open problems above holds.",
     ),
     t(
       "- **Zmiň ty, kdo ji smí provést,** zjištěné živě z GitHubu, nikdy z paměti ani z pevného seznamu: vlastníky, které CODEOWNERS repozitáře určuje pro dotčené cesty (GitHub použije první z `.github/CODEOWNERS`, `CODEOWNERS` a `docs/CODEOWNERS`, pro každou cestu platí poslední odpovídající řádek); když CODEOWNERS chybí nebo pro dotčené cesty neurčuje nikoho, Vlastníky Organizace (`gh api --paginate \"orgs/<org>/members?role=admin\" --jq '.[].login'`). @zmínka stačí, issue jim nepřiřazuj. Když ani tak nikoho nezjistíš (prázdná odpověď nebo chyba), issue zapiš bez @zmínky a uživateli řekni, že na GitHubu nešlo zjistit, kdo změnu smí provést, ať odkaz na issue předá Adminovi Organizace; nikoho si nedomýšlej.",
@@ -539,8 +539,8 @@ const missingRights: readonly Text[] = [
     "- **When GitHub refuses a push,** never discard the work: keep it committed in the worktree and put the Environment, the worktree path, the branch, the commit and the exact error into the issue. In a Team Environment the brokered identity has narrower rights than a user; it typically lacks a new repository outside the broker's scope or changes under `.github/workflows/`.",
   ),
   t(
-    "- Když zápis issue nejde, postupuj podle oddílu o otevřených otázkách výše.",
-    "- When filing the issue is not possible, follow the section on open questions above.",
+    "- Když zápis issue nejde, postupuj podle oddílu o otevřených problémech výše.",
+    "- When filing the issue is not possible, follow the section on open problems above.",
   ),
 ];
 
@@ -1417,8 +1417,8 @@ function workingHere(
             "- **If the reviewer still insists,** do not start another round; put both positions to the user. Never bypass the review or the branch rules.",
           ),
           t(
-            "- **Nález, který má cenu, ale do PR nepatří,** zapiš jako GitHub Issue podle oddílu o otevřených otázkách níže.",
-            "- **A finding that has value but does not belong in the PR** goes into a GitHub Issue, as the section on open questions below describes.",
+            "- **Nález, který má cenu, ale do PR nepatří,** zapiš jako GitHub Issue podle oddílu o otevřených problémech níže.",
+            "- **A finding that has value but does not belong in the PR** goes into a GitHub Issue, as the section on open problems below describes.",
           ),
           blank,
           same("## Handoff"),
@@ -1514,16 +1514,20 @@ function workingHere(
               : []),
           blank,
           t(
-            "## Otevřené otázky jdou do GitHub Issues a práci nezastavují (decision 0163)",
-            "## Open questions go to GitHub Issues and do not stop the work (decision 0163)",
+            "## Otevřené problémy jdou do GitHub Issues a práci nezastavují (decision 0163)",
+            "## Open problems go to GitHub Issues and do not stop the work (decision 0163)",
           ),
           t(
-            "Když při práci narazíš na otevřený technický problém, nejistotu nebo nález, který nejde hned vyřešit, zapiš ho jako GitHub Issue do přesného owning repozitáře: do veřejného repozitáře produktu `Lazurio/LazurioPlatform` pro samotné Lazurio, do repozitáře Organizace pro obsah Organizace, do repozitáře modulu pro jeden modul. Je to tvůj trvalý mandát: předem se neptáš a URL issue uvedeš v handoffu.",
-            "When your work runs into an open technical problem, an uncertainty or a finding that cannot be resolved right away, file it as a GitHub Issue in the exact owning repository: the product's public repository `Lazurio/LazurioPlatform` for Lazurio itself, the Organization's repository for Organization content, the module's repository for one module. This is your standing mandate: you do not ask first, and you give the issue's URL in the handoff.",
+            "Když při práci narazíš na skutečnou vadu nebo na překážku, která tvůj úkol přežije, zapiš ji jako GitHub Issue do přesného owning repozitáře: do veřejného repozitáře produktu `Lazurio/LazurioPlatform` pro samotné Lazurio, do repozitáře Organizace pro obsah Organizace, do repozitáře modulu pro jeden modul. Je to tvůj trvalý mandát: předem se neptáš a URL issue uvedeš v handoffu.",
+            "When your work runs into a real defect, or an obstacle that outlives your task, file it as a GitHub Issue in the exact owning repository: the product's public repository `Lazurio/LazurioPlatform` for Lazurio itself, the Organization's repository for Organization content, the module's repository for one module. This is your standing mandate: you do not ask first, and you give the issue's URL in the handoff.",
           ),
           t(
-            "- **Před zápisem** vyhledej otevřené i zavřené issue se stejným problémem; ke shodnému přidej komentář s novým důkazem místo nového issue. Odstraň secrets, tokeny, zákaznická data, Personalspace a obsah Organizace mimo její access hranici. Do veřejného repozitáře nikdy nezapisuj obsah konkrétní Organizace. Otevřenou otázku zapiš jako otázku a odděl, co je ověřené a co ne.",
-            "- **Before filing,** search open and closed issues for the same problem; add a comment with the new evidence to a matching one instead of opening another. Remove secrets, tokens, customer data, Personalspace and Organization content outside its access boundary. Never write a specific Organization's content into a public repository. File an open question as a question and separate what is verified from what is not.",
+            "- **Otázka ani nejistota issue nezakládá** (decision 0264). Napiš ji do handoffu: co víš, co ne a čí je to věc. Když na ní práce stojí, zeptej se uživatele.",
+            "- **A question or an uncertainty opens no issue** (decision 0264). Put it into the handoff: what you know, what you do not and whose matter it is. When the work depends on it, ask the user.",
+          ),
+          t(
+            "- **Před zápisem** vyhledej otevřené i zavřené issue se stejným problémem; ke shodnému přidej komentář s novým důkazem místo nového issue. Odstraň secrets, tokeny, zákaznická data, Personalspace a obsah Organizace mimo její access hranici. Do veřejného repozitáře nikdy nezapisuj obsah konkrétní Organizace. Odděl, co je ověřené a co ne.",
+            "- **Before filing,** search open and closed issues for the same problem; add a comment with the new evidence to a matching one instead of opening another. Remove secrets, tokens, customer data, Personalspace and Organization content outside its access boundary. Never write a specific Organization's content into a public repository. Separate what is verified from what is not.",
           ),
           t(
             "- **Issue práci nezastavuje.** Pokračuj na všem, co na odpovědi nestojí. Zastav se jen tam, kde bez odpovědi nejde pokračovat bezpečně nebo kde rozhodnutí patří uživateli.",
@@ -1534,8 +1538,8 @@ function workingHere(
             "- **The mandate covers filing only.** You do not close or prioritize an issue without the user's instruction, and you assign one only where the Organization's `AGENTS.md` hands work over that way, to one assignee, or to escalate missing rights (below). A merge and a deployment remain a Publication and happen only with their consent, a Release only on their explicit instruction or under a standing mandate (the section Your work, Publication, Release).",
           ),
           t(
-            "- **Issue není plán.** Plán, priorita a odpovědnost patří do Mission Controlu Organizace; otevřenou otázku tam místo issue nezapisuj.",
-            "- **An issue is not a plan.** Plan, priority and responsibility belong in the Organization's Mission Control; do not write an open question there instead of an issue.",
+            "- **Issue není plán.** Plán, priorita a odpovědnost patří do Mission Controlu Organizace; otevřený problém tam místo issue nezapisuj.",
+            "- **An issue is not a plan.** Plan, priority and responsibility belong in the Organization's Mission Control; do not write an open problem there instead of an issue.",
           ),
           t(
             "- **Když zápis nejde** (Issues nejsou povolené, účet nemá právo, síť není dostupná nebo si nejsi jistý, že obsah do repozitáře smí), nic neobcházej a nezapisuj ho do jiné Organizace. Vrať uživateli sanitizovaný text issue, přesný cílový repozitář a důvod, proč jsi ho nezapsal.",
@@ -1564,8 +1568,8 @@ function workingHere(
     sensitive
       ? sensitiveKnowledge
       : t(
-          "Rozhodnutí Organizace zapíše vlákno, kde padlo, do jejího plánu přes PR se schválením. Syntéza poznání patří do Knowledgebase, trvalé rozhodnutí mimo plán do decision recordu, plán a jeho stav do Mission Controlu a task ledgerů, otevřený technický problém nebo nejistota do GitHub Issue v přesném owning repozitáři; změna pravidel práce do `AGENTS.md` daného scope. Co se zapisuje do repozitáře, jde vždy jako PR ze svého worktree, do repozitáře, který jen čteš, jako issue s návrhem (výše); GitHub Issue zapisuješ přímo. Chat i soukromá paměť agenta jsou jen cache: co zůstane jen tam, ztratí se. Zapisuj jen relevantní, netajné poznatky, které uživatel do daného úložiště smí umístit; izolace Personalspace a Organizací má vždy přednost. V pochybnosti obsah nekopíruj: zapiš jen issue v jeho scope nebo odkaz na místo, kde je.",
-          "The thread where an Organization decision was made records it in the Organization's plan through an approved PR. Synthesis of what was learned goes to the Knowledgebase, a lasting decision outside a plan to a decision record, a plan and its status to Mission Control and task ledgers, an open technical problem or uncertainty to a GitHub Issue in the exact owning repository; a change of working rules to the `AGENTS.md` of that scope. What is written into a repository always goes as a PR from your worktree, or to a repository you only read as an issue with the proposal (above); a GitHub Issue you file directly. Chat and the agent's private memory are only a cache: what stays there is lost. Write only relevant, non-secret knowledge the user may place in that store; Personalspace and cross-Organization isolation always take precedence. When in doubt, copy no content: file only an issue in its scope or a pointer to where it lives.",
+          "Rozhodnutí Organizace zapíše vlákno, kde padlo, do jejího plánu přes PR se schválením. Syntéza poznání patří do Knowledgebase, trvalé rozhodnutí mimo plán do decision recordu, plán a jeho stav do Mission Controlu a task ledgerů, skutečná vada nebo překážka, která úkol přežije, do GitHub Issue v přesném owning repozitáři; změna pravidel práce do `AGENTS.md` daného scope. Co se zapisuje do repozitáře, jde vždy jako PR ze svého worktree, do repozitáře, který jen čteš, jako issue s návrhem (výše); GitHub Issue zapisuješ přímo. Chat i soukromá paměť agenta jsou jen cache: co zůstane jen tam, ztratí se. Zapisuj jen relevantní, netajné poznatky, které uživatel do daného úložiště smí umístit; izolace Personalspace a Organizací má vždy přednost. V pochybnosti obsah nekopíruj: zapiš jen issue v jeho scope nebo odkaz na místo, kde je.",
+          "The thread where an Organization decision was made records it in the Organization's plan through an approved PR. Synthesis of what was learned goes to the Knowledgebase, a lasting decision outside a plan to a decision record, a plan and its status to Mission Control and task ledgers, a real defect or an obstacle that outlives the task to a GitHub Issue in the exact owning repository; a change of working rules to the `AGENTS.md` of that scope. What is written into a repository always goes as a PR from your worktree, or to a repository you only read as an issue with the proposal (above); a GitHub Issue you file directly. Chat and the agent's private memory are only a cache: what stays there is lost. Write only relevant, non-secret knowledge the user may place in that store; Personalspace and cross-Organization isolation always take precedence. When in doubt, copy no content: file only an issue in its scope or a pointer to where it lives.",
         ),
     blank,
     ...(personalMemoryHere(preset, machine) ? [...brainRules, blank] : []),
