@@ -114,6 +114,8 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     uiCraftClaude,
     ".agents/skills/admin-request/SKILL.md",
     ".claude/skills/admin-request/SKILL.md",
+    ".agents/skills/automate/SKILL.md",
+    ".claude/skills/automate/SKILL.md",
   ]);
   expect(manifestOutputPaths[8]).toEqual([
     "AGENTS.md",
@@ -130,12 +132,17 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     ".claude/skills/admin-request/SKILL.md",
   ]);
   expect(manualPaths).not.toContain("manual/new-module.md" as never);
+  expect(manifestOutputPaths[10]).toEqual(outputPaths);
+  const beforeAutomate = outputPaths.filter(
+    (path) => !path.includes("/automate/"),
+  );
+  expect(manifestOutputPaths[9]).toEqual(beforeAutomate);
   expect(new Set(manifestOutputPaths[7])).toEqual(
-    new Set([...outputPaths, ...retiredOutputPaths]),
+    new Set([...beforeAutomate, ...retiredOutputPaths]),
   );
   expect(new Set(manifestOutputPaths[6])).toEqual(
     new Set([
-      ...outputPaths,
+      ...beforeAutomate,
       ".agents/skills/henry-review/SKILL.md",
       ".claude/skills/henry-review/SKILL.md",
     ]),
@@ -169,8 +176,8 @@ test("the skills are outputs after the manual, one file per harness, and a manif
     standardClaude,
   ]);
   expect(manifestOutputPaths[2]).toEqual(["AGENTS.md", ...manualBeforeSchema6]);
-  expect(instructionManifestSchema).toBe(9);
-  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8, 9]);
+  expect(instructionManifestSchema).toBe(10);
+  expect(folderStateSchemas.manifest).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
 });
 
 test("creation checks the catalog first and routes an existing module to its own checkout on every preset", () => {
@@ -583,7 +590,7 @@ test("the skill has the same sections in both languages on every preset", () => 
   }
 });
 
-test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 adds new-module and schema 4 owns every output", () => {
+test("each manifest recognizes exactly the skills shipped with its schema", () => {
   const digest = "a".repeat(64);
   const digests = (paths: readonly string[]) =>
     Object.fromEntries(paths.map((path) => [path, digest]));
@@ -612,6 +619,11 @@ test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 add
     ],
   ).toBe(digest);
   expect(
+    parseInstructionManifest(manifest(10, outputPaths)).outputs[
+      ".claude/skills/automate/SKILL.md"
+    ],
+  ).toBe(digest);
+  expect(
     parseInstructionManifest(manifest(7, manifestOutputPaths[7])).outputs[
       ".claude/skills/oponentura/SKILL.md"
     ],
@@ -619,7 +631,14 @@ test("a manifest of schema 2 owns exactly AGENTS.md and the manual, schema 3 add
   // Each schema has one set: no skills in a schema 2 manifest, only
   // new-module in a schema 3 manifest, no ui-craft in schema 4, no
   // mechanisms.md, admin.md or admin-request in schema 5, no oponentura in
-  // schema 6, every output in schema 7, and no other schema.
+  // schema 6 and no automate through schema 9.
+  expect(() => parseInstructionManifest(manifest(9, outputPaths))).toThrow();
+  expect(() =>
+    parseInstructionManifest(manifest(10, manifestOutputPaths[9])),
+  ).toThrow();
+  expect(
+    parseInstructionManifest(manifest(9, manifestOutputPaths[9])).schemaVersion,
+  ).toBe(9);
   expect(() => parseInstructionManifest(manifest(2, outputPaths))).toThrow();
   expect(() =>
     parseInstructionManifest(manifest(3, manifestOutputPaths[2])),

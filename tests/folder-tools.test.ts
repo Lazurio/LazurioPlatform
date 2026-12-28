@@ -391,7 +391,7 @@ test("preferences accept the optional tools key and keep it absent when nothing 
   // The optional key needs no new schema version (decision F18).
   expect(folderStateSchemas).toEqual({
     preferences: [2, 3],
-    manifest: [2, 3, 4, 5, 6, 7, 8, 9],
+    manifest: [2, 3, 4, 5, 6, 7, 8, 9, 10],
   });
 });
 
@@ -406,7 +406,7 @@ async function planned(preferencesInput: unknown = stored) {
   return {
     preferences,
     manifest: {
-      schemaVersion: 9,
+      schemaVersion: 10,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
@@ -786,11 +786,11 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-223");
+  expect(instructionTemplateRevision).toBe("base-instructions-224");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
-    schemaVersion: 9,
+    schemaVersion: 10,
     templateRevision: "base-instructions-8",
     outputs: Object.fromEntries(
       outputPaths.map((path) => [path, "c".repeat(64)]),
@@ -810,7 +810,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-223");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-224");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(

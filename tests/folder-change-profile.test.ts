@@ -31,7 +31,7 @@ async function fixture(preferences = current) {
   const outputs = outputDigests(preview.desired);
   return {
     manifest: {
-      schemaVersion: 9,
+      schemaVersion: 10,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
@@ -292,7 +292,7 @@ test("stale, incomplete, incompatible and custom state blocks before inventory",
   // longer matches them is drift.
   const older = {
     ...manifest,
-    schemaVersion: 9,
+    schemaVersion: 10,
     templateRevision: "base-instructions-3",
     outputs: Object.fromEntries(
       outputPaths.map((path) => [path, "c".repeat(64)]),

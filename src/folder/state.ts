@@ -44,16 +44,14 @@ export { stateFields } from "./state-fields";
 // artifact identity so staging can check backward read compatibility.
 export const folderStateSchemas = Object.freeze({
   preferences: Object.freeze([2, 3]),
-  manifest: Object.freeze([2, 3, 4, 5, 6, 7, 8, 9]),
+  manifest: Object.freeze([2, 3, 4, 5, 6, 7, 8, 9, 10]),
 });
 
 // The manifest schema this product writes: every output it renders (decision
 // F14, addenda of 2026-10-14, 2026-10-21, 2026-11-01 and the proposed ones of
-// 2026-11-05 and 2026-11-29). Schemas 2 (the Folder before its skills), 3
-// (`new-module` only), 4 (without `ui-craft`), 5 (without `mechanisms.md`,
-// `admin.md` and `admin-request`), 6 (without `oponentura`) and 7 (the last
-// schema with `oponentura`) stay readable and are upgraded by the next change.
-export const instructionManifestSchema = 9;
+// 2026-11-05 and 2026-11-29). Schema 10 adds automate. The next Folder
+// change upgrades every earlier manifest after verifying its recorded files.
+export const instructionManifestSchema = 10;
 
 // Development schema for the generated-output transaction. Parsing is not proof
 // of custody: a filesystem adapter must establish the state owner's trusted
@@ -208,7 +206,7 @@ export type OutputDigests = Readonly<
 >;
 export type RecordedDigests = Readonly<Partial<Record<OutputPath, string>>>;
 export type InstructionManifest = Readonly<{
-  schemaVersion: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+  schemaVersion: 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10;
   preferenceRevision: number;
   templateRevision: string;
   outputs: RecordedDigests;
@@ -225,10 +223,10 @@ export function isDigest(value: unknown): value is string {
 }
 
 // Schema 8 omitted both Organization skills in Personal Folders.
-// Schema 9 retains only admin-request as an optional pair.
+// Since schema 9, the manifest retains only admin-request as an optional pair.
 function presetManifestPaths(
   input: unknown,
-  schema: 8 | 9 = instructionManifestSchema,
+  schema: 8 | 9 | 10 = instructionManifestSchema,
 ): readonly OutputPath[] {
   const paths = manifestOutputPaths[schema];
   const optional = (path: OutputPath) =>
@@ -403,7 +401,8 @@ export function parseInstructionManifest(input: unknown): InstructionManifest {
     value.schemaVersion !== 6 &&
     value.schemaVersion !== 7 &&
     value.schemaVersion !== 8 &&
-    value.schemaVersion !== 9
+    value.schemaVersion !== 9 &&
+    value.schemaVersion !== 10
   )
     throw new FolderStateUnreadable("unsupported-schema", {
       field: "schemaVersion",
@@ -418,7 +417,9 @@ export function parseInstructionManifest(input: unknown): InstructionManifest {
   try {
     outputs = parseOutputDigests(
       value.outputs,
-      value.schemaVersion === 8 || value.schemaVersion === 9
+      value.schemaVersion === 8 ||
+        value.schemaVersion === 9 ||
+        value.schemaVersion === 10
         ? presetManifestPaths(value.outputs, value.schemaVersion)
         : manifestOutputPaths[value.schemaVersion],
     );

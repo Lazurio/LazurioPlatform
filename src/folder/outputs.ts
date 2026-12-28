@@ -87,12 +87,13 @@ export type ManualPath = (typeof manualEntries)[number]["path"];
 // and its text in `skills.ts`. `module-standard` came from the Lazurio Root
 // (decision F14, addendum of 2026-11-01), `ui-craft`
 // from the addendum of 2026-10-21, `admin-request` from the proposed addendum
-// of 2026-11-05.
+// of 2026-11-05, `automate` from the addendum of 2026-11-20.
 export const skillNames = Object.freeze([
   "new-module",
   "module-standard",
   "ui-craft",
   "admin-request",
+  "automate",
 ] as const);
 export const knownSkillNames = Object.freeze([
   ...skillNames,
@@ -176,6 +177,7 @@ export type RequiredOutputPath = Exclude<OutputPath, OptionalSkillPath>;
 // (proposed addendum of 2026-11-05), names its skills explicitly since schema
 // 7 added `oponentura` (proposed addendum of 2026-11-29). Schema 8 retires it
 // and allows Org-only skill outputs to be absent in a Personal Environment.
+// Schema 9 retires henry-review. Schema 10 adds automate in both harnesses.
 const manualPathsBeforeSchema6 = Object.freeze([
   "manual/lazurio.md",
   "manual/this-machine.md",
@@ -247,8 +249,14 @@ export const manifestOutputPaths = Object.freeze({
   9: Object.freeze([
     "AGENTS.md",
     ...manualPaths,
-    ...skillPaths,
+    ...skillPathsOf([
+      "new-module",
+      "module-standard",
+      "ui-craft",
+      "admin-request",
+    ]),
   ] as OutputPath[]),
+  10: outputPaths as readonly OutputPath[],
 } as const);
 
 export function isOutputPath(value: unknown): value is OutputPath {

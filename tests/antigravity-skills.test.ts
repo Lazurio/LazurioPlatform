@@ -751,7 +751,12 @@ for (const [preset, schema, interrupted] of [
         ];
         const manifestPath = join(folder, ".lazurio", "instructions.json");
         const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
-        const previous = { ...manifest.outputs };
+        // These manifests predate automate. Omit both its digests and files.
+        const previous: Record<string, string> = {};
+        for (const [path, digest] of Object.entries<string>(manifest.outputs)) {
+          if (path.includes("/automate/")) await rm(join(folder, path));
+          else previous[path] = digest;
+        }
         for (const path of manifestOutputPaths[schema]) {
           if (
             schema === 8 &&
@@ -794,6 +799,7 @@ for (const [preset, schema, interrupted] of [
           {
             ...Object.fromEntries(
               skillNames.flatMap((name) => {
+                if (name === "automate") return [];
                 const content =
                   activeProjection[`.agents/skills/${name}/SKILL.md`];
                 return content === undefined ? [] : [[name, content]];
@@ -859,7 +865,7 @@ for (const [preset, schema, interrupted] of [
         const projected = JSON.parse(
           await readFile(antigravitySkillsStatePath(home), "utf8"),
         );
-        expect(updated.schemaVersion).toBe(9);
+        expect(updated.schemaVersion).toBe(10);
         for (const name of names) {
           expect(
             updated.outputs[`.agents/skills/${name}/SKILL.md`],

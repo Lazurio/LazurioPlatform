@@ -322,7 +322,7 @@ async function recorded(
   return {
     preferences,
     manifest: {
-      schemaVersion: 9,
+      schemaVersion: 10,
       preferenceRevision: preferences.revision,
       templateRevision: preview.templateRevision,
       outputs,
