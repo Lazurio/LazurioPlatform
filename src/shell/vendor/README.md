@@ -68,7 +68,7 @@ document.
 
 ## Module stones
 
-Source revision: `ceb620eef70060c343e9f525b5d462f61a705044`. The 23 module icons use the cut lazurite artwork from the design system
+Source revision: `146cce364ecd17c3e79f970a2caa76da59bd6738`. The 27 module icons use the cut lazurite artwork from the design system
 (`content/brand/icons`, 96 × 96 transparent PNG). The previous multicolour
 stones are deprecated. Keep the existing filenames and generic semantic
 selection in `src/shell/stones.ts`. When a file changes, update `stonesRevision`
@@ -78,6 +78,7 @@ there, so browsers load the new drawing at once. The table records the exact sou
 | --- | --- | --- |
 | `stones/automations-96.png` | `content/brand/icons/automations-96.png` | `999d5049da7be2b30e7ff0d30b503b98503dee3e6a2f5f6b6e831c724dd70000` |
 | `stones/brainstorm-96.png` | `content/brand/icons/brainstorm-96.png` | `d70c889fb557e72b9d369e0357a565499d2344c0afbfcb4ccddc4bf149447b7c` |
+| `stones/cash-96.png` | `content/brand/icons/cash-96.png` | `a110052503b94ddbb935f500599fad0337fab4e020d02448fe9ad1ddd33dcd32` |
 | `stones/clients-96.png` | `content/brand/icons/clients-96.png` | `6ef95d2801cda332d16b667cfddf6c849be46a5b6a24f6bf127abd46b0e5df5c` |
 | `stones/content-96.png` | `content/brand/icons/content-96.png` | `60191f22282d814e2015177872f803597f7035ee1b2b740919e4f2c946ec0878` |
 | `stones/deals-96.png` | `content/brand/icons/deals-96.png` | `90f06d94f99c6a978b2fa4e6456cc2d2fee9be4ad15692efe744edab5b5f8db9` |
@@ -94,8 +95,11 @@ there, so browsers load the new drawing at once. The table records the exact sou
 | `stones/presentation-96.png` | `content/brand/icons/presentation-96.png` | `c6a7e97ff8015876daf69282c28187ea1859126364f8dc023cff61ccdc74bdf0` |
 | `stones/pricebook-96.png` | `content/brand/icons/pricebook-96.png` | `2029dd8b11814d48a1a5dffc55a559b28e85a27163adbd7689e855b01f4778ba` |
 | `stones/profitability-96.png` | `content/brand/icons/profitability-96.png` | `d7540c70a6541d9cd5d3b7d6c9bc8b6c7061c82487ba53023a5c459e15de8f0e` |
+| `stones/projects-96.png` | `content/brand/icons/projects-96.png` | `7727ae0d968668a2f91a51f4059cb48744cccf19b008e2ffebddadeee171b532` |
 | `stones/prototypes-96.png` | `content/brand/icons/prototypes-96.png` | `227f40ec3ea0306035b1bfda050c1bed5997cdc0da7ec2098cb7090fb659d8f2` |
+| `stones/schedule-96.png` | `content/brand/icons/schedule-96.png` | `39004fcb92441f3102b712b656d64fe25908145482f9afd903c8c2b1956d4b87` |
 | `stones/settings-96.png` | `content/brand/icons/settings-96.png` | `8e4c940aa512a134640406d822440d32adcace7270a4ae862715212030f2bdd3` |
+| `stones/shifts-96.png` | `content/brand/icons/shifts-96.png` | `dccc29f4ce58b3779b33068c52a9d1c59fd90871569833cda28870bf3cbab23c` |
 | `stones/warehouse-96.png` | `content/brand/icons/warehouse-96.png` | `17baa260ff10257557ae7219d69d30e11e6a1dd1ea62afecde78ea75e0adb71b` |
 | `stones/website-lazurio-96.png` | `content/brand/icons/website-lazurio-96.png` | `c2924168aa160fcd9041f28f7ed000b35ffbb4bc20c48f3b38090c35f87b94c4` |
 | `stones/wiki-96.png` | `content/brand/icons/wiki-96.png` | `c9b188af411ccbb675cec266accc05bcf372739cc4a03d24097c52bd7335237e` |

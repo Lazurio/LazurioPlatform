@@ -600,6 +600,10 @@ const en = {
   appsDescriptionDatasheet: "Structured data and technical source materials.",
   appsDescriptionPricebook: "Price lists, rates, and sales materials.",
   appsDescriptionInvoice: "Invoices, customers, and payment records.",
+  appsDescriptionCalendar: "Events, dates and schedules.",
+  appsDescriptionTime: "Time worked and attendance.",
+  appsDescriptionProject: "Projects and their documents.",
+  appsDescriptionCash: "Cash on hand and its movements.",
   appsDescriptionInstallation: "Customer delivery and related project work.",
   appsDescriptionDashboard: "Company overview, results, and key metrics.",
   appsDescriptionProfitability:
@@ -3148,6 +3152,10 @@ const cs: Record<MessageKey, string> = {
   appsDescriptionDatasheet: "Strukturovaná data a technické podklady.",
   appsDescriptionPricebook: "Ceníky, sazby a obchodní podklady.",
   appsDescriptionInvoice: "Faktury, odběratelé a evidence úhrad.",
+  appsDescriptionCalendar: "Události, termíny a plánování.",
+  appsDescriptionTime: "Odpracovaný čas a docházka.",
+  appsDescriptionProject: "Projekty a jejich podklady.",
+  appsDescriptionCash: "Hotovost a její pohyby.",
   appsDescriptionInstallation:
     "Realizace u zákazníků a návazná projektová práce.",
   appsDescriptionDashboard:

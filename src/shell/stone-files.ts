@@ -4,6 +4,7 @@ import automations from "./vendor/stones/automations-96.png" with {
 import brainstorm from "./vendor/stones/brainstorm-96.png" with {
   type: "file",
 };
+import cash from "./vendor/stones/cash-96.png" with { type: "file" };
 import clients from "./vendor/stones/clients-96.png" with { type: "file" };
 import content from "./vendor/stones/content-96.png" with { type: "file" };
 import deals from "./vendor/stones/deals-96.png" with { type: "file" };
@@ -34,10 +35,13 @@ import pricebook from "./vendor/stones/pricebook-96.png" with { type: "file" };
 import profitability from "./vendor/stones/profitability-96.png" with {
   type: "file",
 };
+import projects from "./vendor/stones/projects-96.png" with { type: "file" };
 import prototypes from "./vendor/stones/prototypes-96.png" with {
   type: "file",
 };
+import schedule from "./vendor/stones/schedule-96.png" with { type: "file" };
 import settings from "./vendor/stones/settings-96.png" with { type: "file" };
+import shifts from "./vendor/stones/shifts-96.png" with { type: "file" };
 import warehouse from "./vendor/stones/warehouse-96.png" with { type: "file" };
 import websiteLazurio from "./vendor/stones/website-lazurio-96.png" with {
   type: "file",
@@ -49,6 +53,7 @@ import wiki from "./vendor/stones/wiki-96.png" with { type: "file" };
 export const stoneFilePaths: Readonly<Record<string, string>> = {
   "automations-96.png": automations,
   "brainstorm-96.png": brainstorm,
+  "cash-96.png": cash,
   "clients-96.png": clients,
   "content-96.png": content,
   "deals-96.png": deals,
@@ -65,8 +70,11 @@ export const stoneFilePaths: Readonly<Record<string, string>> = {
   "presentation-96.png": presentation,
   "pricebook-96.png": pricebook,
   "profitability-96.png": profitability,
+  "projects-96.png": projects,
   "prototypes-96.png": prototypes,
+  "schedule-96.png": schedule,
   "settings-96.png": settings,
+  "shifts-96.png": shifts,
   "warehouse-96.png": warehouse,
   "website-lazurio-96.png": websiteLazurio,
   "wiki-96.png": wiki,
