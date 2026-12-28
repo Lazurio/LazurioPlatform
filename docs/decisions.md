@@ -10014,6 +10014,8 @@ stand on it (Verified, below).
    that Chat shows itself as on a phone, which a frame narrower than its window cannot tell
    by itself; and `fit`, that the screen is one part of a page of Chat. With `fit` the page
    draws no margins and no scrolling and says how tall it is, and the element is as tall.
+   Only `settings` can be such a part, one section of it among Chat's own. Any other screen
+   fills its place and scrolls by itself, with `fit` as without.
 2. **Chat owns the address, the history and the way back.** The page never touches either.
    It asks, Chat changes its own address and sets `at` again. A folder is therefore one step
    of one history, and a reload, a copied link and Back work as everywhere else in Chat.

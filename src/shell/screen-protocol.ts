@@ -84,9 +84,18 @@ const maxHeight = 10_000;
  * - `phone`: it shows itself as on a phone. The page cannot tell it: its
  *   frame is narrower than the window around the app.
  * - `fit`: the screen is one part of a page of the app. It has no margins and
- *   no scrolling of its own, and the element is as tall as what it shows. */
+ *   no scrolling of its own, and the element is as tall as what it shows.
+ *   Only Settings can be one (`screenFits`). */
 export const screenHostFlags = ["compose", "phone", "fit"] as const;
 export type ScreenHostFlag = (typeof screenHostFlags)[number];
+
+/** Whether the screen can be one part of a page of the app (`fit`): Settings,
+ * whose sections stand among the app's own. Any other fills the place it is
+ * given and scrolls by itself, as without the attribute, and its page never
+ * hears of it. */
+export const screenFits = (name: ScreenName | null): boolean =>
+  name === "settings";
+
 type ScreenHostFlags = Readonly<Partial<Record<ScreenHostFlag, true>>>;
 
 const hostFlags = (has: (flag: ScreenHostFlag) => boolean): ScreenHostFlags =>
@@ -314,6 +323,8 @@ export const screenFrameSource = (
  * itself (`screenHostFlags`). */
 export function screenHostMessageOf(
   input: Readonly<{
+    /** Null for a screen this release does not have. */
+    screen: ScreenName | null;
     at: string | null;
     lang: string | null;
     /** The shell document's language, when the element has no `lang`. */
@@ -330,7 +341,9 @@ export function screenHostMessageOf(
     lang: surfaceLanguageOf(input.lang) ?? input.locale,
     dark: input.dark,
     theme: screenTheme(input.role),
-    ...hostFlags(input.has),
+    ...hostFlags(
+      (flag) => input.has(flag) && (flag !== "fit" || screenFits(input.screen)),
+    ),
   };
 }
 

@@ -30,6 +30,7 @@ They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind
 - **A sensitive step gets a tab of its own**, never the frame: a sign-in, a consent, a key or a password, a payment, a removal that cannot be undone. `OwnTab` leads to the Launchpad's page that takes it.
 - **What is missing is seen.** A control that does nothing yet is disabled and has `Unfinished` beside it. Nothing pretends to work.
 - **Use T3's components first**, their sizes and variants as they are. Take over another one by adding it to `upstream.json` and running the script below; do not copy it by hand.
+- **Only Settings can be one part of a page of Chat.** A section of it then draws no margins and no scrolling and says how tall it is (`fitAtom`, `sayHeight`). Another screen that is to be one does the same first and then joins `screenFits` (`src/shell/screen-protocol.ts`); until then it fills its place whatever Chat asks.
 - **A phone is what Chat says it is.** The variant `phone` of `src/styles.css` follows Chat, `sm` and the others the width of the frame, which is narrow in a dialog and in the right panel too. Sizes that Chat itself has on a phone take `phone`.
 - **Icons are Lazurio's** (`<Icon name="…" />`). Lucide only where there is none of ours.
 - **Every text goes through `gt`** and has its Czech translation. Czech speaks to the person formally and without guessing their gender.

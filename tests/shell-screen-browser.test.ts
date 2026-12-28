@@ -1001,6 +1001,48 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a screen that cannot be one part of a page of Chat fills its place though Chat asks it to fit, and so do the words said instead of it",
+  async () => {
+    const fit = () =>
+      it.page(
+        "document.querySelector('lazurio-screen').toggleAttribute('fit', true)",
+      );
+    /** Whether a part of the element takes all of its place. */
+    const fills = (part: string) =>
+      it.page(`(() => {
+        const screen = document.querySelector("lazurio-screen");
+        const place = screen.getBoundingClientRect();
+        const found = screen.shadowRoot.querySelector("${part}").getBoundingClientRect();
+        return place.height > 0 && found.top === place.top && found.height === place.height;
+      })()`);
+    await it.open(`${chat}/files`);
+    await settles(place, "Soubory");
+    await fit();
+    expect(await fills("iframe")).toBe(true);
+
+    it.state.signedIn = false;
+    try {
+      await click(folder);
+      await settles(async () => (await notice()) !== null, true);
+      expect(await fills(".notice")).toBe(true);
+    } finally {
+      it.state.signedIn = true;
+    }
+
+    // One this release does not have is said as tall as its words, where
+    // Chat left the height to the screen.
+    await it.open(`${chat}/nothing-like-this`);
+    await settles(async () => (await notice()) !== null, true);
+    await it.page(
+      "void (document.querySelector('lazurio-screen').style.height = 'auto')",
+    );
+    await fit();
+    expect(await fills(".notice")).toBe(true);
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
   "a late answer does not bring back the theme that another tab has just replaced",
   async () => {
     await it.open(`${chat}/files`);

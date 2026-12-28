@@ -124,7 +124,9 @@ export const shellElementInterface = Object.freeze({
     // what the host says by an attribute that is there or not: `compose`, it
     // opens a new conversation with a text it is given, unsent; `phone`, it
     // shows itself as on a phone; `fit`, the screen is one part of a page of
-    // the host and the element is as tall as what it shows.
+    // the host and the element is as tall as what it shows. Only `settings`
+    // can be one: any other screen fills the place the host gives it, with
+    // `fit` as without.
     "lazurio-screen": Object.freeze([
       "screen",
       "at",

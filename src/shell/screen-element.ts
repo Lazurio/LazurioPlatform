@@ -4,6 +4,7 @@ import {
   acceptScreenPageMessage,
   isDarkScheme,
   type ScreenHostMessage,
+  screenFits,
   screenFrameSource,
   screenHostMessageOf,
   screenMessage,
@@ -22,9 +23,9 @@ import {
 //
 // Attributes (interface v1, additive): `screen` (its name), `at` (the place
 // inside it, absent: its start), `lang`, and those that are there or not:
-// `compose`, `phone` and `fit` (screen-protocol.ts, `screenHostFlags`). The
-// event's `detail` is `{kind: "navigate", at}`, `{kind: "close"}` or
-// `{kind: "compose", text}`.
+// `compose`, `phone` and, for Settings, `fit` (screen-protocol.ts,
+// `screenHostFlags`). The event's `detail` is `{kind: "navigate", at}`,
+// `{kind: "close"}` or `{kind: "compose", text}`.
 //
 // A page that does not answer in time, one of another version and one that
 // lost its session are covered by the element's own words, outside the
@@ -59,10 +60,10 @@ const css = `
 :host([hidden]) { display: none; }
 iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: light; }
 iframe[inert] { visibility: hidden; }
-:host([fit]) iframe { height: var(--shown-height, 150px); }
-:host([fit]) iframe[inert] { display: none; }
-:host([fit]) .notice { position: static; }
+:host([fit]) .fits { height: var(--shown-height, 150px); }
+:host([fit]) .fits[inert] { display: none; }
 .notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font-size: 14px; line-height: 1.5; }
+:host([fit]) .fits ~ .notice, :host([fit]) .notice:only-child { position: static; }
 .notice p { margin: 0; max-width: 44ch; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .actions > * { box-sizing: border-box; display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px solid var(--border, currentColor); border-radius: 8px; background: transparent; color: inherit; font: inherit; text-decoration: none; cursor: pointer; }
@@ -197,6 +198,7 @@ export function screenElement(
     private message(): ScreenHostMessage {
       const styles = getComputedStyle(this);
       return screenHostMessageOf({
+        screen: screenNameOf(this.getAttribute("screen")),
         at: this.getAttribute("at"),
         lang: this.getAttribute("lang"),
         locale: seams.shell()?.locale ?? "en",
@@ -238,6 +240,7 @@ export function screenElement(
       frame.setAttribute("sandbox", screenFrameSandbox);
       frame.setAttribute("referrerpolicy", "no-referrer");
       frame.title = title;
+      frame.classList.toggle("fits", screenFits(name));
       // Whatever the frame now shows has to say who it is: a page that
       // replaced the screen (a refused sign-in) never answers. A page that
       // has not answered yet keeps the time it was given.

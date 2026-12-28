@@ -6,9 +6,11 @@ import {
   isDarkScheme,
   parseScreenHostMessage,
   parseScreenPageMessage,
+  type ScreenName,
   screenFrameSource,
   screenHostMessageOf,
   screenHostOrigins,
+  screenNames,
   screenPagePaths,
   screenPlace,
   screenText,
@@ -105,6 +107,7 @@ describe("the screen protocol", () => {
 
   test("the element's message: the place, the language, dark and known colour roles", () => {
     const message = screenHostMessageOf({
+      screen: "files",
       at: "Smlouvy/2026",
       lang: "cs",
       locale: "en",
@@ -146,6 +149,7 @@ describe("the screen protocol", () => {
     // unusable place is the screen's start.
     expect(
       screenHostMessageOf({
+        screen: "files",
         at: "a\nb",
         lang: null,
         locale: "en",
@@ -187,6 +191,7 @@ describe("the screen protocol", () => {
   test("what the app says of itself: `true` for an attribute it has, nothing for one it has not", () => {
     const says = (...flags: readonly string[]) =>
       screenHostMessageOf({
+        screen: "settings",
         at: null,
         lang: "cs",
         locale: "cs",
@@ -210,6 +215,27 @@ describe("the screen protocol", () => {
       compose: true,
       phone: true,
     });
+  });
+
+  test("only Settings hears that it is one part of a page of the app", () => {
+    const hears = (screen: ScreenName | null) => {
+      const { compose, phone, fit } = screenHostMessageOf({
+        screen,
+        at: null,
+        lang: "cs",
+        locale: "cs",
+        dark: false,
+        has: () => true,
+        role: () => "",
+      });
+      return { compose, phone, fit };
+    };
+    for (const screen of [...screenNames, null])
+      expect(hears(screen)).toEqual({
+        compose: true,
+        phone: true,
+        fit: screen === "settings" ? true : undefined,
+      });
   });
 
   test("each side hears only the other: its frame on the page's origin, its parent on the Chat's", () => {

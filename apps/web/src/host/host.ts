@@ -30,7 +30,8 @@ export const composeAtom = Atom.make(false).pipe(
 );
 
 /** Whether the screen is one part of a page of Chat: it draws no margins and
- * no scrolling of its own and says how tall it is (`sayHeight`). */
+ * no scrolling of its own and says how tall it is (`sayHeight`). Only a
+ * screen of `screenFits` ever hears it. */
 export const fitAtom = Atom.make(false).pipe(
   Atom.keepAlive,
   Atom.withLabel("host:fit"),
