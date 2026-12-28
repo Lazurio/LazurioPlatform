@@ -30,6 +30,7 @@ import { LaunchpadStartRefused } from "../src/launchpad/start-check";
 import { appsTheme } from "../src/launchpad/theme-view";
 import { readFolderCatalog } from "../src/organizations/catalog";
 import { parseShell, type ShellSetup } from "../src/shell/contract";
+import { stonesRevision } from "../src/shell/stones";
 import { environmentThemeCss } from "../src/shell/theme";
 import { shellThemeOf } from "../src/theme/palettes";
 import type { ToolRunner } from "../src/tools/status";
@@ -465,7 +466,7 @@ posixTest(
       }
       for (const path of [
         "/.lazurio/fonts/inter-tight-latin-wght-normal.woff2",
-        "/.lazurio/stones/deals-96.png",
+        `/.lazurio/stones/deals-96.png?v=${stonesRevision}`,
       ]) {
         const asset = await fetch(`${base}${path}`, { headers: valid });
         await asset.arrayBuffer();

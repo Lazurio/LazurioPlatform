@@ -477,7 +477,7 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   and the rail showed it as "Osobní". A personal Environment still belongs to no
   Organization. Tests: `tests/shell.test.ts`.
 - **Routes.** `/.lazurio/shell.js`, `/.lazurio/fonts/<file>` and
-  `/.lazurio/stones/<file>` beside the page's routes (`src/launchpad/page.ts`);
+  `/.lazurio/stones/<file>` (addressed with `?v=<digest of the drawings>`) beside the page's routes (`src/launchpad/page.ts`);
   `/.lazurio/shell.json`, `/.lazurio/prompts/<id>`, `/api/organizations/<org>/owner`,
   `/api/organizations/<org>/modules/<module>/maintain` and `/api/chat/prompt-handoff`
   in the server after admission (`src/launchpad/server.ts`, producer
