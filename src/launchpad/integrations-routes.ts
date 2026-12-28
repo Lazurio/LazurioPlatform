@@ -573,7 +573,7 @@ export function createIntegrationsRoutes(
         const outcome = await sessions.returned(parameters, async (id) => {
           const offers = await input.applications?.(request);
           return (
-            offers?.some((offer) => offer.id === id && offer.mcp === true) ===
+            offers?.some((offer) => offer.id === id && offer.mcp !== false) ===
             true
           );
         });

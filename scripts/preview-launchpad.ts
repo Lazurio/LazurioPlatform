@@ -1741,7 +1741,6 @@ const previewAccount = {
             name: "Deals",
             url: "https://deals.example.lazurio.app",
             role: "admin",
-            mcp: true,
           },
         ],
       }

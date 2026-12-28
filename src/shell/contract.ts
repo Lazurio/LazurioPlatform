@@ -994,14 +994,12 @@ export type AccountApplication = Readonly<{
   url: string;
   /** The person's application role there (decision 0234). */
   role: "admin" | "user";
-  /** The source's statement that the Application serves an MCP server at
-   * `<url>/mcp` (plan LZD-0037), taken from the Application's one source of
-   * truth (the Dashboard's producer, HumanAndMachine-ai/Dashboard#557). Apps
-   * offers to connect it only where its own probe also finds the
-   * Application's host admitting MCP sign-in for that origin; the probe
-   * cannot see behind the gateway, so a wrong statement shows after sign-in
-   * as a connection without tools (until the gateway answers `/mcp` only for
-   * an Application that declares it, HumanAndMachine-ai/Machines#1382). */
+  /** The source's optional statement that the Application serves MCP at
+   * `<url>/mcp`. A missing value is unknown: the current account producer
+   * omits Auth's null hint. Unless explicitly false, the host's probe may
+   * offer sign-in. Only a verified get_app_context answer from the selected
+   * connection proves a working Application connection; the probe sees the
+   * gateway and cannot establish whether the Application behind it has MCP. */
   mcp?: boolean;
 }>;
 
