@@ -70,12 +70,14 @@ describe("the screen protocol", () => {
       expect(screenPlace(wrong)).toBeNull();
   });
 
-  test("the page's messages: ready with its version, navigate with a place, close, changed and unavailable", () => {
+  test("the page's messages: ready with its version, navigate with a place, close, changed, its height and unavailable", () => {
     for (const message of [
       { type: "lazurio-screen:ready", version: 1 },
       { type: "lazurio-screen:navigate", at: "Smlouvy" },
       { type: "lazurio-screen:close" },
       { type: "lazurio-screen:changed" },
+      { type: "lazurio-screen:height", height: 1 },
+      { type: "lazurio-screen:height", height: 10_000 },
       { type: "lazurio-screen:unavailable" },
     ]) {
       expect(parseScreenPageMessage({ ...message, extra: "x" })).toEqual(
@@ -91,6 +93,11 @@ describe("the screen protocol", () => {
       { type: "lazurio-screen:ready" },
       { type: "lazurio-screen:navigate" },
       { type: "lazurio-screen:navigate", at: "a\nb" },
+      { type: "lazurio-screen:height" },
+      { type: "lazurio-screen:height", height: "148" },
+      { type: "lazurio-screen:height", height: 0 },
+      { type: "lazurio-screen:height", height: Number.NaN },
+      { type: "lazurio-screen:height", height: 10_001 },
       { type: "lazurio-screen:host", at: "", lang: "cs" },
     ])
       expect(parseScreenPageMessage(wrong)).toBeNull();
@@ -102,7 +109,7 @@ describe("the screen protocol", () => {
       lang: "cs",
       locale: "en",
       dark: true,
-      compose: false,
+      has: () => false,
       role: (name) =>
         name === "--foreground"
           ? " #fff "
@@ -143,13 +150,13 @@ describe("the screen protocol", () => {
         lang: null,
         locale: "en",
         dark: false,
-        compose: false,
+        has: () => false,
         role: () => "",
       }),
     ).toMatchObject({ at: "", lang: "en", theme: {} });
   });
 
-  test("compose: a text for a new conversation, only from a page whose app takes it", () => {
+  test("compose: a text for a new conversation", () => {
     const longest = "x".repeat(16_384);
     for (const text of ["a", " ", "Řádek\n\tdruhý 🙂", longest]) {
       expect(screenText(text)).toBe(text);
@@ -175,24 +182,34 @@ describe("the screen protocol", () => {
       expect(
         parseScreenPageMessage({ type: "lazurio-screen:compose", text }),
       ).toBeNull();
+  });
 
-    const says = (compose: boolean) =>
+  test("what the app says of itself: `true` for an attribute it has, nothing for one it has not", () => {
+    const says = (...flags: readonly string[]) =>
       screenHostMessageOf({
         at: null,
         lang: "cs",
         locale: "cs",
         dark: false,
-        compose,
+        has: (flag) => flags.includes(flag),
         role: () => "",
       });
-    expect(says(true).compose).toBe(true);
-    expect(parseScreenHostMessage(says(true))).toEqual(says(true));
-    expect(says(false)).not.toHaveProperty("compose");
-    // Anything but `true` is an app that does not take it.
-    for (const compose of [false, "true", 1, null])
-      expect(
-        parseScreenHostMessage({ ...says(false), compose }),
-      ).not.toHaveProperty("compose");
+    const plain = says();
+    for (const flag of ["compose", "phone", "fit"]) {
+      expect(says(flag)).toEqual({ ...plain, [flag]: true });
+      expect(parseScreenHostMessage(says(flag))).toEqual(says(flag));
+      expect(plain).not.toHaveProperty(flag);
+      // Anything but `true` is an app that does not say it.
+      for (const wrong of [false, "true", 1, null])
+        expect(parseScreenHostMessage({ ...plain, [flag]: wrong })).toEqual(
+          plain,
+        );
+    }
+    expect(says("compose", "phone")).toEqual({
+      ...plain,
+      compose: true,
+      phone: true,
+    });
   });
 
   test("each side hears only the other: its frame on the page's origin, its parent on the Chat's", () => {

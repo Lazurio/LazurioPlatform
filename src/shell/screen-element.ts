@@ -5,6 +5,7 @@ import {
   isDarkScheme,
   type ScreenHostMessage,
   screenFrameSource,
+  screenHostFlags,
   screenHostMessageOf,
   screenMessage,
   screenNameOf,
@@ -21,8 +22,8 @@ import {
 // link are the app's as everywhere else in it.
 //
 // Attributes (interface v1, additive): `screen` (its name), `at` (the place
-// inside it, absent: its start), `lang`, and `compose` (there or not: the app
-// opens a new conversation with a text it is given). The event's `detail` is
+// inside it, absent: its start), `lang`, and those that are there or not
+// (`screenHostFlags`): `compose`, `phone` and `fit`. The event's `detail` is
 // `{kind: "navigate", at}`, `{kind: "close"}` or `{kind: "compose", text}`.
 //
 // A page that does not answer in time, one of another version and one that
@@ -50,11 +51,17 @@ export const screenReadyMs = 5000;
 export const screenFrameSandbox =
   "allow-scripts allow-same-origin allow-forms allow-downloads allow-popups allow-popups-to-escape-sandbox";
 
+// A browser puts an opaque ground under a page whose colour scheme is not that
+// of its frame: a white one, until the page has heard that Chat is dark. The
+// page starts light, so the frame is light too and lets Chat show through.
 const css = `
 :host { display: block; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
 :host([hidden]) { display: none; }
-iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; color-scheme: light; }
 iframe[inert] { visibility: hidden; }
+:host([fit]) iframe { height: var(--shown-height, 150px); }
+:host([fit]) iframe[inert] { display: none; }
+:host([fit]) .notice { position: static; }
 .notice { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; font-size: 14px; line-height: 1.5; }
 .notice p { margin: 0; max-width: 44ch; text-wrap: balance; }
 .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
@@ -108,7 +115,7 @@ export function screenElement(
   seams: ScreenElementSeams,
 ): CustomElementConstructor {
   return class LazurioScreen extends HTMLElement {
-    static observedAttributes = ["screen", "at", "lang", "compose"];
+    static observedAttributes = ["screen", "at", "lang", ...screenHostFlags];
     private readonly root: ShadowRoot;
     private frame: HTMLIFrameElement | null = null;
     private source: string | null = null;
@@ -187,7 +194,7 @@ export function screenElement(
         lang: this.getAttribute("lang"),
         locale: seams.shell()?.locale ?? "en",
         dark: isDarkScheme(styles.colorScheme, this.scheme.matches),
-        compose: this.hasAttribute("compose"),
+        has: (flag) => this.hasAttribute(flag),
         // The document's text size: the page's own root takes it.
         role: (name) =>
           name === "font-size"
@@ -329,6 +336,9 @@ export function screenElement(
           return;
         case screenMessage.changed:
           if (this.ready) seams.reread();
+          return;
+        case screenMessage.height:
+          frame.style.setProperty("--shown-height", `${message.height}px`);
       }
     }
 

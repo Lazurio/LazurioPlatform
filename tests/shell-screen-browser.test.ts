@@ -19,6 +19,7 @@ import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import { bootElementId } from "../src/launchpad/boot";
 import { startLaunchpad } from "../src/launchpad/server";
+import { webFilesPath } from "../src/launchpad/web-build";
 import { parseMachineContext } from "../src/machine/context";
 import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 import {
@@ -308,6 +309,20 @@ async function world() {
       return evaluate(expression, executionContextId);
     },
     open: (url: string) => send("Page.navigate", { url }),
+    /** The colour that a person sees at a point of the window. */
+    async seen(x: number, y: number) {
+      const { data } = (await send("Page.captureScreenshot", {
+        clip: { x, y, width: 1, height: 1, scale: 1 },
+      })) as { data: string };
+      return evaluate(`fetch("data:image/png;base64,${data}")
+        .then((answer) => answer.blob())
+        .then(createImageBitmap)
+        .then((picture) => {
+          const canvas = new OffscreenCanvas(1, 1).getContext("2d");
+          canvas.drawImage(picture, 0, 0);
+          return canvas.getImageData(0, 0, 1, 1).data.join();
+        })`);
+    },
     /** Whether the browser may use what it loaded before. */
     async caches(allowed: boolean) {
       await send("Network.enable");
@@ -465,6 +480,66 @@ test.skipIf(!runs)(
     }
   },
   60_000,
+);
+
+test.skipIf(!runs)(
+  "until a screen has Chat's look, a dark Chat shows through it and nothing light flashes",
+  async () => {
+    const code = Promise.withResolvers<void>();
+    it.state.late = async (path) => {
+      if (path.endsWith(".js") && path.startsWith(webFilesPath))
+        await code.promise;
+    };
+    await it.caches(false);
+    try {
+      await it.open(`${chat}/files`);
+      // The page and its stylesheet are there, the code that asks Chat is not.
+      await settles(
+        () => it.frame("getComputedStyle(document.body).overflow"),
+        "hidden",
+      );
+      expect(
+        await it.frame("document.documentElement.hasAttribute('data-dressed')"),
+      ).toBe(false);
+      const [inside, beside] = (await it.page(`(() => {
+        const { left, top, bottom } = document.querySelector("lazurio-screen").getBoundingClientRect();
+        return [[left + 20, top + 200], [left + 200, bottom + 10]];
+      })()`)) as [[number, number], [number, number]];
+      const around = await it.seen(...beside);
+      expect(await it.seen(...inside)).toBe(around as string);
+      code.resolve();
+      await settles(() => it.seen(...inside), "1,2,3,255");
+    } finally {
+      code.resolve();
+      it.state.late = async () => {};
+      await it.caches(true);
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
+  "a screen looks as on a phone and in the neutral look exactly while Chat says so",
+  async () => {
+    await it.open(`${chat}/settings?at=theme`);
+    const look = () =>
+      it.frame(`(() => {
+        const card = document.querySelector("[data-slot=settings-group]");
+        return [getComputedStyle(card).borderRadius, document.documentElement.hasAttribute("data-lazurio-neutral")];
+      })()`);
+    await settles(look, ["12px", false]);
+    await it.page(`(() => {
+      document.querySelector("lazurio-screen").toggleAttribute("phone", true);
+      document.documentElement.style.setProperty("--lazurio-button", "#dce7ff");
+    })()`);
+    await settles(look, ["23px", true]);
+    await it.page(`(() => {
+      document.querySelector("lazurio-screen").toggleAttribute("phone", false);
+      document.documentElement.style.removeProperty("--lazurio-button");
+    })()`);
+    await settles(look, ["12px", false]);
+  },
+  30_000,
 );
 
 test.skipIf(!runs)(
@@ -882,6 +957,47 @@ test.skipIf(!runs)(
     await settles(() => it.page("language"), "cs");
   },
   60_000,
+);
+
+test.skipIf(!runs)(
+  "a screen that is one part of a page of Chat is as tall as what it shows, also when that changes",
+  async () => {
+    await it.open(`${chat}/settings?at=theme`);
+    await it.page(`(() => {
+      const screen = document.querySelector("lazurio-screen");
+      screen.style.height = "auto";
+      screen.toggleAttribute("fit", true);
+    })()`);
+    const tall = () =>
+      it.page("document.querySelector('lazurio-screen').offsetHeight");
+    const fits = () =>
+      settles(
+        async () =>
+          (await tall()) ===
+          (await it.frame(
+            "Math.ceil(document.querySelector('main')?.getBoundingClientRect().height)",
+          )),
+        true,
+      );
+    const stones = "[...document.querySelectorAll('[role=radio]')]";
+    await settles(() => it.frame(`${stones}.length > 1`), true);
+    await fits();
+    const before = (await tall()) as number;
+    await press(`${stones}.find((stone) => stone.ariaChecked !== "true")`);
+    await settles(
+      () => it.frame("document.querySelector('main [role=status]').innerText"),
+      "Uloženo.",
+    );
+    await fits();
+    expect(await tall()).toBeGreaterThan(before);
+    try {
+      await it.size(390);
+      await fits();
+    } finally {
+      await it.size(1280);
+    }
+  },
+  30_000,
 );
 
 test.skipIf(!runs)(

@@ -3,9 +3,15 @@
 @import "./index.css";
 
 /* A screen stands where one of Chat's own pages would. Those lay a plain
-   background over the grain of the body, so a screen goes without it too. */
+   background over the grain of the body, so a screen goes without it too.
+   Until Chat says its look there is none at all: its own light one would
+   flash in a dark Chat. */
 body {
   background-image: none;
+}
+html:not([data-dressed]),
+html:not([data-dressed]) body {
+  background: none;
 }
 
 /* Inter from the Environment (`/.lazurio/fonts`), the family T3's stack names. */
@@ -32,10 +38,33 @@ body {
 }
 
 :root {
-  --folder: var(--primary);
+  --folder: color-mix(in oklab, var(--primary), white 20%);
 }
-.dark {
-  --folder: color-mix(in oklab, var(--primary), white 42%);
+
+/* Lazurio's own steps between Tailwind's, by the names they have in Chat. The
+   font size and the radius are registered in lib/utils.ts too. */
+@theme inline {
+  --text-row: 0.8125rem;
+  --text-row--line-height: calc(1.25 / 0.8125);
+  --radius-tile: 1.4375rem;
+}
+
+/* Chat's neutral look, as its own stylesheet has it where no role of a theme
+   covers it. The colour of the Environment stays on buttons and accents. */
+[data-lazurio-neutral] {
+  & [data-slot="button"].bg-primary {
+    --primary: var(--lazurio-button);
+    --primary-foreground: #152239;
+
+    &:is(:hover, [data-pressed]) {
+      background-color: var(--lazurio-button-hover);
+    }
+  }
+
+  /* Cards of Settings. */
+  & .bg-card\/40 {
+    background-color: var(--card);
+  }
 }
 
 /* What is said only when it takes a while, so that a quick answer does not
@@ -46,6 +75,23 @@ body {
     from {
       opacity: 0;
     }
+  }
+}
+
+/* Chat shows itself as on a phone. Its stylesheet asks the window; a screen's
+   own is only the frame, so Chat says it. */
+@custom-variant phone (&:is([data-phone] *));
+
+/* iOS zooms the page into any field under 16px on focus, on a phone on its
+   side too. */
+@media (pointer: coarse) {
+  [data-phone]
+    :is(
+      input:not([type="checkbox"], [type="radio"], [type="file"]),
+      textarea,
+      select
+    ) {
+    font-size: max(16px, 1em);
   }
 }
 

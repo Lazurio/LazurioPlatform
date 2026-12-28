@@ -55,7 +55,7 @@ function Profiled({
       <Voice key={reading.value.voice.locale} saving={saving} />
       <MessageApproval saving={saving} />
       <OwnInstructions saving={saving} />
-      <p className="px-3 text-xs text-muted-foreground sm:px-4">
+      <p className="px-4 text-xs text-muted-foreground phone:px-4.5 phone:text-sm">
         {gt`Applies to new conversations. Permissions and open threads stay as they are.`}
       </p>
     </>

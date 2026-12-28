@@ -1,9 +1,15 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
-import { type ComponentType, useEffect, useRef } from "react";
+import {
+  type ComponentType,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useRef,
+} from "react";
 import { Notice } from "~/components/Notice";
 import { SettingsPageContainer } from "~/components/settings/settingsLayout";
-import { placeAtom } from "~/host/host";
+import { fitAtom, placeAtom, sayHeight } from "~/host/host";
 import { AccountSection } from "./AccountSection";
 import { AgentsSection } from "./AgentsSection";
 import { DevicesSection } from "./DevicesSection";
@@ -27,6 +33,7 @@ const sections: Readonly<Record<string, ComponentType>> = {
 export default function SettingsScreen() {
   const gt = useGT();
   const place = useAtomValue(placeAtom);
+  const fit = useAtomValue(fitAtom);
   const page = useRef<HTMLDivElement>(null);
   const before = useRef(place);
 
@@ -42,15 +49,38 @@ export default function SettingsScreen() {
   // Settings open on their first section.
   const at = place === "" ? "start" : place;
   const Section = Object.hasOwn(sections, at) ? sections[at] : undefined;
-  return (
+  const section =
+    Section === undefined ? (
+      <Notice>{gt`Settings do not have this section.`}</Notice>
+    ) : (
+      <Section />
+    );
+  return fit ? (
+    <Fitted key={place} ref={page}>
+      {section}
+    </Fitted>
+  ) : (
     <main className="h-full">
       <SettingsPageContainer key={place} ref={page} tabIndex={-1}>
-        {Section === undefined ? (
-          <Notice>{gt`Settings do not have this section.`}</Notice>
-        ) : (
-          <Section />
-        )}
+        {section}
       </SettingsPageContainer>
+    </main>
+  );
+}
+
+/** A section that is one part of a page of Chat: it has no margins and no
+ * scrolling of its own, and the frame is as tall as it is. */
+function Fitted({
+  ref,
+  children,
+}: Readonly<{
+  ref: RefObject<HTMLDivElement | null>;
+  children: ReactNode;
+}>) {
+  useEffect(() => (ref.current ? sayHeight(ref.current) : undefined), [ref]);
+  return (
+    <main ref={ref} tabIndex={-1} className="outline-none">
+      {children}
     </main>
   );
 }

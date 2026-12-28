@@ -52,7 +52,7 @@
     },
     "src/components/settings/settingsLayout.tsx": {
       "upstream": "4489795d73fc53f67606344fcc14c0993762d4ecaaa5dcd6df6ce7deab81dbeb",
-      "why": "The section, the row and the page as T3 draws them. T3's file also carries its settings' scopes, policies and search, which need its router and server state."
+      "why": "The section, the row and the page as Chat draws them: T3's with Lazurio's sizes on a computer and on a phone. T3's file also carries its settings' scopes, policies and search, which need its router and server state."
     }
   }
 }
