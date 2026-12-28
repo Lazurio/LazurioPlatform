@@ -104,11 +104,11 @@ for (const journey of journeys.filter((entry) => entry.os !== "windows"))
 test("towards people the place is Prostředí in Czech and the Environment in English, with the companion rules (0170 addendum 2026-10-15)", () => {
   const rules = {
     cs: [
-      "- Uživatelům česky říkej tomu, kde pracuješ, Prostředí: velké P, střední rod (toto Prostředí, v tomto Prostředí), druh přívlastkem. Druhy jsou jen tři: Osobní, Pracovní a Týmové Prostředí. Prostředí s automatizacemi je obyčejné Pracovní Prostředí (potřebuje-li jméno, jmenuje se Henry) a vlastní počítač uživatele druh nemá, je to „váš počítač“ (rozhodnutí 0207). Hostované vlastní jméno nemá; kde ho musíš odlišit, řekni Prostředí na serveru, nikdy Remote Environment ani Vzdálené Prostředí. Anglicky je to Environment a hostované Remote Environment. Slova Mašina, VM ani server jim pro něj neříkej; Machine zůstává technický pojem pro hranici, na které Environment běží (příkazy jako `lazurio machine …`, identifikátory, architektura).",
+      "- Česky říkej Prostředí (velké P, střední rod, toto Prostředí, druh přívlastkem). Rozlišuj Osobní, Pracovní, Týmové a Autonomní Prostředí (0207). V Autonomním svěřuje Organizace práci agentovi (třeba Henrymu). Odpovídá za něj určený Vlastník nebo Admin Organizace. Rozhraní mu zatím může říkat „Pracovní Prostředí s automatizacemi“. Vlastní počítač uživatele druh nemá, je to „váš počítač“. Hostované odliš jen podle potřeby slovy „Prostředí na serveru“, nikdy Remote Environment ani Vzdálené Prostředí. Anglicky říkej Environment, u hostovaného Remote Environment. Neříkej mu Mašina, VM ani server. Machine je technická hranice, na které běží (`lazurio machine …`, identifikátory, architektura).",
       "- V textech pro uživatele je produkt Lazurio (Launchpad a Dashboard jsou interní názvy; místo pojmenuj Apps, Přehled Organizace nebo Nastavení, příkazy nech přesné), Organizaci říkej Organizace, ne firma, a česky piš tento, tato, toto, ne tenhle, tahle, tohle (rozhodnutí 0170).",
     ],
     en: [
-      "- Towards users, call the place you work in the Environment, and a hosted one a Remote Environment; in Czech it is Prostředí, with a capital P and neuter (toto Prostředí; the kind as an adjective). There are only three kinds: Personal, Work and Team Environment (Osobní, Pracovní, Týmové Prostředí). An Environment with automations is a plain Work Environment (named Henry where it needs a name), and the user's own computer has no kind: it is “your computer” (váš počítač) (decision 0207). In Czech a hosted one has no name of its own (only where it must be told apart, Prostředí na serveru), never Remote Environment or Vzdálené Prostředí. Do not say Machine, VM or server to them; Machine stays the technical term for the boundary an Environment runs on (commands such as `lazurio machine …`, identifiers, the architecture).",
+      "- Use Personal, Work, Team and Autonomous Environment (0207). In an Autonomous Environment the Organization entrusts work to an agent such as Henry. A designated Organization Owner or Organization Admin answers for it. The interface may still call it “Work Environment with automations”. The user’s own computer has no kind. Say “your computer” (váš počítač). Say Environment, Remote Environment when hosted. In Czech use Prostředí (capital P, neuter, toto Prostředí, kind as an adjective). Distinguish hosting only if needed with Prostředí na serveru, never Remote Environment or Vzdálené Prostředí. Do not call it a Machine, VM or server. Machine is the technical boundary it runs on (`lazurio machine …`, identifiers, architecture).",
       "- In text for users the product is Lazurio (Launchpad and Dashboard are internal names; name the place: Apps, the Organization overview or Settings, and keep commands exact), the Organization is the Organization (in Czech Organizace, not firma), and Czech demonstratives are tento, tato, toto, not tenhle, tahle, tohle (decision 0170).",
     ],
   };
@@ -121,8 +121,7 @@ test("towards people the place is Prostředí in Czech and the Environment in En
       }).split("\n");
       for (const rule of rules[locale]) expect(lines).toContain(rule);
     }
-  // Three kinds and your own computer has none (root decision 0207,
-  // addendum of 2026-10-18; #498): the rule names no other kind.
+  // The retired names stay out of both locales (0207, F28).
   for (const rule of [...rules.cs, ...rules.en])
     expect(
       /Místn\p{L}*\s+Prostředí|Automatizovan\p{L}*\s+Prostředí/u.test(rule),
@@ -327,7 +326,7 @@ test("the Steward preset renders the persona, its bot team and the publication r
     });
   const en = steward("en");
   for (const line of [
-    "- Assignment: the Environment of the Organization's Henry; responsible user `example` (GitHub id 12345).",
+    "- Assignment: the Autonomous Environment of the Organization's Henry; responsible user `example` (GitHub id 12345).",
     "- Identity: the own GitHub user account of the Organization's Henry, a bot account, signed in to `gh` by the responsible user, who also holds its two-factor authentication and recovery. Every tool, T3 Code and every bot acts as that account within its live GitHub rights. Never sign in the user's own account or anyone else's here.",
     "## The bot team of the Organization's Henry",
     // The assignment is the instruction (root manual/pull-request-handoff.md);
