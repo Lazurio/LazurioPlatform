@@ -1437,6 +1437,13 @@ Application (decided, decision 0249, addendum of 2026-11-22); see
 - **The App's version.** `serverInfo.version` is the App's released version,
   never a fixed number. The server's `instructions` carry the domain's rules
   the agent should know, in the Organization's language.
+- **The Module's skills** (decision 0249, point 11; not built yet). The App's
+  build takes `.agents/skills/<name>/SKILL.md` of the Module, except a skill
+  whose file says it is about building the Module. `instructions` then add only
+  the name of each skill and when to use it, and a `read` tool returns the full
+  text, over `/mcp` and on the page. The full text never goes into
+  `instructions` alone: clients cut them or read only their beginning, and a
+  gateway between the agent and the App need not pass them on.
 - **Lists page.** A list takes an opaque cursor and a limit, so the data layer
   under it can change.
 - **Audit.** Every call writes one line: channel, tool, entry, subject, role,

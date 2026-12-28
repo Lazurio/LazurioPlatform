@@ -645,8 +645,9 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `--lazurio-buddy-right` and `--lazurio-buddy-bottom`, and its addendum of 2026-10-25
   with `--lazurio-buddy-clearance`, declared but no longer written since the addendum
   of 2026-12-09, [Buddy's
-  bubble](#buddys-bubble-decision-f60), and by the addendum of 2026-12-23 with
-  `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below); `tests/shell-interface.test.ts` keeps every
+  bubble](#buddys-bubble-decision-f60), and its addendum of 2026-12-27 with the
+  property `open` of `<lazurio-buddy>` and the event `lazurio-buddy`, and by the
+  addendum of 2026-12-23 with `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below); `tests/shell-interface.test.ts` keeps every
   promised name, the token names a fork may rely on among them.
 - **The language of Apps** ([#1533](https://github.com/Lazurio/LazurioPlatform/issues/1533)).
   On a page that already loads the shell, use the same module URL to subscribe.
@@ -1269,6 +1270,32 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   `tests/shell-buddy-session.test.ts`, `tests/shell-buddy-session-browser.test.ts`.
 - **A host moves it** with `--lazurio-buddy-right` and `--lazurio-buddy-bottom` on its
   `:root` (lengths; the panel follows), or hides it with `hidden`.
+- **A host knows and closes his window** ([F60's addendum of
+  2026-12-27](decisions.md#f60-addendum-of-2026-12-27-a-page-knows-buddys-window-and-closes-it))
+  with the element's property `open` and its event `lazurio-buddy`, for example to keep
+  at most one of Buddy's window and its own open:
+
+  ```js
+  const buddy = document.querySelector("lazurio-buddy");
+  buddy.addEventListener("lazurio-buddy", (event) => {
+    if (event.detail.open) closeOwnWindow();
+  });
+  function openOwnWindow() {
+    // An older v1 script has no `open`.
+    if ("open" in buddy) buddy.open = false;
+    // ...
+  }
+  ```
+
+  `open` is true while the window is in view, as the panel or in full screen, and false
+  without Buddy or while the element is `hidden`. `open = false` closes it, moves no focus
+  and keeps what is written inside. `open = true` is the launcher's click: his origin is
+  asked first, so `open` turns true with the event, and without Buddy nothing happens.
+  A window whose check is still under way is not open yet, so `open = false` does not
+  stop it; the event says when it opens. The event bubbles, is composed and cannot be
+  canceled, and comes after every change of `open`, whoever caused it: the person,
+  Escape, the frame, an explanation the frame asked for (the window steps aside and
+  returns), the page, or Buddy lost. Test: `tests/shell-buddy-window-browser.test.ts`.
 - **No page makes room for it** (F60's addendum of 2026-12-09, #1016): T3 Code's
   composer and every other page keep their own place, and the person moves Buddy off
   what he covers. MausBot's composer still reads `var(--lazurio-buddy-clearance, 0px)`,
@@ -2374,8 +2401,13 @@ status" (with them again and `fresh: true`, read anew), and shows:
   addendum (2) of 2026-10-18); the warning stays in the confirmation of an enable on a
   shared Environment;
 - three groups, **Required**, **Recommended** and **Optional**, in catalog order, each
-  a settings group of rows. A row carries on the left the tool's real name (gh,
-  composio, bitwarden, wacli, gogcli, neon: what an agent says and what is searched for), one
+  a settings group of rows. Tier names use the theme's muted ink at 13 px,
+  weight 500. Status and recovery text keep the same contrast as before.
+  The logo beside each tool uses the same `appMark` as Integrations. The
+  bundled drawings in `src/tools/icons.ts` come from simple-icons (CC0)
+  and the vendors (Composio and the OpenAI Blossom for Codex). Executor
+  has no logo, so it shows its first letter. Beside the logo are the tool's
+  real name (gh, composio, bitwarden, wacli, gogcli, neon), one
   plain sentence on what it is for (root decision 0188; `toolDescription` in
   `tools-view.ts`, a page-only text: the catalog's `activation.purpose` is rendered into
   the agents' generated files and stays as it is) and one line of its state
@@ -2973,6 +3005,11 @@ that link over (F35 point 8).
 the path switch between `~/Documents` (`/files`) and `~/Downloads` (`/downloads`); the
 page and its requests are the same, the API routes carry `place=downloads`, and an upload
 goes to the place it began in.
+
+**List and grid.** The browser remembers the layout under `lazurio.files.layout`
+when storage is available and defaults to the list. Both layouts use the same
+links, rows and incremental rendering. Icons are coloured by filename extension.
+Opening a folder and switching layouts never request file contents.
 
 Pure view logic lives in `src/launchpad/files-view.ts` and is tested without a DOM
 (`tests/files-view.test.ts`); `src/launchpad/files-panel.ts` holds the DOM and renders

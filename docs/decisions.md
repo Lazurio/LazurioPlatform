@@ -2037,6 +2037,8 @@ one Machine).
   Control. Creating an issue is not a Publication that needs the user's mandate. `AGENTS.md`
   states this rule and the next one each in a short paragraph, and `manual/working-here.md` each
   in full, in its own section.
+  Since 2026-12-27 (0163) it assigns one where the Organization's `AGENTS.md` hands work over
+  that way, to one assignee.
 - **Take review findings with judgment (2026-09-28, decision 0163).** A real defect found in
   review is fixed at once. Trivia, speculation about a future change or a widening of the scope
   gets a factual objection on the pull request and a request for a verdict on the unchanged
@@ -2076,8 +2078,9 @@ one Machine).
      empty list, not an error. When the lookup still finds nobody, the agent files the issue
      without a mention and tells the user to pass the link to whoever manages the Organization;
      it never guesses. A mention, not an assignment: the issue mandate of decision 0163 still
-     forbids assigning except to escalate a missing right. The agent tells the user the issue's
-     URL and whom it mentioned. A change already in a worktree goes into the issue as a diff.
+     forbids assigning except to escalate a missing right (and since 2026-12-27 to hand work
+     over, above). The agent tells the user the issue's URL and whom it mentioned. A change
+     already in a worktree goes into the issue as a diff.
   4. **Never around the rights:** no fork, no push to another repository or under another
      identity.
   5. **The Team preset** follows the same rule: the Team's grant may be read only too (the
@@ -15238,6 +15241,37 @@ did not reach it. What follows is Executor's pattern, applied to the memory.
       archive wrote before stay until the person decides; removing them is
       a separate, irreversible step.
 
+**Addendum 2026-12-27 to point 1 (root decisions 0046 and 0169): a
+coordinator's own Brain.** Matěj decided on 2026-12-27 that the coordinator of
+an Organization's Environment has a Brain of its own from the start.
+`lazurio brain` therefore also runs there, and nothing else about the Brain
+moves out of the Personal Environment.
+
+- **Switched on by the coordinator's folder.** `~/Koordinator/coordinator.json`
+  names the vault under the member `personal.gen3.json` uses,
+  `gbrain.repository.github_repo`. It must be a private repository of the
+  Environment's Organization, never the root repository its handover names. No
+  file, or a file that names no vault, leaves the answer `not-personal` as it
+  was. A file that names a vault which cannot be used answers
+  `coordinator-vault`, so a mistake is not taken for a Brain that is off.
+  Taking the file away ends Lazurio's care and removes nothing: the server runs
+  on until a person stops it.
+- **Where.** Only an Environment that one account works in (the assignments
+  `operator` and `automation`). A Team, services, Sensitive or public
+  Environment, one whose handover states no assignment and a person's own
+  computer stay as they were, whatever that file says.
+- **The vault** is a checkout in the coordinator's folder
+  (`~/Koordinator/gbrain`), read and decided on as a person's. A Personalspace
+  is never read for it.
+- **No turn is waited for.** Point 6 waits for Buddy, and there is none. An
+  agent whose call meets a restart gets an error and calls again, as every
+  agent but Buddy does in a Personal Environment.
+- **The Folder's text does not change.** `personalMemoryHere` stays its only
+  gate, so the other agents of that Environment keep the rule that gbrain waits
+  for the user's instruction. They can reach the server Brain in Executor:
+  that the coordinator alone uses it is an instruction, not a permission.
+- **Apps → Brain** stays a page of a Personal Environment.
+
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Machines keep managing GBrain | Machines manage it only on free Environments; the interim installs on paid ones had no manager and no updates; rejected |
@@ -15251,6 +15285,7 @@ Verified by tests:
 - the keys against a stand-in of the admin API (`tests/brain-keys.test.ts`);
 - setup, including the handover mark and the conversation archive switched off: before a new brain's first start, with a short stop only while Buddy is idle, refused and tried again, and carried with copies (`tests/brain-setup.test.ts`);
 - the vault's decision, rebuild and way back (`tests/brain-vault.test.ts`);
+- a coordinator's Brain: every kind of Environment with and without its file, a refused vault, and its own vault instead of a Personalspace's (`tests/brain-coordinator.test.ts`, `tests/brain-vault.test.ts`);
 - the takeover with and without consent, the move, a refused pin, a server that does not stop, a stopped and an interrupted move, and `take-over` printing no key or path (`tests/brain-move.test.ts`);
 - the Launchpad's child process and the server Brain (`tests/brain-at-start.test.ts`);
 - the doctor check (`tests/doctor.test.ts`);
@@ -23198,6 +23233,45 @@ who opens a Module's page straight from a link.
   of `lazurio.io` there, so B5 needs its own way (a partitioned cookie or the Storage Access API),
   decided with B5.
 - Not yet checked live.
+
+### F60 addendum of 2026-12-27: a page knows Buddy's window and closes it
+
+**Why.** A Chat page is to show a second figure with its own window beside Buddy, with at most one
+of the two windows open. Interface v1 said nothing about Buddy's window, so the page looked for the
+launcher's button in the element's shadow root and clicked it (Lazurio/lazurio-chat#73). What the
+bubble draws is not promised (point 6), so any redrawing of the button would break that page.
+
+- **Interface v1 grows** by the property `open` of `<lazurio-buddy>` (`elementProperties` in
+  `interface.ts`) and the event `lazurio-buddy` with `detail: {open}`. Nothing promised is renamed
+  or removed, so the version stays 1. A page meets older v1 scripts too and checks
+  `"open" in element`.
+- **`open`** is true while the window is in view, the panel or full screen. It is false without
+  Buddy and while the host's `hidden` hides the element, and turns true again with the element
+  where the window stayed open.
+- **`open = false`** closes the window as every other close does, the frame and what is written in
+  it kept, but moves no focus: the page has just moved it or is about to. Where the focus was
+  inside the window, the browser returns it to where it was before the window opened.
+- **`open = true`** is the launcher's click with everything it does, the check of his origin
+  included (the addendum of 2026-12-09), so the window may open a moment later or not at all. The
+  browser's question about notices needs the person's gesture, so it is left for the next click
+  where the page sets `open` without one. Without Buddy, or `hidden`, nothing happens.
+- **The same value** does nothing. A window whose check is still under way is not open yet, so
+  `open = false` does not call it off; the event says when it opens.
+- **The event** bubbles, is composed and not cancelable. It follows every change of `open`, after
+  the window is drawn and the focus moved, whoever caused it. The way between the panel and full
+  screen changes nothing. A window that steps aside for an explanation leaves and returns, so it
+  is told twice.
+- **Unchanged:** how the bubble looks, where it stands, his sign and the protocol
+  `lazurio.buddy.*` v1. The frame still never opens the window.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Methods `show()` and `close()` with an attribute for the state | Three names for one fact, and an attribute a host could set would be a second way to open; rejected for one property |
+| A cancelable event before the window opens | The page would decide over the person's click on Buddy; it only needs to know; rejected |
+
+**Verified by** `tests/shell-buddy.test.ts` (when the page hears it and what closing leaves),
+`tests/shell-buddy-window-browser.test.ts` (the real element of the built shell in headless Chrome)
+and `tests/shell-interface.test.ts` (the promised names).
 
 ## F61 — Buddy's chat is a thread of the Environment's shared T3 Code
 
