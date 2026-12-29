@@ -37,57 +37,6 @@ lock and recovery state; simultaneous CLI/Launchpad requests cannot create two w
 UI presentation may differ. No command names, packaging split or new service are selected
 here, and these requirements do not claim an implemented migrator.
 
-## macOS Lazurio Folder compatibility aliases
-
-Development `inspectLegacyPaths` reads only the three named entries beneath an
-explicit canonical, caller-owned home fixture. It reports missing paths, real owned
-directories and direct relative/absolute aliases to the real `Lazurio` directory.
-Foreign/dangling aliases, an aliased canonical Folder, non-directory entries and
-changing observations are refused with a fixed non-content reason. It does not read
-the contents of Organization/Personalspace or any foreign link target. Repeated
-metadata observations detect some intervening changes, not adversarial ABA races.
-
-An `observed` result is inventory, never migration readiness: multiple real trees
-remain separately visible, without selecting, merging or moving one. This adapter
-does not prove population, Git independence, checkpoint validity, process quiescence
-or a held operation lock. Those checks and CLI/Launchpad composition remain required
-before an apply plan exists. Current evidence is synthetic native macOS tests only;
-other platforms are refused before filesystem access.
-The experimental `legacy-paths-inspect --home <fixture>` CLI exposes this same reader.
-Exit 0 means observations are available, not that any migration is approved or safe;
-exit 2 reports a blocked inspection. No ambient home fallback exists.
-
-The target macOS layout has exactly one real Lazurio Folder at `<home>/Lazurio`.
-`<home>/Conglomerate` and `<home>/Conglomerate_GEN3` are compatibility symlinks to
-that folder so historical chats and tools using either absolute path continue to
-resolve the same files. The aliases are not additional Environments, writable replicas
-or evidence that the legacy Conglomerate product meaning is current.
-
-The eventual migration is a shared local-core operation exposed by CLI and Launchpad.
-Folder Factory supplies the owned content contract, not the Git migration plan. Neither this source checkout nor a
-remote Dashboard mutates a Machine directly. macOS is the first explicit adapter;
-Windows and Linux require separate path/link evidence and must not inherit symlink
-assumptions.
-
-Before the first write, inspect all three paths with `lstat`, `readlink` and canonical
-path resolution; inventory nested Git/worktree state and active writers; and identify
-one authoritative populated tree. If more than one distinct real tree contains data,
-the target is occupied, a symlink points elsewhere, or the state is not understood,
-stop with a no-op report. Never merge or recursively copy the trees merely because
-their basenames are recognized.
-
-After a verified checkpoint and quiescence, move the one authoritative real directory
-to `<home>/Lazurio` only when the destination is absent. Validate that canonical Folder
-through Doctor, then create both legacy symlinks. An already-correct symlink is an
-idempotent success. Journal the exact pre-state, move and link operations so interruption
-can resume or report a bounded repair instead of guessing.
-
-Before new writes, rollback may restore the original real basename and remove only
-aliases created by the recorded operation. After new writes, keep the same canonical
-Folder and perform forward repair; never recreate independent copies or discard newer
-work. Do not remove the aliases while supported consumers or historical chat paths may
-still reference them.
-
 ## Common mutation discipline
 
 1. Identify the user, Machine Owner and parent provider or hosting operator boundary. Check
@@ -512,8 +461,7 @@ proof on a faithful fixture; never rewrite arbitrary `.git` pointer text blindly
 
 Matěj selected in-place conversion, not a supported return to the old
 source-working installation. Keep the Lazurio Folder, Organization repositories,
-Personalspace and their worktrees at their existing paths. The separate compatibility
-alias procedure above is not part of this conversion when paths are already correct.
+Personalspace and their worktrees at their existing paths.
 
 The installed CLI/Launchpad core uses the selected profile from its compatible installed
 distribution, previews the exact owned diff and applies it locally. Legacy Git provides
@@ -540,8 +488,8 @@ the separate legacy shared-workshop convergence contract is unaffected.
 An Organization that needs canonical declaration adoption or inventory reconciliation
 must handle that change in its own repository scope and review process. The product
 migration does not create or rewrite Organization manifests to make discovery pass.
-Read-only preflight reports missing or conflicting declarations; a conversion preview
-is neither approval to apply it nor evidence of live provider authority.
+Read-only preflight reports missing or conflicting declarations; it is not evidence
+of live provider authority.
 
 Rehearse any separately authorized Organization conversion on synthetic fixtures,
 preserve the original declarations and work, and verify compatibility with its actual
