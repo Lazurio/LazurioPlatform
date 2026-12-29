@@ -84,10 +84,10 @@ implementation. Isolated shared-core, Folder Factory and profile development may
 before signed distribution, as specified in `docs/acceptance.md`; installed-consumer
 completion still requires all recorded acceptance gates. Installer implementation
 still requires accepted distribution decisions. Test behavior and failure recovery, not source
-text shape or arbitrary file-size limits. Compiling for an OS is not testing on it.
+text shape or arbitrary file-size limits. Compiling for a target is not testing on it.
 
 First transition acceptance requires official installation and real CLI/Launchpad on
-macOS, Windows and Linux plus actual Codex and Claude Code instruction/skill use.
+Linux, the only system Lazurio is installed on (decision 0266), plus actual Codex and Claude Code instruction/skill use.
 Do not equate compilation, prompt text or the preview proof with that acceptance.
 Three parallel worktree tests isolate artifacts, process PATH, fixtures, ports and
 state. They never activate the user's daily installation. Whole-Machine candidate

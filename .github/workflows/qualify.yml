@@ -3,13 +3,11 @@ name: Qualify
 # The qualification of a release candidate (docs/release-cycle.md
 # "Qualification and the canary"):
 #
-#   Release publishes vX.Y.Z-rc.N -> for every qualified target, a disposable
-#   runner per journey downloads THAT tag's published assets, verifies them
-#   and runs one of J1-J7 (J7 on Linux only) -> one evidence line each
-#   (lazurio.qualification.v1)
+#   Release publishes vX.Y.Z-rc.N -> a disposable runner per journey
+#   downloads THAT tag's published assets, verifies them and runs one of
+#   J1-J7 -> one evidence line each (lazurio.qualification.v1)
 #   -> the artifact qualification-<tag>, which the release job of the final
-#   tag vX.Y.Z requires, from a run that succeeded as a whole: the whole check
-#   on macOS at the candidate's commit is part of it.
+#   tag vX.Y.Z requires, from a run that succeeded as a whole.
 #
 # A workflow of its own, started by the Release run (workflow_run), not a job
 # of release.yml: release.yml is the trust entry point of every installed
@@ -79,33 +77,21 @@ jobs:
           echo "tag=$REQUESTED" >> "$GITHUB_OUTPUT"
 
   journey:
-    name: ${{ matrix.journey }} on ${{ matrix.platform.runner }}
+    name: ${{ matrix.journey }} on ubuntu-24.04
     needs: resolve
     if: needs.resolve.outputs.tag != ''
     strategy:
       fail-fast: false
       matrix:
         # A fresh VM per journey: nothing one journey leaves reaches another.
-        platform:
-          - runner: ubuntu-24.04
-            target: linux-x64
-          - runner: macos-15
-            target: darwin-arm64
         journey: [J1, J2, J3, J4, J5, J6, J7]
-        # J7 checks the device kit against a hosted Environment, which is
-        # Linux (#1415); evidence.ts requires it on linux-x64 only.
-        exclude:
-          - platform:
-              runner: macos-15
-              target: darwin-arm64
-            journey: J7
-    runs-on: ${{ matrix.platform.runner }}
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.resolve.outputs.tag }}
-      TARGET: ${{ matrix.platform.target }}
-      RUNNER_LABEL: ${{ matrix.platform.runner }}
+      TARGET: linux-x64
+      RUNNER_LABEL: ubuntu-24.04
       JOURNEY: ${{ matrix.journey }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -145,7 +131,6 @@ jobs:
       # keeps it running without a login session. A manager the runner
       # already runs is reported and restarted with the drop-in.
       - name: A systemd user manager for the isolated HOME (exception)
-        if: runner.os == 'Linux'
         run: |
           uid=$(id -u)
           dropin=/etc/systemd/system/user@$uid.service.d
@@ -176,7 +161,7 @@ jobs:
       # the system's ssh service is never started. journeys.ts installs and
       # adopts everything inside the account.
       - name: A hosted account reached over SSH, for J7 (exception)
-        if: runner.os == 'Linux' && matrix.journey == 'J7'
+        if: matrix.journey == 'J7'
         run: |
           account=lazurio-kit
           sudo useradd --create-home --shell /bin/bash "$account"
@@ -233,13 +218,13 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: qualification-${{ env.TAG }}-${{ matrix.platform.target }}-${{ matrix.journey }}
+          name: qualification-${{ env.TAG }}-${{ env.TARGET }}-${{ matrix.journey }}
           path: ${{ runner.temp }}/evidence/
           if-no-files-found: ignore
           overwrite: true
           retention-days: 7
       - name: Undo the system-level exception
-        if: always() && runner.os == 'Linux'
+        if: always()
         run: |
           uid=$(id -u)
           sudo loginctl disable-linger "$(id -un)" || true
@@ -256,33 +241,6 @@ jobs:
             sudo rm -f /etc/lazurio/lazurio.machine.json
             sudo userdel --force --remove lazurio-kit || true
           fi
-
-  # The whole `bun run check` on macOS at the candidate's commit, as the
-  # nightly run of check.yml does it on main (its comments say why two serial
-  # shards and 15 s). A failed shard fails this run, and the release job of the
-  # final tag accepts only a successful one.
-  macos-tests:
-    name: macOS tests (${{ matrix.shard }}/2)
-    needs: resolve
-    if: needs.resolve.outputs.tag != ''
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2]
-    runs-on: macos-15
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          ref: refs/tags/${{ needs.resolve.outputs.tag }}
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - run: bun install --frozen-lockfile
-      - if: matrix.shard == 1
-        run: bun run check:static
-      - run: bun test --shard=${{ matrix.shard }}/2 --timings=tests/timings.json --timeout=15000
 
   evidence:
     name: Qualification evidence
@@ -322,7 +280,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
           retention-days: 90
-      - name: Every journey ok on every target, for the published bytes
+      - name: Every journey ok, for the published bytes
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir "$RUNNER_TEMP/release" \
             --pattern manifest.json

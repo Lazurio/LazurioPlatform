@@ -1805,20 +1805,13 @@ Module's synthetic data.
 
 ## CI
 
-A Module's CI saves GitHub Actions minutes (decision 0171, addendum of
-2026-10-28):
+Lazurio requires Linux checks for Modules and their templates (0171,
+amended 2026-12-29). A project that targets a person's computer or phone
+chooses and maintains any additional checks for those systems.
 
-- One Linux workflow runs every gate on every pull request and every push to
-  `main`, with `concurrency` (a newer push cancels the older head's run) and
-  `timeout-minutes`.
-- Windows and macOS run in a separate workflow only for pull requests that change
-  the App's code, its migrations, the toolchain or the workflows
-  (`pull_request.paths`), and on request (`workflow_dispatch`): never after a merge
-  to `main`, on a schedule, in a merge queue or for every pull request.
-- A content repository (knowledge base, website) checks on Linux that every path
-  can be checked out on Windows, reading the real names
-  (`git -c core.quotePath=false ls-files`).
-- Steps, action pins and the Bun version are the same on every system.
+- Run all standard gates on Linux on every pull request and every push to
+  `main`. Set `timeout-minutes` and use `concurrency` to cancel superseded
+  runs of the same pull request.
 - A root `package.json` that delegates to the App runs `bun run --cwd app/vN check`,
   never `bun --cwd app/vN run check`: with the global flag first, Bun (1.4.2 to
   1.4.4) prints the usage of `bun run` and exits 0, so CI passes without running a
@@ -1954,7 +1947,7 @@ of the Platform is an issue in this repository, without Organization content.
 | `MS-11` | No absolute paths of a computer, no symlinks created at start, no `modules/` layout | A Module, its App directories and its required slots are never read through a symlink: `src/folder/owned-directory.ts`. The rest: rule only |
 | `MS-12` | `apps[]` matches the directories; at most two App generations | Only declared Apps start and a Module without `apps` does not (`explicit-apps-required`, `src/modules/manifest.ts`); overlapping App directories under the default preparation are refused (`preparation-applications-overlap`, `src/modules/preparation-binding.ts`). Undeclared packages and the number of generations: rule only |
 | `MS-13` | The `check` and `test` scripts exist; `check` runs the tests, in an App with data `validate:data` as well, and the Module's CI runs `check` | Rule only. `lazurio module create` writes them, with `--data` the validation of the data too (`tests/module-scaffold.test.ts`) |
-| `MS-14` | CI saves minutes: a workflow with a Windows or macOS job runs only for `pull_request` with non-empty `paths` and on `workflow_dispatch` | Rule only |
+| `MS-14` | Modules and their templates run the [standard gates](#ci) on Linux for every pull request and push to `main`. Other platforms are up to the project. | Repository workflow and review. No CLI check |
 | `MS-15` | An App with an interface for people registers its tools as WebMCP tools through `registerAgentTools`, from the same server registry as `/mcp`; view tools of the page never change data; each tool is a read, a preparation, a draft or a publication, and every publication is a tool of its own with `destructiveHint` that records who published and by which path ([Tools for agents](#tools-for-agents-mcp-and-webmcp), [Effects and publication](#effects-and-publication)) | Rule only |
 | `MS-16` | An App's tools are defined once on its server and offered through `/mcp` and the page over the same handler; both read who came only through `appAccess`, list only what the role and the writer mode allow, and a publication is a tool of its own with `destructiveHint` that an agent calls on the person's "Publikuj" (LZD-0037, D1) ([One registry, two transports](#one-registry-two-transports), [Effects and publication](#effects-and-publication)) | Rule only |
 | `MS-17` | Every tool registry answers `get_app_context` and refuses with the common reasons (`identity_unavailable`, `forbidden`, `unknown_tool`, `invalid_input`, `not_found`, `record_changed` with `current_revision`, `data_read_only`, `unavailable`, `internal_error`) ([What every App answers](#what-every-app-answers)) | Rule only |

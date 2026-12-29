@@ -4,9 +4,8 @@ name: Release
 #
 #   tag vX.Y.Z[-rc.N] -> check; a final tag also: its candidate was qualified
 #                        (qualify.yml) and passed the canary
-#                     -> build every target on its own runner; a Ring 0
-#                        preview vX.Y.Z-preview.N builds the Linux ones only
-#                        and never waits for macOS (scripts/release-plan.ts)
+#                     -> build every target on its own runner
+#                        (scripts/release-plan.ts)
 #                     -> publish: manifest, ONE Sigstore attestation over the
 #                        manifest, every executable, install.sh and the shell
 #                        artifact, a draft release with everything attached,
@@ -141,9 +140,8 @@ jobs:
           [[ -z "$changed" ]] ||
             refuse "$TAG differs from $candidate outside qualification/ and docs/evidence/: $changed"
           # 4. Its qualification: a successful Qualify run of the default
-          #    branch, which includes the whole check on macOS at the
-          #    candidate's commit, and its evidence, every journey ok on every
-          #    target for the bytes the candidate's release published.
+          #    branch, and its evidence, every journey ok for the bytes the
+          #    candidate's release published.
           gh release download "$candidate" --repo "$GITHUB_REPOSITORY" --pattern manifest.json \
             --dir "$RUNNER_TEMP/candidate"
           artifact=""

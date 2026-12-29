@@ -11,9 +11,8 @@ decision [0145](decision-register.md#0145--the-organization-manifest-compatibili
 ends the compatibility window of the legacy `company.gen3.json`. This repository
 is the contract's authority (decision 0225): this document and the readers that
 apply it.
-What the root repository around the manifests holds, which files Lazurio
-manages in it and how it checks itself is the
-[Organization Root Standard](organization-root-standard.md).
+The [Organization Root Standard](organization-root-standard.md) defines the
+files around these manifests and the checks Lazurio runs on a GEN4 root.
 
 ## Who holds the contract
 
@@ -59,7 +58,7 @@ Organization's readable repositories ([content synchronization](content-sync.md#
 The verification stays with every source, the Dashboard included.
 Shape validation is neither live provider verification nor permission to operate.
 
-Templates remain valid authored declarations for inspection/conversion preview, but
+Templates remain valid authored declarations for inspection, but
 `kind: template` excludes the root from runtime. Shared application discovery returns
 `template-not-runtime` before reading descendants; executable selection refuses it.
 CLI and Launchpad use that same boundary. A filename or declared app cannot turn a
@@ -76,7 +75,7 @@ validated as the authored manifest and never a second schema:
   the parity gate while it still exists; it disappears at finalization and never
   becomes a fallback, a second authority or a second schema.
 - The projection digest reuses the deterministic projection generator and
-  `sha256-canonical-json-v1` digest already pinned for conversion preview. Exact digest
+  `sha256-canonical-json-v1` digest already pinned for conversion. Exact digest
   equality proves `transition` parity; a legacy document that round-trips through the
   pure conversion to the same projection is `projection_drift`; every other
   divergence, an unreadable or malformed document or a missing inventory is

@@ -117,9 +117,7 @@ into the binary together with its numeric repository and owner IDs. There are no
 Lazurio signing keys, no metadata service and no second origin.
 
 **Publishing.** A protected tag `vX.Y.Z` starts `.github/workflows/release.yml`.
-It builds `lazurio-<target>` for every supported target (a
-[Ring 0 preview](release-cycle.md#the-ring-0-preview), `vX.Y.Z-preview.N`, for the
-Linux ones only), writes `manifest.json`,
+It builds `lazurio-<target>` for every supported target, writes `manifest.json`,
 builds the shell artifact `lazurio-shell.tar.gz` (below), creates one Sigstore
 bundle with `actions/attest` whose subjects are the manifest, every binary,
 `install.sh` and the shell artifact of the tag, attaches everything to a draft
@@ -283,9 +281,9 @@ is refused; a version equal to the high-water mark but not active is allowed,
 because an installation rolled back by a release before the change of 2026-09-28
 sits below its mark and must be able to return to it. Nothing goes below the
 floor. GitHub prereleases are invisible to `latest`, so a release
-candidate or a Ring 0 preview reaches only the Machines that ask for it. A release
-whose manifest has no entry for the installation's target, as a preview has none for
-macOS, is refused with `target-unsupported` before an executable is requested. This is the whole canary
+candidate or a [Ring 0 preview](release-cycle.md#the-ring-0-preview) reaches only the
+Machines that ask for it. A release whose manifest has no entry for the installation's
+target is refused with `target-unsupported` before an executable is requested. This is the whole canary
 mechanism; there are no channels. A Machine that activated a release candidate
 follows that line: it takes the next version at or above it, and returning to an
 older line is a new installation.
@@ -304,7 +302,6 @@ never fails because of its entry, and shell profiles are never edited.
 
 **First installation** is the one step the installed product cannot authenticate
 for itself; what it proves is spelled out in [First installation](#first-installation).
-OS publisher signing stays a gate before public release ([decisions](decisions.md)).
 
 **Knowingly not covered.** An attacker who controls both the network and a valid
 TLS certificate for `github.com` can hold a client on its current version; they
@@ -330,13 +327,14 @@ curl --proto '=https' --tlsv1.2 -fsSL https://lazurio.ai/install | sh
 Until the website route is deployed, and until a release carries `install.sh` as an
 asset, the script is served from this repository:
 `https://raw.githubusercontent.com/Lazurio/LazurioPlatform/main/install.sh`.
-Arguments after `sh -s --` go to `lazurio install` (on Linux, `--service systemd-user
+Arguments after `sh -s --` go to `lazurio install` (`--service systemd-user
 --folder <absolute Folder>` installs the supervised Launchpad); `LAZURIO_VERSION=vX.Y.Z`
 installs one exact tag, which must be a release that already carries this mechanism
-(an older executable does not know `--verify-release` and refuses the call). Linux
-x64 and arm64 and macOS on Apple silicon are supported; Windows and Intel Macs are
-not yet, and the script says so in one sentence. It needs only `curl` and
-`sha256sum` or `shasum`, runs as the user who will use Lazurio (root is refused),
+(an older executable does not know `--verify-release` and refuses the call). Only Linux
+on x64 and arm64 is supported
+([0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio));
+anywhere else the script says so in one sentence and installs nothing. It needs only
+`curl` and `sha256sum`, runs as the user who will use Lazurio (root is refused),
 never uses `sudo` and never edits a shell profile. The script installs the latest
 release, so it works from the first release built with `--verify-release` on; until
 that release is published an older executable refuses the call and nothing is
@@ -356,7 +354,7 @@ wget has no `--max-redirect` at all. Following redirects by hand
 (`--max-redirect=0`, reading `Location`) would have to be right for all three
 families without a way to prove it here, so there is no `wget` fallback: a smaller
 script that is certainly safe beats a wider one that is probably safe. The cost,
-plainly: macOS ships curl, and so do most Linux desktops, but some ship only wget
+plainly: most Linux systems ship curl, but some ship only wget
 (some Ubuntu Desktop releases, for example); there the script names the package to install
 (`sudo apt install curl`, `sudo dnf install curl`) and stops before any request. The
 one command itself is a `curl` command, so such a computer needs curl first anyway.
@@ -452,11 +450,11 @@ Refusals, on stderr, exit 1, each saying what happened to the computer:
 
 | Situation | Message |
 | --- | --- |
-| Unsupported platform | `install.sh: Lazurio supports Linux on x64 and arm64, and macOS on Apple silicon (arm64). This computer is <uname -s> <uname -m>. Windows and Intel Macs are not supported yet; nothing was installed.` |
+| Unsupported platform | `install.sh: Lazurio supports only Linux on x64 and arm64. This computer is <uname -s> <uname -m>; nothing was installed.` |
 | Run as root | `install.sh: Lazurio installs for one user and never needs sudo. Run this again as the user who will use Lazurio, without sudo.` |
 | No curl (also when only `wget` is present) | `install.sh: Lazurio needs curl to download itself over HTTPS, and curl is not installed. Install it with your system's package manager (for example: sudo apt install curl on Ubuntu or Debian, sudo dnf install curl on Fedora), then run this again.` |
 | A redirect leaves HTTPS | curl's own line (`curl: (1) Protocol "http" disabled (in redirect)`), then `install.sh: could not download <asset> of <tag> from GitHub; nothing was installed.` |
-| No digest tool | `install.sh: Lazurio needs sha256sum or shasum to check the download, and neither is installed. Install one of them and run this again.` |
+| No digest tool | `install.sh: Lazurio needs sha256sum to check the download, and it is not installed. Install it and run this again.` |
 | GitHub unreachable | `install.sh: cannot reach https://github.com/Lazurio/LazurioPlatform; nothing was installed.` |
 | `latest` redirects elsewhere | `install.sh: the latest release did not redirect to a release of Lazurio/LazurioPlatform; nothing was installed.` |
 | No usable tag | `install.sh: could not find out which release is the latest one; nothing was installed.` |
@@ -808,7 +806,7 @@ downloaded way in and is neither needed nor used here.
    commit. Then raise the high-water mark; a crash in between leaves the mark
    below the active version, which the floor already covers.
 4. Prune every version except the active one.
-5. **Unsupervised (macOS, no service):** done; a running Launchpad reports that a
+5. **Unsupervised (no service):** done; a running Launchpad reports that a
    restart finishes the update (`restartRequired`).
    **Supervised:** restart `lazurio-launchpad.service` and poll its health socket
    until it reports the new version, for at most 30 seconds. Healthy: `updated`.
@@ -1200,10 +1198,10 @@ out. Login never becomes local authority and analytics can never block an update
 
 ## Deliberately narrow
 
-`linux-x64`, `linux-arm64` and `darwin-arm64` are supported (`linux-arm64` was first
+`linux-x64` and `linux-arm64` are supported (`linux-arm64` was first
 built for the qualification VM; the one-command installation offers it as well,
 F20). Installation is per-user. Supervision exists only as a systemd
-user service. There is no Windows, no automatic activation, no channel, no
+user service. There is no other operating system, no automatic activation, no channel, no
 resumable download, no delta update, no OS-scheduled check, no watchdog and no
 rollback.
 
