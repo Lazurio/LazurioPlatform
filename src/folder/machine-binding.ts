@@ -852,14 +852,25 @@ export function parseMachineBinding(input: unknown): MachineBinding | null {
   )
     throw new Error("Invalid Machine binding");
   const bound = owner(value.owner);
-  // The two upstream branches never mix: a personal VM belongs to a person on
-  // a provider estate; a workspace VM to an Organization on a virtualization host.
+  // Ownership stays bound to the Environment kind. A personal VM lives on
+  // a provider estate; an Organization VM can also be standalone (0263).
   const personalVm = value.kind === "personal-vm";
   if (
     (bound.kind !== "organization") !== personalVm ||
-    (host.kind === "provider-estate") !== personalVm
+    (personalVm && host.kind !== "provider-estate")
   )
     throw new Error("Machine binding mixes handover branches");
+  if (
+    bound.kind === "organization" &&
+    host.kind === "provider-estate" &&
+    (bound.assignment === undefined ||
+      (bound.assignment.kind !== "operator" &&
+        bound.assignment.kind !== "team") ||
+      (bound.assignment.kind === "operator" && "account" in bound.assignment))
+  )
+    throw new Error(
+      "Standalone Organization Machine binding requires an operator or team assignment",
+    );
   if (personalVm && tailnet === null)
     throw new Error("Personal Machine binding requires its tailnet identity");
   const binding: MachineBinding = {

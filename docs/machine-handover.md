@@ -11,7 +11,11 @@ does not authorize deployment, restart, access changes or resident removal.
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
 after successful managed handover. Platform only reads it. The exact upstream
 JSON Schema is vendored in `src/machine/lazurio-machine.v1.schema.json`. The pin is
-Machines **#2228**, merge commit `3d82e825fd953a45ff8fb08b4f86c8b55dd84427`
+Machines **#2247**, source commit `047f8d216ba7a13e334b3f958f184fff154dc926`
+(SHA-256 `5921d6f01644bfff4a7c674e7db42322d334973602f0de687cd8e3989abe16ca`), which adds the standalone Organization placement
+[below](#standalone-organization-vms-0263). This source commit is on the upstream
+review branch; it is not a Machines release and emits no new handover. Before it,
+the pin was Machines **#2228**, merge commit `3d82e825fd953a45ff8fb08b4f86c8b55dd84427`
 (SHA-256 `601b117098b94ffbd9fcfb0cd5c58a98b977552451b5fce2cbcf895c22883129`), which
 makes `entry.buddy.profile` the constant `buddy`; before that, the pin was
 Machines **#1899**, merge commit `74ca689840864e908f81d54191702caec254b764`
@@ -100,16 +104,63 @@ originate in Machines, then the consumer is re-pinned and conformance tested. No
 fixtures are synthetic, not a customer's rendered identity.
 
 The schema is a `oneOf` with exactly two branches, distinguished by `machine.kind`
-and never mixing owner or host kinds:
+and never mixing ownership between them. The Organization branch supports two
+placements (0263):
 
 | Branch | `machine.kind` | `owner` | `host` | `network` | `relationships` |
 | --- | --- | --- | --- | --- | --- |
-| Organization workspace VM | `workspace-vm` | `{kind: "organization", organization, organization_key?, organization_id?, root_repository?, team?, assignment?}` | `{kind: "virtualization-host", machine_id, custody_repository, provider}` | optional | optional, `zone: "work"` |
+| Organization workspace VM | `workspace-vm` | `{kind: "organization", organization, organization_key?, organization_id?, root_repository?, team?, assignment?}` | `{kind: "virtualization-host", machine_id, custody_repository, provider}` or the provider-estate shape below | optional | optional, `zone: "work"` |
 | Personal VM | `personal-vm`; `machine.name` is the DNS slug | `{kind: "principal", github_login, github_id}` | `{kind: "provider-estate", estate_id, custody_repository, record_path}` | required | optional, `zone: "personal"` |
 
 `operator`, `installed` and `account` are shared; `operator.os_user` may differ from
 `machine.name`. `MachineContext` in `src/machine/context.ts` is the union of the two
 branches, and the conformance tests cover both with real-shaped fixtures.
+
+### Standalone Organization VMs (0263)
+
+Placement does not introduce another Environment kind. A standalone VM keeps
+`schema_version: lazurio.machine.v1`, `machine.kind: workspace-vm` and its
+Organization owner. Its host uses the existing provider-estate shape from the
+personal branch, describing the higher administration and recovery boundary
+without inventing a Proxmox host. These are the placement members of a complete
+handover; the other required members stay as above:
+
+```json
+{
+  "machine": { "id": "example-workspace", "kind": "workspace-vm", "name": "workspace" },
+  "owner": { "kind": "organization", "organization": "example", "assignment": { "kind": "team" } },
+  "host": { "kind": "provider-estate", "estate_id": "example-estate", "custody_repository": "Example/infra", "record_path": "machines/workspace.json" }
+}
+```
+
+A standalone Organization handover **omits** `machine.vmid`; neither `null` nor
+an invented number is accepted. It requires an explicit `operator` (with the
+existing GitHub login/id fields) or `team` assignment. An absent assignment,
+`automation`, `services`, an auth-sourced assignment and the `services` member
+are refused. This slice supports Work and Team Environments; it does not add
+free Environments or Server Services on standalone VMs.
+
+The Proxmox shape still requires `host.kind: virtualization-host`, its original
+host fields and `machine.vmid`. Existing personal handovers keep their original
+host and required VM id. Existing documents need no conversion. Missing host
+fields, mixed host shapes and incomplete documents are refused as
+`machine-context-invalid` before Folder initialization.
+
+The binding records `host: {kind: provider-estate, id: <estate_id>}` and validates
+that same assignment when read back. Custody paths and the VM id are not binding
+members. Preset selection still follows the assignment, and Folder rendering
+shows the declared placement in both languages.
+
+**Compatibility and order.** A producer must keep the existing shape for existing
+placements and emit the new shape only after pinning a released Platform that
+reads it. Older v1 readers reject it; they do not reinterpret a provider estate
+as Proxmox. The file reader and CLI failure mapping from `v0.1.42`, exercised
+from its unmodified source, return code 2 with the structured answer
+`{kind: "blocked", reason: "machine-context-invalid", next: ...}` and guidance
+to have the hosting operator verify the handover. This is a refusal, with no
+handover write, rather than a crash. Upgrade the consumer before emitting the new
+shape; do not make up infrastructure facts to pass an older schema. This PR
+changes the reader only and publishes no release or deployment.
 
 **Converted Organization roots (0251).** Only the Organization branch admits
 `owner.root_repository` with `locator` and a positive integer `repository_id`.

@@ -19,8 +19,9 @@ import schema from "./lazurio-machine.v1.schema.json";
 // The pinned schema validates the whole document after the read-only F32
 // projection. No coercion, defaults, reference downloads or extra properties.
 // Exactly one branch applies, distinguished by machine.kind: an Organization
-// workspace VM on a virtualization host, or the one hosted personal VM of a
-// person on a provider estate. Owner and host kinds never mix across branches.
+// workspace VM on a virtualization host or provider estate, or the one hosted
+// personal VM of a person on a provider estate. Ownership stays independent
+// of the Organization VM's placement (decision 0263).
 type MachineOperator = Readonly<{
   os_user: string;
   home: string;
@@ -172,13 +173,21 @@ type MachineInstalled = Readonly<{
   deployment_head: string;
   recorded_at: string;
 }>;
+type ProviderEstate = Readonly<{
+  kind: "provider-estate";
+  estate_id: string;
+  custody_repository: string;
+  record_path: string;
+}>;
 export type OrganizationWorkspaceContext = Readonly<{
   schema_version: "lazurio.machine.v1";
   machine: Readonly<{
     id: string;
     kind: "workspace-vm";
     name: string;
-    vmid: number;
+    // Required on Proxmox, absent on a standalone VM; the wire schema
+    // enforces the pair with host.kind.
+    vmid?: number;
   }>;
   owner: Readonly<{
     kind: "organization";
@@ -192,12 +201,14 @@ export type OrganizationWorkspaceContext = Readonly<{
     assignment?: OrganizationAssignment;
   }>;
   operator: MachineOperator;
-  host: Readonly<{
-    kind: "virtualization-host";
-    machine_id: string;
-    custody_repository: string;
-    provider: string;
-  }>;
+  host:
+    | Readonly<{
+        kind: "virtualization-host";
+        machine_id: string;
+        custody_repository: string;
+        provider: string;
+      }>
+    | ProviderEstate;
   network?: MachineNetwork;
   relationships?: MachineRelationships<"work">;
   access_service?: MachineAccessService;
@@ -240,12 +251,7 @@ export type PersonalMachineContext = Readonly<{
       }>
     | Readonly<{ kind: "account" } & MachineAccount>;
   operator: MachineOperator;
-  host: Readonly<{
-    kind: "provider-estate";
-    estate_id: string;
-    custody_repository: string;
-    record_path: string;
-  }>;
+  host: ProviderEstate;
   network: MachineNetwork;
   relationships?: MachineRelationships<"personal">;
   access_service?: MachineAccessService;

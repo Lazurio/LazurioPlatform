@@ -2,11 +2,11 @@
   "source_repository": "HumanAndMachine-ai/Machines",
   "source_version": null,
   "source_tag": null,
-  "source_pull_request": "https://github.com/HumanAndMachine-ai/Machines/pull/2228",
-  "source_commit": "3d82e825fd953a45ff8fb08b4f86c8b55dd84427",
+  "source_pull_request": "https://github.com/HumanAndMachine-ai/Machines/pull/2247",
+  "source_commit": "047f8d216ba7a13e334b3f958f184fff154dc926",
   "source_path": "workloads/workspace-vm/lazurio-machine.v1.schema.json",
-  "source_sha256": "601b117098b94ffbd9fcfb0cd5c58a98b977552451b5fce2cbcf895c22883129",
-  "sha256": "601b117098b94ffbd9fcfb0cd5c58a98b977552451b5fce2cbcf895c22883129",
+  "source_sha256": "5921d6f01644bfff4a7c674e7db42322d334973602f0de687cd8e3989abe16ca",
+  "sha256": "5921d6f01644bfff4a7c674e7db42322d334973602f0de687cd8e3989abe16ca",
   "publication_authorization": "https://github.com/HumanAndMachine-ai/Machines/pull/124#issuecomment-5688845105",
-  "pin_update": "https://github.com/HumanAndMachine-ai/Machines/pull/2228"
+  "pin_update": "https://github.com/HumanAndMachine-ai/Machines/pull/2247"
 }
