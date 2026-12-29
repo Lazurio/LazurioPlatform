@@ -15,11 +15,7 @@ declare const LAZURIO_BUILD_FIXTURE: string | undefined;
 /** Targets the update mechanism supports (docs/update.md "Deliberately
  * narrow"). `linux-arm64` exists because the local qualification VM is ARM64.
  */
-export const updateTargets = [
-  "darwin-arm64",
-  "linux-arm64",
-  "linux-x64",
-] as const;
+export const updateTargets = ["linux-arm64", "linux-x64"] as const;
 export type UpdateTarget = (typeof updateTargets)[number];
 
 /** The release origin (docs/update.md "Release and trust"). The numeric IDs

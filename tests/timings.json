@@ -292,7 +292,6 @@
     "tests/public-vault.test.ts": 26300,
     "tests/qualify-canary.test.ts": 100,
     "tests/qualify-evidence.test.ts": 200,
-    "tests/qualify-launchpad-once.test.ts": 200,
     "tests/qualify-redact.test.ts": 100,
     "tests/qualify-update-http.test.ts": 100,
     "tests/read-application.test.ts": 100,
