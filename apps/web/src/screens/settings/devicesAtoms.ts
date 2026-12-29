@@ -5,7 +5,7 @@ import { launchpadAtom } from "~/host/launchpad";
 import { ask, taken } from "./readings";
 
 // What controls this Environment from outside: phones, computers and the
-// keys of the person's devices. Read here, changed on the Launchpad's pages.
+// keys of the person's devices. Read here, changed by the steps.
 
 const read = <A>(
   label: string,

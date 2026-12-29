@@ -166,7 +166,8 @@ export async function chatBrowser(
     executor: true,
     /** How far the Launchpad's clock is ahead, in ms. */
     ahead: 0,
-    /** What is answered in the Launchpad's place, by the path. */
+    /** What is answered in the Launchpad's place, by the path; a `Response`
+     * as it is. */
     answers: new Map<string, (request: Request) => Promise<unknown>>(),
   };
   const clock = Date.now;
@@ -266,6 +267,21 @@ export async function chatBrowser(
       }),
       ...options.seams,
     },
+    undefined,
+    undefined,
+    // Its keys are written in the test's own home, never in this account's.
+    {
+      platform: process.platform,
+      home: world.home,
+      uid: process.getuid?.(),
+      user: "ada",
+      today: () => "2026-12-29",
+      hostKeyPath: join(parent, "ssh_host_ed25519_key.pub"),
+      tailnet: async () => ({
+        state: "unavailable",
+        reason: "tailscale-missing",
+      }),
+    },
   );
 
   const shell = await Bun.build({
@@ -346,7 +362,13 @@ export async function chatBrowser(
       if (state.down)
         return new Response("<h1>Bad gateway</h1>", { status: 502 });
       const stub = state.answers.get(url.pathname);
-      if (stub !== undefined) return Response.json(await stub(request));
+      if (stub !== undefined) {
+        const said = await stub(request);
+        return said instanceof Response ? said : Response.json(said);
+      }
+      // It would ask the Codex that really runs on this computer.
+      if (url.pathname.startsWith("/api/connections"))
+        return Response.json({ error: "not stood in for" }, { status: 503 });
       const headers = new Headers(request.headers);
       headers.set("host", `launchpad.${host}`);
       headers.set("cookie", cookie);

@@ -1,9 +1,9 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { ComputerItem } from "@lazurio/platform/launchpad/computers-panel";
 import {
   deviceDetail,
   deviceName,
 } from "@lazurio/platform/launchpad/connections-view";
-import { settingsPath } from "@lazurio/platform/launchpad/routes";
 import { keyGroups } from "@lazurio/platform/launchpad/ssh-view";
 import type { ListedKey } from "@lazurio/platform/ssh-access/keys";
 import { useGT } from "gt-react";
@@ -12,6 +12,8 @@ import {
   SettingsRow,
   SettingsSection,
 } from "~/components/settings/settingsLayout";
+import { Button } from "~/components/ui/button";
+import { compose, composeAtom } from "~/host/host";
 import { computersAtom, keysAtom, phonesAtom } from "./devicesAtoms";
 import {
   type ComputerState,
@@ -20,11 +22,13 @@ import {
   phoneState,
 } from "./devicesView";
 import { useLanguage } from "./environmentAtoms";
+import { usePhoneWords } from "./phoneWords";
 import { ReadingRow } from "./ReadingRow";
 import { useReading } from "./readings";
+import { stepHref } from "./step/stepView";
 
 /** What controls this Environment from outside. Pairing, adding a key and
- * every removal is a step of the Launchpad's own page. */
+ * every removal is a step in a tab of its own. */
 export function DevicesSection() {
   return (
     <>
@@ -48,35 +52,44 @@ function Control() {
   const gt = useGT();
   const phones = useReading(phonesAtom);
   const moment = useMoment();
-  const states: Readonly<Record<PhoneState, string>> = {
-    ready: gt`You control this Environment's chats from the ChatGPT app.`,
-    "sign-in": gt`First sign in here with your ChatGPT account.`,
-    "organization-ai": gt`The phone is not ready yet for Environments with the Organization's AI.`,
-    team: gt`A Team Environment has no phone pairing.`,
-    "old-codex": gt`Codex in this Environment cannot pair a phone yet. Update Codex in Tools.`,
-    unavailable: gt`Pairing is not available now.`,
-  };
-  const actions: Readonly<Partial<Record<PhoneState, string>>> = {
-    ready: gt`Pair a phone`,
-    "sign-in": gt`Sign in`,
+  const words = usePhoneWords();
+  const composes = useAtomValue(composeAtom);
+  const steps: Readonly<
+    Partial<Record<PhoneState, Readonly<{ name: string; href: string }>>>
+  > = {
+    ready: { name: gt`Pair a phone`, href: stepHref("phone") },
+    "sign-in": { name: gt`Sign in`, href: stepHref("ai") },
+    restart: { name: gt`Restart Codex`, href: stepHref("phone") },
   };
   return (
     <SettingsSection title={gt`Control this Environment`}>
       <ReadingRow title={gt`Phone`} reading={phones}>
         {(overview) => {
           const state = phoneState(overview);
-          const action = actions[state];
+          const step = steps[state];
           return (
             <>
               <SettingsRow
                 title={gt`Phone`}
-                description={states[state]}
+                description={words(state)}
                 control={
-                  action === undefined ? undefined : (
-                    <OwnTab size="sm" href={settingsPath("connections")}>
-                      {action}
+                  step !== undefined ? (
+                    <OwnTab size="sm" href={step.href}>
+                      {step.name}
                     </OwnTab>
-                  )
+                  ) : state === "old-codex" && composes ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        compose(
+                          gt`Codex in this Environment cannot pair my phone yet. Find out whether there is a newer version, tell me what it changes and update it once I agree.`,
+                        )
+                      }
+                    >
+                      {gt`Ask an agent`}
+                    </Button>
+                  ) : undefined
                 }
               />
               {overview.devices.map((device) => (
@@ -96,7 +109,7 @@ function Control() {
                     <OwnTab
                       size="sm"
                       variant="ghost"
-                      href={settingsPath("connections")}
+                      href={stepHref("phone-remove", device.clientId)}
                     >
                       {gt`Remove`}
                       <span className="sr-only">{deviceName(device)}</span>
@@ -112,7 +125,7 @@ function Control() {
         title={gt`Computer`}
         description={gt`You control this Environment from ChatGPT Desktop on your computer.`}
         control={
-          <OwnTab size="sm" href={settingsPath("connections")}>
+          <OwnTab size="sm" href={stepHref("computer")}>
             {gt`Connect a computer`}
           </OwnTab>
         }
@@ -136,7 +149,7 @@ function Keys() {
       title={gt`Your devices (SSH)`}
       headerAction={
         ssh.state === "read" && ssh.value.supported ? (
-          <OwnTab size="sm" href={settingsPath("ssh")}>
+          <OwnTab size="sm" href={stepHref("key")}>
             {gt`Add a device`}
           </OwnTab>
         ) : undefined
@@ -219,7 +232,11 @@ function Key({ value }: Readonly<{ value: ListedKey }>) {
         print,
       ].join(" · ")}
       control={
-        <OwnTab size="sm" variant="ghost" href={settingsPath("ssh")}>
+        <OwnTab
+          size="sm"
+          variant="ghost"
+          href={stepHref("key-remove", value.fingerprint)}
+        >
           {gt`Remove`}
           <span className="sr-only">{value.device}</span>
         </OwnTab>
@@ -281,7 +298,11 @@ function Computer({ computer }: Readonly<{ computer: ComputerItem }>) {
         .filter(Boolean)
         .join(" · ")}
       control={
-        <OwnTab size="sm" variant="ghost" href={settingsPath("connections")}>
+        <OwnTab
+          size="sm"
+          variant="ghost"
+          href={stepHref("computer-remove", computer.deviceId)}
+        >
           {gt`Remove`}
           <span className="sr-only">{computer.name}</span>
         </OwnTab>

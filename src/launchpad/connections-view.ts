@@ -198,3 +198,19 @@ export function deviceDetail(device: PairedDevice): string {
     .filter((part): part is string => part !== null && part !== "")
     .join(" · ");
 }
+
+/** Why no code came: a code made earlier may still be valid (`until`), too
+ * many were made, or anything else. */
+export function pairingRefusal(
+  refused: Readonly<{ tooMany: boolean; until: number | null }>,
+  copy: Readonly<Record<MessageKey, string>>,
+  locale: string,
+): string {
+  if (refused.until === null)
+    return refused.tooMany ? copy.phoneTooMany : copy.phoneFailed;
+  const time = new Intl.DateTimeFormat(locale, { timeStyle: "short" });
+  return copy.phoneOutstanding.replace(
+    "{time}",
+    time.format(new Date(refused.until)),
+  );
+}

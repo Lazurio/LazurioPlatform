@@ -1,8 +1,7 @@
 import { messageApprovalOutcome } from "@lazurio/platform/launchpad/message-approval-panel";
 import { useGT } from "gt-react";
 import { useState } from "react";
-import { StepDone, StepPage, StepWaits } from "~/components/StepPage";
-import { Button } from "~/components/ui/button";
+import { StepDone, StepPage } from "~/components/StepPage";
 import { sayChanged } from "~/host/launchpad";
 import { Confirm } from "../../connections/step/Confirm";
 import { useCopy } from "../../connections/step/copy";
@@ -10,6 +9,7 @@ import { type Approval, approvalOf } from "../agentsView";
 import { useApprovalWords } from "../approvalWords";
 import { profileAtom } from "../profileAtoms";
 import { ask, readAgain, useReading } from "../readings";
+import { StepReading } from "./StepReading";
 
 /** Whether agents may send a message to people without showing it first. It
  * is a standing consent: what it does is said before it is given, and what
@@ -43,21 +43,16 @@ export function MessagesStep() {
       </StepPage>
     );
 
-  const title = gt`Messages to people`;
-  if (profile.state === "loading")
+  if (profile.state !== "read" || profile.stale)
     return (
-      <StepPage title={title}>
-        <StepWaits>{gt`Reading what is set…`}</StepWaits>
-      </StepPage>
-    );
-  if (profile.state === "failed" || profile.stale)
-    return (
-      <StepPage title={title}>
-        <p role="status">
-          {gt`What is set could not be read, so nothing can be changed here now.`}
-        </p>
-        <Button onClick={profile.retry}>{gt`Try again`}</Button>
-      </StepPage>
+      <StepReading
+        title={gt`Messages to people`}
+        reading={
+          profile.state === "read"
+            ? { state: "failed", retry: profile.retry }
+            : profile
+        }
+      />
     );
   const { revision } = profile.value;
   const now = approvalOf(profile.value.ownInstructions);
