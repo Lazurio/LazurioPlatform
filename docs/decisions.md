@@ -10123,9 +10123,11 @@ never leaves Chat did not learn of a newer version. `<lazurio-profile>` now says
 1. **One optional member.** `updateTo` of `lazurio.shell.v1` is the version the current
    Environment can be updated to now, and nothing else. A Launchpad sends it only with
    `chatPanel`, never on a public Environment, and only while its pill has an update to start:
-   not while one runs, where the state cannot be read or where a new installation is needed. It
-   comes from the disk and the update's unit as the pill does, never the network, and the shell
-   reads its document no more often than before: at load and when the page is shown again.
+   not while one runs, where the state cannot be read or where a new installation is needed. A
+   version longer than the document takes (64 characters) is left out, so it costs only the
+   notice. It comes from the disk and the update's unit as the pill does, never the network, and
+   the shell reads its document no more often than before: at load and when the page is shown
+   again.
 2. **A card above the profile**, in its `row` layout, says "See the update" and the version. It
    leads to the Environment's Settings, where the update is, and starts nothing: Chat's origin
    passes only reads to the Launchpad. Once in 9 seconds it lights up briefly, never under the

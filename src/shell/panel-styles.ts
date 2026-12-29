@@ -131,7 +131,6 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 .profile { position: relative; }
 .update-dot { position: absolute; top: calc(50% - 17px); left: 33px; width: 9px; height: 9px; border-radius: 50%; background: var(--shell-focus); }
 :host([layout="icon"]) .update-dot { left: 31px; }
-.update-row-version { margin-inline-start: auto; color: var(--shell-ink-muted); font-size: 12px; white-space: nowrap; }
 @media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
   .update:not(:hover, :focus-within)::before { animation: update-flash 9s ease-out 1.5s infinite; }
   .update:not(:hover, :focus-within) .update-mark::after { animation: update-ring 9s ease-out 1.5s infinite; }
@@ -150,6 +149,7 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 .profile-menu .switcher-row:focus-visible { outline-offset: -2px; }
 .profile-menu .switcher-glyph, .profile-menu .switcher-glyph svg { width: 16px; height: 16px; }
 .profile-menu .switcher-name { font-weight: 400; }
+.profile-menu .switcher-copy { padding-block: 5px; }
 .profile-menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--shell-line); }
 .profile-head { display: flex; min-width: 0; align-items: center; gap: 12px; margin: -6px -6px 6px; padding: 16px 16px 14px; border-bottom: 1px solid var(--shell-line); }
 .profile-head .avatar { width: 40px; height: 40px; font-size: 14px; }

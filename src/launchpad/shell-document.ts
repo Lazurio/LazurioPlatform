@@ -19,6 +19,7 @@ import {
   environmentIdOf,
   isEnvironmentId,
   isShellSlug,
+  isShellVersion,
   parseShell,
   type Shell,
   type ShellEnvironmentKind,
@@ -372,8 +373,8 @@ export function ownedOrganizationSlug(
  * handover read just now permits Chat's own left panel (`permitsChatPanel`);
  * never where the caller does not say so. `updateTo` the version Lazurio of
  * this Environment can be updated to now (`UpdatePill.offered`); it joins
- * only that panel, and never a public Environment, whose visitors do not own
- * it. */
+ * only that panel, only as the document takes it, and never a public
+ * Environment, whose visitors do not own it. */
 export function shellDocument(
   input: Readonly<{
     preset: PresetName;
@@ -491,7 +492,7 @@ export function shellDocument(
     ...(visitors ? { audience: "public" as const } : {}),
     // Chat's own left panel (F36's addendum of 2026-12-23), off unless said.
     ...(input.chatPanel === true ? { chatPanel: true as const } : {}),
-    ...(input.chatPanel === true && !visitors && input.updateTo != null
+    ...(input.chatPanel === true && !visitors && isShellVersion(input.updateTo)
       ? { updateTo: input.updateTo }
       : {}),
     ...(input.theme === undefined ? {} : { theme: input.theme }),

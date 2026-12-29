@@ -968,11 +968,19 @@ function accountRow(
   return link;
 }
 
-/** A line of a menu: its glyph and its name. */
-function rowWords(glyph: ShellIcon, name: string): HTMLElement[] {
+/** A line of a menu: its glyph, its name and, under it, what it is about. */
+function rowWords(
+  glyph: ShellIcon,
+  name: string,
+  about?: string,
+): HTMLElement[] {
   const mark = element("span", "switcher-glyph");
   mark.append(icon(glyph, 16));
-  return [mark, element("span", "switcher-name", name)];
+  const title = element("span", "switcher-name", name);
+  if (about === undefined) return [mark, title];
+  const text = element("span", "switcher-copy");
+  text.append(title, element("span", "switcher-who", about));
+  return [mark, text];
 }
 
 /** The dialog that list opens in; a click beside it closes it. */
@@ -1591,8 +1599,7 @@ export class LazurioProfile extends PanelElement {
         "switcher-row",
       );
       update.append(
-        ...rowWords("download", copy.updateOpen),
-        element("span", "update-row-version", `Lazurio ${version}`),
+        ...rowWords("download", copy.updateOpen, `Lazurio ${version}`),
       );
       update.addEventListener("click", close);
       rows.push(update);

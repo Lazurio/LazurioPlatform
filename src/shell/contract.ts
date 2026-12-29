@@ -403,8 +403,10 @@ export function isShellUrl(value: unknown): value is string {
   }
 }
 
-/** A version as a release of Lazurio is named, bounded: it is only shown. */
-const isVersion = (value: unknown): value is string =>
+/** A version as a release of Lazurio is named, bounded: it is only shown. The
+ * producer asks this too and does not announce another one, which would cost
+ * the whole document. */
+export const isShellVersion = (value: unknown): value is string =>
   text(value, 64) && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(value);
 
 /** An address of `lazurio.shell.v1`, which is always the page's own document
@@ -836,7 +838,11 @@ export function parseShell(input: unknown): Shell | null {
     return null;
   const updateTo = input.updateTo;
   if (
-    !(updateTo === undefined || updateTo === null || isVersion(updateTo)) ||
+    !(
+      updateTo === undefined ||
+      updateTo === null ||
+      isShellVersion(updateTo)
+    ) ||
     (current === null && updateTo !== undefined)
   )
     return null;

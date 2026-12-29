@@ -3,6 +3,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CdpConnection, connectCdp } from "../src/browser/people/cdp";
+import { isShellVersion } from "../src/shell/contract";
 import { accountDocument } from "./fixtures/account-document";
 import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 
@@ -518,6 +519,51 @@ test.skipIf(chrome === null)(
   60_000,
 );
 
+const width = (value: number) =>
+  cdp.send(
+    "Emulation.setDeviceMetricsOverride",
+    { width: value, height: 800, deviceScaleFactor: 1, mobile: false },
+    session,
+  );
+
+test.skipIf(chrome === null)(
+  "the longest version a document takes wraps under its words, on the card and in the menu, and squeezes neither",
+  async () => {
+    const longest = `1.2.3-rc.${"1234567890".repeat(6)}`.slice(0, 64);
+    expect(isShellVersion(longest)).toBe(true);
+    // The words on one line, the version under them, all of it inside.
+    const wraps = (within: string, words: string) =>
+      evaluate(
+        `(() => { const [title, version] = ${words}.map(of => { const range = new Range(); range.selectNodeContents(of); return [...range.getClientRects()]; }), box = ${within}.getBoundingClientRect(); return [title.length, version.length > 1, version[0].top >= title[0].bottom - 1, [...title, ...version].every(line => line.left >= box.left && line.right <= box.right), ${within}.scrollWidth <= ${within}.clientWidth]; })()`,
+      );
+    const wrapped = [1, true, true, true, true];
+    try {
+      for (const value of [390, 1440]) {
+        await width(value);
+        await visit(foot, { ...newer, updateTo: longest });
+        await until("card");
+        expect(
+          await wraps(
+            "card",
+            `[...card.querySelectorAll(".update-words > span")]`,
+          ),
+        ).toEqual(wrapped);
+        await click(`profile.querySelector(".profile")`);
+        await until(`profile.querySelector(".profile-menu").open`);
+        expect(
+          await wraps(
+            `profile.querySelector(".profile-menu")`,
+            `[...profile.querySelector(".profile-menu a > :last-child").children]`,
+          ),
+        ).toEqual(wrapped);
+      }
+    } finally {
+      await cdp.send("Emulation.clearDeviceMetricsOverride", {}, session);
+    }
+  },
+  60_000,
+);
+
 test.skipIf(chrome === null)(
   "the notice calls once in 9 seconds, and stands still under the pointer, with less motion and on a phone; as an icon the profile has the dot alone",
   async () => {
@@ -525,12 +571,6 @@ test.skipIf(chrome === null)(
       cdp.send(
         "Emulation.setEmulatedMedia",
         { features: [{ name: "prefers-reduced-motion", value }] },
-        session,
-      );
-    const width = (value: number) =>
-      cdp.send(
-        "Emulation.setDeviceMetricsOverride",
-        { width: value, height: 800, deviceScaleFactor: 1, mobile: false },
         session,
       );
     const point = (x: number, y: number) =>

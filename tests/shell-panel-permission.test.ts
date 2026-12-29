@@ -32,6 +32,7 @@ import {
 } from "../src/machine/context";
 import schema from "../src/machine/lazurio-machine.v1.schema.json";
 import { parseShell } from "../src/shell/contract";
+import { isProductVersion } from "../src/update/identity";
 import {
   binding,
   entries,
@@ -143,6 +144,18 @@ test("a newer Lazurio is announced only with the panel, and never to the visitor
   expect(
     shellDocument({ ...input, chatPanel: true, updateTo: null }),
   ).not.toHaveProperty("updateTo");
+  // A product's version may be longer than the document takes one: it is left
+  // out, and the document stays one.
+  for (const [length, announced] of [
+    [64, true],
+    [65, false],
+  ] as const) {
+    const updateTo = `1.1.0-${"a".repeat(length - 6)}`;
+    expect(isProductVersion(updateTo)).toBe(true);
+    const document = shellDocument({ ...input, chatPanel: true, updateTo });
+    expect(document.updateTo).toBe(announced ? updateTo : undefined);
+    expect(parseShell(document)).toEqual(document);
+  }
   const visited = shellDocument({
     ...input,
     chatPanel: true,
