@@ -1,18 +1,16 @@
 import { readFile, stat, writeFile } from "node:fs/promises";
 import { isAbsolute, join } from "node:path";
 import { parseArgs } from "node:util";
-import { productOrigin } from "../src/update/identity";
+import { productOrigin, updateTargets } from "../src/update/identity";
 import {
   artifactFile,
   manifestFile,
   renderManifest,
   sha256Hex,
 } from "../src/update/manifest";
-import { releaseTargets } from "./release-plan";
 
-/** Writes `manifest.json` of one release over the executables of EVERY target
- * the release consists of (`releaseTargets`) in a directory (docs/update.md
- * "Publishing"). The client parses exactly what this writes: both sides share
+/** Writes `manifest.json` of one release over the executables of EVERY
+ * supported target in a directory (docs/update.md "Publishing"). The client parses exactly what this writes: both sides share
  * `src/update/manifest.ts`.
  *
  *   bun run scripts/release-manifest.ts --version <X.Y.Z> --commit <sha> --directory <absolute directory>
@@ -45,7 +43,7 @@ if (import.meta.main) {
       "Usage: --version <X.Y.Z> --commit <sha> --directory <absolute directory>",
     );
   const targets: Record<string, { sha256: string; size: number }> = {};
-  for (const target of releaseTargets(version)) {
+  for (const target of updateTargets) {
     const file = join(directory, artifactFile(target));
     targets[target] = {
       sha256: sha256Hex(await readFile(file)),

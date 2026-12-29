@@ -24,7 +24,6 @@ import {
 import { compareVersions } from "../../src/update/version";
 import type { FailureDetail } from "./evidence";
 import { kitExamples, kitFilePath } from "./kit-commands";
-import { launchpadOnce } from "./launchpad-once";
 import { logLines, redact } from "./redact";
 
 /** The journeys J1–J5 and J7 of the release qualification (docs/release-cycle.md
@@ -33,7 +32,7 @@ import { logLines, redact } from "./redact";
  * published for a `vX.Y.Z-rc.N` tag, through the real GitHub Release and
  * Sigstore path. `.github/workflows/qualify.yml` runs one journey per
  * disposable runner; J6 is the behavioural suite `tests/update-kill.test.ts`
- * at the candidate's commit. J7 (Linux only) also needs the hosted account
+ * at the candidate's commit. J7 also needs the hosted account
  * that qualify.yml creates for it; see `kitOverSsh`.
  *
  *   LAZURIO_QUALIFY_DISPOSABLE=1 bun run scripts/qualify/journeys.ts <verify|J1|J2|J3|J4|J5|J7> <candidate directory>
@@ -44,7 +43,7 @@ import { logLines, redact } from "./redact";
  * runner-owned temporary directory, with XDG_* under it). Everything the
  * journeys write lives under it — the install base, `~/Lazurio`,
  * `~/.local/bin`, the user units and the downloaded older releases — except
- * what the systemd user manager itself keeps under XDG_RUNTIME_DIR on Linux,
+ * what the systemd user manager itself keeps under XDG_RUNTIME_DIR,
  * where the journeys use the REAL user manager exactly as a person's
  * installation does. They refuse without the variable above, with the
  * account's own home, and where an installation exists. `gh` (signed in)
@@ -59,7 +58,6 @@ const legacyReleases = ["v0.1.6", "v0.1.7"] as const;
 
 const home = process.env.HOME ?? "";
 const target = nativeTarget(process.platform, process.arch);
-const supervised = process.platform === "linux";
 const base =
   resolveInstallBase({
     platform: process.platform,
@@ -366,12 +364,15 @@ const folderInit = (executable: string) =>
     "direct",
   ]);
 
-/** The staged way in (docs/update.md "Offline update"): supervised on Linux. */
+/** The staged way in (docs/update.md "Offline update"), supervised. */
 const installStaged = (executable: string) =>
   json([
     executable,
     "install",
-    ...(supervised ? ["--service", "systemd-user", "--folder", folder] : []),
+    "--service",
+    "systemd-user",
+    "--folder",
+    folder,
     "--json",
   ]);
 
@@ -398,16 +399,15 @@ const checkOf = (result: any, id: string) =>
   // biome-ignore lint/suspicious/noExplicitAny: product JSON
   result.checks.find((check: any) => check.id === id);
 
-/** `lazurio recover` answers healthy; supervised, its unit and its
+/** `lazurio recover` answers healthy; its unit and its
  * Launchpad's health socket are among the checks that passed. */
 async function healthy() {
   // biome-ignore lint/suspicious/noExplicitAny: product JSON
   const passes = (result: any) =>
     result.exit === 0 &&
     result.verdict === "healthy" &&
-    (!supervised ||
-      (checkOf(result, "launchpad-unit")?.outcome === "ok" &&
-        checkOf(result, "launchpad-health")?.outcome === "ok"));
+    checkOf(result, "launchpad-unit")?.outcome === "ok" &&
+    checkOf(result, "launchpad-health")?.outcome === "ok";
   await waitFor(
     "lazurio recover: healthy",
     60,
@@ -423,33 +423,25 @@ async function healthy() {
 async function diagnostics() {
   console.log("---- diagnostics ----");
   const env = process.env;
-  if (supervised) {
-    for (const command of [
-      ["systemctl", "--user", "status", unit, "--no-pager"],
-      ["journalctl", "--user", "-u", unit, "--no-pager", "-n", "80"],
-      [
-        "systemctl",
-        "--user",
-        "show",
-        unit,
-        "-p",
-        "ActiveState,SubState,Result,NRestarts,ExecMainStatus",
-      ],
-      [
-        "systemctl",
-        "--user",
-        "status",
-        "lazurio-rollback.service",
-        "--no-pager",
-      ],
-    ])
-      await exec(command, { env, lines: 120 });
-    for (const name of [unit, "lazurio-rollback.service"]) {
-      const text = await readFile(unitFile(name), "utf8").catch(() => null);
-      console.log(`---- ${unitFile(name)} ----`);
-      for (const line of logLines(text ?? "(absent)", 120))
-        console.log(`  | ${line}`);
-    }
+  for (const command of [
+    ["systemctl", "--user", "status", unit, "--no-pager"],
+    ["journalctl", "--user", "-u", unit, "--no-pager", "-n", "80"],
+    [
+      "systemctl",
+      "--user",
+      "show",
+      unit,
+      "-p",
+      "ActiveState,SubState,Result,NRestarts,ExecMainStatus",
+    ],
+    ["systemctl", "--user", "status", "lazurio-rollback.service", "--no-pager"],
+  ])
+    await exec(command, { env, lines: 120 });
+  for (const name of [unit, "lazurio-rollback.service"]) {
+    const text = await readFile(unitFile(name), "utf8").catch(() => null);
+    console.log(`---- ${unitFile(name)} ----`);
+    for (const line of logLines(text ?? "(absent)", 120))
+      console.log(`  | ${line}`);
   }
   await exec(["ls", "-la", base, layout(base).update, layout(base).versions], {
     env,
@@ -530,31 +522,16 @@ async function firstInstall(candidate: Candidate) {
   same("the Launchpad probe on the new Folder", probe.launchpad, {
     probe: "ok",
   });
-  if (supervised) {
-    // The same one command with arguments: the supervised Launchpad.
-    const service = await oneCommand(
-      "--service",
-      "systemd-user",
-      "--folder",
-      folder,
-    );
-    same("install.sh --service exit status", service.code, 0);
-    same("unit enabled", await systemctl("is-enabled", unit), "enabled");
-    await launchpadUp("Launchpad on the candidate", candidate.version);
-  } else {
-    const launchpad = await launchpadOnce({
-      executable: entry,
-      folder,
-      env: productEnv,
-    });
-    same(
-      "Launchpad started",
-      launchpad.started.scope,
-      "local-development-profile-panel",
-    );
-    same("its page", launchpad.status, 200);
-    same("stopped by SIGTERM", launchpad.exit, 0);
-  }
+  // The same one command with arguments: the supervised Launchpad.
+  const service = await oneCommand(
+    "--service",
+    "systemd-user",
+    "--folder",
+    folder,
+  );
+  same("install.sh --service exit status", service.code, 0);
+  same("unit enabled", await systemctl("is-enabled", unit), "enabled");
+  await launchpadUp("Launchpad on the candidate", candidate.version);
   await healthy();
 }
 
@@ -571,7 +548,7 @@ async function updateFromPrevious(candidate: Candidate) {
     (await installStaged(old)).kind,
     "installed",
   );
-  if (supervised) await launchpadUp(`Launchpad on ${from}`, from);
+  await launchpadUp(`Launchpad on ${from}`, from);
   const updated = await json([
     selector,
     "update",
@@ -591,8 +568,7 @@ async function updateFromPrevious(candidate: Candidate) {
     (await json([selector, "--version", "--json"])).commit,
     candidate.commit,
   );
-  if (supervised)
-    await launchpadUp("Launchpad on the candidate", candidate.version);
+  await launchpadUp("Launchpad on the candidate", candidate.version);
   const again = await json([selector, "update", "--json"]);
   same("the candidate's own update: up to date", again.kind, "up-to-date");
   const status = await json([selector, "update", "status", "--json"]);
@@ -614,8 +590,7 @@ async function updateFromPrevious(candidate: Candidate) {
 
 /** J3: the candidate's Launchpad probe refuses before the switch — a Folder
  * with an interrupted transaction — and nothing changes; repaired, the same
- * candidate goes forward. Supervised, the candidate is the updater (the
- * offline update); unsupervised no updater probes, so the probe runs alone. */
+ * candidate goes forward. The candidate is the updater (the offline update). */
 async function probeRefusal(candidate: Candidate) {
   const previous = await previousFinal(candidate.version);
   const from = versionOfTag(previous) as string;
@@ -630,48 +605,24 @@ async function probeRefusal(candidate: Candidate) {
   // without Recovery mode (0.1.7) exits at start on a pending transaction
   // and its unit restarts it until it fails, so inducing the fault first
   // tests that release's start, not the candidate's probe.
-  if (supervised) await launchpadUp(`Launchpad on ${from}`, from);
+  await launchpadUp(`Launchpad on ${from}`, from);
   const pending = join(folder, ".lazurio", "transaction");
   await mkdir(pending);
-  if (supervised) {
-    const pid = await unitProperty("MainPID");
-    const refused = await json([candidate.executable, "install", "--json"]);
-    same(
-      "refused before the switch",
-      [
-        refused.exit,
-        refused.code,
-        refused.context?.reason,
-        refused.context?.refusal,
-      ],
-      [
-        1,
-        "self-check-failed",
-        "launchpad-refused",
-        "folder-transaction-pending",
-      ],
-    );
-    same("selector unchanged", await readSelector(base), from);
-    same("the candidate was removed", await versions(), [from]);
-    same("the Launchpad was not restarted", await unitProperty("MainPID"), pid);
-  } else {
-    const refused = await json([
-      candidate.executable,
-      "self-check",
-      "--json",
-      "--base",
-      base,
-      "--folder",
-      folder,
-      "--launchpad",
-    ]);
-    same(
-      "the probe refuses",
-      [refused.exit, refused.launchpadRefused],
-      [1, "folder-transaction-pending"],
-    );
-    same("selector unchanged", await readSelector(base), from);
-  }
+  const pid = await unitProperty("MainPID");
+  const refused = await json([candidate.executable, "install", "--json"]);
+  same(
+    "refused before the switch",
+    [
+      refused.exit,
+      refused.code,
+      refused.context?.reason,
+      refused.context?.refusal,
+    ],
+    [1, "self-check-failed", "launchpad-refused", "folder-transaction-pending"],
+  );
+  same("selector unchanged", await readSelector(base), from);
+  same("the candidate was removed", await versions(), [from]);
+  same("the Launchpad was not restarted", await unitProperty("MainPID"), pid);
   await rm(pending, { recursive: true });
   const updated = await json([candidate.executable, "install", "--json"]);
   same(
@@ -701,39 +652,21 @@ async function recoveryMode(candidate: Candidate) {
     preferences,
     JSON.stringify({ ...JSON.parse(original), fromTheFuture: true }),
   );
-  if (supervised) {
-    await systemctl("restart", unit);
-    await waitFor("the Launchpad serves Recovery mode", 60, async () => {
-      const result = await recover(true);
-      return (
-        checkOf(result, "launchpad-health")?.code === "launchpad-recovery-mode"
-      );
-    });
-    const restarts = await unitProperty("NRestarts");
-    await Bun.sleep(15_000);
-    same(
-      "the unit keeps running",
-      await systemctl("is-active", unit),
-      "active",
+  await systemctl("restart", unit);
+  await waitFor("the Launchpad serves Recovery mode", 60, async () => {
+    const result = await recover(true);
+    return (
+      checkOf(result, "launchpad-health")?.code === "launchpad-recovery-mode"
     );
-    same(
-      "Recovery mode does not exit (NRestarts)",
-      await unitProperty("NRestarts"),
-      restarts,
-    );
-  } else {
-    const launchpad = await launchpadOnce({
-      executable: selector,
-      folder,
-      env: productEnv,
-    });
-    same("Launchpad started", launchpad.started, {
-      scope: "recovery-mode",
-      check: "start-refused",
-      reason: "folder-state-unreadable",
-    });
-    same("its page", launchpad.status, 503);
-  }
+  });
+  const restarts = await unitProperty("NRestarts");
+  await Bun.sleep(15_000);
+  same("the unit keeps running", await systemctl("is-active", unit), "active");
+  same(
+    "Recovery mode does not exit (NRestarts)",
+    await unitProperty("NRestarts"),
+    restarts,
+  );
   const broken = await recover();
   same("recover", [broken.exit, broken.verdict], [3, "broken"]);
   same(
@@ -764,12 +697,12 @@ async function recoveryMode(candidate: Candidate) {
       false,
     );
   await writeFile(preferences, original);
-  if (supervised) await systemctl("restart", unit);
+  await systemctl("restart", unit);
   await healthy();
 }
 
 /** J5: a layout with program rollback — v0.1.6 updated offline to v0.1.7,
- * which leaves `previous` and, supervised, the rollback unit and `OnFailure=` —
+ * which leaves `previous`, the rollback unit and `OnFailure=` —
  * updated to the candidate by the last updater with rollback; the candidate's
  * first mutating command removes all of it (docs/update.md "Migration from
  * releases with rollback"). */
@@ -787,15 +720,13 @@ async function migration(candidate: Candidate) {
   );
   same("previous is left", await linkExists(join(base, "previous")), true);
   const rollbackUnit = unitFile("lazurio-rollback.service");
-  if (supervised) {
-    same("the rollback unit is left", await exists(rollbackUnit), true);
-    same(
-      "the Launchpad unit has OnFailure=",
-      (await readFile(unitFile(unit), "utf8")).includes("OnFailure="),
-      true,
-    );
-    await launchpadUp(`Launchpad on ${last}`, versionOfTag(last) as string);
-  }
+  same("the rollback unit is left", await exists(rollbackUnit), true);
+  same(
+    "the Launchpad unit has OnFailure=",
+    (await readFile(unitFile(unit), "utf8")).includes("OnFailure="),
+    true,
+  );
+  await launchpadUp(`Launchpad on ${last}`, versionOfTag(last) as string);
   const updated = await json([
     selector,
     "update",
@@ -828,16 +759,14 @@ async function migration(candidate: Candidate) {
   same("only the active version is kept", await versions(), [
     candidate.version,
   ]);
-  if (supervised) {
-    same("the rollback unit removed", await exists(rollbackUnit), false);
-    same(
-      "the Launchpad unit rewritten without OnFailure=",
-      (await readFile(unitFile(unit), "utf8")).includes("OnFailure="),
-      false,
-    );
-    same("OnFailure (loaded)", await unitProperty("OnFailure"), "");
-    same("Restart (loaded)", await unitProperty("Restart"), "always");
-  }
+  same("the rollback unit removed", await exists(rollbackUnit), false);
+  same(
+    "the Launchpad unit rewritten without OnFailure=",
+    (await readFile(unitFile(unit), "utf8")).includes("OnFailure="),
+    false,
+  );
+  same("OnFailure (loaded)", await unitProperty("OnFailure"), "");
+  same("Restart (loaded)", await unitProperty("Restart"), "always");
   same(
     "legacy rollback state gone",
     (await json([selector, "update", "status", "--json"])).legacyRollbackState,
@@ -848,7 +777,7 @@ async function migration(candidate: Candidate) {
 
 // ---- J7 ----------------------------------------------------------------------
 
-/** J7 (#1415, Linux only): the device kit's remote lines, word for word, over
+/** J7 (#1415): the device kit's remote lines, word for word, over
  * a non-interactive SSH session of a hosted account, the way the agent on a
  * person's computer runs them (`ssh -n ALIAS "<line>"`: no TTY, no login
  * shell). qualify.yml creates the account from the distribution's stock
@@ -863,10 +792,10 @@ async function migration(candidate: Candidate) {
 async function kitOverSsh(candidate: Candidate) {
   const account = process.env.LAZURIO_QUALIFY_KIT_ACCOUNT ?? "";
   const key = process.env.LAZURIO_QUALIFY_KIT_KEY ?? "";
-  if (!supervised || !/^[a-z][a-z0-9-]{0,31}$/.test(account) || !key)
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(account) || !key)
     throw new JourneyFailure(
       "no-kit-account",
-      "J7 needs Linux and the hosted account of qualify.yml",
+      "J7 needs the hosted account of qualify.yml",
     );
   const directory = await mkdtemp(join(home, "qualify-kit-"));
   const config = join(directory, "ssh_config");
@@ -1040,14 +969,12 @@ if (import.meta.main) {
           "installation-present",
           "This Machine already has an installation",
         );
-      if (supervised) {
-        const manager = await systemctl("is-system-running");
-        if (manager !== "running" && manager !== "degraded")
-          throw new JourneyFailure(
-            "no-user-manager",
-            `No systemd user manager (${manager || "none"}); linger?`,
-          );
-      }
+      const manager = await systemctl("is-system-running");
+      if (manager !== "running" && manager !== "degraded")
+        throw new JourneyFailure(
+          "no-user-manager",
+          `No systemd user manager (${manager || "none"}); linger?`,
+        );
       await journeys[name as keyof typeof journeys](
         await candidateIn(directory),
       );
