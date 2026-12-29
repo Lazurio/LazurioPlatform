@@ -318,6 +318,9 @@ or relicensing additionally requires verified inbound rights.
 
 ## F6 — Two priority local entry journeys
 
+> **Superseded on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** Lazurio is not installed on a person's
+> computer, so neither local entry journey is a goal. The text below is history.
+
 **Accepted product requirement:** maker profile adoption in an existing harness and
 technical founder local preparation are both priority first-version journeys. A founder
 must be able to build a useful organization/project and modules locally without a
@@ -3005,6 +3008,10 @@ personal account left there, is the F19 addendum "gh on a Team Environment".
 
 ## F16 — One network per Organization: every Machine is reached the same way, and the Conglomerate graph is the truth agents move along
 
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** A laptop is never a Machine that carries an
+> Environment, and there is no Local Environment. What this record says about work
+> laptops, the `local` preset and the Local Environment is history.
+
 **Matěj's decision 2026-09-25, direction; not implemented.** Recorded from
 Matěj's own words, because it reframes F11 and the root-repository migration.
 
@@ -4868,6 +4875,10 @@ Not in this addendum:
 
 ## F20 — One-command first installation; the downloaded executable verifies its own release
 
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** The one command installs Lazurio in an
+> Environment, a Linux virtual machine. macOS and a customer's laptop are no longer its
+> targets; the macOS build is to be removed.
+
 **Matěj's decision 2026-09-28, implemented in this revision for Linux and macOS.**
 Recorded from Matěj's words: "with one command I am able to install the
 lazurio platform (CLI and Launchpad) on a customer's new laptop". The first
@@ -6095,6 +6106,10 @@ wording itself is held by the brand voice page of design-system-lazurio
 aplikace“).
 
 ### F28 addendum of 2026-10-18: three kinds of Environment, and your computer without a kind
+
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** Lazurio is not installed on the person's own
+> computer. "Your computer" stays the name of the computer a person holds, not of a place
+> where Lazurio runs.
 
 > The [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment) supersedes the list of kinds below.
 

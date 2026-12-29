@@ -14,7 +14,9 @@ section below says so where it applies.
 ## Outcome and invariants
 
 Provide a stable, maintainable product for hundreds of users building their own
-Organizations, on local or hosted environments, including Buddy.
+Organizations in Environments, including Buddy. An Environment is a Linux virtual machine
+on a server; Lazurio is never installed on a person's computer
+([0266](docs/decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio)).
 Removing architectural debt is the purpose; converting JavaScript syntax alone is
 insufficient. **Lazurio Platform** is the chosen public source-available product and
 codebase. Its reviewed source produces Lazurio releases; a source checkout is never the
@@ -412,14 +414,13 @@ open and outside this public architecture.
 
 ## Environment composition
 
-Confirmed launch minimum: compose Windows local human use, macOS local human use,
-remote human use on a virtual Machine, and Buddy on a virtual Machine from one shared
-Folder foundation, not four separately maintained templates. Compose the execution
-Machine's detected OS (Windows/Linux/macOS), local versus remote use, purpose and
-language. A Windows client accessing Linux configures the Linux execution environment.
+Compose a person's work, a Team's work and Buddy, each in an Environment on a Linux
+virtual machine, from one shared Folder foundation, not from separately maintained
+templates. A person's computer, whatever its system, is a client that reaches the
+Environment and never carries one ([0266](docs/decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio)).
 Remote use is an access context, not a permission grant or a relocation operation.
 
-Each of the four launch journeys must support Czech and English for generated agent
+Each of these must support Czech and English for generated agent
 instructions and Lazurio UI. Language changes do not rename Folder paths or translate
 Organization/Personalspace content. All variants preserve the same logical Folder layout
 and existing working paths during migration; absolute home paths may differ by OS.
@@ -601,47 +602,10 @@ defines advice, draft execution and publication without a second Organization au
 Neither future capability exists in the proof. Commercial strategy stays with its owning
 Organization; this public source contains the complete generic technical boundaries.
 
-## Maker's first use
+## First use
 
-Accepted entry journey: obtain the small CLI utility, select a community-tested
-profile, create a Lazurio Environment and use an existing Codex or Claude Code installation
-with the maker's own model access. First value is transferring a versioned working
-method/persona into an agent already in use. An Organization, hosted environment or
-platform credits are not prerequisites. Empty Organization discovery is a valid
-initial state, not an onboarding failure. The CLI profile selection and generation
-use the same settings owner; a full marketplace backend is not needed for this path.
-Exact packaging and profile acquisition UI remain proposals. A profile transfers
-instructions, not proven competence or identical capabilities across harnesses.
-Codex and Claude Code are the initial supported consumers; others are future extensions.
-
-First work may use the user's own files or personal repositories in their own
-Personalspace. No Organization or Open Connector is required; external integrations
-are optional through supported tools and the applicable access boundary. Company
-repositories still belong to their Organization; another user's Personalspace
-is never an onboarding fixture or import source.
-
-## Technical founder: local preparation before GitHub
-
-Both local entries are first-version priorities. The founder can prepare a useful local
-organization/project with modules and Git history before creating or connecting a GitHub
-account. [F6](docs/decisions.md#f6--two-priority-local-entry-journeys) explicitly proposes
-how this accepted requirement changes the current Organization=GitHub model: owner-local
-project preparation is distinct from a provider-bound Organization, with no invented
-membership, roles or second ACL. The exact schema and canonical amendment remain pending;
-this foundation does not implement either state or mutate existing installations.
-
-Discovery starts by identifying the selected local scope. Maker Personalspace and
-owner-local project work do not require a provider login. Connected Organization work
-uses the live provider probe described above. CLI, Launchpad and Doctor share the same
-binding-aware manifest/lifecycle contract: absent GitHub in an intentionally local project
-is not a readiness failure, while a connected target with missing access remains denied.
-Module local use validates ownership, license, manifest and required capabilities; remote
-operations additionally require actual provider rights. A template cannot silently attach
-a remote, enable hosting, grant access or start a paid service.
-
-Explicit later binding inventories all affected local repos and work, previews exact
-remote destinations/visibility and preserves history and files. Nonempty remote conflicts,
-wrong accounts, revocation and partial completion have recovery gates in F6 and acceptance.
-There is one project data owner throughout; connecting GitHub neither unlocks local code
-nor deploys an app. Continued local use is allowed; team collaboration remains under the
-connected provider contract rather than local role emulation.
+A person's first use starts in their Environment
+([0201](docs/decision-register.md#0201--environment-onboarding-the-basics-first-ai-first-cli-sign-in-in-the-environment-browser-and-a-lasting-lazurio-sign-in)).
+The two local entry journeys on a person's own computer, a maker's profile and a founder's
+preparation without GitHub, ended with [0266](docs/decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio);
+[F6](docs/decisions.md#f6--two-priority-local-entry-journeys) keeps them as history.
