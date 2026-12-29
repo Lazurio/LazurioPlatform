@@ -1076,7 +1076,7 @@ function t3Env(tools: ToolsEnvironment): Record<string, string> {
 
 async function resolveT3(tools: ToolsEnvironment): Promise<string | undefined> {
   if (!tools.home) return undefined;
-  return resolveOnPath(chatPairing.command, tools.path, tools.platform);
+  return resolveOnPath(chatPairing.command, tools.path);
 }
 
 async function runT3(

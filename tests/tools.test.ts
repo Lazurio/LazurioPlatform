@@ -141,7 +141,6 @@ test.skipIf(!posix)(
     const result = await toolsStatus({
       path: [first, second].join(delimiter),
       home: root,
-      platform: process.platform,
       run: runTool,
       catalog: catalog([
         { name: "node" },
@@ -149,7 +148,7 @@ test.skipIf(!posix)(
         { name: "bun", updater: { kind: "self", argv: ["upgrade"] } },
         {
           name: "codex",
-          updater: { kind: "installer", posix: "true", windows: "true" },
+          updater: { kind: "installer", posix: "true" },
         },
         { name: "claude" },
       ]),
@@ -181,7 +180,6 @@ test.skipIf(!posix)(
     const inHome = await toolsStatus({
       path: [standard, shadow, first].join(delimiter),
       home: root,
-      platform: process.platform,
       run: runTool,
       catalog: catalog([{ name: "claude" }, { name: "gh" }]),
     });
@@ -202,9 +200,7 @@ test.skipIf(!posix)(
       source: "https://example.invalid/tool",
     });
     expect(byName.claude).toMatchObject({ installed: false });
-    expect(
-      await resolveOnPath("node", undefined, process.platform),
-    ).toBeUndefined();
+    expect(await resolveOnPath("node", undefined)).toBeUndefined();
   },
 );
 
@@ -232,7 +228,6 @@ test.skipIf(!posix)(
           updater: {
             kind: "installer",
             posix: `echo "0.100.0" > "${join(bin, "codex.version")}"; echo installed`,
-            windows: "exit 1",
           },
         },
       ]),
@@ -287,7 +282,6 @@ test.skipIf(!posix)(
             kind: "installer",
             posix:
               'set -eu; f="$(mktemp)"; trap \'rm -f "$f"\' EXIT; /usr/bin/false -o "$f" || { echo "download failed" >&2; exit 22; }; sh "$f"',
-            windows: "exit 1",
           },
         },
       ]),
@@ -343,7 +337,7 @@ test.skipIf(!posix)(
         catalog: catalog([
           {
             name: "codex",
-            updater: { kind: "installer", posix, windows: "exit 1" },
+            updater: { kind: "installer", posix },
           },
         ]),
       });
@@ -550,9 +544,7 @@ test.skipIf(!posix)(
       code: 0,
       result: { kind: "updated", revision: 2, tool: "composio" },
     });
-    expect(await resolveOnPath("composio", bin, process.platform)).toBe(
-      undefined,
-    );
+    expect(await resolveOnPath("composio", bin)).toBe(undefined);
     expect(await enable("composio", 2)).toEqual({
       code: 0,
       result: { kind: "unchanged", tool: "composio" },
@@ -966,13 +958,13 @@ test("each catalog probe reads signed in, as whom, signed out or unknown from it
     readSignIn(
       composio,
       answer(
-        '{"account_type":"human","email":"op@example.com","current_org_name":"Spectoda"}\n',
+        '{"account_type":"human","email":"op@example.com","current_org_name":"Northwind"}\n',
       ),
     ),
   ).toEqual({
     state: "signed-in",
     account: "op@example.com",
-    organization: "Spectoda",
+    organization: "Northwind",
   });
   expect(
     readSignIn(composio, answer('Hi\n{"email":"op@example.com"}\n')),
@@ -1241,12 +1233,12 @@ exit 1
     });
     // Saved in its trimmed form; the same text again is unchanged.
     expect(
-      await note("gh", 1, "--text", "  Only the Spectoda org.\r\n"),
+      await note("gh", 1, "--text", "  Only the Northwind org.\r\n"),
     ).toEqual({
       code: 0,
       result: { kind: "updated", revision: 2, tool: "gh" },
     });
-    expect(await note("gh", 2, "--text", "Only the Spectoda org.")).toEqual({
+    expect(await note("gh", 2, "--text", "Only the Northwind org.")).toEqual({
       code: 0,
       result: { kind: "unchanged", tool: "gh" },
     });
@@ -1273,7 +1265,7 @@ exit 1
       tools: Record<string, unknown>[];
     };
     expect(listed.tools.map((tool) => tool.note)).toEqual([
-      "Only the Spectoda org.",
+      "Only the Northwind org.",
       undefined,
       "Use it for ClickUp.\n# not a heading",
       undefined,
@@ -1287,7 +1279,7 @@ exit 1
     expect(lines.slice(1, 7)).toEqual([
       `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}`,
       "          user's note:",
-      "          > Only the Spectoda org.",
+      "          > Only the Northwind org.",
       "executor  required     launchpad  enabled   missing https://github.com/UsefulSoftwareCo/executor  (not offered here)",
       "composio  recommended  launchpad  enabled   missing https://docs.composio.dev/docs/cli",
       "          user's note:",
@@ -1298,7 +1290,7 @@ exit 1
       ).toolNotes,
     ).toEqual({
       composio: "Use it for ClickUp.\n# not a heading",
-      gh: "Only the Spectoda org.",
+      gh: "Only the Northwind org.",
     });
     expect(await note("gh", 4, "--clear")).toEqual({
       code: 0,

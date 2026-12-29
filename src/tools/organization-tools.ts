@@ -229,7 +229,7 @@ const fullVersion = (value: string | undefined) =>
  * installer installed it. `updated`: it was below and its own update raised
  * it. `below-minimum`: below, but the one on PATH is not its official
  * installer's, so it is left as it is. `failed`: a stage did not end well.
- * `unsupported-platform`: no recipe runs here (Windows, for now). */
+ * `unsupported-platform`: no recipe runs here. */
 export type OrganizationToolItem = Readonly<{
   tool: OrganizationToolId;
   minimum: string;
@@ -429,7 +429,7 @@ async function oneTool(
   // ~/.local/bin/<command> left in place: its path is one Lazurio composed,
   // not a tool's output, so it is named exactly. Only what a tool printed can
   // carry a secret (F19); through safeTail a long home or temporary path
-  // (macOS's /private/var/folders/…) would be withheld as key material.
+  // would be withheld as key material.
   const occupiedFailure = (path: string): OrganizationToolItem =>
     Object.freeze({
       ...base,
@@ -443,11 +443,7 @@ async function oneTool(
   // official installer's own installation that PATH does not reach yet (a
   // run before linked it into a ~/.local/bin the PATH lacks) is the one to
   // keep, never a second installation over it.
-  const onUserPath = await resolveOnPath(
-    recipe.command,
-    input.path,
-    input.platform,
-  );
+  const onUserPath = await resolveOnPath(recipe.command, input.path);
   const found = onUserPath ?? ((await executable(own)) ? own : undefined);
   const before =
     found === undefined
@@ -470,11 +466,7 @@ async function oneTool(
     } catch {
       return failed("link", "link-failed");
     }
-    const reached = await resolveOnPath(
-      recipe.command,
-      input.path,
-      input.platform,
-    );
+    const reached = await resolveOnPath(recipe.command, input.path);
     if (reached !== undefined)
       return Object.freeze({ ...base, result: "current", version: before });
     const occupied = await occupiedEntry(recipe.command, input.path, home);
@@ -572,11 +564,7 @@ async function oneTool(
   }
   // Verified as the user runs it: the first on their own PATH, or, where
   // that PATH reaches none, the installation itself (and it says so).
-  const located = await resolveOnPath(
-    recipe.command,
-    input.path,
-    input.platform,
-  );
+  const located = await resolveOnPath(recipe.command, input.path);
   const checked = located ?? ((await executable(own)) ? own : undefined);
   const after =
     checked === undefined
@@ -609,7 +597,7 @@ export async function provisionOrganizationTools(
   const items: OrganizationToolItem[] = [];
   for (const declared of input.tools) {
     const base = { tool: declared.tool, minimum: declared.minimum } as const;
-    if (input.platform !== "linux" && input.platform !== "darwin") {
+    if (input.platform !== "linux") {
       items.push(
         Object.freeze({
           ...base,
@@ -663,11 +651,7 @@ export async function organizationToolsState(
   const states = [];
   for (const declared of input.tools) {
     const recipe = organizationToolRecipes[declared.tool];
-    const found = await resolveOnPath(
-      recipe.command,
-      input.path,
-      input.platform,
-    );
+    const found = await resolveOnPath(recipe.command, input.path);
     const env = {
       PATH: input.path ?? "",
       ...(input.home === undefined ? {} : { HOME: input.home }),

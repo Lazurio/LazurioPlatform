@@ -166,11 +166,10 @@ export async function refreshT3Providers(
     providers: readonly AiProvider[];
     path: string | undefined;
     home: string | undefined;
-    platform: string;
     run: ToolRunner;
   }>,
 ): Promise<T3Reload> {
-  const t3 = await resolveOnPath("t3", input.path, input.platform);
+  const t3 = await resolveOnPath("t3", input.path);
   if (t3 === undefined || !input.home)
     return Object.freeze({ state: "not-installed" });
   const env: Record<string, string> = { HOME: input.home };
@@ -276,7 +275,6 @@ export async function reloadAiServices(
     providers: allowedProviders,
     path: input.path,
     home: input.home,
-    platform: input.platform,
     run: input.run,
   }).catch(() =>
     Object.freeze({ state: "failed" as const, reason: "refused" as const }),

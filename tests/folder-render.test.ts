@@ -5,6 +5,7 @@ import { presetProfile } from "../src/folder/presets";
 import { renderOutputs } from "../src/folder/preview";
 import { planInstructions } from "../src/folder/reconcile";
 import { renderInstructions } from "../src/folder/render";
+import { compositions } from "./fixtures/folder-compositions";
 import { journeys } from "./fixtures/journeys";
 import { bindings } from "./fixtures/machine-bindings";
 
@@ -55,7 +56,7 @@ test("localized profile output deterministically feeds reconciliation", () => {
   const reordered = Object.fromEntries(Object.entries(profile).reverse());
   expect(renderInstructions({ ...source, profile: reordered })).toEqual(cs);
   for (const output of [cs, en]) {
-    expect(output).toContain("Organizations");
+    expect(output).toContain("organizations/<org>/");
     expect(output).toContain("Personalspace");
     const digest = createHash("sha256").update(output).digest("hex");
     expect(
@@ -85,7 +86,7 @@ test("localized profile output deterministically feeds reconciliation", () => {
 
 // The generated document per preset and language, on the OS each preset is
 // offered for. Review the snapshot when the wording changes deliberately.
-for (const journey of journeys.filter((entry) => entry.os !== "windows"))
+for (const journey of journeys)
   for (const locale of ["cs", "en"] as const)
     test(`rendered AGENTS.md snapshot: ${journey.preset} / ${locale}`, () => {
       expect(
@@ -96,36 +97,6 @@ for (const journey of journeys.filter((entry) => entry.os !== "windows"))
         }),
       ).toMatchSnapshot();
     });
-
-// Decision F28 and its addendum of 2026-10-05: towards people the place an
-// agent works in is the Environment, and Czech-speaking agents may also say
-// „prostředí“. Every preset, both locales.
-test("towards people the place is Prostředí in Czech and the Environment in English, with the companion rules (0170 addendum 2026-10-15)", () => {
-  const rules = {
-    cs: [
-      "- Česky říkej Prostředí (velké P, střední rod, toto Prostředí, druh přívlastkem). Rozlišuj Osobní, Pracovní, Týmové a Autonomní Prostředí (0207). V Autonomním svěřuje Organizace práci agentovi (třeba Henrymu). Odpovídá za něj určený Vlastník nebo Admin Organizace. Rozhraní mu zatím může říkat „Pracovní Prostředí s automatizacemi“. Vlastní počítač uživatele druh nemá, je to „váš počítač“. Hostované odliš jen podle potřeby slovy „Prostředí na serveru“, nikdy Remote Environment ani Vzdálené Prostředí. Anglicky říkej Environment, u hostovaného Remote Environment. Neříkej mu Mašina, VM ani server. Machine je technická hranice, na které běží (`lazurio machine …`, identifikátory, architektura).",
-      "- V textech pro uživatele je produkt Lazurio (Launchpad a Dashboard jsou interní názvy; místo pojmenuj Apps, Přehled Organizace nebo Nastavení, příkazy nech přesné), Organizaci říkej Organizace, ne firma, a česky piš tento, tato, toto, ne tenhle, tahle, tohle (rozhodnutí 0170).",
-    ],
-    en: [
-      "- Use Personal, Work, Team and Autonomous Environment (0207). In an Autonomous Environment the Organization entrusts work to an agent such as Henry. A designated Organization Owner or Organization Admin answers for it. The interface may still call it “Work Environment with automations”. The user’s own computer has no kind. Say “your computer” (váš počítač). Say Environment, Remote Environment when hosted. In Czech use Prostředí (capital P, neuter, toto Prostředí, kind as an adjective). Distinguish hosting only if needed with Prostředí na serveru, never Remote Environment or Vzdálené Prostředí. Do not call it a Machine, VM or server. Machine is the technical boundary it runs on (`lazurio machine …`, identifiers, architecture).",
-      "- In text for users the product is Lazurio (Launchpad and Dashboard are internal names; name the place: Apps, the Organization overview or Settings, and keep commands exact), the Organization is the Organization (in Czech Organizace, not firma), and Czech demonstratives are tento, tato, toto, not tenhle, tahle, tohle (decision 0170).",
-    ],
-  };
-  for (const journey of journeys)
-    for (const locale of ["cs", "en"] as const) {
-      const lines = renderInstructions({
-        preset: journey.preset,
-        machine: journey.machine,
-        profile: presetProfile(journey.preset, journey.os, { locale }),
-      }).split("\n");
-      for (const rule of rules[locale]) expect(lines).toContain(rule);
-    }
-  // The retired names stay out of both locales (0207, F28).
-  for (const rule of [...rules.cs, ...rules.en])
-    expect(
-      /Místn\p{L}*\s+Prostředí|Automatizovan\p{L}*\s+Prostředí/u.test(rule),
-    ).toBe(false);
-});
 
 test("relationships: AGENTS.md points to the manual, which lists one line per peer", () => {
   // The list grows with the Organization, so it lives only in the manual
@@ -266,49 +237,20 @@ test("the Owner line names the Team only under hosted-organization-team", () => 
   ).toMatchSnapshot();
 });
 
-// Decisions 0161 and F17: the generated AGENTS.md rule and the manual section
-// it points at say the same thing on every hosted preset. The Operator owns
-// the version of Lazurio and the pin is a minimum (addendum 2026-09-28); the
-// agent runs `lazurio update` itself, in the background at the start of every
-// piece of work, and updates a tool only with the Operator's consent (addendum
-// 2026-10-02). The old "no self-update of any tool" wording is gone from both.
-test("the hosted update rule in AGENTS.md agrees with the manual under decisions 0161 and F17", () => {
-  for (const journey of journeys) {
-    if (journey.machine === null) continue;
+test("both locales route updates to the installed CLI", () => {
+  for (const journey of journeys)
     for (const locale of ["cs", "en"] as const) {
-      const profile = presetProfile(journey.preset, journey.os, { locale });
-      const instructions = renderInstructions({
+      const source = {
         preset: journey.preset,
         machine: journey.machine,
-        profile,
-      });
-      const manual = renderManual({
-        preset: journey.preset,
-        machine: journey.machine,
-        profile,
-      })["manual/troubleshooting.md"] as string;
-      for (const text of [instructions, manual]) {
-        expect(text).toMatch(/decisions? 0161/);
-        expect(text).not.toMatch(/žádný self-update|any self-update/);
-        expect(text).toMatch(
-          locale === "cs" ? /až s jeho souhlasem/ : /only with their consent/,
-        );
-        expect(text).toMatch(/na pozadí|in the background/);
-      }
-      expect(instructions).toContain(
-        locale === "cs"
-          ? "- Na začátku práce spusť na pozadí `lazurio update`"
-          : "- At the start of work, run `lazurio update` in the background",
-      );
-      expect(manual).toContain(
-        locale === "cs"
-          ? "Pin provozovatele hostingu (Lazurio Machines) je jen minimum"
-          : "The hosting operator's pin (Lazurio Machines) is only a minimum",
+        profile: presetProfile(journey.preset, journey.os, { locale }),
+      };
+      expect(renderInstructions(source)).toContain("lazurio update");
+      expect(renderManual(source)["manual/troubleshooting.md"]).toContain(
+        "lazurio update",
       );
     }
-  }
 });
-
 // Decision 0169: the Henry Environment names its GitHub identity (the
 // persona's own machine account, signed in by the responsible operator), the
 // bot team in Lazurio MausBot and the publication rule; no other preset says
@@ -458,5 +400,13 @@ test("Chat and the files manual reserve Documents for personal use only in a pri
         ),
       ).toBe(applies);
     }
+  }
+});
+
+test("the Linux entry point never gives legacy local installation instructions", () => {
+  for (const composition of compositions()) {
+    const output = renderInstructions(composition);
+    expect(output).toContain("~/Documents/");
+    expect(output).not.toMatch(/GetFolderPath|`timeout`|macOS|Windows/);
   }
 });

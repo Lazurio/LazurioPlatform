@@ -36,7 +36,6 @@ async function scratch() {
   const git = processContentGit({
     path: process.env.PATH,
     home,
-    platform: process.platform,
     run: runTool,
     // Git writes every command it runs, and each one it starts, here.
     env: { GIT_TRACE: trace },

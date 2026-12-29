@@ -69,13 +69,11 @@ Until then the script is served from this repository
 (`https://raw.githubusercontent.com/Lazurio/LazurioPlatform/main/install.sh`), as
 [product update](update.md#first-installation) says.
 
-**The standard layout** (decision 7) per platform:
+**The standard layout** (decision 7):
 
 | | Install base | Command | Folder |
 | --- | --- | --- | --- |
 | Linux | `${XDG_DATA_HOME:-~/.local/share}/lazurio` | `~/.local/bin/lazurio` → `<base>/bin/lazurio` | `~/Lazurio` |
-| macOS | `~/Library/Application Support/Lazurio` | same | `~/Lazurio` |
-| Windows | **none** (`src/update/base.ts` answers no base) | — | — |
 
 `lazurio install` creates `~/.local/bin/lazurio` by one atomic rename and never
 overwrites an entry that is not Lazurio's; it reports `conflict` and warns when

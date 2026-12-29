@@ -240,6 +240,29 @@ export const manifestVariants: readonly ManifestCase[] = [
       v.kind = "template";
     },
   ],
+  // A GEN4 root and a template hold nothing for the GEN3 projection
+  // (LZD-0101); a GEN3 root without extensions.legacy is refused below.
+  [
+    "GEN4 root without extensions",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4";
+      delete v.extensions;
+    },
+  ],
+  [
+    "GEN4 root with empty extensions",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4";
+      v.extensions = {};
+    },
+  ],
+  [
+    "template without extensions",
+    (v) => {
+      v.kind = "template";
+      delete v.extensions;
+    },
+  ],
   [
     "unverified without root",
     (v) => {
@@ -737,6 +760,27 @@ export const manifestRefusals: readonly ManifestCase[] = [
     "legacy extension type",
     (v) => {
       v.extensions.legacy = null;
+    },
+  ],
+  [
+    "GEN4 root with legacy that is no object",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4";
+      v.extensions.legacy = null;
+    },
+  ],
+  [
+    "GEN4 root with other extensions",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4";
+      v.extensions = { other: {} };
+    },
+  ],
+  [
+    "name that only holds _GEN4, without extensions",
+    (v) => {
+      v.root_repository.locator = "Fixture/Fixture_GEN4_old";
+      delete v.extensions;
     },
   ],
   [

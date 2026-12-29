@@ -416,11 +416,8 @@ describe("the Sensitive Environment's generated instructions", () => {
 });
 
 test("a Sensitive Environment offers of the catalog only its own vault, not GitHub, whatever was selected", () => {
-  const sensitive = {
-    preset: "hosted-organization-sensitive",
-    linux: true,
-  } as const;
-  const work = { preset: "hosted-organization-personal", linux: true } as const;
+  const sensitive = { preset: "hosted-organization-sensitive" } as const;
+  const work = { preset: "hosted-organization-personal" } as const;
   expect([...sensitiveTools]).toEqual(["bitwarden"]);
   const gh = activatableTools().find((tool) => tool.name === "gh");
   if (gh === undefined) throw new Error("gh is a catalog tool");

@@ -128,7 +128,7 @@ offers, which the Folder never records.
 
 **The user's note** ([F18 addendum](decisions.md#f18--enabled-tools-of-the-environment)).
 A required or enabled tool may carry a note from the user: the intent with which
-they use it ("use it for the ClickUp and Gmail of Spectoda; send nothing without my
+they use it ("use it for the ClickUp and Gmail of Northwind; send nothing without my
 instruction"). It is stored under the optional key `toolNotes` (absent without a note)
 and quoted for agents in `manual/this-machine.md` under the tool, as a blockquote that
 cannot forge a heading, section or marker; `AGENTS.md` only says that a note exists. A
@@ -325,7 +325,7 @@ The Tools section itself is described in
 
 ### Curated installation and login (decision F19)
 
-For the `launchpad` tools (`gh`, `composio`, `wacli`) on Linux and macOS, x64 and
+For the `launchpad` tools (`gh`, `composio`, `wacli`) on Linux, x64 and
 arm64, and the sign-in of the AI CLIs `codex` and `claude` (F19's addendum of
 2026-10-15, below). CLI first; the Launchpad serves the same core. The tools set up by
 an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
@@ -343,8 +343,7 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   `COMPOSIO_INSTALL_PLUGINS=0 COMPOSIO_INSTALL_SHELL=none COMPOSIO_INSTALL_HELP=0
   COMPOSIO_GITHUB_OWNER=Lazurio COMPOSIO_GITHUB_REPO=composio
   COMPOSIO_INSTALL_VERSION=@composio/cli@0.4.3-lazurio.3` and the target's
-  `COMPOSIO_INSTALL_SHA256` (of the archive the installer downloads: on macOS an x64
-  process that Rosetta 2 translates gets the arm64 one, as its `detect_target` chooses;
+  `COMPOSIO_INSTALL_SHA256` (of the archive the installer downloads;
   bundle in `~/.composio`, link in `~/.local/bin`, no agent
   plugins, no shell files). The installer refuses any archive but the pinned one, and
   a missing checksum, before it extracts or replaces anything (`installer`: nothing
@@ -354,7 +353,7 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   (`already-installed`); a broken copy elsewhere on PATH is not shadowed
   (`install-failed` at `preflight`). Failures name the stage (`resolve`, `download`,
   `checksum`, `extract`, `place`, `installer`, `verify`) and point to the agent prompt;
-  an unsupported platform (Windows included) likewise. Exit 0 installed or already
+  an unsupported platform likewise. Exit 0 installed or already
   installed, 1 failed or unsupported, 2 usage or refused.
 - `tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]` runs the tool's own
   sign-in in the foreground and shows its challenge: for gh the one-time code and

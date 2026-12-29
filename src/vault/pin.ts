@@ -6,11 +6,7 @@
 // what the networks run. A new pin is a reviewed change of this file, with the
 // digests read from the release and the e2e qualification repeated.
 
-export type BitwardenTarget =
-  | "linux-x64"
-  | "linux-arm64"
-  | "darwin-x64"
-  | "darwin-arm64";
+export type BitwardenTarget = "linux-x64" | "linux-arm64";
 
 export type BitwardenPin = Readonly<{
   version: string;
@@ -38,16 +34,6 @@ export const bitwardenPin: BitwardenPin = Object.freeze({
       sha256:
         "d3138cb03b6c42271acf83ab962dcbe1423bc69facfd44be1fa0dd1b1e5eb3ad",
     },
-    "darwin-x64": {
-      name: "bw-oss-macos-2026.7.0.zip",
-      sha256:
-        "3013eee9970ca2f3e6a54ddbe7ffd377e61bc6dd81f272ff660d6850529dc012",
-    },
-    "darwin-arm64": {
-      name: "bw-oss-macos-arm64-2026.7.0.zip",
-      sha256:
-        "b07673ed1364df5843d7a02b1fdb58472e67cd4ef45d877fc057c36165007be0",
-    },
   }),
 });
 
@@ -55,7 +41,7 @@ export function bitwardenTarget(
   platform: string,
   arch: string,
 ): BitwardenTarget | undefined {
-  if (platform !== "linux" && platform !== "darwin") return undefined;
+  if (platform !== "linux") return undefined;
   if (arch !== "x64" && arch !== "arm64") return undefined;
   return `${platform}-${arch}`;
 }

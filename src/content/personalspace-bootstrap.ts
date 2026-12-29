@@ -141,13 +141,12 @@ export async function isTemplateCheckout(checkout: string, template: string) {
 async function locateBun(
   home: string | undefined,
   path: string | undefined,
-  platform: string,
 ): Promise<string | undefined> {
   if (home !== undefined) {
     const standard = join(home, ".local", "bin", "bun");
     if (await executable(standard)) return standard;
   }
-  return resolveOnPath("bun", path, platform);
+  return resolveOnPath("bun", path);
 }
 
 async function executable(path: string) {
@@ -187,8 +186,7 @@ export function processPersonalspaceBootstrap(
   const bunOf = () => {
     bun ??= (async () => {
       const located =
-        options.bunExecutable ??
-        (await locateBun(tools.home, tools.path, tools.platform));
+        options.bunExecutable ?? (await locateBun(tools.home, tools.path));
       return located !== undefined && (await executable(located))
         ? located
         : undefined;
@@ -197,7 +195,7 @@ export function processPersonalspaceBootstrap(
   };
   let git: Promise<string | undefined> | undefined;
   const gitOf = () => {
-    git ??= resolveOnPath("git", tools.path, tools.platform);
+    git ??= resolveOnPath("git", tools.path);
     return git;
   };
   const env = (path = tools.path) => {

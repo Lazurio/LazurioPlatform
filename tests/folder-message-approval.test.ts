@@ -321,8 +321,15 @@ for (const when of ["crossed by it", "passed before"] as const)
         };
         const textOf = (length: number) => ({
           schemaVersion: 3,
-          agentVoice: { overrides: { [locale]: "x".repeat(length) } },
-          customInstructions: "y".repeat(4096),
+          agentVoice: {
+            overrides: {
+              [locale]:
+                "`".repeat(Math.floor(length / 4)) +
+                "~".repeat(Math.floor(length / 4)) +
+                "x".repeat(length % 4),
+            },
+          },
+          customInstructions: "`".repeat(2048) + "~".repeat(2048),
         });
         const withheld = async (length: number, consent: boolean) =>
           renderInstructionsResult(
@@ -336,7 +343,7 @@ for (const when of ["crossed by it", "passed before"] as const)
           ).personTextWithheld;
         // The longest voice that still fits: the consent is only a few bytes
         // longer than the approval, so only there does it cross the limit.
-        let length = maxVoiceBytes;
+        let length = 2 * maxVoiceBytes; // Includes both fences. Each increment adds one rendered byte.
         if (when === "crossed by it") {
           let fits = 0;
           while (length - fits > 1) {

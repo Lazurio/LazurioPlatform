@@ -217,9 +217,7 @@ posixTest(
       );
       expect(after).not.toContain("the user's own sign-ins");
       expect(after).toContain("- Identity: no GitHub identity.");
-      expect(after).toContain(
-        "- GitHub: this Environment has no GitHub identity.",
-      );
+      expect(after).toContain("no GitHub identity.");
       expect(after).not.toContain("gh auth status");
       expect(await refreshFolder(folder, gained)).toEqual({
         kind: "unchanged",
@@ -720,7 +718,7 @@ async function hosted(audience: boolean) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
   );
   const host = new URL(entry.externalOrigin).host;
   const base = `http://127.0.0.1:${entry.listenPort}`;

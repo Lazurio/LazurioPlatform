@@ -73,7 +73,7 @@ test.skipIf(process.platform === "win32")(
 );
 
 const profile = {
-  os: "macos",
+  os: "linux",
   access: "local",
   purpose: "human",
   locale: "cs",

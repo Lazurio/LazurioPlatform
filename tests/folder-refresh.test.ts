@@ -443,7 +443,7 @@ const recordedMachine = async (folder: string) =>
   JSON.stringify((await preferences(folder)).machine);
 
 test.skipIf(process.platform === "win32")(
-  "a refresh records an assigned peer's members exactly, a profile change carries them byte for byte, and only AGENTS.md and the manual name the alias",
+  "a refresh records an assigned peer's members exactly, a profile change carries them byte for byte, and AGENTS.md points to managed routes",
   async () => {
     const { parent, folder } = await setup();
     const plain = await setup();
@@ -474,7 +474,7 @@ test.skipIf(process.platform === "win32")(
       // peer without them.
       const files = (await pending(folder)).files;
       const plainFiles = (await pending(plain.folder)).files;
-      expect(files["AGENTS.md"]).toContain("`ssh example-work.example`");
+      expect(files["AGENTS.md"]).toContain("t3_environment_links");
       expect(plainFiles["AGENTS.md"]).not.toContain("example-work.example");
       const rest = (all: typeof files) => ({
         ...all,
@@ -525,14 +525,14 @@ test.skipIf(process.platform === "win32")(
 );
 
 test.skipIf(process.platform === "win32")(
-  "members that alone change follow the handover both ways, and AGENTS.md lists the alias only while they are there",
+  "members that alone change follow the handover both ways, and AGENTS.md points to the routes only while they are there",
   async () => {
     const { parent, folder } = await setup();
     try {
       await initializeMachineFolder(folder, pinned, noChoices);
       expect(await recordedMachine(folder)).toBe(JSON.stringify(pinned));
       const files = (await pending(folder)).files;
-      expect(files["AGENTS.md"]).toContain("`ssh example-work.example`");
+      expect(files["AGENTS.md"]).toContain("t3_environment_links");
       // Machines drops them (a Platform below the gate), then writes them
       // again: each time the record follows, and so does AGENTS.md.
       for (const [machine, revision, listed] of [
@@ -545,9 +545,9 @@ test.skipIf(process.platform === "win32")(
         });
         expect(await recordedMachine(folder)).toBe(JSON.stringify(machine));
         const now = (await pending(folder)).files;
-        expect(
-          (now["AGENTS.md"] ?? "").includes("`ssh example-work.example`"),
-        ).toBe(listed);
+        expect((now["AGENTS.md"] ?? "").includes("t3_environment_links")).toBe(
+          listed,
+        );
         if (listed) expect(now).toEqual(files);
       }
       expect(await refreshMachineFolder(folder, pinned)).toEqual({
@@ -969,8 +969,10 @@ for (const locale of ["cs", "en"] as const)
           entry: handoverEntry("workspace.example.lazurio.io"),
         });
         await initializeMachineFolder(folder, work, { ...noChoices, locale });
-        const voice = { overrides: { [locale]: "ě".repeat(4096) } };
-        const own = "x".repeat(4096);
+        const voice = {
+          overrides: { [locale]: "`".repeat(4096) + "~".repeat(4096) },
+        };
+        const own = "`".repeat(2048) + "~".repeat(2048);
         const path = join(folder, ".lazurio", "preferences.json");
         await writeFile(
           path,
@@ -992,7 +994,7 @@ for (const locale of ["cs", "en"] as const)
         const agents = await readFile(join(folder, "AGENTS.md"), "utf8");
         expect(Buffer.byteLength(agents)).toBeLessThanOrEqual(32 * 1024);
         expect(agents).not.toContain(own);
-        expect(agents).not.toContain("ě".repeat(64));
+        expect(agents).not.toContain("~".repeat(64));
         expect(agents).toContain(
           locale === "cs"
             ? "Vlastní tón a pokyny uživatele jsou uložené"
@@ -1374,9 +1376,9 @@ for (const revision of ["base-instructions-17", "base-instructions-18"])
           });
           const agents = await readFile(join(folder, "AGENTS.md"), "utf8");
           expect(agents).toContain("`lazurio files link <");
-          expect(agents).toContain(
-            "https://launchpad.workspace.example.lazurio.io/files",
-          );
+          expect(
+            await readFile(join(folder, "manual", "this-machine.md"), "utf8"),
+          ).toContain("https://launchpad.workspace.example.lazurio.io/files");
           expect(agents).not.toContain(beforeFiles[locale]);
           const manifest = JSON.parse(
             await readFile(

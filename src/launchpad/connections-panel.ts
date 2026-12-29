@@ -5,6 +5,7 @@ import {
   deviceName,
   offersRestart,
   offersSignIn,
+  pairingRefusal,
   parseConnectionsOverview,
   remaining,
   stateMessage,
@@ -286,17 +287,7 @@ export function createConnectionsPanel(
         clearCode();
         pairing.hidden = true;
         newCode.hidden = false;
-        dialogStatus.textContent =
-          view.until !== null
-            ? copy.phoneOutstanding.replace(
-                "{time}",
-                new Intl.DateTimeFormat(options.locale(), {
-                  timeStyle: "short",
-                }).format(new Date(view.until)),
-              )
-            : view.tooMany
-              ? copy.phoneTooMany
-              : copy.phoneFailed;
+        dialogStatus.textContent = pairingRefusal(view, copy, options.locale());
         if (view.overview !== null) overview = view.overview;
         break;
     }

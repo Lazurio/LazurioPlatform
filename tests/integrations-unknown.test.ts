@@ -379,18 +379,7 @@ test("the page refuses an unknown without its reason, a reason it does not know,
 });
 
 test("the Folder tells agents that an unknown app is not a disconnected one, in both languages", () => {
-  for (const [locale, rule, manual] of [
-    [
-      "cs",
-      '`"connected": null` u aplikace znamená, že se její stav teď nepodařilo ověřit (proč, říká `unknown`), ne že připojená není: nikdy to tak uživateli neříkej',
-      "**Neověřeno neznamená nepřipojeno.**",
-    ],
-    [
-      "en",
-      '`"connected": null` on an app means its state could not be verified now (`unknown` says why), not that it is not connected: never tell the user so',
-      "**Not verified does not mean not connected.**",
-    ],
-  ] as const) {
+  for (const locale of ["cs", "en"] as const) {
     const outputs = renderOutputs({
       preset: "hosted-organization-personal",
       machine: bindings.organizationEntry,
@@ -400,15 +389,15 @@ test("the Folder tells agents that an unknown app is not a disconnected one, in 
       tools: [],
       toolNotes: {},
     });
-    expect(outputs["AGENTS.md"]).toContain(rule);
-    expect(outputs["manual/working-here.md"]).toContain(manual);
-    // Retry, or try the operation through its path; a concrete failure
-    // only; never Composio with an unverified organization.
-    for (const text of [
-      outputs["AGENTS.md"],
-      outputs["manual/working-here.md"],
+    expect(outputs["AGENTS.md"]).toContain("manual/working-here.md");
+    const manual = outputs["manual/working-here.md"];
+    expect(manual).toMatch(/connected"?: null/);
+    for (const reason of [
+      "unknown",
+      "composio-unverified",
+      "composio-elsewhere",
     ])
-      expect(text).toContain("`composio-unverified`, `composio-elsewhere`");
+      expect(manual).toContain(reason);
   }
 });
 

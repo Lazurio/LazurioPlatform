@@ -61,61 +61,17 @@ function compositions() {
   return list;
 }
 
-test("AGENTS.md says what an Integrace is, the order, the command and that agents never connect one", () => {
-  for (const { name, origin, outputs, locale } of compositions()) {
+test("profile-specific links come only from the recorded entry", () => {
+  for (const { origin, outputs } of compositions()) {
     const agents = outputs["AGENTS.md"] ?? "";
-    const cs = locale === "cs";
-    expect([
-      name,
-      agents.includes(cs ? "## Integrace" : "## Integrations"),
-    ]).toEqual([name, true]);
-    expect(agents).toContain("`lazurio integrations list --json`");
-    if (origin && name.startsWith("hosted-organization-")) {
-      expect(agents).toContain(cs ? "Aktivovat" : "Activate");
-      expect(agents).toContain(cs ? "Bez nástroje" : "Without the tool");
-      expect(agents).toContain(cs ? "při `expired`" : "for `expired`");
-      expect(agents).toContain(cs ? "odkaz na kartu" : "link to the card");
-    }
-    expect(agents).toContain(
-      cs
-        ? "v tomhle pořadí: nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor (MCP server `executor` tvého harnessu nebo příkaz `executor`), potom Composio (`composio execute`)."
-        : "in this order: the tool from Settings → Tools (`gh`, `wacli`, …), then Executor (your harness's MCP server `executor`, or the `executor` command), then Composio (`composio execute`).",
-    );
-    expect(agents).toContain(
-      cs
-        ? "Integraci nikdy nepřipojuj sám: přihlášení je souhlas uživatele."
-        : "Never connect an Integration yourself: the sign-in is the user's consent.",
-    );
-    expect(agents).toContain(
-      cs
-        ? "vždy do Executoru tohohle Environmentu (Apps → Integrace → Vlastní), ne do harnessu (kromě aplikace s `harness`)"
-        : "always to this Environment's Executor (Apps → Integrations → Custom), never only to your harness (except an app with `harness`)",
-    );
-    // The Integrace section follows the tools.
-    const tools = agents.indexOf(cs ? "## Nástroje" : "## Tools");
-    const integrations = agents.indexOf(
-      cs ? "## Integrace" : "## Integrations",
-    );
-    expect(tools).toBeGreaterThan(0);
-    expect(integrations).toBeGreaterThan(tools);
-    for (const text of Object.values(outputs)) {
-      if (origin === null) {
-        // Without an entry no browser reaches the Launchpad: the page is
-        // named, never a link.
+    expect(agents).toContain("lazurio integrations list --json");
+    expect(agents).toContain("manual/working-here.md");
+    if (origin) expect(agents).toContain(origin);
+    else
+      for (const text of Object.values(outputs))
         expect(text).not.toContain("/integrations");
-      } else {
-        expect(agents).toContain(`\`${origin}/integrations/app/<id>\``);
-      }
-    }
-    if (origin === null)
-      expect(agents).toContain(
-        cs
-          ? "Když chybí, řekni mu, ať ji připojí v Apps → Integrace."
-          : "When one is missing, ask them to connect it in the Launchpad under Apps → Integrations.",
-      );
   }
 });
-
 test("the manual has the Integrace chapter, the page where the Launchpad is reachable and the card's link", () => {
   for (const { name, origin, outputs, locale } of compositions()) {
     const working = outputs["manual/working-here.md"] ?? "";

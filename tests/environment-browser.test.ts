@@ -447,14 +447,19 @@ test("installed only for a hosted operator whose handover routes the view; the b
       env,
     }),
   ).toEqual({ state: "enabled" });
-  const refusal = "app-org.chromium.Chromium-.scope.d";
+  const refusals = [
+    "app-org.chromium.Chromium-.scope.d",
+    "app-com.google.Chrome-.scope.d",
+  ];
   expect((await readdir(directory)).sort()).toEqual(
-    [refusal, browserUnit, browserViewUnit, displayUnit].sort(),
+    [...refusals, browserUnit, browserViewUnit, displayUnit].sort(),
   );
-  // Chrome's own scope is refused, so it stays in its unit under the limit.
-  expect(
-    await readFile(join(directory, refusal, "50-lazurio.conf"), "utf8"),
-  ).toBe(`${unitMarker}\n[Unit]\nRefuseManualStart=yes\n`);
+  // Chrome's own scope, of either build, is refused, so it stays in its unit
+  // under the limit.
+  for (const refusal of refusals)
+    expect(
+      await readFile(join(directory, refusal, "50-lazurio.conf"), "utf8"),
+    ).toBe(`${unitMarker}\n[Unit]\nRefuseManualStart=yes\n`);
   expect(commands).toEqual([
     ["systemctl", "--user", "daemon-reload"],
     [
@@ -516,7 +521,8 @@ test("installed only for a hosted operator whose handover routes the view; the b
 
   // An Environment from before the refusal gets it with a reload of the
   // manager; the running browser is not restarted for it.
-  await rm(join(directory, refusal), { recursive: true });
+  for (const refusal of refusals)
+    await rm(join(directory, refusal), { recursive: true });
   commands.length = 0;
   expect(
     await installEnvironmentBrowser({
@@ -528,7 +534,10 @@ test("installed only for a hosted operator whose handover routes the view; the b
       env,
     }),
   ).toEqual({ state: "enabled" });
-  expect(await readdir(join(directory, refusal))).toEqual(["50-lazurio.conf"]);
+  for (const refusal of refusals)
+    expect(await readdir(join(directory, refusal))).toEqual([
+      "50-lazurio.conf",
+    ]);
   expect(commands.map((command) => command[2])).toEqual([
     "daemon-reload",
     "enable",
@@ -5395,9 +5404,9 @@ test("doctor: a browser that maps the local entry without a complete policy is a
     context: { missing: `https://launchpad.${base}/` },
   });
   expect(
-    ((await incomplete(["lazurio.io/?x=1"])).context?.missing ?? "").split(
-      ", ",
-    ),
+    String(
+      (await incomplete(["lazurio.io/?x=1"])).context?.missing ?? "",
+    ).split(", "),
   ).toHaveLength(9);
   // Allow rules that lose to the blocks or allow nothing the policy must
   // block: `*`, the Environment's own names, an application's own `/oauth2`

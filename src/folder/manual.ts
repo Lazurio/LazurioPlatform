@@ -69,7 +69,7 @@ import {
   sourceChatgptApps,
   type Text,
   type ToolEnvironment,
-  toolEnvironmentOf,
+  threadContact,
   toolLines,
   visitorsHeading,
   visitorsOf,
@@ -1123,11 +1123,11 @@ function workingHere(
       ? []
       : [
           t(
-            "Organizace může ve svém `workspace/` mít nasdílené moduly, tedy moduly jiné Organizace. Najdeš je ve složce pojmenované podle té druhé, domovské Organizace: `workspace/<Org>_GEN3/<modul>`, v manifestu modulů se slotem s `home_organization` a v `lazurio module list <Org> --json` mezi `guests` s `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje a přístup k němu dál určují její práva na GitHubu; bez nich tu nasdílený modul chybí a nic dalšího se nezastaví. Jakmile přístup dostaneš, Lazurio ho při další hodinové synchronizaci nebo `lazurio update` naklonuje samo; stejně tak každý další Modul Organizace, ke kterému přístup získáš. Výjimkou jsou sloty jen pro Adminy Organizace (`restricted`), které přinese jen instalace Adminem Organizace, a Týmové Prostředí, jehož obsah připravuje hosting. Než s ním začneš pracovat, přečti `README.md` a `AGENTS.md` v té složce i v Modulu a řiď se pravidly domovské Organizace. Lazurio ho tu udržuje aktuální jako ostatní obsah, ale nespouští ho a nepočítá ho za Knowledgebase ani Mission Control hostitelské Organizace." +
+            "Organizace může ve svém `workspace/` mít nasdílené moduly, tedy moduly jiné Organizace. Najdeš je ve složce pojmenované podle té druhé, domovské Organizace: `workspace/<Org>_GEN3/<modul>`, v kořeni s názvem `…_GEN4` `workspace/<Org>_GEN4/<modul>`, v manifestu modulů se slotem s `home_organization` a v `lazurio module list <Org> --json` mezi `guests` s `homeOrganization`. Repozitář patří domovské Organizaci, nic se nekopíruje a přístup k němu dál určují její práva na GitHubu; bez nich tu nasdílený modul chybí a nic dalšího se nezastaví. Jakmile přístup dostaneš, Lazurio ho při další hodinové synchronizaci nebo `lazurio update` naklonuje samo; stejně tak každý další Modul Organizace, ke kterému přístup získáš. Výjimkou jsou sloty jen pro Adminy Organizace (`restricted`), které přinese jen instalace Adminem Organizace, a Týmové Prostředí, jehož obsah připravuje hosting. Než s ním začneš pracovat, přečti `README.md` a `AGENTS.md` v té složce i v Modulu a řiď se pravidly domovské Organizace. Lazurio ho tu udržuje aktuální jako ostatní obsah, ale nespouští ho a nepočítá ho za Knowledgebase ani Mission Control hostitelské Organizace." +
               (sensitive
                 ? ""
                 : " Změnu posíláš jako běžný pull request do jeho domovského repozitáře, pod její review a Publikaci."),
-            "An Organization can have shared Modules, Modules of another Organization, in its `workspace/`. You find them in a folder named after that other, home Organization: `workspace/<Org>_GEN3/<module>`, in the modules manifest as a slot with `home_organization`, and in `lazurio module list <Org> --json` among `guests` with `homeOrganization`. The repository belongs to the home Organization, nothing is copied, and its GitHub rights still decide access; without them the shared Module is simply absent here and nothing else stops. Once you get access, Lazurio clones it by itself at the next hourly synchronization or `lazurio update`; the same goes for any other Module of the Organization you gain access to. Slots only for the Organization Admin (`restricted`) are the exception, which only the Organization Admin's installation brings, and so is a Team Environment, whose content the hosting prepares. Before you work with it, read the `README.md` and `AGENTS.md` in that folder and in the module, and follow the home Organization's rules. Lazurio keeps it up to date here like the rest of the content, but never starts it and never counts it as the host Organization's Knowledgebase or Mission Control." +
+            "An Organization can have shared Modules, Modules of another Organization, in its `workspace/`. You find them in a folder named after that other, home Organization: `workspace/<Org>_GEN3/<module>`, in a root named `…_GEN4` `workspace/<Org>_GEN4/<module>`, in the modules manifest as a slot with `home_organization`, and in `lazurio module list <Org> --json` among `guests` with `homeOrganization`. The repository belongs to the home Organization, nothing is copied, and its GitHub rights still decide access; without them the shared Module is simply absent here and nothing else stops. Once you get access, Lazurio clones it by itself at the next hourly synchronization or `lazurio update`; the same goes for any other Module of the Organization you gain access to. Slots only for the Organization Admin (`restricted`) are the exception, which only the Organization Admin's installation brings, and so is a Team Environment, whose content the hosting prepares. Before you work with it, read the `README.md` and `AGENTS.md` in that folder and in the module, and follow the home Organization's rules. Lazurio keeps it up to date here like the rest of the content, but never starts it and never counts it as the host Organization's Knowledgebase or Mission Control." +
               (sensitive
                 ? ""
                 : " A change goes as an ordinary pull request to its home repository, under that Organization's review and Publication."),
@@ -1325,21 +1325,10 @@ function workingHere(
             "- Remove a worktree, with its sidecar, only when it is clean including untracked files, has no local-only commit, its HEAD is on the remote, its PR is merged or explicitly abandoned and no runtime uses it. Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees.",
           ),
         ]),
-    // Threads do not coordinate with each other (root decision 0218, addendum
-    // of 2026-10-31); in AGENTS.md in short (`threadsRule`). Not on a public
-    // or Sensitive Environment, which has nothing on GitHub.
+    ...(!isPublic ? [blank, threadContact] : []),
     ...(!writes
       ? []
       : [
-          blank,
-          t(
-            "## Vlákna se mezi sebou nekoordinují (rozhodnutí 0218, dodatky 2026-10-31)",
-            "## Threads do not coordinate with each other (decision 0218, addenda 2026-10-31)",
-          ),
-          t(
-            "Každé vlákno jde svůj požadavek samo: má vlastní worktree, pull request, ověření a assignee. Jiným vláknům zprávy neposíláš, pokud si přímou koordinaci výslovně nepřeje uživatel. Co potřebuje pořadí nebo návaznost, zapíšeš do hlavní roadmapy v Mission Controlu Organizace. Vede ji ten, kdo v Organizaci drží frontu (pořadí review, merge, vydání, nasazení a migrací): kdo to je, říká `AGENTS.md` Organizace, obvykle Henry Organizace v Autonomním Prostředí; Organizace bez Henryho drží frontu sama. Na GitHubu u konkrétní práce zůstává závislost issue nebo pull requestu a komentář s @zmínkou toho, kdo má další krok; tím jde pull request i podržet. Štítek pozdržení se nepoužívá. Pořadí tak drží roadmapa a GitHub, ne konverzace mezi agenty. Delegace tvé vlastní práce na tvé subagenty koordinací není.",
-            "Each thread takes its own request through by itself: its own worktree, pull request, verification and assignee. Send other threads no messages unless the user explicitly asks for direct coordination. Whatever needs an order or depends on other work goes into the main roadmap in the Organization's Mission Control. Whoever holds the Organization's queue (the order of reviews, merges, releases, deployments and migrations) keeps it: the Organization's `AGENTS.md` says who, usually the Organization's Henry in the Autonomous Environment; an Organization without a Henry holds its queue itself. On GitHub, the concrete work keeps a dependency of an issue or pull request and a comment with an @mention of whoever has the next step, which can also hold a pull request back. There is no hold label. The roadmap and GitHub hold the order, not a conversation between agents. Delegating your own work to your subagents is not coordination.",
-          ),
           blank,
           t(
             "## Podpis agenta na GitHubu (rozhodnutí 0218)",
@@ -2450,8 +2439,8 @@ function building(preset: PresetName): readonly Text[] {
     blank,
     t("## Organizace a její manifest", "## The Organization and its manifest"),
     t(
-      "- Organizaci popisuje `lazurio.organization.json` (Teams, moduly, sloty) spolu s `modules.manifest.json`. `company.gen3.json` je jen generovaná projekce; ručně ji needituj. Deklarace měníš PR do kořene Organizace. Po každé změně těchto souborů spusť v kořeni `lazurio organization check`; hlásí-li jako jediný nález `canonical_projection_hash_invalid`, přepočti otisk projekce příkazem `lazurio organization check --write` a dej ho do stejného PR: tato verze Lazuria kořen spustí i tak, ale Lazurio do 0.1.23 a Core ho bez opravy nespustí. Hlásí-li i jiný nález, vyřeš nejdřív ten; `--write` přepíše otisk, jen když je jediným problémem. Kořen ve stavu, který neběží, Lazurio nespustí.",
-      "- An Organization is described by `lazurio.organization.json` (Teams, modules, slots) together with `modules.manifest.json`. `company.gen3.json` is only a generated projection; never edit it by hand. Change the declarations by a PR to the Organization root. After every change to these files run `lazurio organization check` in the root; when `canonical_projection_hash_invalid` is its only issue, recompute the projection digest with `lazurio organization check --write` and put it in the same PR: this Lazurio runs the root anyway, but Lazurio up to 0.1.23 and the Core do not run it unrepaired. When it reports another issue too, resolve that first; `--write` rewrites the digest only when it is the only problem. Lazurio does not run a root in a state that does not run.",
+      "- Organizaci popisuje `lazurio.organization.json` (Teams, moduly, sloty) spolu s `modules.manifest.json`. `company.gen3.json` je jen generovaná projekce; ručně ji needituj. Deklarace měníš PR do kořene Organizace. Po každé změně těchto souborů spusť v kořeni `lazurio organization check`; hlásí-li jako jediný nález `canonical_projection_hash_invalid`, přepočti otisk projekce příkazem `lazurio organization check --write` a dej ho do stejného PR: tato verze Lazuria kořen spustí i tak, ale Lazurio do 0.1.23 a Core ho bez opravy nespustí. Hlásí-li i jiný nález, vyřeš nejdřív ten; `--write` přepíše otisk, jen když je jediným problémem. Kořen ve stavu, který neběží, Lazurio nespustí. Kořen s názvem `…_GEN4` projekci ani otisk nemá: příkaz u něj jen čte, `--write` odmítne a každý nález vypíše se závažností, místem a důvodem; oprav všechny nálezy `error`.",
+      "- An Organization is described by `lazurio.organization.json` (Teams, modules, slots) together with `modules.manifest.json`. `company.gen3.json` is only a generated projection; never edit it by hand. Change the declarations by a PR to the Organization root. After every change to these files run `lazurio organization check` in the root; when `canonical_projection_hash_invalid` is its only issue, recompute the projection digest with `lazurio organization check --write` and put it in the same PR: this Lazurio runs the root anyway, but Lazurio up to 0.1.23 and the Core do not run it unrepaired. When it reports another issue too, resolve that first; `--write` rewrites the digest only when it is the only problem. Lazurio does not run a root in a state that does not run. A root named `…_GEN4` has no projection and no digest: there the command only reads, refuses `--write` and lists each finding with its severity, place and reason; fix every `error`.",
     ),
     t(
       "- Deklarace nic neopravňuje; rozhodují živé GitHub granty. Slot s omezeným přístupem patří Adminovi Organizace; `infra`, repozitář nasazení, cílově vidí a mění jen Vlastníci Organizace a jmenované stroje a Admin Organizace v něm pracuje jen do nasazení správy v Přehledu Organizace (decision 0245); když na Environmentu člověka bez přístupu k němu chybí, je to záměr.",
@@ -4172,7 +4161,7 @@ function thisMachine(source: InstructionSource): string {
       blank,
       ...enabledToolsSection(
         agents.tools,
-        toolEnvironmentOf(preset, source.profile),
+        { preset },
         agents.notes,
         locale,
         sharedEnvironment(preset),

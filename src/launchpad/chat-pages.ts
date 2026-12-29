@@ -41,7 +41,7 @@ function pageOf(pathname: string): string | null {
   const files = placeOfPath(pathname);
   if (files !== null) {
     if (files.place !== "documents") return null;
-    const parsed = parseUrlPath(files.rest, "linux");
+    const parsed = parseUrlPath(files.rest);
     return "segments" in parsed
       ? screen("files", parsed.segments.join("/"))
       : null;
@@ -72,8 +72,9 @@ function pageOf(pathname: string): string | null {
         route.app === undefined ? "" : `app/${route.app}`,
       );
     case "vault":
-      // An agent's request is one step, which the section does not open.
-      return route.request === undefined ? settings("vault") : null;
+      return route.request === undefined
+        ? settings("vault")
+        : stepUrl("settings", `vault/request/${route.request}`);
     case "settings": {
       const section = sections[route.section];
       return section === null || path !== routePath(route)
@@ -86,7 +87,7 @@ function pageOf(pathname: string): string | null {
 }
 
 /** Whether the request opens the page a whole tab asks for: a browser's
- * navigation, not a frame's and not a download's. An address with a query
+ * navigation, not a frame's. An address with a query
  * asks the page for something (`ownPage`) and stays. So does Lazurio App,
  * which knows an Environment by its Launchpad's page. Where the navigation
  * came from decides nothing: through the offline guide's worker every one
@@ -101,7 +102,6 @@ export function opensPage(
     search === "" &&
     headers.get("sec-fetch-mode") === "navigate" &&
     ["document", "empty"].includes(headers.get("sec-fetch-dest") ?? "") &&
-    (headers.get("accept") ?? "").includes("text/html") &&
     !/\bLazurioApp\//.test(headers.get("user-agent") ?? "")
   );
 }

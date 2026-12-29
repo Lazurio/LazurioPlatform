@@ -2879,7 +2879,7 @@ export class BrowserHub {
         for (const viewer of audience)
           viewer.send({
             t: "download-failed",
-            name: downloadName(begun.name, process.platform),
+            name: downloadName(begun.name),
           });
       return;
     }

@@ -83,13 +83,18 @@ test("the form of an own server is its step, the one it names", () => {
   }
 });
 
+test("an agent's request for a secret is its step", () => {
+  for (const old of [`/vault/requests/${id}`, `/settings/vault/requests/${id}`])
+    expect(chatPageOf(old, chat)).toBe(
+      `/step/settings?at=${encodeURIComponent(`vault/request/${id}`)}`,
+    );
+});
+
 test("what Chat has not, and what is no page of the Launchpad's own, stays", () => {
   for (const path of [
     "/settings/recovery",
     "/settings/tools",
     "/settings/unknown",
-    `/vault/requests/${id}`,
-    `/settings/vault/requests/${id}`,
     "/marketplace/any",
     "/memory",
     "/downloads",
@@ -111,7 +116,6 @@ test("what Chat has not, and what is no page of the Launchpad's own, stays", () 
 const navigation = {
   "sec-fetch-mode": "navigate",
   "sec-fetch-dest": "document",
-  accept: "text/html,*/*;q=0.8",
 };
 
 test("only a navigation of a whole tab with nothing asked of the page opens one", () => {
@@ -127,7 +131,6 @@ test("only a navigation of a whole tab with nothing asked of the page opens one"
   expect(opens({})).toBe(true);
   // As the offline guide's worker passes it on.
   expect(opens({ "sec-fetch-dest": "empty" })).toBe(true);
-  expect(opens({ accept: "*/*" })).toBe(false);
   expect(opens({ "sec-fetch-dest": "iframe" })).toBe(false);
   expect(opens({ "sec-fetch-mode": "cors" })).toBe(false);
   expect(opens({ "user-agent": "Mozilla/5.0 LazurioApp/1.0.0" })).toBe(false);
@@ -251,7 +254,6 @@ test.skipIf(process.platform === "win32")(
       expect(await stays("/settings/recovery")).toBe(200);
       expect(await stays("/settings/tools")).toBe(200);
       expect(await stays("/files?launchpad")).toBe(200);
-      expect(await stays("/files", { accept: "*/*" })).toBe(200);
       expect(await stays("/", { "user-agent": "x LazurioApp/1.0.0" })).toBe(
         200,
       );

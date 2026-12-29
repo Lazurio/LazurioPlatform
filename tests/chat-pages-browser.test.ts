@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   at,
@@ -68,7 +68,13 @@ test.skipIf(!chatBrowserRuns)(
     it.state.chat = true;
     await leads("/", "/lazurio/apps");
     await leads("/files/Plans", "/lazurio/files?at=Plans");
-    await leads("/files/Plans/note.txt", "/lazurio/files?at=Plans%2Fnote.txt");
+    await leads("/files/none", "/lazurio/files?at=none");
+    const request = "vault/request/abcdefghijklmnopqrstuvwx";
+    await it.chat.open(`${launchpad}/vault/requests/${request.split("/")[2]}`);
+    await reaches(
+      it.chat,
+      `${launchpad}/step/settings?at=${encodeURIComponent(request)}`,
+    );
     await leads(
       "/integrations/app/gmail",
       "/lazurio/connections?at=app%2Fgmail",
@@ -96,6 +102,25 @@ test.skipIf(!chatBrowserRuns)(
 );
 
 test.skipIf(!chatBrowserRuns)(
+  "the address of a file is its download, and the person stays where they were",
+  async () => {
+    const downloads = join(it.base, "..", "saved");
+    await it.chat.send("Page.setDownloadBehavior", {
+      behavior: "allow",
+      downloadPath: downloads,
+    });
+    await leads("/files/Plans", "/lazurio/files?at=Plans");
+    await it.chat.open(`${launchpad}/files/Plans/note.txt`).catch(() => {});
+    await settles(
+      () => readFile(join(downloads, "note.txt"), "utf8"),
+      (text) => text === "note",
+    );
+    expect(await at(it.chat)).toBe(`${chat}/lazurio/files?at=Plans`);
+  },
+  60_000,
+);
+
+test.skipIf(!chatBrowserRuns)(
   "a link of another page leads to Chat, one that means the Launchpad's own page stays there",
   async () => {
     const click = (href: string) =>
@@ -116,10 +141,10 @@ test.skipIf(!chatBrowserRuns)(
       await reaches(it.chat, `${chat}/settings/lazurio/environment`);
     }
     // What Chat's screen has only as a link opens the page that is meant.
-    await it.chat.open(`${chat}/lazurio/settings?at=devices`);
-    await press(it.chat.frame, "Připojit počítač");
+    await it.chat.open(`${chat}/lazurio/settings?at=environment`);
+    await press(it.chat.frame, "Otevřít Obnovu");
     const tab = await it.opened();
-    await reaches(tab, `${launchpad}/settings/connections`);
+    await reaches(tab, `${launchpad}/settings/recovery`);
     await says(tab.page, "Connections");
     await tab.close();
     // As does a screen opened on its own.

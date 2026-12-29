@@ -3590,7 +3590,7 @@ returns the warning `shared-environment-sign-ins`.
 the Operator's note, sign-in state and one-click changes.**
 
 *The operator's note.* An operator who installs a tool with an intent ("use it for the
-ClickUp and Gmail of Spectoda; send nothing without my instruction") writes that intent
+ClickUp and Gmail of Northwind; send nothing without my instruction") writes that intent
 once, and agents read it in the Lazurio Folder. It is stored in
 `.lazurio/preferences.json` under a second optional top-level key, `toolNotes`: an
 object from a catalog tool name to the note. Only an activatable tool that is required
@@ -10191,12 +10191,37 @@ whose first sign-in was not finished can be signed in to again; before, it had t
 What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
 Admin makes available, open as a prepared text for a new conversation.
 
+What Settings do so: signing in to an AI provider, in the Environment browser or by a code;
+allowing agents to send people messages without approval, which its page explains first and
+never offers as switched on; pairing a phone, with the restart of Codex it may need; adding the
+key of a device; connecting a computer; and removing a phone, a key or a computer for agents.
+The page that connects a computer is also what the agent on that computer reads: the prompt
+leads to it, and it has the form and the settings under the names the prompt uses, as the
+Launchpad's page of SSH does (F49). GitHub is the tool's step of Connections, not a second one. What is
+not sensitive is done right in the section: Buddy's name and how he speaks to the person, the
+content of the Environment with its automatic start, and the facts for support. Only Recovery
+still leads to the Launchpad's own page, because it is there for when Chat does not run. A step
+that changed something says so to the other tabs of the browser, and what they show from the
+Launchpad is read again at once.
+
+**The vault** has four such steps, at `/step/settings?at=vault/…`: `connect` (the person's own
+Bitwarden), `invite`, `disconnect` and `request/<id>` (an agent's secret request, F54). They
+follow the rules and the API of the Launchpad's page of the vault, so root decisions 0198 and
+0203, F53 and F54 hold unchanged. What a person types stays in the input alone, goes once in the
+body of one request, and no field is filled in beforehand. The keys and the password of the
+agents' account leave the page as they are sent, also when they are refused; a request's values
+stay after a refusal, as on the old page, and go once they are saved. The vault itself opens at
+its own address, as before, and the steps for the Bitwarden extension take no secret, so they are
+in the frame.
+
 The old pages stay as they are for every Environment without the new Chat. Verified in a real
 browser by `tests/connections-step-browser.test.ts` and
 `tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with
-stand-ins for the services, and by `tests/launchpad-web.test.ts` and
-`tests/integrations-routes.test.ts`. Not verified: real accounts of the services, Safari and
-Lazurio App.
+stand-ins for the services, by `tests/settings-step-browser.test.ts` and
+`tests/settings-devices-browser.test.ts` the same way, by `tests/vault-step-browser.test.ts`
+with a stand-in for Bitwarden, and by `tests/launchpad-web.test.ts` and
+`tests/integrations-routes.test.ts`. Not verified: real accounts of the services and of
+Bitwarden, Safari and Lazurio App.
 
 ### F36 addendum of 2026-12-29: an old address of the Launchpad leads to its place in Chat
 
@@ -10212,12 +10237,14 @@ the Launchpad's own pages. Where Chat has the same thing, such an address now op
    nobody ends at a dead address. Nothing is remembered.
 3. **One pure rule says where** (`src/launchpad/chat-pages.ts`), and only for what Chat has:
    Apps and an application's page, templates, Files, Connections and one app of them, the vault
-   and the sections of Settings. The form of an own MCP server leads to its step page. What has
-   no place as exact stays: Recovery, being there for when Chat does not run, Tools with their
-   updates, one offer of the Marketplace, one request for a secret, the memory map, Downloads, a
-   service's page and any address the Launchpad does not know.
-4. **Only a page of a whole tab with nothing asked of it.** A frame, a download, the API and an
-   address with a query stay. A query is also how Chat says that it means the Launchpad's own
+   and the sections of Settings. The form of an own MCP server and an agent's request for a
+   secret lead to their step pages. The address of a file (F35) stays its download, which an
+   agent hands over as a result; a folder's leads to Files. What has no place as exact stays:
+   Recovery, being there for when Chat does not run, Tools with their updates, one offer of the
+   Marketplace, the memory map, Downloads, a service's page and any address the Launchpad does
+   not know.
+4. **Only a page of a whole tab with nothing asked of it.** A frame, the API and an address with
+   a query stay. A query is also how Chat says that it means the Launchpad's own
    page (`ownPage`): its links to what only that page can do, and a screen that did not load.
    Where the navigation came from cannot decide. The worker of the offline guide (F41) passes
    on every navigation as the Launchpad's own, also a typed one.
@@ -11723,6 +11750,64 @@ off the session bus would stop much more than this one request.
 
 Verified by `tests/environment-browser.test.ts` (the drop-in, a reload without a restart, doctor's
 finding) and in that virtual machine with this installer.
+
+**Addendum 2026-12-29: the ordinary Chrome's unit, extension and policies.** This is the Platform's
+part of the addendum on the standard Chrome of Ubuntu above; here that build is called the ordinary
+Chrome. No Environment runs it yet: Machines first installs the package and writes the policies, on a
+trial Environment. Everywhere else the browser stays Chrome for Testing and its unit does not change.
+
+1. **The unit says which build runs.** The ordinary Chrome's unit has a first line of its own, and
+   nothing else records the build. `install` and `update` keep the build they find. An earlier
+   Platform does not know that line and leaves the unit alone. That is on purpose: after a return to
+   such a version it would otherwise start an older Chrome over this profile.
+2. **It runs `/opt/google/chrome/chrome`,** not the package's wrapper, so Chrome is the unit's main
+   process. The flags are the same, without the two that load an unpacked extension. The drop-in that
+   keeps Chrome in its unit is written for the ordinary Chrome's scope too
+   (`app-com.google.Chrome-.scope.d`).
+3. **A stop asks only the main process and waits for the others,** 8 s at most. A stop that signals
+   all of them at once made this Chrome lose the cookies and the storage of its last seconds in 3 of
+   3 trials. With the wait it lost nothing in 5 of 5, and a restart took about 0.2 s.
+4. **The Platform packs and signs the extension** next to the profile
+   (`src/browser/people/extension-package.ts`): a CRX3 package and an `update.xml` that names its
+   version. The signing key comes from a public text, on purpose. Chrome names a packaged extension
+   by its key, so a key that never changes keeps the one id that the policy names. It protects
+   nothing, and nothing relies on it: whoever can write into that folder runs as the Environment's
+   operator and drives the whole browser over DevTools. A website that offered a package with the
+   same id and a higher version got it saved as a download, never installed. The version is the time
+   of packing and always above that of the package before, whatever the clock says: Chrome takes only
+   a higher one, also when a release goes back to earlier content. The extension asks for a new
+   version at every start of the browser; new content ran 1.3 s after a restart. Doctor's check of
+   payment cards says when Chrome runs another version than the packed one
+   (`browser-extension-outdated`).
+5. **Machines writes two files into `/etc/opt/chrome/policies/managed/`:**
+   `lazurio-environment-browser.json` with the blocked pages, as for Chrome for Testing, and
+   `lazurio-environment-browser-extension.json` (`packagedExtensionPolicy`) with these policies:
+
+   | Policy | What it is for |
+   | --- | --- |
+   | `ExtensionSettings` for the extension's id: `force_installed`, the local `update.xml` as `update_url`, `override_update_url` | Installs the extension and takes its new versions from that file only. `ExtensionInstallForcelist` would install it once and keep that version |
+   | `ChromeVariations: 1` | Leaves out Google's experiments except critical fixes, so Chrome changes only with its version. 225 of them were on without it, 5 with it |
+   | `DeveloperToolsAvailability: 1` | Lets DevTools reach an extension that a policy installed. Doctor's check of payment cards asks it |
+   | `CommandLineFlagSecurityWarningsEnabled: false` | Keeps away the bar that the flag of the Environment's local entry (`--host-resolver-rules`) brings |
+
+6. **Doctor says when the running Chrome is old.** `browser-restart-due` is a Chrome built more than
+   35 days ago with a newer one on disk, `browser-updates-missing` one without. The age is that of the
+   program's file, which Linux keeps for a running process after an update replaced it. Chrome for
+   Testing is not reported: nothing here updates it, and this change ends it.
+7. **Doctor asks the extension only once Chrome has installed its worker**
+   (`ServiceWorker.workerVersionUpdated`). For payment cards it asks the worker for a setting of
+   Chrome. Asked while Chrome was still installing the worker, right after a start of the browser,
+   that question got no answer, and the extension then had no worker until the next start: 16 of 30
+   times on a busy machine. With the wait it was answered 47 of 47 times.
+
+**Set aside:** the policy `BrowserSignin: 0`, which keeps the Google accounts of websites out of the
+browser itself. The accounts stay signed in with it, but a later return to a build without it signs
+out every one added meanwhile.
+
+Measured on 2026-12-29 in a virtual machine of its own (Ubuntu 24.04, systemd 255,
+`google-chrome-stable` 159.0.8154.112, synthetic sign-ins and a stand-in for Google's sign-in
+service). Verified by `tests/environment-browser-ordinary.test.ts` and
+`tests/browser-payment-cards.test.ts`.
 
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
@@ -14047,8 +14132,8 @@ refuses a name written as the Organization's is ("Lazurio Example Organization")
   spaces, punctuation and underscores do not count, so every name Composio allows for
   the Organization matches it (`LazurioExampleOrganization`,
   `lazurio_example_organization` and `lazurioexampleorganization` all match "Lazurio
-  Example Organization"), and the existing `humanandmachine`, `spectoda` and `lumbio`
-  keep matching. No organization in Composio can hold punctuation. A name that had to
+  Example Organization"), and the existing names written as one lower-case word, such as
+  `humanandmachine`, keep matching. No organization in Composio can hold punctuation. A name that had to
   start with `Org` is also compared in that form, and the two forms together are two of
   the name. A display name with no letter or digit Composio could write is `unverified`,
   as an unreadable one is.

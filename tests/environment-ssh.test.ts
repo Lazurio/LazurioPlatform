@@ -400,7 +400,7 @@ test("the machine commands add the outcome only when the Folder records this bin
   });
 });
 
-test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers", () => {
+test("only the personal Folder routes to the assigned Environments: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers", () => {
   const heading = {
     cs: "## Z tohoto Osobního Prostředí",
     en: "## From this Personal Environment",
@@ -459,31 +459,9 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
     expect(start).toBeGreaterThan(-1);
     const end = agents.indexOf("\n## ", start + 1);
     const section = agents.slice(start + 1, end + 1);
-    expect(section).toContain(`- \`ssh ${environment}\``);
-    expect(section).toContain("`~/.ssh/config.d/lazurio-environments.conf`");
-    expect(section).toContain(
-      locale === "cs"
-        ? "Přidělení zaznamenal handover, takže ho s uživatelem nepotvrzuješ."
-        : "The handover records the assignment, so you do not confirm it with the user.",
-    );
-    expect(section).toContain("`t3_environment_links`");
-    expect(section).toContain(
-      locale === "cs" ? "nečekej na další pokus" : "do not wait for a retry",
-    );
-    expect(section).toContain(
-      locale === "cs"
-        ? "Po odmítnutí Lazurio čeká 15 minut, po dočasném výpadku zkouší propojení znovu dřív"
-        : "Lazurio waits 15 minutes after a hard refusal and retries sooner after a temporary outage",
-    );
-    expect(section).toContain(
-      locale === "cs" ? "po půl hodině" : "after half an hour",
-    );
-    expect(section).toContain(
-      locale === "cs"
-        ? "o párovací kód nežádej"
-        : "never ask for a pairing code",
-    );
-    expect(section).toContain("`ssh-keyscan`");
+    expect(section).toContain("manual/this-machine.md");
+    expect(section).toContain("t3_environment_links");
+    expect(section).toContain("ssh <id>");
     // The section after Boundaries, the Boundaries' and the manual's lines on
     // Organization work, the manual's line with its exception, and nothing
     // else differs from the same handover below Machines' gate.

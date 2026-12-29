@@ -1101,7 +1101,7 @@ export async function startLaunchpad(
   });
   // The module lifecycle of the catalog: the same core as `lazurio module`.
   // This Launchpad holds one lifecycle per Organization, so a session app
-  // (macOS) is its child and ends with it; a service app outlives it.
+  // is its child and ends with it; a service app outlives it.
   const modules = createModuleOperations({
     folder,
     owner: "launchpad",
@@ -2327,10 +2327,8 @@ export async function startLaunchpad(
         ) {
           // A Files link: a regular file is its download, through the same
           // admission as the page; a folder, or anything not served, is
-          // the page, which says what is there.
+          // the page, which says what is there, or its place in Chat.
           if (closing) return response({ error: "closing" }, 503);
-          const inChat = await toChat(request, url);
-          if (inChat !== null) return inChat;
           let answer: Awaited<ReturnType<typeof files.page>>;
           try {
             answer = await files.page(request, server, url);
@@ -2338,6 +2336,8 @@ export async function startLaunchpad(
             return response({ error: "operation-failed" }, 500);
           }
           if (answer instanceof Response) return answer;
+          const inChat = await toChat(request, url);
+          if (inChat !== null) return inChat;
           return fromShell(request, url.pathname, (page) =>
             page.ok ? answer.status : page.status,
           );
@@ -3752,7 +3752,6 @@ export async function startLaunchpad(
             const command = await resolveOnPath(
               "composio",
               toolsEnvironment.path,
-              toolsEnvironment.platform,
             );
             const journal = (entry: Readonly<Record<string, string>>) => {
               console.log(JSON.stringify(entry));

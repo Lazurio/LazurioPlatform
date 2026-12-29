@@ -10,7 +10,7 @@ export const localeOf = (tag: string): Locale => (tag === "cs" ? "cs" : "en");
 /** The folder a place names: its names joined by `/`, the empty place the
  * Documents folder. Null for one no folder can have. */
 export function folderOf(at: string): readonly string[] | null {
-  const parsed = parseRelativePath(at, "linux");
+  const parsed = parseRelativePath(at);
   return "segments" in parsed ? parsed.segments : null;
 }
 

@@ -161,7 +161,7 @@ export async function findLeftovers(
 
   let ssh: LeftoverReport["ssh"] = "not-checked";
   if (host.ssh) {
-    const command = await resolveOnPath("ssh", host.env.PATH, host.platform);
+    const command = await resolveOnPath("ssh", host.env.PATH);
     if (command === undefined) ssh = "unknown";
     else {
       const result = await host.run(

@@ -300,7 +300,7 @@ contract ([module adoption](module-adoption.md)); it is the module's declared
 preparation, invoked explicitly, not a hidden step of synchronization. Changing
 dependencies beneath a running application is unsafe: synchronization and preparation
 share the dependency owner's coordination boundary with
-[OS-owned applications](module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos),
+[OS-owned applications](module-adoption.md#application-lifetime),
 and a running application blocks preparation of its own tree rather than being
 stopped implicitly.
 
@@ -352,8 +352,8 @@ that, its workspace modules and root-level applications (`mission-control`,
 those with a GitHub remote, four at a time, or eight over the run's one SSH connection
 (below). A child's answer never stops its siblings.
 *Amended on 2026-10-31 ([F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)):*
-a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`) and its data
-mount are workspace children like any other, through the same identity and rules.
+a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`, in a GEN4 root `workspace/<Home>_GEN4/<module>`)
+and its data mount are workspace children like any other, through the same identity and rules.
 
 **Per repository** (`syncCheckout`), never interactive (`GIT_TERMINAL_PROMPT=0`, no
 askpass, SSH with `BatchMode=yes` added to the person's own SSH command) and bounded to
@@ -391,7 +391,7 @@ The comparison stays in memory. An unreadable or different configuration sends t
 command over its own connection and leaves the master available to other checkouts.
 
 The socket is in a directory of this run alone
-(`/tmp/lazurio-ssh-*`, mode 0700; a socket's path is limited to 104 bytes on macOS). The
+(`/tmp/lazurio-ssh-*`, mode 0700). The
 master stays in the foreground below a small shell that holds a pipe from the run's
 process: when that process ends, also when it is killed, the shell removes the directory
 and ends its own process group.
@@ -404,7 +404,7 @@ answer about a repository. Only the checkout that opened it takes a failure from
 `Repository not found`, and the loss of the connection (`remote-unavailable`). So a key that asks for a touch or a confirmation
 is asked for at most as often as with a connection per repository, normally once.
 
-Nothing is shared on Windows, with an explicit `GIT_SSH_COMMAND`, `GIT_SSH` or
+Nothing is shared with an explicit `GIT_SSH_COMMAND`, `GIT_SSH` or
 `core.sshCommand` (even `git config --global core.sshCommand ssh` turns it off), for an
 origin that does not lead exactly to `git@github.com`, or when the master cannot be made.
 The person's own `ControlPath`, `ControlMaster` and `ForkAfterAuthentication` take precedence.
@@ -704,7 +704,7 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    lookup below; a commit that does not declare itself the root is never published,
    `root-declaration-mismatch`), then published
    to the absent `organizations/<repository name>` with a no-replace rename
-   (`renamex_np(RENAME_EXCL)` on macOS, `renameat2(RENAME_NOREPLACE)` on Linux). An
+   (`renameat2(RENAME_NOREPLACE)`). An
    occupied destination is never touched (`destination-occupied`).
 3. **modules** — the children are re-read from the root as it now is: the workspace
    modules, the root-level applications (`mission-control`, `design-system`) and the
@@ -715,7 +715,8 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    (often `v3`) by the same function as the modules when the module is materialized or
    present in this install, `excluded` when it is not; an empty directory at its place
    counts as absent. A shared Module of another Organization
-   (`workspace/<Home>_GEN3/<module>` with `home_organization`, decision F67) and its data
+   (`workspace/<Home>_GEN3/<module>`, in a GEN4 root `workspace/<Home>_GEN4/<module>`,
+   with `home_organization`, decision F67) and its data
    mount (`…/<module>/db`) are children like a workspace module and its mount, cloned
    with this Environment's identity; a repository it cannot read is `denied` for that
    slot alone. A shared Module is never prepared. A present checkout is reported as for any child (`present`, or

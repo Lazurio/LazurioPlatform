@@ -44,15 +44,43 @@ export const reading = <A>(read: (signal: AbortSignal) => Promise<A>) =>
     Effect.timeout(answerMs),
   );
 
+/** When a step page last changed something, in the storage it shares with
+ * the screen in Chat. */
+export const changedKey = "lazurio:changed";
+
+/** Says to the screens in Chat that a step changed something: each reads
+ * again what it shows, however soon the person comes back. */
+export function sayChanged(): void {
+  try {
+    localStorage.setItem(changedKey, String(Date.now()));
+  } catch {
+    // The screen reads again when the person comes back to it.
+  }
+}
+
+const changedAtom = Atom.make((get) => {
+  if (typeof window === "undefined") return 0;
+  let changes = 0;
+  const heard = (event: StorageEvent) => {
+    if (event.key === changedKey) get.setSelf(++changes);
+  };
+  window.addEventListener("storage", heard);
+  get.addFinalizer(() => window.removeEventListener("storage", heard));
+  return changes;
+}).pipe(Atom.withLabel("launchpad:changed"));
+
 /** What the Launchpad says, as it was last read. Whoever shows it again sees
  * that at once while it is read anew; so does the person who comes back to
  * the window, from another tab where they signed in or from work an agent
- * did meanwhile. */
+ * did meanwhile, or as soon as a step says it changed something. */
 export const launchpadAtom = <A>(
   label: string,
   read: (signal: AbortSignal) => Promise<A>,
 ) =>
-  Atom.make(reading(read)).pipe(
+  Atom.make((get) => {
+    get(changedAtom);
+    return reading(read);
+  }).pipe(
     Atom.setIdleTTL("5 minutes"),
     Atom.swr({
       staleTime: "2 seconds",

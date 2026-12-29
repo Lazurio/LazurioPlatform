@@ -68,7 +68,7 @@ import personal from "./fixtures/machine-context-personal.json";
 // Every preset, as in the render tests; declared here because importing a
 // test file would run its tests again under this one.
 const journeys = [
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   {
     preset: "hosted-organization-personal",
@@ -478,13 +478,13 @@ test("the planner enables, disables and reports an unchanged selection", async (
 });
 
 // Where Lazurio offers a tool (decision F44): Executor and the vault only in
-// a Remote Environment on Linux, gogcli only in a person's own Environment
+// a Remote Environment, gogcli only in a person's own Environment
 // (root decision 0162 addendum 2026-10-09 point 5), the rest everywhere.
 test("where Lazurio offers a tool", () => {
-  const offered = (name: string, preset: PresetName, linux: boolean) => {
+  const offered = (name: string, preset: PresetName) => {
     const entry = activatableTools().find((tool) => tool.name === name);
     if (!entry) throw new Error("Expected an activatable tool");
-    return toolOffered(entry, { preset, linux });
+    return toolOffered(entry, { preset });
   };
   const presets: readonly PresetName[] = [
     "local",
@@ -494,15 +494,13 @@ test("where Lazurio offers a tool", () => {
     "hosted-organization-steward",
   ];
   for (const preset of presets) {
-    for (const name of ["executor", "bitwarden"]) {
-      expect(offered(name, preset, true)).toBe(preset !== "local");
-      expect(offered(name, preset, false)).toBe(false);
-    }
-    expect(offered("gogcli", preset, true)).toBe(
+    for (const name of ["executor", "bitwarden"])
+      expect(offered(name, preset)).toBe(preset !== "local");
+    expect(offered("gogcli", preset)).toBe(
       preset === "local" || preset === "hosted-personal",
     );
     for (const name of ["gh", "composio", "wacli", "neon"])
-      expect(offered(name, preset, preset !== "local")).toBe(true);
+      expect(offered(name, preset)).toBe(true);
   }
 });
 
@@ -785,7 +783,7 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-227");
+  expect(instructionTemplateRevision).toBe("base-instructions-229");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
@@ -809,7 +807,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-227");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-229");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(
@@ -893,14 +891,9 @@ test("AGENTS.md and this-machine.md name the required and the enabled tools in b
           // the vault on a computer, gogcli on a work Environment.
           const listed =
             tools.includes(name) &&
-            toolOffered(
-              { activation: entry },
-              { preset: journey.preset, linux: journey.os === "linux" },
-            );
+            toolOffered({ activation: entry }, { preset: journey.preset });
           expect(output.instructions.includes(`- \`${name}\` (`)).toBe(listed);
-          expect(output.instructions.includes(entry.purpose[locale])).toBe(
-            listed,
-          );
+          expect(output.manual.includes(entry.purpose[locale])).toBe(listed);
           expect(output.manual.includes(entry.usage[locale])).toBe(listed);
         }
         // Where the Integrace are (decision F42), in both files; the
@@ -1189,7 +1182,7 @@ test("the shared Team preset enables tools and warns that sign-ins are shared", 
 
 // The operator's note for agents (decision F18, addendum 2026-09-27).
 const note =
-  "Use it for ClickUp and Gmail of Spectoda.\nSend nothing without my instruction.";
+  "Use it for ClickUp and Gmail of Northwind.\nSend nothing without my instruction.";
 
 test("a tool note is plain text of at most 600 characters and 6 lines, in its stored form", () => {
   expect(toolNoteProblem(note)).toBeNull();
@@ -1262,7 +1255,7 @@ test("a quoted note stays one literal block and two notes never render alike", (
   ] as const;
   for (const [first, second] of pairs)
     expect(quoteToolNote(first)).not.toEqual(quoteToolNote(second));
-  expect(quoteToolNote("Spectoda & co")).toEqual(["> Spectoda & co"]);
+  expect(quoteToolNote("Northwind & co")).toEqual(["> Northwind & co"]);
 });
 
 test("tool notes are keyed by a required or enabled tool, sorted, and stored only when present", () => {
@@ -1301,17 +1294,17 @@ test("tool notes are keyed by a required or enabled tool, sorted, and stored onl
   const withNotes = parseFolderPreferences({
     ...stored,
     tools: ["composio"],
-    toolNotes: { composio: note, gh: "Only the Spectoda org." },
+    toolNotes: { composio: note, gh: "Only the Northwind org." },
   });
   expect(toolNotes(withNotes)).toEqual({
     composio: note,
-    gh: "Only the Spectoda org.",
+    gh: "Only the Northwind org.",
   });
   expect(JSON.stringify(withNotes)).toBe(
     JSON.stringify({
       ...stored,
       tools: ["composio"],
-      toolNotes: { composio: note, gh: "Only the Spectoda org." },
+      toolNotes: { composio: note, gh: "Only the Northwind org." },
     }),
   );
   expect(toolNotes(parseFolderPreferences(stored))).toEqual({});
@@ -1404,7 +1397,7 @@ test("the planner saves, keeps, prunes and clears notes in the one tools change"
   if (czech.kind !== "profile-change") throw new Error("Expected change");
   expect(czech.preferences.toolNotes).toEqual({ composio: note });
   expect(czech.desired["manual/this-machine.md"].content).toContain(
-    "  Poznámka uživatele tohohle Environmentu:\n  > Use it for ClickUp and Gmail of Spectoda.",
+    "  Poznámka uživatele tohohle Environmentu:\n  > Use it for ClickUp and Gmail of Northwind.",
   );
 });
 

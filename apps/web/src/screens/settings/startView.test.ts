@@ -5,29 +5,7 @@ import {
   parseVaultMembership,
   parseVaultPage,
 } from "@lazurio/platform/launchpad/vault-page-view";
-import { basicSteps, devicesStep, onboarding, vaultStep } from "./startView";
-
-test("a basic nothing could read is not done", () => {
-  expect(basicSteps(undefined)).toBeNull();
-  expect(basicSteps({ github: "connected" })).toEqual([
-    { step: "ai", state: "unknown" },
-    { step: "github", state: "done" },
-    { step: "content", state: "unknown" },
-  ]);
-  expect(
-    basicSteps({
-      buddy: "missing",
-      ai: "ready",
-      github: "missing",
-      content: "failed",
-    }),
-  ).toEqual([
-    { step: "buddy", state: "missing" },
-    { step: "ai", state: "done" },
-    { step: "github", state: "missing" },
-    { step: "content", state: "failed" },
-  ]);
-});
+import { devicesStep, onboarding, vaultStep } from "./startView";
 
 const id = "e24b6fb3-f677-4621-8028-d0aa6645ff4d";
 const vault = (status: object, environment = "work") => {

@@ -526,8 +526,7 @@ The website lives in another repository; this is its contract.
 ## State on disk
 
 Everything lives under the per-user install base
-(`${XDG_DATA_HOME:-~/.local/share}/lazurio` on Linux,
-`~/Library/Application Support/Lazurio` on macOS). Unknown entries are tolerated.
+(`${XDG_DATA_HOME:-~/.local/share}/lazurio`). Unknown entries are tolerated.
 
 | Path | Meaning |
 | --- | --- |
@@ -680,6 +679,14 @@ Codex unit:
   browser's next start.
   Before each start, `ExecStartPre=-/bin/rm -rf` removes the profile's
   `Default/Sessions`, so a restarted browser opens none of the old tabs.
+  Where the unit's first line names the ordinary Chrome of Google's Ubuntu package,
+  `install` and `update` keep that build
+  ([which Chrome it is](environment-browser.md#which-chrome-it-is)). That unit runs
+  `/opt/google/chrome/chrome` over the same profile and has an `ExecStop` that waits until
+  Chrome has written everything. The extension is packed into
+  `~/.local/share/lazurio-browser/extension-package` instead, where a policy that Machines
+  writes finds it, and the second drop-in, `app-com.google.Chrome-.scope.d/50-lazurio.conf`,
+  is the one for that build's scope.
 - `lazurio-browser-view.service`: the users' view (F39), this base's `<selector>
   browser serve --port <entry.browser.listen_port> --origin
   <entry.browser.external_origin>`, a long-running service with `Restart=always`.
@@ -959,8 +966,8 @@ Aktualizovat button runs it by hand. One composition (`updateEverything` in
    pinned Bun is neither the user's nor in the cache refuses at once with
    `runtime-unavailable` (a local lookup, no second attempt at the registry) and the next
    run builds it; a person's start, Open or build outside the run still asks the
-   registry. On a computer whose Launchpad runs its apps in its own session
-   (macOS), that Launchpad owns their dependency trees until it ends, so the CLI leaves
+   registry. Where the Launchpad runs its apps in its own session
+   (no user service manager), that Launchpad owns their dependency trees until it ends, so the CLI leaves
    their builds to it: its build watcher builds and swaps what the content brought within
    seconds, or at its next start, and finds the Bun the CLI's tools part fetched in the
    runtime cache they share (a build that starts while that fetch is under way waits for

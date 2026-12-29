@@ -71,7 +71,7 @@ request what it could not verify.
 | Organization Module | `organizations/<Organization>/workspace/<module>/` | `<GitHub Organization>/<module>` |
 | Organization-level application | `organizations/<Organization>/mission-control/`, `…/design-system/` | a repository of the Organization; a Module only when it carries `lazurio.module.json` ([F24](decisions.md#f24--an-organizations-root-level-applications-are-modules-of-the-catalog)) |
 | Personal Module | `personalspace/<login>_GEN3/workspace/<module>/` | `<login>/<module>` on the person's own GitHub account, private, without an Organization or Teams ([F52](decisions.md#f52--one-module-generator-in-the-platform-a-persons-own-modules-in-their-personalspace)) |
-| Shared Module (formerly guest Module) | `organizations/<host>/workspace/<HomeOrganization>_GEN3/<repository>/` | the home Organization's; the host keeps it current and never runs it (decision [0221](decision-register.md#0221--guest-modules-an-organization-may-host-another-organizations-module-in-its-workspace), [F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)) |
+| Shared Module (formerly guest Module) | `organizations/<host>/workspace/<HomeOrganization>_GEN3/<repository>/`, in a GEN4 host root `<HomeOrganization>_GEN4` | the home Organization's; the host keeps it current and never runs it (decision [0221](decision-register.md#0221--guest-modules-an-organization-may-host-another-organizations-module-in-its-workspace), [F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)) |
 
 An Organization's Modules sit side by side in one flat `workspace/` (decision
 [0041](decision-register.md#0041--flat-workspace-teams-as-declarations-and-productionspace)).
@@ -364,9 +364,8 @@ therefore carries `--no-env-file` before its entry (between `bun` and the file,
 or between `bun run` and the script name) and never `--env-file`. A framework
 command without another `bun` (`astro dev`) needs nothing.
 
-The script works with only Bun on `PATH`. On Linux the App's `PATH` is
-`~/.local/bin:/usr/local/bin:/usr/bin:/bin`; on macOS it is `~/.local/bin`
-followed by the Launchpad session's `PATH`. The pinned Bun's directory comes first
+The script works with only Bun on `PATH`. The App's `PATH` is
+`~/.local/bin:/usr/local/bin:/usr/bin:/bin`. The pinned Bun's directory comes first
 when that Bun comes from the runtime cache (`src/modules/module-operations.ts`,
 `src/modules/bun-runtime.ts`). `node`, `npx`, `bunx`, `nvm` and global tools are
 not used on the start path; a local binary runs as `bun <path>` or as a package
@@ -449,15 +448,15 @@ manages.
   importing, migrating or generating data, which is Preparation's. How long a
   start may take is the application host's limit, not the Module's.
 - **Stop.** On `SIGTERM` the App ends cleanly with exit code 0. The Platform
-  stops the App's whole process group: on Linux the service manager kills what
+  stops the App's whole process group: the service manager kills what
   still runs after 5 seconds (`TimeoutStopSec=5s`,
-  `src/modules/systemd-user-runner.ts`), on macOS the session runner after
+  `src/modules/systemd-user-runner.ts`), without one the session runner after
   1 second (`src/modules/guarded-process.ts`). A fatal state is a non-zero exit;
   the App never restarts itself, and the Platform does not restart it either:
   its state becomes `ended` and the next Open or start starts it again.
-- **Logs.** The App logs to stdout and stderr only. On Linux each App is a
+- **Logs.** The App logs to stdout and stderr only. Each App is a
   transient systemd user service (`UMask=0077`) whose output goes to the user
-  journal, read by `lazurio module logs`; on macOS an App is a child of the
+  journal, read by `lazurio module logs`; without a user service manager an App is a child of the
   Launchpad session and its output is not kept ([F8](decisions.md#f8--the-os-service-manager-owns-long-running-applications)).
 - **Writes.** The App writes nothing outside its Module, `XDG_STATE_HOME` and
   `XDG_CACHE_HOME`.

@@ -4,8 +4,13 @@ import {
   ownInstructionsProblem,
 } from "@lazurio/platform/folder/own-instructions";
 import {
+  messageApprovalHeld,
+  parseMessageApproval,
+} from "@lazurio/platform/launchpad/message-approval-panel";
+import {
   draftBytes,
   type OwnInstructionsView,
+  parseOwnInstructionsView,
   utf8Bytes,
 } from "@lazurio/platform/launchpad/own-instructions-view";
 import type { VoiceView } from "@lazurio/platform/launchpad/voice-panel";
@@ -13,6 +18,28 @@ import type { Answer } from "./readings";
 
 // Pure rules of „Komunikace agentů“: whether a text can be saved, and what a
 // save answered.
+
+/** Whether agents wait for the person before they send a message. `held`:
+ * turned off, and not in effect yet; `buddy`: he has a folder of his own
+ * here, so it holds for him too. */
+export type Approval = Readonly<{
+  required: boolean;
+  held: boolean;
+  buddy: boolean;
+}>;
+
+/** What the profile says of it; null where the Environment has no such
+ * setting. */
+export function approvalOf(ownInstructions: unknown): Approval | null {
+  const required = parseMessageApproval(ownInstructions);
+  return required === null
+    ? null
+    : {
+        required,
+        held: messageApprovalHeld(ownInstructions),
+        buddy: parseOwnInstructionsView(ownInstructions)?.rolesAllowed === true,
+      };
+}
 
 export type VoiceProblem = "blank" | "too-long" | "not-plain-text";
 

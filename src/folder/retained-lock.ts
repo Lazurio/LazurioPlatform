@@ -7,10 +7,8 @@ import { inspectCheckoutDirectory } from "./owned-directory";
 
 // One lock per explicitly bound local state owner. Callers must use that same
 // directory, check pending recovery under the lock, and recheck before mutation.
-// This development adapter is not yet native-qualified for Windows/network FS.
+// This development adapter is not yet qualified for a network filesystem.
 export async function acquireRetainedOperationLock(stateDirectory: string) {
-  if (process.platform === "win32")
-    throw new Error("Unqualified lock platform");
   const parent = await inspectCheckoutDirectory(stateDirectory);
   const path = join(stateDirectory, ".operation-lock");
   try {

@@ -120,7 +120,7 @@ async function hosted(audience = false, kept?: EnvironmentThemeId) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
   );
   const host = new URL(entry.externalOrigin).host;
   const origin = new URL(entry.externalOrigin).origin;

@@ -20,7 +20,7 @@ import { tryBinding } from "./fixtures/try-environments";
 // register in this repository.
 
 const environments = [
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   {
     preset: "hosted-organization-personal",
@@ -238,7 +238,7 @@ test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.m
       const agents = rendered(environment, locale)["AGENTS.md"] ?? "";
       const named =
         agents.includes("`admin-request`") &&
-        agents.includes("`manual/mechanisms.md`");
+        agents.includes("manual/mechanisms.md");
       expect([environment.preset, locale, named]).toEqual([
         environment.preset,
         locale,

@@ -126,8 +126,8 @@ import {
 // by its owner directory as an Organization's is by its root. A module is named
 // through the catalog's selection rule and runs its declared app through the
 // existing lifecycle, runners and adapters. There is no state of its own: what
-// runs is what the OS service manager (Linux) or the Launchpad's session
-// (macOS) reports, and every call reads the catalog again. A Personalspace
+// runs is what the OS service manager or, without one, the Launchpad's session
+// reports, and every call reads the catalog again. A Personalspace
 // module runs only from the Personalspace this Environment's GitHub account
 // holds (#186): the holder decision is asked with the catalog, at the
 // selection and again by the lifecycle's own authorization.
@@ -227,16 +227,9 @@ export function processModuleHost(
   const home = env.HOME?.startsWith("/") ? env.HOME : undefined;
   const runtimeDirectory = env.XDG_RUNTIME_DIR;
   const local = home === undefined ? [] : [`${home}/.local/bin`];
-  // Linux: the installed unit's PATH line (B2), so the CLI and the Launchpad
-  // start identical units. macOS: the session keeps its own PATH after it.
-  const path = [
-    ...local,
-    ...(platform === "linux"
-      ? ["/usr/local/bin", "/usr/bin", "/bin"]
-      : (env.PATH ?? "/usr/bin:/bin").split(":").filter((entry) => entry)),
-  ]
-    .filter((entry, index, all) => all.indexOf(entry) === index)
-    .join(":");
+  // The installed unit's PATH line (B2), so the CLI and the Launchpad start
+  // identical units.
+  const path = [...local, "/usr/local/bin", "/usr/bin", "/bin"].join(":");
   let kind: Promise<RunnerKind> | undefined;
   // The same gh, git and per-user install base as content installation
   // (`processContentHost`), so a data mount a start clones and one an install
@@ -294,7 +287,7 @@ export function processModuleHost(
             cacheRoot: buildCacheRoot(home, env),
             lockFile: buildLockFile(home, env),
             readCheckout: gitCheckoutReader(() =>
-              resolveOnPath("git", tools.path, platform),
+              resolveOnPath("git", tools.path),
             ),
           }),
         }),
@@ -1852,7 +1845,7 @@ export function createModuleOperations(input: {
       app: target.app,
     };
     // Session apps are children of the Launchpad that started them: nothing
-    // else can see them, and their output is not kept (macOS line, P14).
+    // else can see them, and their output is not kept (P14).
     if (kind === "session" && operation === "logs")
       return blocked(operation, "logs-unavailable", where);
     // A build needs no runner: the CLI builds also beside a session's apps

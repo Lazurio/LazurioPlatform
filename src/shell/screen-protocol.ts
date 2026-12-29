@@ -87,6 +87,7 @@ export const screenPagePaths: readonly string[] =
  * and never how it went. */
 export const stepNames = [
   "connections",
+  "settings",
 ] as const satisfies readonly ScreenName[];
 export type StepName = (typeof stepNames)[number];
 

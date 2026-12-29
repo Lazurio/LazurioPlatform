@@ -12,6 +12,7 @@ import { StepDone, StepPage, StepWaits } from "~/components/StepPage";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { sayChanged } from "~/host/launchpad";
 import { keep, kept } from "~/host/tab";
 import { catalogOf } from "../connectionsView";
 import {
@@ -20,7 +21,6 @@ import {
   cancelAttempt,
   keepAttempt,
   progressOf,
-  sayChanged,
 } from "./attempts";
 import { ComposioSignIn } from "./ComposioSignIn";
 import {
