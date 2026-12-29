@@ -27,7 +27,7 @@ import {
   restartingAtom,
   updateLazurio,
 } from "./lazurioAtoms";
-import { restarts, type Standing, standing } from "./lazurioView";
+import { type Standing, standing } from "./lazurioView";
 import { ReadingRow } from "./ReadingRow";
 import { readAgain, useReading } from "./readings";
 
@@ -63,18 +63,13 @@ export function LazurioVersion() {
   );
 
   // The restart of an update is silence, not a failure, for every row of the
-  // page (`ReadingRow`).
-  const silent = reading.state === "read" && reading.stale;
-  const silentSince = useRef<number | null>(null);
+  // page (`ReadingRow`). It is said from the start of the update, for any of
+  // their questions may meet the restart first.
   const updated = useRef(false);
   useLayoutEffect(() => {
-    silentSince.current = silent ? (silentSince.current ?? Date.now()) : null;
     if (updating) {
       updated.current = true;
-      appAtomRegistry.set(
-        restartingAtom,
-        restarts(card, silentSince.current, Date.now()),
-      );
+      appAtomRegistry.set(restartingAtom, true);
       return;
     }
     if (updated.current) readAnew();
@@ -84,7 +79,7 @@ export function LazurioVersion() {
       settledMs,
     );
     return () => clearTimeout(over);
-  });
+  }, [updating]);
   useEffect(() => () => appAtomRegistry.set(restartingAtom, false), []);
 
   return (
