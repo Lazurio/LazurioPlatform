@@ -236,6 +236,17 @@ export async function browserBuild(
     return null;
   };
 
+  /** Whether a Chrome may open the profile: never one older than the Chrome
+   * that opened it last, by the whole version. A profile no Chrome has opened
+   * names none. */
+  const opens = async (version: string) =>
+    compareVersions(
+      version,
+      (
+        await readFile(join(profile, "Last Version"), "utf8").catch(() => "")
+      ).trim(),
+    ) >= 0;
+
   const withBrowser = async <T>(
     use: (cdp: CdpConnection) => Promise<T>,
   ): Promise<T> => {
@@ -396,11 +407,6 @@ export async function browserBuild(
     running: string | null,
     next: Readonly<{ version: string }> | null,
   ): Promise<string[]> => {
-    const last = major(
-      await readFile(join(profile, "Last Version"), "utf8").catch(() => ""),
-    );
-    const opens = (version: string) =>
-      Number.isNaN(last) || major(version) >= last;
     const back = await programOnDisk(from);
     const policy = await read(browserPolicyPathOf(to)).catch(() => null);
     // `du` fails over a file the running browser removed meanwhile and still
@@ -428,10 +434,10 @@ export async function browserBuild(
         ? [`${to}-missing`]
         : to === "chrome" && major(next.version) < firstOrdinaryMajor
           ? ["chrome-too-old"]
-          : opens(next.version)
+          : (await opens(next.version))
             ? []
             : ["older-than-profile"]),
-      ...(back !== null && opens(back.version) ? [] : ["no-way-back"]),
+      ...(back !== null && (await opens(back.version)) ? [] : ["no-way-back"]),
       ...(host.local === undefined ||
       browserPolicyGaps(policy, host.local.base).length === 0
         ? []
@@ -544,6 +550,12 @@ export async function browserBuild(
     const from = await currentBuild();
     const running = await runningVersion();
     const next = await programOnDisk(target);
+    // Before any start of the same build too, a stopped one's included: the
+    // program on disk may be older than the one that ran.
+    if (from === target && next !== null && !(await opens(next.version)))
+      return report("refused", ["older-than-profile"], {
+        targetVersion: next.version,
+      });
     const newer =
       running !== null &&
       next !== null &&

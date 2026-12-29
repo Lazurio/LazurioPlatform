@@ -83,8 +83,10 @@ type Options = Readonly<{
   installed?: string | null;
   /** The browser that last opened the profile. */
   last?: string;
-  /** The version that runs, when a newer one came on disk since its start. */
+  /** The version that runs, when another one came on disk since its start. */
   running?: string;
+  /** The browser does not run. */
+  stopped?: boolean;
   policies?: Readonly<Record<string, string>>;
   files?: Readonly<Record<string, string>>;
   /** Free kilobytes on the disk. */
@@ -157,11 +159,18 @@ async function environment(options: Options = {}) {
   const newest = [...(options.onDisk ?? [testing])].sort().at(-1) ?? testing;
   const versionOf = (build: BrowserBuild) =>
     build === "chrome" ? (installed ?? "") : newest;
+  const parts = (version: string) => version.split(".").map(Number);
+  const older = (version: string, than: string) => {
+    const other = parts(than);
+    const at = parts(version).findIndex((part, i) => part !== other[i]);
+    return at >= 0 && (parts(version)[at] ?? 0) < (other[at] ?? 0);
+  };
 
   /** What happened, in order. */
   const events: string[] = [];
-  let running: BrowserBuild | null = options.runs ?? "testing";
-  let version = options.running ?? versionOf(running);
+  let running: BrowserBuild | null =
+    options.stopped === true ? null : (options.runs ?? "testing");
+  let version = options.running ?? versionOf(options.runs ?? "testing");
   let clock = 0;
   let starts = 0;
   let killed = options.killed !== true;
@@ -181,8 +190,7 @@ async function environment(options: Options = {}) {
     const build = await environmentBrowserBuild(env);
     if (
       Object.values(now).includes("gone") ||
-      Number.parseInt(versionOf(build), 10) <
-        Number.parseInt(now["Last Version"] ?? "", 10)
+      older(versionOf(build), now["Last Version"] ?? "")
     )
       throw new Error(
         `not safe before ${where}: ${build} over ${JSON.stringify(now)}`,
@@ -541,14 +549,59 @@ test("a newer version that does not close the earlier one or fails its checks sa
     version: "160.0.8201.44",
   });
   expect(await broken.left()).toEqual(["profile"]);
-  await rm(broken.home, { recursive: true, force: true });
-  // Only an older one on disk, the running one's own folder being gone, is no
-  // version to start.
-  const older = await environment({ onDisk: [testing], running: chrome });
-  expect(await browserBuild("testing", false, older.host)).toMatchObject({
-    outcome: "unchanged",
-    version: chrome,
-  });
+});
+
+test("a program on disk that is older than the one that last opened the profile is never started, whether the browser runs, is stopped or does not hold a check", async () => {
+  // The same major version counts too, and its last number as a number.
+  for (const [runs, last, options] of [
+    ["chrome", "159.0.8154.112", { installed: "159.0.8154.50" }],
+    ["testing", "159.0.8154.112", { onDisk: ["159.0.8154.50"] }],
+    ["testing", chrome, { onDisk: [testing] }],
+  ] as const)
+    for (const state of [
+      { stopped: true },
+      {},
+      { broken: { [runs]: "extension" } },
+    ] as const)
+      for (const confirm of [false, true]) {
+        const world = await environment({
+          runs,
+          running: last,
+          ...options,
+          ...state,
+        });
+        const before = await world.profileFiles();
+        expect(await browserBuild(runs, confirm, world.host)).toEqual({
+          build: runs,
+          version: "stopped" in state ? null : last,
+          target: runs,
+          targetVersion:
+            "installed" in options ? options.installed : options.onDisk[0],
+          outcome: "refused",
+          reasons: ["older-than-profile"],
+          pages: null,
+        });
+        expect(world.events).toEqual([]);
+        expect(await world.profileFiles()).toEqual(before);
+        await rm(world.home, { recursive: true, force: true });
+      }
+});
+
+test("a stopped browser starts again when the program on disk may open its profile", async () => {
+  for (const installed of ["159.0.8154.112", "159.0.8154.120", "160.0.1.1"]) {
+    const world = await environment({
+      runs: "chrome",
+      last: "159.0.8154.112",
+      installed,
+      stopped: true,
+    });
+    expect(await browserBuild("chrome", true, world.host)).toMatchObject({
+      outcome: "unchanged",
+      build: "chrome",
+      version: installed,
+    });
+    await rm(world.home, { recursive: true, force: true });
+  }
 });
 
 test("a change that was cut off ends with the same command", async () => {
@@ -651,12 +704,27 @@ test("what stands in the way is said before anything is touched", async () => {
   expect(await refused({ runs: "chrome" }, "testing")).toEqual([
     "older-than-profile",
   ]);
+  // The whole version counts, and its last number as a number.
+  expect(
+    await refused({
+      last: "159.0.8154.112",
+      onDisk: ["159.0.8154.112"],
+      installed: "159.0.8154.50",
+    }),
+  ).toEqual(["older-than-profile"]);
   expect(await refused({ runs: "chrome", onDisk: [] }, "testing")).toEqual([
     "testing-missing",
   ]);
   // The earlier build must be able to open the profile again.
   expect(await refused({ onDisk: [] })).toEqual(["no-way-back"]);
   expect(await refused({ last: chrome })).toEqual(["no-way-back"]);
+  expect(
+    await refused({
+      last: "159.0.8154.112",
+      onDisk: ["159.0.8154.50"],
+      installed: "159.0.8154.112",
+    }),
+  ).toEqual(["no-way-back"]);
   // Machines' two policies.
   const home = "/home/other";
   expect(await refused({ policies: policies(home) })).toEqual([

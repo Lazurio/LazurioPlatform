@@ -11832,9 +11832,10 @@ Machines runs it in a maintenance window, at the end of an apply.
    whole of it. 156 cannot read the file `Web Data` of 157 and later and starts a new, empty one. The
    saved addresses, cards and search engines are gone, and so is the browser's own record of its
    Google accounts. Chrome then signs those accounts out at Google, where a copy of the profile does
-   not bring them back. So the command refuses a build older than the one that last opened the
-   profile (`older-than-profile`). Chrome for Testing of the ordinary Chrome's version may take the
-   profile over. The way to an older one is the copy, by hand
+   not bring them back. So before every start the command compares the whole version on disk with the
+   one that last opened the profile and refuses an older one (`older-than-profile`), also when it
+   would only start the same build again. Chrome for Testing of the ordinary Chrome's version may take
+   the profile over. The way to an older one is the copy, by hand
    ([steps](environment-browser.md#back-to-the-earlier-chrome)).
 4. **The copy holds every sign-in of the Environment.** It lies next to the profile, so it has the
    same readers and is wiped with the browser's folder at a hand-over (0191 point 10). `install` and
