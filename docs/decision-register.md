@@ -2189,12 +2189,12 @@ The conversion of customers' Organizations, step 6 and step 7 each wait for a se
 
 ### 0266 — An Environment is a Linux virtual machine; a person's computer runs an app, never Lazurio
 
-- **Status:** in force; Lazurio App from every kind of Environment, the link of a workstation over T3 Code and the removal of the macOS build are decided, not yet deployed · **Applies to:** GEN4 and GEN5 · **Decided:** 2026-12-29
+- **Status:** in force; Lazurio App from every kind of Environment and the link of a workstation over T3 Code are decided, not yet deployed · **Applies to:** GEN4 and GEN5 · **Decided:** 2026-12-29
 - **Related:** 0103, 0161, 0164, 0165, 0167, 0172, 0182, 0207, 0215, 0225, 0240, 0241, 0248, 0251, 0263, F6, F16, F20, F28
 
 **Where Lazurio runs.** An Environment is always a Linux virtual machine. In GEN4 it runs on a Proxmox server that Lazurio's provider looks after, in GEN5 on virtualization that the Organization's own IT looks after (0263). Lazurio itself, which is the Folder, the CLI and the Launchpad, is installed only there. It is never installed on a person's computer: not directly, not in a container and not in a virtual machine on it.
 
-**A person's computer is a client.** Lazurio App is a different thing from Lazurio. It is the barrier between the agents, who work in their Environment, and the person's Device: the person lets them in, sees what they do and can stop them at any moment (0240). This is to work from every kind of Environment.
+**A person's computer is a client.** Lazurio App is a different thing from Lazurio. It is the barrier between the agents, who work in their Environment, and the person's Device: the person lets them in, sees what they do and can stop them at any moment (0240). Lazurio App is made for every system people use, which is Windows, macOS and Linux on a computer and Android and iOS on a phone (0240); only Lazurio itself runs on Linux alone. This is to work from every kind of Environment.
 
 **Other apps, such as ChatGPT Desktop.** There are two ways to use one, and neither puts Lazurio on the person's computer:
 
@@ -2215,4 +2215,4 @@ The conversion of customers' Organizations, step 6 and step 7 each wait for a se
 
 **What it amends.** It supersedes 0219 and amends 0161, 0164, 0165, 0167, 0182, 0188, 0193, 0201, 0207, 0225, 0233 and 0240, and F16, F20 and F28. It supersedes F6. Wherever an earlier entry still speaks of Lazurio, an Environment or a Work Environment on a person's computer, this decision holds.
 
-**What runs today.** Environments run on Linux servers. Releases still carry a macOS build, the installer still accepts macOS and the checks still run on it, until they are removed. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.
+**What runs today.** Environments run on Linux servers. Lazurio is built, checked, released and installed only on Linux; earlier releases also carry a macOS build. The source still carries branches for macOS and Windows, until they are removed. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.

@@ -206,8 +206,7 @@ installed executable, not a separate implementation of installation/profile logi
 | — | Secrets and provider recovery | Existing credential/provider custody | Reference/operation proof only; no secret material in manifests or logs |
 
 Installed executable location uses OS-standard per-user data/install conventions;
-the target Lazurio Folder remains `<home>/Lazurio`. The release activation mechanism
-must work on native Windows without assuming executable overwrite or POSIX symlinks.
+the target Lazurio Folder remains `<home>/Lazurio`.
 Detailed physical layout is an installer-slice decision, constrained by these owners.
 
 Platform developers use a separate source checkout. The canonical repository was renamed
@@ -312,17 +311,17 @@ exception as a permanent new-runtime compatibility mechanism.
 
 Qualify one representative application first, then a second application with a separate
 Repository DB so that a simple web app does not hide dependency complexity. For each,
-run the complete journey through both interfaces on an isolated local Mac copy, then
-on clean local macOS and Linux VMs, without waiting for CI. Use nonproduction test data
+run the complete journey through both interfaces
+on clean local Linux VMs, without waiting for CI. Use nonproduction test data
 and no live customer checkouts or personal credentials. The DB case covers both successful
 explicit preparation from the missing-DB state and failed preparation without false
 readiness. Reset test environments to a known clean state for repeatable runs.
 
-Add further modules only after both candidates pass these host and VM journeys. Record
+Add further modules only after both candidates pass these journeys. Record
 other differences without automatically expanding implementation scope; address current
 milestone blockers first. Record exact source/artifact revisions, scenario outcomes and
 evidence rather than declaring support from a plan or compilation. These are acceptance
-requirements, not a claim of completed tests. Windows, other supported architectures,
+requirements, not a claim of completed tests. Other supported architectures,
 signed distribution and release qualification remain subsequent required gates.
 
 ### Deliberately open implementation details
@@ -430,7 +429,7 @@ or promise every possible combination. It does not grant access to private Perso
 
 | Axis | Meaning | Does not mean |
 | --- | --- | --- |
-| Platform | Detected OS, architecture, supported ABI and capabilities | Linux is Buddy; Windows is nontechnical |
+| Platform | Detected OS, architecture, supported ABI and capabilities | Linux is Buddy |
 | Purpose | Human work, Buddy acting for a user, or automated work in an Environment (decision 0156) | Organization role or permission |
 | Expertise | Domain methods and task competence, e.g. senior marketing specialist | Proven quality from a senior label |
 | Collaboration / proactivity | Responsive drafts or proactive coordination within mandate | A persistent runtime, automatic access, merge or release authority |
