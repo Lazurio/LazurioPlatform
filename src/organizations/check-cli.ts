@@ -5,7 +5,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { expectedLegacyProjection } from "./legacy-projection";
 import { organizationDocumentFiles } from "./read-documents";
-import { type RootGeneration, rootGeneration } from "./root-generation";
+import { observedRootGeneration, type RootGeneration } from "./root-generation";
 import {
   executionAdmission,
   executionAdmissionVariants,
@@ -142,14 +142,7 @@ async function inspect(directory: string, env: Env): Promise<Inspection> {
       findings: unreadableRoot,
     };
   const { documents } = root;
-  // Only a GEN3 root has the projection, so it tells where the manifest
-  // cannot.
-  const generation =
-    documents.canonical.kind === "present"
-      ? rootGeneration(documents.canonical.value)
-      : documents.legacy.kind === "missing"
-        ? null
-        : "gen3";
+  const generation = observedRootGeneration(documents);
   if (generation !== "gen3")
     return {
       generation,

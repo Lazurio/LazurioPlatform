@@ -19,3 +19,17 @@ export function rootGeneration(canonical: unknown): RootGeneration {
     ? "gen4"
     : "gen3";
 }
+
+/** From a root's documents as observed; null where nothing says it. Only a
+ * GEN3 root has `company.gen3.json`, so it tells where the manifest cannot be
+ * read. */
+export function observedRootGeneration(
+  documents: Readonly<{
+    canonical: Readonly<{ kind: string; value?: unknown }>;
+    legacy: Readonly<{ kind: string }>;
+  }>,
+): RootGeneration | null {
+  if (documents.canonical.kind === "present")
+    return rootGeneration(documents.canonical.value);
+  return documents.legacy.kind === "missing" ? null : "gen3";
+}
