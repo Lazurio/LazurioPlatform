@@ -2323,4 +2323,4 @@ Lazurio Chat is where a person works with agents, Lazurio Bots is where bots wor
 
 **What is not decided.** The bots that upstream T3 Code prepares are not integrated now. The start of the time limit for a release chosen only some time after its publication is a proposal of the drafting thread: it runs from the choice.
 
-**What runs today.** Autonomous Environments run Lazurio MausBot, open at the Chat Coordinator where he is deployed, and receive work through the intake inside MausBot's server. The Folder's manual describes this state and changes with the release that moves an Environment. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.
+**What runs today.** Autonomous Environments run Lazurio MausBot, open at the Chat Coordinator where it is deployed, and receive work through the intake inside MausBot's server. The Folder's manual describes this state and changes with the release that moves an Environment. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.
