@@ -10191,6 +10191,15 @@ whose first sign-in was not finished can be signed in to again; before, it had t
 What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
 Admin makes available, open as a prepared text for a new conversation.
 
+What Settings do so: signing in to an AI provider, in the Environment browser or by a code, and
+allowing agents to send people messages without approval, which its page explains first and
+never offers as switched on. GitHub is the tool's step of Connections, not a second one. What is
+not sensitive is done right in the section: Buddy's name and how he speaks to the person, the
+content of the Environment with its automatic start, and the facts for support. Only Recovery
+still leads to the Launchpad's own page, because it is there for when Chat does not run. A step
+that changed something says so to the other tabs of the browser, and what they show from the
+Launchpad is read again at once.
+
 The old pages stay as they are for every Environment without the new Chat. Verified in a real
 browser by `tests/connections-step-browser.test.ts` and
 `tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with

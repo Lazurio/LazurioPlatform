@@ -1,5 +1,5 @@
 import { Atom } from "effect/reactivity";
-import { askLaunchpad } from "~/host/launchpad";
+import { askLaunchpad, changedKey } from "~/host/launchpad";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
   type Attempt,
@@ -14,17 +14,6 @@ import {
 // Launchpad's to say, and only while it remembers the sign-in.
 
 const key = "lazurio:connections:attempts";
-/** When a step last changed the connections, for the screen in Chat. */
-const changedKey = "lazurio:connections:changed";
-
-/** Says to the screen in Chat that a step changed the connections. */
-export function sayChanged() {
-  try {
-    localStorage.setItem(changedKey, String(Date.now()));
-  } catch {
-    // The screen reads them again when the person comes back to it.
-  }
-}
 
 const attempts = () => {
   try {
