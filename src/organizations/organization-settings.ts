@@ -18,6 +18,7 @@
 type Data = Readonly<Record<string, unknown>>;
 type ContractNode =
   | Readonly<{ kind: "boolean" }>
+  | Readonly<{ kind: "integer"; minimum: number; maximum: number }>
   | Readonly<{ kind: "string"; pattern: RegExp }>
   | Readonly<{ kind: "enum"; values: readonly string[] }>
   /** One setting: its items are validated, never reported as keys; they are
@@ -45,6 +46,8 @@ function objectNode(
   });
 }
 const booleanLeaf: ContractNode = Object.freeze({ kind: "boolean" as const });
+const integerLeaf = (minimum: number, maximum: number): ContractNode =>
+  Object.freeze({ kind: "integer" as const, minimum, maximum });
 const stringLeaf = (pattern: RegExp): ContractNode =>
   Object.freeze({ kind: "string" as const, pattern });
 const enumItem = (values: readonly string[]): ContractNode =>
@@ -97,6 +100,9 @@ export const toolMinimumPattern =
   /^(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})\.(?:0|[1-9][0-9]{0,5})$/;
 /** At most this many declared tools. */
 export const organizationToolsMax = 32;
+
+/** The most days without a change the workshop's clean-up may wait. */
+export const workshopIdleDaysMax = 365;
 
 /** A module of a tab, by its `lazurio.module.v1` id. */
 export const workspaceModulePattern = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -181,6 +187,13 @@ const contract = objectNode({
     ),
     { minItems: 1, maxItems: organizationToolsMax },
   ),
+  // The clean-up of the workshop (root decision 0242, F77): whether it runs
+  // and after how many days without a change it deletes work that is not
+  // merged. Absent leaves Lazurio's own: on, after 7 days.
+  workshop: objectNode({
+    clean_up: booleanLeaf,
+    idle_days: integerLeaf(1, workshopIdleDaysMax),
+  }),
 });
 /** The file a Personalspace's own settings live in, in its root beside
  * `personal.gen3.json` (root decision 0261, Lazurio/LazurioPlatform#751). */
@@ -205,6 +218,8 @@ export const organizationSettingsKeys = Object.freeze([
   "integrations.microsoft365.send_mail",
   "integrations.microsoft365.write_sites",
   "tools",
+  "workshop.clean_up",
+  "workshop.idle_days",
   "workspace.tabs",
 ] as const);
 export type OrganizationSettingsKey = (typeof organizationSettingsKeys)[number];
@@ -279,6 +294,7 @@ export type OrganizationTool = Readonly<{
 export type OrganizationSettingsValues = Readonly<{
   workspace?: Readonly<{ tabs: readonly WorkspaceTab[] }>;
   tools?: readonly OrganizationTool[];
+  workshop?: Readonly<{ clean_up?: boolean; idle_days?: number }>;
   integrations?: Readonly<{
     composio?: Readonly<{ allowed: boolean }>;
     chatgpt_apps?: Readonly<{ allowed: boolean }>;
@@ -287,6 +303,7 @@ export type OrganizationSettingsValues = Readonly<{
 }>;
 export type OrganizationSettingValue =
   | boolean
+  | number
   | string
   | readonly string[]
   | readonly WorkspaceTab[]
@@ -503,6 +520,16 @@ function validate(
   if (node.kind === "boolean") {
     if (typeof value !== "boolean")
       issues.push({ code: "settings_type_invalid", path });
+    return;
+  }
+  if (node.kind === "integer") {
+    if (!Number.isInteger(value))
+      issues.push({ code: "settings_type_invalid", path });
+    else if (
+      (value as number) < node.minimum ||
+      (value as number) > node.maximum
+    )
+      issues.push({ code: "settings_value_invalid", path });
     return;
   }
   if (node.kind === "string") {

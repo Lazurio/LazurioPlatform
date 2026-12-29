@@ -16,9 +16,14 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { initializeFolder } from "../src/folder/initialize-folder";
+import {
+  initializeFolder,
+  initializeHandoverFolder,
+} from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
+import { recordOrganizationSettings } from "../src/folder/update-profile";
+import { workshopCleanUpOf } from "../src/organization-settings/governance";
 import { runTool, type ToolRunner } from "../src/tools/status";
 import {
   type Chat,
@@ -36,6 +41,7 @@ import {
   type TaskFacts,
   verdictOf,
 } from "../src/workshop/model";
+import { bindings } from "./fixtures/machine-bindings";
 import { commitOf, target } from "./fixtures/update-world";
 
 // The workshop of decision 0242 (F77). Real Git repositories in a temporary
@@ -57,7 +63,7 @@ const gitEnv = (home: string) => ({
   GIT_CONFIG_NOSYSTEM: "1",
 });
 
-async function world() {
+async function world(settings?: Readonly<Record<string, unknown>>) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "workshop-")));
   roots.push(root);
   const home = join(root, "home");
@@ -67,10 +73,24 @@ async function world() {
     "[user]\n\tname = Alena\n\temail = alena@example.com\n[init]\n\tdefaultBranch = main\n",
   );
   const folder = join(home, "Lazurio");
-  await initializeFolder(
-    folder,
-    presetProfile("local", executionOs(process.platform), { locale: "en" }),
-  );
+  const os = executionOs(process.platform);
+  if (settings === undefined)
+    await initializeFolder(
+      folder,
+      presetProfile("local", os, { locale: "en" }),
+    );
+  else {
+    // An Organization's Environment that recorded its settings.
+    const preset = "hosted-organization-personal";
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await initializeHandoverFolder(folder, {
+      preset,
+      machine: bindings.organization,
+      profile: presetProfile(preset, os, { locale: "en" }),
+    });
+    await recordOrganizationSettings(folder, settings);
+  }
   const git = async (cwd: string, ...args: string[]) => {
     const result = await runTool(
       ["git", "-C", cwd, ...args],
@@ -572,6 +592,46 @@ test("units or a crontab that cannot be read keep every task; none at all is an 
     await chmod(path, mode);
   }
   expect(await verdict()).toMatchObject({ kind: "would-delete" });
+});
+
+test("the Organization changes the period or turns the clean-up off; a person's own Environment does not follow it", async () => {
+  const own = { on: true, idleDays: 7, source: "lazurio" } as const;
+  for (const preset of ["local", "hosted-personal"] as const)
+    expect(
+      workshopCleanUpOf(preset, { workshop: { clean_up: false } }),
+    ).toEqual(own);
+  const preset = "hosted-organization-personal";
+  expect(workshopCleanUpOf(preset, {})).toEqual(own);
+  expect(workshopCleanUpOf(preset, { workshop: { idle_days: 3 } })).toEqual({
+    on: true,
+    idleDays: 3,
+    source: "organization",
+  });
+
+  const longer = await world({ workshop: { idle_days: 30 } });
+  await longer.create("a");
+  const days = (count: number) => Date.now() + count * day;
+  const kind = async (now: number, ...more: string[]) => {
+    const task = (await longer.status(now, ...more)).get("a");
+    return (task?.verdict as { kind: string } | undefined)?.kind;
+  };
+  expect(await kind(days(29))).toBe("keep");
+  expect(await kind(days(31))).toBe("would-delete");
+  // Only for this look: what somebody asks for goes before what is set.
+  expect(await kind(days(29), "--days", "7")).toBe("would-delete");
+  expect((await longer.command(["status"])).stdout).toContain("30 days");
+
+  const off = await world({ workshop: { clean_up: false } });
+  await off.create("a");
+  const answer = await off.command(["status", "--json"], days(8));
+  expect(JSON.parse(answer.stdout ?? "null").cleanUp).toEqual({
+    on: false,
+    idleDays: 7,
+    source: "organization",
+  });
+  expect((await off.command(["status"], days(8))).stdout).toContain(
+    "turned the clean-up off",
+  );
 });
 
 test("a running Chat keeps its task, a turn counts as activity, and silence is not rest", async () => {
