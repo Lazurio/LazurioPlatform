@@ -645,7 +645,7 @@ test.skipIf(process.platform === "win32")(
         await signInTool(
           standard,
           "composio",
-          'Welcome\n{"account_type":"human","email":"operator@example.com","current_org_name":"Spectoda","api_key":"TOKEN-SECRET"}\n',
+          'Welcome\n{"account_type":"human","email":"operator@example.com","current_org_name":"Northwind","api_key":"TOKEN-SECRET"}\n',
         );
         await signInTool(
           standard,
@@ -703,7 +703,7 @@ test.skipIf(process.platform === "win32")(
           {
             state: "signed-in",
             account: "operator@example.com",
-            organization: "Spectoda",
+            organization: "Northwind",
           },
         ],
         // The vault's state is its own (decision F43): not probed here.
@@ -783,7 +783,7 @@ test.skipIf(process.platform === "win32")(
     );
     try {
       const note =
-        "Use it for ClickUp and Gmail of Spectoda.\nSend nothing without my instruction.";
+        "Use it for ClickUp and Gmail of Northwind.\nSend nothing without my instruction.";
       const agents = () => readFile(join(opened.folder, "AGENTS.md"), "utf8");
       const manual = () =>
         readFile(join(opened.folder, "manual", "this-machine.md"), "utf8");
@@ -814,7 +814,7 @@ test.skipIf(process.platform === "win32")(
       const preview = await opened.call("/api/tools/preview", {
         expectedRevision: 1,
         tools: ["composio"],
-        notes: { composio: note, gh: "Only the Spectoda organization." },
+        notes: { composio: note, gh: "Only the Northwind organization." },
       });
       expect((await preview.json()).kind).toBe("profile-change");
       expect(await agents()).toBe(before);
@@ -822,12 +822,12 @@ test.skipIf(process.platform === "win32")(
       const saved = await opened.call("/api/tools/update", {
         expectedRevision: 1,
         tools: ["composio"],
-        notes: { composio: note, gh: "Only the Spectoda organization." },
+        notes: { composio: note, gh: "Only the Northwind organization." },
       });
       expect(await saved.json()).toEqual({ kind: "updated", revision: 2 });
       const status = await opened.status();
       expect(status.tools.map((tool) => [tool.name, tool.note])).toEqual([
-        ["gh", "Only the Spectoda organization."],
+        ["gh", "Only the Northwind organization."],
         ["executor", undefined],
         ["composio", note],
         ["bitwarden", undefined],
@@ -840,7 +840,7 @@ test.skipIf(process.platform === "win32")(
       );
       expect(await agents()).not.toContain("ClickUp");
       expect(await manual()).toContain(
-        "  Note from the user of this Environment:\n  > Use it for ClickUp and Gmail of Spectoda.\n  > Send nothing without my instruction.",
+        "  Note from the user of this Environment:\n  > Use it for ClickUp and Gmail of Northwind.\n  > Send nothing without my instruction.",
       );
 
       // A change of the selection alone keeps the notes of the tools that
@@ -861,7 +861,7 @@ test.skipIf(process.platform === "win32")(
       expect(await disabled.json()).toEqual({ kind: "updated", revision: 4 });
       const after = await opened.status();
       expect(after.tools.map((tool) => tool.note)).toEqual([
-        "Only the Spectoda organization.",
+        "Only the Northwind organization.",
         undefined,
         undefined,
         undefined,
@@ -875,7 +875,7 @@ test.skipIf(process.platform === "win32")(
         ),
       );
       expect(preferences.toolNotes).toEqual({
-        gh: "Only the Spectoda organization.",
+        gh: "Only the Northwind organization.",
       });
       // Clearing the last note removes the key.
       const cleared = await opened.call("/api/tools/update", {

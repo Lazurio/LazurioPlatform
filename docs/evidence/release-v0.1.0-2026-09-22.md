@@ -55,8 +55,8 @@ with umask `077`, no `--preset`:
   Launchpad hostname) → `initialized`, preset `hosted-personal`, six manual files;
   `manual/this-machine.md` carries *This Machine's zone* ("the personal VM of the
   personal zone… no work Machine may reach it") and a *Relationships* section with
-  one line per peer ("SSH from here to `matej.tailnet…` as `admin`; HTTPS
-  `launchpad.matej.spectoda.lazurio.io`"). Re-run → `already-adopted`, same digest.
+  one line per peer ("SSH from here to `<operator>.tailnet…` as `admin`; HTTPS
+  `launchpad.<operator>.<organization>.lazurio.io`"). Re-run → `already-adopted`, same digest.
 - `workspace-vm` with `owner.team`, `owner.assignment {operator immakermatty}` and
   work-zone `relationships` → `initialized`, preset `hosted-organization-personal`
   derived from the assignment alone; the manual states "Assignment: assigned to
@@ -170,7 +170,7 @@ published minimum was wrong.
 with the same flags as above: verified, `sourceRepositoryRef refs/tags/v0.1.0`,
 `buildSignerURI …/release.yml@refs/tags/v0.1.0`.
 
-## Findings on the Machines-delivered canary (Spectoda `matej`, rc.1)
+## Findings on the Machines-delivered canary (the first hosted one, rc.1)
 
 Read-only probe, 2026-09-23: `lazurio-launchpad.service` there is the Machines
 resident runtime's unit (bun `server-launcher.mjs`), yet `update status` reports
@@ -199,7 +199,7 @@ role").
 - **VM 1, supervised by the installer-written unit:** `0.1.1` → `0.1.2` `updated`,
   Launchpad on `0.1.2` in 17 s, `supervised: true` stays (the marker is present),
   rollback to `0.1.1` and forward again, Folder `already-adopted`.
-- **Spectoda `matej` (Machines-delivered, linux-x64, Machines v0.12.63 handover with
+- **The first hosted canary (Machines-delivered, linux-x64, Machines v0.12.63 handover with
   `owner.assignment` operator):** the rc.1 updater has neither #22 fix, so one
   deliberate reinstall with the Principal's consent: `bin/`, `versions/`, `update/`
   removed, `LAZURIO_VERSION=v0.1.2 sh install.sh` (no `gh` on the Machine);
@@ -210,7 +210,7 @@ role").
 - **rc.1-era Folder state is not recognised:** `folder-init` on the Folder adopted
   by rc.1 → `blocked folder-state-unrecognized` (rc.1 wrote `instructions.json`
   schema 1 with one output; F14 replaced it with the outputs manifest, and no
-  compatibility path was in scope). `matej` was the only such Folder: `.lazurio/`
+  compatibility path was in scope). That canary had the only such Folder: `.lazurio/`
   and the rc.1 `AGENTS.md` moved to `~/Lazurio.lazurio-rc1-backup-2026-09-23/`,
   then `folder-init` → `initialized`, preset `hosted-organization-personal` derived
   from the assignment, six manual files, `this-machine.md` with the assignment line;
