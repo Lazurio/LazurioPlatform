@@ -6,7 +6,10 @@ import type {
   IntegrationApp,
   IntegrationsOverview,
 } from "@lazurio/platform/integrations/model";
+import { appTools } from "@lazurio/platform/integrations/path";
+import { toolCatalog } from "@lazurio/platform/tools/catalog";
 import {
+  byAgent,
   connectionsList,
   connectionsPlace,
   type Entry,
@@ -21,6 +24,7 @@ import {
   saysItself,
   troubles,
 } from "./connectionsView";
+import { stepHref } from "./step/stepView";
 
 const app = (
   id: string,
@@ -145,6 +149,12 @@ describe("the Integrations screen", () => {
           server("works", {}),
           server("broken", { state: "failed" }),
           server("ends", { state: "expired" }),
+          server("unfinished", { state: "unconnected", lasting: null }),
+          server("command", {
+            kind: "command",
+            state: "expired",
+            lasting: null,
+          }),
         ],
       }),
       null,
@@ -154,6 +164,8 @@ describe("the Integrations screen", () => {
       "zoom",
       "broken",
       "ends",
+      "unfinished",
+      "command",
       "composio",
       "notion",
       "works",
@@ -161,7 +173,7 @@ describe("the Integrations screen", () => {
     const reconnects = list.mine.flatMap((entry) =>
       entry.kind === "server" && entry.reconnect ? [entry.id] : [],
     );
-    expect(reconnects).toEqual(["ends"]);
+    expect(reconnects).toEqual(["ends", "unfinished"]);
   });
 
   test("a spare account alone does not make an app connected", () => {
@@ -192,9 +204,19 @@ describe("the Integrations screen", () => {
       );
       return entryOf(list, "zoom")?.accounts[0]?.leave;
     };
-    const page = { kind: "disconnect", href: "/integrations/app/zoom" };
-    expect(leave(false, {})).toEqual(page as never);
-    expect(leave(true, { path: "composio", manage })).toEqual(page as never);
+    const step = (path: "direct" | "composio") => ({
+      kind: "disconnect",
+      href: stepHref({
+        kind: "leave",
+        app: "zoom",
+        path,
+        account: account().selector as string,
+      }),
+    });
+    expect(leave(false, {})).toEqual(step("direct") as never);
+    expect(leave(true, { path: "composio", manage })).toEqual(
+      step("composio") as never,
+    );
     expect(leave(false, { path: "composio", manage })).toEqual({
       kind: "manage",
       href: manage,
@@ -438,5 +460,33 @@ describe("the Integrations screen", () => {
       "executor",
       "composio",
     ]);
+  });
+
+  test("no link of the screen leads to a page of the Launchpad's own", async () => {
+    const root = new URL(".", import.meta.url).pathname;
+    for (const file of new Bun.Glob("**/*.{ts,tsx}").scanSync(root)) {
+      if (file.endsWith(".test.ts")) continue;
+      const text = await Bun.file(`${root}${file}`).text();
+      expect([file, text.match(/launchpad\/routes|\w+Path\(/g)]).toEqual([
+        file,
+        null,
+      ]);
+      // An address on the Launchpad is a step page or its API.
+      expect([
+        file,
+        [...text.matchAll(/["'`](\/(?!api\/)[a-z][^"'`\s]*)/g)]
+          .map(([, path]) => path)
+          .filter((path) => !/^\/(lazurio|step)\/connections/.test(path ?? "")),
+      ]).toEqual([file, []]);
+    }
+  });
+
+  test("an agent sets up exactly the tools whose sign-in the step page does not take", () => {
+    for (const tool of appTools)
+      expect([tool, byAgent(tool)]).toEqual([
+        tool,
+        toolCatalog.find(({ name }) => name === tool)?.activation?.setup ===
+          "agent",
+      ]);
   });
 });

@@ -32,7 +32,7 @@ export function Attempts({
     ({ app }) => only === null || app === only,
   );
   return shown.map(({ app, attempt, how }) => {
-    const name = catalogOf(app)?.name[locale] ?? app;
+    const name = catalogOf(app)?.name[locale] ?? attempt.name;
     const place = stepPlace(attempt.at);
     const waits = how === "pending";
     return (

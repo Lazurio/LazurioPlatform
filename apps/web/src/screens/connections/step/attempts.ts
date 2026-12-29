@@ -9,11 +9,22 @@ import {
   readProgress,
 } from "./stepView";
 
-// The sign-ins under way, by app, in the storage the step pages and the
+// The sign-ins under way, by what they are of, in the storage the step pages and the
 // screen in Chat share. It says that one runs, never how it went: that is the
 // Launchpad's to say, and only while it remembers the sign-in.
 
 const key = "lazurio:connections:attempts";
+/** When a step last changed the connections, for the screen in Chat. */
+const changedKey = "lazurio:connections:changed";
+
+/** Says to the screen in Chat that a step changed the connections. */
+export function sayChanged() {
+  try {
+    localStorage.setItem(changedKey, String(Date.now()));
+  } catch {
+    // The screen reads them again when the person comes back to it.
+  }
+}
 
 const attempts = () => {
   try {
@@ -126,7 +137,7 @@ export function settle(
 const roundMs = 3_000;
 
 /** Follows the attempts while the screen is seen. `changed` hears that one
- * ended, however it did. */
+ * ended, however it did, and that another step changed the connections. */
 export function watchAttempts(changed: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let over = false;
@@ -149,15 +160,19 @@ export function watchAttempts(changed: () => void): () => void {
     timer = setTimeout(round, roundMs);
   };
   const now = () => void round();
+  const stored = (event: StorageEvent) => {
+    if (event.key === changedKey) changed();
+    else now();
+  };
   void round();
   document.addEventListener("visibilitychange", now);
   window.addEventListener("focus", now);
-  window.addEventListener("storage", now);
+  window.addEventListener("storage", stored);
   return () => {
     over = true;
     clearTimeout(timer);
     document.removeEventListener("visibilitychange", now);
     window.removeEventListener("focus", now);
-    window.removeEventListener("storage", now);
+    window.removeEventListener("storage", stored);
   };
 }

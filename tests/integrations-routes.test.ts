@@ -885,6 +885,47 @@ test("a sign-in a step page began returns the person there; the address says nei
   expect(handedOn(world)).toHaveLength(3);
 });
 
+test("an own server a step page adds returns the person there under its own name, and its sign-in starts again though none finished", async () => {
+  const { world, app } = await remote();
+  const url = "https://mcp.signin.example.test/mcp";
+  for (const each of [url, `${url}/new`])
+    world.executor.probes.set(each, { requiresOAuth: true });
+  const server = { type: "http", name: "Sign In", url, headers: [] };
+  const starts = [
+    ["add", server],
+    ["reconnect", { id: "sign_in" }],
+    ["update", { ...server, id: "sign_in", url: `${url}/new` }],
+  ] as const;
+  for (const [path, body] of starts)
+    expect(
+      (
+        await app.post(`/api/integrations/custom/${path}`, {
+          ...body,
+          return: "page",
+        })
+      ).status,
+    ).toBe(400);
+  expect(world.executor.flows.size).toBe(0);
+  for (const [index, [path, body]] of starts.entries()) {
+    const started = await (
+      await app.post(`/api/integrations/custom/${path}`, {
+        ...body,
+        return: "step",
+      })
+    ).json();
+    expect(started).toMatchObject({ kind: "authorize", app: "sign_in" });
+    const back = await app.get(
+      `/api/integrations/oauth/callback?state=state${index + 1}&error=access_denied`,
+      { redirect: "manual" },
+    );
+    expect(back.status).toBe(303);
+    expect(back.headers.get("location")).toBe(
+      "/step/connections?at=done%2Fsign_in",
+    );
+  }
+  expect(world.executor.connections).toEqual([]);
+});
+
 test("a server that registers only loopback addresses keeps the sign-in in the Environment browser", async () => {
   const { world, app, opened } = await remote();
   world.executor.authorizationServer.loopbackOnly = true;

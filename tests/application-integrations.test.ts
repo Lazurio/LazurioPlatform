@@ -495,6 +495,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expect(initial.state).toBe("off");
     const begin = { action: "start", id: initial.id };
     expect((await post({ ...begin, url: other.url })).status).toBe(400);
+    expect((await post({ ...begin, return: "page" })).status).toBe(400);
     const manual = {
       slug: "manual",
       name: "Manual",
@@ -529,8 +530,10 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
       expect.stringMatching(/^app_[0-9a-f]{20}$/),
     ]);
     world.executor.integrations.splice(0, 2);
-    const first = await (await post(begin)).json();
+    // A step page learns under which app its sign-in returns.
+    const first = await (await post({ ...begin, return: "step" })).json();
     expect(first.kind).toBe("authorize");
+    expect(first.app).toBe(world.executor.integrations[0]?.slug);
     expect((await list())[0]).toMatchObject({
       state: "pending",
       session: first.session,
