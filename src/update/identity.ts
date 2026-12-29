@@ -123,7 +123,7 @@ export function parseIdentity(input: {
 }
 
 export function nativeTarget(platform: string, arch: string): string {
-  return `${platform === "win32" ? "windows" : platform}-${arch}`;
+  return `${platform}-${arch}`;
 }
 
 /** Either all three defines are present (a built product) or none (a source

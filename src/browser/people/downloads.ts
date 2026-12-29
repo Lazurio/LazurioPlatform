@@ -119,13 +119,7 @@ export function accountDownloads(
                   : null,
               () => null,
             )
-          : await keepDownload(
-              host,
-              found.real,
-              file,
-              downloadName(name, host.platform),
-              own,
-            );
+          : await keepDownload(host, found.real, file, downloadName(name), own);
       if (kept === null) return null;
       const origin = await filesOrigin().catch(() => null);
       const entry = await documentAt(found, join(found.real, kept.name));

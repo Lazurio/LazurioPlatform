@@ -5,13 +5,8 @@ import { join, resolve } from "node:path";
 
 // Only a newly created temporary fixture is written; no installed roots are discovered.
 const temporary = await mkdtemp(join(tmpdir(), "platform-proof-"));
-const binary = join(
-  temporary,
-  process.platform === "win32" ? "proof.exe" : "proof",
-);
-const source = resolve(
-  `dist/platform-proof${process.platform === "win32" ? ".exe" : ""}`,
-);
+const binary = join(temporary, "proof");
+const source = resolve("dist/platform-proof");
 const args = [
   "--purpose",
   "buddy",
@@ -21,10 +16,7 @@ const args = [
   "coordinator",
 ];
 // No PATH, BUN_OPTIONS or BUN_BE_BUN inherited. This is dependency isolation, not an OS sandbox.
-const env =
-  process.platform === "win32"
-    ? { SystemRoot: process.env.SystemRoot ?? "C:\\Windows" }
-    : {};
+const env = {};
 let server: ReturnType<typeof Bun.spawn> | undefined;
 try {
   await copyFile(source, binary);
@@ -74,9 +66,7 @@ try {
       stderr: "pipe",
     });
     assert.notEqual(await invalid.exited, 0);
-    assert.deepEqual(await readdir(temporary), [
-      process.platform === "win32" ? "proof.exe" : "proof",
-    ]);
+    assert.deepEqual(await readdir(temporary), ["proof"]);
     console.log(
       "PASS: isolated standalone CLI, embedded HTML/JS, shared HTTP result, invalid CLI rejection, no cwd writes",
     );

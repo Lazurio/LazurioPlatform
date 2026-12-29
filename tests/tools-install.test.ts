@@ -580,13 +580,14 @@ test.skipIf(!posix)(
 );
 
 test.skipIf(!posix)(
-  "an unsupported platform is refused with the agent fallback; wacli and macOS asset names",
+  "an unsupported platform is refused with the agent fallback; macOS too; wacli's asset name",
   async () => {
     const box = await sandbox();
     try {
       const source = fakeSource({});
       for (const [platform, arch] of [
         ["win32", "x64"],
+        ["darwin", "arm64"],
         ["linux", "ia32"],
         ["freebsd", "x64"],
       ] as const)
@@ -613,36 +614,15 @@ test.skipIf(!posix)(
       const wacli = fakeSource({
         "https://api.github.com/repos/openclaw/wacli/releases/latest":
           JSON.stringify({ tag_name: "v0.19.0" }),
-        [`${release}/checksums.txt`]: `${sha(archive)}  wacli_0.19.0_darwin_arm64.tar.gz\n`,
-        [`${release}/wacli_0.19.0_darwin_arm64.tar.gz`]: archive,
+        [`${release}/checksums.txt`]: `${sha(archive)}  wacli_0.19.0_linux_arm64.tar.gz\n`,
+        [`${release}/wacli_0.19.0_linux_arm64.tar.gz`]: archive,
       });
       expect(
         await installTool(
           "wacli",
-          box.environment(wacli.fetcher, { platform: "darwin", arch: "arm64" }),
+          box.environment(wacli.fetcher, { arch: "arm64" }),
         ),
       ).toMatchObject({ kind: "installed", tool: "wacli", version: "0.19.0" });
-      // gh on macOS is a zip with the binary under bin/.
-      const base = "gh_2.101.0_macOS_arm64";
-      const ghZip = zip([
-        { name: `${base}/LICENSE`, data: "MIT" },
-        { name: `${base}/bin/gh`, data: binary("gh", "2.101.0") },
-      ]);
-      const ghRoot = "https://github.com/cli/cli/releases/download/v2.101.0";
-      expect(
-        await installTool(
-          "gh",
-          box.environment(
-            fakeSource({
-              "https://api.github.com/repos/cli/cli/releases/latest":
-                JSON.stringify({ tag_name: "v2.101.0" }),
-              [`${ghRoot}/gh_2.101.0_checksums.txt`]: `${sha(ghZip)}  ${base}.zip\n`,
-              [`${ghRoot}/${base}.zip`]: ghZip,
-            }).fetcher,
-            { platform: "darwin", arch: "arm64" },
-          ),
-        ),
-      ).toMatchObject({ kind: "installed", tool: "gh", version: "2.101.0" });
     } finally {
       await box.close();
     }
@@ -697,10 +677,6 @@ test("composio: the pinned build is Lazurio's 0.4.3-lazurio.3, installed by the 
         "c48497ea9b691933575ab1edc6803b5eceb65d4e2fc32be61ce4803d07603027",
       "linux-arm64":
         "e8404f46d43ca537deb31658d30588e479b46553e02182b8d041db145a5734bc",
-      "darwin-x64":
-        "7c11326f54ac849a48bc9332032659edcda845e6334c179e89a0731a129fbc13",
-      "darwin-arm64":
-        "bc757402c3d304acdd46f7bfea435565a5cf538a16c3c0fea9bfa398c1938cb5",
     },
   });
   // Every target the recipe installs has its archive pinned.
@@ -780,55 +756,6 @@ test.skipIf(!posix)(
         path: join(box.bin, "composio"),
       });
       expect(again.requests).toEqual([]);
-    } finally {
-      await box.close();
-    }
-  },
-);
-
-// Composio's installer takes the arm64 archive for an x64 process that
-// Rosetta 2 translates (`sysctl.proc_translated` 1), so the pinned digest
-// follows it; untranslated, or where the probe fails, the process's target
-// stays (Pablo's review of #395).
-test.skipIf(!posix)(
-  "composio: on macOS under Rosetta 2 the pinned digest is the arm64 archive's, as the installer downloads it",
-  async () => {
-    const box = await sandbox();
-    try {
-      const pinned = async (translated: string | "fails") => {
-        const seen: Record<string, string>[] = [];
-        const run: ToolRunner = async (command, timeout, env) => {
-          if (command[0] === "/usr/sbin/sysctl") {
-            expect(command).toEqual([
-              "/usr/sbin/sysctl",
-              "-n",
-              "sysctl.proc_translated",
-            ]);
-            return translated === "fails"
-              ? { exitCode: 1, stdout: "", stderr: "unknown oid" }
-              : { exitCode: 0, stdout: `${translated}\n`, stderr: "" };
-          }
-          if (command[0] === "/bin/sh") seen.push({ ...env });
-          return runTool(command, timeout, env);
-        };
-        await rm(join(box.home, ".composio"), { recursive: true, force: true });
-        await rm(join(box.bin, "composio"), { force: true });
-        const source = fakeSource({
-          [composioBuild.installer]: composioInstaller(),
-        });
-        await installTool(
-          "composio",
-          box.environment(source.fetcher, {
-            run,
-            platform: "darwin",
-            arch: "x64",
-          }),
-        );
-        return seen[0]?.COMPOSIO_INSTALL_SHA256;
-      };
-      expect(await pinned("1")).toBe(composioBuild.archives["darwin-arm64"]);
-      expect(await pinned("0")).toBe(composioBuild.archives["darwin-x64"]);
-      expect(await pinned("fails")).toBe(composioBuild.archives["darwin-x64"]);
     } finally {
       await box.close();
     }

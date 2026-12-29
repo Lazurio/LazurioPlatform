@@ -1842,10 +1842,10 @@ a hosted Machine, for the module's default app, the entrypoint's external origin
 `LAZURIO_RUNTIME_EXTERNAL_ORIGIN`, taken from the same recorded entry as `runtime.url`
 (that URL without its slash), so a dev server that allows only its own hostname
 accepts the browser. Nothing ambient is inherited. A running app keeps the environment
-it was started with; after an update that changes it, Stop and Start the app once. On macOS the app is a child of the Launchpad session (`session`
+it was started with; after an update that changes it, Stop and Start the app once. Without a user service manager the app is a child of the Launchpad session (`session`
 runner), as before: the Launchpad holds one lifecycle per Organization and its apps end
 with it; the CLI, another process, answers `launchpad-required`, and `logs`
-`logs-unavailable` (session logs are the macOS line, P14). **No Folder state:** the
+`logs-unavailable` (session logs are not kept). **No Folder state:** the
 running state is the service manager's or the session's; every call reads the catalog
 again. Lifecycle refusals keep their codes (`port-occupied`, `prerequisites-not-ready` — the
 declared check still fails after the preparation —, `coordination-busy`,

@@ -2234,4 +2234,4 @@ The conversion of customers' Organizations, step 6 and step 7 each wait for a se
 
 **What it amends.** It supersedes 0219 and amends 0161, 0164, 0165, 0167, 0182, 0188, 0193, 0201, 0207, 0225, 0233 and 0240, and F16, F20 and F28. It supersedes F6. Wherever an earlier entry still speaks of Lazurio, an Environment or a Work Environment on a person's computer, this decision holds.
 
-**What runs today.** Environments run on Linux servers. Lazurio is built, checked, released and installed only on Linux; earlier releases also carry a macOS build. The source still carries branches for macOS and Windows, until they are removed. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.
+**What runs today.** Environments run on Linux servers. Lazurio is built, checked, released and installed only on Linux; earlier releases also carry a macOS build. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.

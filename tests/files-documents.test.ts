@@ -46,7 +46,6 @@ async function home() {
   await mkdir(account, { mode: 0o700 });
   const host: DocumentsHost = {
     home: account,
-    platform: process.platform,
     folder: join(account, "Lazurio"),
   };
   return { root, account, host, documents: join(account, "Documents") };
@@ -79,18 +78,10 @@ const bodyOf = (...chunks: (Uint8Array | Error)[]) =>
     },
   });
 
-test("the home is HOME, or USERPROFILE on Windows, and only when absolute", () => {
-  expect(accountHome({ HOME: "/home/operator" }, "linux")).toBe(
-    "/home/operator",
-  );
-  expect(accountHome({ HOME: "relative" }, "linux")).toBeUndefined();
-  expect(accountHome({}, "darwin")).toBeUndefined();
-  expect(
-    accountHome(
-      { HOME: "/ignored", USERPROFILE: "C:\\Users\\operator" },
-      "win32",
-    ),
-  ).toBe("C:\\Users\\operator");
+test("the home is HOME, and only when absolute", () => {
+  expect(accountHome({ HOME: "/home/operator" })).toBe("/home/operator");
+  expect(accountHome({ HOME: "relative" })).toBeUndefined();
+  expect(accountHome({})).toBeUndefined();
 });
 
 test.skipIf(!posix)(
@@ -556,14 +547,13 @@ test.skipIf(!posix)(
 
 async function upload(
   host: DocumentsHost,
-  docs: Documents,
   directory: DocumentEntry,
   name: string,
   body: ReadableStream<Uint8Array> | null,
   length: number,
   now?: () => number,
 ) {
-  return uploadDocument(host, docs, directory, name, body, length, now);
+  return uploadDocument(host, directory, name, body, length, now);
 }
 
 test.skipIf(!posix)(
@@ -574,17 +564,18 @@ test.skipIf(!posix)(
     const folder = await entry(docs, []);
     const bytes = new TextEncoder().encode("first version");
     expect(
-      await upload(host, docs, folder, "report.docx", bodyOf(bytes), 13),
+      await upload(host, folder, "report.docx", bodyOf(bytes), 13),
     ).toEqual({ name: "report.docx", size: 13 });
     const second = new TextEncoder().encode("second");
     expect(
-      await upload(host, docs, folder, "report.docx", bodyOf(second), 6),
+      await upload(host, folder, "report.docx", bodyOf(second), 6),
     ).toEqual({ name: "report (2).docx", size: 6 });
     // A folder of the same name is not replaced either.
     await mkdir(join(documents, "data"));
-    expect(await upload(host, docs, folder, "data", bodyOf(second), 6)).toEqual(
-      { name: "data (2)", size: 6 },
-    );
+    expect(await upload(host, folder, "data", bodyOf(second), 6)).toEqual({
+      name: "data (2)",
+      size: 6,
+    });
     expect(await readFile(join(documents, "report.docx"), "utf8")).toBe(
       "first version",
     );
@@ -592,7 +583,7 @@ test.skipIf(!posix)(
       "second",
     );
     // An empty file is a file.
-    expect(await upload(host, docs, folder, "empty.txt", null, 0)).toEqual({
+    expect(await upload(host, folder, "empty.txt", null, 0)).toEqual({
       name: "empty.txt",
       size: 0,
     });
@@ -617,7 +608,6 @@ test.skipIf(!posix)(
     expect(
       await upload(
         host,
-        docs,
         folder,
         "broken.bin",
         bodyOf(chunk, chunk, new Error("The connection was closed.")),
@@ -626,10 +616,10 @@ test.skipIf(!posix)(
     ).toEqual({ refusal: "upload-incomplete" });
     // Fewer bytes than declared, or more.
     expect(
-      await upload(host, docs, folder, "short.bin", bodyOf(chunk), 4096),
+      await upload(host, folder, "short.bin", bodyOf(chunk), 4096),
     ).toEqual({ refusal: "upload-incomplete" });
     expect(
-      await upload(host, docs, folder, "long.bin", bodyOf(chunk, chunk), 1500),
+      await upload(host, folder, "long.bin", bodyOf(chunk, chunk), 1500),
     ).toEqual({ refusal: "upload-incomplete" });
     expect(await readdir(documents)).toEqual([]);
   },
@@ -648,25 +638,18 @@ test.skipIf(!posix)(
       ["..", "path-invalid"],
       ["", "path-invalid"],
     ] as const)
-      expect(await upload(host, docs, folder, name, body(), 10)).toEqual({
+      expect(await upload(host, folder, name, body(), 10)).toEqual({
         refusal,
       });
     const small = { ...host, freeBytes: async () => 9 };
-    expect(await upload(small, docs, folder, "big.bin", body(), 10)).toEqual({
+    expect(await upload(small, folder, "big.bin", body(), 10)).toEqual({
       refusal: "disk-full",
     });
     expect(await readdir(documents)).toEqual([]);
     // Into a file: not a folder.
     await writeFile(join(documents, "file.txt"), "x");
     expect(
-      await upload(
-        host,
-        docs,
-        await entry(docs, ["file.txt"]),
-        "x.txt",
-        body(),
-        10,
-      ),
+      await upload(host, await entry(docs, ["file.txt"]), "x.txt", body(), 10),
     ).toEqual({ refusal: "not-directory" });
   },
 );
@@ -688,7 +671,7 @@ test.skipIf(!posix)(
     await writeFile(join(documents, "report.docx"), "existing");
     const bytes = new TextEncoder().encode("uploaded");
     expect(
-      await upload(noLinks, docs, folder, "report.docx", bodyOf(bytes), 8),
+      await upload(noLinks, folder, "report.docx", bodyOf(bytes), 8),
     ).toEqual({ name: "report (2).docx", size: 8 });
     expect(await readFile(join(documents, "report.docx"), "utf8")).toBe(
       "existing",
@@ -708,7 +691,7 @@ test.skipIf(!posix)(
       },
     };
     await expect(
-      upload(broken, docs, folder, "other.docx", bodyOf(bytes), 8),
+      upload(broken, folder, "other.docx", bodyOf(bytes), 8),
     ).rejects.toThrow("I/O error");
     expect((await readdir(documents)).sort()).toEqual([
       "report (2).docx",
@@ -733,7 +716,6 @@ test.skipIf(!posix)(
     const decomposed = "Zpra\u0301va.txt";
     const result = await upload(
       host,
-      docs,
       folder,
       decomposed,
       bodyOf(new Uint8Array(1)),

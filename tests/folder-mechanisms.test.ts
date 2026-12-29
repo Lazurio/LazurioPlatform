@@ -20,7 +20,7 @@ import { tryBinding } from "./fixtures/try-environments";
 // register in this repository.
 
 const environments = [
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   {
     preset: "hosted-organization-personal",

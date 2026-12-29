@@ -295,52 +295,21 @@ test("the package of Bun's npm distribution for each system, the baseline build 
     avx2: null,
     ...overrides,
   });
-  const bun = (name: string) => ({ name, executable: "bun" as const });
-  const exe = (name: string) => ({ name, executable: "bun.exe" as const });
-  expect(
-    bunTargets(
-      system({ platform: "darwin", arch: "arm64", libc: null }),
-      "1.4.3",
-    ),
-  ).toEqual([bun("darwin-aarch64")]);
-  // Elsewhere than Linux the plain build first, its baseline when it does
-  // not run.
-  expect(
-    bunTargets(system({ platform: "darwin", libc: null }), "1.4.3"),
-  ).toEqual([bun("darwin-x64"), bun("darwin-x64-baseline")]);
-  // On Linux /proc/cpuinfo decides up front; unreadable, as elsewhere.
-  expect(bunTargets(system({ avx2: true }), "1.4.3")).toEqual([
-    bun("linux-x64"),
-  ]);
-  expect(bunTargets(system({ avx2: false }), "1.4.3")).toEqual([
-    bun("linux-x64-baseline"),
-  ]);
-  expect(bunTargets(system({}), "1.4.3")).toEqual([
-    bun("linux-x64"),
-    bun("linux-x64-baseline"),
-  ]);
-  expect(bunTargets(system({ arch: "arm64" }), "1.4.3")).toEqual([
-    bun("linux-aarch64"),
-  ]);
-  expect(
-    bunTargets(system({ platform: "win32", libc: null }), "1.4.3"),
-  ).toEqual([exe("windows-x64"), exe("windows-x64-baseline")]);
-  expect(
-    bunTargets(
-      system({ platform: "win32", arch: "arm64", libc: null }),
-      "1.3.10",
-    ),
-  ).toEqual([exe("windows-aarch64")]);
-  // Windows on ARM from Bun 1.3.10 only; Linux with musl, FreeBSD and every
-  // other system are refused for now.
-  for (const [overrides, version] of [
-    [{ platform: "win32", arch: "arm64", libc: null }, "1.3.9"],
-    [{ libc: "musl" }, "1.4.3"],
-    [{ arch: "arm64", libc: "musl" }, "1.4.3"],
-    [{ platform: "freebsd", libc: null }, "1.4.3"],
-    [{ arch: "ia32" }, "1.4.3"],
+  // /proc/cpuinfo decides up front; unreadable, the plain build first and
+  // its baseline when it does not run.
+  expect(bunTargets(system({ avx2: true }))).toEqual(["linux-x64"]);
+  expect(bunTargets(system({ avx2: false }))).toEqual(["linux-x64-baseline"]);
+  expect(bunTargets(system({}))).toEqual(["linux-x64", "linux-x64-baseline"]);
+  expect(bunTargets(system({ arch: "arm64" }))).toEqual(["linux-aarch64"]);
+  // Linux with musl and every other system are refused.
+  for (const overrides of [
+    { libc: "musl" },
+    { arch: "arm64", libc: "musl" },
+    { platform: "darwin", libc: null },
+    { platform: "win32", libc: null },
+    { arch: "ia32" },
   ] as const)
-    expect(bunTargets(system(overrides), version)).toBeNull();
+    expect(bunTargets(system(overrides))).toBeNull();
 });
 
 posixTest(
@@ -366,7 +335,7 @@ posixTest(
       ),
     ).toEqual({ reason: "runtime-unsupported-platform", path: file });
     expect(unsupported.calls).toEqual([]);
-    // macOS on an Intel CPU without AVX2: the plain build cannot run.
+    // Linux on a CPU whose AVX2 is not known: the plain build cannot run.
     const intel = fakeInstaller({
       reports: (input) =>
         input.packageName.endsWith("-baseline") ? input.version : "broken",
@@ -377,22 +346,22 @@ posixTest(
       path: "/usr/bin:/bin",
       install: intel.install,
       system: async () => ({
-        platform: "darwin",
+        platform: "linux",
         arch: "x64",
-        libc: null,
+        libc: "glibc",
         avx2: null,
       }),
       freeBytes: plenty,
     });
-    const baseline = cachedExecutable(home, "1.4.99", "darwin-x64-baseline");
+    const baseline = cachedExecutable(home, "1.4.99", "linux-x64-baseline");
     expect(await resolve({ packageManager: "bun@1.4.99", owner })).toEqual({
       executable: baseline,
       binDir: dirname(baseline),
       source: "fetched",
     });
     expect(intel.calls.map((call) => call.packageName)).toEqual([
-      "@oven/bun-darwin-x64",
-      "@oven/bun-darwin-x64-baseline",
+      "@oven/bun-linux-x64",
+      "@oven/bun-linux-x64-baseline",
     ]);
     expect(await resolve({ packageManager: "bun@1.4.99", owner })).toEqual({
       executable: baseline,

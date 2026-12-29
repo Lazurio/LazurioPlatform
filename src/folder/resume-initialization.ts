@@ -31,7 +31,6 @@ import {
   recordedOutputPaths,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { workspacePreset } from "./presets";
 import { desiredOutputs, outputDigests } from "./preview";
 import { readOwnedStateFile, readStateJson } from "./read-state";
@@ -128,8 +127,7 @@ export async function resumeInitialization(
       preferences.revision !== 1 ||
       preferences.customInstructions !== "" ||
       preferences.roleInstructions !== undefined ||
-      preferences.messagesWithoutApproval !== undefined ||
-      preferences.profile.os !== executionOs(process.platform)
+      preferences.messagesWithoutApproval !== undefined
     )
       throw new Error("Unsupported initialization preferences");
     // The same fail-closed Folder boundary the initializer applied, re-run

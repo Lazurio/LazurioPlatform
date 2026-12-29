@@ -897,7 +897,6 @@ posixTest(
       git: processContentGit({
         path: Bun.env.PATH,
         home: current.home,
-        platform: process.platform,
         run: runTool,
         env,
       }),
@@ -1228,7 +1227,6 @@ posixTest(
           git: processContentGit({
             path: Bun.env.PATH,
             home: current.home,
-            platform: process.platform,
             run: runTool,
             env: current.gitEnv,
           }),

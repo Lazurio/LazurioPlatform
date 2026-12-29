@@ -3,10 +3,10 @@
 The next Launchpad consumer is permitted-module discovery followed by app
 start/status/stop through one shared lifecycle owner. It must not invent a second
 module catalog, port registry or process supervisor. Since 2026-09-19
-long-running applications on Linux belong to the operating system's service manager
-([application lifetime](#application-lifetime--implemented-for-linux-session-scoped-on-macos));
-using the OS's standard capability is not a Lazurio supervisor. macOS keeps the
-session-scoped owner, and everything below that describes that owner is its contract.
+long-running applications belong to the operating system's service manager
+([application lifetime](#application-lifetime));
+using the OS's standard capability is not a Lazurio supervisor. Without a user
+service manager the session-scoped owner stays, and everything below that describes that owner is its contract.
 
 ## Integrated consumer draft — current boundary
 
@@ -458,7 +458,7 @@ Bun>` inside one login session of an account with a reachable user manager. It e
 with an explicit message, and starts nothing, where no user manager answers. It uses
 the real `launchpad --application-runner systemd-user` and `app-request`, creates only
 transient units and a temporary home, and removes both
-([application lifetime](#application-lifetime--implemented-for-linux-session-scoped-on-macos)).
+([application lifetime](#application-lifetime)).
 
 On 2026-09-14 it passed on the macOS ARM64 host (`en`) and Ubuntu 24.04.4 LTS ARM64,
 kernel `7.0.0-30-generic` (`en` and `cs`). The Linux guest was a reused disposable Tart
@@ -555,11 +555,13 @@ the existing process locator, and full qualification with real modules. Local-fo
 binding still requires the F6 amendment. Synthetic evidence does not authorize
 contacting a running legacy Server or controlling a customer's module.
 
-## Application lifetime — implemented for Linux, session-scoped on macOS
+<a id="application-lifetime--implemented-for-linux-session-scoped-on-macos"></a>
+
+## Application lifetime
 
 Accepted by Matěj on 2026-09-19 ([decision F8](decisions.md#f8--the-os-service-manager-owns-long-running-applications)).
-Implemented for Linux as systemd user services on 2026-09-19; macOS keeps
-session-scoped applications. What is **not** done is listed at the end of this section.
+Implemented as systemd user services on 2026-09-19; without a user service manager
+applications stay session-scoped. What is **not** done is listed at the end of this section.
 
 **Motivation.** A product that updates itself must not make users accept interruption
 of their work. While applications are children of the Launchpad process, every product
@@ -591,8 +593,8 @@ interface ApplicationRunner {
 
 | Runner | Where | Owner of the processes | After the Launchpad exits |
 | --- | --- | --- | --- |
-| `session` (`session-runner.ts`) | macOS, and anywhere no user service manager answers | The guarded process group, a child of the Launchpad | Applications stop with it |
-| `systemd-user` (`systemd-user-runner.ts`) | Linux with a reachable user manager | A transient systemd user service | Applications keep running and are rediscovered |
+| `session` (`session-runner.ts`) | Anywhere no user service manager answers | The guarded process group, a child of the Launchpad | Applications stop with it |
+| `systemd-user` (`systemd-user-runner.ts`) | With a reachable user manager | A transient systemd user service | Applications keep running and are rediscovered |
 
 **Selection is explicit and narrow.** `systemd-user` is chosen only on Linux when
 `XDG_RUNTIME_DIR` is an absolute path and `systemctl --user is-system-running` answers
@@ -801,7 +803,7 @@ lock domains — and disappear with the runtime directory.
 its type), no initialization to interrupt, handles rooted against garbage collection.
 The product-update slice carries an equivalent private copy on its own branch and can
 adopt this one. Known defects of `src/folder/lock.ts` that this change did **not**
-need and did not touch (follow-up): it refuses every filesystem except APFS and ext;
+need and did not touch (follow-up): it refuses every filesystem except ext;
 a process that dies between `mkdir` and writing the `protocol` marker wedges the lock
 permanently; it never waits (`LOCK_NB` only); a lock whose handle becomes unreachable
 is silently released by garbage collection.
@@ -832,7 +834,6 @@ which a written, enabled unit becomes necessary. It will be an explicit opt-in.
   Without `loginctl enable-linger`, the user manager — and every application — ends
   with the account's last login session. That is a Machine setting Lazurio does not
   change; a hosted workspace preset must decide it.
-- **macOS launchd** and Windows: macOS stays session-scoped; Windows is unqualified.
 - **Preparation without a Launchpad.** Since slice P5 `lazurio module start|stop|status|logs`
   work from the CLI alone for service-owned applications, with the user's Bun from
   `~/.local/bin/bun`; `app-request` status and stop still work as below. Since F34
@@ -863,8 +864,9 @@ the Launchpad nor worktrees.
 
 *Addendum of 2026-11-01:* decision 0167 amends 0137, as the
 [decision register](decision-register.md#0137--lifecycle-of-applications-started-by-the-launchpad)
-records: in the Platform's Launchpad, modules on Linux are services of the operating
-system that survive a Launchpad restart, and on macOS they stay bound to the session.
+records: in the Platform's Launchpad, modules are services of the operating
+system that survive a Launchpad restart; without a user service manager they stay bound
+to the session.
 Until 2026-11-01 this paragraph called the change a required amendment that remained
 open; the table of [required amendments](decisions.md#required-amendments-before-production-implementation)
 keeps that record.
@@ -887,7 +889,7 @@ requirement: a running unit is not a working module.
   record, garbage collection, `unsupported`), and `tests/organization-applications.test.ts`
   the real composition: a holder killed inside a coordinated operation never blocks the
   next owner, a preparation that died still requires explicit recovery, and the CLI
-  path without a Launchpad. The session tests are unchanged and remain the macOS contract.
+  path without a Launchpad. The session tests are unchanged and remain the contract of that runner.
 - `tests/systemd-user-integration.test.ts` uses the **real** user manager when one
   answers and skips with an explicit message otherwise (never a CI failure).
 - `scripts/smoke-application-service.ts` is the native qualification through the
@@ -1110,7 +1112,7 @@ was inspected in `lazurio/runtime/runtime-lib.mjs`; no implementation was copied
 ## Native listener/group observation
 
 `observeListenerBindings` queries the exact declared port using the OS `lsof`
-executable (`/usr/sbin/lsof` on macOS, `/usr/bin/lsof` on Linux). It requests only
+executable (`/usr/bin/lsof`). It requests only
 PID, process group, numeric UID, file descriptor and numeric binding fields. No
 command arguments, process environments, filenames or working directories are read.
 The subprocess has a 5-second timeout, bounded output and a minimal environment;
@@ -1176,7 +1178,7 @@ Mac-host source tests, not Linux qualification. Windows and the UI remain unqual
 there is only one maintained launch/stop implementation. Tying the guard to a control
 pipe is the right ownership for bounded preparation subprocesses and session-scoped
 applications, and deliberately not the owner of long-running hosted applications
-([application lifetime](#application-lifetime--implemented-for-linux-session-scoped-on-macos)). The caller supplies a
+([application lifetime](#application-lifetime)). The caller supplies a
 verified Platform executable and explicit app executable, args, owned cwd and data-only
 environment. No ambient credentials or shell interpretation are added. Application
 stdout/stderr is currently discarded; diagnostics/log integration remains unfinished.
@@ -1304,7 +1306,7 @@ documents and a world-writable root (read, decision F23), with original contents
 retained.
 These are acquisition tests, not semantic Organization acceptance. Reads assume a
 stable cooperative directory and are not one atomic multi-document transaction.
-Windows is refused; native Linux qualification remains outstanding.
+Native Linux qualification remains outstanding.
 
 The existing resolution behavior was inspected in `organization-root-reader-lib.mjs`
 and `organization-activation-lib.mjs` at the legacy commit above. That historical

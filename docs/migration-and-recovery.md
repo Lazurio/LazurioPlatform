@@ -142,13 +142,10 @@ than run concurrently under a different protocol. No force-unlock command is add
 
 The native adapter uses pinned Bun FFI and explicit O_CLOEXEC on the directory
 descriptor; an executed consumer must not retain an installer's lock after it dies.
-Local APFS on macOS and ext4 on Linux are the bounded qualification targets.
+Local ext4 on Linux is the bounded qualification target.
 The runtime qualifies ext4 by its stable statfs magic number (which also denotes
-ext2/ext3 and does not qualify those filesystems) and APFS by its filesystem name
-read through `statfs`'s `f_fstypename`: the numeric darwin `f_type` is the kernel's
-vfs type number assigned in registration order at boot and was observed as both 25
-and 26 for APFS on identical CI images, so it never qualifies anything. Other filesystem types and
-Windows fail closed before creating the lock. FFI remains an
+ext2/ext3 and does not qualify those filesystems). Other filesystem types and
+other systems fail closed before creating the lock. FFI remains an
 experimental runtime dependency requiring standalone/native release qualification.
 The directory is never pruned: unlink/recreate could split cooperating waiters
 between independent inodes. This is cooperative local exclusion, not a security
@@ -161,10 +158,10 @@ could admit a second writer. Native protocol upgrade for that consumer requires
 its own lifetime/drain evidence. Both adapters use the same reserved path and
 refuse each other's protocol, never create two independent locks for one owner.
 
-Tests currently exercise native macOS fixtures, contention, callback failure,
+Tests currently exercise native fixtures, contention, callback failure,
 process termination and preservation of unexpected lock contents. This is cooperative
 local exclusion, not a security boundary against same-user attackers or ancestor
-replacement, and not evidence for Windows/network filesystems or durable transactions.
+replacement, and not evidence for network filesystems or durable transactions.
 
 ## Product upgrade and profile changes
 

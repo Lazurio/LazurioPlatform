@@ -359,7 +359,7 @@ test("a personal Environment's composition refuses Organization settings", () =>
       renderOutputs({
         preset,
         machine,
-        profile: presetProfile(preset, preset === "local" ? "macos" : "linux"),
+        profile: presetProfile(preset, "linux"),
         tools: ["composio"],
         organizationSettings: forbidden,
       }),

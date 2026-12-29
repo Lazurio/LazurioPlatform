@@ -97,11 +97,7 @@ const agentsOf = (
   renderOutputs({
     preset: environment.preset,
     machine: environment.machine,
-    profile: presetProfile(
-      environment.preset,
-      environment.machine === null ? "macos" : "linux",
-      { locale },
-    ),
+    profile: presetProfile(environment.preset, "linux", { locale }),
     ...more,
   });
 
@@ -305,11 +301,7 @@ async function recorded(
     revision: 7,
     preset: { name: environment.preset, version: 1, selection: "derived" },
     machine: environment.machine,
-    profile: presetProfile(
-      environment.preset,
-      environment.machine === null ? "macos" : "linux",
-      { locale: "cs" },
-    ),
+    profile: presetProfile(environment.preset, "linux", { locale: "cs" }),
     customInstructions: "",
     ...more,
   });

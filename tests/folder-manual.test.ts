@@ -540,7 +540,7 @@ test("the SSH example is a runnable command with a mandatory host-key pin", asyn
   }
 });
 
-for (const journey of journeys.filter((entry) => entry.os !== "windows"))
+for (const journey of journeys)
   test(`rendered manual/this-machine.md snapshot: ${journey.preset}`, () => {
     expect(
       renderManual({
@@ -903,18 +903,14 @@ test("a work Environment tells the Operator it serves work only", () => {
 // A work product that belongs in no repository goes to the Operator's own
 // Documents folder of the OS, never into the Folder (Matěj 2026-10-02: a
 // standard folder, not an invented one).
-test("work products go to the Documents folder of the execution OS", () => {
+test("work products go to the Documents folder", () => {
   for (const journey of journeys) {
     const agents = renderOutputs({
       preset: journey.preset,
       machine: journey.machine,
       profile: presetProfile(journey.preset, journey.os),
     })["AGENTS.md"];
-    expect(agents).toContain(
-      journey.os === "windows"
-        ? "in the Documents folder (`[Environment]::GetFolderPath('MyDocuments')`)"
-        : "in `~/Documents/<task>/`",
-    );
+    expect(agents).toContain("in `~/Documents/<task>/`");
     expect(agents).toContain(
       "never write anything at the top level of the Folder",
     );
@@ -1855,7 +1851,7 @@ test("secrets reach agents by the paths a, b and c on a Remote Environment, neve
 // and this computer keep their text without the kinds.
 test("an Organization's Environment asks who needs a secret before it names one of three kinds of vault; a personal or public Environment and this computer do not", () => {
   const cases = [
-    { preset: "local", machine: null, os: "macos", kinds: false },
+    { preset: "local", machine: null, os: "linux", kinds: false },
     {
       preset: "hosted-personal",
       machine: bindings.personal,
@@ -2079,10 +2075,6 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
       const where = [environment.preset, environment.os, locale];
       const identity = githubIdentity(environment.preset, environment.machine);
       const isPublic = identity === "none";
-      const clock =
-        environment.os === "windows"
-          ? "`[DateTime]::UtcNow.ToString('u')`"
-          : "`date -u`";
       for (const [path, text] of [...Object.entries(outputs)])
         for (const pattern of retired)
           expect([...where, path, pattern.exec(text)?.[0] ?? null]).toEqual([
@@ -2209,7 +2201,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
             ],
             [
               agents,
-              `Než zapíšeš čas do PR, plánu nebo poznámky, spusť ${clock}`,
+              `Než zapíšeš čas do PR, plánu nebo poznámky, spusť \`date -u\``,
             ],
             [workingHere, "- **Místo na disku jen s jistotou.**"],
             [workingHere, "- **Čas podle hodin.**"],
@@ -2221,7 +2213,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
             ],
             [
               agents,
-              `Before you write a time into a PR, a plan or a note, run ${clock}`,
+              `Before you write a time into a PR, a plan or a note, run \`date -u\``,
             ],
             [workingHere, "- **Disk space only with certainty.**"],
             [workingHere, "- **Time from the clock.**"],
@@ -2231,19 +2223,7 @@ test("the agent's work is a pull request, GitHub is the authority for source cod
           sentence,
           true,
         ]);
-      expect([
-        ...where,
-        agents.includes("`/tmp`"),
-        agents.includes(
-          cs
-            ? "- macOS sám příkaz `timeout` nemá"
-            : "- macOS itself has no `timeout` command",
-        ),
-      ]).toEqual([
-        ...where,
-        environment.os !== "windows",
-        environment.preset === "local" && environment.os === "macos",
-      ]);
+      expect([...where, agents.includes("`/tmp`")]).toEqual([...where, true]);
     }
 });
 

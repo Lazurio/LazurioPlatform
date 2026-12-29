@@ -72,9 +72,5 @@ export const composioBuild = Object.freeze({
       "c48497ea9b691933575ab1edc6803b5eceb65d4e2fc32be61ce4803d07603027",
     "linux-arm64":
       "e8404f46d43ca537deb31658d30588e479b46553e02182b8d041db145a5734bc",
-    "darwin-x64":
-      "7c11326f54ac849a48bc9332032659edcda845e6334c179e89a0731a129fbc13",
-    "darwin-arm64":
-      "bc757402c3d304acdd46f7bfea435565a5cf538a16c3c0fea9bfa398c1938cb5",
   }),
 });

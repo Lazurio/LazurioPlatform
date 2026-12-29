@@ -22,7 +22,7 @@ import {
 // writes, adding a device's key and removing one the Launchpad added.
 
 /** What the section shows. `keys` is null when the file cannot be read
- * here (`problem` says why) and on Windows, which this does not handle. */
+ * here (`problem` says why) and outside Linux. */
 export type SshAccessOverview = Readonly<{
   kind: "ssh-access";
   supported: boolean;
@@ -31,7 +31,7 @@ export type SshAccessOverview = Readonly<{
   computer: ComputerAnswer;
 }>;
 
-const supported = (host: SshAccessHost) => host.platform !== "win32";
+const supported = (host: SshAccessHost) => host.platform === "linux";
 
 /** The settings a computer writes, read live. */
 export async function computerOf(host: SshAccessHost): Promise<ComputerAnswer> {

@@ -9,7 +9,7 @@ export const processGuardCommand = "__lazurio-process-guard";
 // Same executable, private stdin/stdout protocol, one guard INSIDE the owned
 // process group. No locator, listener, persisted PID or remote command surface.
 export async function runProcessGuard() {
-  if (!["darwin", "linux"].includes(process.platform))
+  if (process.platform !== "linux")
     throw new Error("Unsupported guard platform");
   const { stdout, stderr } = await promisify(execFile)(
     "/bin/ps",

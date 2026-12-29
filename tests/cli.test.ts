@@ -45,7 +45,7 @@ test.skipIf(process.platform === "win32")(
       ]);
       expect(buildCode, buildError).toBe(0);
       const profile = {
-        os: process.platform === "darwin" ? "macos" : "linux",
+        os: "linux",
         access: "local",
         purpose: "human",
         locale: "en",
@@ -300,7 +300,7 @@ test.skipIf(process.platform === "win32")(
       await mkdtemp(join(tmpdir(), "folder-cli-")),
     );
     const profile = JSON.stringify({
-      os: process.platform === "darwin" ? "macos" : "linux",
+      os: "linux",
       access: "local",
       purpose: "human",
       locale: "en",

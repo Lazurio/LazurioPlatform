@@ -596,7 +596,6 @@ function operatorGit() {
   return processContentGit({
     path: Bun.env.PATH,
     home: current.home,
-    platform: process.platform,
     run: runTool,
     env,
   });

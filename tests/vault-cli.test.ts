@@ -406,7 +406,6 @@ test.skipIf(!posix)(
       const status = await toolsStatus({
         path: bin,
         home: join(parent, "home"),
-        platform: process.platform,
         run: runTool,
         catalog: [entry],
       });

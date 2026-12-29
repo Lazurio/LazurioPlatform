@@ -27,8 +27,8 @@ if (
   git(["rev-parse", "HEAD"]) !== sourceCommit
 )
   throw new Error("Source changed during the build");
-const target = `${process.platform === "win32" ? "windows" : process.platform}-${process.arch}`;
-const binary = `dist/platform-proof${process.platform === "win32" ? ".exe" : ""}`;
+const target = `${process.platform}-${process.arch}`;
+const binary = "dist/platform-proof";
 console.log(
   JSON.stringify(
     {

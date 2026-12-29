@@ -526,8 +526,7 @@ The website lives in another repository; this is its contract.
 ## State on disk
 
 Everything lives under the per-user install base
-(`${XDG_DATA_HOME:-~/.local/share}/lazurio` on Linux,
-`~/Library/Application Support/Lazurio` on macOS). Unknown entries are tolerated.
+(`${XDG_DATA_HOME:-~/.local/share}/lazurio`). Unknown entries are tolerated.
 
 | Path | Meaning |
 | --- | --- |
@@ -967,8 +966,8 @@ Aktualizovat button runs it by hand. One composition (`updateEverything` in
    pinned Bun is neither the user's nor in the cache refuses at once with
    `runtime-unavailable` (a local lookup, no second attempt at the registry) and the next
    run builds it; a person's start, Open or build outside the run still asks the
-   registry. On a computer whose Launchpad runs its apps in its own session
-   (macOS), that Launchpad owns their dependency trees until it ends, so the CLI leaves
+   registry. Where the Launchpad runs its apps in its own session
+   (no user service manager), that Launchpad owns their dependency trees until it ends, so the CLI leaves
    their builds to it: its build watcher builds and swaps what the content brought within
    seconds, or at its next start, and finds the Bun the CLI's tools part fetched in the
    runtime cache they share (a build that starts while that fetch is under way waits for

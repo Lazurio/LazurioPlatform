@@ -75,7 +75,7 @@ export function processBrainHost(
         buddyGen4Turn({
           run: input.run,
           t3:
-            (await resolveOnPath("t3", input.env.PATH, input.platform)) ??
+            (await resolveOnPath("t3", input.env.PATH)) ??
             join(home, ".local", "bin", "t3"),
           home,
           env,
@@ -83,7 +83,7 @@ export function processBrainHost(
     });
   return Object.freeze({
     async context(): Promise<BrainContext> {
-      vault.gh = await resolveOnPath("gh", input.env.PATH, input.platform);
+      vault.gh = await resolveOnPath("gh", input.env.PATH);
       if (input.platform !== "linux" || home === "/nonexistent")
         return unsupported("workstation");
       let folder: string | undefined;

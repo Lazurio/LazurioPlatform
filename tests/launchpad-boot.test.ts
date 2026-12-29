@@ -316,7 +316,7 @@ async function hosted(
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
   );
   const host = new URL(entry.externalOrigin).host;
   return {

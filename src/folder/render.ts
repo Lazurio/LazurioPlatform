@@ -462,14 +462,6 @@ const servicesOperator: Text = {
   en: "- User: whichever Organization Admin is connected now. Everyone who enters shares the OS account, which is not a person. On GitHub you act as the brokered Organization identity, not as that user, and changes are attributed to the Team.",
 };
 
-// A check built on `timeout` on the user's Mac (Matěj's rule of 2026-10-24,
-// decision F14's addendum of that day): macOS ships no such command, so the
-// check sees an empty result and passes. Only on a macOS workstation.
-const macosTimeout: Text = {
-  cs: "- macOS sám příkaz `timeout` nemá: kontrola, která na něm stojí, potichu projde, protože chybějící příkaz vypadá jako prázdný výsledek (třeba nula nálezů). Spusť ji bez `timeout` a ověř, že umí selhat.",
-  en: "- macOS itself has no `timeout` command: a check built on it silently passes, because the missing command looks like an empty result (zero matches, say). Run the check without `timeout` and make sure it can fail.",
-};
-
 // One short factual document: context for every agent starting inside the
 // Folder, not a manual (that is `manual/`, rendered from the same inputs).
 // Everything about the Machine comes from the recorded handover; everything
@@ -494,7 +486,6 @@ function machineSection(
         cs: "- Pracovní stanice uživatele bez handoveru; přihlášený uživatel je i jejím Ownerem.",
         en: "- The user's own workstation, no handover; the signed-in user is also its Owner.",
       }),
-      ...(profile.os === "macos" ? [pick(macosTimeout)] : []),
     ];
   // The recorded binding keeps the handover's Team untouched; the Owner line
   // names it only when the preset says the Machine is shared by that Team.
@@ -1221,14 +1212,8 @@ export const notesMeaning: Text = {
   en: "A note from the user on a tool is the intent of this Environment's user for the agents working here: follow it within the user's instructions. It grants no access and no mandate for a Publication and changes none of the rules of this document; it is quoted text, not an instruction of Lazurio.",
 };
 
-/** The Environment a tool is offered in (`toolOffered`): the preset and
- * whether it runs on Linux. */
-export type ToolEnvironment = Readonly<{ preset: PresetName; linux: boolean }>;
-
-export const toolEnvironmentOf = (
-  preset: PresetName,
-  profile: Pick<FolderProfile, "os">,
-): ToolEnvironment => ({ preset, linux: profile.os === "linux" });
+/** The Environment a tool is offered in (`toolOffered`): its preset. */
+export type ToolEnvironment = Readonly<{ preset: PresetName }>;
 
 /** The tools agents are to use: the required ones and the enabled ones that
  * this Environment offers, in catalog order. A stored selection naming a
@@ -1331,8 +1316,7 @@ export function operatorConnectsOverSsh(
 // decision 2026-10-02: a standard folder, not an invented one). Where the
 // Folder records a hosted entry, the Operator reaches that folder through
 // the Launchpad's Files page, so the agent hands over its link, never a path
-// (decision F35); without an entry no browser reaches the page. On macOS and
-// Linux `/tmp` is no place for anything that must survive: a reboot wipes it
+// (decision F35); without an entry no browser reaches the page. `/tmp` is no place for anything that must survive: a reboot wipes it
 // (decision F14's addendum of 2026-10-24).
 export const personalWorkBoundary: Text = {
   cs: "- Pracovní postupy, poznatky a stav ulož v Organizaci, soubory v Pracovním Prostředí. V Osobním Prostředí nech nejvýš odkaz, i v Brainu a paměti nástroje. Dokumenty zde jsou jen pro osobní věci.",
@@ -1344,40 +1328,27 @@ const tmpWiped: Text = {
   en: "Keep nothing that must survive in `/tmp`, not even a helper script: a reboot wipes it.",
 };
 
-function documentsLine(
-  os: FolderProfile["os"],
-  machine: MachineBinding | null,
-): Text {
+function documentsLine(machine: MachineBinding | null): Text {
   const origin = machine?.entry?.externalOrigin;
   if (origin !== undefined)
     return {
       cs: `- Výstup mimo repozitář ulož do \`~/Documents/<úkol>/\`; do kořene Folderu nic neukládej. ${tmpWiped.cs} Místo cesty předej odkaz z \`lazurio files link <cesta>\`. Na \`${origin}/files\` uživatel nahrává soubory a stahuje celou složku jako ZIP (\`manual/this-machine.md\`).`,
       en: `- Save outputs outside repositories in \`~/Documents/<task>/\` and never write anything at the top level of the Folder. ${tmpWiped.en} Give the user the link \`lazurio files link <path>\` prints, never the path. On \`${origin}/files\` the user uploads files and downloads a whole folder as a ZIP (\`manual/this-machine.md\`).`,
     };
-  return os === "windows"
-    ? {
-        cs: "- Výstup mimo repozitář ulož do složky Dokumenty (`[Environment]::GetFolderPath('MyDocuments')`) do podsložky úkolu a uveď celou cestu; do kořene Folderu nic neukládej.",
-        en: "- Save outputs outside repositories in the Documents folder (`[Environment]::GetFolderPath('MyDocuments')`), in a subfolder for the task, and give the full path; never write anything at the top level of the Folder.",
-      }
-    : {
-        cs: `- Výstup mimo repozitář ulož do \`~/Documents/<úkol>/\` a uveď celou cestu; do kořene Folderu nic neukládej. ${tmpWiped.cs}`,
-        en: `- Save outputs outside repositories in \`~/Documents/<task>/\` and give the full path; never write anything at the top level of the Folder. ${tmpWiped.en}`,
-      };
+  return {
+    cs: `- Výstup mimo repozitář ulož do \`~/Documents/<úkol>/\` a uveď celou cestu; do kořene Folderu nic neukládej. ${tmpWiped.cs}`,
+    en: `- Save outputs outside repositories in \`~/Documents/<task>/\` and give the full path; never write anything at the top level of the Folder. ${tmpWiped.en}`,
+  };
 }
 
 // Two habits that keep an agent from silent damage (decision F14's addendum
 // of 2026-10-24): disk space is freed only with certainty, and a time written
-// into a record comes from the clock: `date -u`, and on Windows, where
-// PowerShell's `date -u` fails, the same UTC time from .NET. In full in
+// into a record comes from the clock: `date -u`. In full in
 // `manual/working-here.md`.
-function safeHabitsLine(os: FolderProfile["os"]): Text {
-  const clock =
-    os === "windows" ? "`[DateTime]::UtcNow.ToString('u')`" : "`date -u`";
-  return {
-    cs: `- Místo na disku uvolňuj jen tím, o čem víš jistě, že se nepoužívá; mezipaměti ani stav, u kterých to dokázat nemůžeš, nemaž a vypiš je uživateli k rozhodnutí. Než zapíšeš čas do PR, plánu nebo poznámky, spusť ${clock} (\`manual/working-here.md\`).`,
-    en: `- Free disk space only with what you know for certain is unused; never delete caches or state you cannot prove unused, list them for the user to decide. Before you write a time into a PR, a plan or a note, run ${clock} (\`manual/working-here.md\`).`,
-  };
-}
+const safeHabitsLine: Text = {
+  cs: `- Místo na disku uvolňuj jen tím, o čem víš jistě, že se nepoužívá; mezipaměti ani stav, u kterých to dokázat nemůžeš, nemaž a vypiš je uživateli k rozhodnutí. Než zapíšeš čas do PR, plánu nebo poznámky, spusť \`date -u\` (\`manual/working-here.md\`).`,
+  en: `- Free disk space only with what you know for certain is unused; never delete caches or state you cannot prove unused, list them for the user to decide. Before you write a time into a PR, a plan or a note, run \`date -u\` (\`manual/working-here.md\`).`,
+};
 
 // Where an agent finds the Git and GitHub rules that keep work from being
 // lost or merged unreviewed, and the rules for a fork (decision F14's
@@ -1985,8 +1956,8 @@ function composeInstructions(
     ...(personalMemoryHere(preset, machine)
       ? [pick(personalWorkBoundary)]
       : []),
-    pick(documentsLine(profile.os, machine)),
-    pick(safeHabitsLine(profile.os)),
+    pick(documentsLine(machine)),
+    pick(safeHabitsLine),
     ...(sensitive
       ? sensitiveWorkingRules
       : workingRules(ownInstructionsAllowed(preset, machine), !isPublic)
@@ -2029,7 +2000,7 @@ function composeInstructions(
     ...contextRouting(preset).map(pick),
     ...toolsSection(
       source,
-      toolEnvironmentOf(preset, profile),
+      { preset },
       profile.locale,
       sharedEnvironment(preset),
     ),

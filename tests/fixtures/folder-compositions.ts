@@ -11,13 +11,12 @@ const optionalTools = activatableTools()
   .map((entry) => entry.name)
   .sort();
 
-// Every preset on every OS it is offered for, with and without recorded
+// Every preset, with and without recorded
 // peers and with a hosted entry, in both languages; once with the preset's
 // defaults and nothing enabled, once with the other communication axes, every
 // optional catalog tool and a note.
 export const environments = [
-  { preset: "local", machine: null, os: "windows" },
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personalRelated, os: "linux" },
   // With an assigned Work Environment (root decision 0192, addendum of
@@ -158,7 +157,7 @@ export const environments = [
     os: "linux",
     chatgptAppsAllowed: true,
   },
-  { preset: "local", machine: null, os: "macos", chatgptAppsAllowed: true },
+  { preset: "local", machine: null, os: "linux", chatgptAppsAllowed: true },
 ] as const;
 
 export function compositions() {
