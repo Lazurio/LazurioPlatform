@@ -905,11 +905,9 @@
   "4388902a8ba62a8c": "Recovery",
   "5f93fec94d3fb435": "Lazurio's emergency page for when Chat does not run. It stays in Lazurio.",
   "c2b87a18cae44237": "Open Recovery",
-  "d098e5e5efb019ff": "Update of Lazurio",
-  "ad5dbf2fba134d09": "Whether a newer version of Lazurio waits for this Environment.",
   "42574baf6a074dc4": "Memory map",
+  "777196f627814dc3": "On a page of its own",
   "7e2fde4e94dbefcd": "What the agents of this Environment remember, as a map.",
-  "37b9ca9335a18b3a": "On pages of their own",
   "77eed42f82f03137": "This could not be read.",
   "0b8fbd55e2a811ef": "The current state could not be read. This is what was read last.",
   "480478b091527c44": "Settings do not have this section.",
@@ -941,6 +939,22 @@
   "700d9d0c9a0acbf3": "This Environment has no first steps.",
   "dfeb2ffa3bae5ff4": "This Environment has no first steps. Its Organization prepares it.",
   "7b0aa21dde485b57": "Open",
+  "c79b324462c88787": "Lazurio of this Environment is not updated from here.",
+  "3a2753e0df695f48": "It is the newest version.",
+  "f19b3ec52ee5797a": "Looking for a newer version…",
+  "78e4277f23150130": "It has not been checked yet whether there is a newer version.",
+  "6906222db4dac2ad": [
+    "Last checked ",
+    [
+      "time"
+    ]
+  ],
+  "4a35e2e8f3cc4aa0": [
+    "Lazurio ",
+    [
+      "version"
+    ]
+  ],
   "7c610a8b38673cd4": "Passwords and keys for agents",
   "e2308f51e089a1a7": "Optional",
   "9d9ab06c01495d8a": "Phone and computer",

@@ -10142,10 +10142,11 @@ the Launchpad's own pages. Where Chat has the same thing, such an address now op
 5. **Lazurio App stays with the old pages.** It recognizes an Environment, and offers its
    computer to it, by the Launchpad's page it shows. Once it knows Chat's, the exception goes.
 6. **What only an old page can do has a link in Chat.** Its menu is out of reach once its
-   addresses lead to Chat. Settings → Environment lead to the update of Lazurio and, on a
-   personal Environment, the memory map; Tools to the versions, places and notes for agents.
-   Each says `ownPage`, and a test of each screen holds the list. The tour has no link on
-   purpose: it shows the old interface.
+   addresses lead to Chat. Settings → Environment lead, on a personal Environment, to the
+   memory map; Tools to the versions, places and notes for agents. Each says `ownPage`, and a
+   test of each screen holds the list. The tour has no link on purpose: it shows the old
+   interface. The update of Lazurio needs none: Settings → Environment do it themselves
+   (`docs/update.md` "Surfaces").
 
 | Alternative | Trade-off / disposition |
 | --- | --- |

@@ -10,6 +10,7 @@ const read = <A>(value: A, stale = false): Reading<A> => ({
   state: "read",
   value,
   stale,
+  asking: false,
   retry,
 });
 const failed = { state: "failed", retry } as const;

@@ -4,7 +4,7 @@ import { Glob } from "bun";
 
 // Nobody with the new Chat has to go to the Launchpad's own pages for what
 // Settings show. Recovery stays there on purpose, for when Chat does not run,
-// and the rows beside it lead to what Chat does not have. The tour of Lazurio
+// and the memory map is what Chat does not have. The tour of Lazurio
 // is not among them: it shows the old interface. An address reaches a source
 // by these functions or as written.
 const ways = [
@@ -12,7 +12,7 @@ const ways = [
   /\b(vaultPath|vaultHref|memoryPath)\b/g,
   /["'`](\/(?:settings|o|apps|files|integrations|vault|marketplace)\b[^"'`]*)["'`]/g,
 ];
-const known = ['"recovery"', '"machine"', "memoryPath"].map(
+const known = ['"recovery"', "memoryPath"].map(
   (page) => `EnvironmentSection.tsx: ${page}`,
 );
 

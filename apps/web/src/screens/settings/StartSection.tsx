@@ -329,6 +329,7 @@ function Optional() {
                 state: "read",
                 value: devicesStep(answerOf(phones), answerOf(keys)),
                 stale: false,
+                asking: false,
                 retry: () => {},
               }
         }

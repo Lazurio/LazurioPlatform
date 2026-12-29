@@ -160,8 +160,11 @@ export async function chatBrowser(
   const state = {
     /** The person's session at the gateway. */
     signedIn: true,
-    /** Whether the Launchpad answers behind the gateway. */
-    down: false,
+    /** Whether the Launchpad does not answer behind the gateway: nothing of
+     * it, or all but what `answers` says in its place. */
+    down: false as boolean | "but-answers",
+    /** How much later the Launchpad answers, in ms. */
+    late: 0,
     /** Whether Chat says to the Launchpad that it runs. */
     chat: false,
     /** Whether this account's Executor runs. */
@@ -366,16 +369,18 @@ export async function chatBrowser(
           status: 401,
           headers: { "content-security-policy": "frame-ancestors 'none'" },
         });
-      if (state.down)
-        return new Response("<h1>Bad gateway</h1>", { status: 502 });
-      const stub = state.answers.get(url.pathname);
+      const stub =
+        state.down === true ? undefined : state.answers.get(url.pathname);
       if (stub !== undefined) {
         const said = await stub(request);
         return said instanceof Response ? said : Response.json(said);
       }
+      if (state.down)
+        return new Response("<h1>Bad gateway</h1>", { status: 502 });
       // It would ask the Codex that really runs on this computer.
       if (url.pathname.startsWith("/api/connections"))
         return Response.json({ error: "not stood in for" }, { status: 503 });
+      if (state.late > 0) await Bun.sleep(state.late);
       const headers = new Headers(request.headers);
       headers.set("host", `launchpad.${host}`);
       headers.set("cookie", cookie);

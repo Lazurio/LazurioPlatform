@@ -18,6 +18,7 @@ import {
   useLanguage,
 } from "./environmentAtoms";
 import { type BuddyState, buddyState, supportFacts } from "./environmentView";
+import { LazurioVersion } from "./LazurioVersion";
 import { profileAtom } from "./profileAtoms";
 import { ReadingRow } from "./ReadingRow";
 import { useReading } from "./readings";
@@ -31,6 +32,7 @@ export function EnvironmentSection() {
       <Current />
       <Content />
       <AgentEntry />
+      <LazurioVersion />
       <Support />
       <Elsewhere />
     </>
@@ -129,12 +131,11 @@ function Content() {
 function AgentEntry() {
   const gt = useGT();
   const entry = useReading(agentEntryAtom);
-  // Only a person's own Environment has the switch.
-  if (
-    entry.state === "loading" ||
-    (entry.state === "read" && !entry.value.available)
-  )
-    return null;
+  // Only a person's own Environment has the switch. The section comes with the
+  // first answer or failure and stays while it is asked for again.
+  const [came, setCame] = useState(false);
+  if (!came && entry.state !== "loading") setCame(true);
+  if (!came || (entry.state === "read" && !entry.value.available)) return null;
   const title = gt`Agents in colleagues' applications`;
   return (
     <SettingsSection title={title}>
@@ -230,43 +231,27 @@ function Support() {
   );
 }
 
-/** What only the Launchpad's own pages have, so that it stays within reach:
- * their address alone leads back here. */
+/** What only a page of the Launchpad's own has, so that it stays within
+ * reach: its address alone leads back here. */
 function Elsewhere() {
   const gt = useGT();
   const here = useHere();
-  const rows = [
-    {
-      title: gt`Update of Lazurio`,
-      description: gt`Whether a newer version of Lazurio waits for this Environment.`,
-      href: settingsPath("machine"),
-    },
-    ...(here.state === "read" && here.value.environment.kind === "personal"
-      ? [
-          {
-            title: gt`Memory map`,
-            description: gt`What the agents of this Environment remember, as a map.`,
-            href: memoryPath,
-          },
-        ]
-      : []),
-  ];
+  if (here.state !== "read" || here.value.environment.kind !== "personal")
+    return null;
+  const title = gt`Memory map`;
   return (
-    <SettingsSection title={gt`On pages of their own`}>
-      {rows.map(({ title, description, href }) => (
-        <SettingsRow
-          key={href}
-          title={title}
-          description={description}
-          control={
-            <OwnTab
-              size="sm"
-              href={href}
-              aria-description={title}
-            >{gt`Open`}</OwnTab>
-          }
-        />
-      ))}
+    <SettingsSection title={gt`On a page of its own`}>
+      <SettingsRow
+        title={title}
+        description={gt`What the agents of this Environment remember, as a map.`}
+        control={
+          <OwnTab
+            size="sm"
+            href={memoryPath}
+            aria-description={title}
+          >{gt`Open`}</OwnTab>
+        }
+      />
     </SettingsSection>
   );
 }
