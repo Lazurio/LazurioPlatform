@@ -11490,6 +11490,52 @@ refused; `take` described, confirmed, already held and refused; the earlier hold
 the vectors of `cli.json` and `unverified-binding.json`, and live on a separate Chromium with
 agent-browser 0.37.0-lazurio.1 and the 0.43.0 candidate (pull request #993).
 
+**Addendum 2026-12-29: the standard Chrome of Ubuntu instead of Chrome for Testing**
+(decided by the product owner on 2026-12-29, to meet point 2 of root decision 0191's amendment of the
+same day, plan LZD-0025 step B14). Point 1 runs the newest Chrome for Testing that agent-browser
+installed. That is Google's build for automated tests. It does not update itself, and it names itself
+to sites as `Chromium`, without `Google Chrome`. On 2026-12-29 the newest one on the Environment that
+was checked was 156, a stable release of 27 October, while the stable Chrome was 159. The Environment
+browser becomes the `google-chrome-stable` package from Google's repository for Ubuntu, updated with
+the system. It stays visible on the screen `:1`, one per Environment, with the same profile and
+sign-ins. It is decided, not yet built, and starts on a trial Environment.
+
+A trial on 2026-12-29 compared the two in a container of its own (Ubuntu 24.04, empty profiles, a
+local page), with most of the flags of `lazurio-browser.service`:
+
+| | Chrome for Testing 156 | Chrome 159 from the package |
+| --- | --- | --- |
+| Its names in `Sec-CH-UA` | `Chromium` | `Google Chrome`, `Chromium` |
+| DevTools on the loopback port, with a profile directory of its own | Yes | Yes |
+| An extension given by `--load-extension` | Loads | Ignored |
+| An extension installed by managed policy from a local address | Not tried | Loads within two seconds |
+| Managed policy | `/etc/opt/chrome_for_testing/policies/managed` | `/etc/opt/chrome/policies/managed` |
+
+A cookie, `localStorage` and an IndexedDB record written by 156 were still there in 159 over the same
+profile, and again after going back to 156.
+
+What the change needs:
+
+1. **The Lazurio extension comes by managed policy,** packed and signed, instead of by a flag.
+2. **Machines installs the package and writes the policy into its directory,** the blocked pages of a
+   Lazurio account (#504) included. Ubuntu already ships the AppArmor profile for the package's path.
+3. **A new version takes effect when the browser restarts,** which closes the windows of all threads.
+   The restart belongs to a maintenance window, and doctor says when the running version is old
+   ([#978](https://github.com/Lazurio/LazurioPlatform/issues/978)).
+4. **The profile is backed up before the first change of the build.** It holds the sign-ins of the
+   whole Environment.
+
+Not tried: the Lazurio extension itself, a real profile, the sandbox (the container ran without it),
+an update under a running browser, and the view, Lazurio Chat and agent-browser on Chrome 159.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep Chrome for Testing and update it with each release of agent-browser (#978) | It stays a build for tests, and its security fixes wait for a release of ours |
+| Ubuntu's `chromium-browser` | The package only installs a snap, which has a confinement and updates of its own |
+| T3 Code's own browser | It is hidden (`chrome-headless-shell`) and has to be made to look like an ordinary Chrome |
+
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
 For the boundary between remote tabs and the person’s browser,
@@ -11549,6 +11595,9 @@ F38 points 1, 5 and 6 as stated below; points 2–4 and 7 stand.
      (Lazurio/t3code); until then it gets the same one-click bar.
 5. **Co-control** (0191 point 13). Agent and person click and type in the same tab at
    once. The view never locks out the agent and offers no "take over".
+
+   *The addendum of 2026-12-29 below ends this for the tabs of Lazurio Chat (Beta). In any
+   other tab the agent stops and waits while a person works in it.*
 6. **Input** (0191 point 15).
    - **Keys** are sent with the person's `key` and `code` and the Windows virtual-key
      code the person's browser reports, so `.`, `-` and `'` arrive unchanged
@@ -12787,6 +12836,36 @@ and restarts nothing) and `tests/environment-browser-loopback-entry.test.ts`.
 headless Chrome for Testing 156: Czech gives `navigator.language` `cs-CZ`, `Europe/Prague`,
 Czech dates and `Accept-Language: cs-CZ,cs;q=0.9`; English gives `en-US`, `UTC` and
 `en-US,en;q=0.9`.
+
+**Addendum 2026-12-29: one in control at a time, and the view only shows a tab of the Chat**
+(decided by the product owner on 2026-12-29, root decision 0191's amendment of the same day, plan
+LZD-0025 step B14). Lazurio Chat (Beta) keeps upstream's panel, where one controls a tab at a time: a
+person takes control of an agent's tab and hands it back. Point 5 let both type at once. The two
+rules met in one tab whenever a person opened a tab of the Chat in the view. This addendum changes
+point 5 for these tabs and point 3 with it. It is decided, not yet built.
+
+1. **The Chat's tabs are those in its holder file** (`t3-chat.json`, C5). The hub reads it already.
+2. **While the Chat's server runs, the view only shows them.** The hub takes no pointer, key, touch,
+   paste, file, address or dialog answer from a viewer for such a tab, and leaves its window's size
+   alone ([#1803](https://github.com/Lazurio/LazurioPlatform/issues/1803)). It refuses them where it
+   handles them, so hidden buttons are not what holds the rule. The page says that the tab is
+   controlled in the Chat. `lazurio browser take` refuses such a tab as well.
+3. **While it does not run, the view works as before.** A person can then finish a form there or
+   answer a dialog that waits in the tab. The hub therefore needs to know whether the server runs.
+   The holder file alone does not tell it, because the file outlives the server (F47's addendum of
+   the same day).
+4. **Every other tab stays as it is.** Agents outside the Chat, MausBot and ChatGPT Desktop work
+   through the view and agent-browser. The agent stops and waits while a person works in its tab,
+   as its manual says. The view gets no lock and no control to take.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep typing at once, also in the Chat | The Chat would have to change upstream's control, and every new version of it would bring the clash back |
+| Build taking control into the view too | A second mechanism beside upstream's, for tabs where the agent's rule is enough |
+| Hide the view's controls and take the input anyway | A stale page or another client would still type into a tab someone else controls |
+| Remove the view | Nothing would be left to reach the browser with when the Chat does not run, and MausBot and ChatGPT Desktop have no other way. Its service also keeps downloads, watches memory and removes Lazurio's sign-ins |
 
 ## F40 — Lazurio-account entry, approved devices and internal Environment sharing
 
@@ -16590,6 +16669,31 @@ full-screen one.
 | No right panel in Buddy GEN4's window | The person asked for it in the full-screen window, for the browser and the terminal |
 | The panels in the small window too | The person declined them there: too little room to show well |
 | Name every sibling `https://*.<base>.lazurio.io` | Broader than needed; Nová karta writes, unlike a view, which only shows |
+
+### F47 addendum of 2026-12-29: the tabs of Lazurio Chat (Beta)
+
+**Decided by the product owner on 2026-12-29** (root decision 0191's amendment of the same day, plan
+LZD-0025 step B14); not yet built unless said otherwise. Nová karta and several places that hold one tab
+stay for the Launchpad, for Lazurio Chat (Alpha) and for MausBot. For Lazurio Chat (Beta) these
+hold instead:
+
+1. **Its new tab is upstream's,** and × ends the tab for everyone. It does not release it for one
+   place only (points 1 and 5). This is how it works already.
+2. **A tab ends with its thread.** Archiving or deleting the thread ends its tabs
+   (Lazurio/lazurio-chat#115; deleting works already).
+3. **A restart of the Chat's server ends none of them.** Point 4 says that holder files outlive a
+   restart of the apps. `t3-chat.json` does not yet: the server empties it when it stops and, after
+   a crash, when it starts again. From now on it leaves the file alone when it stops. When it
+   starts, it keeps the tabs that `tabs.json` still lists (C6) and gives each back to its thread
+   with the page as it was. It lets go of those whose thread is archived or gone. Where it keeps
+   which thread a tab belongs to is its own matter.
+4. **A tab that the browser lost stays lost.** After a restart of the browser, or when the memory
+   budget ended the page, the panel says so and offers to open the address again. It repeats
+   nothing that the agent did there.
+
+A trial on a separate Chrome on 2026-12-29 showed the browser's part of point 3. A page kept a
+half-written form while its client's connection was cut, and a new connection found it and went on
+in it. The Chat's part has not been tried.
 
 ## F48 — One shared GitHub App sign-in in a Work Environment (pilot)
 

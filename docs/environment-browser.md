@@ -22,21 +22,25 @@ held by review and by the release process.
   writes: `lazurio-display`, `lazurio-browser` and `lazurio-browser-view`
   (`src/browser/units.ts`; [product update](update.md#state-on-disk)). The browser
   has a memory budget of its own and opens none of its old tabs after a restart.
-- **Its sign-ins are the Environment's.** Every thread, agent, bot and Buddy of the
-  Environment shares them, and nothing divides them inside it (decisions 0172 and
+- **Its sign-ins are the Environment's.** The whole operating system is there for the
+  agents, and so is the whole browser. Every thread, agent, bot and Buddy of the
+  Environment shares the sign-ins, and nothing divides them inside it (decisions 0172 and
   0191). Whoever needs other sign-ins gets another Environment. Personal matters and
   their sign-ins belong only in the Personal Environment; on a Team Environment the
   whole Team sees them.
 - **Agents drive it, people see it.** Agents work in windows of their own with the
   `agent-browser` CLI over DevTools on loopback port 9222. People see a tab through
   the view behind the Environment's gateway, `https://browser.<base>.lazurio.io/t/<id>`,
-  where one tab of theirs is one remote tab (F39). Agent and person click and type in
-  the same tab at once; the view never locks one of them out (F39 point 5).
+  where one tab of theirs is one remote tab (F39). One of them is in control of a tab at
+  a time (0191, amended 2026-12-29). In Lazurio Chat (Beta) the panel holds this: the
+  person takes control and hands it back. Elsewhere the agent does: it stops and waits
+  while a person works in its tab, because the view itself locks nobody out (F39 point 5).
 - **Where people see it.** In the right panel of web T3 Code and of the Launchpad, in
-  ChatGPT Desktop (formerly Codex Desktop) through a link, and in any browser tab or on
-  a phone signed in to the Environment. Lazurio MausBot's right panel is decided, not
-  yet deployed (0191). The T3 Code desktop app shows the browser of the computer it
-  runs on; a link to a tab shows the Environment browser there.
+  the panel of Lazurio Chat (Beta) for the tabs of its threads, in ChatGPT Desktop
+  (formerly Codex Desktop) through a link, and in any browser tab or on a phone signed
+  in to the Environment. Lazurio MausBot's right panel is decided, not yet deployed
+  (0191). The T3 Code desktop app shows the browser of the computer it runs on; a link
+  to a tab shows the Environment browser there.
 - **The default browser of a Remote Environment.** `BROWSER` and `xdg-open` run
   `lazurio browser open <address>`, so a CLI's sign-in page opens in the Environment
   browser and its return to `localhost` completes inside the Environment (0201;
@@ -138,10 +142,11 @@ the view. That text is the agents' instruction; this list is what it follows.
 4. **Sign-in, 2FA and CAPTCHA.** The agent stops, sends the link to its tab and asks
    the person to take over in the view. Taking over is the person finishing the step
    in the same tab while the agent types nothing into those fields and waits for their
-   answer; the view has no lock and no take-over control (F39 point 5). The agent never
-   fills in passwords or codes and never asks for them in chat. The sign-in then holds
-   for the whole Environment, and nobody signs out or clears the browser's data
-   afterwards. Until the Environment's Bitwarden holds its passkeys, the Lazurio
+   answer; the view has no lock and no take-over control (F39 point 5). In Lazurio Chat
+   (Beta) the person takes control of the tab in the panel instead, without a link, and
+   hands it back. The agent never fills in passwords or codes and never asks for them in
+   chat. The sign-in then holds for the whole Environment, and nobody signs out or clears
+   the browser's data afterwards. Until the Environment's Bitwarden holds its passkeys, the Lazurio
    extension declines every passkey request, so sites offer another way
    (`src/browser/people/extension.ts`).
 5. **A new page for the person.** A new page goes into a new tab, so the tab the person
@@ -286,8 +291,8 @@ agent-browser bindings and its viewers (F47 points 4 to 6, decision 0195):
 
 Every app that shows the Environment browser (the Launchpad, T3 Code and, once
 deployed, Lazurio MausBot) keeps these five rules and needs nothing more. Lazurio Chat
-(Beta) keeps upstream's panel instead of the first two
-([below](#lazurio-chat-beta-lazuriolazurio-chat)):
+(Beta) keeps upstream's panel instead of the first two, and its part of the third and the
+fourth is decided but not built yet ([below](#lazurio-chat-beta-lazuriolazurio-chat)):
 
 1. **Nová karta is a shell element.** The "+" of its right panel inserts
    `<lazurio-new-tab>` from the Environment's `/.lazurio/shell.js` with `strip`,
@@ -375,6 +380,16 @@ deployed, Lazurio MausBot) keeps these five rules and needs nothing more. Lazuri
   ([#1803](https://github.com/Lazurio/LazurioPlatform/issues/1803)).
 - **Its side** of this is described in its
   [`docs/internals/lazurio-environment-browser.md`](https://github.com/Lazurio/lazurio-chat/blob/main/docs/internals/lazurio-environment-browser.md).
+- **Decided on 2026-12-29, not yet built** (0191; the addenda of that day to F39 and F47).
+  Its tabs outlive a restart of its server and go back to their threads as they were. They
+  end when their thread is archived
+  ([lazurio-chat#115](https://github.com/Lazurio/lazurio-chat/issues/115)). It attaches only
+  to its own tabs, so that a dialog elsewhere cannot stop its panel and other pages cannot
+  notice it ([#116](https://github.com/Lazurio/lazurio-chat/issues/116)). A window that a tab
+  opens while a person controls it is that person's
+  ([#114](https://github.com/Lazurio/lazurio-chat/issues/114)). It offers no profiles that
+  separate nothing ([#117](https://github.com/Lazurio/lazurio-chat/issues/117)). While its
+  server runs, the view only shows its tabs, which also ends the clash of sizes above.
 
 ### Lazurio MausBot ([`Lazurio/OpenMausBot`](https://github.com/Lazurio/OpenMausBot)): decided, not yet deployed
 
@@ -611,6 +626,12 @@ refresh of a fork on a new upstream stable release, keeps these rules:
 
 ## Not yet deployed
 
+- **The amendment of 0191 of 2026-12-29:** the standard Chrome of Ubuntu (F38's addendum of
+  that day; until then the browser is Chrome for Testing, which does not update itself,
+  [#978](https://github.com/Lazurio/LazurioPlatform/issues/978)), the view that only shows a tab of
+  Lazurio Chat (Beta) (F39's addendum of that day), Beta's own part ([above](#lazurio-chat-beta-lazuriolazurio-chat)),
+  a trial of taking control on a real phone, and the agents' manual for Beta
+  ([#1805](https://github.com/Lazurio/LazurioPlatform/issues/1805)).
 - **T3 Code on the vendored module** (phase 2 of F50 point 8): it drops its copies and
   maps its tools to registry ids.
 - **The shell element for a browser tab and one language** (phase 3): the Launchpad
