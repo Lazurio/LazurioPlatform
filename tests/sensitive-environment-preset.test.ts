@@ -243,7 +243,7 @@ describe("the Sensitive Environment's generated instructions", () => {
     "jako GitHub Issue",
     "as a GitHub Issue",
     "GitHub Issues a práci nezastavují",
-    "Open questions go to GitHub Issues",
+    "Open problems go to GitHub Issues",
     "Než navrhneš změnu v repozitáři",
     "Before you propose a change to a repository",
     "Chybí-li právo nebo GitHub odmítne push",

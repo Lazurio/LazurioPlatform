@@ -464,7 +464,7 @@ says so (`assigned to user <login>` / `shared by the Team` / the Automated
 Environment's responsible user / Server services), who the user is
 here, the Personalspace boundary, where Organization repositories live, the provider
 identity mode and how work is done (including the two working rules of upstream
-decision 0163: open questions go to GitHub Issues and do not stop the work, and
+decision 0163: open problems go to GitHub Issues and do not stop the work, and
 review findings are taken with judgment), with a pointer to the Organization's `AGENTS.md`
 and to the agent manual in `manual/` ([decision F14](decisions.md#f14--agent-manuals-live-in-the-lazurio-folder)):
 six documents in the Folder locale (`cs` or `en`, amendment of 2026-09-24) rendered from the same inputs, of which `this-machine.md`
