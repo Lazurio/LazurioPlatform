@@ -100,62 +100,58 @@ function machine(login: string, organizationId?: number): MachineBinding {
   });
 }
 
-test.skipIf(!["darwin", "linux"].includes(process.platform))(
-  "a Work Environment's content status keeps its renamed Organization present by its id",
-  async () => {
-    world = await createWorld();
-    const current = world;
-    const host = (organizations: CatalogOrganization[]): ContentHost =>
-      ({
-        github: stubGitHub(current).github,
-        git: processContentGit({
-          path: Bun.env.PATH,
-          home: current.home,
-          run: runTool,
-          env: current.gitEnv,
-        }),
-        lockDirectory: current.lockDirectory,
-        readCatalog: async () => catalog(...organizations),
-      }) as unknown as ContentHost;
-    const withId = await presetFolder(
-      current,
-      "hosted-organization-personal",
-      machine("new", id),
-    );
-    expect(
-      (await contentStatus(withId, host([entry("Old", id)]))).items,
-    ).toMatchObject([
-      { kind: "organization", login: "new", name: "Example", state: "present" },
-    ]);
-    expect(
-      (await contentStatus(withId, host([entry("Old", 9009)]))).items,
-    ).toMatchObject([{ kind: "organization", login: "new", state: "absent" }]);
-    // The root of the id, not the one of the login without an id.
-    expect(
-      (
-        await contentStatus(
-          withId,
-          host([
-            entry("New", undefined, "a_GEN3"),
-            { ...entry("Old", id, "b_GEN3"), displayName: "By id" },
-          ]),
-        )
-      ).items,
-    ).toMatchObject([
-      { kind: "organization", login: "new", name: "By id", state: "present" },
-    ]);
-    // Without the id in the handover: as before, by login.
-    const withoutId = await presetFolder(
-      current,
-      "hosted-organization-personal",
-      machine("new"),
-    );
-    expect(
-      (await contentStatus(withoutId, host([entry("Old", id)]))).items,
-    ).toMatchObject([{ kind: "organization", login: "new", state: "absent" }]);
-  },
-  60_000,
-);
+test("a Work Environment's content status keeps its renamed Organization present by its id", async () => {
+  world = await createWorld();
+  const current = world;
+  const host = (organizations: CatalogOrganization[]): ContentHost =>
+    ({
+      github: stubGitHub(current).github,
+      git: processContentGit({
+        path: Bun.env.PATH,
+        home: current.home,
+        run: runTool,
+        env: current.gitEnv,
+      }),
+      lockDirectory: current.lockDirectory,
+      readCatalog: async () => catalog(...organizations),
+    }) as unknown as ContentHost;
+  const withId = await presetFolder(
+    current,
+    "hosted-organization-personal",
+    machine("new", id),
+  );
+  expect(
+    (await contentStatus(withId, host([entry("Old", id)]))).items,
+  ).toMatchObject([
+    { kind: "organization", login: "new", name: "Example", state: "present" },
+  ]);
+  expect(
+    (await contentStatus(withId, host([entry("Old", 9009)]))).items,
+  ).toMatchObject([{ kind: "organization", login: "new", state: "absent" }]);
+  // The root of the id, not the one of the login without an id.
+  expect(
+    (
+      await contentStatus(
+        withId,
+        host([
+          entry("New", undefined, "a_GEN3"),
+          { ...entry("Old", id, "b_GEN3"), displayName: "By id" },
+        ]),
+      )
+    ).items,
+  ).toMatchObject([
+    { kind: "organization", login: "new", name: "By id", state: "present" },
+  ]);
+  // Without the id in the handover: as before, by login.
+  const withoutId = await presetFolder(
+    current,
+    "hosted-organization-personal",
+    machine("new"),
+  );
+  expect(
+    (await contentStatus(withoutId, host([entry("Old", id)]))).items,
+  ).toMatchObject([{ kind: "organization", login: "new", state: "absent" }]);
+}, 60_000);
 
 test("Composio's organization rule names the Organization of the handover's id, not one of its login without an id", async () => {
   const rule = await composioOrganizationRule(

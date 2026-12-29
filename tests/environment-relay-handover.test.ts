@@ -165,53 +165,50 @@ test("the relay socket never reaches the Launchpad's public entry", () => {
   expect(JSON.stringify(publicEntry(entry))).not.toContain("relay");
 });
 
-test.skipIf(process.platform === "win32")(
-  "a refresh records the relay the handover gained, though no generated text changes",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "environment-relay-handover-")),
+test("a refresh records the relay the handover gained, though no generated text changes", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "environment-relay-handover-")),
+  );
+  const folder = join(parent, "Lazurio");
+  try {
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await initializeHandoverFolder(folder, {
+      preset: "hosted-organization-personal",
+      machine: bindings.organizationEntry,
+      profile: presetProfile(
+        "hosted-organization-personal",
+        executionOs(process.platform),
+      ),
+    });
+    const before = await readFile(join(folder, "AGENTS.md"), "utf8");
+    const gained = binding({
+      ...workVm,
+      entry: withEnvironmentRelay(entries.organization),
+    });
+    expect(await refreshFolder(folder, gained)).toEqual({
+      kind: "refreshed",
+      revision: 2,
+    });
+    const preferences = JSON.parse(
+      await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
     );
-    const folder = join(parent, "Lazurio");
-    try {
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await initializeHandoverFolder(folder, {
-        preset: "hosted-organization-personal",
-        machine: bindings.organizationEntry,
-        profile: presetProfile(
-          "hosted-organization-personal",
-          executionOs(process.platform),
-        ),
-      });
-      const before = await readFile(join(folder, "AGENTS.md"), "utf8");
-      const gained = binding({
-        ...workVm,
-        entry: withEnvironmentRelay(entries.organization),
-      });
-      expect(await refreshFolder(folder, gained)).toEqual({
-        kind: "refreshed",
-        revision: 2,
-      });
-      const preferences = JSON.parse(
-        await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
-      );
-      expect(preferences.machine.entry.environmentRelaySocket).toBe(
-        environmentRelaySocket,
-      );
-      // Agents are not told about the relay; the Folder renders the same text.
-      const after = await readFile(join(folder, "AGENTS.md"), "utf8");
-      expect(createHash("sha256").update(after).digest("hex")).toBe(
-        createHash("sha256").update(before).digest("hex"),
-      );
-      // The same handover again is unchanged.
-      expect(await refreshFolder(folder, gained)).toEqual({
-        kind: "unchanged",
-      });
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    expect(preferences.machine.entry.environmentRelaySocket).toBe(
+      environmentRelaySocket,
+    );
+    // Agents are not told about the relay; the Folder renders the same text.
+    const after = await readFile(join(folder, "AGENTS.md"), "utf8");
+    expect(createHash("sha256").update(after).digest("hex")).toBe(
+      createHash("sha256").update(before).digest("hex"),
+    );
+    // The same handover again is unchanged.
+    expect(await refreshFolder(folder, gained)).toEqual({
+      kind: "unchanged",
+    });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 test("a personal VM's handover may carry the member, and its binding records it", () => {
   // Machines refuses the declaration on a personal VM; the schema's `entry`

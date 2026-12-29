@@ -16,8 +16,6 @@ import type { ToolRunner } from "../src/tools/status";
 // repos/<owner>/<repo>`), read the same way as the Owner check: bounded,
 // kept a few minutes, failing closed, and never asked on a Team Environment.
 
-const posixTest = test.skipIf(process.platform === "win32");
-
 async function withGh(
   answer: (
     command: readonly string[],
@@ -106,42 +104,39 @@ test("only what GitHub's answer says is permitted", () => {
     expect(permissionsOf(said)).toEqual({ maintain: false, push: false });
 });
 
-posixTest(
-  "whether it may write into the same repository is the same answer",
-  async () => {
-    await withGh(
-      () => repository(false),
-      async (check, calls) => {
-        const asked = {
+test("whether it may write into the same repository is the same answer", async () => {
+  await withGh(
+    () => repository(false),
+    async (check, calls) => {
+      const asked = {
+        organization: "Example-Org",
+        page: "https://github.com/Example-Org/deals",
+        preset: "local",
+      } as const;
+      expect(await check.maintain(asked)).toBe(false);
+      expect(await check.write(asked)).toBe(true);
+      expect(calls).toHaveLength(1);
+      expect(
+        await check.write({ ...asked, preset: "hosted-organization-team" }),
+      ).toBe(false);
+      expect(await check.write({ ...asked, page: undefined })).toBe(false);
+    },
+  );
+  await withGh(
+    () => ({ exitCode: 1, stdout: "", stderr: "Not Found" }),
+    async (check) => {
+      expect(
+        await check.write({
           organization: "Example-Org",
           page: "https://github.com/Example-Org/deals",
           preset: "local",
-        } as const;
-        expect(await check.maintain(asked)).toBe(false);
-        expect(await check.write(asked)).toBe(true);
-        expect(calls).toHaveLength(1);
-        expect(
-          await check.write({ ...asked, preset: "hosted-organization-team" }),
-        ).toBe(false);
-        expect(await check.write({ ...asked, page: undefined })).toBe(false);
-      },
-    );
-    await withGh(
-      () => ({ exitCode: 1, stdout: "", stderr: "Not Found" }),
-      async (check) => {
-        expect(
-          await check.write({
-            organization: "Example-Org",
-            page: "https://github.com/Example-Org/deals",
-            preset: "local",
-          }),
-        ).toBe(false);
-      },
-    );
-  },
-);
+        }),
+      ).toBe(false);
+    },
+  );
+});
 
-posixTest("GitHub's answer, kept a few minutes per repository", async () => {
+test("GitHub's answer, kept a few minutes per repository", async () => {
   await withGh(
     () => repository(true),
     async (check, calls, clock) => {
@@ -174,7 +169,7 @@ posixTest("GitHub's answer, kept a few minutes per repository", async () => {
   );
 });
 
-posixTest("one question per repository at a time", async () => {
+test("one question per repository at a time", async () => {
   let release: () => void = () => undefined;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -198,69 +193,66 @@ posixTest("one question per repository at a time", async () => {
   );
 });
 
-posixTest(
-  "fail closed: no maintain, a refusal, a timeout; never asked on a Team Environment, without a login, or for a repository outside the Organization",
-  async () => {
-    for (const answer of [
-      repository(false),
-      { exitCode: 1, stdout: "", stderr: "Not Found" },
-      { exitCode: 0, stdout: "not json", stderr: "" },
-      "timeout" as const,
-    ])
-      await withGh(
-        () => answer,
-        async (check, calls) => {
-          expect(
-            await check.maintain({
-              organization: "Example-Org",
-              page: "https://github.com/Example-Org/deals",
-              preset: "local",
-            }),
-          ).toBe(false);
-          expect(calls).toHaveLength(1);
-        },
-      );
+test("fail closed: no maintain, a refusal, a timeout; never asked on a Team Environment, without a login, or for a repository outside the Organization", async () => {
+  for (const answer of [
+    repository(false),
+    { exitCode: 1, stdout: "", stderr: "Not Found" },
+    { exitCode: 0, stdout: "not json", stderr: "" },
+    "timeout" as const,
+  ])
     await withGh(
-      () => repository(true, true),
+      () => answer,
       async (check, calls) => {
-        const page = "https://github.com/Example-Org/deals";
         expect(
           await check.maintain({
             organization: "Example-Org",
-            page,
-            preset: "hosted-organization-team",
-          }),
-        ).toBe(false);
-        expect(
-          await check.maintain({
-            organization: undefined,
-            page,
+            page: "https://github.com/Example-Org/deals",
             preset: "local",
           }),
         ).toBe(false);
-        expect(
-          await check.maintain({
-            organization: "not/a/login",
-            page,
-            preset: "local",
-          }),
-        ).toBe(false);
-        expect(
-          await check.maintain({
-            organization: "Example-Org",
-            page: undefined,
-            preset: "local",
-          }),
-        ).toBe(false);
-        expect(
-          await check.maintain({
-            organization: "Example-Org",
-            page: "https://github.com/Other-Org/deals",
-            preset: "local",
-          }),
-        ).toBe(false);
-        expect(calls).toEqual([]);
+        expect(calls).toHaveLength(1);
       },
     );
-  },
-);
+  await withGh(
+    () => repository(true, true),
+    async (check, calls) => {
+      const page = "https://github.com/Example-Org/deals";
+      expect(
+        await check.maintain({
+          organization: "Example-Org",
+          page,
+          preset: "hosted-organization-team",
+        }),
+      ).toBe(false);
+      expect(
+        await check.maintain({
+          organization: undefined,
+          page,
+          preset: "local",
+        }),
+      ).toBe(false);
+      expect(
+        await check.maintain({
+          organization: "not/a/login",
+          page,
+          preset: "local",
+        }),
+      ).toBe(false);
+      expect(
+        await check.maintain({
+          organization: "Example-Org",
+          page: undefined,
+          preset: "local",
+        }),
+      ).toBe(false);
+      expect(
+        await check.maintain({
+          organization: "Example-Org",
+          page: "https://github.com/Other-Org/deals",
+          preset: "local",
+        }),
+      ).toBe(false);
+      expect(calls).toEqual([]);
+    },
+  );
+});

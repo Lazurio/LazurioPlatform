@@ -53,7 +53,6 @@ import { runChild } from "./fixtures/run-child";
 // the answer of what it brought. Real git over bare remotes in a temporary
 // world, as tests/content-sync.test.ts has it; synthetic names only.
 
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
 const cs = messages("cs");
 const en = messages("en");
 
@@ -471,168 +470,156 @@ const exists = (path: string) =>
     () => false,
   );
 
-posixTest(
-  "POST /api/organizations/<org>/sync: nothing new until GitHub grants the module, then the module it cloned, once",
-  async () => {
-    world = await createWorld();
-    const launchpad = await installedLaunchpad(world);
-    const checked = async () => {
-      const answer = await launchpad.check();
-      expect(answer.status).toBe(200);
-      return answer.json();
-    };
-    expect(await checked()).toEqual({
-      kind: "access-check",
-      state: "checked",
-      added: [],
-      removed: [],
-    });
-    expect(await exists(launchpad.at("workspace/later"))).toBe(false);
-    launchpad.grant();
-    expect(await checked()).toEqual({
-      kind: "access-check",
-      state: "checked",
-      added: ["workspace/later"],
-      removed: [],
-    });
-    expect(await exists(launchpad.at("workspace/later/.git"))).toBe(true);
-    expect(await checked()).toEqual({
-      kind: "access-check",
-      state: "checked",
-      added: [],
-      removed: [],
-    });
-  },
-  30_000,
-);
+test("POST /api/organizations/<org>/sync: nothing new until GitHub grants the module, then the module it cloned, once", async () => {
+  world = await createWorld();
+  const launchpad = await installedLaunchpad(world);
+  const checked = async () => {
+    const answer = await launchpad.check();
+    expect(answer.status).toBe(200);
+    return answer.json();
+  };
+  expect(await checked()).toEqual({
+    kind: "access-check",
+    state: "checked",
+    added: [],
+    removed: [],
+  });
+  expect(await exists(launchpad.at("workspace/later"))).toBe(false);
+  launchpad.grant();
+  expect(await checked()).toEqual({
+    kind: "access-check",
+    state: "checked",
+    added: ["workspace/later"],
+    removed: [],
+  });
+  expect(await exists(launchpad.at("workspace/later/.git"))).toBe(true);
+  expect(await checked()).toEqual({
+    kind: "access-check",
+    state: "checked",
+    added: [],
+    removed: [],
+  });
+}, 30_000);
 
-posixTest(
-  "POST /api/organizations/<org>/sync: a run under way holds the lock and the answer says so; the admission of every write",
-  async () => {
-    world = await createWorld();
-    const launchpad = await installedLaunchpad(world);
-    const lock = await tryContentLock(world.lockDirectory, launchpad.folder);
-    if (lock === null) throw new Error("Nothing runs now");
-    try {
-      const busy = await launchpad.check();
-      expect([busy.status, await busy.json()]).toEqual([
-        200,
-        accessCheckFailed("busy"),
-      ]);
-    } finally {
-      await lock.release();
-    }
-    expect((await launchpad.check("other")).status).toBe(404);
-    expect((await launchpad.check("alpha", '{"extra":1}')).status).toBe(400);
-    expect((await launchpad.check("alpha", "{}", "wrong")).status).toBe(403);
-  },
-  30_000,
-);
+test("POST /api/organizations/<org>/sync: a run under way holds the lock and the answer says so; the admission of every write", async () => {
+  world = await createWorld();
+  const launchpad = await installedLaunchpad(world);
+  const lock = await tryContentLock(world.lockDirectory, launchpad.folder);
+  if (lock === null) throw new Error("Nothing runs now");
+  try {
+    const busy = await launchpad.check();
+    expect([busy.status, await busy.json()]).toEqual([
+      200,
+      accessCheckFailed("busy"),
+    ]);
+  } finally {
+    await lock.release();
+  }
+  expect((await launchpad.check("other")).status).toBe(404);
+  expect((await launchpad.check("alpha", '{"extra":1}')).status).toBe(400);
+  expect((await launchpad.check("alpha", "{}", "wrong")).status).toBe(403);
+}, 30_000);
 
-posixTest(
-  "a Launchpad that is not installed runs no check; on a Team Environment none either, and a public one answers as absent",
-  async () => {
-    world = await createWorld();
-    const current = world;
-    const hosted = async (
-      options: Readonly<{
-        team?: boolean;
-        audience?: boolean;
-        installed: boolean;
-      }>,
-    ) => {
-      const parent = await realpath(
-        await mkdtemp(join(tmpdir(), "launchpad-access-")),
-      );
-      closing.push(() => rm(parent, { recursive: true, force: true }));
-      const folder = join(parent, "Lazurio");
-      await makeDirectory(folder, { mode: 0o700 });
-      await makeDirectory(join(folder, "organizations"), { mode: 0o755 });
-      const preset = options.team
-        ? "hosted-organization-team"
-        : "hosted-organization-personal";
-      const machine = organizationWithEntry(
-        freePort(),
-        "vm-01.example.lazurio.io",
-        true,
-        true,
-        options.audience === true,
-        options.team ? "team" : null,
-      );
-      const place = machine.entry;
-      if (place === undefined) throw new Error("The fixture has an entry");
-      if (!options.team)
-        await makeDirectory(join(folder, "personalspace"), { mode: 0o700 });
-      await writeOrganization(folder, "example_GEN3", {
-        slug: "example",
-        state: "current",
-        forge: "Example-Org",
-        modules: [{ id: "deals" }],
-      });
-      await initializeHandoverFolder(folder, {
-        preset,
-        machine,
-        profile: presetProfile(preset, executionOs(process.platform), {
-          locale: "cs",
-        }),
-      });
-      await makeDirectory(join(parent, "base", "update"), { recursive: true });
-      const fetcher: AuthFetcher = async () => new Response("ok");
-      const app = await startLaunchpad(
-        folder,
-        undefined,
-        undefined,
-        options.installed
-          ? {
-              base: join(parent, "base"),
-              version: "1.0.0",
-            }
-          : undefined,
-        { fetcher },
-        {
-          path: parent,
-          home: parent,
-          platform: process.platform,
-          run: async () => "timeout",
+test("a Launchpad that is not installed runs no check; on a Team Environment none either, and a public one answers as absent", async () => {
+  world = await createWorld();
+  const current = world;
+  const hosted = async (
+    options: Readonly<{
+      team?: boolean;
+      audience?: boolean;
+      installed: boolean;
+    }>,
+  ) => {
+    const parent = await realpath(
+      await mkdtemp(join(tmpdir(), "launchpad-access-")),
+    );
+    closing.push(() => rm(parent, { recursive: true, force: true }));
+    const folder = join(parent, "Lazurio");
+    await makeDirectory(folder, { mode: 0o700 });
+    await makeDirectory(join(folder, "organizations"), { mode: 0o755 });
+    const preset = options.team
+      ? "hosted-organization-team"
+      : "hosted-organization-personal";
+    const machine = organizationWithEntry(
+      freePort(),
+      "vm-01.example.lazurio.io",
+      true,
+      true,
+      options.audience === true,
+      options.team ? "team" : null,
+    );
+    const place = machine.entry;
+    if (place === undefined) throw new Error("The fixture has an entry");
+    if (!options.team)
+      await makeDirectory(join(folder, "personalspace"), { mode: 0o700 });
+    await writeOrganization(folder, "example_GEN3", {
+      slug: "example",
+      state: "current",
+      forge: "Example-Org",
+      modules: [{ id: "deals" }],
+    });
+    await initializeHandoverFolder(folder, {
+      preset,
+      machine,
+      profile: presetProfile(preset, executionOs(process.platform), {
+        locale: "cs",
+      }),
+    });
+    await makeDirectory(join(parent, "base", "update"), { recursive: true });
+    const fetcher: AuthFetcher = async () => new Response("ok");
+    const app = await startLaunchpad(
+      folder,
+      undefined,
+      undefined,
+      options.installed
+        ? {
+            base: join(parent, "base"),
+            version: "1.0.0",
+          }
+        : undefined,
+      { fetcher },
+      {
+        path: parent,
+        home: parent,
+        platform: process.platform,
+        run: async () => "timeout",
+      },
+      {},
+      undefined,
+      undefined,
+      undefined,
+      contentHost(current, stubGitHub(current).github),
+    );
+    closing.unshift(() => app.close());
+    const host = new URL(place.externalOrigin).host;
+    return fetch(
+      `http://127.0.0.1:${place.listenPort}/api/organizations/example/sync`,
+      {
+        method: "POST",
+        headers: {
+          host,
+          cookie: "__Secure-lazurio-workspace=valid",
+          origin: place.externalOrigin,
+          "sec-fetch-site": "same-origin",
+          "content-type": "application/json",
         },
-        {},
-        undefined,
-        undefined,
-        undefined,
-        contentHost(current, stubGitHub(current).github),
-      );
-      closing.unshift(() => app.close());
-      const host = new URL(place.externalOrigin).host;
-      return fetch(
-        `http://127.0.0.1:${place.listenPort}/api/organizations/example/sync`,
-        {
-          method: "POST",
-          headers: {
-            host,
-            cookie: "__Secure-lazurio-workspace=valid",
-            origin: place.externalOrigin,
-            "sec-fetch-site": "same-origin",
-            "content-type": "application/json",
-          },
-          body: "{}",
-        },
-      );
-    };
-    const plain = await hosted({ installed: false });
-    expect([plain.status, await plain.json()]).toEqual([
-      200,
-      accessCheckFailed("not-here"),
-    ]);
-    const team = await hosted({ team: true, installed: true });
-    expect([team.status, await team.json()]).toEqual([
-      200,
-      accessCheckFailed("not-here"),
-    ]);
-    const open = await hosted({ audience: true, installed: true });
-    expect([open.status, await open.json()]).toEqual([
-      404,
-      { error: "not-found" },
-    ]);
-  },
-  60_000,
-);
+        body: "{}",
+      },
+    );
+  };
+  const plain = await hosted({ installed: false });
+  expect([plain.status, await plain.json()]).toEqual([
+    200,
+    accessCheckFailed("not-here"),
+  ]);
+  const team = await hosted({ team: true, installed: true });
+  expect([team.status, await team.json()]).toEqual([
+    200,
+    accessCheckFailed("not-here"),
+  ]);
+  const open = await hosted({ audience: true, installed: true });
+  expect([open.status, await open.json()]).toEqual([
+    404,
+    { error: "not-found" },
+  ]);
+}, 60_000);

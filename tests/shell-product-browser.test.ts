@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,8 +16,6 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -97,7 +94,7 @@ beforeAll(async () => {
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-gpu",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
@@ -344,8 +341,7 @@ test.skipIf(chrome === null)(
     await until("control");
     await click("control");
     await until(isOpen);
-    const mac = process.platform === "darwin";
-    await click("menu.children[1]", mac ? 4 : 2);
+    await click("menu.children[1]", 2);
     const deadline = Date.now() + 10_000;
     let others: { url: string; type: string; targetId: string }[] = [];
     while (others.length === 0 && Date.now() < deadline) {

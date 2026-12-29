@@ -53,52 +53,46 @@ async function holdFromAnotherProcess(state: string, ms: number) {
 
 // #655: the first folder-init after an upgrade ran while the restarted
 // Launchpad read the Folder, found the lock busy and printed no JSON.
-test.skipIf(process.platform === "win32")(
-  "folder-init on an adopted Folder waits for another process's hold of the lock and reports already-adopted",
-  async () => {
-    const { parent, folder, state } = await adoptedFolder();
-    try {
-      const holder = await holdFromAnotherProcess(state, 1_500);
-      const started = Date.now();
-      expect(
-        await initializeMachineFolder(folder, bindings.organization, noChoices),
-      ).toMatchObject({ code: 0, result: { kind: "already-adopted" } });
-      expect(Date.now() - started).toBeGreaterThanOrEqual(500);
-      expect(await holder.exited).toBe(0);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("folder-init on an adopted Folder waits for another process's hold of the lock and reports already-adopted", async () => {
+  const { parent, folder, state } = await adoptedFolder();
+  try {
+    const holder = await holdFromAnotherProcess(state, 1_500);
+    const started = Date.now();
+    expect(
+      await initializeMachineFolder(folder, bindings.organization, noChoices),
+    ).toMatchObject({ code: 0, result: { kind: "already-adopted" } });
+    expect(Date.now() - started).toBeGreaterThanOrEqual(500);
+    expect(await holder.exited).toBe(0);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
-test.skipIf(process.platform === "win32")(
-  "a hold longer than the adoption check waits is a busy Folder, answered as a retryable refusal",
-  async () => {
-    const { parent, folder, state } = await adoptedFolder();
+test("a hold longer than the adoption check waits is a busy Folder, answered as a retryable refusal", async () => {
+  const { parent, folder, state } = await adoptedFolder();
+  try {
+    const holder = await holdFromAnotherProcess(state, 3_000);
+    let busy: unknown = null;
     try {
-      const holder = await holdFromAnotherProcess(state, 3_000);
-      let busy: unknown = null;
-      try {
-        await adoptedHandoverFolder(folder, bindings.organization, 300);
-      } catch (error) {
-        busy = error;
-      }
-      expect(busy).toBeInstanceOf(FolderOperationBusyError);
-      expect(machineFailureAnswer(busy)).toEqual({
-        code: 2,
-        result: {
-          kind: "blocked",
-          reason: "folder-busy",
-          retryable: true,
-          next: expect.any(String),
-        },
-      });
-      expect(await holder.exited).toBe(0);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
+      await adoptedHandoverFolder(folder, bindings.organization, 300);
+    } catch (error) {
+      busy = error;
     }
-  },
-);
+    expect(busy).toBeInstanceOf(FolderOperationBusyError);
+    expect(machineFailureAnswer(busy)).toEqual({
+      code: 2,
+      result: {
+        kind: "blocked",
+        reason: "folder-busy",
+        retryable: true,
+        next: expect.any(String),
+      },
+    });
+    expect(await holder.exited).toBe(0);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 test("every failure of a machine command is one answer, and an unexpected one names nothing it read", () => {
   expect(

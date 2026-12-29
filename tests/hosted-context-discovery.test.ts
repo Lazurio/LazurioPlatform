@@ -39,9 +39,8 @@ import organization from "./fixtures/machine-context.json";
 // schema), and the operator's system record (getent) is the fixture's
 // `operator`. HOME is a temporary home; nothing reaches a real account.
 
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
-const root = posix && uid === 0;
+const root = uid === 0;
 const os = executionOs(process.platform);
 
 const { team: _, ...singleOperator } = organization.owner;
@@ -148,121 +147,104 @@ const present = (path: string) =>
     () => false,
   );
 
-test.skipIf(!posix)(
-  "no handover at all is a workstation: gh sign-in is allowed",
-  async () => {
-    const machine = await world({ kind: "none" });
-    try {
-      expect(await discoverHostedOperator(machine.sources)).toEqual({
-        kind: "absent",
-        reason: "machine-context-missing",
+test("no handover at all is a workstation: gh sign-in is allowed", async () => {
+  const machine = await world({ kind: "none" });
+  try {
+    expect(await discoverHostedOperator(machine.sources)).toEqual({
+      kind: "absent",
+      reason: "machine-context-missing",
+    });
+    expect(
+      await hostedEnvironmentPreset(() =>
+        hostedOperatorFolder(machine.sources),
+      ),
+    ).toBeUndefined();
+    const output = await machine.login(["login", "gh"]);
+    expect(output.result).toMatchObject({ kind: "cancelled", tool: "gh" });
+    expect(await machine.ghCalls()).toContain("auth login");
+  } finally {
+    await machine.close();
+  }
+}, 10_000);
+
+test("a platform without the handover and another account are no hosted Folder of this process", async () => {
+  const machine = await world(
+    { kind: "document", of: "operator" },
+    "initialized",
+  );
+  try {
+    expect(
+      await discoverHostedOperator({
+        ...machine.sources,
+        handover: { ...machine.sources.handover, platform: "darwin" },
+      }),
+    ).toEqual({ kind: "absent", reason: "machine-platform-unsupported" });
+    expect(
+      await discoverHostedOperator({
+        ...machine.sources,
+        operator: async () =>
+          Object.freeze({
+            platform: "linux",
+            uid: 1001,
+            username: "another",
+            homedir: "/home/another",
+          }),
+      }),
+    ).toEqual({ kind: "absent", reason: "machine-operator-mismatch" });
+  } finally {
+    await machine.close();
+  }
+});
+
+test("a valid single-operator handover and Folder: hosted, gh sign-in allowed as today", async () => {
+  const machine = await world(
+    { kind: "document", of: "operator" },
+    "initialized",
+  );
+  try {
+    expect(await discoverHostedOperator(machine.sources)).toEqual({
+      kind: "hosted",
+      folder: machine.folder,
+    });
+    expect(
+      await hostedEnvironmentPreset(() =>
+        hostedOperatorFolder(machine.sources),
+      ),
+    ).toBe("hosted-organization-personal");
+    const output = await machine.login(["login", "gh"]);
+    expect(output.result).toMatchObject({ kind: "cancelled", tool: "gh" });
+    expect(await machine.ghCalls()).toContain("auth login");
+  } finally {
+    await machine.close();
+  }
+}, 10_000);
+
+test("a valid Team handover and Folder: gh sign-in and key linking refused as today", async () => {
+  const machine = await world({ kind: "document", of: "team" }, "initialized");
+  try {
+    expect(
+      await hostedEnvironmentPreset(() =>
+        hostedOperatorFolder(machine.sources),
+      ),
+    ).toBe("hosted-organization-team");
+    for (const args of [
+      ["login", "gh"],
+      ["login", "gh", "--ssh-key"],
+    ]) {
+      const output = await machine.login(args);
+      expect(output.code).toBe(2);
+      expect(output.result).toEqual({
+        kind: "blocked",
+        reason: "team-environment",
+        tool: "gh",
+        action: args.includes("--ssh-key") ? "ssh-key" : "login",
       });
-      expect(
-        await hostedEnvironmentPreset(() =>
-          hostedOperatorFolder(machine.sources),
-        ),
-      ).toBeUndefined();
-      const output = await machine.login(["login", "gh"]);
-      expect(output.result).toMatchObject({ kind: "cancelled", tool: "gh" });
-      expect(await machine.ghCalls()).toContain("auth login");
-    } finally {
-      await machine.close();
     }
-  },
-  10_000,
-);
-
-test.skipIf(!posix)(
-  "a platform without the handover and another account are no hosted Folder of this process",
-  async () => {
-    const machine = await world(
-      { kind: "document", of: "operator" },
-      "initialized",
-    );
-    try {
-      expect(
-        await discoverHostedOperator({
-          ...machine.sources,
-          handover: { ...machine.sources.handover, platform: "darwin" },
-        }),
-      ).toEqual({ kind: "absent", reason: "machine-platform-unsupported" });
-      expect(
-        await discoverHostedOperator({
-          ...machine.sources,
-          operator: async () =>
-            Object.freeze({
-              platform: "linux",
-              uid: 1001,
-              username: "another",
-              homedir: "/home/another",
-            }),
-        }),
-      ).toEqual({ kind: "absent", reason: "machine-operator-mismatch" });
-    } finally {
-      await machine.close();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "a valid single-operator handover and Folder: hosted, gh sign-in allowed as today",
-  async () => {
-    const machine = await world(
-      { kind: "document", of: "operator" },
-      "initialized",
-    );
-    try {
-      expect(await discoverHostedOperator(machine.sources)).toEqual({
-        kind: "hosted",
-        folder: machine.folder,
-      });
-      expect(
-        await hostedEnvironmentPreset(() =>
-          hostedOperatorFolder(machine.sources),
-        ),
-      ).toBe("hosted-organization-personal");
-      const output = await machine.login(["login", "gh"]);
-      expect(output.result).toMatchObject({ kind: "cancelled", tool: "gh" });
-      expect(await machine.ghCalls()).toContain("auth login");
-    } finally {
-      await machine.close();
-    }
-  },
-  10_000,
-);
-
-test.skipIf(!posix)(
-  "a valid Team handover and Folder: gh sign-in and key linking refused as today",
-  async () => {
-    const machine = await world(
-      { kind: "document", of: "team" },
-      "initialized",
-    );
-    try {
-      expect(
-        await hostedEnvironmentPreset(() =>
-          hostedOperatorFolder(machine.sources),
-        ),
-      ).toBe("hosted-organization-team");
-      for (const args of [
-        ["login", "gh"],
-        ["login", "gh", "--ssh-key"],
-      ]) {
-        const output = await machine.login(args);
-        expect(output.code).toBe(2);
-        expect(output.result).toEqual({
-          kind: "blocked",
-          reason: "team-environment",
-          tool: "gh",
-          action: args.includes("--ssh-key") ? "ssh-key" : "login",
-        });
-      }
-      expect(await machine.ghCalls()).toBe("");
-    } finally {
-      await machine.close();
-    }
-  },
-);
+    expect(await machine.ghCalls()).toBe("");
+  } finally {
+    await machine.close();
+  }
+});
 
 // Each is a hosted context that is there but cannot be read: never a
 // workstation, refused before gh runs.
@@ -332,7 +314,7 @@ const unreadable: readonly Readonly<{
 ];
 
 for (const fault of unreadable)
-  test.skipIf(!posix || fault.skip === true)(
+  test.skipIf(fault.skip === true)(
     `${fault.name} refuses gh sign-in, key linking and sign-out as environment-unreadable`,
     async () => {
       const machine = await world(fault.handover, fault.folder);
@@ -379,85 +361,70 @@ for (const fault of unreadable)
     10_000,
   );
 
-test.skipIf(!posix)(
-  "an operator record that cannot be resolved leaves the context unreadable, not absent",
-  async () => {
-    const machine = await world(
-      { kind: "document", of: "team" },
-      "initialized",
-    );
-    try {
-      const sources: HostedOperatorSources = {
-        ...machine.sources,
-        operator: async () => {
-          throw new Error("getent unavailable");
-        },
-      };
-      expect(await discoverHostedOperator(sources)).toEqual({
-        kind: "unreadable",
-        reason: "machine-operator-unavailable",
-      });
-      const output = await machine.login(["login", "gh"], sources);
-      expect(output.result).toMatchObject({
-        kind: "failed",
-        reason: "environment-unreadable",
-      });
-      expect(await machine.ghCalls()).toBe("");
-    } finally {
-      await machine.close();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "a handover with inconsistent operator fields is invalid, not another account",
-  async () => {
-    const machine = await world({
-      kind: "bytes",
-      bytes: JSON.stringify({
-        ...documents.operator,
-        operator: {
-          ...organization.operator,
-          lazurio_root: "/home/other/Lazurio",
-        },
-      }),
+test("an operator record that cannot be resolved leaves the context unreadable, not absent", async () => {
+  const machine = await world({ kind: "document", of: "team" }, "initialized");
+  try {
+    const sources: HostedOperatorSources = {
+      ...machine.sources,
+      operator: async () => {
+        throw new Error("getent unavailable");
+      },
+    };
+    expect(await discoverHostedOperator(sources)).toEqual({
+      kind: "unreadable",
+      reason: "machine-operator-unavailable",
     });
-    try {
-      expect(await discoverHostedOperator(machine.sources)).toEqual({
-        kind: "unreadable",
-        reason: "machine-context-invalid",
-      });
-    } finally {
-      await machine.close();
-    }
-  },
-);
+    const output = await machine.login(["login", "gh"], sources);
+    expect(output.result).toMatchObject({
+      kind: "failed",
+      reason: "environment-unreadable",
+    });
+    expect(await machine.ghCalls()).toBe("");
+  } finally {
+    await machine.close();
+  }
+});
 
-test.skipIf(!posix)(
-  "commands that only look up the Folder guess none from an unreadable handover",
-  async () => {
-    const machine = await world({ kind: "bytes", bytes: "{unfinished" });
-    try {
-      const output = await runCatalogCommand(
-        ["organization", "list", "--json"],
-        {
-          identity: {
-            version: "1.0.0",
-            commit: "0".repeat(40),
-            target: "fixture",
-          },
-          platform: process.platform,
-          env: { HOME: machine.home },
-          executable: join(machine.home, "lazurio"),
-          hostedFolder: () => hostedOperatorFolder(machine.sources),
-        },
-      );
-      expect(output).toMatchObject({
-        code: 2,
-        result: { kind: "blocked", reason: "folder-unknown" },
-      });
-    } finally {
-      await machine.close();
-    }
-  },
-);
+test("a handover with inconsistent operator fields is invalid, not another account", async () => {
+  const machine = await world({
+    kind: "bytes",
+    bytes: JSON.stringify({
+      ...documents.operator,
+      operator: {
+        ...organization.operator,
+        lazurio_root: "/home/other/Lazurio",
+      },
+    }),
+  });
+  try {
+    expect(await discoverHostedOperator(machine.sources)).toEqual({
+      kind: "unreadable",
+      reason: "machine-context-invalid",
+    });
+  } finally {
+    await machine.close();
+  }
+});
+
+test("commands that only look up the Folder guess none from an unreadable handover", async () => {
+  const machine = await world({ kind: "bytes", bytes: "{unfinished" });
+  try {
+    const output = await runCatalogCommand(["organization", "list", "--json"], {
+      identity: {
+        version: "1.0.0",
+        commit: "0".repeat(40),
+        target: "fixture",
+      },
+      platform: process.platform,
+      env: { HOME: machine.home },
+      executable: join(machine.home, "lazurio"),
+      hostedFolder: () => hostedOperatorFolder(machine.sources),
+    });
+    expect(output).toMatchObject({
+      code: 2,
+      result: { kind: "blocked", reason: "folder-unknown" },
+    });
+  } finally {
+    await machine.close();
+  }
+});

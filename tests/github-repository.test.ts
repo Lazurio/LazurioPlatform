@@ -244,10 +244,7 @@ test("provider subprocess uses fixed read query sanitized environment and bounde
   const root = await realpath(
     await mkdtemp(join(tmpdir(), "provider-transport-")),
   );
-  const executable = join(
-    root,
-    process.platform === "win32" ? "provider.exe" : "provider",
-  );
+  const executable = join(root, "provider");
   try {
     const build = Bun.spawn(
       [

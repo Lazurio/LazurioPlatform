@@ -30,7 +30,6 @@ import {
 // other line of `authorized_keys` stays byte for byte. Every test runs in a
 // temporary home.
 
-const posix = process.platform !== "win32";
 const wire = (bytes: Buffer) =>
   Buffer.concat([Buffer.from([0, 0, 0, bytes.length]), bytes]);
 const keyOf = (seed: number) =>
@@ -83,97 +82,91 @@ test("a computer's old line is read only in its exact restricted shape", () => {
   expect(parseComputerLine(line.replace(entry, "lazurio"))).toBeNull();
 });
 
-test.skipIf(!posix)(
-  "F49 leaves an old computer's line alone; removing it keeps every other byte",
-  () =>
-    withHome(async (location, file) => {
-      const before = `# provisioning\n${keyOf(9)} provisioning@host\n`;
-      await writeFile(file, `${before}${legacyLine(1, "alex-macbook")}\n`, {
-        mode: 0o600,
-      });
-      const listed = await listComputerKeys(location);
-      expect(
-        "computers" in listed && listed.computers.map((c) => c.device),
-      ).toEqual(["alex-macbook"]);
-      const f49 = await listKeys(location);
-      expect("keys" in f49 && f49.keys.length).toBe(1);
-      expect(await removeDeviceKey(location, parsed(1).fingerprint)).toEqual({
-        kind: "blocked",
-        reason: "not-launchpad-key",
-      });
-      expect(
-        await addDeviceKey(location, {
-          key: parsed(1),
-          device: "alex-macbook",
-          addedBy: "alex",
-          date: "2026-11-12",
-        }),
-      ).toEqual({ kind: "blocked", reason: "key-restricted-outside" });
-      expect(await removeComputerKey(location, "alex-macbook")).toMatchObject({
-        kind: "computer-key-removed",
-      });
-      expect(await readFile(file, "utf8")).toBe(before);
-      expect(await removeComputerKey(location, "alex-macbook")).toEqual({
-        kind: "blocked",
-        reason: "not-found",
-      });
-    }),
-);
+test("F49 leaves an old computer's line alone; removing it keeps every other byte", () =>
+  withHome(async (location, file) => {
+    const before = `# provisioning\n${keyOf(9)} provisioning@host\n`;
+    await writeFile(file, `${before}${legacyLine(1, "alex-macbook")}\n`, {
+      mode: 0o600,
+    });
+    const listed = await listComputerKeys(location);
+    expect(
+      "computers" in listed && listed.computers.map((c) => c.device),
+    ).toEqual(["alex-macbook"]);
+    const f49 = await listKeys(location);
+    expect("keys" in f49 && f49.keys.length).toBe(1);
+    expect(await removeDeviceKey(location, parsed(1).fingerprint)).toEqual({
+      kind: "blocked",
+      reason: "not-launchpad-key",
+    });
+    expect(
+      await addDeviceKey(location, {
+        key: parsed(1),
+        device: "alex-macbook",
+        addedBy: "alex",
+        date: "2026-11-12",
+      }),
+    ).toEqual({ kind: "blocked", reason: "key-restricted-outside" });
+    expect(await removeComputerKey(location, "alex-macbook")).toMatchObject({
+      kind: "computer-key-removed",
+    });
+    expect(await readFile(file, "utf8")).toBe(before);
+    expect(await removeComputerKey(location, "alex-macbook")).toEqual({
+      kind: "blocked",
+      reason: "not-found",
+    });
+  }));
 
-test.skipIf(!posix)(
-  "the cleanup takes every old computer's line out, and leaves every other byte and its record",
-  () =>
-    withHome(async (location, file) => {
-      // Lines of every kind around them, CRLF and a missing final newline
-      // included: they stay exactly as they are.
-      const before = `# provisioning\r\n${keyOf(9)} provisioning@host\n\n`;
-      const between = `restrict ${keyOf(8)} someone-else\n`;
-      const after = `${keyOf(7)} last-line-without-newline`;
-      await writeFile(
-        file,
-        `${before}${legacyLine(1, "alex-macbook")}\n${between}${legacyLine(2, "alex-windows")}\n${legacyLine(3, "alex-macbook")}\n${after}`,
-        { mode: 0o600 },
-      );
-      // An old record stays: the computer's next attach over the gateway
-      // keeps its name.
-      await mkdir(
-        join(location.home, ".local", "state", "lazurio", "computers"),
-        { recursive: true, mode: 0o700 },
-      );
-      await writeFile(
-        recordPath(location.home, "alex-macbook"),
-        JSON.stringify({
-          deviceId: "alex-macbook",
-          name: "MacBook Pro Alexe",
-          os: "macos",
-          executor: "po_ta_macbook",
-        }),
-        { mode: 0o600 },
-      );
-      expect(await cleanupSshComputers(location)).toEqual({
-        removed: ["alex-macbook", "alex-windows"],
-        failed: [],
-      });
-      expect(await readFile(file, "utf8")).toBe(`${before}${between}${after}`);
-      expect((await stat(file)).mode & 0o777).toBe(0o600);
-      expect(await readRecord(location.home, "alex-macbook")).toEqual({
+test("the cleanup takes every old computer's line out, and leaves every other byte and its record", () =>
+  withHome(async (location, file) => {
+    // Lines of every kind around them, CRLF and a missing final newline
+    // included: they stay exactly as they are.
+    const before = `# provisioning\r\n${keyOf(9)} provisioning@host\n\n`;
+    const between = `restrict ${keyOf(8)} someone-else\n`;
+    const after = `${keyOf(7)} last-line-without-newline`;
+    await writeFile(
+      file,
+      `${before}${legacyLine(1, "alex-macbook")}\n${between}${legacyLine(2, "alex-windows")}\n${legacyLine(3, "alex-macbook")}\n${after}`,
+      { mode: 0o600 },
+    );
+    // An old record stays: the computer's next attach over the gateway
+    // keeps its name.
+    await mkdir(
+      join(location.home, ".local", "state", "lazurio", "computers"),
+      { recursive: true, mode: 0o700 },
+    );
+    await writeFile(
+      recordPath(location.home, "alex-macbook"),
+      JSON.stringify({
         deviceId: "alex-macbook",
         name: "MacBook Pro Alexe",
         os: "macos",
         executor: "po_ta_macbook",
-      });
-      // Nothing to do the second time, and a file without such lines is
-      // never written.
-      const { mtimeMs } = await stat(file);
-      expect(await cleanupSshComputers(location)).toEqual({
-        removed: [],
-        failed: [],
-      });
-      expect((await stat(file)).mtimeMs).toBe(mtimeMs);
-    }),
-);
+      }),
+      { mode: 0o600 },
+    );
+    expect(await cleanupSshComputers(location)).toEqual({
+      removed: ["alex-macbook", "alex-windows"],
+      failed: [],
+    });
+    expect(await readFile(file, "utf8")).toBe(`${before}${between}${after}`);
+    expect((await stat(file)).mode & 0o777).toBe(0o600);
+    expect(await readRecord(location.home, "alex-macbook")).toEqual({
+      deviceId: "alex-macbook",
+      name: "MacBook Pro Alexe",
+      os: "macos",
+      executor: "po_ta_macbook",
+    });
+    // Nothing to do the second time, and a file without such lines is
+    // never written.
+    const { mtimeMs } = await stat(file);
+    expect(await cleanupSshComputers(location)).toEqual({
+      removed: [],
+      failed: [],
+    });
+    expect((await stat(file)).mtimeMs).toBe(mtimeMs);
+  }));
 
-test.skipIf(!posix)("the cleanup without authorized_keys does nothing", () =>
+test("the cleanup without authorized_keys does nothing", () =>
   withHome(async (location, file) => {
     expect(await cleanupSshComputers(location)).toEqual({
       removed: [],
@@ -185,5 +178,4 @@ test.skipIf(!posix)("the cleanup without authorized_keys does nothing", () =>
         () => false,
       ),
     ).toBe(false);
-  }),
-);
+  }));

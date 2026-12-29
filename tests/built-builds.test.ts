@@ -36,8 +36,6 @@ afterEach(async () => {
 });
 
 const commit = (n: number) => n.toString(16).padStart(40, "0");
-// A directory link: a symlink, or on Windows a junction (no privilege needed).
-const directoryLink = process.platform === "win32" ? "junction" : "dir";
 
 type Checkout = { commit: string; dirty: boolean };
 
@@ -533,7 +531,7 @@ test("a build never removes or installs an output whose way leaves the app's pac
     runs.push(checkout.commit);
     await writeFile(input.log, `built ${checkout.commit}\n`);
     if (linkTo !== null)
-      await symlink(linkTo, join(input.cwd, "generated"), directoryLink);
+      await symlink(linkTo, join(input.cwd, "generated"), "dir");
     await mkdir(join(input.cwd, "generated/dist"), { recursive: true });
     await writeFile(
       join(input.cwd, "generated/dist/index.html"),
@@ -571,7 +569,7 @@ test("a build never removes or installs an output whose way leaves the app's pac
   const outside = join(root, "outside");
   await mkdir(join(outside, "dist"), { recursive: true });
   await writeFile(join(outside, "dist/sentinel.txt"), "not Lazurio's");
-  await symlink(outside, join(web.cwd, "generated"), directoryLink);
+  await symlink(outside, join(web.cwd, "generated"), "dir");
   checkout.commit = commit(2);
   expect(await builds.enqueue(job(), "background")).toEqual({
     kind: "failed",

@@ -43,8 +43,6 @@ import { readZip } from "./fixtures/zip-reader";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -56,10 +54,7 @@ const chrome: string | null = (() => {
   }
   return null;
 })();
-const runs =
-  chrome !== null &&
-  Bun.which("openssl") !== null &&
-  process.platform !== "win32";
+const runs = chrome !== null && Bun.which("openssl") !== null;
 
 const host = "workspace.example.lazurio.io";
 const chat = `https://t3code.${host}`;
@@ -248,7 +243,7 @@ async function world() {
       // One DevTools session sees the frame too.
       "--disable-site-isolation-trials",
       "--disable-features=IsolateOrigins,site-per-process",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     {

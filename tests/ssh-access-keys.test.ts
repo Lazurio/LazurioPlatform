@@ -32,8 +32,6 @@ import {
 // every other byte. Every test runs in a temporary home; the real `~/.ssh`
 // is never read or written.
 
-const posix = process.platform !== "win32";
-
 // A key ssh-keygen created for this test (its private half was discarded)
 // and the fingerprint `ssh-keygen -lf` printed for it.
 const knownKey =
@@ -98,8 +96,7 @@ test("the fingerprint is ssh-keygen's: SHA256 of the decoded key, unpadded", () 
 });
 
 test.skipIf(
-  !posix ||
-    spawnSync("ssh-keygen", ["-?"], { stdio: "ignore" }).error !== undefined,
+  spawnSync("ssh-keygen", ["-?"], { stdio: "ignore" }).error !== undefined,
 )(
   "a key ssh-keygen creates now has the fingerprint ssh-keygen -lf prints",
   async () => {
@@ -229,323 +226,288 @@ test("authorized_keys lines: comments, keys with and without options, unreadable
   expect(parseKeyLine("not a key at all")).toEqual({ kind: "unreadable" });
 });
 
-test.skipIf(!posix)(
-  "a device is added, listed and removed; the file is created owner-only",
-  async () => {
-    const { location, done } = await home();
-    try {
-      expect(await listKeys(location)).toEqual({ keys: [] });
-      const added = await add(location, knownKey);
-      expect(added).toEqual({
-        kind: "ssh-key-added",
-        outcome: "added",
-        key: {
-          origin: "launchpad",
-          type: "ssh-ed25519",
-          fingerprint: knownFingerprint,
-          device: "alex-laptop",
-          addedBy: "alex",
-          added: "2026-10-12",
-        },
-      });
-      expect(await readFile(keysPath(location), "utf8")).toBe(
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDSQ6IIHQipQN9YXjjwhCNuecXaQZ6xS2/QbEsUFltVy lazurio-device:alex-laptop:alex:2026-10-12\n",
-      );
-      expect((await lstat(join(location.home, ".ssh"))).mode & 0o777).toBe(
-        0o700,
-      );
-      expect((await lstat(keysPath(location))).mode & 0o777).toBe(0o600);
-      if (added.kind !== "ssh-key-added") throw new Error(added.reason);
-      expect(await listKeys(location)).toEqual({ keys: [added.key] });
-      expect(await removeDeviceKey(location, knownFingerprint)).toEqual({
-        kind: "ssh-key-removed",
-        key: {
-          origin: "launchpad",
-          type: "ssh-ed25519",
-          fingerprint: knownFingerprint,
-          device: "alex-laptop",
-          addedBy: "alex",
-          added: "2026-10-12",
-        },
-        stillAllowed: false,
-      });
-      expect(await readFile(keysPath(location), "utf8")).toBe("");
-      // Nothing but the file itself is left in ~/.ssh.
-      expect(await readdir(join(location.home, ".ssh"))).toEqual([
-        "authorized_keys",
-      ]);
-    } finally {
-      await done();
-    }
-  },
-);
+test("a device is added, listed and removed; the file is created owner-only", async () => {
+  const { location, done } = await home();
+  try {
+    expect(await listKeys(location)).toEqual({ keys: [] });
+    const added = await add(location, knownKey);
+    expect(added).toEqual({
+      kind: "ssh-key-added",
+      outcome: "added",
+      key: {
+        origin: "launchpad",
+        type: "ssh-ed25519",
+        fingerprint: knownFingerprint,
+        device: "alex-laptop",
+        addedBy: "alex",
+        added: "2026-10-12",
+      },
+    });
+    expect(await readFile(keysPath(location), "utf8")).toBe(
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDSQ6IIHQipQN9YXjjwhCNuecXaQZ6xS2/QbEsUFltVy lazurio-device:alex-laptop:alex:2026-10-12\n",
+    );
+    expect((await lstat(join(location.home, ".ssh"))).mode & 0o777).toBe(0o700);
+    expect((await lstat(keysPath(location))).mode & 0o777).toBe(0o600);
+    if (added.kind !== "ssh-key-added") throw new Error(added.reason);
+    expect(await listKeys(location)).toEqual({ keys: [added.key] });
+    expect(await removeDeviceKey(location, knownFingerprint)).toEqual({
+      kind: "ssh-key-removed",
+      key: {
+        origin: "launchpad",
+        type: "ssh-ed25519",
+        fingerprint: knownFingerprint,
+        device: "alex-laptop",
+        addedBy: "alex",
+        added: "2026-10-12",
+      },
+      stillAllowed: false,
+    });
+    expect(await readFile(keysPath(location), "utf8")).toBe("");
+    // Nothing but the file itself is left in ~/.ssh.
+    expect(await readdir(join(location.home, ".ssh"))).toEqual([
+      "authorized_keys",
+    ]);
+  } finally {
+    await done();
+  }
+});
 
-test.skipIf(!posix)(
-  "every line added outside Launchpad stays byte for byte, and is never removed",
-  async () => {
-    const { location, done } = await home();
-    try {
-      await mkdir(join(location.home, ".ssh"), { mode: 0o700 });
-      const foreign = [
-        "# provisioning key, do not remove",
-        `${edKey(1)} ops@provisioning`,
-        "",
-        `command="echo \\"a b\\"",no-pty ${edKey(2)} restricted`,
-        `${edKey(3)} lazurio-device:by-hand:alex:2026-10-01\r`,
-        `from="10.0.0.1" ${edKey(4)} lazurio-device:with-options:alex:2026-10-01`,
-        "garbage line with ünïcödé",
-        `${edKey(5)}`,
-      ].join("\n");
-      await writeFile(keysPath(location), foreign, { mode: 0o644 });
-      const listed = await listKeys(location);
-      if (!("keys" in listed)) throw new Error("not listed");
-      // A marker with a carriage return after it, or behind options, is
-      // not the Launchpad's own line.
-      expect(listed.keys.map((key) => key.origin)).toEqual([
-        "outside",
-        "outside",
-        "launchpad",
-        "outside",
-        "outside",
-        "outside",
-      ]);
-      expect(listed.keys[0]).toMatchObject({ comment: "ops@provisioning" });
-      expect(listed.keys[4]).toEqual({
-        origin: "outside",
-        type: null,
-        fingerprint: null,
-        comment: null,
-      });
-      expect(listed.keys[5]).toMatchObject({ comment: null });
-      // The last line has no newline, so the new line goes first and the
-      // file's own bytes stay exactly as they were.
-      await add(location, knownKey, "alex-laptop");
-      const withDevice = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDSQ6IIHQipQN9YXjjwhCNuecXaQZ6xS2/QbEsUFltVy lazurio-device:alex-laptop:alex:2026-10-12\n${foreign}`;
-      expect(await readFile(keysPath(location), "utf8")).toBe(withDevice);
-      expect((await lstat(keysPath(location))).mode & 0o777).toBe(0o600);
-      // A key added outside Launchpad is refused and stays.
-      for (const seed of [1, 2, 4, 5]) {
-        const fingerprint = keyOf(edKey(seed)).fingerprint;
-        expect(await removeDeviceKey(location, fingerprint)).toEqual({
-          kind: "blocked",
-          reason: "not-launchpad-key",
-        });
-      }
-      expect(
-        await removeDeviceKey(location, keyOf(edKey(9)).fingerprint),
-      ).toEqual({ kind: "blocked", reason: "not-found" });
-      expect(await readFile(keysPath(location), "utf8")).toBe(withDevice);
-      // Its own line goes; the file is byte for byte what it was before.
-      await removeDeviceKey(location, knownFingerprint);
-      expect(await readFile(keysPath(location), "utf8")).toBe(foreign);
-    } finally {
-      await done();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "adding a key that is already allowed changes nothing and answers its line",
-  async () => {
-    const { location, done } = await home();
-    try {
-      await add(location, knownKey);
-      const before = await readFile(keysPath(location));
-      // Retried by an agent, under another name and comment.
-      expect(
-        await add(
-          location,
-          `${knownKey.split(" ").slice(0, 2).join(" ")} x`,
-          "other",
-        ),
-      ).toMatchObject({
-        kind: "ssh-key-added",
-        outcome: "already-present",
-        key: { origin: "launchpad", device: "alex-laptop" },
-      });
-      expect(await readFile(keysPath(location))).toEqual(before);
-      // A key a line outside Launchpad already allows.
-      await writeFile(
-        keysPath(location),
-        `${before.toString()}${edKey(6)} by-hand\n`,
-      );
-      const withForeign = await readFile(keysPath(location));
-      expect(await add(location, edKey(6))).toMatchObject({
-        outcome: "already-present",
-        key: { origin: "outside", comment: "by-hand" },
-      });
-      expect(await readFile(keysPath(location))).toEqual(withForeign);
-    } finally {
-      await done();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "a key whose first line outside Launchpad carries options is refused, and the file stays",
-  async () => {
-    const { location, done } = await home();
-    try {
-      await mkdir(join(location.home, ".ssh"), { mode: 0o700 });
-      // sshd uses the first line that matches a key: a restricted one makes
-      // the key unusable as an ordinary sign-in, and a line after it would
-      // never be reached.
-      const restricted = `from="192.0.2.42",command="false" ${edKey(7)} ops\n`;
-      await writeFile(keysPath(location), restricted);
-      expect(await add(location, edKey(7))).toEqual({
+test("every line added outside Launchpad stays byte for byte, and is never removed", async () => {
+  const { location, done } = await home();
+  try {
+    await mkdir(join(location.home, ".ssh"), { mode: 0o700 });
+    const foreign = [
+      "# provisioning key, do not remove",
+      `${edKey(1)} ops@provisioning`,
+      "",
+      `command="echo \\"a b\\"",no-pty ${edKey(2)} restricted`,
+      `${edKey(3)} lazurio-device:by-hand:alex:2026-10-01\r`,
+      `from="10.0.0.1" ${edKey(4)} lazurio-device:with-options:alex:2026-10-01`,
+      "garbage line with ünïcödé",
+      `${edKey(5)}`,
+    ].join("\n");
+    await writeFile(keysPath(location), foreign, { mode: 0o644 });
+    const listed = await listKeys(location);
+    if (!("keys" in listed)) throw new Error("not listed");
+    // A marker with a carriage return after it, or behind options, is
+    // not the Launchpad's own line.
+    expect(listed.keys.map((key) => key.origin)).toEqual([
+      "outside",
+      "outside",
+      "launchpad",
+      "outside",
+      "outside",
+      "outside",
+    ]);
+    expect(listed.keys[0]).toMatchObject({ comment: "ops@provisioning" });
+    expect(listed.keys[4]).toEqual({
+      origin: "outside",
+      type: null,
+      fingerprint: null,
+      comment: null,
+    });
+    expect(listed.keys[5]).toMatchObject({ comment: null });
+    // The last line has no newline, so the new line goes first and the
+    // file's own bytes stay exactly as they were.
+    await add(location, knownKey, "alex-laptop");
+    const withDevice = `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDSQ6IIHQipQN9YXjjwhCNuecXaQZ6xS2/QbEsUFltVy lazurio-device:alex-laptop:alex:2026-10-12\n${foreign}`;
+    expect(await readFile(keysPath(location), "utf8")).toBe(withDevice);
+    expect((await lstat(keysPath(location))).mode & 0o777).toBe(0o600);
+    // A key added outside Launchpad is refused and stays.
+    for (const seed of [1, 2, 4, 5]) {
+      const fingerprint = keyOf(edKey(seed)).fingerprint;
+      expect(await removeDeviceKey(location, fingerprint)).toEqual({
         kind: "blocked",
-        reason: "key-restricted-outside",
+        reason: "not-launchpad-key",
       });
-      expect(await readFile(keysPath(location), "utf8")).toBe(restricted);
-      // An unrestricted line first still counts as present; the restricted
-      // one after it is never reached.
-      const unrestrictedFirst = `${edKey(8)} by-hand\ncommand="false" ${edKey(8)} later\n`;
-      await writeFile(keysPath(location), unrestrictedFirst);
-      expect(await add(location, edKey(8))).toMatchObject({
-        kind: "ssh-key-added",
-        outcome: "already-present",
-        key: { origin: "outside", comment: "by-hand" },
-      });
-      expect(await readFile(keysPath(location), "utf8")).toBe(
-        unrestrictedFirst,
-      );
-    } finally {
-      await done();
     }
-  },
-);
+    expect(
+      await removeDeviceKey(location, keyOf(edKey(9)).fingerprint),
+    ).toEqual({ kind: "blocked", reason: "not-found" });
+    expect(await readFile(keysPath(location), "utf8")).toBe(withDevice);
+    // Its own line goes; the file is byte for byte what it was before.
+    await removeDeviceKey(location, knownFingerprint);
+    expect(await readFile(keysPath(location), "utf8")).toBe(foreign);
+  } finally {
+    await done();
+  }
+});
 
-test.skipIf(!posix)(
-  "a file without a final newline is restored byte for byte after add and remove",
-  async () => {
-    const { location, done } = await home();
-    try {
-      await mkdir(join(location.home, ".ssh"), { mode: 0o700 });
-      const original = `${edKey(1)} ops@provisioning\n# recovery note with no final newline`;
-      await writeFile(keysPath(location), original);
-      await add(location, knownKey);
-      expect(await readFile(keysPath(location), "utf8")).toBe(
-        `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDSQ6IIHQipQN9YXjjwhCNuecXaQZ6xS2/QbEsUFltVy lazurio-device:alex-laptop:alex:2026-10-12\n${original}`,
-      );
-      await removeDeviceKey(location, knownFingerprint);
-      expect(await readFile(keysPath(location), "utf8")).toBe(original);
-    } finally {
-      await done();
-    }
-  },
-);
+test("adding a key that is already allowed changes nothing and answers its line", async () => {
+  const { location, done } = await home();
+  try {
+    await add(location, knownKey);
+    const before = await readFile(keysPath(location));
+    // Retried by an agent, under another name and comment.
+    expect(
+      await add(
+        location,
+        `${knownKey.split(" ").slice(0, 2).join(" ")} x`,
+        "other",
+      ),
+    ).toMatchObject({
+      kind: "ssh-key-added",
+      outcome: "already-present",
+      key: { origin: "launchpad", device: "alex-laptop" },
+    });
+    expect(await readFile(keysPath(location))).toEqual(before);
+    // A key a line outside Launchpad already allows.
+    await writeFile(
+      keysPath(location),
+      `${before.toString()}${edKey(6)} by-hand\n`,
+    );
+    const withForeign = await readFile(keysPath(location));
+    expect(await add(location, edKey(6))).toMatchObject({
+      outcome: "already-present",
+      key: { origin: "outside", comment: "by-hand" },
+    });
+    expect(await readFile(keysPath(location))).toEqual(withForeign);
+  } finally {
+    await done();
+  }
+});
 
-test.skipIf(!posix)(
-  "removing the Launchpad's line says when a line outside it still allows the key",
-  async () => {
-    const { location, done } = await home();
-    try {
-      await add(location, knownKey);
-      const own = await readFile(keysPath(location), "utf8");
-      await writeFile(keysPath(location), `${own}${knownKey}\n`);
-      expect(await removeDeviceKey(location, knownFingerprint)).toMatchObject({
-        kind: "ssh-key-removed",
-        stillAllowed: true,
-      });
-      expect(await readFile(keysPath(location), "utf8")).toBe(`${knownKey}\n`);
-    } finally {
-      await done();
-    }
-  },
-);
+test("a key whose first line outside Launchpad carries options is refused, and the file stays", async () => {
+  const { location, done } = await home();
+  try {
+    await mkdir(join(location.home, ".ssh"), { mode: 0o700 });
+    // sshd uses the first line that matches a key: a restricted one makes
+    // the key unusable as an ordinary sign-in, and a line after it would
+    // never be reached.
+    const restricted = `from="192.0.2.42",command="false" ${edKey(7)} ops\n`;
+    await writeFile(keysPath(location), restricted);
+    expect(await add(location, edKey(7))).toEqual({
+      kind: "blocked",
+      reason: "key-restricted-outside",
+    });
+    expect(await readFile(keysPath(location), "utf8")).toBe(restricted);
+    // An unrestricted line first still counts as present; the restricted
+    // one after it is never reached.
+    const unrestrictedFirst = `${edKey(8)} by-hand\ncommand="false" ${edKey(8)} later\n`;
+    await writeFile(keysPath(location), unrestrictedFirst);
+    expect(await add(location, edKey(8))).toMatchObject({
+      kind: "ssh-key-added",
+      outcome: "already-present",
+      key: { origin: "outside", comment: "by-hand" },
+    });
+    expect(await readFile(keysPath(location), "utf8")).toBe(unrestrictedFirst);
+  } finally {
+    await done();
+  }
+});
 
-test.skipIf(!posix)(
-  "a linked file or directory, or one of another account, is refused and untouched",
-  async () => {
-    const { location, done } = await home();
-    try {
-      const directory = join(location.home, ".ssh");
-      await mkdir(directory, { mode: 0o700 });
-      const elsewhere = join(location.home, "elsewhere");
-      await writeFile(elsewhere, `${edKey(1)} target\n`);
-      await symlink(elsewhere, keysPath(location));
-      expect(await listKeys(location)).toEqual({
-        refused: "authorized-keys-symlink",
-      });
-      expect(await add(location, knownKey)).toEqual({
-        kind: "blocked",
-        reason: "authorized-keys-symlink",
-      });
-      expect(
-        await removeDeviceKey(location, keyOf(edKey(1)).fingerprint),
-      ).toEqual({ kind: "blocked", reason: "authorized-keys-symlink" });
-      expect(await readFile(elsewhere, "utf8")).toBe(`${edKey(1)} target\n`);
-      expect((await lstat(keysPath(location))).isSymbolicLink()).toBe(true);
-      await rm(keysPath(location));
-      // Not a regular file.
-      await mkdir(keysPath(location));
-      expect(await add(location, knownKey)).toEqual({
-        kind: "blocked",
-        reason: "authorized-keys-not-file",
-      });
-      await rm(keysPath(location), { recursive: true });
-      // Owned by another account (the uid the Launchpad runs as differs).
-      await writeFile(keysPath(location), `${edKey(1)} target\n`);
-      const other = { ...location, uid: (location.uid ?? 0) + 1 };
-      expect(await add(other, knownKey)).toEqual({
-        kind: "blocked",
-        reason: "authorized-keys-foreign-owner",
-      });
-      expect(await listKeys(other)).toEqual({
-        refused: "authorized-keys-foreign-owner",
-      });
-      expect(await readFile(keysPath(location), "utf8")).toBe(
-        `${edKey(1)} target\n`,
-      );
-      // ~/.ssh itself a link.
-      await rm(directory, { recursive: true });
-      const real = join(location.home, "real-ssh");
-      await mkdir(real, { mode: 0o700 });
-      await symlink(real, directory);
-      expect(await listKeys(location)).toEqual({
-        refused: "ssh-directory-unsafe",
-      });
-      expect(await add(location, knownKey)).toEqual({
-        kind: "blocked",
-        reason: "ssh-directory-unsafe",
-      });
-      expect(await readdir(real)).toEqual([]);
-    } finally {
-      await done();
-    }
-  },
-);
+test("a file without a final newline is restored byte for byte after add and remove", async () => {
+  const { location, done } = await home();
+  try {
+    await mkdir(join(location.home, ".ssh"), { mode: 0o700 });
+    const original = `${edKey(1)} ops@provisioning\n# recovery note with no final newline`;
+    await writeFile(keysPath(location), original);
+    await add(location, knownKey);
+    expect(await readFile(keysPath(location), "utf8")).toBe(
+      `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDSQ6IIHQipQN9YXjjwhCNuecXaQZ6xS2/QbEsUFltVy lazurio-device:alex-laptop:alex:2026-10-12\n${original}`,
+    );
+    await removeDeviceKey(location, knownFingerprint);
+    expect(await readFile(keysPath(location), "utf8")).toBe(original);
+  } finally {
+    await done();
+  }
+});
 
-test.skipIf(!posix)(
-  "concurrent additions are serialized: every key is written once",
-  async () => {
-    const { location, done } = await home();
-    try {
-      const results = await Promise.all(
-        [11, 12, 13, 14, 15, 11].map((seed, index) =>
-          add(location, edKey(seed), `device-${index}`),
-        ),
-      );
-      expect(
-        results.map((result) =>
-          result.kind === "ssh-key-added" ? result.outcome : result.reason,
-        ),
-      ).toEqual([
-        "added",
-        "added",
-        "added",
-        "added",
-        "added",
-        "already-present",
-      ]);
-      const listed = await listKeys(location);
-      if (!("keys" in listed)) throw new Error("not listed");
-      expect(listed.keys.length).toBe(5);
-      expect(
-        (await readFile(keysPath(location), "utf8")).split("\n").length,
-      ).toBe(6);
-    } finally {
-      await done();
-    }
-  },
-);
+test("removing the Launchpad's line says when a line outside it still allows the key", async () => {
+  const { location, done } = await home();
+  try {
+    await add(location, knownKey);
+    const own = await readFile(keysPath(location), "utf8");
+    await writeFile(keysPath(location), `${own}${knownKey}\n`);
+    expect(await removeDeviceKey(location, knownFingerprint)).toMatchObject({
+      kind: "ssh-key-removed",
+      stillAllowed: true,
+    });
+    expect(await readFile(keysPath(location), "utf8")).toBe(`${knownKey}\n`);
+  } finally {
+    await done();
+  }
+});
+
+test("a linked file or directory, or one of another account, is refused and untouched", async () => {
+  const { location, done } = await home();
+  try {
+    const directory = join(location.home, ".ssh");
+    await mkdir(directory, { mode: 0o700 });
+    const elsewhere = join(location.home, "elsewhere");
+    await writeFile(elsewhere, `${edKey(1)} target\n`);
+    await symlink(elsewhere, keysPath(location));
+    expect(await listKeys(location)).toEqual({
+      refused: "authorized-keys-symlink",
+    });
+    expect(await add(location, knownKey)).toEqual({
+      kind: "blocked",
+      reason: "authorized-keys-symlink",
+    });
+    expect(
+      await removeDeviceKey(location, keyOf(edKey(1)).fingerprint),
+    ).toEqual({ kind: "blocked", reason: "authorized-keys-symlink" });
+    expect(await readFile(elsewhere, "utf8")).toBe(`${edKey(1)} target\n`);
+    expect((await lstat(keysPath(location))).isSymbolicLink()).toBe(true);
+    await rm(keysPath(location));
+    // Not a regular file.
+    await mkdir(keysPath(location));
+    expect(await add(location, knownKey)).toEqual({
+      kind: "blocked",
+      reason: "authorized-keys-not-file",
+    });
+    await rm(keysPath(location), { recursive: true });
+    // Owned by another account (the uid the Launchpad runs as differs).
+    await writeFile(keysPath(location), `${edKey(1)} target\n`);
+    const other = { ...location, uid: (location.uid ?? 0) + 1 };
+    expect(await add(other, knownKey)).toEqual({
+      kind: "blocked",
+      reason: "authorized-keys-foreign-owner",
+    });
+    expect(await listKeys(other)).toEqual({
+      refused: "authorized-keys-foreign-owner",
+    });
+    expect(await readFile(keysPath(location), "utf8")).toBe(
+      `${edKey(1)} target\n`,
+    );
+    // ~/.ssh itself a link.
+    await rm(directory, { recursive: true });
+    const real = join(location.home, "real-ssh");
+    await mkdir(real, { mode: 0o700 });
+    await symlink(real, directory);
+    expect(await listKeys(location)).toEqual({
+      refused: "ssh-directory-unsafe",
+    });
+    expect(await add(location, knownKey)).toEqual({
+      kind: "blocked",
+      reason: "ssh-directory-unsafe",
+    });
+    expect(await readdir(real)).toEqual([]);
+  } finally {
+    await done();
+  }
+});
+
+test("concurrent additions are serialized: every key is written once", async () => {
+  const { location, done } = await home();
+  try {
+    const results = await Promise.all(
+      [11, 12, 13, 14, 15, 11].map((seed, index) =>
+        add(location, edKey(seed), `device-${index}`),
+      ),
+    );
+    expect(
+      results.map((result) =>
+        result.kind === "ssh-key-added" ? result.outcome : result.reason,
+      ),
+    ).toEqual(["added", "added", "added", "added", "added", "already-present"]);
+    const listed = await listKeys(location);
+    if (!("keys" in listed)) throw new Error("not listed");
+    expect(listed.keys.length).toBe(5);
+    expect(
+      (await readFile(keysPath(location), "utf8")).split("\n").length,
+    ).toBe(6);
+  } finally {
+    await done();
+  }
+});

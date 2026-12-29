@@ -226,7 +226,7 @@ const context = (
 });
 const json = (output: { stdout?: string }) => JSON.parse(output.stdout ?? "");
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "apps shared: the Dashboard's list through the relay, as the Environment, in the Folder's shape",
   async () => {
     const world = await environment(work());
@@ -269,7 +269,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "apps shared: switched off is an empty list with agentEntry off and the Dashboard page where the user switches it on",
   async () => {
     const world = await environment(work());
@@ -288,7 +288,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "apps shared: every refusal of the read and of the relay is named, and an answer outside the contract is no list",
   async () => {
     const world = await environment(work());
@@ -365,7 +365,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "apps open: the hand-over asked with the list's origin and the bound generation, its answered address opened unchanged in a new window",
   async () => {
     const world = await environment(work());
@@ -436,7 +436,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "apps open: the thread's open window goes to the answered address with agent-browser's own navigation",
   async () => {
     const world = await environment(work());
@@ -478,7 +478,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "apps open: a stock Environment names the generation its receipt bound",
   async () => {
     // A free work Environment's handover (root decision 0216): auth-sourced,
@@ -578,7 +578,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "apps open: every refusal of the hand-over is named and nothing is opened without a 200 carrying the hand-over of exactly that origin",
   async () => {
     const world = await environment(work());
@@ -710,7 +710,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "apps open: only an application of the list, one colleague's by --host where several share it, and never asked without the thread's window",
   async () => {
     const world = await environment(work());
@@ -804,7 +804,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
 // can never open. `--host` where the login tells them apart, else
 // `--origin` with the entry's exact `url`, which is only a selector among
 // the list's entries.
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "every listed application can be chosen: --host where its login tells it apart, --origin with the entry's url where it does not",
   async () => {
     const world = await environment(work());
@@ -919,7 +919,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "without the relay or the Environment browser nothing is asked or opened",
   async () => {
     // No relay recorded in the handover's entry.
