@@ -23686,10 +23686,11 @@ origins), and `tests/shell-buddy.test.ts`.
 
 ## F62 — The Bun an App pins is its runtime: the user's Bun when it is that version, else the runtime cache, else a verified fetch
 
-> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with), decided, not yet deployed.** In an
-> Environment every App is to run on the Environment's one Bun, and `packageManager` is to name the
-> Bun of a release. The cache, the fetch and their refusals end with that change. The text below
-> describes what runs until then.
+> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with).** In an
+> Environment every App runs on the Environment's one Bun, and `packageManager` names the Bun of a
+> release. The cache, the fetch and their refusals are gone. What runs is in the
+> [addendum](#addendum-of-2026-12-29-the-environments-one-bun-moved-by-lazurio-update); the text
+> below describes what ran until then.
 
 **Decided on 2026-10-24 (root decision 0171, addendum of 2026-10-24,
 HumanAndMachines/Lazurio#624, in review; root decision 0161, addendum of the same day;
@@ -24520,9 +24521,10 @@ Open questions for the decision:
 
 ## F69 — Stack profiles: the exact tools a Module is built with, changed only by a generation transition or a profile release
 
-> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with), decided, not yet deployed.** Bun is to
-> leave the stack profiles. A new Module is to start with the Bun Lazurio carries. The other tools
-> keep their exact versions and the two kinds of change below.
+> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with).** Bun is no
+> part of a stack profile, and a new Module starts with the Bun Lazurio carries (the
+> [addendum](#addendum-of-2026-12-29-bun-is-no-part-of-a-profile)). The other tools keep their
+> exact versions and the two kinds of change below.
 
 **Decided by Matěj (Operator) on 2026-11-03 (plan DEV-6593, task-2026-11-03-941;
 the Marketplace template contract of the same day, point 7). Implemented for

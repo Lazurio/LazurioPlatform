@@ -66,10 +66,6 @@ at the same version, and moves it with its own changes ([Bun is the App's
 runtime](module-standard.md#bun-is-the-apps-runtime)). The Bun in the
 descriptions of releases up to 2027.06 is what they were tried on.
 
-Bun is to leave this table with
-[0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with)
-(decided, not yet deployed): a new Module is to start with the Bun Lazurio carries.
-
 | Tool | Exact pin | Why |
 | --- | --- | --- |
 | `@biomejs/biome` | `2.6.4` | Lint and format with one tool and one configuration. |

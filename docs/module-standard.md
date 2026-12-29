@@ -227,12 +227,9 @@ Bun version is `preparation-package-manager-unsupported`.
 
 A new Module names the Bun the Lazurio that created it carries.
 
-**This is to change with
-[0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with)
-(decided, not yet deployed).** In an Environment every App is to run on the
-Environment's one Bun, which `lazurio update` keeps current. `packageManager` is
-to name the Bun a release was tried on, and the Application host is to build and
-start that release with it.
+The Application host does not follow `packageManager` yet: building and starting a
+production version with the Bun it names is decided, not yet deployed
+([0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with)).
 
 ### The run declaration: `lazurio.runtime`
 
