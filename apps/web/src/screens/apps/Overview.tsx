@@ -17,19 +17,11 @@ import {
   CollapsibleTrigger,
 } from "~/components/ui/collapsible";
 import { Skeleton } from "~/components/ui/skeleton";
-import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
-import type { IconName } from "~/icons/paths";
 import { cn } from "~/lib/utils";
 import { AppCardItem, NewAppCard, Stone } from "./AppCard";
 import type { AppsPage } from "./AppsScreen";
-import {
-  catalogAtom,
-  shellAtom,
-  sourcesAtom,
-  starRefusedAtom,
-  vaultListed,
-} from "./appsAtoms";
+import { catalogAtom, sourcesAtom, starRefusedAtom } from "./appsAtoms";
 import {
   type AppCard,
   type AppRow,
@@ -91,7 +83,6 @@ export const Overview: AppsPage = ({ titleRef }) => {
         />
       }
     >
-      <ExtraLinks />
       {refused ? (
         <Alert variant="error" size="compact" className="mt-5" role="alert">
           <AlertDescription>{copy.appsFavoriteFailed}</AlertDescription>
@@ -162,60 +153,6 @@ export function usePersonalspaceReread(
     }, wait);
     return () => clearTimeout(timer);
   }, [catalog, refresh]);
-}
-
-/** What belongs to the applications but is none. */
-function ExtraLinks() {
-  const gt = useGT();
-  const shell = AsyncResult.getOrElse(useAtomValue(shellAtom), () => null);
-  const automate =
-    shell === null ? null : (currentEnvironment(shell)?.apps.automate ?? null);
-  const look = cn(
-    "flex min-h-10 items-center gap-1.5 rounded-md text-xs hover:text-primary sm:min-h-9 sm:gap-2 sm:px-1 sm:text-sm",
-    focusRing,
-  );
-  const inside = (icon: IconName, text: string) => (
-    <>
-      <Icon name={icon} size={17} className="shrink-0 text-primary" />
-      {text}
-    </>
-  );
-  return (
-    <nav
-      aria-label={gt`More in Apps`}
-      className="mt-6 flex flex-wrap gap-x-3.5 border-y py-1.5 sm:gap-x-6 sm:py-2"
-    >
-      <PlaceLink at="templates" page="/marketplace" className={look}>
-        {inside("apps", gt`App templates`)}
-      </PlaceLink>
-      <PlaceLink at="skills" page="/" className={look}>
-        {inside("route", gt`Skills`)}
-      </PlaceLink>
-      <PlaceLink
-        at="preferences"
-        page="/settings/communication"
-        className={look}
-      >
-        {inside("personal", gt`Personal preferences`)}
-      </PlaceLink>
-      {vaultListed ? (
-        <PlaceLink at="vault" page="/vault" className={look}>
-          {inside("lock", gt`Vault`)}
-        </PlaceLink>
-      ) : null}
-      {automate === null ? null : (
-        <a
-          href={automate}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={look}
-        >
-          {inside("external", gt`Automations`)}
-          <span className="sr-only">{gt`(opens in a new tab)`}</span>
-        </a>
-      )}
-    </nav>
-  );
 }
 
 function Waiting() {

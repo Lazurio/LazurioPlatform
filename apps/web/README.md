@@ -46,6 +46,8 @@ They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind
 2. Its component as the default export of `src/screens/<name>/<Name>Screen.tsx`, and its line in `src/screens/screens.ts` with the Launchpad's own page of the same thing.
 3. Where a tool of `<lazurio-tools>` leads to it, its `screen` in `panelTools` (`src/shell/view.ts`).
 
+A new section of Settings has its name in `settingsSections` (`src/shell/screen-protocol.ts`), from which Chat knows whether to list it.
+
 An app that asks for a screen this release does not have is told so by the element.
 
 A screen with a sensitive step also has its name in `stepNames` (`src/shell/screen-protocol.ts`) and the default export of `src/screens/<name>/step/<Name>Step.tsx`, one `StepPage`, in `src/screens/steps.ts`. What `at` means there is the screen's own, checked by a pure rule with a test.

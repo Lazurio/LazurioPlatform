@@ -11647,6 +11647,45 @@ an update under a running browser, and the view, Lazurio Chat and agent-browser 
 | Ubuntu's `chromium-browser` | The package only installs a snap, which has a confinement and updates of its own |
 | T3 Code's own browser | It is hidden (`chrome-headless-shell`) and has to be made to look like an ordinary Chrome |
 
+**Addendum 2026-12-29: Chrome stays in its unit, so its memory limit holds.** Root decision 0195
+point 22 gives the browser a limit, set on `lazurio-browser.service` (the addendum of 2026-10-20). The
+measurement for it used a stand-in for Chrome. The real one asks the user manager at its start for a
+scope of its own, `app-org.chromium.Chromium-<pid>.scope`, and moves there, where nothing of the unit
+reaches it. Measured in a virtual machine of its own (Ubuntu 24.04, systemd 255, the unit as
+rendered):
+
+| | Chrome for Testing 156 | Chrome for Testing 159 |
+| --- | --- | --- |
+| Processes outside the unit before | The main process, 1 of 17 | 13 of 15, every tab among them |
+| Processes outside the unit with the drop-in below | None of 15 | None of 15 |
+
+With 156 the tabs stayed in the unit, so the limit still held most of the browser. With 159 it holds
+none of a tab's memory, the tab-sleep rule reads the pressure of an almost empty group (F57) and
+Přehled shows almost no memory for the browser. An Environment that installs Chrome for Testing now
+gets 159.
+
+1. **The user manager refuses that scope.** `install` and `update` write
+   `app-org.chromium.Chromium-.scope.d/50-lazurio.conf` beside the units: `[Unit]` and
+   `RefuseManualStart=yes`. Chrome logs the refusal and stays where it was started. A stop and a
+   restart of the unit then reach the whole browser too.
+2. **It holds from the browser's next start.** A changed drop-in brings a `daemon-reload`, never a
+   restart.
+3. **An isolated browser of an agent stays in the agent's group.** It asks for the same name. With
+   159 it left the agents' slice and the limit T3 Code sets there; now it stays. Either way it ends
+   with its agent.
+4. **Doctor says when the browser is outside its unit** (`warn browser-outside-unit`), should a later
+   Chrome find another way out.
+
+With the drop-in and a limit of 900 MiB, a page of 156 that filled the memory ended in 4 s; the
+browser's main process stayed and the unit did not restart. On 159 the same held at 1500 MiB.
+
+Not taken: a slice of its own for the browser. The limit held there as well, but the slice is one more
+unit and it moves the group whose pressure and memory the view and Přehled read. Cutting the browser
+off the session bus would stop much more than this one request.
+
+Verified by `tests/environment-browser.test.ts` (the drop-in, a reload without a restart, doctor's
+finding) and in that virtual machine with this installer.
+
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
 For the boundary between remote tabs and the person’s browser,
@@ -25897,6 +25936,8 @@ removing `apps/web`, the routes in `src/launchpad/web.ts` and the workspace.
 
 ### F76 addendum of 2026-12-27: the skills agents find here, read by the Launchpad
 
+Points 1, 3 and 5 are replaced by the addendum of 2026-12-29 below.
+
 The target design has a page Skills in Apps: what the person's agents can do, by the module or
 the Organization it belongs to. Nothing answered that question: the harnesses read their skills
 from files, and the Launchpad knew only those it writes itself. An owner asked for the API to
@@ -25952,4 +25993,57 @@ Verified by `tests/launchpad-skills.test.ts` over a real Folder, by
 `tests/launchpad-skill-text.test.ts` for the text and its bounds, by
 `tests/launchpad-web.test.ts` for whom and where they answer, by
 `apps/web/src/screens/apps/skillsView.test.ts` and in Chromium by
+`tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: skills are an Organization's, and stand in Settings
+
+Decision [0249](decision-register.md), point 11, as amended on 2026-12-29: a skill of an
+Organization lives in one place, the Organization's root repository. Whoever reads the
+repository has the skill, whoever writes into it may change it, and a change is reviewed as
+any other. An owner decided the same day that the skills leave Apps for Settings, and that
+Apps hold only the applications, their search and New app. This replaces points 1, 3 and 5 of
+the addendum of 2026-12-27; points 2 and 4 hold.
+
+1. **`GET /api/skills`** lists the Organizations of this Folder, each with the skills of its
+   root checkout, and in a Personal Environment the person's own, from their verified
+   Personalspace: the decision speaks of an Organization, and these belong to none. Skills of
+   a module, of a shared Module and of Lazurio's Folder are not listed. A group has `kind`
+   (`organization` or `personal`), `root`, `name`, `avatar` (the Organization's picture on
+   GitHub, as the shell's document names it), `skills`, `unread` and `listed`, which is `false`
+   where not even the names could be read. An Organization without a skill is there too, so
+   that the first one has where to start; a checkout GitHub refused is not.
+2. **`GET /api/skills/document?path=<path>`** answers without `managed`: nothing Lazurio writes
+   is among them.
+3. **`GET /api/skills/write?root=<root>`** answers `{ kind: "skills-write", write }`: GitHub's
+   own `permissions.push` on the Organization's root repository, by the question that already
+   decides about a Module Maintainer (`module-maintainer.ts`), asked once per repository and
+   kept as long. The repository is the one the last synchronization read of the
+   Organization's declaration. No record, no answer, another owner and a Team Environment are
+   no. It decides what the page offers and grants nothing.
+4. **The section Skills of Settings** is one searched list per Organization. A skill opens in a
+   window with its text. "Use in Chat", "Change with an agent" and "New skill" prepare a message
+   that is not sent; the last two name the root repository and its review. Whoever may not
+   write, or where that is not known, is offered "Suggest a change" alone.
+5. **The shell says which sections there are**: `settingsSections` of the class of
+   `<lazurio-screen>`, so that Chat lists Skills only over a Platform that draws them, and only
+   where the Environment has an Organization or is the person's own.
+6. **Two origins more for the pictures** of the screen Settings: `github.com`, whose address of
+   an avatar the shell's document already has, and `avatars.githubusercontent.com`, where it
+   redirects. No referrer is sent, and without the picture the section shows a sign.
+7. **The old places in Apps stay**: `skills` and `preferences` say that they are in Settings and
+   lead there, `templates` is the choice in New app, which now shows the pictures of a template
+   and what it can do.
+
+Writing a skill in the window and sending it for review from there is a next step, not part of
+this one.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The right to write as a field of the list | One read. The list would wait for GitHub, once per Organization; rejected |
+| The remote of the checkout as the repository | Works before the first synchronization. A checkout may point elsewhere than the Organization declares; rejected |
+| Chat asks the Launchpad which sections there are | No property of the element. Chat reads the Launchpad only through the shell; rejected |
+
+Verified by `tests/launchpad-skills.test.ts`, `tests/module-maintainer.test.ts`,
+`tests/launchpad-web.test.ts`, `tests/shell-screen.test.ts`,
+`apps/web/src/screens/settings/skillsView.test.ts` and in Chromium by
 `tests/apps-screen-browser.test.ts`.

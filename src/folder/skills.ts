@@ -65,15 +65,6 @@ export function skillDocument(
   ].join("\n");
 }
 
-/** The text of a skill written here without the note above, which is for
- * whoever opens the file. Any other comment is a part of the text. */
-export const withoutRevisionNote = (text: string): string =>
-  text.replace(
-    /^<!-- base-instructions-\d+; (.+) -->\n/m,
-    (line, note: string) =>
-      Object.values(generated).includes(note) ? "" : line,
-  );
-
 // `new-module` (the F14 and F36 addenda of 2026-10-14): what an agent does
 // when the person wants a new module, which the Launchpad's "+ Nový modul"
 // brief names. What a module is and why, in the one sentence the person hears

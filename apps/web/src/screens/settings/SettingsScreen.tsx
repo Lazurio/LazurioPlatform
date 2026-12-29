@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import type { SettingsSectionName } from "@lazurio/platform/shell/screen-protocol";
 import { useGT } from "gt-react";
 import {
   type ComponentType,
@@ -14,17 +15,19 @@ import { AccountSection } from "./AccountSection";
 import { AgentsSection } from "./AgentsSection";
 import { DevicesSection } from "./DevicesSection";
 import { EnvironmentSection } from "./EnvironmentSection";
+import { SkillsSection } from "./SkillsSection";
 import { StartSection } from "./StartSection";
 import { ThemeSection } from "./ThemeSection";
 import { VaultSection } from "./VaultSection";
 
 /** Lazurio's sections in Chat's one Settings dialog. The place names the
  * section; Chat draws the list of them, their heading and the way out. */
-const sections: Readonly<Record<string, ComponentType>> = {
+const sections: Readonly<Record<SettingsSectionName, ComponentType>> = {
   account: AccountSection,
   agents: AgentsSection,
   devices: DevicesSection,
   environment: EnvironmentSection,
+  skills: SkillsSection,
   start: StartSection,
   theme: ThemeSection,
   vault: VaultSection,
@@ -48,7 +51,9 @@ export default function SettingsScreen() {
   if (place === null) return null;
   // Settings open on their first section.
   const at = place === "" ? "start" : place;
-  const Section = Object.hasOwn(sections, at) ? sections[at] : undefined;
+  const Section = Object.hasOwn(sections, at)
+    ? sections[at as SettingsSectionName]
+    : undefined;
   const section =
     Section === undefined ? (
       <Notice>{gt`Settings do not have this section.`}</Notice>

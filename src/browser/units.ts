@@ -244,6 +244,26 @@ const browserMemoryBudget = Object.freeze([
   "OOMScoreAdjust=250",
 ]);
 
+/** What keeps Chrome in its unit, so the budget above holds. At its start
+ * Chrome asks the user manager for a scope of its own
+ * (`app-org.chromium.Chromium-<pid>.scope`) and moves there: Chrome for
+ * Testing 156 its main process, 159 every process (measured, #978). The
+ * unit's memory limit, the memory pressure the view reads and the memory
+ * Přehled shows do not reach that scope. This drop-in for the scope's prefix
+ * makes the manager refuse it: Chrome logs the refusal and stays in the
+ * unit. A browser that an agent starts for itself asks for the same name, so
+ * it stays in the agent's own group and under the agents' limit. */
+const browserScopeDropIn = join(
+  "app-org.chromium.Chromium-.scope.d",
+  "50-lazurio.conf",
+);
+const browserScopeRefusal = [
+  unitMarker,
+  "[Unit]",
+  "RefuseManualStart=yes",
+  "",
+].join("\n");
+
 /** Chrome's flags, one per line of the docs (decisions F38 and F39):
  * - the persistent profile and loopback DevTools;
  * - no first-run or default-browser questions, nobody answers them;
@@ -491,13 +511,17 @@ export async function installEnvironmentBrowser(
   const command = { run: input.run, env: input.env };
   const texts = renderBrowserUnits(input.entry, input.selector);
   const changed: BrowserUnit[] = [];
+  let reload: boolean;
   try {
     const home = input.env.HOME;
     if (home === undefined || !home.startsWith("/")) return failed("unit");
     await writeBrowserExtension(home);
     // The language goes into its own file, never into a unit's text: a
     // changed language rewrites only this file and restarts nothing.
-    await writeBrowserLocale(home, input.locale ?? null);
+    await writeWhenDifferent(
+      join(home, browserLocaleFile),
+      browserLocaleText(input.locale ?? null),
+    );
     for (const unit of browserUnits) {
       const existing = await readFile(
         join(input.directory, unit),
@@ -516,10 +540,15 @@ export async function installEnvironmentBrowser(
     }
     for (const unit of changed)
       await writeDurableFile(input.directory, unit, Buffer.from(texts[unit]));
+    const refusal = await writeWhenDifferent(
+      join(input.directory, browserScopeDropIn),
+      browserScopeRefusal,
+    );
+    reload = changed.length > 0 || refusal;
   } catch {
     return failed("unit");
   }
-  if (changed.length > 0 && !(await systemctl(command, "daemon-reload")))
+  if (reload && !(await systemctl(command, "daemon-reload")))
     return failed("reload");
   if (!(await systemctl(command, "enable", ...browserUnits)))
     return failed("enable");
@@ -534,17 +563,17 @@ export async function installEnvironmentBrowser(
   return Object.freeze({ state: "enabled" });
 }
 
-/** Writes the browser's environment file when its text differs. */
-async function writeBrowserLocale(
-  home: string,
-  locale: BrowserLocale | null,
-): Promise<void> {
-  const path = join(home, browserLocaleFile);
-  const text = browserLocaleText(locale);
+/** Writes a small text file, and its directory, when its text differs;
+ * whether it wrote. */
+async function writeWhenDifferent(
+  path: string,
+  text: string,
+): Promise<boolean> {
   const existing = await readFile(path, "utf8").catch(() => undefined);
-  if (existing === text) return;
+  if (existing === text) return false;
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   await writeDurableFile(dirname(path), basename(path), Buffer.from(text));
+  return true;
 }
 
 /** Like the entry units (F29): on a supervised base, for the declared
@@ -714,6 +743,7 @@ export const environmentBrowserReasons = [
   "browser-policy-missing",
   "browser-policy-unreadable",
   "browser-policy-incomplete",
+  "browser-outside-unit",
 ] as const;
 
 /** Where Chrome for Testing, the Environment browser, reads its managed
@@ -936,15 +966,12 @@ export function browserPolicyGaps(
 const resolverRuleArgument =
   /(?:^|[\s\0])--host-resolver-rules=MAP \*\.([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?) 127\.0\.0\.1:\d{1,5},/;
 
-/** The base the running Environment browser maps to the local entry, read
- * from its main process's command line (`browserResolverRule`), in Chrome's
- * own spelling or as NUL-separated arguments; null where it maps none, and
- * where its process or command line cannot be read. */
-async function mappedBase(
+/** The running Environment browser's main process, or null where the manager
+ * names none. */
+async function browserMainPid(
   run: ProcessRunner,
   env: Readonly<Record<string, string | undefined>>,
-  read: (path: string) => Promise<string>,
-): Promise<string | null> {
+): Promise<number | null> {
   const shown = await run(
     [
       "systemctl",
@@ -960,11 +987,11 @@ async function mappedBase(
   if (shown === null || shown === "timeout" || shown.exitCode !== 0)
     return null;
   const pid = Number.parseInt(shown.stdout.trim(), 10);
-  if (!Number.isInteger(pid) || pid < 2 || String(pid) !== shown.stdout.trim())
-    return null;
-  const command = await read(`/proc/${pid}/cmdline`).catch(() => null);
-  if (command === null) return null;
-  return resolverRuleArgument.exec(command)?.[1] ?? null;
+  return Number.isInteger(pid) &&
+    pid >= 2 &&
+    String(pid) === shown.stdout.trim()
+    ? pid
+    : null;
 }
 
 const probeTimeoutMs = 3_000;
@@ -1065,7 +1092,13 @@ export async function observeEnvironmentBrowser(
   // every other Environment out of it, and to hand a blocked page off. One
   // that runs without the policy, or with one that misses a filter, says so.
   const read = input.read ?? ((path: string) => readFile(path, "utf8"));
-  const base = await mappedBase(input.run, input.env, read);
+  const pid = await browserMainPid(input.run, input.env);
+  const ofBrowser = async (file: string) =>
+    pid === null ? null : read(`/proc/${pid}/${file}`).catch(() => null);
+  // The base the browser maps to the local entry (`browserResolverRule`), in
+  // Chrome's own spelling or as NUL-separated arguments.
+  const base =
+    resolverRuleArgument.exec((await ofBrowser("cmdline")) ?? "")?.[1] ?? null;
   if (base !== null) {
     const policy = await read(browserPolicyPath).catch((error: unknown) =>
       (error as { code?: unknown }).code === "ENOENT" ? null : undefined,
@@ -1088,6 +1121,12 @@ export async function observeEnvironmentBrowser(
   const unreadable = await unreadableHolderFiles(input.env);
   if (unreadable.length > 0)
     return warn("browser-holder-unreadable", { files: unreadable.join(", ") });
+  // The browser runs outside its unit, so its memory limit does not hold it
+  // (`browserScopeDropIn`): it started before the drop-in was there, or its
+  // Chrome found another way out.
+  const group = await ofBrowser("cgroup");
+  if (group !== null && !group.trimEnd().split("/").includes(browserUnit))
+    return warn("browser-outside-unit", { unit: browserUnit });
   // Whom the browser's kept github.com sign-in names (#504): signed in to
   // GitHub as this login, a public name. None in a public Environment,
   // whose view removes that sign-in.
