@@ -132,7 +132,9 @@ for (const [name, change] of Object.entries({
   ) => {
     input.owner = { ...personal.owner };
   },
-  "a workspace-vm on a provider estate": (input: Record<string, unknown>) => {
+  "a workspace-vm with a Proxmox VM id on a provider estate": (
+    input: Record<string, unknown>,
+  ) => {
     input.host = { ...personal.host };
   },
   "a personal VM on a virtualization host": (
