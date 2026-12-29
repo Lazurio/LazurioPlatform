@@ -9,7 +9,13 @@ export type WorkshopRun = Readonly<{
 
 export type Answer =
   | Readonly<{ ok: true; stdout: string }>
-  | Readonly<{ ok: false; code: number | null; detail: string }>;
+  | Readonly<{
+      ok: false;
+      code: number | null;
+      detail: string;
+      /** The program is not on this machine at all. */
+      missing?: true;
+    }>;
 
 const maxBytes = 16 * 1024 * 1024;
 
@@ -38,8 +44,15 @@ export async function ask(
       code: result.exitCode,
       detail: result.stderr.trim().split("\n").at(-1) ?? "",
     };
-  } catch {
-    return { ok: false, code: null, detail: "not started" };
+  } catch (error) {
+    return {
+      ok: false,
+      code: null,
+      detail: "not started",
+      ...((error as NodeJS.ErrnoException).code === "ENOENT"
+        ? { missing: true as const }
+        : {}),
+    };
   }
 }
 

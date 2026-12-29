@@ -6,6 +6,7 @@ import {
   type CheckoutFacts,
   githubRepository,
   isDocument,
+  isRemade,
   type TaskFacts,
   taskRecord,
 } from "./model";
@@ -155,29 +156,38 @@ async function checkoutFacts(
         "--path-format=absolute",
         "--git-common-dir",
       ]),
-      git(host, path, ["status", "--porcelain=v1", "-z", "--no-renames"]),
+      git(host, path, [
+        "status",
+        "--porcelain=v1",
+        "-z",
+        "--no-renames",
+        "--ignored",
+      ]),
       line(host, path, ["rev-list", "--count", "HEAD", "--not", "--remotes"]),
     ]);
   let unpushed = ahead === null ? null : Number(ahead);
+  let besideHead: number | null = 0;
   // A clone goes with all its branches and stashes, a worktree only with the
   // commit it stands on: the branches stay in the primary checkout.
   if (unpushed !== null && gitDir !== null && gitDir === commonDir) {
-    const [all, stashes] = await Promise.all([
+    const [others, stashes] = await Promise.all([
       line(host, path, [
         "rev-list",
         "--count",
-        "HEAD",
         "--branches",
         "--not",
+        "HEAD",
         "--remotes",
       ]),
       git(host, path, ["stash", "list", "--format=%H"]),
     ]);
-    unpushed =
-      all === null || !stashes.ok
+    besideHead =
+      others === null || !stashes.ok
         ? null
-        : Number(all) + stashes.stdout.split("\n").filter(Boolean).length;
+        : Number(others) + stashes.stdout.split("\n").filter(Boolean).length;
+    unpushed = besideHead === null ? null : unpushed + besideHead;
   }
+  const entries = status.ok ? status.stdout.split("\0").filter(Boolean) : null;
   const times = await Promise.all(
     gitDir === null
       ? []
@@ -205,10 +215,14 @@ async function checkoutFacts(
       repository,
       branch,
       head,
-      changed: status.ok
-        ? status.stdout.split("\0").filter(Boolean).length
-        : null,
+      changed:
+        entries?.filter((entry) => !entry.startsWith("!! ")).length ?? null,
+      ignored:
+        entries?.filter(
+          (entry) => entry.startsWith("!! ") && !isRemade(entry.slice(3)),
+        ).length ?? null,
       unpushed,
+      besideHead,
       locked,
       mergedPullRequest: (head !== null && heads?.get(head)) || null,
     },
@@ -265,27 +279,64 @@ export async function heldPaths(
 /** A text that starts something: a user unit, a timer, the crontab. */
 export type StartText = Readonly<{ name: string; text: string }>;
 
+/** `unread` names what could not be read: then nobody knows whether it
+ * refers to a task. What does not exist is an answer. */
+export type Starts = Readonly<{
+  texts: readonly StartText[];
+  unread: readonly string[];
+}>;
+
+const isAbsent = (error: unknown) =>
+  (error as NodeJS.ErrnoException).code === "ENOENT";
+
 export async function startTexts(
   host: WorkshopRun,
   home: string,
-): Promise<readonly StartText[]> {
+): Promise<Starts> {
   const units = join(home, ".config", "systemd", "user");
   const texts: StartText[] = [];
-  let names: string[] = [];
-  try {
-    names = await readdir(units, { recursive: true });
-  } catch {}
-  for (const name of names)
-    if (/\.(service|timer|path|socket|mount|conf)$/.test(name))
+  const unread: string[] = [];
+  const pending = [""];
+  for (;;) {
+    const at = pending.pop();
+    if (at === undefined) break;
+    let entries: Dirent[];
+    try {
+      entries = await readdir(join(units, at), { withFileTypes: true });
+    } catch (error) {
+      if (!isAbsent(error)) unread.push(at === "" ? "systemd/user" : at);
+      continue;
+    }
+    for (const entry of entries) {
+      const name = join(at, entry.name);
+      if (entry.isDirectory()) {
+        pending.push(name);
+        continue;
+      }
+      if (!/\.(service|timer|path|socket|mount|conf)$/.test(name)) continue;
       try {
         texts.push({ name, text: await readFile(join(units, name), "utf8") });
-      } catch {}
+      } catch (error) {
+        // A link to a unit that is gone starts nothing.
+        if (!isAbsent(error)) unread.push(name);
+      }
+    }
+  }
   const crontab = await ask(host, ["crontab", "-l"]);
   if (crontab.ok) texts.push({ name: "crontab", text: crontab.stdout });
-  return texts.map(({ name, text }) => ({
-    name,
-    text: text.replaceAll(/%h|\$\{HOME\}|\$HOME|~(?=\/)/g, home),
-  }));
+  // Without a crontab the program says so (LC_ALL=C) and exits with 1.
+  else if (
+    crontab.missing !== true &&
+    !(crontab.code === 1 && /^no crontab for /.test(crontab.detail))
+  )
+    unread.push("crontab");
+  return {
+    texts: texts.map(({ name, text }) => ({
+      name,
+      text: text.replaceAll(/%h|\$\{HOME\}|\$HOME|~(?=\/)/g, home),
+    })),
+    unread: unread.sort(),
+  };
 }
 
 /** `path` is `directory` or lies in it. */
@@ -302,7 +353,7 @@ function names(text: string, path: string): boolean {
 export type Surroundings = Readonly<{
   host: WorkshopRun;
   held: readonly HeldPath[];
-  starts: readonly StartText[];
+  starts: Starts;
   mergedHeads: MergedHeads;
 }>;
 
@@ -331,10 +382,11 @@ export async function taskFacts(
           .map((one) => one.process),
       ),
     ].sort(),
-    references: starts
+    references: starts.texts
       .filter(({ text }) => names(text, directory) || names(text, real))
       .map((one) => one.name)
       .sort(),
+    referencesUnread: starts.unread.length > 0,
     mounted: walked.mounted,
     unread: walked.unread,
   };

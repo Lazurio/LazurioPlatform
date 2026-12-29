@@ -26233,13 +26233,17 @@ of worktrees").
    that merely lies inside another repository is refused, because its copy would be of the wrong
    one.
 3. **`lazurio workshop status`** says what the clean-up would do. A merged task is one whose
-   every checkout stands exactly on the head of a merged pull request, has no change and has no
-   loose file beside it; any other goes after 7 days without a change. What would be lost is
-   counted: changed files, commits no remote branch holds, stashes of a clone, loose files.
+   every checkout stands exactly on the head of a merged pull request, has no change, no ignored
+   file of its own, no other branch or stash of a clone that GitHub lacks, and no loose file beside
+   it; any other goes after 7 days without a change. What would be lost is counted: changed files,
+   ignored files, commits no remote branch holds, stashes of a clone, loose files. An ignored folder
+   counts unless its name is one that an installation, a build or a test run makes again
+   (`node_modules`, `dist`, `.cache` and the like; the list is `isRemade`).
 4. **What keeps a task:** a process of the account that stands in it, runs from it, has a file of
    it open or names it in its command; a user unit, timer or crontab line that names it; a Git lock;
    a document or video outside a code checkout; another file system mounted inside; and anything
-   that could not be read or that Git did not answer. A symbolic link is never followed. When GitHub
+   that could not be read or that Git did not answer. A unit, their folder or a crontab that cannot
+   be read keeps every task, because nobody knows what it refers to; no crontab is an answer. A symbolic link is never followed. When GitHub
    does not answer, nothing counts as merged. Looking at a copy takes no optional Git lock, so it
    does not count as work.
 5. **`--existing`** measures the worktrees in the Organizations' `.worktrees/` by the same rules, to
@@ -26251,10 +26255,11 @@ two clean-ups at once, and a second check right before each deletion. The status
 these in its own output. Processes that do not let the account read them (the service manager, an SSH
 or GPG agent) are listed, not guessed at.
 
-**Measured 2026-12-29** on one hosted Work Environment with `--existing`: 112 worktrees, 25.9 GiB;
-25 would go, 0.4 GiB, 6 of them with something that is nowhere else. The answers were compared
-with `git status`, `du`, `find`, `fuser` and the pull requests themselves and agreed. The
-Environment had been cleaned by hand the day before, so this says little about the space to gain.
+**Measured 2026-12-29** on one hosted Work Environment with `--existing`: 111 worktrees, 24.7 GiB;
+23 would go, 0.4 GiB, 7 of them with something that is nowhere else. A first run, before ignored
+files counted, said 25; the two that now stay are merged but hold an ignored file. The answers of
+the first run were compared with `git status`, `du`, `find`, `fuser` and the pull requests
+themselves and agreed. The Environment had been cleaned by hand the day before, so this says little about the space to gain.
 
 | Alternative (0257) | Trade-off / disposition |
 | --- | --- |

@@ -103,6 +103,7 @@ const words = {
       "git-unknown": "Git did not answer",
       process: "a process uses it",
       reference: "a service or timer refers to it",
+      "reference-unknown": "services or the crontab could not be read",
       locked: "locked in Git",
       documents: "documents that belong in the storage",
       recent: "changed recently",
@@ -128,6 +129,7 @@ const words = {
       "git-unknown": "Git neodpověděl",
       process: "používá ho proces",
       reference: "odkazuje na něj služba nebo časovač",
+      "reference-unknown": "nešlo přečíst služby nebo crontab",
       locked: "zamčené v Gitu",
       documents: "dokumenty, které patří do úložiště",
       recent: "nedávná změna",
@@ -199,7 +201,7 @@ async function existingWorktrees(folder: string) {
 
 const isLosing = ({ verdict }: Measured) =>
   verdict.kind === "would-delete" &&
-  verdict.lost.changed + verdict.lost.unpushed + verdict.lost.looseFiles > 0;
+  Object.values(verdict.lost).some((count) => count > 0);
 
 function statusText(
   tasks: readonly Measured[],
@@ -218,9 +220,10 @@ function statusText(
         age,
         verdict.reasons.map((reason) => text.reasons[reason]).join(", "),
       ];
-    const { changed, unpushed, looseFiles } = verdict.lost;
+    const { changed, ignored, unpushed, looseFiles } = verdict.lost;
     const lost = [
       ["changed", changed],
+      ["ignored", ignored],
       ["unpushed", unpushed],
       ["files", looseFiles],
     ]
@@ -388,6 +391,7 @@ export async function runWorkshopCommand(
             existing: values.existing === true,
             idleDays: days,
             processesUnread: unread,
+            referencesUnread: starts.unread,
             notChecked: ["running-chats", "scheduled-tasks"],
             tasks,
           })

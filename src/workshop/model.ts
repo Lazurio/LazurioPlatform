@@ -39,12 +39,28 @@ export type CheckoutFacts = Readonly<{
   head: string | null;
   /** Changed and untracked files, ignored ones left out. */
   changed: number | null;
+  /** Ignored files and folders that no installation or build makes again as
+   * far as their names tell (`isRemade`): an `.env`, local data. */
+  ignored: number | null;
   /** Commits no remote branch holds, and stashes of a clone of its own. */
   unpushed: number | null;
+  /** Those of them that HEAD does not hold: a clone's other branches and its
+   * stashes. A merged pull request says nothing about them. */
+  besideHead: number | null;
   locked: boolean;
   /** A merged pull request whose head is exactly this commit. */
   mergedPullRequest: number | null;
 }>;
+
+/** Ignored folders that an installation, a build or a test run makes again. */
+const remade: ReadonlySet<string> = new Set(
+  "node_modules dist build out .cache .turbo .next .nuxt .astro .svelte-kit .vite .parcel-cache .wrangler .pnpm-store coverage .nyc_output test-results playwright-report __pycache__ .pytest_cache .mypy_cache .ruff_cache .venv venv target .gradle .DS_Store".split(
+    " ",
+  ),
+);
+export const isRemade = (path: string) =>
+  remade.has(path.replace(/\/$/, "").split("/").at(-1) ?? "") ||
+  path.endsWith(".tsbuildinfo");
 
 export type TaskFacts = Readonly<{
   /** The newest change of a file or of a checkout's own Git records. */
@@ -59,6 +75,9 @@ export type TaskFacts = Readonly<{
   processes: readonly string[];
   /** Units, timers and cron entries that name a path in the task. */
   references: readonly string[];
+  /** A unit, their folder or the crontab could not be read, so a reference
+   * may be missing above. */
+  referencesUnread: boolean;
   /** Another file system is mounted inside. */
   mounted: boolean;
   /** Something could not be read. */
@@ -71,6 +90,7 @@ export const keepReasons = [
   "git-unknown",
   "process",
   "reference",
+  "reference-unknown",
   "locked",
   "documents",
   "recent",
@@ -83,7 +103,12 @@ export type Verdict =
       kind: "would-delete";
       why: "merged" | "idle";
       /** What nobody could bring back. */
-      lost: Readonly<{ changed: number; unpushed: number; looseFiles: number }>;
+      lost: Readonly<{
+        changed: number;
+        ignored: number;
+        unpushed: number;
+        looseFiles: number;
+      }>;
     }>;
 
 const sum = (values: readonly (number | null)[]) =>
@@ -102,19 +127,28 @@ export function verdictOf(
   if (
     checkouts.some(
       (one) =>
-        one.head === null || one.changed === null || one.unpushed === null,
+        one.head === null ||
+        one.changed === null ||
+        one.ignored === null ||
+        one.unpushed === null ||
+        one.besideHead === null,
     )
   )
     reasons.add("git-unknown");
   if (facts.processes.length > 0) reasons.add("process");
   if (facts.references.length > 0) reasons.add("reference");
+  if (facts.referencesUnread) reasons.add("reference-unknown");
   if (checkouts.some((one) => one.locked)) reasons.add("locked");
   if (facts.documents > 0) reasons.add("documents");
   const merged =
     checkouts.length > 0 &&
     facts.looseFiles === 0 &&
     checkouts.every(
-      (one) => one.mergedPullRequest !== null && one.changed === 0,
+      (one) =>
+        one.mergedPullRequest !== null &&
+        one.changed === 0 &&
+        one.ignored === 0 &&
+        one.besideHead === 0,
     );
   // A time in the future is a clock that moved: not idle.
   if (!merged && now - facts.lastChange < idleDays * dayMs)
@@ -129,10 +163,12 @@ export function verdictOf(
     why: merged ? "merged" : "idle",
     lost: {
       changed: sum(checkouts.map((one) => one.changed)),
-      // The commits of a merged pull request are on GitHub.
+      ignored: sum(checkouts.map((one) => one.ignored)),
+      // The commits of a merged pull request are on GitHub, a clone's other
+      // branches and stashes are not.
       unpushed: sum(
         checkouts.map((one) =>
-          one.mergedPullRequest === null ? one.unpushed : 0,
+          one.mergedPullRequest === null ? one.unpushed : one.besideHead,
         ),
       ),
       looseFiles: facts.looseFiles,

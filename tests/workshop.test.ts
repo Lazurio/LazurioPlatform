@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { spawn } from "node:child_process";
 import {
+  chmod,
   link,
   mkdir,
   mkdtemp,
@@ -89,7 +90,7 @@ async function world() {
   const checkout = join(organization, "forecast");
 
   const merged = new Map<string, number>();
-  let crontab = "";
+  let crontab: Exclude<Awaited<ReturnType<ToolRunner>>, "timeout"> | undefined;
   let gh: "answers" | "fails" = "answers";
   const run: ToolRunner = async (command, timeoutMs, env, options) => {
     if (command[0] === "gh")
@@ -106,7 +107,9 @@ async function world() {
             stderr: "",
           };
     if (command[0] === "crontab")
-      return { exitCode: 0, stdout: crontab, stderr: "" };
+      return (
+        crontab ?? { exitCode: 1, stdout: "", stderr: "no crontab for alena\n" }
+      );
     return runTool(command, timeoutMs, env, options);
   };
   const context: WorkshopContext = {
@@ -170,8 +173,8 @@ async function world() {
     status,
     commit,
     onGitHub,
-    setCrontab: (text: string) => {
-      crontab = text;
+    setCrontab: (stdout: string, exitCode = 0, stderr = "") => {
+      crontab = { exitCode, stdout, stderr };
     },
     failGh: () => {
       gh = "fails";
@@ -279,7 +282,7 @@ test("idle work would go and what would be lost is counted; recent work stays", 
   expect((await w.status(later())).get("a")?.verdict).toEqual({
     kind: "would-delete",
     why: "idle",
-    lost: { changed: 1, unpushed: 1, looseFiles: 1 },
+    lost: { changed: 1, ignored: 0, unpushed: 1, looseFiles: 1 },
   });
   expect((await w.status(later(), "--days", "9")).get("a")?.verdict).toEqual({
     kind: "keep",
@@ -313,7 +316,7 @@ test("a merged pull request frees its copy at once, only at that commit, clean a
   expect((await w.status(soon())).get("a")?.verdict).toEqual({
     kind: "would-delete",
     why: "merged",
-    lost: { changed: 0, unpushed: 0, looseFiles: 0 },
+    lost: { changed: 0, ignored: 0, unpushed: 0, looseFiles: 0 },
   });
   await writeFile(join(path, "after.txt"), "x");
   expect((await w.status(soon())).get("a")?.verdict).toEqual({
@@ -411,6 +414,103 @@ test("a clone of its own counts all its branches and stashes", async () => {
   ).toBe(2);
 });
 
+test("a merged HEAD does not hide a clone's other branch and stash", async () => {
+  const w = await world();
+  await w.create("a");
+  const task = join(w.workshop, "a");
+  // Only the clone is left, so that the task stands or falls with it.
+  await w.git(w.checkout, "worktree", "remove", join(task, "forecast"));
+  await w.git(task, "clone", "--quiet", w.remote, "clone");
+  const clone = join(task, "clone");
+  await w.git(
+    clone,
+    "remote",
+    "set-url",
+    "origin",
+    "git@github.com:contoso/forecast.git",
+  );
+  const head = await w.commit(clone, "work.txt");
+  w.merged.set(head, 12);
+  expect((await w.status(soon())).get("a")?.verdict).toMatchObject({
+    why: "merged",
+    lost: { unpushed: 0 },
+  });
+  await w.git(clone, "switch", "--quiet", "-c", "side");
+  await w.commit(clone, "side.txt");
+  await w.git(clone, "switch", "--quiet", "v3");
+  expect((await w.status(soon())).get("a")?.verdict).toEqual({
+    kind: "keep",
+    reasons: ["recent"],
+  });
+  await writeFile(join(clone, "README.md"), "two\n");
+  await w.git(clone, "stash", "--quiet");
+  expect((await w.status(later())).get("a")?.verdict).toMatchObject({
+    why: "idle",
+    lost: { unpushed: 2 },
+  });
+  await w.git(clone, "branch", "--quiet", "-D", "side");
+  expect((await w.status(soon())).get("a")?.verdict).toMatchObject({
+    kind: "keep",
+  });
+});
+
+test("an ignored file counts as lost and is not merged; what an installation makes again does not", async () => {
+  const w = await world();
+  const { path } = await w.create("a");
+  await writeFile(join(path, ".gitignore"), "node_modules\n.env\ndata/\n");
+  await w.git(path, "add", ".gitignore");
+  await w.git(path, "commit", "--quiet", "-m", "ignore");
+  const head = await w.git(path, "rev-parse", "HEAD");
+  await w.onGitHub();
+  w.merged.set(head, 12);
+  await mkdir(join(path, "node_modules", "x"), { recursive: true });
+  await writeFile(join(path, "node_modules", "x", "index.js"), "x");
+  expect((await w.status(soon())).get("a")?.verdict).toMatchObject({
+    why: "merged",
+    lost: { ignored: 0 },
+  });
+  await writeFile(join(path, ".env"), "x");
+  await mkdir(join(path, "data"));
+  await writeFile(join(path, "data", "own.json"), "{}");
+  expect((await w.status(soon())).get("a")?.verdict).toEqual({
+    kind: "keep",
+    reasons: ["recent"],
+  });
+  expect((await w.status(later())).get("a")?.verdict).toEqual({
+    kind: "would-delete",
+    why: "idle",
+    lost: { changed: 0, ignored: 2, unpushed: 0, looseFiles: 0 },
+  });
+});
+
+test("units or a crontab that cannot be read keep every task; none at all is an answer", async () => {
+  const w = await world();
+  await w.create("a");
+  const verdict = async () => (await w.status(later())).get("a")?.verdict;
+  const unknown = { kind: "keep", reasons: ["reference-unknown"] };
+  expect(await verdict()).toMatchObject({ kind: "would-delete" });
+  w.setCrontab("", 1, "crontab: you are not allowed to use this program");
+  expect(await verdict()).toEqual(unknown);
+  w.setCrontab("");
+  const units = join(w.home, ".config", "systemd", "user");
+  await mkdir(join(units, "x.service.d"), { recursive: true });
+  await writeFile(join(units, "x.service"), "[Service]\n");
+  await symlink("/nowhere/gone.service", join(units, "gone.service"));
+  expect(await verdict()).toMatchObject({ kind: "would-delete" });
+  // Root reads everything, so there is nothing to refuse.
+  if (process.getuid?.() === 0) return;
+  for (const [path, mode] of [
+    [join(units, "x.service"), 0o600],
+    [join(units, "x.service.d"), 0o700],
+    [units, 0o700],
+  ] as const) {
+    await chmod(path, 0o000);
+    expect(await verdict()).toEqual(unknown);
+    await chmod(path, mode);
+  }
+  expect(await verdict()).toMatchObject({ kind: "would-delete" });
+});
+
 test("--existing measures worktrees made before the workshop", async () => {
   const w = await world();
   const old = join(
@@ -434,6 +534,7 @@ test("the rules: every reason is named, a clock that moved keeps, names and docu
     looseFiles: 1,
     processes: [],
     references: [],
+    referencesUnread: false,
     mounted: false,
     unread: false,
   };
