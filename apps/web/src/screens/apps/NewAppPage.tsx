@@ -4,12 +4,10 @@ import {
   type MarketplaceOffer,
   seedsOf,
 } from "@lazurio/platform/launchpad/marketplace";
-import { messages } from "@lazurio/platform/launchpad/messages";
 import {
   newModuleBrief,
   newModuleExamples,
 } from "@lazurio/platform/launchpad/new-module-view";
-import { currentEnvironment } from "@lazurio/platform/shell/contract";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
 import {
@@ -22,7 +20,6 @@ import {
   useState,
 } from "react";
 import { Notice } from "~/components/Notice";
-import { OwnTab } from "~/components/OwnTab";
 import { Page } from "~/components/Page";
 import { Unkept } from "~/components/Unkept";
 import { Button } from "~/components/ui/button";
@@ -31,14 +28,14 @@ import { Radio, RadioGroup } from "~/components/ui/radio-group";
 import { Skeleton } from "~/components/ui/skeleton";
 import { Textarea } from "~/components/ui/textarea";
 import { compose, composeAtom, placeAtom } from "~/host/host";
-import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
 import type { IconName } from "~/icons/paths";
 import { cn } from "~/lib/utils";
 import { localeOf } from "../files/filesView";
+import { AppsLink } from "./AppsLink";
 import type { AppsPage } from "./AppsScreen";
 import { askAgain, catalogAtom, sourcesAtom } from "./appsAtoms";
-import { appsGroups, type Copy } from "./appsView";
+import { appCopy, appsGroups, type Copy } from "./appsView";
 import { cardLook, focusRing } from "./look";
 import {
   descriptionLength,
@@ -83,11 +80,7 @@ export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
   const failed = AsyncResult.isFailure(useAtomValue(catalogAtom));
   const composes = useAtomValue(composeAtom);
   usePersonalspaceReread(sources, useAtomRefresh(catalogAtom));
-  const shell = sources?.shell ?? null;
-  const copy = messages(
-    locale,
-    shell === null ? null : (currentEnvironment(shell)?.kind ?? null),
-  );
+  const copy = appCopy(locale, sources?.shell ?? null);
   const { target } = place;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `copy` follows the language and the shell of `sources`
   const now = useMemo(
@@ -120,8 +113,8 @@ export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
             {gt`You cannot start an app here, or it could not be verified now.`}
           </Notice>
         ) : (
-          <Notice action={<OwnTab href="/">{gt`Open Lazurio`}</OwnTab>}>
-            {gt`This Chat does not take the brief for a new app yet. Start it in Lazurio.`}
+          <Notice>
+            {gt`This Chat does not take the brief for a new app from here yet. Describe the app to an agent in a new conversation.`}
           </Notice>
         )}
       </Subpage>
@@ -271,11 +264,7 @@ function Way({ titleRef, target, to, copy }: Step) {
             next="lower"
           />
         </button>
-        <PlaceLink
-          at={newAppAt(target, "describe")}
-          page={to.group.page}
-          className={wayLook}
-        >
+        <AppsLink at={newAppAt(target, "describe")} className={wayLook}>
           <WayCard
             icon="sparks"
             title={gt`Build from scratch`}
@@ -287,7 +276,7 @@ function Way({ titleRef, target, to, copy }: Step) {
             action={gt`Describe your own app`}
             next="next"
           />
-        </PlaceLink>
+        </AppsLink>
       </div>
       <section ref={cards} aria-labelledby={id} className="@container mt-8">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -304,14 +293,13 @@ function Way({ titleRef, target, to, copy }: Step) {
             <TemplateCards
               offers={found}
               link={(template, look, inside) => (
-                <PlaceLink
+                <AppsLink
                   data-template
                   at={newAppAt(target, "template", template.id)}
-                  page={`/marketplace/${template.id}`}
                   className={look}
                 >
                   {inside}
-                </PlaceLink>
+                </AppsLink>
               )}
             />
           ))}
@@ -417,12 +405,7 @@ function Describe({
       title={gt`What should the new app do?`}
       titleRef={titleRef}
       text={gt`A few sentences in your own words are enough. The agent asks about the rest.`}
-      back={
-        <BackLink
-          at={newAppAt(target)}
-          page={to.group.page}
-        >{gt`Back to the choice`}</BackLink>
-      }
+      back={<BackLink at={newAppAt(target)}>{gt`Back to the choice`}</BackLink>}
     >
       <ByAdmin to={to} copy={copy} />
       <form onSubmit={submit} className={formLook}>
@@ -512,12 +495,7 @@ function Template({
       }
       titleRef={titleRef}
       text={template?.summary[locale] ?? ""}
-      back={
-        <BackLink
-          at={newAppAt(target)}
-          page={to.group.page}
-        >{gt`Back to the choice`}</BackLink>
-      }
+      back={<BackLink at={newAppAt(target)}>{gt`Back to the choice`}</BackLink>}
     >
       {template === null ? (
         <div className="mt-5">

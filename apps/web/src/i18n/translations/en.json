@@ -26,8 +26,7 @@
   "e4c2c55f50e86723": "Open Files",
   "54aa046892677e0e": "Try again",
   "91a722809443c87f": "You cannot start an app here, or it could not be verified now.",
-  "29726f12e05ee5bd": "Open Lazurio",
-  "e1a7c86b8558e6db": "This Chat does not take the brief for a new app yet. Start it in Lazurio.",
+  "03af9a052f1f77a0": "This Chat does not take the brief for a new app from here yet. Describe the app to an agent in a new conversation.",
   "e04f13145dc71ca0": "Steps",
   "551bae95700d6200": "Method",
   "e2db01cec7ce378d": "Brief",
@@ -42,6 +41,62 @@
   "62d108a1c0910cf0": "Apps",
   "9a84a86c93b7ce21": "Search for an app",
   "a47b0908c3d827ed": "Your apps could not be read.",
+  "3353e1e20a32da7a": "This app is not here, or you cannot read it.",
+  "6522807e51cb29f1": "State",
+  "14b50cd34333b3fc": [
+    "Read the log of the app ",
+    [
+      "app"
+    ],
+    " (",
+    [
+      "command"
+    ],
+    ") and tell me in plain words what is happening in it."
+  ],
+  "d32f06da5f9f8137": "Read it with an agent",
+  "3032b8847b49bc11": [
+    "The app ",
+    [
+      "app"
+    ],
+    " (",
+    [
+      "name"
+    ],
+    ") in this Environment has a problem. Lazurio says:"
+  ],
+  "e4d2412c166eb0a7": [
+    "Find out why and fix it. The log is read by ",
+    [
+      "command"
+    ],
+    ". A change of its source goes through the ordinary review."
+  ],
+  "473c0c81037bed65": "Fix it with an agent",
+  "28a8f47caaab673b": "Until it is fixed, you can run the app in its development version.",
+  "a336f43ea51822d7": "An agent finds out why and fixes it with you.",
+  "c9ebe6391d2641eb": [
+    "built ",
+    [
+      "time"
+    ]
+  ],
+  "32f50e2de26da758": "Version",
+  "f2e6b91ecc851f35": "App's repository",
+  "7640060e4256836b": "Where the app is changed.",
+  "29a6a7a8cccf54d5": "It opens in the Environment's browser.",
+  "d35d2196b39336d8": [
+    "Open the page of the service ",
+    [
+      "service"
+    ],
+    " in the browser of this Environment and show it to me: ",
+    [
+      "page"
+    ]
+  ],
+  "2f29aa7421059c9e": "Open it with an agent",
   "9d7d067cc6f98991": "Your apps could not be read again, so what you see may be out of date.",
   "7262226b77844e6a": "Clear the search",
   "9dc38be6e76ac2d9": "No app matches the search.",

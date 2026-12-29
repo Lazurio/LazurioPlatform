@@ -9,6 +9,7 @@ import {
 } from "react";
 import { Skeleton } from "~/components/ui/skeleton";
 import { placeAtom } from "~/host/host";
+import { appRoute } from "./appPlace";
 import { newAppPlace } from "./newAppPlace";
 import { Overview } from "./Overview";
 import { Preferences, Skills, Vault } from "./Subpage";
@@ -20,6 +21,7 @@ export type AppsPage = ComponentType<
 >;
 
 const NewApp = lazy(() => import("./NewAppPage"));
+const App = lazy(() => import("./AppPage"));
 
 /** What each place shows; any other one, the overview. The templates, the
  * skills, the preferences and the vault stand in addresses people kept: the
@@ -27,6 +29,7 @@ const NewApp = lazy(() => import("./NewAppPage"));
 const pages: Readonly<Record<string, AppsPage>> = {
   templates: NewApp,
   new: NewApp,
+  app: App,
   skills: Skills,
   preferences: Preferences,
   vault: Vault,
@@ -48,7 +51,13 @@ export default function AppsScreen() {
 
   if (at === null) return null;
   const page =
-    newAppPlace(at) !== null ? "new" : at.startsWith("skills/") ? "skills" : at;
+    newAppPlace(at) !== null
+      ? "new"
+      : appRoute(at) !== null
+        ? "app"
+        : at.startsWith("skills/")
+          ? "skills"
+          : at;
   const Shown = Object.hasOwn(pages, page) ? pages[page] : undefined;
   return (
     <Suspense fallback={<Skeleton className="m-6 h-9 w-60 animate-late" />}>

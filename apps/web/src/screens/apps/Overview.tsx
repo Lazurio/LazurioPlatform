@@ -1,7 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { personalspaceRereadMs } from "@lazurio/platform/launchpad/catalog-view";
-import { messages } from "@lazurio/platform/launchpad/messages";
-import { currentEnvironment } from "@lazurio/platform/shell/contract";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -20,6 +18,7 @@ import { Skeleton } from "~/components/ui/skeleton";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { AppCardItem, NewAppCard, Stone } from "./AppCard";
+import { AppsLink } from "./AppsLink";
 import type { AppsPage } from "./AppsScreen";
 import { catalogAtom, sourcesAtom, starRefusedAtom } from "./appsAtoms";
 import {
@@ -27,6 +26,7 @@ import {
   type AppRow,
   type AppsGroup,
   type AppsSources,
+  appCopy,
   appsGroups,
   type Copy,
   groupFound,
@@ -45,11 +45,7 @@ export const Overview: AppsPage = ({ titleRef }) => {
   const list = useRef<HTMLDivElement>(null);
   usePersonalspaceReread(sources, retry);
 
-  const shell = sources?.shell ?? null;
-  const copy = messages(
-    locale,
-    shell === null ? null : (currentEnvironment(shell)?.kind ?? null),
-  );
+  const copy = appCopy(locale, sources?.shell ?? null);
   const groups =
     sources === null
       ? []
@@ -197,9 +193,7 @@ function Group({
     group.favorites.length === 0 &&
     group.sections.every((section) => section.title === null);
   const create =
-    group.offer === null ? null : (
-      <NewAppCard offer={group.offer} page={group.page} />
-    );
+    group.offer === null ? null : <NewAppCard offer={group.offer} />;
   // The new one ends the list of all, or stands alone.
   const last = group.sections.findLastIndex(
     (section) => section.key === "all" || section.key.startsWith("tab:"),
@@ -333,20 +327,15 @@ function Unavailable({
               <Stone src={row.stone} className="size-9 opacity-60 grayscale" />
               <div className="min-w-0">
                 <h4 className="wrap-anywhere font-medium text-sm">
-                  {row.info === null ? (
+                  {row.at === null ? (
                     row.name
                   ) : (
-                    <a
-                      href={row.info}
-                      target="_blank"
-                      rel="noopener noreferrer"
+                    <AppsLink
+                      at={row.at}
                       className={cn("rounded-sm hover:underline", focusRing)}
                     >
                       {row.name}
-                      <span className="sr-only">
-                        {gt`(opens in a new tab)`}
-                      </span>
-                    </a>
+                    </AppsLink>
                   )}
                 </h4>
                 <p className="wrap-anywhere mt-0.5 text-muted-foreground text-xs leading-4.5">
