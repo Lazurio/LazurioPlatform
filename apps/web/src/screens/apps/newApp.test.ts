@@ -88,6 +88,8 @@ describe("whom a new application is for", () => {
     const groups = [group(null), personal, organization];
     expect(offering(groups, "example")?.group).toBe(organization);
     expect(offering(groups, "~")?.group).toBe(personal);
+    // Without a target, the first that takes one.
+    expect(offering(groups, null)?.group).toBe(personal);
   });
   test("is nobody who does not offer it", () => {
     expect(offering([group(null)], "example")).toBeNull();

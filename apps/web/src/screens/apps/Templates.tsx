@@ -8,25 +8,17 @@ import { stoneOf } from "@lazurio/platform/shell/stones";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
-import {
-  type ComponentProps,
-  type ReactNode,
-  type RefObject,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { Notice } from "~/components/Notice";
 import { SearchField } from "~/components/SearchField";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { launchpadAtom } from "~/host/launchpad";
-import { Icon } from "~/icons/Icon";
+import { cn } from "~/lib/utils";
 import { localeOf } from "../files/filesView";
 import { Stone } from "./AppCard";
-import type { AppsPage } from "./AppsScreen";
 import { postJson } from "./appsAtoms";
 import { templatesFound } from "./newApp";
-import { Subpage } from "./Subpage";
 
 const offersAtom = launchpadAtom("apps:templates", async (signal) => {
   const response = await postJson("/api/marketplace", {}, signal);
@@ -147,15 +139,13 @@ const templateLook =
   "flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xs/5 outline-none transition-[scale,border-color] duration-150 hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background active:scale-[0.99] motion-reduce:transition-none";
 
 /** One card for each template a search left, or that it left none; `link` is
- * the whole card. `mark` ends the card's text. */
+ * the whole card. */
 export function TemplateCards({
   offers,
   link,
-  mark,
 }: Readonly<{
   offers: readonly MarketplaceOffer[];
   link: (offer: MarketplaceOffer, look: string, inside: ReactNode) => ReactNode;
-  mark?: ReactNode;
 }>) {
   const gt = useGT();
   const locale = localeOf(useLocale());
@@ -179,7 +169,6 @@ export function TemplateCards({
                     {offer.summary[locale]}
                   </p>
                 </div>
-                {mark}
               </div>
             </>,
           )}
@@ -189,45 +178,69 @@ export function TemplateCards({
   );
 }
 
-/** The offers of the Marketplace. What an offer holds and how it is added
- * stands on the Launchpad's page of it. */
-export default function TemplatesPage({ titleRef }: ComponentProps<AppsPage>) {
+/** What a template is, before the person starts from it: its pictures, one
+ * of them large, and what it can do. */
+export function TemplateDetail({
+  offer,
+}: Readonly<{ offer: MarketplaceOffer }>) {
   const gt = useGT();
-  const { offers, notice } = useTemplates();
-  const { found, field, cards } = useTemplateSearch(offers ?? []);
+  const locale = localeOf(useLocale());
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set<string>());
+  const shots = screenshotsFor(offer, locale).filter(
+    ({ path }) => !failed.has(path),
+  );
+  const large = shots.find(({ path }) => path === chosen) ?? shots[0];
+  const picture = (path: string, alt: string, className: string) => (
+    <img
+      src={screenshotUrl(offer, path)}
+      alt={alt}
+      decoding="async"
+      referrerPolicy="no-referrer"
+      className={cn("w-full object-cover object-left-top", className)}
+      onError={() => setFailed((before) => new Set([...before, path]))}
+    />
+  );
   return (
-    <Subpage title={gt`App templates`} titleRef={titleRef} aside={field}>
-      <p className="mt-2 max-w-prose text-muted-foreground text-sm">
-        {gt`Ready applications to start from. An agent adds the one you choose and adapts it to you.`}
-      </p>
-      <div ref={cards} className="@container mt-6">
-        {notice ?? (
-          <TemplateCards
-            offers={found}
-            link={(offer, look, inside) => (
-              <a
-                data-template
-                href={`/marketplace/${offer.id}`}
-                target="_blank"
-                rel="noopener"
-                className={look}
-              >
-                {inside}
-              </a>
-            )}
-            mark={
-              <>
-                <Icon
-                  name="external"
-                  size={15}
-                  className="shrink-0 text-muted-foreground"
-                />
-                <span className="sr-only">{gt`(opens in a new tab)`}</span>
-              </>
-            }
-          />
-        )}
-      </div>
-    </Subpage>
+    <section
+      aria-label={gt`About the template`}
+      className="@container mt-5 flex flex-col gap-3"
+    >
+      {large === undefined ? null : (
+        <div className="overflow-hidden rounded-2xl border bg-muted">
+          {picture(large.path, large.alt[locale], "aspect-[16/10]")}
+        </div>
+      )}
+      {shots.length < 2 ? null : (
+        <div className="grid grid-cols-4 gap-2 @min-[38rem]:grid-cols-6">
+          {shots.map(({ path, alt }) => (
+            <button
+              key={path}
+              type="button"
+              aria-label={gt`Show ${{ picture: alt[locale] }}`}
+              aria-pressed={path === large?.path}
+              onClick={() => setChosen(path)}
+              className="cursor-pointer overflow-hidden rounded-lg border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring aria-pressed:border-primary"
+            >
+              {picture(path, "", "aspect-[16/10]")}
+            </button>
+          ))}
+        </div>
+      )}
+      {offer.features.length === 0 ? null : (
+        <ul className="mt-2 grid gap-x-6 gap-y-4 @min-[38rem]:grid-cols-2">
+          {offer.features.map(({ title, text }) => (
+            <li key={title.en} className="min-w-0">
+              <h2 className="wrap-anywhere font-medium text-sm">
+                {title[locale]}
+              </h2>
+              <p className="wrap-anywhere mt-0.5 text-pretty text-[0.8125rem] text-muted-foreground leading-4.5">
+                {text[locale]}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

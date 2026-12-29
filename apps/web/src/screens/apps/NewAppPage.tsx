@@ -47,14 +47,15 @@ import {
   templateBrief,
   templateWords,
 } from "./newApp";
-import { newAppAt, newAppPlace } from "./newAppPlace";
+import { newAppAt, newAppPlace, targetOf } from "./newAppPlace";
 import { usePersonalspaceReread } from "./Overview";
 import { Back, BackLink, Subpage } from "./Subpage";
 import {
   TemplateCards,
+  TemplateDetail,
   useTemplateSearch,
   useTemplates,
-} from "./TemplatesPage";
+} from "./Templates";
 import { useKept } from "./useKept";
 
 type Offering = NonNullable<ReturnType<typeof offering>>;
@@ -71,7 +72,13 @@ type Step = Readonly<{
 export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
   const gt = useGT();
   const locale = localeOf(useLocale());
-  const place = newAppPlace(useAtomValue(placeAtom) ?? "");
+  // The old place of the templates names nobody: the choice is then for the
+  // first one a new application may belong to.
+  const place = newAppPlace(useAtomValue(placeAtom) ?? "") ?? {
+    target: null,
+    step: "way",
+    template: null,
+  };
   const sources = useAtomValue(sourcesAtom);
   const failed = AsyncResult.isFailure(useAtomValue(catalogAtom));
   const composes = useAtomValue(composeAtom);
@@ -81,11 +88,13 @@ export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
     locale,
     shell === null ? null : (currentEnvironment(shell)?.kind ?? null),
   );
-  const target = place?.target ?? "";
+  const { target } = place;
   // biome-ignore lint/correctness/useExhaustiveDependencies: `copy` follows the language and the shell of `sources`
   const now = useMemo(
     () =>
-      sources === null ? null : offering(appsGroups(sources, copy), target),
+      sources === null || (target === null && sources.asking)
+        ? null
+        : offering(appsGroups(sources, copy), target),
     [sources, locale, target],
   );
   // An answer that fails while the person writes does not take the page
@@ -95,7 +104,7 @@ export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
     setSeen({ target, to: now });
   const to = now ?? (seen.target === target ? seen.to : null);
 
-  if (!composes || place === null || to === null)
+  if (!composes || to === null)
     return (
       <Subpage title={gt`New app`} titleRef={titleRef}>
         {composes && !failed && (sources === null || sources.asking) ? (
@@ -117,16 +126,17 @@ export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
         )}
       </Subpage>
     );
-  const step = { titleRef, target, to, copy };
+  const whom = targetOf(to.offer);
+  const step = { titleRef, target: whom, to, copy };
   switch (place.step) {
     case "way":
-      return <Way key={target} {...step} />;
+      return <Way key={whom} {...step} />;
     case "describe":
-      return <Describe key={target} {...step} verified={now !== null} />;
+      return <Describe key={whom} {...step} verified={now !== null} />;
     case "template":
       return (
         <Template
-          key={`${target}/${place.template}`}
+          key={`${whom}/${place.template}`}
           {...step}
           id={place.template ?? ""}
           verified={now !== null}
@@ -534,7 +544,6 @@ function TemplateForm({
   verified,
 }: Omit<Step, "titleRef"> &
   Readonly<{ template: MarketplaceOffer; verified: boolean }>) {
-  const gt = useGT();
   const locale = localeOf(useLocale());
   const id = useId();
   const [kept, setKept] = useKept(`new:${target.toLowerCase()}/${template.id}`);
@@ -549,6 +558,7 @@ function TemplateForm({
   return (
     <>
       <ByAdmin to={to} copy={copy} />
+      <TemplateDetail offer={template} />
       <form onSubmit={submit} className={formLook}>
         {seeds.length > 1 ? (
           <div className="flex flex-col gap-3">
@@ -579,11 +589,6 @@ function TemplateForm({
             {taken}
           </p>
         )}
-        <div>
-          <OwnTab size="sm" href={`/marketplace/${template.id}`}>
-            {gt`See the template in detail`}
-          </OwnTab>
-        </div>
         <HandOver to={to} copy={copy} verified={verified} />
       </form>
     </>

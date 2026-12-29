@@ -50,6 +50,32 @@ export type ScreenName = (typeof screenNames)[number];
 export const screenNameOf = (value: unknown): ScreenName | null =>
   screenNames.find((name) => name === value) ?? null;
 
+/** The sections of the screen `settings`, by the place each one is. */
+export const settingsSections = [
+  "account",
+  "agents",
+  "devices",
+  "environment",
+  "skills",
+  "start",
+  "theme",
+  "vault",
+] as const;
+export type SettingsSectionName = (typeof settingsSections)[number];
+
+/** Those with something in them for the current Environment, for the app's
+ * own list: skills belong to an Organization or to the person of a Personal
+ * Environment. */
+export function settingsSectionsOf(
+  shell: Shell | null,
+): readonly SettingsSectionName[] {
+  const here = shell === null ? null : currentEnvironment(shell);
+  const skills =
+    here !== null &&
+    (here.kind === "personal" || here.organizations.length > 0);
+  return settingsSections.filter((name) => name !== "skills" || skills);
+}
+
 /** Where the Launchpad serves a screen. */
 export const screenPagePath = (name: ScreenName) => `/screen/${name}`;
 export const screenPagePaths: readonly string[] =

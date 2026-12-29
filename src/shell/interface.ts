@@ -69,7 +69,8 @@
 // messages with its page (screen-protocol.ts, versioned on its own) are not
 // promised. A later addition to that addendum gave the element the attribute
 // `compose` and its event the kind `compose`, and the next one the attributes
-// `phone` and `fit`. F60's addendum of 2026-12-27 added, in version 1, the
+// `phone` and `fit`; F76's addendum of 2026-12-29 gave its class the static
+// `settingsSections`. F60's addendum of 2026-12-27 added, in version 1, the
 // property `open` of `<lazurio-buddy>` and its event `lazurio-buddy`: a page
 // with another window of its own beside Buddy's keeps at most one of them
 // open, and until then could only look for the launcher's button in the

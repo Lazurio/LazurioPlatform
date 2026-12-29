@@ -45,7 +45,6 @@
   "7262226b77844e6a": "Clear the search",
   "9dc38be6e76ac2d9": "No app matches the search.",
   "91d323d2804be1f1": "There is no Organization here yet, so there are no apps.",
-  "942f3954475af38b": "More in Apps",
   "2169c8a2b26b10cc": "App templates",
   "079f5d1ed2fd5c3b": "No template can be added here yet.",
   "fb382bd45a325761": "A message opens in a new conversation, not sent yet. You can still change it there.",
@@ -74,16 +73,17 @@
     ]
   ],
   "f4c20c7563f4e9c9": "This template cannot be added here.",
-  "fd7644f367784a8c": "See the template in detail",
   "3625049ca3119da9": "Skills",
+  "bc6f6e02b04d0c7a": "The skills of your Organization are in Settings now, under Skills.",
   "89a3785eaca40d44": "Personal preferences",
+  "9fa4c0bd6f27745b": "The language, the tone and your own instructions are in Settings, under Agent communication.",
   "042b498c58dc4402": "Vault",
-  "78807d2cfb173b59": "Automations",
   "cbc327ef10ca4302": "Reading your apps…",
   "fa9f4f605b7c3e60": "Favourites",
   "5bb94761835c3a6c": "Other apps",
   "15166c1be00d83be": "Unavailable",
   "f3d098bea18ce46d": "Back to Apps",
+  "82d9625338708d43": "Open Settings",
   "8167a900012a8474": "Start from a template",
   "5506ac47d457ba9f": "Take a ready application and an agent adapts it to you.",
   "5b92a84232482a68": "Choose a template below",
@@ -91,13 +91,18 @@
   "aa5e9d771b0e249f": "Say in your own words what you need. An agent prepares the request with you.",
   "a7be7f71abe81a41": "Say in your own words what you need. An agent designs and builds it with you.",
   "fafab8f9b22e83da": "Describe your own app",
-  "397a901219b823bf": "Here you will see what agents learnt about how to work with you, and will be able to change it. The language, the tone and your own instructions are in Settings, under Agent communication.",
   "4aa0229d97fef38d": "Open the vault",
-  "41e0744a96dcde05": "Ready applications to start from. An agent adds the one you choose and adapts it to you.",
   "82aba162b8b8fe61": "The templates could not be read.",
   "394a1166087ce6fd": "There are no templates yet.",
   "1341508f3abd660a": "Search for a template…",
   "9515151c47283de6": "No matching template.",
+  "6f1a2aad46aae810": "About the template",
+  "e6a8ed9ce64a3493": [
+    "Show ",
+    [
+      "picture"
+    ]
+  ],
   "e80ac53c256085a3": "Files",
   "3b89afbe41e33667": "Folder path",
   "4dc325190ba3628c": [
@@ -604,22 +609,31 @@
   "2de51be2fc1a2fd4": "Content of the Environment",
   "3f31392dae9d3d59": "Personal space",
   "2d77e1f3a165e728": "Whole Organization",
-  "169db0d9cbeab763": "Module of the personal space",
-  "a491455b95ca7557": [
-    "Module of the Organization ",
+  "d3e1fbebd3b5d916": [
+    "Prepare a new skill for my personal space. It belongs in its own repository: ",
     [
-      "name"
+      "path"
     ]
   ],
+  "1b650d477f0dc636": [
+    "Prepare a new skill for the Organization ",
+    [
+      "name"
+    ],
+    ". It belongs in the Organization's root repository, not in a module: ",
+    [
+      "path"
+    ]
+  ],
+  "9756c1ba4f821048": "It goes through the ordinary review there as any other change. Before you send it for review, show me how it will proceed.",
+  "96c785f469b942fd": "What the agent should be able to do:",
+  "1c3502410de7989a": "New skill",
   "d8fd37335469ef02": "Only yours",
-  "866b8c6faa2c0f50": "For every agent in this Environment",
-  "a3239ac923734134": "Search for a skill or a module",
-  "0477415c7aa6cdf6": "What your agents can do. They read it from the files of your Organizations and modules.",
-  "f0f2cbdd9f5cd78f": "The skills could not be read.",
-  "bd40393fa258fa7c": "Reading the skills…",
-  "6e775c39053e3725": "The skills could not be read again, so what you see may be out of date.",
   "90158c8a1a849c20": "No skill matches the search.",
+  "9dff93fcf285c727": "There is no Organization here yet, so there are no skills.",
   "cbbf98c0aa37d681": "There are no skills here yet.",
+  "e8f2c3987af653c5": "These skills could not be read.",
+  "3a8ceb8b09c436a9": "Ask an agent why.",
   "de7f446026fe37da": [
     [
       "count",
@@ -639,13 +653,6 @@
         ]
       }
     ]
-  ],
-  "97979066245a093e": [
-    "Show ",
-    [
-      "count"
-    ],
-    " more"
   ],
   "7a96310dee454901": [
     [
@@ -667,25 +674,16 @@
       }
     ]
   ],
-  "8bdcf1a4939018c5": "Back to Skills",
-  "0157f2ca0b063755": "Skill",
-  "4d0271a9ea68d905": "This skill is not here any more, or it cannot be read.",
-  "a791a435bbdb4dc7": "The skill could not be read.",
-  "3dcf3b63bfd8cb20": [
-    "Use the skill “",
-    [
-      "name"
-    ],
-    "” (",
-    [
-      "whose"
-    ],
-    "). Its text: ",
+  "89d4ec467b50e01a": [
+    "Its text: ",
     [
       "path"
     ]
   ],
-  "7186dd28d1ef83a5": [
+  "4d0271a9ea68d905": "This skill is not here any more, or it cannot be read.",
+  "a791a435bbdb4dc7": "The skill could not be read.",
+  "1b54185267b9c37d": "It should do this differently:",
+  "7ab1731fbed74453": [
     "Change the skill “",
     [
       "name"
@@ -694,18 +692,47 @@
     [
       "whose"
     ],
-    "). Its text: ",
+    "). ",
     [
-      "path"
+      "text"
     ]
   ],
-  "9538bba2c6d9d2d0": "Before you save the change, show me what will be different.",
-  "1b54185267b9c37d": "It should do this differently:",
+  "4780e3c0541e38c0": "The change goes through the ordinary review. Before you send it for review, show me what will be different.",
+  "4ad577bff3169b8f": [
+    "Suggest a change of the skill “",
+    [
+      "name"
+    ],
+    "” (",
+    [
+      "whose"
+    ],
+    "). ",
+    [
+      "text"
+    ]
+  ],
+  "7dbb0cca21834cb7": "Do not change it yourself. Prepare the suggestion as an issue in the Organization's root repository, for those who may change the skill, and show it to me first.",
   "c7587385438bfead": "Use in Chat",
   "9429c387b440034f": "Change with an agent",
-  "9478276e1ecaf35b": "Lazurio writes this skill itself and changes it with its updates.",
+  "3240b08250cc6614": "Suggest a change",
+  "b2404a54f6ee58be": [
+    "Use the skill “",
+    [
+      "name"
+    ],
+    "” (",
+    [
+      "whose"
+    ],
+    "). ",
+    [
+      "text"
+    ]
+  ],
   "cde4298edfcd907f": "The skill has only its description.",
-  "191d679d77d4fa30": "File",
+  "b973ca2e400e7097": "Only your agents have it.",
+  "534be8fa41c5ac5f": "Everybody who reads the Organization's root repository has it.",
   "fe9858bd774d0121": [
     "Organization ",
     [
@@ -742,6 +769,8 @@
   "e8f4ddf8d991842a": "Open the tour",
   "0a85b907cb9dc873": "Done",
   "6476f5de3b9ae3e1": "Not done",
+  "4c02f16b971a3b86": "Binding procedures. Agents follow them for everybody alike, and every change goes through a review.",
+  "f3fcf2e5290cabc3": "Search for a skill",
   "baae238d32303934": "Not set",
   "76f8d13d24b45532": "Not finished",
   "e0a12e16ac750c91": "It stopped",

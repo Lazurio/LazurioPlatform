@@ -59,8 +59,9 @@ the Platform in a frame: `<lazurio-screen>` places it, the host keeps the
 address and the history ([F36's addendum of 2026-12-26](decisions.md#f36-addendum-of-2026-12-26-a-screen-of-the-platform-inside-chat)).
 The screens are written in [`apps/web`](../apps/web/README.md) on the stack of
 T3 Code ([F76](decisions.md#f76--the-platforms-web-new-screens-on-the-stack-of-t3-code-in-a-package-of-their-own)).
-The Skills page of Apps reads `GET /api/skills` and `GET /api/skills/document`,
-which answer only where the screens do ([F76's addendum of 2026-12-27](decisions.md#f76-addendum-of-2026-12-27-the-skills-agents-find-here-read-by-the-launchpad)).
+The section Skills of Settings reads `GET /api/skills`, `GET /api/skills/document`
+and `GET /api/skills/write`, which answer only where the screens do
+([F76's addendum of 2026-12-29](decisions.md#f76-addendum-of-2026-12-29-skills-are-an-organizations-and-stand-in-settings)).
 
 - Settings are one place, Chat's own dialog. Lazurio's sections in it are a
   screen of the Platform over the same preferences and roles as Launchpad.
