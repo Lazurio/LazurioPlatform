@@ -121,7 +121,7 @@ WebSocket, and the auth endpoint being unavailable.
 Decision [F16](decisions.md#f16--one-network-per-organization-every-machine-is-reached-the-same-way-and-the-conglomerate-graph-is-the-truth-agents-move-along)
 makes the adapter the one way any Machine of an Organization — hosted VM or physical
 laptop — serves its Launchpad behind a gateway. Shaped against the real consumer
-(Spectoda `matej`, Machines v0.12.63 gateway) and the mechanism today's production
+(the first hosted canary, Machines v0.12.63 gateway) and the mechanism today's production
 Launchpad uses; nothing new on the wire.
 
 ### Where the gateway stands does not matter to the Launchpad

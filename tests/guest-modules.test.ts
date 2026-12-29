@@ -455,12 +455,15 @@ test("content installation clones a guest as a workspace module and its database
   ]);
   // A guest module named `db` is a module, not a database of its folder.
   expect(
-    dataMountOf({
-      ...guestKnowledgebase,
-      path: "workspace/HomeOrg_GEN3/db",
-      slug: "db",
-      materialization: "repository_db_mount",
-    }),
+    dataMountOf(
+      {
+        ...guestKnowledgebase,
+        path: "workspace/HomeOrg_GEN3/db",
+        slug: "db",
+        materialization: "repository_db_mount",
+      },
+      "gen3",
+    ),
   ).toBe(null);
   // An invalid guest is never a child: quarantined, its siblings remain.
   const quarantined = declaredChildren(

@@ -2,6 +2,7 @@ import { lstat, readdir, rmdir } from "node:fs/promises";
 import { join } from "node:path";
 import { inspectCheckoutDirectory } from "../folder/owned-directory";
 import { classifyRepositorySlotPath } from "../organizations/repository-slots";
+import type { RootGeneration } from "../organizations/root-generation";
 import type { FileLock } from "../platform/flock";
 import { githubRemoteCoordinate } from "../providers/git-checkout";
 import { type ContentGit, isBranchName } from "./git";
@@ -200,8 +201,8 @@ async function provideAbsent(
  * "repository_db_mount"`) and the module it belongs to: the slot directly
  * above it (`workspace/<module>` for `workspace/<module>/db`,
  * `mission-control` for `mission-control/db`, a guest Module's
- * `workspace/<Home>_GEN3/<module>` for its `…/db`). Null for any other
- * declaration, and for a planned one. */
+ * `workspace/<Home>_GEN3/<module>` for its `…/db`, `_GEN4` in a GEN4 root).
+ * Null for any other declaration, and for a planned one. */
 export type DataMount = Readonly<{
   path: string;
   /** The module's slot, relative to the Organization root. */
@@ -213,7 +214,10 @@ export type DataMount = Readonly<{
   branch: string;
 }>;
 
-export function dataMountOf(declaration: unknown): DataMount | null {
+export function dataMountOf(
+  declaration: unknown,
+  generation: RootGeneration,
+): DataMount | null {
   if (
     declaration === null ||
     typeof declaration !== "object" ||
@@ -221,7 +225,11 @@ export function dataMountOf(declaration: unknown): DataMount | null {
   )
     return null;
   const slot = declaration as Readonly<Record<string, unknown>>;
-  const place = classifyRepositorySlotPath(slot.path, slot.home_organization);
+  const place = classifyRepositorySlotPath(
+    slot.path,
+    slot.home_organization,
+    generation,
+  );
   if (
     slot.materialization !== "repository_db_mount" ||
     slot.status === "planned_slot" ||

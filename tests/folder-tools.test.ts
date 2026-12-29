@@ -785,7 +785,7 @@ test("a profile change and a handover refresh carry the enabled tools forward", 
 });
 
 test("a Folder rendered by an older template revision is upgraded by a tools change", async () => {
-  expect(instructionTemplateRevision).toBe("base-instructions-227");
+  expect(instructionTemplateRevision).toBe("base-instructions-228");
   const { preferences, manifest } = await planned();
   const older = {
     ...manifest,
@@ -809,7 +809,7 @@ test("a Folder rendered by an older template revision is upgraded by a tools cha
       recorded,
     );
     if (upgrade.kind !== "profile-change") throw new Error("Expected upgrade");
-    expect(upgrade.manifest.templateRevision).toBe("base-instructions-227");
+    expect(upgrade.manifest.templateRevision).toBe("base-instructions-228");
     expect(upgrade.previous).toEqual(older.outputs);
     expect(enabledTools(upgrade.preferences)).toEqual(tools);
     expect(upgrade.files).toEqual(
@@ -1189,7 +1189,7 @@ test("the shared Team preset enables tools and warns that sign-ins are shared", 
 
 // The operator's note for agents (decision F18, addendum 2026-09-27).
 const note =
-  "Use it for ClickUp and Gmail of Spectoda.\nSend nothing without my instruction.";
+  "Use it for ClickUp and Gmail of Northwind.\nSend nothing without my instruction.";
 
 test("a tool note is plain text of at most 600 characters and 6 lines, in its stored form", () => {
   expect(toolNoteProblem(note)).toBeNull();
@@ -1262,7 +1262,7 @@ test("a quoted note stays one literal block and two notes never render alike", (
   ] as const;
   for (const [first, second] of pairs)
     expect(quoteToolNote(first)).not.toEqual(quoteToolNote(second));
-  expect(quoteToolNote("Spectoda & co")).toEqual(["> Spectoda & co"]);
+  expect(quoteToolNote("Northwind & co")).toEqual(["> Northwind & co"]);
 });
 
 test("tool notes are keyed by a required or enabled tool, sorted, and stored only when present", () => {
@@ -1301,17 +1301,17 @@ test("tool notes are keyed by a required or enabled tool, sorted, and stored onl
   const withNotes = parseFolderPreferences({
     ...stored,
     tools: ["composio"],
-    toolNotes: { composio: note, gh: "Only the Spectoda org." },
+    toolNotes: { composio: note, gh: "Only the Northwind org." },
   });
   expect(toolNotes(withNotes)).toEqual({
     composio: note,
-    gh: "Only the Spectoda org.",
+    gh: "Only the Northwind org.",
   });
   expect(JSON.stringify(withNotes)).toBe(
     JSON.stringify({
       ...stored,
       tools: ["composio"],
-      toolNotes: { composio: note, gh: "Only the Spectoda org." },
+      toolNotes: { composio: note, gh: "Only the Northwind org." },
     }),
   );
   expect(toolNotes(parseFolderPreferences(stored))).toEqual({});
@@ -1404,7 +1404,7 @@ test("the planner saves, keeps, prunes and clears notes in the one tools change"
   if (czech.kind !== "profile-change") throw new Error("Expected change");
   expect(czech.preferences.toolNotes).toEqual({ composio: note });
   expect(czech.desired["manual/this-machine.md"].content).toContain(
-    "  Poznámka uživatele tohohle Environmentu:\n  > Use it for ClickUp and Gmail of Spectoda.",
+    "  Poznámka uživatele tohohle Environmentu:\n  > Use it for ClickUp and Gmail of Northwind.",
   );
 });
 

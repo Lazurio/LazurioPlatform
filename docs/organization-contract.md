@@ -196,6 +196,11 @@ reason.
   `metadata`, `extensions.legacy`, `governance`, `doctor`, `layers`,
   `task_sources` and a Team's other fields. `metadata` and `extensions.legacy`
   still refuse the names the legacy projection writes itself.
+- **`extensions` by generation** (LZD-0101): a GEN3 root declares
+  `extensions.legacy`. A GEN4 root, whose `root_repository.locator` ends in
+  `_GEN4`, and a template may leave out `legacy` or the whole section. A `legacy`
+  that is not empty still parses there, so a leftover field never stops a root;
+  `lazurio organization check` reports it as an error.
 - **Binding states are schema rules:** a verified binding carries its ID and an
   unverified one none, and the owner and the root share one state, so a verified
   Organization declares a verified root.

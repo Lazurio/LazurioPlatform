@@ -36,7 +36,7 @@ export function expectedLegacyProjection(
       default_branch: root.default_branch,
     });
   const output: Record<string, unknown> = {
-    ...((canonical.extensions as Data).legacy as Data),
+    ...((canonical.extensions as Data | undefined)?.legacy as Data | undefined),
     organization_generation: "gen3",
     organization_kind: canonical.kind,
     company,
