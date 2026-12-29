@@ -216,9 +216,6 @@ OpenMausBot. `hosted-organization-steward` is that Environment's preset:
   link from the Launchpad is the [Lazurio MausBot entry](launchpad-development.md#lazurio-mausbot-entry),
   shown when the handover's entry records MausBot, not by this preset). **Supervision** by the OS service manager: the bots keep running
   without a session.
-- **Composition** `access: remote`, `purpose: human`: a user answers for every
-  Machine (0169), and the sweep of the purpose vocabulary under decision 0156 is a
-  separate step. The communication defaults are the shared ones.
 
 **Bot team.** The preset declares the defaults Lazurio MausBot starts the bot team of the
 Organization's Henry with. The service that installs and runs Lazurio MausBot applies them as its
@@ -309,6 +306,10 @@ above applies.
 | Communication axes `locale`, `detail` | Preset defaults, then the user | Changeable through the same flow |
 | Fixed axes `access`, `purpose` | The preset's composition | Not controls; a request whose fixed axes disagree with the preset is a blocked plan |
 
+All six presets fix `purpose` at `human` (0169). The CLI fills it in when you supply
+`--access`, `--locale` and `--detail`. An explicit value must match the preset.
+A JSON profile must include all fields.
+
 There is one change path. CLI (`profile-preview`/`profile-update --preset`), Launchpad
 and a future typed owner request all send `{expectedRevision, preset?, profile}` to the
 same use case; a preset that is neither the recorded one nor selectable is
@@ -345,8 +346,7 @@ schema 2, before the skills, gains them in its next upgrade, decision F14's adde
 Do not extend the instruction axes in `src/folder/profile.ts` into a universal
 infrastructure configuration. Those axes describe generated instructions. A preset
 supplies their defaults and pins the fixed ones; it does not turn the profile renderer
-into the owner of supervision or surfaces. The `purpose` axis keeps its values until
-the upstream sweep of decision 0156 (automated Machine with a persona) lands.
+into the owner of supervision or surfaces.
 
 ## Adoption of an existing Folder
 
