@@ -792,16 +792,29 @@ const toolsChangePaths = new Set([
   "/api/tools/bitwarden/setup",
 ]);
 
-const curatedRoutes = new Set([
-  "/api/tools/install",
-  "/api/tools/upgrade",
-  "/api/tools/login/start",
-  "/api/tools/login/poll",
-  "/api/tools/login/cancel",
-  "/api/tools/login/code",
-  "/api/tools/logout",
-  "/api/tools/composio/organizations",
-  "/api/tools/composio/organization",
+// Each curated route names the exact fields stateFields must find. Only
+// login/start takes optional fields, checked for the chosen tool below.
+const curatedRoutes = new Map<
+  string,
+  readonly string[] | ((input: unknown) => readonly string[])
+>([
+  ["/api/tools/install", ["tool"]],
+  ["/api/tools/upgrade", ["tool"]],
+  [
+    "/api/tools/login/start",
+    (input) => [
+      "tool",
+      ...["phone", "sshKey", "deviceCode"].filter(
+        (key) => ownDataValue(input, key) !== undefined,
+      ),
+    ],
+  ],
+  ["/api/tools/login/poll", ["tool", "session"]],
+  ["/api/tools/login/cancel", ["tool", "session"]],
+  ["/api/tools/login/code", ["tool", "session", "code"]],
+  ["/api/tools/logout", ["tool"]],
+  ["/api/tools/composio/organizations", []],
+  ["/api/tools/composio/organization", ["id"]],
 ]);
 
 // A pending WhatsApp login carries its QR code drawn here as SVG, so the page
@@ -3666,43 +3679,15 @@ export async function startLaunchpad(
             forgetToolsAfter(executor.settled());
           return response(answer.body, answer.status);
         }
-        if (
-          url.pathname.startsWith("/api/tools/") &&
-          curatedRoutes.has(url.pathname)
-        ) {
+        const fields = curatedRoutes.get(url.pathname);
+        if (fields !== undefined) {
           // The curated install and login of a `launchpad` tool (decision
           // F19). A name the catalog does not know, or a tool an agent sets
           // up, is refused; nothing here takes a path, PATH or command.
-          const withPhone =
-            url.pathname === "/api/tools/login/start" &&
-            ownDataValue(input, "phone") !== undefined;
-          // "Link SSH key" of a signed-in gh (decision F19, addendum
-          // 2026-09-28) starts a login session of its own kind.
-          const withSshKey =
-            url.pathname === "/api/tools/login/start" &&
-            ownDataValue(input, "sshKey") !== undefined;
-          // ChatGPT's sign-in by code (root decision 0201 point 10), codex's
-          // fallback for its browser sign-in.
-          const withDeviceCode =
-            url.pathname === "/api/tools/login/start" &&
-            ownDataValue(input, "deviceCode") !== undefined;
-          const fields: Record<string, readonly string[]> = {
-            "/api/tools/install": ["tool"],
-            "/api/tools/upgrade": ["tool"],
-            "/api/tools/login/start": [
-              "tool",
-              ...(withPhone ? ["phone"] : []),
-              ...(withSshKey ? ["sshKey"] : []),
-              ...(withDeviceCode ? ["deviceCode"] : []),
-            ],
-            "/api/tools/login/poll": ["tool", "session"],
-            "/api/tools/login/cancel": ["tool", "session"],
-            "/api/tools/login/code": ["tool", "session", "code"],
-            "/api/tools/logout": ["tool"],
-            "/api/tools/composio/organizations": [],
-            "/api/tools/composio/organization": ["id"],
-          };
-          const value = stateFields(input, fields[url.pathname] ?? []);
+          const value = stateFields(
+            input,
+            typeof fields === "function" ? fields(input) : fields,
+          );
           if (url.pathname === "/api/tools/composio/organizations") {
             server.timeout(request, 60);
             // An Organization's Environment works in the Composio
