@@ -242,6 +242,9 @@ export function ToolStep({
                 {copy.toolsLinkSshAction}
               </Button>
             ) : null}
+            <p className="text-muted-foreground">
+              {gt`You can close this tab and go back to Chat.`}
+            </p>
           </>
         );
       }
