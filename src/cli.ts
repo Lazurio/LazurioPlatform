@@ -39,6 +39,7 @@ import {
   inspectOwnedDirectory,
 } from "./folder/owned-directory";
 import { executionOs } from "./folder/platform";
+import { presetPurpose } from "./folder/presets";
 import { previewFolder } from "./folder/preview";
 import { parseFolderProfile } from "./folder/profile";
 import { resumeInitialization } from "./folder/resume-initialization";
@@ -716,16 +717,14 @@ async function runOtherCommand(args: string[]): Promise<number> {
     console.log(`Lazurio — Folder profiles
 
 folder-preview --folder <absolute Folder directory>
-  --access <local|remote> --purpose <human|buddy|ai_colleague>
-  --locale <cs|en> --detail <concise|technical>
+  --access local --locale <cs|en> --detail <concise|technical>
 
-All four choices are required.
-Alternatively supply --profile <JSON> instead of the four profile choices.
+Supply all three options or a complete --profile <JSON>.
 Optional --previous-digest <sha256> is inventory input, not proof of ownership.
 The directory must already exist and be caller-owned, non-shared and stable.
 No files are written by folder-preview. No command installs or migrates Lazurio.
-profile-preview uses the same profile choices and --folder, plus required
---expected-revision <positive integer>. It reads existing .lazurio state and
+profile-preview takes the same options with --access matching the preset (local or
+remote) and --expected-revision <positive integer>. It reads existing .lazurio state and
 creates/removes only its operation lock. It does not apply the proposed change.
 Both profile commands accept optional --preset <name> to change the workspace preset
 within what the recorded Environment handover allows; omitted keeps the current preset.
@@ -1096,21 +1095,21 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     throw new Error("Explicit expected revision required");
   const folder = values.folder;
   if (!folder) throw new Error("Explicit --folder required");
-  const axes = {
-    access: values.access,
-    purpose: values.purpose,
-    locale: values.locale,
-    detail: values.detail,
-  };
   if (
     values.profile !== undefined &&
-    Object.values(axes).some((value) => value !== undefined)
+    ["access", "purpose", "locale", "detail"].some((key) => supplied.has(key))
   )
     throw new Error("Profile JSON and profile choices cannot be mixed");
   const profile = parseFolderProfile(
     values.profile !== undefined
       ? JSON.parse(values.profile)
-      : { os: executionOs(process.platform), ...axes },
+      : {
+          os: executionOs(process.platform),
+          access: values.access,
+          purpose: values.purpose ?? presetPurpose,
+          locale: values.locale,
+          detail: values.detail,
+        },
   );
   if (initializing) {
     console.log(JSON.stringify(await initializeFolder(folder, profile)));

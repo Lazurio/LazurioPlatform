@@ -430,7 +430,7 @@ Lazurio 1.4.0 is installed.
 The command is /home/ana/.local/bin/lazurio.
 /home/ana/.local/bin is on your PATH.
 Next, create your Lazurio Folder and start the Launchpad:
-  lazurio folder-init --folder /home/ana/Lazurio --access local --purpose human --locale en --detail concise
+  lazurio folder-init --folder /home/ana/Lazurio --access local --locale en --detail concise
   lazurio launchpad --folder /home/ana/Lazurio
 The Folder's language and style are your choice: --locale cs and --detail technical are the alternatives.
 ```

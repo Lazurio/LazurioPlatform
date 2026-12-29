@@ -23,6 +23,8 @@ export const presetNames = [
 ] as const;
 export type PresetName = (typeof presetNames)[number];
 export const presetVersion = 1;
+// A person answers for every Environment, including an Autonomous one (0169).
+export const presetPurpose = "human";
 type MachineKind = "workstation" | MachineBinding["kind"];
 
 // The bot team an Environment runs in Lazurio MausBot (the Lazurio fork of
@@ -58,7 +60,7 @@ export type WorkspacePreset = Readonly<{
   machineKinds: readonly MachineKind[];
   composition: Readonly<{
     access: FolderProfile["access"];
-    purpose: FolderProfile["purpose"];
+    purpose: typeof presetPurpose;
   }>;
   defaults: Readonly<{
     locale: FolderProfile["locale"];
@@ -79,13 +81,15 @@ const defaults = Object.freeze({
   detail: "concise",
 } as const);
 const hosted = Object.freeze(["launchpad", "hosted-entry"] as const);
+const composition = (access: FolderProfile["access"]) =>
+  Object.freeze({ access, purpose: presetPurpose } as const);
 
 const presets: Readonly<Record<PresetName, WorkspacePreset>> = Object.freeze({
   local: Object.freeze({
     name: "local",
     version: presetVersion,
     machineKinds: Object.freeze(["workstation"] as const),
-    composition: Object.freeze({ access: "local", purpose: "human" } as const),
+    composition: composition("local"),
     defaults,
     personalspace: "present",
     providerIdentity: "own-sign-in",
@@ -97,7 +101,7 @@ const presets: Readonly<Record<PresetName, WorkspacePreset>> = Object.freeze({
     name: "hosted-personal",
     version: presetVersion,
     machineKinds: Object.freeze(["personal-vm"] as const),
-    composition: Object.freeze({ access: "remote", purpose: "human" } as const),
+    composition: composition("remote"),
     defaults,
     personalspace: "present",
     providerIdentity: "own-sign-in",
@@ -109,7 +113,7 @@ const presets: Readonly<Record<PresetName, WorkspacePreset>> = Object.freeze({
     name: "hosted-organization-personal",
     version: presetVersion,
     machineKinds: Object.freeze(["workspace-vm"] as const),
-    composition: Object.freeze({ access: "remote", purpose: "human" } as const),
+    composition: composition("remote"),
     defaults,
     personalspace: "never",
     providerIdentity: "own-sign-in",
@@ -121,7 +125,7 @@ const presets: Readonly<Record<PresetName, WorkspacePreset>> = Object.freeze({
     name: "hosted-organization-team",
     version: presetVersion,
     machineKinds: Object.freeze(["workspace-vm"] as const),
-    composition: Object.freeze({ access: "remote", purpose: "human" } as const),
+    composition: composition("remote"),
     defaults,
     personalspace: "never",
     providerIdentity: "brokered-organization",
@@ -134,13 +138,11 @@ const presets: Readonly<Record<PresetName, WorkspacePreset>> = Object.freeze({
   // or Organization Admin)
   // whose GitHub identity is Henry's own account; Lazurio MausBot runs
   // Henry's bot team as a service next to the Launchpad and T3 Code.
-  // `purpose` stays `human`: a person answers for every Machine (0169), and
-  // the vocabulary sweep of decision 0156 is a separate step.
   "hosted-organization-steward": Object.freeze({
     name: "hosted-organization-steward",
     version: presetVersion,
     machineKinds: Object.freeze(["workspace-vm"] as const),
-    composition: Object.freeze({ access: "remote", purpose: "human" } as const),
+    composition: composition("remote"),
     defaults,
     personalspace: "never",
     providerIdentity: "persona-account",
@@ -169,7 +171,7 @@ const presets: Readonly<Record<PresetName, WorkspacePreset>> = Object.freeze({
     name: "hosted-organization-sensitive",
     version: presetVersion,
     machineKinds: Object.freeze(["workspace-vm"] as const),
-    composition: Object.freeze({ access: "remote", purpose: "human" } as const),
+    composition: composition("remote"),
     defaults,
     personalspace: "never",
     providerIdentity: "own-sign-in",

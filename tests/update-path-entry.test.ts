@@ -271,7 +271,7 @@ test("the command surface prints the entry and every warning, and --json carries
       `This installation is not yet the standard one. To have an agent straighten it, give it the prompt that \`${entry} install prompt\` prints (add --locale cs for Czech).`,
       // The first step on a workstation: no Folder yet.
       "Next, create your Lazurio Folder and start the Launchpad:",
-      `  ${entry} folder-init --folder ${join(home, "Lazurio")} --access local --purpose human --locale en --detail concise`,
+      `  ${entry} folder-init --folder ${join(home, "Lazurio")} --access local --locale en --detail concise`,
       `  ${entry} launchpad --folder ${join(home, "Lazurio")}`,
       "The Folder's language and style are your choice: --locale cs and --detail technical are the alternatives.",
     ].join("\n"),
