@@ -20,14 +20,18 @@ compatibility with installed clients.
 
 ## Chat distributions
 
-The no-rollback rule above applies to the Platform executable. It does not
-remove the return to Chat Alpha required by
-[0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand).
-The current [Chat release channel](environment-browser.md#updating-the-forks)
-belongs to `Lazurio/t3code`. The planned `Lazurio/lazurio-chat` distribution
-will start from stable upstream with its history. No Platform update selects it.
+The no-rollback rule above is about the Platform executable. Chat has its own:
+the move of an Environment from Lazurio Chat (Alpha) to (Beta) is one-way
+([0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand),
+point 4). It is an ordinary update of Chat over the Environment's own data, so
+its Chats stay. Only an update whose new version does not start returns by
+itself, to the version and the data from before it.
+[Alpha's release channel](environment-browser.md#updating-the-forks) belongs to
+`Lazurio/t3code`, Beta's to `Lazurio/lazurio-chat`. No Platform update selects
+either of them or moves an Environment between them; Machines does, by the
+version it pins for that Environment.
 
-- For installation, update and return, select the distribution first. Check
+- For installation and update, select the distribution first. Check
   its repository, release workflow and signer, tag, package, channel and
   effective mirror, including any managed override. Compare
   versions only within that distribution. Verify the digest and attestation
@@ -35,14 +39,15 @@ will start from stable upstream with its history. No Platform update selects it.
   stays on Alpha. Test equal version numbers and reject swapped artifacts or
   signers. A shared version threshold or wildcard signer cannot distinguish them.
 - Qualify each consumer separately. Deliver required shell tokens before the
-  consuming Chat release (F36). Verify [entry and return](launchpad-development.md#chat-and-shared-views),
+  consuming Chat release (F36). Verify [entry](launchpad-development.md#chat-and-shared-views),
   [one-way links](t3-links.md) and [pairing](native-chat-pairing.md) before
-  and after each switch. Demonstrate the next update and a return with work and data intact.
+  and after the move. Demonstrate the next update, and an update that does not
+  start and returns with work and data intact.
 - Keep the installed Lazurio App and its own update channel (0241, 0248).
-  The `Lazurio/lazurio-app-v2` installer is no longer the target. Neither
-  trying Beta nor returning authorizes a profile import or device key transfer. Keep Alpha maintained through the transition.
-  Archiving requires separate approval after the last verified move and
-  resolution of the return path.
+  The `Lazurio/lazurio-app-v2` installer is no longer the target. The move to
+  Beta authorizes no profile import or device key transfer. Keep Alpha
+  maintained through the transition. Archiving it requires separate approval
+  after the last verified move.
 
 ## What Matěj asked for
 

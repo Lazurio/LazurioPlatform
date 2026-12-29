@@ -535,8 +535,11 @@ Read from the release tags of this repository.
 
 ## Updating the forks
 
-These are the current consumers. For the planned second Chat distribution,
-see [updates and return](update.md#chat-distributions) and the
+These are the consumers of the contract. Lazurio Chat (Beta) from
+[`Lazurio/lazurio-chat`](https://github.com/Lazurio/lazurio-chat) is not one of
+them: its right panel uses upstream's own server browser (decision 0200,
+point 5), and it moves by Machines' pin. For the two Chat distributions see
+[updates](update.md#chat-distributions) and the
 [boundary between browsers](launchpad-development.md#chat-and-shared-views).
 
 | Fork | Moves by | Its release procedure |

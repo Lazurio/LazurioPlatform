@@ -4,9 +4,9 @@ import { type KindLocale, kindLabel } from "./kind-name";
 // The frame of decision 0248's addendum of 2026-11-15 and 0180's: a page of
 // another person's Environment has a red frame, a page of a shared one (a
 // Team Environment, Henry, the services Environment of a server) a blue
-// one, and the person's own Environment has none. On the web the overlay
-// with Buddy draws it, in Lazurio App the app draws it natively around the
-// page; both decide with this one function.
+// one, and the person's own Environment has none. The web overlay with Buddy
+// draws it, in an ordinary browser and in Lazurio App alike (0248's amendment
+// of 2026-12-21).
 //
 // Whose the Environment is comes from the document it answers behind its
 // gateway (`lazurio.shell.v1`, never the page), the viewer from the Lazurio
