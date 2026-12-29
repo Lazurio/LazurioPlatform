@@ -20,13 +20,23 @@ export const webPagePaths: readonly string[] = [
   ...stepPagePaths,
 ];
 
+/** Whose pictures a screen shows besides its own: Apps those of the
+ * templates, Settings those of the Organizations, which GitHub redirects. */
+const pictures: Readonly<Record<string, readonly string[]>> = {
+  [screenPagePath("apps")]: ["https://raw.githubusercontent.com"],
+  [screenPagePath("settings")]: [
+    "https://github.com",
+    "https://avatars.githubusercontent.com",
+  ],
+};
+
 /** The headers of a screen's page behind the gateway: only the Environment's
  * own Chat may frame it, a list narrower than Nová karta's, and nobody a step
  * page, which may itself show the Environment browser (`browserOrigin`) for a
- * sign-in that runs there. The page runs and loads nothing but the Launchpad's own. Styles may stand in the page, as
- * its components place some there, and a picture may be one it made itself
- * from a file's bytes (`blob:`). Apps alone also shows the pictures of
- * templates, from where the Marketplace takes them (marketplace.ts). */
+ * sign-in that runs there. The page runs and loads nothing but the
+ * Launchpad's own. Styles may stand in the page, as its components place some
+ * there, and a picture may be one it made itself from a file's bytes
+ * (`blob:`). Two screens also show some of GitHub's (`pictures`). */
 export function screenPageHeaders(
   entry: Pick<MachineEntry, "t3codeOrigin">,
   pathname: string,
@@ -37,9 +47,7 @@ export function screenPageHeaders(
     "Content-Security-Policy": [
       "default-src 'self'",
       "style-src 'self' 'unsafe-inline'",
-      pathname === screenPagePath("apps")
-        ? "img-src 'self' blob: data: https://raw.githubusercontent.com"
-        : "img-src 'self' blob: data:",
+      ["img-src 'self' blob: data:", ...(pictures[pathname] ?? [])].join(" "),
       "object-src 'none'",
       "base-uri 'none'",
       "form-action 'none'",

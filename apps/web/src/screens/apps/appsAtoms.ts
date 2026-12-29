@@ -38,9 +38,6 @@ import {
 /** What the page was served with: the first drawing is already the page. */
 const boot = parseBoot(document.getElementById(bootElementId)?.textContent);
 
-/** Whether this Environment has a vault to open. */
-export const vaultListed = boot?.vaultInApps !== false;
-
 export const postJson = (
   path: string,
   body: Readonly<Record<string, unknown>>,

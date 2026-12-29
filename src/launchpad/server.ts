@@ -286,7 +286,7 @@ import {
 import { mausbotPairingPath, mintMausbotPairing } from "./mausbot";
 import { createMemoryRoutes } from "./memory-routes";
 import { messages } from "./messages";
-import { createMaintainerCheck } from "./module-maintainer";
+import { createRepositoryCheck } from "./module-maintainer";
 import { deliverModulePage, modulePageTarget } from "./module-page";
 import {
   createNativeChatPairingRoutes,
@@ -1387,7 +1387,7 @@ export async function startLaunchpad(
   };
   // What people wrote for "+ Nový modul", until Chat fetches it.
   const briefs = createPromptBriefs();
-  const maintainers = createMaintainerCheck(toolsEnvironment);
+  const repositories = createRepositoryCheck(toolsEnvironment);
   const chatPrompts = createChatPromptCheck(toolsEnvironment);
   // What this Environment still lacks (root decision 0188), for the shell
   // document's `setup` and the prompt `prepare-content`: GitHub's sign-in of
@@ -1987,6 +1987,25 @@ export async function startLaunchpad(
     refused: async () => refusedCheckouts(await lastSync()),
     // It answers what the space holds, so never from a decision grown old.
     holder: personalspace.decide,
+    // The root repository is the one the last synchronization read of the
+    // Organization's own declaration.
+    writes: async (root) => {
+      const [{ organizations }, record, preset] = await Promise.all([
+        catalog.read(),
+        lastSync(),
+        folderPreset(folder),
+      ]);
+      const repository = record?.find(
+        (entry) => entry.kind === "root" && entry.root === root,
+      )?.repository;
+      return repositories.write({
+        organization: organizations.find(
+          (each) => `organizations/${each.directory}` === root,
+        )?.forgeLogin,
+        page: repository && `https://github.com/${repository}`,
+        preset,
+      });
+    },
     headers,
   });
   /** Whether the screens answer here: only for the Chat whose left panel the
@@ -2927,11 +2946,11 @@ export async function startLaunchpad(
           const maintain =
             selection.kind === "found" &&
             module !== undefined &&
-            (await maintainers.maintain(
-              selection.organization.forgeLogin,
-              module.url,
-              await folderPreset(folder),
-            ));
+            (await repositories.maintain({
+              organization: selection.organization.forgeLogin,
+              page: module.url,
+              preset: await folderPreset(folder),
+            }));
           return response({ kind: "module-maintain", maintain });
         } catch {
           return response({ kind: "module-maintain", maintain: false });
@@ -3212,6 +3231,8 @@ export async function startLaunchpad(
         if (!(await screensHere()))
           return response({ error: "not-found" }, 404);
         try {
+          // One of its answers is GitHub's.
+          server.timeout(request, 30);
           return await skills.handle(request, url);
         } catch {
           return response({ error: "operation-failed" }, 500);

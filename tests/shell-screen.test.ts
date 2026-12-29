@@ -14,6 +14,8 @@ import {
   screenPagePaths,
   screenPlace,
   screenText,
+  settingsSections,
+  settingsSectionsOf,
   stepPagePaths,
   stepUrl,
 } from "../src/shell/screen-protocol";
@@ -283,6 +285,26 @@ describe("the screen protocol", () => {
     expect(stepUrl("connections", "again/linear/user/a b")).toBe(
       "/step/connections?at=again%2Flinear%2Fuser%2Fa%20b",
     );
+  });
+
+  test("Settings have skills only where there is an Organization, or the Environment is the person's own", () => {
+    const here = (kind: "work" | "personal", organizations: string[]) => {
+      const shell = shellOf();
+      return settingsSectionsOf({
+        ...shell,
+        environments: shell.environments.map((each) => ({
+          ...each,
+          kind,
+          organizations,
+        })),
+      });
+    };
+    expect(here("work", ["example"])).toEqual(settingsSections);
+    expect(here("personal", [])).toEqual(settingsSections);
+    const without = settingsSections.filter((name) => name !== "skills");
+    expect(here("work", [])).toEqual(without);
+    expect(settingsSectionsOf(shellOf({}, null))).toEqual(without);
+    expect(settingsSectionsOf(null)).toEqual(without);
   });
 
   test("dark is the element's computed color-scheme, the device's where it allows both", () => {

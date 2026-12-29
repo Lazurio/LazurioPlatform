@@ -46,7 +46,6 @@
   "7262226b77844e6a": "Zrušit hledání",
   "9dc38be6e76ac2d9": "Hledání neodpovídá žádná aplikace.",
   "91d323d2804be1f1": "Zatím tu není žádná Organizace, a proto ani aplikace.",
-  "942f3954475af38b": "Další v Aplikacích",
   "2169c8a2b26b10cc": "Šablony aplikací",
   "079f5d1ed2fd5c3b": "Žádnou šablonu sem zatím nejde přidat.",
   "fb382bd45a325761": "Zpráva se otevře v nové konverzaci, zatím neodeslaná. Ještě ji tam můžete upravit.",
@@ -75,16 +74,17 @@
     ]
   ],
   "f4c20c7563f4e9c9": "Tuto šablonu sem nejde přidat.",
-  "fd7644f367784a8c": "Podívat se na šablonu podrobně",
   "3625049ca3119da9": "Skilly",
+  "bc6f6e02b04d0c7a": "Skilly vaší Organizace jsou teď v Nastavení v části Skilly.",
   "89a3785eaca40d44": "Osobní preference",
+  "9fa4c0bd6f27745b": "Jazyk, tón i vaše vlastní pokyny najdete v Nastavení v části Komunikace agentů.",
   "042b498c58dc4402": "Trezor",
-  "78807d2cfb173b59": "Automatizace",
   "cbc327ef10ca4302": "Načítám aplikace…",
   "fa9f4f605b7c3e60": "Oblíbené",
   "5bb94761835c3a6c": "Ostatní aplikace",
   "15166c1be00d83be": "Nedostupné",
   "f3d098bea18ce46d": "Zpět do Aplikací",
+  "82d9625338708d43": "Otevřít Nastavení",
   "8167a900012a8474": "Začít ze šablony",
   "5506ac47d457ba9f": "Vezměte hotovou aplikaci a agent ji upraví pro vás.",
   "5b92a84232482a68": "Vybrat šablonu níže",
@@ -92,13 +92,18 @@
   "aa5e9d771b0e249f": "Popište běžnými slovy, co potřebujete. Agent s vámi připraví žádost.",
   "a7be7f71abe81a41": "Popište běžnými slovy, co potřebujete. Agent aplikaci navrhne a postaví s vámi.",
   "fafab8f9b22e83da": "Popsat vlastní aplikaci",
-  "397a901219b823bf": "Tady uvidíte, co se agenti naučili o tom, jak s vámi pracovat, a budete to moct změnit. Jazyk, tón i vaše vlastní pokyny najdete v Nastavení v části Komunikace agentů.",
   "4aa0229d97fef38d": "Otevřít Trezor",
-  "41e0744a96dcde05": "Hotové aplikace, ze kterých můžete vyjít. Vybranou přidá agent a přizpůsobí ji vám.",
   "82aba162b8b8fe61": "Šablony se nepodařilo načíst.",
   "394a1166087ce6fd": "Zatím tu nejsou žádné šablony.",
   "1341508f3abd660a": "Hledat šablonu…",
   "9515151c47283de6": "Žádná odpovídající šablona.",
+  "6f1a2aad46aae810": "O šabloně",
+  "e6a8ed9ce64a3493": [
+    "Zobrazit: ",
+    [
+      "picture"
+    ]
+  ],
   "e80ac53c256085a3": "Soubory",
   "3b89afbe41e33667": "Cesta ke složce",
   "4dc325190ba3628c": [
@@ -638,22 +643,31 @@
   "2de51be2fc1a2fd4": "Obsah Prostředí",
   "3f31392dae9d3d59": "Osobní prostor",
   "2d77e1f3a165e728": "Celá Organizace",
-  "169db0d9cbeab763": "Modul osobního prostoru",
-  "a491455b95ca7557": [
-    "Modul Organizace ",
+  "d3e1fbebd3b5d916": [
+    "Připrav nový skill pro můj osobní prostor. Patří do jeho vlastního repozitáře: ",
     [
-      "name"
+      "path"
     ]
   ],
+  "1b650d477f0dc636": [
+    "Připrav nový skill pro Organizaci ",
+    [
+      "name"
+    ],
+    ". Patří do kořenového repozitáře Organizace, ne do modulu: ",
+    [
+      "path"
+    ]
+  ],
+  "9756c1ba4f821048": "Projde tam běžnou kontrolou jako každá jiná změna. Než ho pošleš ke kontrole, ukaž mi, jak bude postupovat.",
+  "96c785f469b942fd": "Co má agent umět:",
+  "1c3502410de7989a": "Nový skill",
   "d8fd37335469ef02": "Jen vaše",
-  "866b8c6faa2c0f50": "Pro každého agenta v tomto Prostředí",
-  "a3239ac923734134": "Hledat skill nebo modul",
-  "0477415c7aa6cdf6": "Co vaši agenti umějí. Čtou to ze souborů vašich Organizací a modulů.",
-  "f0f2cbdd9f5cd78f": "Skilly se nepodařilo načíst.",
-  "bd40393fa258fa7c": "Načítám skilly…",
-  "6e775c39053e3725": "Skilly se nepodařilo znovu načíst, takže to, co vidíte, nemusí být aktuální.",
   "90158c8a1a849c20": "Hledání neodpovídá žádný skill.",
+  "9dff93fcf285c727": "Zatím tu není žádná Organizace, proto tu nejsou ani skilly.",
   "cbbf98c0aa37d681": "Zatím tu nejsou žádné skilly.",
+  "e8f2c3987af653c5": "Tyto skilly se nepodařilo načíst.",
+  "3a8ceb8b09c436a9": "Zeptejte se agenta proč.",
   "de7f446026fe37da": [
     [
       "count",
@@ -685,13 +699,6 @@
         ]
       }
     ]
-  ],
-  "97979066245a093e": [
-    "Zobrazit další (",
-    [
-      "count"
-    ],
-    ")"
   ],
   "7a96310dee454901": [
     [
@@ -725,25 +732,16 @@
       }
     ]
   ],
-  "8bdcf1a4939018c5": "Zpět na Skilly",
-  "0157f2ca0b063755": "Skill",
-  "4d0271a9ea68d905": "Tento skill už tu není, nebo ho nejde přečíst.",
-  "a791a435bbdb4dc7": "Skill se nepodařilo načíst.",
-  "3dcf3b63bfd8cb20": [
-    "Použij skill „",
-    [
-      "name"
-    ],
-    "“ (",
-    [
-      "whose"
-    ],
-    "). Jeho text: ",
+  "89d4ec467b50e01a": [
+    "Jeho text: ",
     [
       "path"
     ]
   ],
-  "7186dd28d1ef83a5": [
+  "4d0271a9ea68d905": "Tento skill už tu není, nebo ho nejde přečíst.",
+  "a791a435bbdb4dc7": "Skill se nepodařilo načíst.",
+  "1b54185267b9c37d": "Jinak má dělat toto:",
+  "7ab1731fbed74453": [
     "Uprav skill „",
     [
       "name"
@@ -752,18 +750,47 @@
     [
       "whose"
     ],
-    "). Jeho text: ",
+    "). ",
     [
-      "path"
+      "text"
     ]
   ],
-  "9538bba2c6d9d2d0": "Než změnu uložíš, ukaž mi, co se v něm změní.",
-  "1b54185267b9c37d": "Jinak má dělat toto:",
-  "c7587385438bfead": "Použít v chatu",
+  "4780e3c0541e38c0": "Úprava projde běžnou kontrolou. Než ji pošleš ke kontrole, ukaž mi, co se v postupu změní.",
+  "4ad577bff3169b8f": [
+    "Navrhni úpravu skillu „",
+    [
+      "name"
+    ],
+    "“ (",
+    [
+      "whose"
+    ],
+    "). ",
+    [
+      "text"
+    ]
+  ],
+  "7dbb0cca21834cb7": "Sám ho neměň. Návrh připrav jako issue v kořenovém repozitáři Organizace pro ty, kdo skill mohou změnit, a nejdřív mi ho ukaž.",
+  "c7587385438bfead": "Použít v Chatu",
   "9429c387b440034f": "Upravit s agentem",
-  "9478276e1ecaf35b": "Tento skill píše samo Lazurio a mění ho se svými aktualizacemi.",
+  "3240b08250cc6614": "Navrhnout úpravu",
+  "b2404a54f6ee58be": [
+    "Použij skill „",
+    [
+      "name"
+    ],
+    "“ (",
+    [
+      "whose"
+    ],
+    "). ",
+    [
+      "text"
+    ]
+  ],
   "cde4298edfcd907f": "Skill má jen svůj popis.",
-  "191d679d77d4fa30": "Soubor",
+  "b973ca2e400e7097": "Mají ho jen vaši agenti.",
+  "534be8fa41c5ac5f": "Má ho každý, kdo čte kořenový repozitář Organizace.",
   "fe9858bd774d0121": [
     "Organizace ",
     [
@@ -800,6 +827,8 @@
   "e8f4ddf8d991842a": "Otevřít prohlídku",
   "0a85b907cb9dc873": "Hotovo",
   "6476f5de3b9ae3e1": "Nehotovo",
+  "4c02f16b971a3b86": "Závazné postupy. Agenti podle nich pracují u všech stejně a každá změna prochází kontrolou.",
+  "f3fcf2e5290cabc3": "Hledat skill",
   "baae238d32303934": "Nenastaveno",
   "76f8d13d24b45532": "Nedokončeno",
   "e0a12e16ac750c91": "Zastavilo se",
