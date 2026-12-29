@@ -20,6 +20,9 @@ import type { Words } from "./words";
 export type FileDropSeams = Readonly<{
   /** The viewer's box: the drag's veil and the upload's status go in it. */
   box: HTMLElement;
+  /** Whether the remote page takes files from here now: not while the view
+   * only shows it (`control`), and then a drag over it says nothing. */
+  takes: () => boolean;
   /** The viewer's token for drops and pastes, null until its socket has
    * one. */
   token: () => string | null;
@@ -167,7 +170,7 @@ export class FileDrop {
   }
 
   private over(event: DragEvent): void {
-    if (!hasFiles(event.dataTransfer)) return;
+    if (!hasFiles(event.dataTransfer) || !this.seams.takes()) return;
     // A drop of files on the view page would open them in the person's own
     // tab: the view takes it.
     event.preventDefault();

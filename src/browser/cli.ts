@@ -51,6 +51,7 @@ import {
   settleSessionBinding,
   type ThreadSession,
   tabHolders,
+  tabOfChat,
   takeTab,
   threadOfSession,
   type WindowSeams,
@@ -130,14 +131,16 @@ browser take <tab id> [--session <name>] [--confirm] [--folder <absolute Folder>
   bindings are left as they are. Their thread sees in its tabs and window
   that this thread took the tab; agent-browser itself does not tell their
   agent, which works in the same tab as you if it goes on in its session.
-  Refused, with nothing changed, when the browser has no such tab, when
-  your session is bound to another open window (take it in another
-  --session, or let go of yours first), or when a holder's agent-browser did
-  not shut down. --json prints {schema: "lazurio.browser-cli.v1", kind:
-  "browser-take", session, targetId, url, title, link, command, taken, from:
-  [{session, thread, running, unverified, taken}], strips: [{strip, label}],
-  viewers}. Exit status: 0 taken (or yours already), 3 described only, 10 no
-  Environment browser, 2 usage, 1 refused or failed.
+  Refused, with nothing changed, when the browser has no such tab, when the
+  running Lazurio Chat (Beta) has the tab in its panel (without --confirm
+  too), when your session is bound to another open window (take it in
+  another --session, or let go of yours first), or when a holder's
+  agent-browser did not shut down. --json prints {schema:
+  "lazurio.browser-cli.v1", kind: "browser-take", session, targetId, url,
+  title, link, command, taken, from: [{session, thread, running, unverified,
+  taken}], strips: [{strip, label}], viewers}. Exit status: 0 taken (or
+  yours already), 3 described only, 10 no Environment browser, 2 usage, 1
+  refused or failed.
 browser link [--session <name> | --url <url>] [--folder <absolute Folder>] [--json]
   The link for the user: with a session, the Launchpad's hand-over to that
   session's tab; with --url, a new tab at that address that nobody holds,
@@ -274,6 +277,8 @@ const text = {
       "The window is open, but agent-browser did not open the address in it.",
     "not-a-tab":
       "The Environment browser has no tab {targetId}. lazurio browser tabs --all lists its tabs with their ids.",
+    "tab-of-chat":
+      "The tab {targetId} is in the panel of the running Lazurio Chat, which controls it: only the browser tools of the Chat's own threads work in it. Nothing was taken. Open the page in a window of your own instead: lazurio browser window --url <address>.",
     "session-busy":
       "Your session {session} has a window of its own, which taking the tab would leave. Take the tab into another session (lazurio browser take {targetId} --session {session}-2), or let go of your window first (lazurio browser done --session {session}). Nothing was taken.",
     "holder-busy":
@@ -427,6 +432,8 @@ const text = {
       "Okno je otevřené, ale agent-browser v něm adresu neotevřel.",
     "not-a-tab":
       "Prohlížeč Prostředí nemá záložku {targetId}. Záložky i s jejich id vypíše lazurio browser tabs --all.",
+    "tab-of-chat":
+      "Záložka {targetId} je v panelu spuštěného Lazurio Chatu a ten ji ovládá: pracují v ní jen nástroje prohlížeče jeho vláken. Nic se nepřevzalo. Stránku si místo toho otevři ve vlastním okně: lazurio browser window --url <adresa>.",
     "session-busy":
       "Tvoje sezení {session} má vlastní okno a převzetím záložky by ho opustilo. Převezmi záložku do jiného sezení (lazurio browser take {targetId} --session {session}-2), nebo nejdřív pusť své okno (lazurio browser done --session {session}). Nic se nepřevzalo.",
     "holder-busy":
@@ -927,7 +934,8 @@ async function openDefault(
  * confirmed it. Without `--confirm` it describes the tab, from whom it is
  * taken, who else keeps it and what happens, and exits `confirm` (3). With
  * it, `takeTab` lets the holders go, binds the session and records the
- * window; its refusals reach the caller's mapping of `BrowserWindowFailure`. */
+ * window; its refusals reach the caller's mapping of `BrowserWindowFailure`.
+ * A tab the running Chat has is refused at once, without `--confirm` too. */
 async function take(
   given: string,
   values: Readonly<{
@@ -1012,6 +1020,8 @@ async function take(
   const believed = own?.unverified === true ? undefined : own;
   if (believed?.targetId === targetId && believed.taken === null)
     return already();
+  if (await tabOfChat(targetId, context.env))
+    throw new BrowserWindowFailure("tab-of-chat");
   // Taking it would leave the session's own open window: never silently.
   if (
     believed?.targetId !== undefined &&
