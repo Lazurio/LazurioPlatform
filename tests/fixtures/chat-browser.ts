@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,8 +40,6 @@ import { freePort } from "./ports";
 export const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -55,10 +52,7 @@ export const chrome: string | null = (() => {
   return null;
 })();
 /** Whether these tests can run here: a Chrome and `openssl`. */
-export const chatBrowserRuns =
-  chrome !== null &&
-  Bun.which("openssl") !== null &&
-  process.platform !== "win32";
+export const chatBrowserRuns = chrome !== null && Bun.which("openssl") !== null;
 
 const host = "workspace.example.lazurio.io";
 export const chat = `https://t3code.${host}`;
@@ -402,7 +396,7 @@ export async function chatBrowser(
       // One DevTools session of a tab sees its frame too.
       "--disable-site-isolation-trials",
       "--disable-features=IsolateOrigins,site-per-process",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },

@@ -147,9 +147,7 @@ test("Buddy GEN4's routes answer, with no sign-in of his own", async () => {
   expect(body.signIn).toEqual({ state: "not-needed" });
 });
 
-const posix = test.skipIf(process.platform === "win32");
-
-posix("Buddy GEN4's names go to ~/Buddy", async () => {
+test("Buddy GEN4's names go to ~/Buddy", async () => {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen4-")));
   try {
     const folder = join(parent, "Lazurio");
@@ -268,116 +266,111 @@ async function until(ready: () => boolean | Promise<boolean>) {
   expect(await ready()).toBe(true);
 }
 
-posix(
-  "the Launchpad's names of Buddy GEN4 are pending exactly while ~/Buddy lags them: a fresh apply settles, a refused one stays pending and is taken up again after a restart",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen4-")));
-    try {
-      const folder = join(parent, "Lazurio");
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-      const recorded = converted();
-      const machine = {
-        ...recorded,
-        entry: {
-          ...(recorded.entry as NonNullable<typeof recorded.entry>),
-          buddyFolder: join(parent, "Buddy"),
+test("the Launchpad's names of Buddy GEN4 are pending exactly while ~/Buddy lags them: a fresh apply settles, a refused one stays pending and is taken up again after a restart", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "buddy-gen4-")));
+  try {
+    const folder = join(parent, "Lazurio");
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+    const recorded = converted();
+    const machine = {
+      ...recorded,
+      entry: {
+        ...(recorded.entry as NonNullable<typeof recorded.entry>),
+        buddyFolder: join(parent, "Buddy"),
+      },
+    };
+    expect(
+      (
+        await initializeMachineFolder(folder, machine, {
+          preset: undefined,
+          locale: "cs",
+          detail: undefined,
+        })
+      ).code,
+    ).toBe(0);
+    const environment = {
+      tools: {
+        home: parent,
+        path: "",
+        platform: process.platform,
+        run: async () => {
+          throw new Error("no tool runs for Buddy GEN4's persona");
         },
-      };
-      expect(
-        (
-          await initializeMachineFolder(folder, machine, {
-            preset: undefined,
-            locale: "cs",
-            detail: undefined,
-          })
-        ).code,
-      ).toBe(0);
-      const environment = {
-        tools: {
-          home: parent,
-          path: "",
-          platform: process.platform,
-          run: async () => {
-            throw new Error("no tool runs for Buddy GEN4's persona");
-          },
-        },
-        env: {},
-      } as unknown as Parameters<typeof buddyPersona>[0];
-      let applies = 0;
-      // The Launchpad's wiring (server.ts) for a converted person.
-      const launchpad = () =>
-        createPersonaSave({
-          home: parent,
-          folder,
-          // Counted once done, so a later start never overlaps an apply.
-          apply: () =>
-            buddyPersona(environment, { folder, apply: true }).finally(() => {
-              applies += 1;
-            }),
-          owed: () => buddyFolderOwed(folder),
-          answerWithinMs: 5_000,
-        });
-      const names = (buddyName: string) => ({
-        buddyName,
-        address: "ty",
-        user: { nominative: "Alena", accusative: "Alenu", dative: "Aleně" },
-        confirm: true,
+      },
+      env: {},
+    } as unknown as Parameters<typeof buddyPersona>[0];
+    let applies = 0;
+    // The Launchpad's wiring (server.ts) for a converted person.
+    const launchpad = () =>
+      createPersonaSave({
+        home: parent,
+        folder,
+        // Counted once done, so a later start never overlaps an apply.
+        apply: () =>
+          buddyPersona(environment, { folder, apply: true }).finally(() => {
+            applies += 1;
+          }),
+        owed: () => buddyFolderOwed(folder),
+        answerWithinMs: 5_000,
       });
-      // A fresh home: nothing pending.
-      const first = launchpad();
-      expect((await first.read())?.pending ?? false).toBe(false);
-      const saved = await first.save(names("Bertík"), null);
-      expect(saved.kind).toBe("persona");
-      expect(saved.kind === "persona" && saved.applied.state).toBe("applied");
-      expect((await first.read())?.pending).toBe(false);
-      const settled = applies;
-      await first.read();
-      await first.read();
-      expect(applies).toBe(settled);
-      expect(
-        await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
-      ).toContain("Jsi Bertík, Buddy");
-      // A CLAUDE.md in ~/Buddy refuses the next write: the names are saved,
-      // pending, and his instructions keep the last ones.
-      await writeFile(join(parent, "Buddy", "CLAUDE.md"), "# mine\n");
-      const revision = (await first.read())?.revision ?? null;
-      const refused = await first.save(names("Rexík"), revision);
-      expect(refused.kind === "persona" && refused.applied.state).toBe(
-        "failed",
-      );
-      expect((await first.read())?.pending).toBe(true);
-      // The confirmed names are not in place: meeting and gate stay open.
-      expect(namesConfirmed(await first.read(), true)).toBe(false);
-      first.close();
-      // After a restart with the folder still refused, the Launchpad finds
-      // the names owed, tries again, and keeps meeting and gate open.
-      const stillRefused = launchpad();
-      const tried = applies;
-      expect((await stillRefused.read())?.pending).toBe(true);
-      await until(async () => applies > tried);
-      expect((await stillRefused.read())?.pending).toBe(true);
-      expect(namesConfirmed(await stillRefused.read(), true)).toBe(false);
-      stillRefused.close();
-      // Once the folder takes them, the next start settles: in place, and
-      // the confirmation counts.
-      await rm(join(parent, "Buddy", "CLAUDE.md"));
-      const restarted = launchpad();
-      const before = applies;
-      expect((await restarted.read())?.pending).toBe(true);
-      await until(async () => applies > before);
-      await until(async () => (await restarted.read())?.pending === false);
-      expect(namesConfirmed(await restarted.read(), true)).toBe(true);
-      expect(
-        await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
-      ).toContain("Jsi Rexík, Buddy");
-      restarted.close();
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    const names = (buddyName: string) => ({
+      buddyName,
+      address: "ty",
+      user: { nominative: "Alena", accusative: "Alenu", dative: "Aleně" },
+      confirm: true,
+    });
+    // A fresh home: nothing pending.
+    const first = launchpad();
+    expect((await first.read())?.pending ?? false).toBe(false);
+    const saved = await first.save(names("Bertík"), null);
+    expect(saved.kind).toBe("persona");
+    expect(saved.kind === "persona" && saved.applied.state).toBe("applied");
+    expect((await first.read())?.pending).toBe(false);
+    const settled = applies;
+    await first.read();
+    await first.read();
+    expect(applies).toBe(settled);
+    expect(
+      await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
+    ).toContain("Jsi Bertík, Buddy");
+    // A CLAUDE.md in ~/Buddy refuses the next write: the names are saved,
+    // pending, and his instructions keep the last ones.
+    await writeFile(join(parent, "Buddy", "CLAUDE.md"), "# mine\n");
+    const revision = (await first.read())?.revision ?? null;
+    const refused = await first.save(names("Rexík"), revision);
+    expect(refused.kind === "persona" && refused.applied.state).toBe("failed");
+    expect((await first.read())?.pending).toBe(true);
+    // The confirmed names are not in place: meeting and gate stay open.
+    expect(namesConfirmed(await first.read(), true)).toBe(false);
+    first.close();
+    // After a restart with the folder still refused, the Launchpad finds
+    // the names owed, tries again, and keeps meeting and gate open.
+    const stillRefused = launchpad();
+    const tried = applies;
+    expect((await stillRefused.read())?.pending).toBe(true);
+    await until(async () => applies > tried);
+    expect((await stillRefused.read())?.pending).toBe(true);
+    expect(namesConfirmed(await stillRefused.read(), true)).toBe(false);
+    stillRefused.close();
+    // Once the folder takes them, the next start settles: in place, and
+    // the confirmation counts.
+    await rm(join(parent, "Buddy", "CLAUDE.md"));
+    const restarted = launchpad();
+    const before = applies;
+    expect((await restarted.read())?.pending).toBe(true);
+    await until(async () => applies > before);
+    await until(async () => (await restarted.read())?.pending === false);
+    expect(namesConfirmed(await restarted.read(), true)).toBe(true);
+    expect(
+      await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
+    ).toContain("Jsi Rexík, Buddy");
+    restarted.close();
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 test("Buddy GEN4's meeting and gate stay incomplete while his confirmed names are owed to ~/Buddy", () => {
   const persona = (confirmed: boolean, pending: boolean) => ({

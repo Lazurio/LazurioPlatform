@@ -39,7 +39,6 @@ import { freePort } from "./fixtures/ports";
 
 const cs = messages("cs");
 const en = messages("en");
-const posixTest = test.skipIf(process.platform === "win32");
 const videos = join(import.meta.dir, "..", "src", "launchpad", "videos");
 const sha256 = (bytes: Uint8Array) =>
   createHash("sha256").update(bytes).digest("hex");
@@ -414,103 +413,91 @@ async function rangeAnswers(
   }
 }
 
-posixTest(
-  "the route answers byte ranges: 206 with the bytes asked, 416 past the end, 200 for the whole file or another version, 304 for a current copy",
-  async () => {
-    const server = Bun.serve({
-      port: 0,
-      hostname: "127.0.0.1",
-      routes: guideVideoRoutes,
-      fetch: () => new Response("not-found", { status: 404 }),
-    });
-    try {
-      const base = `http://127.0.0.1:${server.port}`;
-      await rangeAnswers((path, headers = {}) =>
-        fetch(`${base}${path}`, { headers }),
-      );
-      // HEAD: the same headers, no body; another method: 405.
-      const head = await fetch(`${base}/videos/vault-bitwarden-cs.mp4`, {
-        method: "HEAD",
-        headers: { range: "bytes=0-99" },
-      });
-      expect(head.status).toBe(206);
-      expect(head.headers.get("content-length")).toBe("100");
-      const post = await fetch(`${base}/videos/vault-bitwarden-cs.mp4`, {
-        method: "POST",
-      });
-      expect(post.status).toBe(405);
-      expect(post.headers.get("allow")).toBe("GET, HEAD");
-    } finally {
-      server.stop(true);
-    }
-  },
-  30_000,
-);
-
-posixTest(
-  "locally the Launchpad serves the videos without the token, as the page",
-  async () => {
-    await folderFixture(async (folder) => {
-      const app = await startLaunchpad(folder);
-      const session = new URL(app.url);
-      try {
-        await rangeAnswers((path, headers = {}) =>
-          fetch(new URL(path, session), { headers }),
-        );
-      } finally {
-        await app.close();
-      }
-    });
-  },
-  30_000,
-);
-
-posixTest(
-  "hosted, only after the gateway's admission, with the byte range intact",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "launchpad-video-")),
+test("the route answers byte ranges: 206 with the bytes asked, 416 past the end, 200 for the whole file or another version, 304 for a current copy", async () => {
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    routes: guideVideoRoutes,
+    fetch: () => new Response("not-found", { status: 404 }),
+  });
+  try {
+    const base = `http://127.0.0.1:${server.port}`;
+    await rangeAnswers((path, headers = {}) =>
+      fetch(`${base}${path}`, { headers }),
     );
-    const folder = join(parent, "Lazurio");
-    await mkdir(folder, { mode: 0o700 });
-    await mkdir(join(folder, "organizations"), { mode: 0o755 });
-    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-    const port = freePort();
-    const preset = "hosted-organization-personal";
-    await initializeHandoverFolder(folder, {
-      preset,
-      machine: organizationWithEntry(port),
-      profile: presetProfile(preset, executionOs(process.platform), {
-        locale: "cs",
-      }),
+    // HEAD: the same headers, no body; another method: 405.
+    const head = await fetch(`${base}/videos/vault-bitwarden-cs.mp4`, {
+      method: "HEAD",
+      headers: { range: "bytes=0-99" },
     });
-    const app = await startLaunchpad(folder, undefined, undefined, undefined, {
-      fetcher: async (_url, init) =>
-        new Headers(init.headers).get("cookie") ===
-        "__Secure-lazurio-workspace=valid"
-          ? new Response("ok")
-          : new Response("no", { status: 401 }),
+    expect(head.status).toBe(206);
+    expect(head.headers.get("content-length")).toBe("100");
+    const post = await fetch(`${base}/videos/vault-bitwarden-cs.mp4`, {
+      method: "POST",
     });
-    const base = `http://127.0.0.1:${port}`;
-    const host = "launchpad.workspace.example.lazurio.io";
-    const valid = { host, cookie: "__Secure-lazurio-workspace=valid" };
+    expect(post.status).toBe(405);
+    expect(post.headers.get("allow")).toBe("GET, HEAD");
+  } finally {
+    server.stop(true);
+  }
+}, 30_000);
+
+test("locally the Launchpad serves the videos without the token, as the page", async () => {
+  await folderFixture(async (folder) => {
+    const app = await startLaunchpad(folder);
+    const session = new URL(app.url);
     try {
-      const path = `${base}/videos/vault-bitwarden-cs.mp4`;
-      expect((await fetch(path, { headers: { host } })).status).toBe(401);
-      expect(
-        (
-          await fetch(path, {
-            headers: { host, cookie: "__Secure-lazurio-workspace=forged" },
-          })
-        ).status,
-      ).toBe(401);
-      await rangeAnswers((asked, headers = {}) =>
-        fetch(`${base}${asked}`, { headers: { ...valid, ...headers } }),
+      await rangeAnswers((path, headers = {}) =>
+        fetch(new URL(path, session), { headers }),
       );
     } finally {
       await app.close();
-      await rm(parent, { recursive: true, force: true });
     }
-  },
-  30_000,
-);
+  });
+}, 30_000);
+
+test("hosted, only after the gateway's admission, with the byte range intact", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "launchpad-video-")),
+  );
+  const folder = join(parent, "Lazurio");
+  await mkdir(folder, { mode: 0o700 });
+  await mkdir(join(folder, "organizations"), { mode: 0o755 });
+  await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+  const port = freePort();
+  const preset = "hosted-organization-personal";
+  await initializeHandoverFolder(folder, {
+    preset,
+    machine: organizationWithEntry(port),
+    profile: presetProfile(preset, executionOs(process.platform), {
+      locale: "cs",
+    }),
+  });
+  const app = await startLaunchpad(folder, undefined, undefined, undefined, {
+    fetcher: async (_url, init) =>
+      new Headers(init.headers).get("cookie") ===
+      "__Secure-lazurio-workspace=valid"
+        ? new Response("ok")
+        : new Response("no", { status: 401 }),
+  });
+  const base = `http://127.0.0.1:${port}`;
+  const host = "launchpad.workspace.example.lazurio.io";
+  const valid = { host, cookie: "__Secure-lazurio-workspace=valid" };
+  try {
+    const path = `${base}/videos/vault-bitwarden-cs.mp4`;
+    expect((await fetch(path, { headers: { host } })).status).toBe(401);
+    expect(
+      (
+        await fetch(path, {
+          headers: { host, cookie: "__Secure-lazurio-workspace=forged" },
+        })
+      ).status,
+    ).toBe(401);
+    await rangeAnswers((asked, headers = {}) =>
+      fetch(`${base}${asked}`, { headers: { ...valid, ...headers } }),
+    );
+  } finally {
+    await app.close();
+    await rm(parent, { recursive: true, force: true });
+  }
+}, 30_000);

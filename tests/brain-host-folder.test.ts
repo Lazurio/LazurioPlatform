@@ -19,37 +19,34 @@ afterEach(async () => {
   root = undefined;
 });
 
-test.skipIf(process.platform !== "linux")(
-  "a hosted Personal Folder with a change in flight is folder-unreadable, and supported again once it is done",
-  async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), "brain-host-")));
-    const home = join(root, "home");
-    const folder = join(home, "Lazurio");
-    await mkdir(home, { mode: 0o700 });
-    await mkdir(folder, { mode: 0o700 });
-    await mkdir(join(folder, "organizations"), { mode: 0o700 });
-    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-    await initializeMachineFolder(folder, binding(personal), {
-      preset: undefined,
-      locale: undefined,
-      detail: undefined,
-    });
-    const host = processBrainHost({
-      hostedFolder: async () => folder,
-      env: { HOME: home, PATH: process.env.PATH },
-      platform: "linux",
-      run: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
-      service: async () => ({ exitCode: 0, stdout: "" }),
-    });
-    expect(await host.context()).toEqual({ kind: "supported" });
-    // A change in flight: its transaction is there while the refresh writes.
-    const transaction = join(folder, ".lazurio", "transaction");
-    await mkdir(transaction, { mode: 0o700 });
-    expect(await host.context()).toEqual({
-      kind: "unsupported",
-      reason: "folder-unreadable",
-    });
-    await rm(transaction, { recursive: true });
-    expect(await host.context()).toEqual({ kind: "supported" });
-  },
-);
+test("a hosted Personal Folder with a change in flight is folder-unreadable, and supported again once it is done", async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "brain-host-")));
+  const home = join(root, "home");
+  const folder = join(home, "Lazurio");
+  await mkdir(home, { mode: 0o700 });
+  await mkdir(folder, { mode: 0o700 });
+  await mkdir(join(folder, "organizations"), { mode: 0o700 });
+  await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+  await initializeMachineFolder(folder, binding(personal), {
+    preset: undefined,
+    locale: undefined,
+    detail: undefined,
+  });
+  const host = processBrainHost({
+    hostedFolder: async () => folder,
+    env: { HOME: home, PATH: process.env.PATH },
+    platform: "linux",
+    run: async () => ({ exitCode: 0, stdout: "", stderr: "" }),
+    service: async () => ({ exitCode: 0, stdout: "" }),
+  });
+  expect(await host.context()).toEqual({ kind: "supported" });
+  // A change in flight: its transaction is there while the refresh writes.
+  const transaction = join(folder, ".lazurio", "transaction");
+  await mkdir(transaction, { mode: 0o700 });
+  expect(await host.context()).toEqual({
+    kind: "unsupported",
+    reason: "folder-unreadable",
+  });
+  await rm(transaction, { recursive: true });
+  expect(await host.context()).toEqual({ kind: "supported" });
+});

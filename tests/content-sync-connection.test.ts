@@ -29,11 +29,8 @@ import { runChild } from "./fixtures/run-child";
 // One SSH connection per synchronization (docs/content-sync.md, "One
 // connection"): the product's own git and ssh commands over an `ssh` on PATH
 // that stands in for GitHub, and once over a real OpenSSH client and server.
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
 const sshd = "/usr/sbin/sshd";
-const opensshTest = test.skipIf(
-  !["darwin", "linux"].includes(process.platform) || !existsSync(sshd),
-);
+const opensshTest = test.skipIf(!existsSync(sshd));
 
 let world: World | undefined;
 const after: (() => Promise<void>)[] = [];
@@ -233,218 +230,172 @@ const current = (count: number) => ({
 const socketOf = (line: string | undefined) =>
   /ControlPath=(\S+)/.exec(line ?? "")?.[1] as string;
 
-posixTest(
-  "a run opens one connection for all its repositories, with the person's own host key checking, and leaves nothing behind",
-  async () => {
-    world = await createWorld();
-    const { folder, root } = await organization(world, 3);
-    const commit = await advance(world, "m1");
-    const ssh = await standIn(world, "works");
-    expect(await answers(folder, hostOf(world, ssh.path))).toEqual({
-      ...current(3),
-      "workspace/m1": "fast-forwarded",
-    });
-    expect(
-      await ok([
-        "git",
-        "-C",
-        join(root, "workspace", "m1"),
-        "rev-parse",
-        "HEAD",
-      ]),
-    ).toBe(commit);
-    const calls = await ssh.calls();
-    expect(calls.masters).toHaveLength(1);
-    // Four heads and one fetch. Even the fetch checks the configuration
-    // again: it may have changed since reading the head.
-    expect(calls.configuration).toHaveLength(5);
-    expect(calls.own).toHaveLength(0);
-    expect(calls.shared).toHaveLength(5);
-    const socket = socketOf(calls.masters[0]);
-    // Below macOS's 104 bytes with the suffix ssh binds it under first.
-    expect(`${socket}.0123456789abcdef`.length).toBeLessThan(104);
-    expect(calls.shared.every((line) => socketOf(line) === socket)).toBe(true);
-    expect(existsSync(dirname(socket))).toBe(false);
-    // Nothing about host keys is said, so the configuration decides.
-    for (const line of [...calls.masters, ...calls.shared]) {
-      expect(line).toContain("BatchMode=yes");
-      expect(line).not.toMatch(/HostKey|KnownHosts/i);
-    }
-  },
-  60_000,
-);
+test("a run opens one connection for all its repositories, with the person's own host key checking, and leaves nothing behind", async () => {
+  world = await createWorld();
+  const { folder, root } = await organization(world, 3);
+  const commit = await advance(world, "m1");
+  const ssh = await standIn(world, "works");
+  expect(await answers(folder, hostOf(world, ssh.path))).toEqual({
+    ...current(3),
+    "workspace/m1": "fast-forwarded",
+  });
+  expect(
+    await ok(["git", "-C", join(root, "workspace", "m1"), "rev-parse", "HEAD"]),
+  ).toBe(commit);
+  const calls = await ssh.calls();
+  expect(calls.masters).toHaveLength(1);
+  // Four heads and one fetch. Even the fetch checks the configuration
+  // again: it may have changed since reading the head.
+  expect(calls.configuration).toHaveLength(5);
+  expect(calls.own).toHaveLength(0);
+  expect(calls.shared).toHaveLength(5);
+  const socket = socketOf(calls.masters[0]);
+  // Below macOS's 104 bytes with the suffix ssh binds it under first.
+  expect(`${socket}.0123456789abcdef`.length).toBeLessThan(104);
+  expect(calls.shared.every((line) => socketOf(line) === socket)).toBe(true);
+  expect(existsSync(dirname(socket))).toBe(false);
+  // Nothing about host keys is said, so the configuration decides.
+  for (const line of [...calls.masters, ...calls.shared]) {
+    expect(line).toContain("BatchMode=yes");
+    expect(line).not.toMatch(/HostKey|KnownHosts/i);
+  }
+}, 60_000);
 
-posixTest(
-  "a shared connection that breaks, whatever its words, is never an answer about a repository",
-  async () => {
-    world = await createWorld();
-    const { folder } = await organization(world, 3);
-    const ssh = await standIn(world, "broken");
-    expect(await answers(folder, hostOf(world, ssh.path))).toEqual(current(3));
-    expect((await ssh.calls()).own).toHaveLength(4);
-  },
-  60_000,
-);
+test("a shared connection that breaks, whatever its words, is never an answer about a repository", async () => {
+  world = await createWorld();
+  const { folder } = await organization(world, 3);
+  const ssh = await standIn(world, "broken");
+  expect(await answers(folder, hostOf(world, ssh.path))).toEqual(current(3));
+  expect((await ssh.calls()).own).toHaveLength(4);
+}, 60_000);
 
-posixTest(
-  "after a command that only its own connection carried, nothing more goes over the shared one",
-  async () => {
-    world = await createWorld();
-    const { folder } = await organization(world, 3);
-    const ssh = await standIn(world, "broken");
-    expect(
-      await answers(folder, hostOf(world, ssh.path), { concurrency: 1 }),
-    ).toEqual(current(3));
-    expect((await ssh.calls()).shared).toHaveLength(1);
-  },
-  60_000,
-);
+test("after a command that only its own connection carried, nothing more goes over the shared one", async () => {
+  world = await createWorld();
+  const { folder } = await organization(world, 3);
+  const ssh = await standIn(world, "broken");
+  expect(
+    await answers(folder, hostOf(world, ssh.path), { concurrency: 1 }),
+  ).toEqual(current(3));
+  expect((await ssh.calls()).shared).toHaveLength(1);
+}, 60_000);
 
-posixTest(
-  "one repository's refused access stays that repository's, asked on its own connection, and the others keep the shared one",
-  async () => {
-    world = await createWorld();
-    const { folder } = await organization(world, 3);
-    await rm(join(world.remotes, "Alpha", "m0.git"), { recursive: true });
-    const ssh = await standIn(world, "works");
-    expect(
-      await answers(folder, hostOf(world, ssh.path), { concurrency: 1 }),
-    ).toEqual({
-      ...current(3),
-      "workspace/m0": "denied:repository-denied",
-    });
-    const calls = await ssh.calls();
-    expect(calls.shared).toHaveLength(4);
-    expect(calls.own).toHaveLength(1);
-  },
-  60_000,
-);
+test("one repository's refused access stays that repository's, asked on its own connection, and the others keep the shared one", async () => {
+  world = await createWorld();
+  const { folder } = await organization(world, 3);
+  await rm(join(world.remotes, "Alpha", "m0.git"), { recursive: true });
+  const ssh = await standIn(world, "works");
+  expect(
+    await answers(folder, hostOf(world, ssh.path), { concurrency: 1 }),
+  ).toEqual({
+    ...current(3),
+    "workspace/m0": "denied:repository-denied",
+  });
+  const calls = await ssh.calls();
+  expect(calls.shared).toHaveLength(4);
+  expect(calls.own).toHaveLength(1);
+}, 60_000);
 
-posixTest(
-  "a session that never answers leaves time to ask on its own connection",
-  async () => {
-    world = await createWorld();
-    const { folder } = await organization(world, 2);
-    const ssh = await standIn(world, "silent");
-    expect(
-      await answers(folder, hostOf(world, ssh.path), { timeoutMs: 8_000 }),
-    ).toEqual(current(2));
-  },
-  60_000,
-);
+test("a session that never answers leaves time to ask on its own connection", async () => {
+  world = await createWorld();
+  const { folder } = await organization(world, 2);
+  const ssh = await standIn(world, "silent");
+  expect(
+    await answers(folder, hostOf(world, ssh.path), { timeoutMs: 8_000 }),
+  ).toEqual(current(2));
+}, 60_000);
 
-posixTest(
-  "a master that cannot be made leaves every repository its own connection",
-  async () => {
-    world = await createWorld();
-    const { folder } = await organization(world, 2);
-    const ssh = await standIn(world, "unmade");
-    expect(await answers(folder, hostOf(world, ssh.path))).toEqual(current(2));
-    const calls = await ssh.calls();
-    expect(calls.masters).toHaveLength(1);
-    expect(calls.shared).toHaveLength(0);
-    expect(calls.own).toHaveLength(3);
-    expect(existsSync(dirname(socketOf(calls.masters[0])))).toBe(false);
-  },
-  60_000,
-);
+test("a master that cannot be made leaves every repository its own connection", async () => {
+  world = await createWorld();
+  const { folder } = await organization(world, 2);
+  const ssh = await standIn(world, "unmade");
+  expect(await answers(folder, hostOf(world, ssh.path))).toEqual(current(2));
+  const calls = await ssh.calls();
+  expect(calls.masters).toHaveLength(1);
+  expect(calls.shared).toHaveLength(0);
+  expect(calls.own).toHaveLength(3);
+  expect(existsSync(dirname(socketOf(calls.masters[0])))).toBe(false);
+}, 60_000);
 
 for (const [mode, answer] of [
   ["refused", "denied:repository-denied"],
   ["unanswered", "unavailable:remote-unavailable"],
 ] as const)
-  posixTest(
-    `a sign-in that is ${mode} is the root's answer, asked for once, as with its own connection`,
-    async () => {
-      world = await createWorld();
-      const { folder } = await organization(world, 2);
-      const ssh = await standIn(world, mode);
-      const started = Date.now();
-      expect(
-        await answers(folder, hostOf(world, ssh.path), { timeoutMs: 3_000 }),
-      ).toEqual({ ".": answer });
-      expect(Date.now() - started).toBeLessThan(8_000);
-      const calls = await ssh.calls();
-      expect(calls.masters).toHaveLength(1);
-      expect(calls.shared).toHaveLength(0);
-      expect(calls.own).toHaveLength(0);
-      expect(existsSync(dirname(socketOf(calls.masters[0])))).toBe(false);
+  test(`a sign-in that is ${mode} is the root's answer, asked for once, as with its own connection`, async () => {
+    world = await createWorld();
+    const { folder } = await organization(world, 2);
+    const ssh = await standIn(world, mode);
+    const started = Date.now();
+    expect(
+      await answers(folder, hostOf(world, ssh.path), { timeoutMs: 3_000 }),
+    ).toEqual({ ".": answer });
+    expect(Date.now() - started).toBeLessThan(8_000);
+    const calls = await ssh.calls();
+    expect(calls.masters).toHaveLength(1);
+    expect(calls.shared).toHaveLength(0);
+    expect(calls.own).toHaveLength(0);
+    expect(existsSync(dirname(socketOf(calls.masters[0])))).toBe(false);
+  }, 60_000);
+
+test("a connection lost under the root ends the run as its own connection would, without a second sign-in", async () => {
+  world = await createWorld();
+  const { folder } = await organization(world, 2);
+  const ssh = await standIn(world, "lost");
+  expect(await answers(folder, hostOf(world, ssh.path))).toEqual({
+    ".": "unavailable:remote-unavailable",
+  });
+  const calls = await ssh.calls();
+  expect(calls.masters).toHaveLength(1);
+  expect(calls.own).toHaveLength(0);
+}, 60_000);
+
+test("a root GitHub does not show is denied without a second sign-in", async () => {
+  world = await createWorld();
+  const { folder } = await organization(world, 2);
+  await rm(join(world.remotes, "Alpha", "alpha_GEN3.git"), {
+    recursive: true,
+  });
+  const ssh = await standIn(world, "works");
+  expect(await answers(folder, hostOf(world, ssh.path))).toEqual({
+    ".": "denied:repository-denied",
+  });
+  const calls = await ssh.calls();
+  expect(calls.masters).toHaveLength(1);
+  expect(calls.shared).toHaveLength(1);
+  expect(calls.own).toHaveLength(0);
+}, 60_000);
+
+test("each command uses its own connection if its SSH settings differ or cannot be checked", async () => {
+  world = await createWorld();
+  const ssh = await standIn(world, "works");
+  const connection = sharedConnection({
+    path: ssh.path,
+    env: { PATH: ssh.path },
+    run: async (argv, timeout, env, options) => {
+      if (options?.cwd === world?.home) return "timeout";
+      if (options?.cwd === world?.remotes) throw new Error("no ssh");
+      return runTool(argv, timeout, env, options);
     },
-    60_000,
-  );
-
-posixTest(
-  "a connection lost under the root ends the run as its own connection would, without a second sign-in",
-  async () => {
-    world = await createWorld();
-    const { folder } = await organization(world, 2);
-    const ssh = await standIn(world, "lost");
-    expect(await answers(folder, hostOf(world, ssh.path))).toEqual({
-      ".": "unavailable:remote-unavailable",
-    });
-    const calls = await ssh.calls();
-    expect(calls.masters).toHaveLength(1);
-    expect(calls.own).toHaveLength(0);
-  },
-  60_000,
-);
-
-posixTest(
-  "a root GitHub does not show is denied without a second sign-in",
-  async () => {
-    world = await createWorld();
-    const { folder } = await organization(world, 2);
-    await rm(join(world.remotes, "Alpha", "alpha_GEN3.git"), {
-      recursive: true,
-    });
-    const ssh = await standIn(world, "works");
-    expect(await answers(folder, hostOf(world, ssh.path))).toEqual({
-      ".": "denied:repository-denied",
-    });
-    const calls = await ssh.calls();
-    expect(calls.masters).toHaveLength(1);
-    expect(calls.shared).toHaveLength(1);
-    expect(calls.own).toHaveLength(0);
-  },
-  60_000,
-);
-
-posixTest(
-  "each command uses its own connection if its SSH settings differ or cannot be checked",
-  async () => {
-    world = await createWorld();
-    const ssh = await standIn(world, "works");
-    const connection = sharedConnection({
-      path: ssh.path,
-      env: { PATH: ssh.path },
-      run: async (argv, timeout, env, options) => {
-        if (options?.cwd === world?.home) return "timeout";
-        if (options?.cwd === world?.remotes) throw new Error("no ssh");
-        return runTool(argv, timeout, env, options);
-      },
-    });
-    after.push(() => connection.close());
-    const use = (dir: string) => connection.way(dir, 5_000);
-    const settings = join(world.root, "ssh.configuration");
-    const original = await readFile(settings, "utf8");
-    const opened = await use(world.root);
-    if (opened.kind !== "session") throw new Error("expected a shared session");
-    for (const change of [
-      "identityfile /keys/other",
-      "controlpath /other/socket",
-      "stricthostkeychecking yes",
-    ]) {
-      await writeFile(settings, `${original}${change}\n`);
-      expect(await use(world.root)).toEqual({ kind: "own" });
-    }
-    await writeFile(settings, original);
-    expect(await use(world.home)).toEqual({ kind: "own" });
-    expect(await use(world.remotes)).toEqual({ kind: "own" });
-    expect(await use(world.root)).toEqual({ ...opened, opener: false });
-    expect((await ssh.calls()).masters).toHaveLength(1);
-  },
-  30_000,
-);
+  });
+  after.push(() => connection.close());
+  const use = (dir: string) => connection.way(dir, 5_000);
+  const settings = join(world.root, "ssh.configuration");
+  const original = await readFile(settings, "utf8");
+  const opened = await use(world.root);
+  if (opened.kind !== "session") throw new Error("expected a shared session");
+  for (const change of [
+    "identityfile /keys/other",
+    "controlpath /other/socket",
+    "stricthostkeychecking yes",
+  ]) {
+    await writeFile(settings, `${original}${change}\n`);
+    expect(await use(world.root)).toEqual({ kind: "own" });
+  }
+  await writeFile(settings, original);
+  expect(await use(world.home)).toEqual({ kind: "own" });
+  expect(await use(world.remotes)).toEqual({ kind: "own" });
+  expect(await use(world.root)).toEqual({ ...opened, opener: false });
+  expect((await ssh.calls()).masters).toHaveLength(1);
+}, 30_000);
 
 for (const [name, configuration, env] of [
   [
@@ -483,120 +434,99 @@ for (const [name, configuration, env] of [
     { SSH_SK_PROVIDER: "./provider" },
   ],
 ] as const)
-  posixTest(
-    `the person's own configuration with ${name} is left to them`,
-    async () => {
-      world = await createWorld();
-      const { folder } = await organization(world, 2);
-      const ssh = await standIn(world, "works", configuration);
-      expect(await answers(folder, hostOf(world, ssh.path, env))).toEqual(
-        current(2),
-      );
-      const calls = await ssh.calls();
-      expect(calls.masters).toHaveLength(0);
-      expect(calls.shared).toHaveLength(0);
-      expect(calls.own).toHaveLength(3);
-    },
-    60_000,
-  );
-
-posixTest(
-  "GIT_SSH_COMMAND, GIT_SSH, core.sshCommand, another place behind the origin and a run of one repository share nothing",
-  async () => {
+  test(`the person's own configuration with ${name} is left to them`, async () => {
     world = await createWorld();
-    const { folder, root } = await organization(world, 1);
-    const ssh = await standIn(world, "works");
-    const command = join(world.root, "bin", "ssh");
-    for (const env of [
-      { GIT_SSH_COMMAND: command },
-      { GIT_SSH: command },
-      // The world's own `insteadOf`: the origin is a path on this disk.
-      { ...world.gitEnv },
-    ])
-      expect(await answers(folder, hostOf(world, ssh.path, env))).toEqual(
-        current(1),
-      );
-    expect(
-      await answers(folder, hostOf(world, ssh.path), {
-        organization: "Alpha",
-        repository: ".",
-      }),
-    ).toEqual({ ".": "current" });
-    // Even an explicit "ssh" opts out, although it names the same program.
-    for (const [checkout, value] of [
-      [root, "ssh"],
-      [join(root, "workspace", "m0"), `${command} -4`],
-    ] as const)
-      await ok(["git", "-C", checkout, "config", "core.sshCommand", value]);
-    expect(await answers(folder, hostOf(world, ssh.path))).toEqual(current(1));
+    const { folder } = await organization(world, 2);
+    const ssh = await standIn(world, "works", configuration);
+    expect(await answers(folder, hostOf(world, ssh.path, env))).toEqual(
+      current(2),
+    );
     const calls = await ssh.calls();
-    expect(calls.configuration).toHaveLength(0);
     expect(calls.masters).toHaveLength(0);
     expect(calls.shared).toHaveLength(0);
-  },
-  60_000,
-);
+    expect(calls.own).toHaveLength(3);
+  }, 60_000);
 
-posixTest(
-  "a failed read of core.sshCommand does not authorize the default SSH command",
-  async () => {
-    world = await createWorld();
-    const { root } = await organization(world, 1);
-    const ssh = await standIn(world, "works");
-    const git = processContentGit({
-      path: ssh.path,
-      home: world.home,
-      env: {},
-      run: async (argv, timeout, env, options) =>
-        argv.includes("core.sshCommand")
-          ? "timeout"
-          : runTool(argv, timeout, env, options),
-    });
-    const connection = git.shareConnection?.();
-    if (!connection) throw new Error("Missing connection");
-    after.push(() => connection.close());
-    expect(
-      await git.remoteHead(
-        root,
-        { kind: "account", connection },
-        "main",
-        5_000,
-      ),
-    ).toEqual({ kind: "failed" });
-    expect(await ssh.calls()).toEqual({
-      configuration: [],
-      masters: [],
-      shared: [],
-      own: [],
-    });
-  },
-  30_000,
-);
+test("GIT_SSH_COMMAND, GIT_SSH, core.sshCommand, another place behind the origin and a run of one repository share nothing", async () => {
+  world = await createWorld();
+  const { folder, root } = await organization(world, 1);
+  const ssh = await standIn(world, "works");
+  const command = join(world.root, "bin", "ssh");
+  for (const env of [
+    { GIT_SSH_COMMAND: command },
+    { GIT_SSH: command },
+    // The world's own `insteadOf`: the origin is a path on this disk.
+    { ...world.gitEnv },
+  ])
+    expect(await answers(folder, hostOf(world, ssh.path, env))).toEqual(
+      current(1),
+    );
+  expect(
+    await answers(folder, hostOf(world, ssh.path), {
+      organization: "Alpha",
+      repository: ".",
+    }),
+  ).toEqual({ ".": "current" });
+  // Even an explicit "ssh" opts out, although it names the same program.
+  for (const [checkout, value] of [
+    [root, "ssh"],
+    [join(root, "workspace", "m0"), `${command} -4`],
+  ] as const)
+    await ok(["git", "-C", checkout, "config", "core.sshCommand", value]);
+  expect(await answers(folder, hostOf(world, ssh.path))).toEqual(current(1));
+  const calls = await ssh.calls();
+  expect(calls.configuration).toHaveLength(0);
+  expect(calls.masters).toHaveLength(0);
+  expect(calls.shared).toHaveLength(0);
+}, 60_000);
 
-posixTest(
-  "eight repositories at once over the shared connection, four without it",
-  async () => {
-    world = await createWorld();
-    const { folder } = await organization(world, 10);
-    const ssh = await standIn(world, "works");
-    const atOnce = async (env: Record<string, string>) => {
-      let running = 0;
-      let most = 0;
-      await answers(folder, hostOf(world as World, ssh.path, env), {
-        onProgress: ({ step }: SyncProgress) => {
-          if (step === "checking") most = Math.max(most, ++running);
-          if (step === "done") running--;
-        },
-      });
-      return most;
-    };
-    expect(await atOnce({})).toBe(8);
-    expect(
-      await atOnce({ GIT_SSH_COMMAND: join(world.root, "bin", "ssh") }),
-    ).toBe(4);
-  },
-  60_000,
-);
+test("a failed read of core.sshCommand does not authorize the default SSH command", async () => {
+  world = await createWorld();
+  const { root } = await organization(world, 1);
+  const ssh = await standIn(world, "works");
+  const git = processContentGit({
+    path: ssh.path,
+    home: world.home,
+    env: {},
+    run: async (argv, timeout, env, options) =>
+      argv.includes("core.sshCommand")
+        ? "timeout"
+        : runTool(argv, timeout, env, options),
+  });
+  const connection = git.shareConnection?.();
+  if (!connection) throw new Error("Missing connection");
+  after.push(() => connection.close());
+  expect(
+    await git.remoteHead(root, { kind: "account", connection }, "main", 5_000),
+  ).toEqual({ kind: "failed" });
+  expect(await ssh.calls()).toEqual({
+    configuration: [],
+    masters: [],
+    shared: [],
+    own: [],
+  });
+}, 30_000);
+
+test("eight repositories at once over the shared connection, four without it", async () => {
+  world = await createWorld();
+  const { folder } = await organization(world, 10);
+  const ssh = await standIn(world, "works");
+  const atOnce = async (env: Record<string, string>) => {
+    let running = 0;
+    let most = 0;
+    await answers(folder, hostOf(world as World, ssh.path, env), {
+      onProgress: ({ step }: SyncProgress) => {
+        if (step === "checking") most = Math.max(most, ++running);
+        if (step === "done") running--;
+      },
+    });
+    return most;
+  };
+  expect(await atOnce({})).toBe(8);
+  expect(
+    await atOnce({ GIT_SSH_COMMAND: join(world.root, "bin", "ssh") }),
+  ).toBe(4);
+}, 60_000);
 
 test("only GitHub's own SSH address is shared", () => {
   expect(reachesSharedDestination("git@github.com:Alpha/web.git")).toBe(true);
@@ -612,41 +542,37 @@ test("only GitHub's own SSH address is shared", () => {
     expect(reachesSharedDestination(url)).toBe(false);
 });
 
-posixTest(
-  "without a place for the socket nothing is shared, and commands on their own connections run four at once",
-  async () => {
-    world = await createWorld();
-    const ssh = await standIn(world, "works");
-    const nowhere = sharedConnection({
-      path: ssh.path,
-      run: runTool,
-      env: { PATH: ssh.path },
-      parent: join(world.root, "missing"),
-    });
-    expect(await nowhere.shared()).toBe(false);
-    expect(await nowhere.way(world.root, 5_000)).toEqual({ kind: "own" });
-    expect(await nowhere.shared()).toBe(false);
-    let running = 0;
-    let most = 0;
-    await Promise.all(
-      Array.from({ length: 11 }, (_, index) =>
-        nowhere
-          .alone(async () => {
-            most = Math.max(most, ++running);
-            await Bun.sleep(5);
-            running--;
-            if (index % 3 === 0) throw new Error("ended");
-          })
-          .catch(() => {}),
-      ),
-    );
-    expect(most).toBe(4);
-    expect(running).toBe(0);
-    await nowhere.close();
-    expect((await ssh.calls()).masters).toHaveLength(0);
-  },
-  30_000,
-);
+test("without a place for the socket nothing is shared, and commands on their own connections run four at once", async () => {
+  world = await createWorld();
+  const ssh = await standIn(world, "works");
+  const nowhere = sharedConnection({
+    path: ssh.path,
+    run: runTool,
+    env: { PATH: ssh.path },
+    parent: join(world.root, "missing"),
+  });
+  expect(await nowhere.shared()).toBe(false);
+  expect(await nowhere.way(world.root, 5_000)).toEqual({ kind: "own" });
+  expect(await nowhere.shared()).toBe(false);
+  let running = 0;
+  let most = 0;
+  await Promise.all(
+    Array.from({ length: 11 }, (_, index) =>
+      nowhere
+        .alone(async () => {
+          most = Math.max(most, ++running);
+          await Bun.sleep(5);
+          running--;
+          if (index % 3 === 0) throw new Error("ended");
+        })
+        .catch(() => {}),
+    ),
+  );
+  expect(most).toBe(4);
+  expect(running).toBe(0);
+  await nowhere.close();
+  expect((await ssh.calls()).masters).toHaveLength(0);
+}, 30_000);
 
 const alive = (pid: number) => {
   try {
@@ -657,16 +583,14 @@ const alive = (pid: number) => {
   }
 };
 
-posixTest(
-  "a run's process that is killed takes its master, what the master started and the socket's directory with it",
-  async () => {
-    world = await createWorld();
-    const ssh = await standIn(world, "works");
-    const pids = join(world.root, "pids");
-    // A master with a helper of its own, as a ProxyCommand is.
-    await writeFile(
-      join(world.root, "bin", "ssh"),
-      `#!/bin/sh
+test("a run's process that is killed takes its master, what the master started and the socket's directory with it", async () => {
+  world = await createWorld();
+  const ssh = await standIn(world, "works");
+  const pids = join(world.root, "pids");
+  // A master with a helper of its own, as a ProxyCommand is.
+  await writeFile(
+    join(world.root, "bin", "ssh"),
+    `#!/bin/sh
 [ "$1" = -G ] && { echo "hostname github.com"; echo "controlmaster false"; exit; }
 for last in "$@"; do
   case "$last" in ControlPath=*) socket=\${last#ControlPath=};; esac
@@ -676,44 +600,42 @@ echo "$$ $!" > '${pids}'
 : > "$socket"
 wait
 `,
-    );
-    const script = join(world.root, "run.ts");
-    await writeFile(
-      script,
-      `import { sharedConnection } from ${JSON.stringify(join(import.meta.dir, "../src/content/ssh-connection"))};
+  );
+  const script = join(world.root, "run.ts");
+  await writeFile(
+    script,
+    `import { sharedConnection } from ${JSON.stringify(join(import.meta.dir, "../src/content/ssh-connection"))};
 import { runTool } from ${JSON.stringify(join(import.meta.dir, "../src/tools/status"))};
 const path = ${JSON.stringify(ssh.path)};
 const way = await sharedConnection({ path, platform: process.platform, run: runTool, env: { PATH: path } }).way(${JSON.stringify(world.root)}, 10_000);
 console.log(JSON.stringify(way));
 await Bun.sleep(60_000);
 `,
-    );
-    const child = Bun.spawn([process.execPath, script], {
-      stdout: "pipe",
-      stderr: "inherit",
-    });
-    const { value } = await child.stdout.getReader().read();
-    const way = JSON.parse(new TextDecoder().decode(value));
-    expect(way).toMatchObject({ kind: "session", opener: true });
-    const [master, helper] = (await readFile(pids, "utf8"))
-      .trim()
-      .split(" ")
-      .map(Number) as [number, number];
-    expect(alive(master) && alive(helper)).toBe(true);
-    child.kill("SIGKILL");
-    await child.exited;
-    const deadline = Date.now() + 5_000;
-    while (
-      (alive(master) || alive(helper) || existsSync(dirname(way.socket))) &&
-      Date.now() < deadline
-    )
-      await Bun.sleep(20);
-    expect(alive(master)).toBe(false);
-    expect(alive(helper)).toBe(false);
-    expect(existsSync(dirname(way.socket))).toBe(false);
-  },
-  30_000,
-);
+  );
+  const child = Bun.spawn([process.execPath, script], {
+    stdout: "pipe",
+    stderr: "inherit",
+  });
+  const { value } = await child.stdout.getReader().read();
+  const way = JSON.parse(new TextDecoder().decode(value));
+  expect(way).toMatchObject({ kind: "session", opener: true });
+  const [master, helper] = (await readFile(pids, "utf8"))
+    .trim()
+    .split(" ")
+    .map(Number) as [number, number];
+  expect(alive(master) && alive(helper)).toBe(true);
+  child.kill("SIGKILL");
+  await child.exited;
+  const deadline = Date.now() + 5_000;
+  while (
+    (alive(master) || alive(helper) || existsSync(dirname(way.socket))) &&
+    Date.now() < deadline
+  )
+    await Bun.sleep(20);
+  expect(alive(master)).toBe(false);
+  expect(alive(helper)).toBe(false);
+  expect(existsSync(dirname(way.socket))).toBe(false);
+}, 30_000);
 
 /** A real OpenSSH server for the world's remotes, and an `ssh` on PATH: the
  * real client, only sent there as this account. */

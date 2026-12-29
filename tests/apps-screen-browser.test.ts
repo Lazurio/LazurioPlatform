@@ -6,7 +6,6 @@ import {
   expect,
   test,
 } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,8 +38,6 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -52,10 +49,7 @@ const chrome: string | null = (() => {
   }
   return null;
 })();
-const runs =
-  chrome !== null &&
-  Bun.which("openssl") !== null &&
-  process.platform !== "win32";
+const runs = chrome !== null && Bun.which("openssl") !== null;
 
 const base = "vm-03.example.lazurio.io";
 const origin = `https://launchpad.${base}`;
@@ -394,7 +388,7 @@ async function world() {
       // Only this test's own hosts, on this computer.
       `--host-resolver-rules=MAP * 127.0.0.1:${server.port}`,
       "--ignore-certificate-errors",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },

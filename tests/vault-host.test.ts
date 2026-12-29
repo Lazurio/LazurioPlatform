@@ -34,7 +34,6 @@ import personal from "./fixtures/machine-context-personal.json";
 // person's own Bitwarden (root decision 0203 point 7): connected, a
 // connected 0197 pilot as before, or waiting for its person.
 
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
 const network = {
   headscale_server_url: "https://headscale.example.lazurio.io",
@@ -114,7 +113,7 @@ async function custody(path: string, value: unknown) {
   await writeFile(path, JSON.stringify(value), { mode: 0o600 });
 }
 
-test.skipIf(!posix || uid === 0)(
+test.skipIf(uid === 0)(
   "the declared operator of a hosted Folder on Linux gets its Environment's own vault, or a 0197 pilot's where the handover names none",
   async () => {
     const read = (vm: Awaited<ReturnType<typeof machine>>) =>
@@ -272,7 +271,7 @@ async function connectedPilot(directory: string) {
   });
 }
 
-test.skipIf(!posix || uid === 0)(
+test.skipIf(uid === 0)(
   "a personal Environment's pilot that ended stays ended: its person's own Bitwarden, or waiting for it, never the pilot again, and a damaged record is never the pilot",
   async () => {
     const vm = await machine("personalPilot");
@@ -356,7 +355,7 @@ test.skipIf(!posix || uid === 0)(
   },
 );
 
-test.skipIf(!posix || uid === 0)(
+test.skipIf(uid === 0)(
   "anything but the declared operator of a readable hosted Folder on Linux has no vault account",
   async () => {
     const vm = await machine("personal");

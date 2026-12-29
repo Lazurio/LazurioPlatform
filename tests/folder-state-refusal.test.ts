@@ -234,48 +234,43 @@ test("lazurio update names the Folder state the candidate could not read, not on
   });
 });
 
-test.skipIf(process.platform === "win32")(
-  "observeFolder carries the refusal as the context of folder-state-unreadable",
-  async () => {
-    const root = await realpath(
-      await mkdtemp(join(tmpdir(), "state-refusal-")),
+test("observeFolder carries the refusal as the context of folder-state-unreadable", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "state-refusal-")));
+  try {
+    const folder = join(root, "Lazurio");
+    await initializeFolder(folder, {
+      ...preferences.profile,
+      os: executionOs(process.platform),
+      locale: "en",
+    });
+    const instructions = join(folder, ".lazurio", "instructions.json");
+    const recorded = JSON.parse(await readFile(instructions, "utf8"));
+    await writeFile(
+      instructions,
+      JSON.stringify({
+        ...recorded,
+        templateRevision: newer,
+        outputs: { ...recorded.outputs, [unknownOutput]: "c".repeat(64) },
+      }),
+      { mode: 0o600 },
     );
-    try {
-      const folder = join(root, "Lazurio");
-      await initializeFolder(folder, {
-        ...preferences.profile,
-        os: executionOs(process.platform),
-        locale: "en",
-      });
-      const instructions = join(folder, ".lazurio", "instructions.json");
-      const recorded = JSON.parse(await readFile(instructions, "utf8"));
-      await writeFile(
-        instructions,
-        JSON.stringify({
-          ...recorded,
-          templateRevision: newer,
-          outputs: { ...recorded.outputs, [unknownOutput]: "c".repeat(64) },
-        }),
-        { mode: 0o600 },
-      );
-      const observed = await observeFolder(folder);
-      expect(observed.facts).toBeNull();
-      expect(observed.check).toEqual({
-        id: "folder-state",
-        rule: observed.check.rule,
-        outcome: "failed",
-        code: "folder-state-unreadable",
-        context: {
-          condition: "unknown-output",
-          file: "instructions.json",
-          area: "agents-skills",
-          recorded: newer,
-          product: instructionTemplateRevision,
-          newer: true,
-        },
-      });
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+    const observed = await observeFolder(folder);
+    expect(observed.facts).toBeNull();
+    expect(observed.check).toEqual({
+      id: "folder-state",
+      rule: observed.check.rule,
+      outcome: "failed",
+      code: "folder-state-unreadable",
+      context: {
+        condition: "unknown-output",
+        file: "instructions.json",
+        area: "agents-skills",
+        recorded: newer,
+        product: instructionTemplateRevision,
+        newer: true,
+      },
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

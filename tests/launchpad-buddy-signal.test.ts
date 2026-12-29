@@ -167,8 +167,6 @@ test("the stream sends the current sign, then each change, and ends when the Lau
   expect((await first.reader.read()).done).toBe(true);
 });
 
-const posix = test.skipIf(process.platform === "win32");
-
 async function hosted(machineOf: typeof gen4) {
   const parent = await realpath(
     await mkdtemp(join(tmpdir(), "launchpad-signal-")),
@@ -273,22 +271,18 @@ test("only an entry that names Buddy GEN4 gets a follower, and only where the se
   expect(buddySignalFollowerFor(null, start)).toBeNull();
 });
 
-posix(
-  "a Launchpad without Buddy follows nothing and has no stream of a sign",
-  async () => {
-    const launchpad = await hosted(without);
-    try {
-      expect(launchpad.lines).toHaveLength(0);
-      expect((await launchpad.ask({ cookie: "" })).status).toBe(401);
-      expect((await launchpad.ask()).status).toBe(404);
-      // Nor anything to claim a notice of, nor a choice of notices.
-      expect((await launchpad.claim()).status).toBe(404);
-      expect((await launchpad.notices()).status).toBe(404);
-      expect((await launchpad.notices("off")).status).toBe(404);
-    } finally {
-      await launchpad.app.close();
-      await rm(launchpad.parent, { recursive: true, force: true });
-    }
-  },
-  30_000,
-);
+test("a Launchpad without Buddy follows nothing and has no stream of a sign", async () => {
+  const launchpad = await hosted(without);
+  try {
+    expect(launchpad.lines).toHaveLength(0);
+    expect((await launchpad.ask({ cookie: "" })).status).toBe(401);
+    expect((await launchpad.ask()).status).toBe(404);
+    // Nor anything to claim a notice of, nor a choice of notices.
+    expect((await launchpad.claim()).status).toBe(404);
+    expect((await launchpad.notices()).status).toBe(404);
+    expect((await launchpad.notices("off")).status).toBe(404);
+  } finally {
+    await launchpad.app.close();
+    await rm(launchpad.parent, { recursive: true, force: true });
+  }
+}, 30_000);

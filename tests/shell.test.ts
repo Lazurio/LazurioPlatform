@@ -917,74 +917,64 @@ test("initials: first letters of two words, else two letters", () => {
   expect(initialsOf("Č")).toBe("Č");
 });
 
-test.skipIf(process.platform === "win32")(
-  "the avatar names the GitHub login the manifest binds, not the slug, read from a real Folder",
-  async () => {
-    await folderFixture(async (folder) => {
-      await writeOrganization(folder, "north_GEN3", {
-        slug: "north",
-        forge: "north-forge-login",
-        state: "current",
-        modules: [{ id: "orders" }],
-      });
-      const read = await readFolderCatalog(folder);
-      const north = read.organizations.find(
-        (entry) => entry.organization === "north",
-      );
-      expect(north?.forgeLogin).toBe("north-forge-login");
-      const shell = shellDocument({
-        preset: "local",
-        machine: null,
-        locale: "en",
-        catalog: read,
-      });
-      expect(
-        shell.organizations.find((entry) => entry.slug === "north")?.avatar,
-      ).toBe("https://github.com/north-forge-login.png?size=96");
+test("the avatar names the GitHub login the manifest binds, not the slug, read from a real Folder", async () => {
+  await folderFixture(async (folder) => {
+    await writeOrganization(folder, "north_GEN3", {
+      slug: "north",
+      forge: "north-forge-login",
+      state: "current",
+      modules: [{ id: "orders" }],
     });
-  },
-  30_000,
-);
+    const read = await readFolderCatalog(folder);
+    const north = read.organizations.find(
+      (entry) => entry.organization === "north",
+    );
+    expect(north?.forgeLogin).toBe("north-forge-login");
+    const shell = shellDocument({
+      preset: "local",
+      machine: null,
+      locale: "en",
+      catalog: read,
+    });
+    expect(
+      shell.organizations.find((entry) => entry.slug === "north")?.avatar,
+    ).toBe("https://github.com/north-forge-login.png?size=96");
+  });
+}, 30_000);
 
-test.skipIf(process.platform === "win32")(
-  "an Organization whose slug is not a GitHub login keeps its place in the rail and the picker, read from a real Folder",
-  async () => {
-    await folderFixture(async (folder) => {
-      // A canonical slug the manifest admits but a login never could
-      // (underscore, dot), bound to a different GitHub login.
-      await writeOrganization(folder, "alpha_internal_GEN3", {
-        slug: "alpha_internal.v2",
-        forge: "alpha-forge",
-        state: "current",
-        modules: [{ id: "orders" }],
-      });
-      const read = await readFolderCatalog(folder);
-      const entry = read.organizations.find(
-        (candidate) => candidate.organization === "alpha_internal.v2",
-      );
-      expect(entry?.executable).toBe(true);
-      const shell = shellDocument({
-        preset: "local",
-        machine: null,
-        locale: "en",
-        catalog: read,
-      });
-      const organization = shell.organizations.find(
-        (candidate) => candidate.slug === "alpha_internal.v2",
-      );
-      expect(organization?.avatar).toBe(
-        "https://github.com/alpha-forge.png?size=96",
-      );
-      // The Dashboard addresses it by its canonical form of the same slug.
-      expect(organization?.dashboard).toBe(
-        "https://dashboard.lazurio.ai/orgs/alpha-internal-v2",
-      );
-      // The workstation holds it, so the picker of its space lists it.
-      expect(shell.environments[0]?.organizations).toContain(
-        "alpha_internal.v2",
-      );
-      expect(parseShell(JSON.parse(JSON.stringify(shell)))).not.toBeNull();
+test("an Organization whose slug is not a GitHub login keeps its place in the rail and the picker, read from a real Folder", async () => {
+  await folderFixture(async (folder) => {
+    // A canonical slug the manifest admits but a login never could
+    // (underscore, dot), bound to a different GitHub login.
+    await writeOrganization(folder, "alpha_internal_GEN3", {
+      slug: "alpha_internal.v2",
+      forge: "alpha-forge",
+      state: "current",
+      modules: [{ id: "orders" }],
     });
-  },
-  30_000,
-);
+    const read = await readFolderCatalog(folder);
+    const entry = read.organizations.find(
+      (candidate) => candidate.organization === "alpha_internal.v2",
+    );
+    expect(entry?.executable).toBe(true);
+    const shell = shellDocument({
+      preset: "local",
+      machine: null,
+      locale: "en",
+      catalog: read,
+    });
+    const organization = shell.organizations.find(
+      (candidate) => candidate.slug === "alpha_internal.v2",
+    );
+    expect(organization?.avatar).toBe(
+      "https://github.com/alpha-forge.png?size=96",
+    );
+    // The Dashboard addresses it by its canonical form of the same slug.
+    expect(organization?.dashboard).toBe(
+      "https://dashboard.lazurio.ai/orgs/alpha-internal-v2",
+    );
+    // The workstation holds it, so the picker of its space lists it.
+    expect(shell.environments[0]?.organizations).toContain("alpha_internal.v2");
+    expect(parseShell(JSON.parse(JSON.stringify(shell)))).not.toBeNull();
+  });
+}, 30_000);

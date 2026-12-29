@@ -17,8 +17,6 @@ import {
 // the recorded entry. His state is tested beside his routes too
 // (tests/launchpad-buddy-gen4.test.ts).
 
-const posix = test.skipIf(process.platform === "win32");
-
 async function folderOf(
   parent: string,
   /** `no-origin`: Buddy with his folder and no origin of his window. */
@@ -71,31 +69,28 @@ async function within(
   }
 }
 
-posix(
-  "lazurio buddy status: he is not running while the shared T3 Code's unit is not, also where the entry names no origin of his window, and without Buddy it is absent",
-  () =>
-    within(async (run, folders) => {
-      for (const folder of [folders.buddy, folders.noOrigin])
-        expect(await run(["status", "--folder", folder, "--json"])).toEqual({
-          code: 1,
-          stdout: JSON.stringify({
-            kind: "buddy",
-            state: "unknown",
-            reason: "not-running",
-            signIn: { state: "not-needed" },
-            locale: "en",
-          }),
-        });
-      expect(
-        await run(["status", "--folder", folders.without, "--json"]),
-      ).toEqual({
-        code: 10,
-        stdout: '{"kind":"blocked","reason":"buddy-absent"}',
+test("lazurio buddy status: he is not running while the shared T3 Code's unit is not, also where the entry names no origin of his window, and without Buddy it is absent", () =>
+  within(async (run, folders) => {
+    for (const folder of [folders.buddy, folders.noOrigin])
+      expect(await run(["status", "--folder", folder, "--json"])).toEqual({
+        code: 1,
+        stdout: JSON.stringify({
+          kind: "buddy",
+          state: "unknown",
+          reason: "not-running",
+          signIn: { state: "not-needed" },
+          locale: "en",
+        }),
       });
-    }),
-);
+    expect(
+      await run(["status", "--folder", folders.without, "--json"]),
+    ).toEqual({
+      code: 10,
+      stdout: '{"kind":"blocked","reason":"buddy-absent"}',
+    });
+  }));
 
-posix("a wrong command line is usage", () =>
+test("a wrong command line is usage", () =>
   within(async (run, folders) => {
     for (const args of [
       ["sign-in"],
@@ -104,5 +99,4 @@ posix("a wrong command line is usage", () =>
       ["status", "--json", "--json"],
     ])
       expect((await run([...args, "--folder", folders.buddy])).code).toBe(2);
-  }),
-);
+  }));

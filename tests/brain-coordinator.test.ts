@@ -102,7 +102,7 @@ describe("the vault a coordinator's folder declares", () => {
   });
 });
 
-describe.skipIf(process.platform !== "linux")("lazurio brain there", () => {
+describe("lazurio brain there", () => {
   const hostOf = async (machine: MachineBinding) => {
     const lazurio = join(home, "Lazurio");
     for (const part of ["", "organizations", "personalspace"])

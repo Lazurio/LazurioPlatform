@@ -325,8 +325,6 @@ test("the controls' Obecné choice and Toto Prostředí are what they were", () 
 
 // --- A preset change refused, in the core both the CLI and the Launchpad use
 
-const posixTest = test.skipIf(process.platform === "win32");
-
 /** A Folder for `handover`, recorded with `preset` the way it can come to
  * be. A preset the handover offers is what `folder-init` records. One it
  * does not offer (Work under try-01's Team assignment) has a history:
@@ -372,88 +370,80 @@ const recordedPreferences = async (folder: string) =>
     await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
   );
 
-posixTest(
-  "on try-01 another preset is preset-fixed in preview and update, the recorded one with another language is an ordinary change, and a refresh is not refused",
-  async () => {
-    for (const entry of tryCases) {
-      const { parent, folder, machine, profile, revision } = await folderFor(
-        entry.preset,
-        tryHandover({ withVault: entry.withVault }),
-      );
-      try {
-        const recorded = await recordedPreferences(folder);
-        expect([entry.name, recorded.preset.name]).toEqual([
-          entry.name,
-          entry.preset,
-        ]);
-        expect(recorded.machine.entry.audience).toBe("public");
-        const asked = { preset: otherPreset(entry.preset), profile };
-        expect([
-          entry.name,
-          await inspectProfileChange(folder, revision, asked),
-        ]).toEqual([entry.name, { kind: "blocked", reason: "preset-fixed" }]);
-        expect([
-          entry.name,
-          await updateProfile(folder, revision, asked),
-        ]).toEqual([entry.name, { kind: "blocked", reason: "preset-fixed" }]);
-        // Nothing was written.
-        expect(await recordedPreferences(folder)).toEqual(recorded);
-        // The same preset in another language is an ordinary change.
-        expect(
-          await updateProfile(folder, revision, {
-            preset: entry.preset,
-            profile: { ...profile, locale: "en" },
-          }),
-        ).toEqual({ kind: "updated", revision: revision + 1 });
-        // So is a request without a preset.
-        expect(
-          await updateProfile(folder, revision + 1, {
-            profile: { ...profile, locale: "cs" },
-          }),
-        ).toEqual({ kind: "updated", revision: revision + 2 });
-        // The operator's refresh from the handover is not a visitor's
-        // choice and is not refused.
-        expect(await refreshFolder(folder, machine)).toEqual({
-          kind: "unchanged",
-        });
-        expect((await recordedPreferences(folder)).preset).toEqual(
-          recorded.preset,
-        );
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    }
-  },
-  30_000,
-);
-
-posixTest(
-  "on an Environment that is not public a preset change is not preset-fixed",
-  async () => {
-    // lazurio-bob's Work Environment from a handover that states no
-    // assignment, which offers the three Organization presets as a new
-    // choice.
-    const { assignment: _, ...owner } = bobHandover.owner;
-    const { parent, folder } = await folderFor("hosted-organization-personal", {
-      ...bobHandover,
-      owner,
-    });
+test("on try-01 another preset is preset-fixed in preview and update, the recorded one with another language is an ordinary change, and a refresh is not refused", async () => {
+  for (const entry of tryCases) {
+    const { parent, folder, machine, profile, revision } = await folderFor(
+      entry.preset,
+      tryHandover({ withVault: entry.withVault }),
+    );
     try {
-      const result = await inspectProfileChange(folder, 1, {
-        preset: "hosted-organization-team",
-        profile: presetProfile(
-          "hosted-organization-team",
-          executionOs(process.platform),
-          { locale: "cs" },
-        ),
+      const recorded = await recordedPreferences(folder);
+      expect([entry.name, recorded.preset.name]).toEqual([
+        entry.name,
+        entry.preset,
+      ]);
+      expect(recorded.machine.entry.audience).toBe("public");
+      const asked = { preset: otherPreset(entry.preset), profile };
+      expect([
+        entry.name,
+        await inspectProfileChange(folder, revision, asked),
+      ]).toEqual([entry.name, { kind: "blocked", reason: "preset-fixed" }]);
+      expect([
+        entry.name,
+        await updateProfile(folder, revision, asked),
+      ]).toEqual([entry.name, { kind: "blocked", reason: "preset-fixed" }]);
+      // Nothing was written.
+      expect(await recordedPreferences(folder)).toEqual(recorded);
+      // The same preset in another language is an ordinary change.
+      expect(
+        await updateProfile(folder, revision, {
+          preset: entry.preset,
+          profile: { ...profile, locale: "en" },
+        }),
+      ).toEqual({ kind: "updated", revision: revision + 1 });
+      // So is a request without a preset.
+      expect(
+        await updateProfile(folder, revision + 1, {
+          profile: { ...profile, locale: "cs" },
+        }),
+      ).toEqual({ kind: "updated", revision: revision + 2 });
+      // The operator's refresh from the handover is not a visitor's
+      // choice and is not refused.
+      expect(await refreshFolder(folder, machine)).toEqual({
+        kind: "unchanged",
       });
-      expect(result.kind).toBe("profile-change");
+      expect((await recordedPreferences(folder)).preset).toEqual(
+        recorded.preset,
+      );
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
-  },
-  30_000,
-);
+  }
+}, 30_000);
+
+test("on an Environment that is not public a preset change is not preset-fixed", async () => {
+  // lazurio-bob's Work Environment from a handover that states no
+  // assignment, which offers the three Organization presets as a new
+  // choice.
+  const { assignment: _, ...owner } = bobHandover.owner;
+  const { parent, folder } = await folderFor("hosted-organization-personal", {
+    ...bobHandover,
+    owner,
+  });
+  try {
+    const result = await inspectProfileChange(folder, 1, {
+      preset: "hosted-organization-team",
+      profile: presetProfile(
+        "hosted-organization-team",
+        executionOs(process.platform),
+        { locale: "cs" },
+      ),
+    });
+    expect(result.kind).toBe("profile-change");
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+}, 30_000);
 
 // --- Over HTTP, behind the gateway --------------------------------------
 
@@ -519,98 +509,94 @@ async function hostedTry(preset: PresetName, withVault: boolean) {
 }
 
 for (const entry of tryCases)
-  posixTest(
-    `hosted, ${entry.name}: one fixed preset, another one answered 409, shown as a Team Environment, no Integrace and no Nástroje`,
-    async () => {
-      const app = await hostedTry(entry.preset, entry.withVault);
-      try {
-        const profile = await (await app.post("/api/profile")).json();
-        expect(profile.allowedPresets).toEqual([entry.preset]);
-        expect(profile.preset.name).toBe(entry.preset);
-        expect(profile.machine.entry.audience).toBe("public");
-        // The page draws its choice from that answer, as ui.ts does.
-        expect(
-          presetChoice(
-            {
-              allowedPresets: profile.allowedPresets,
-              preset: profile.preset.name,
-              machine: profile.machine,
-            },
-            cs,
-          ),
-        ).toEqual({
-          options: [
-            {
-              value: entry.preset,
-              label: "Týmové Prostředí pro vyzkoušení",
-              selected: true,
-            },
-          ],
-          fixed: true,
-        });
-        const asked = {
-          expectedRevision: profile.revision,
-          preset: otherPreset(entry.preset),
-          profile: profile.profile,
-        };
-        for (const path of ["/api/preview", "/api/update"]) {
-          const refused = await app.post(path, asked);
-          expect([path, refused.status, await refused.json()]).toEqual([
-            path,
-            409,
-            { kind: "blocked", reason: "preset-fixed" },
-          ]);
-        }
-        // The theme is fixed too (root decision 0208 point 6).
-        const theme = await app.post("/api/theme/set", {
-          theme: "lazurio",
-          revision: 0,
-        });
-        expect(theme.status).toBe(403);
-        expect(await theme.json()).toEqual({
-          kind: "blocked",
-          reason: "public-environment",
-        });
-        // The shell names it a Team Environment, public.
-        const shell = await (await app.get("/.lazurio/shell.json")).json();
-        expect(shell.environments[0].kind).toBe("team");
-        expect(shell.audience).toBe("public");
-        // Integrace and Nástroje answer as absent, pages and API.
-        for (const path of ["/integrations", "/settings/tools"]) {
-          const page = await app.get(path);
-          expect([path, page.status]).toEqual([path, 404]);
-          await page.body?.cancel();
-        }
-        for (const [method, path] of [
-          ["GET", "/api/integrations"],
-          ["POST", "/api/tools/status"],
-        ] as const) {
-          const answer =
-            method === "GET" ? await app.get(path) : await app.post(path);
-          expect([path, answer.status, await answer.json()]).toEqual([
-            path,
-            404,
-            { error: "not-found" },
-          ]);
-        }
-        // The page reads the audience from its entry and its stylesheet then
-        // hides their items in the navigation.
-        const page = await (await app.get("/api/entry")).json();
-        expect(isPublicEnvironment(page.entry)).toBe(true);
-        // The recorded preset with another language still changes.
-        const changed = await app.post("/api/update", {
-          expectedRevision: profile.revision,
-          preset: entry.preset,
-          profile: { ...profile.profile, locale: "en" },
-        });
-        expect(changed.status).toBe(200);
-        expect((await changed.json()).kind).toBe("updated");
-      } finally {
-        await app.close();
+  test(`hosted, ${entry.name}: one fixed preset, another one answered 409, shown as a Team Environment, no Integrace and no Nástroje`, async () => {
+    const app = await hostedTry(entry.preset, entry.withVault);
+    try {
+      const profile = await (await app.post("/api/profile")).json();
+      expect(profile.allowedPresets).toEqual([entry.preset]);
+      expect(profile.preset.name).toBe(entry.preset);
+      expect(profile.machine.entry.audience).toBe("public");
+      // The page draws its choice from that answer, as ui.ts does.
+      expect(
+        presetChoice(
+          {
+            allowedPresets: profile.allowedPresets,
+            preset: profile.preset.name,
+            machine: profile.machine,
+          },
+          cs,
+        ),
+      ).toEqual({
+        options: [
+          {
+            value: entry.preset,
+            label: "Týmové Prostředí pro vyzkoušení",
+            selected: true,
+          },
+        ],
+        fixed: true,
+      });
+      const asked = {
+        expectedRevision: profile.revision,
+        preset: otherPreset(entry.preset),
+        profile: profile.profile,
+      };
+      for (const path of ["/api/preview", "/api/update"]) {
+        const refused = await app.post(path, asked);
+        expect([path, refused.status, await refused.json()]).toEqual([
+          path,
+          409,
+          { kind: "blocked", reason: "preset-fixed" },
+        ]);
       }
-    },
-    30_000,
-  );
+      // The theme is fixed too (root decision 0208 point 6).
+      const theme = await app.post("/api/theme/set", {
+        theme: "lazurio",
+        revision: 0,
+      });
+      expect(theme.status).toBe(403);
+      expect(await theme.json()).toEqual({
+        kind: "blocked",
+        reason: "public-environment",
+      });
+      // The shell names it a Team Environment, public.
+      const shell = await (await app.get("/.lazurio/shell.json")).json();
+      expect(shell.environments[0].kind).toBe("team");
+      expect(shell.audience).toBe("public");
+      // Integrace and Nástroje answer as absent, pages and API.
+      for (const path of ["/integrations", "/settings/tools"]) {
+        const page = await app.get(path);
+        expect([path, page.status]).toEqual([path, 404]);
+        await page.body?.cancel();
+      }
+      for (const [method, path] of [
+        ["GET", "/api/integrations"],
+        ["POST", "/api/tools/status"],
+      ] as const) {
+        const answer =
+          method === "GET" ? await app.get(path) : await app.post(path);
+        expect([path, answer.status, await answer.json()]).toEqual([
+          path,
+          404,
+          { error: "not-found" },
+        ]);
+      }
+      // The page reads the audience from its entry and its stylesheet then
+      // hides their items in the navigation.
+      const page = await (await app.get("/api/entry")).json();
+      expect(isPublicEnvironment(page.entry)).toBe(true);
+      // The recorded preset with another language still changes.
+      const changed = await app.post("/api/update", {
+        expectedRevision: profile.revision,
+        preset: entry.preset,
+        profile: { ...profile.profile, locale: "en" },
+      });
+      expect(changed.status).toBe(200);
+      expect((await changed.json()).kind).toBe("updated");
+    } finally {
+      await app.close();
+    }
+  }, 30_000);
 
 test("the navigation of a public Environment has no Integrace and no Nástroje: the page's stylesheet hides both items", async () => {
   const html = await readFile(

@@ -24,8 +24,6 @@ import { fakeLoginTools } from "./fixtures/fake-login-tools";
 // and nothing on the page read the tools again. Now the page reads GitHub
 // again by itself, fresh, while a reading leaves it unknown.
 
-const posixTest = test.skipIf(process.platform === "win32");
-
 const gh = (signIn: ToolSignIn | undefined): ToolOverview =>
   ({ name: "gh", installed: true, signIn }) as unknown as ToolOverview;
 const reading = (
@@ -154,69 +152,65 @@ test("the page reads GitHub again while it stays unknown: soon, then calmer, at 
   ]);
 });
 
-posixTest(
-  "#1520 on the Launchpad: a sign-in read while GitHub could not be reached stays unknown for the minute, and a fresh reading settles it",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "github-recheck-")),
-    );
-    const home = join(parent, "home");
-    const path = await fakeLoginTools(home, ["gh"]);
-    const folder = join(parent, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "cs",
-      detail: "concise",
+test("#1520 on the Launchpad: a sign-in read while GitHub could not be reached stays unknown for the minute, and a fresh reading settles it", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "github-recheck-")),
+  );
+  const home = join(parent, "home");
+  const path = await fakeLoginTools(home, ["gh"]);
+  const folder = join(parent, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "cs",
+    detail: "concise",
+  });
+  const app = await startLaunchpad(
+    folder,
+    undefined,
+    undefined,
+    undefined,
+    {},
+    { path, home, xdg: {}, platform: process.platform, run: runTool },
+    { arch: "x64" },
+  );
+  const url = new URL(app.url);
+  const status = async (body: Record<string, unknown>) => {
+    const response = await fetch(new URL("/api/tools/status", url), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: url.origin,
+        Authorization: `Bearer ${url.hash.slice(1)}`,
+      },
+      body: JSON.stringify(body),
     });
-    const app = await startLaunchpad(
-      folder,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      { path, home, xdg: {}, platform: process.platform, run: runTool },
-      { arch: "x64" },
-    );
-    const url = new URL(app.url);
-    const status = async (body: Record<string, unknown>) => {
-      const response = await fetch(new URL("/api/tools/status", url), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: url.origin,
-          Authorization: `Bearer ${url.hash.slice(1)}`,
-        },
-        body: JSON.stringify(body),
-      });
-      const overview = parseToolsOverview(await response.json());
-      if (overview === null) throw new Error("No tools overview");
-      return overview;
-    };
-    try {
-      // The device flow ended (gh signed in as octocat), and the reading
-      // right after it does not reach GitHub.
-      await writeFile(join(home, "gh.state"), "octocat\n");
-      await writeFile(join(home, "gh.unreachable"), "");
-      const after = await status({ signIn: true, fresh: true });
-      const revision = after.revision;
-      expect(githubFact(after, revision)).toBe("unknown");
-      expect(githubUnsettled(after, revision, null, false)).toBe(true);
-      // GitHub answers again. A page's ordinary reading within the minute
-      // (a reload) still gets the reading that could not tell: this is
-      // where Začínáme stayed on "Ověřuji…".
-      await rm(join(home, "gh.unreachable"));
-      const kept = await status({ signIn: true, allowStale: true });
-      expect(githubFact(kept, revision)).toBe("unknown");
-      // The page's own reading again is a fresh one, and it settles.
-      const fresh = await status({ signIn: true, fresh: true });
-      expect(githubFact(fresh, revision)).not.toBe("unknown");
-      expect(githubUnsettled(fresh, revision, null, false)).toBe(false);
-    } finally {
-      await app.close();
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-  30_000,
-);
+    const overview = parseToolsOverview(await response.json());
+    if (overview === null) throw new Error("No tools overview");
+    return overview;
+  };
+  try {
+    // The device flow ended (gh signed in as octocat), and the reading
+    // right after it does not reach GitHub.
+    await writeFile(join(home, "gh.state"), "octocat\n");
+    await writeFile(join(home, "gh.unreachable"), "");
+    const after = await status({ signIn: true, fresh: true });
+    const revision = after.revision;
+    expect(githubFact(after, revision)).toBe("unknown");
+    expect(githubUnsettled(after, revision, null, false)).toBe(true);
+    // GitHub answers again. A page's ordinary reading within the minute
+    // (a reload) still gets the reading that could not tell: this is
+    // where Začínáme stayed on "Ověřuji…".
+    await rm(join(home, "gh.unreachable"));
+    const kept = await status({ signIn: true, allowStale: true });
+    expect(githubFact(kept, revision)).toBe("unknown");
+    // The page's own reading again is a fresh one, and it settles.
+    const fresh = await status({ signIn: true, fresh: true });
+    expect(githubFact(fresh, revision)).not.toBe("unknown");
+    expect(githubUnsettled(fresh, revision, null, false)).toBe(false);
+  } finally {
+    await app.close();
+    await rm(parent, { recursive: true, force: true });
+  }
+}, 30_000);
