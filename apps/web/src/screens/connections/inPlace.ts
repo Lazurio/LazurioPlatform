@@ -119,7 +119,10 @@ export const letAgentsUse = (tool: string, name: string, on: boolean) =>
     if (next === "kept") return null;
     if (!on) changeNote(tool, { held: recordedNote(reading, tool) });
     const kind = kindOf(await ask("/api/tools/update", next));
-    return kind === "updated" || kind === "unchanged" ? null : "change-failed";
+    if (kind !== "updated" && kind !== "unchanged") return "change-failed";
+    // It comes back once: one removed later stays removed.
+    if (on) changeNote(tool, { held: undefined });
+    return null;
   });
 
 /** As the Launchpad refuses what was asked over an older reading. */

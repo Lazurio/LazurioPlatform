@@ -500,6 +500,20 @@ test.skipIf(!chatBrowserRuns)(
     await shut();
     await toggles("true");
     expect(await notes()).toEqual({ composio: "Mail of Example", gh: "Mine" });
+    // Once: removed and switched off elsewhere, it stays away.
+    const { revision } = await read();
+    const off = await updateTools(it.base, revision, ["wacli"], { gh: "Mine" });
+    expect(off.kind).toBe("updated");
+    await open("tools");
+    await settles(
+      () =>
+        frame(
+          `document.querySelector('[data-tool="composio"] [role="switch"]')?.ariaChecked`,
+        ),
+      (on) => on === "false",
+    );
+    await toggles("true");
+    expect(await notes()).toEqual({ gh: "Mine" });
     neverAnOldPage();
   },
   90_000,
