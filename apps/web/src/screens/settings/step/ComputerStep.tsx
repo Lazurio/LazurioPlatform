@@ -56,7 +56,9 @@ export function ComputerStep() {
                 primary
               />
             </>
-          ) : null}
+          ) : (
+            <p>{copy.sshPromptUnavailable}</p>
+          )}
           <KeyForm />
           <Part title={copy.sshComputerTitle}>
             <ComputerSettings computer={computer} />

@@ -247,6 +247,10 @@ test.skipIf(!chatBrowserRuns)(
 test.skipIf(!chatBrowserRuns)(
   "a computer connects through a prompt that leads its agent to this very page",
   async () => {
+    // The test's own computer is in no network.
+    await it.chat.open(`${launchpad}/step/settings?at=computer`);
+    await says(it.chat.page, "Prompt se objeví, jakmile");
+    await says(it.chat.page, "není nainstalovaný Tailscale");
     const alias = "lazurio.org.example.ada-work";
     it.state.answers.set("/api/ssh", async () => ({
       kind: "ssh-access",
