@@ -133,16 +133,20 @@ beforeAll(async () => {
           : url.pathname === "/.lazurio/shell.json"
             ? [JSON.stringify(shell), "application/json"]
             : [undefined, "text/plain"];
-    void cdp.send(
-      "Fetch.fulfillRequest",
-      {
-        requestId,
-        responseCode: body === undefined ? 404 : 200,
-        responseHeaders: [{ name: "content-type", value: type }],
-        body: Buffer.from(body ?? "").toString("base64"),
-      },
-      event.sessionId,
-    );
+    // A page that is left takes its open requests with it, and Chrome then
+    // refuses their answer. A page that misses one it needs fails in `until`.
+    void cdp
+      .send(
+        "Fetch.fulfillRequest",
+        {
+          requestId,
+          responseCode: body === undefined ? 404 : 200,
+          responseHeaders: [{ name: "content-type", value: type }],
+          body: Buffer.from(body ?? "").toString("base64"),
+        },
+        event.sessionId,
+      )
+      .catch(() => {});
   });
   await cdp.send(
     "Fetch.enable",
@@ -343,7 +347,7 @@ test.skipIf(chrome === null)(
     const mac = process.platform === "darwin";
     await click("menu.children[1]", mac ? 4 : 2);
     const deadline = Date.now() + 10_000;
-    let others: { url: string; type: string }[] = [];
+    let others: { url: string; type: string; targetId: string }[] = [];
     while (others.length === 0 && Date.now() < deadline) {
       const { targetInfos } = (await cdp.send("Target.getTargets")) as {
         targetInfos: { url: string; type: string; targetId: string }[];
@@ -355,6 +359,8 @@ test.skipIf(chrome === null)(
     }
     expect(others).toHaveLength(1);
     expect(await evaluate("location.href")).toBe(chat);
+    for (const { targetId } of others)
+      await cdp.send("Target.closeTarget", { targetId });
   },
   60_000,
 );
