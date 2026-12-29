@@ -302,6 +302,9 @@ export async function chatBrowser(
     childFrames?: readonly Tree[];
   }>;
   type Target = Readonly<{ targetId: string; type: string; url: string }>;
+  // The tab the person looks at: every other one is hidden, as in their own
+  // browser, so reading a tab first goes to it.
+  let front = "";
   async function attach(targetId: string) {
     const { sessionId } = (await cdp.send("Target.attachToTarget", {
       targetId,
@@ -310,6 +313,11 @@ export async function chatBrowser(
     const send = (method: string, params: Record<string, unknown> = {}) =>
       cdp.send(method, params, sessionId);
     await send("Page.enable");
+    async function look() {
+      if (front === targetId) return;
+      front = targetId;
+      await send("Page.bringToFront");
+    }
     async function evaluate(expression: string, contextId?: number) {
       const { result, exceptionDetails } = (await send("Runtime.evaluate", {
         expression,
@@ -324,9 +332,13 @@ export async function chatBrowser(
     return {
       targetId,
       send,
-      page: (expression: string) => evaluate(expression),
+      async page(expression: string) {
+        await look();
+        return evaluate(expression);
+      },
       /** Inside the tab's frame; null while there is none. */
       async frame(expression: string) {
+        await look();
         const { frameTree } = (await send("Page.getFrameTree")) as {
           frameTree: Tree;
         };
@@ -394,6 +406,7 @@ export async function chatBrowser(
         const tab = (await targets()).find((each) => !known.has(each.targetId));
         if (tab !== undefined) {
           known.add(tab.targetId);
+          front = tab.targetId;
           return attach(tab.targetId);
         }
         if (performance.now() > deadline) throw new Error("no new tab");
