@@ -192,5 +192,5 @@ test("organization skills refuses what it does not know", async () => {
     ["--json", "--json"],
     ["--unknown"],
   ])
-    expect(run(args)).rejects.toBeInstanceOf(SkillsUsageError);
+    await expect(run(args)).rejects.toBeInstanceOf(SkillsUsageError);
 });

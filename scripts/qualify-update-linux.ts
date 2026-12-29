@@ -65,6 +65,8 @@ const compile = (entry: string, outfile: string, defines: string[] = []) =>
     "build",
     entry,
     "--compile",
+    // Leaves out the bun command line, which Lazurio never runs from itself.
+    "--trim",
     `--target=bun-${target}`,
     "--no-compile-autoload-dotenv",
     "--no-compile-autoload-bunfig",
