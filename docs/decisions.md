@@ -10102,6 +10102,51 @@ person's own computer serves its pages as before; they do nothing without its to
 
 Verified by `tests/launchpad-hosted.test.ts` and `tests/launchpad-recovery-page.test.ts`.
 
+### F36 addendum of 2026-12-29: the product's name switches between Lazurio Chat and Lazurio Bots
+
+An owner decided on 2026-12-27 that MausBot is called Lazurio Bots beside the new Chat,
+because "Automations" are T3 Code's scheduled tasks there, and on 2026-12-29 that a person
+opens it from the name Lazurio Chat instead of a row of the panel. The way back is the same
+on the Bots' own address. It holds only where the document has `chatPanel` (the addendum of
+2026-12-23); anywhere else no page and no word changes, "Automate" included.
+
+1. **`<lazurio-product active="chat|automate" lang>`** (interface v1, additive) draws the
+   mark and the name of the product the page is. Where the current Environment has the other
+   one too, the name is a button with a menu of both: the current one, marked, leads to `/` of
+   its own origin and announces `lazurio-navigate`; the other one is a plain link to its own
+   address in the same tab. Without the other one the name alone is that link to `/`. The
+   host says where the person is and places the element; what it offers and where it leads
+   is the shell's.
+2. **It looks like the name it replaces.** The size is in the host's `rem`, the typeface is
+   inherited and the colours are the roles, so Chat's header moves nothing but the arrow. In
+   a narrow column the name is cut before the arrow.
+3. **It reads the page's document only.** It names no other Environment and nothing of the
+   account, so unlike `<lazurio-tools>` and `<lazurio-profile>` it does not wait for the
+   account and keeps what it shows while a read fails.
+4. **`<lazurio-tools product>`**, an attribute that is there or not, says the host has the
+   switch. The rows then leave out Automate. The tiles keep it as Lazurio Bots, because a
+   phone has no such header. A host without the attribute, such as an older Chat, keeps
+   Automate in both.
+5. **`<lazurio-column-head active="automate">` draws the switch itself**, above the picker,
+   in place of Chat · Apps · Automate, so MausBot needs no release of its own. Its gear and
+   its setup prompt lead to that Chat's Settings (`/settings/lazurio/environment` and
+   `/settings/lazurio/start` on the origin of `apps.chat`). A `settings` the host sets still
+   wins. Apps and an older Chat keep their head.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Chat draws the menu itself | The second side would need the same in the MausBot fork, with its own rule for who has Bots; rejected (point 5 of F36) |
+| Both links always, the missing one disabled | An offer of something the person cannot use; rejected |
+| Renaming Automate everywhere | People with the older Chat would lose a name they know; rejected |
+
+**Honest limits.** On the Bots' page the shell still leads to the Launchpad in three places:
+the list of Environments and the rail, for an Environment without Bots; the meeting with
+Buddy in his bubble; and Nová karta, which is the Launchpad's page in a frame. MausBot's own
+sign-in card for AI also leads to the Launchpad's Začínáme. None of them changes here.
+
+Verified in a real browser on two origins by `tests/shell-product-browser.test.ts`, by unit
+tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the consumer.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction
