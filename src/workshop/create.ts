@@ -244,7 +244,10 @@ export async function createCopy(
     if (base === undefined) return blocked("remote-unavailable");
     args = ["--no-track", "-b", branch, path, `origin/${base}`];
   }
-  if (!(await exists(directory))) await mkdir(directory, { mode: 0o700 });
+  const made = await mkdir(directory, { mode: 0o700 }).then(
+    () => true,
+    () => false,
+  );
   if (!(await ownDirectory(directory))) return blocked("place-taken");
   await recordTask(directory, request.thread);
   const added = await git(
@@ -254,8 +257,12 @@ export async function createCopy(
     180_000,
   );
   if (!added.ok) {
-    // Only a folder that holds nothing but its record; one with work stays.
-    if ((await readdir(directory)).every((name) => name === taskRecord)) {
+    // Only what this call made. A record that was here may name a Chat of an
+    // interrupted create, and a folder with work in it stays.
+    if (
+      made &&
+      (await readdir(directory)).every((name) => name === taskRecord)
+    ) {
       await rm(join(directory, taskRecord), { force: true });
       await rmdir(directory).catch(() => undefined);
     }

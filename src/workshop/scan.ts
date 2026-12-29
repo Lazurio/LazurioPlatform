@@ -400,27 +400,27 @@ export type Surroundings = Readonly<{
   existing: boolean;
 }>;
 
-/** The Chats a task's record names. A record that is missing, as after an
- * interrupted create, or cannot be read names one nobody can ask about, so
- * the task stays. Only worktrees older than the workshop never had one. */
+/** The Chats a task's record names. Null when the record is missing or
+ * cannot be understood: nobody knows whom to ask, so the task stays, whatever
+ * the Chat would say. Only worktrees older than the workshop never had one. */
 async function recordedThreads(
   directory: string,
   existing: boolean,
-): Promise<readonly string[]> {
+): Promise<readonly string[] | null> {
   let text: string;
   try {
     text = await readFile(join(directory, taskRecord), "utf8");
   } catch (error) {
-    return existing && isAbsent(error) ? [] : [""];
+    return existing && isAbsent(error) ? [] : null;
   }
   try {
     const { threads } = JSON.parse(text) as { threads?: unknown };
     return Array.isArray(threads) &&
       threads.every((one) => typeof one === "string")
       ? threads
-      : [""];
+      : null;
   } catch {
-    return [""];
+    return null;
   }
 }
 
@@ -428,9 +428,11 @@ export async function taskFacts(
   directory: string,
   { host, held, starts, mergedHeads, chat, chatTasks, existing }: Surroundings,
 ): Promise<TaskFacts> {
-  const threads = await recordedThreads(directory, existing);
+  const recorded = await recordedThreads(directory, existing);
+  const threads = recorded ?? [];
   const states = await Promise.all(threads.map((id) => chat.thread(id)));
   const kinds = new Set(states.map((one) => one.kind));
+  if (recorded === null) kinds.add("unknown");
   // A prompt may name the task from the Folder down: `workshop/<task>`.
   const short = directory.slice(
     Math.max(

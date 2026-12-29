@@ -122,9 +122,11 @@ async function world() {
   };
   // The Chat rests unless a test says otherwise.
   const threads = new Map<string, ThreadState>();
+  let askThread: Chat["thread"] | undefined;
   let chatTasks: readonly ChatTask[] | null = [];
   const chat: Chat = {
-    thread: async (id) => threads.get(id) ?? { kind: "resting", lastChange: 0 },
+    thread: async (id) =>
+      askThread?.(id) ?? threads.get(id) ?? { kind: "resting", lastChange: 0 },
     tasks: async () => chatTasks,
   };
   const context: WorkshopContext = {
@@ -191,6 +193,9 @@ async function world() {
     threads,
     setChatTasks: (tasks: readonly ChatTask[] | null) => {
       chatTasks = tasks;
+    },
+    setThread: (ask: Chat["thread"] | undefined) => {
+      askThread = ask;
     },
     setCrontab: (stdout: string, exitCode = 0, stderr = "") => {
       crontab = { exitCode, stdout, stderr };
@@ -591,7 +596,6 @@ test("a running Chat keeps its task, a turn counts as activity, and silence is n
   expect(await at(later())).toMatchObject({ kind: "would-delete" });
   // A record nobody can read names nobody to ask.
   await writeFile(join(w.workshop, "a", ".lazurio-task.json"), "{");
-  w.threads.set("", { kind: "unknown", lastChange: 0 });
   expect(await at(later())).toEqual({
     kind: "keep",
     reasons: ["chat-unknown"],
@@ -607,7 +611,6 @@ test("a task without its record keeps, also after an interrupted create or a lat
   const record = join(w.workshop, "a", ".lazurio-task.json");
   const verdict = async () => (await w.status(later())).get("a")?.verdict;
   const unknown = { kind: "keep", reasons: ["chat-unknown"] };
-  w.threads.set("", { kind: "unknown", lastChange: 0 });
   expect(await verdict()).toMatchObject({ kind: "would-delete" });
   for (const damage of [
     () => rm(record),
@@ -619,6 +622,10 @@ test("a task without its record keeps, also after an interrupted create or a lat
     // Another Chat that asks for the copy does not know the first one.
     expect((await w.create("a")).from).toBe("present");
     expect(await verdict()).toEqual(unknown);
+    // Nor is it known where there is no Chat to ask at all.
+    w.setThread(async () => ({ kind: "gone", lastChange: 0 }));
+    expect(await verdict()).toEqual(unknown);
+    w.setThread(undefined);
   }
 });
 
@@ -643,6 +650,29 @@ test("the record is there before the copy, and a refused copy leaves no task beh
     "git-failed",
   );
   expect((await w.status(soon())).has("b")).toBe(false);
+});
+
+test("a refused copy keeps the record of an interrupted create", async () => {
+  const w = await world();
+  await w.create("a");
+  // What an interrupted create of another Chat leaves: its record alone.
+  const task = join(w.workshop, "b");
+  const record = join(task, ".lazurio-task.json");
+  await mkdir(task, { mode: 0o700 });
+  await writeFile(record, '{"threads":["earlier"]}');
+  const threads = async () =>
+    JSON.parse(await readFile(record, "utf8")).threads;
+  expect((await w.create("b", "--branch", "agent/a")).reason).toBe(
+    "git-failed",
+  );
+  expect(await threads()).toContain("earlier");
+  expect((await w.create("b")).kind).toBe("workshop-copy");
+  expect(await threads()).toEqual(["earlier", "thread-1"]);
+  w.threads.set("earlier", { kind: "running", lastChange: 0 });
+  expect((await w.status(later())).get("b")?.verdict).toEqual({
+    kind: "keep",
+    reasons: ["chat"],
+  });
 });
 
 test("a scheduled task of the Chat that names a task or goes on in its thread keeps it", async () => {
