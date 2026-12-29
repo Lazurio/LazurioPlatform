@@ -87,8 +87,10 @@ export const listPath = (
   place: FilesPlace = "documents",
 ) => `/api/files/list?${query(path, place)}`;
 /** The same listing with what each folder in it holds. */
-export const countedListPath = (path: readonly string[]) =>
-  `${listPath(path)}&contents=1`;
+export const countedListPath = (
+  path: readonly string[],
+  place: FilesPlace = "documents",
+) => `${listPath(path, place)}&contents=1`;
 export const downloadPath = (
   path: readonly string[],
   place: FilesPlace = "documents",

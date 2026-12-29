@@ -287,3 +287,59 @@ test.skipIf(!chatBrowserRuns)(
   },
   60_000,
 );
+
+test.skipIf(!chatBrowserRuns)(
+  "Tools: GitHub waits there for its sign-in, and which tools agents use is set in the row and stays in the Folder",
+  async () => {
+    const row = (tool: string) =>
+      `document.querySelector('[data-tool="${tool}"]')`;
+    const uses = (tool: string) =>
+      it.chat.frame(
+        `${row(tool)}?.querySelector('[role="switch"]')?.ariaChecked`,
+      );
+    await open("");
+    await press(it.chat.frame, "Otevřít Nástroje");
+    await reaches(it.chat, `${chat}/lazurio/connections?at=tools`);
+    await says(it.chat.frame, "Používají agenti");
+    expect(await it.chat.frame(`${row("gh")}.innerText`)).toContain("Připojit");
+    expect(
+      await it.chat.frame(
+        `${row("gh")}.querySelector('a').getAttribute('href')`,
+      ),
+    ).toBe("/step/connections?at=tool%2Fgh");
+
+    const before = await uses("wacli");
+    const after = before === "true" ? "false" : "true";
+    await it.chat.frame(
+      `${row("wacli")}.querySelector('[role="switch"]').click()`,
+    );
+    await settles(
+      () => uses("wacli"),
+      (now) => now === after,
+    );
+    // Saved, not only shown.
+    await settles(
+      () =>
+        it.chat.frame(
+          `${row("wacli")}.querySelector('[role="switch"]').hasAttribute("data-disabled")`,
+        ),
+      (waits) => waits === false,
+    );
+    // The Folder says so to whoever reads it anew.
+    await open("tools");
+    await says(it.chat.frame, "Používají agenti");
+    expect(await uses("wacli")).toBe(after);
+    // The build itself comes from the network, so its answer is the test's.
+    const upgrades: unknown[] = [];
+    it.state.answers.set("/api/tools/upgrade", async (request) => {
+      upgrades.push(await request.json());
+      return { kind: "tool-updated", tool: "composio" };
+    });
+    await press(it.chat.frame, "Aktualizovat", row("composio"));
+    await says(it.chat.frame, "Aktualizováno: Composio.");
+    expect(upgrades).toEqual([{ tool: "composio" }]);
+    it.state.answers.delete("/api/tools/upgrade");
+    neverAnOldPage();
+  },
+  60_000,
+);

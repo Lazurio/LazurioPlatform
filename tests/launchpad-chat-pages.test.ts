@@ -46,6 +46,10 @@ test("every page of the Launchpad that Chat has too has its address there", () =
     "/files/": "/lazurio/files",
     "/files/Plans%20100%25/a%26b.pdf":
       "/lazurio/files?at=Plans%20100%25%2Fa%26b.pdf",
+    "/downloads": "/lazurio/files?at=%2Fdownloads",
+    "/downloads/": "/lazurio/files?at=%2Fdownloads",
+    "/downloads/Bills/a%26b.pdf":
+      "/lazurio/files?at=%2Fdownloads%2FBills%2Fa%26b.pdf",
     "/integrations": "/lazurio/connections",
     "/integrations/connected": "/lazurio/connections",
     "/integrations/custom": "/lazurio/connections",
@@ -58,6 +62,7 @@ test("every page of the Launchpad that Chat has too has its address there", () =
     "/settings/general": "/settings/lazurio/agents",
     "/settings/communication": "/settings/lazurio/agents",
     "/settings/machine": "/settings/lazurio/environment",
+    "/settings/tools": "/lazurio/connections?at=tools",
     "/settings/buddy": "/settings/lazurio/environment",
     "/settings/connections": "/settings/lazurio/devices",
     "/settings/ssh": "/settings/lazurio/devices",
@@ -66,7 +71,7 @@ test("every page of the Launchpad that Chat has too has its address there", () =
     expect([old, chatPageOf(old, chat)]).toEqual([old, chat + page]);
   for (const section of launchpadSections) {
     const name = chatPageOf(`/settings/${section}`, chat)?.split("/").at(-1);
-    if (name !== undefined)
+    if (name !== undefined && section !== "tools")
       expect(settingsSections as readonly string[]).toContain(name);
   }
 });
@@ -93,12 +98,10 @@ test("an agent's request for a secret is its step", () => {
 test("what Chat has not, and what is no page of the Launchpad's own, stays", () => {
   for (const path of [
     "/settings/recovery",
-    "/settings/tools",
     "/settings/unknown",
     "/marketplace/any",
     "/memory",
-    "/downloads",
-    "/downloads/a.pdf",
+    "/downloads/.hidden",
     "/files/.hidden",
     "/service/site",
     "/unknown",
@@ -234,6 +237,8 @@ test.skipIf(process.platform === "win32")(
 
       await leads("/", "/lazurio/apps");
       await leads("/files", "/lazurio/files");
+      await leads("/downloads", "/lazurio/files?at=%2Fdownloads");
+      await leads("/settings/tools", "/lazurio/connections?at=tools");
       await leads(
         "/integrations/app/gmail",
         "/lazurio/connections?at=app%2Fgmail",
@@ -252,7 +257,7 @@ test.skipIf(process.platform === "win32")(
       // What stays never asks Chat.
       asked.length = 0;
       expect(await stays("/settings/recovery")).toBe(200);
-      expect(await stays("/settings/tools")).toBe(200);
+      expect(await stays("/settings/tools?launchpad")).toBe(200);
       expect(await stays("/files?launchpad")).toBe(200);
       expect(await stays("/", { "user-agent": "x LazurioApp/1.0.0" })).toBe(
         200,

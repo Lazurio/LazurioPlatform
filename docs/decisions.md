@@ -10200,13 +10200,12 @@ the Launchpad's own pages. Where Chat has the same thing, such an address now op
    1.5 s at most. Anything else than that description leaves the Launchpad's own page, so
    nobody ends at a dead address. Nothing is remembered.
 3. **One pure rule says where** (`src/launchpad/chat-pages.ts`), and only for what Chat has:
-   Apps and an application's page, templates, Files, Connections and one app of them, the vault
-   and the sections of Settings. The form of an own MCP server and an agent's request for a
-   secret lead to their step pages. The address of a file (F35) stays its download, which an
-   agent hands over as a result; a folder's leads to Files. What has no place as exact stays:
-   Recovery, being there for when Chat does not run, Tools with their updates, one offer of the
-   Marketplace, the memory map, Downloads, a service's page and any address the Launchpad does
-   not know.
+   Apps and an application's page, templates, Files with the Downloads, Connections with one app
+   of them and the Tools, the vault and the sections of Settings. The form of an own MCP server
+   and an agent's request for a secret lead to their step pages. The address of a file (F35)
+   stays its download, which an agent hands over as a result; a folder's leads to Files. What
+   has no place as exact stays: Recovery, being there for when Chat does not run, one offer of
+   the Marketplace, the memory map, a service's page and any address the Launchpad does not know.
 4. **Only a page of a whole tab with nothing asked of it.** A frame, the API and an address with
    a query stay. A query is also how Chat says that it means the Launchpad's own
    page (`ownPage`): its links to what only that page can do, and a screen that did not load.
@@ -10214,6 +10213,11 @@ the Launchpad's own pages. Where Chat has the same thing, such an address now op
    on every navigation as the Launchpad's own, also a typed one.
 5. **Lazurio App stays with the old pages.** It recognizes an Environment, and offers its
    computer to it, by the Launchpad's page it shows. Once it knows Chat's, the exception goes.
+6. **What only an old page can do has a link in Chat.** Its menu is out of reach once its
+   addresses lead to Chat. Settings → Environment lead to the update of Lazurio and, on a
+   personal Environment, the memory map; Tools to the versions, places and notes for agents.
+   Each says `ownPage`, and a test of each screen holds the list. The tour has no link on
+   purpose: it shows the old interface.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |

@@ -1,24 +1,48 @@
 import { describe, expect, test } from "bun:test";
 import type { FilesEntry } from "@lazurio/platform/launchpad/files-view";
 import {
+  above,
   filesShown,
   fileType,
-  folderOf,
+  inside,
   pathOnDisk,
+  placeOf,
   shortTimes,
+  spotOf,
 } from "./filesView";
 
 describe("the Files screen", () => {
-  test("a place names a folder of the Documents, never a hidden one or one outside", () => {
-    expect(folderOf("")).toEqual([]);
-    expect(folderOf("Smlouvy/100 % hotovo")).toEqual([
-      "Smlouvy",
-      "100 % hotovo",
-    ]);
-    for (const wrong of ["..", "a/../b", "/etc", "a//b", ".ssh", "a/"])
-      expect(folderOf(wrong)).toBeNull();
-    expect(pathOnDisk(["Smlouvy", "100 % hotovo.pdf"])).toBe(
-      "~/Documents/Smlouvy/100 % hotovo.pdf",
+  test("a place names what is in the Documents or in the Downloads, never a hidden one or one outside", () => {
+    for (const [at, root, path] of [
+      ["", "documents", []],
+      ["Smlouvy/100 % hotovo", "documents", ["Smlouvy", "100 % hotovo"]],
+      ["downloads/a", "documents", ["downloads", "a"]],
+      ["/downloads", "downloads", []],
+      ["/downloads/Faktury/a.pdf", "downloads", ["Faktury", "a.pdf"]],
+    ] as const) {
+      const spot = spotOf(at);
+      expect(spot).toEqual({ root, path: [...path] });
+      expect(spot && placeOf(spot)).toBe(at);
+    }
+    for (const wrong of [
+      "..",
+      "a/../b",
+      "/etc",
+      "a//b",
+      ".ssh",
+      "a/",
+      "/downloads/.ssh",
+      "/downloads/../a",
+      "/downloadsx",
+    ])
+      expect(spotOf(wrong)).toBeNull();
+    const downloads = { root: "downloads", path: [] } as const;
+    const file = inside(inside(downloads, "Faktury"), "a.pdf");
+    expect(pathOnDisk(file)).toBe("~/Downloads/Faktury/a.pdf");
+    expect(placeOf(above(file))).toBe("/downloads/Faktury");
+    expect(above(above(above(file)))).toEqual(downloads);
+    expect(pathOnDisk({ root: "documents", path: ["100 % hotovo.pdf"] })).toBe(
+      "~/Documents/100 % hotovo.pdf",
     );
   });
 

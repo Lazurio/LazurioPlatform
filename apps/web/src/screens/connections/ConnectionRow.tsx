@@ -19,8 +19,8 @@ import {
   agentPrompt,
   type Doing,
   doingAtom,
-  letAgentsUseComposio,
-  updateComposio,
+  letAgentsUse,
+  updateTool,
 } from "./inPlace";
 import { chatPlace } from "./places";
 import { ServiceMark } from "./ServiceMark";
@@ -138,8 +138,8 @@ export function EntryActions({
   const letAgents = inPlace(
     gt`Let agents use Composio`,
     gt`Saving…`,
-    "composio-on",
-    letAgentsUseComposio,
+    "agents composio",
+    () => void letAgentsUse("composio", "Composio", true),
   );
   const composio: StepPlace = { kind: "tool", tool: "composio" };
   switch (entry.kind) {
@@ -252,8 +252,8 @@ export function EntryActions({
                 ? inPlace(
                     gt`Update`,
                     gt`Updating…`,
-                    "composio-update",
-                    updateComposio,
+                    "update composio",
+                    () => void updateTool("composio", "Composio"),
                   )
                 : null}
               {step(gt`Manage`, "ghost-muted", composio)}

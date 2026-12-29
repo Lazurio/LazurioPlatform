@@ -1,4 +1,4 @@
-import { settingsPath } from "@lazurio/platform/launchpad/routes";
+import { memoryPath, settingsPath } from "@lazurio/platform/launchpad/routes";
 import { kindDetail } from "@lazurio/platform/shell/kind-name";
 import { useGT } from "gt-react";
 import { Fragment, useState } from "react";
@@ -32,6 +32,7 @@ export function EnvironmentSection() {
       <Content />
       <AgentEntry />
       <Support />
+      <Elsewhere />
     </>
   );
 }
@@ -225,6 +226,47 @@ function Support() {
           >{gt`Open Recovery`}</OwnTab>
         }
       />
+    </SettingsSection>
+  );
+}
+
+/** What only the Launchpad's own pages have, so that it stays within reach:
+ * their address alone leads back here. */
+function Elsewhere() {
+  const gt = useGT();
+  const here = useHere();
+  const rows = [
+    {
+      title: gt`Update of Lazurio`,
+      description: gt`Whether a newer version of Lazurio waits for this Environment.`,
+      href: settingsPath("machine"),
+    },
+    ...(here.state === "read" && here.value.environment.kind === "personal"
+      ? [
+          {
+            title: gt`Memory map`,
+            description: gt`What the agents of this Environment remember, as a map.`,
+            href: memoryPath,
+          },
+        ]
+      : []),
+  ];
+  return (
+    <SettingsSection title={gt`On pages of their own`}>
+      {rows.map(({ title, description, href }) => (
+        <SettingsRow
+          key={href}
+          title={title}
+          description={description}
+          control={
+            <OwnTab
+              size="sm"
+              href={href}
+              aria-description={title}
+            >{gt`Open`}</OwnTab>
+          }
+        />
+      ))}
     </SettingsSection>
   );
 }

@@ -49,7 +49,10 @@ test("only an upload that has not begun is surely not stored once it is cancelle
   }
   globalThis.XMLHttpRequest = Silent as unknown as typeof XMLHttpRequest;
   try {
-    upload([new File(["a"], "a.txt"), new File(["b"], "b.txt")], []);
+    upload([new File(["a"], "a.txt"), new File(["b"], "b.txt")], {
+      root: "documents",
+      path: [],
+    });
     const states = () =>
       appAtomRegistry.get(uploadsAtom).map(({ state }) => state);
     expect(states().map(({ kind }) => kind)).toEqual(["sending", "queued"]);

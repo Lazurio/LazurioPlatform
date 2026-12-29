@@ -1,4 +1,4 @@
-import { parseUrlPath, placeOfPath } from "../files/rules";
+import { parseUrlPath, placeOfPath, placePrefix } from "../files/rules";
 import { type SettingsSectionName, stepUrl } from "../shell/screen-protocol";
 import { pageRoute, routePath, type SettingsSection } from "./routes";
 
@@ -8,8 +8,8 @@ import { pageRoute, routePath, type SettingsSection } from "./routes";
 // permits Chat's left panel, and only while Chat answers.
 
 /** The section of Chat's Settings that does what the Launchpad's does; null
- * for one that has something Chat does not. Recovery is for when Chat does
- * not run, and Nástroje update the tools. */
+ * for one that is elsewhere: Nástroje are in Connections, and Recovery stays
+ * here, for when Chat does not run. */
 const sections: Readonly<Record<SettingsSection, SettingsSectionName | null>> =
   {
     start: "start",
@@ -40,11 +40,12 @@ export function chatPageOf(pathname: string, chat: string): string | null {
 function pageOf(pathname: string): string | null {
   const files = placeOfPath(pathname);
   if (files !== null) {
-    if (files.place !== "documents") return null;
     const parsed = parseUrlPath(files.rest);
-    return "segments" in parsed
-      ? screen("files", parsed.segments.join("/"))
-      : null;
+    if (!("segments" in parsed)) return null;
+    // A place of Files begins as the address of the Downloads does; in the
+    // Documents it is the path alone (`spotOf`, apps/web).
+    const root = files.place === "downloads" ? [placePrefix.downloads] : [];
+    return screen("files", [...root, ...parsed.segments].join("/"));
   }
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
   if (path === "/settings") return settings("environment");
@@ -76,10 +77,10 @@ function pageOf(pathname: string): string | null {
         ? settings("vault")
         : stepUrl("settings", `vault/request/${route.request}`);
     case "settings": {
+      if (path !== routePath(route)) return null;
+      if (route.section === "tools") return screen("connections", "tools");
       const section = sections[route.section];
-      return section === null || path !== routePath(route)
-        ? null
-        : settings(section);
+      return section === null ? null : settings(section);
     }
     default:
       return null;

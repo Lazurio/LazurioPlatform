@@ -29,11 +29,13 @@ import {
   missing,
   outdated,
   type Reading,
+  toolsPlace,
   troubles,
 } from "./connectionsView";
 import { InPlaceOutcome } from "./InPlaceNotes";
 import { ListView } from "./ListView";
 import { watchAttempts } from "./step/attempts";
+import { ToolsView } from "./ToolsView";
 
 /** How far a reading is. A failed one that is asked again is waited for. */
 const readingOf = (
@@ -62,7 +64,7 @@ const rowOf = (id: string) =>
 
 /** Connections: the apps this Environment's agents use (decision F42), over
  * the Launchpad's `/api/integrations`. The empty place is the list, `app/<id>`
- * one app. Whatever signs in, takes a key or disconnects is a step in a tab of
+ * one app, `tools` the tools. Whatever signs in, takes a key or disconnects is a step in a tab of
  * its own (`step/`, `OwnTab`). */
 export default function ConnectionsScreen() {
   const gt = useGT();
@@ -101,7 +103,13 @@ export default function ConnectionsScreen() {
     // the way back the app one came from.
     const from = connectionsPlace(before.current);
     if (before.current !== at) {
-      const found = from?.kind === "app" && at === "" ? rowOf(from.id) : null;
+      const id =
+        from?.kind === "app"
+          ? from.id
+          : from?.kind === "tools"
+            ? toolsPlace
+            : null;
+      const found = id !== null && at === "" ? rowOf(id) : null;
       // A row still being checked takes no focus.
       const row = found?.closest("[inert]") ? null : found;
       (row ?? title.current)?.focus({ preventScroll: true });
@@ -170,6 +178,7 @@ export default function ConnectionsScreen() {
     <Notice action={retry}>{gt`The connections could not be read.`}</Notice>
   );
 
+  if (place?.kind === "tools") return <ToolsView nameRef={title} />;
   if (place?.kind !== "list") {
     const entry =
       place === null || list === null ? null : entryOf(list, place.id);

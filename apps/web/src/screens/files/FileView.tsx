@@ -22,27 +22,28 @@ import {
   localeOf,
   pathOnDisk,
   placeOf,
+  type Spot,
   shortTimes,
 } from "./filesView";
 
 /** One file: its preview, download and a way to ask about it in Chat. */
 export function FileView({
-  path,
+  spot,
   nameRef,
   stale,
 }: Readonly<{
-  path: readonly string[];
+  spot: Spot;
   nameRef: Ref<HTMLHeadingElement>;
   stale: boolean;
 }>) {
   const gt = useGT();
   const locale = localeOf(useLocale());
-  const at = placeOf(path);
-  const name = path.at(-1) ?? "";
+  const at = placeOf(spot);
+  const name = spot.path.at(-1) ?? "";
   const entry = useAtomValue(listedFileAtom(at));
   const canCompose = useAtomValue(composeAtom);
   return (
-    <Page title={name} titleRef={nameRef} above={<FilesPath path={path} />}>
+    <Page title={name} titleRef={nameRef} above={<FilesPath spot={spot} />}>
       <p className="mt-1 min-h-4.5 text-muted-foreground text-xs leading-4.5">
         {entry
           ? `${formatSize(entry.size ?? 0, locale)} · ${shortTimes(locale, new Date())(entry.modifiedAt)}`
@@ -53,7 +54,7 @@ export function FileView({
         <div className="mt-4 flex flex-wrap gap-2">
           <Button
             render={
-              <DownloadLink at={at} href={downloadPath(path)}>
+              <DownloadLink at={at} href={downloadPath(spot.path, spot.root)}>
                 <Icon name="download" />
                 {gt`Download`}
               </DownloadLink>
@@ -62,7 +63,7 @@ export function FileView({
           {canCompose ? (
             <Button
               variant="outline"
-              onClick={() => compose(`${pathOnDisk(path)}\n\n`)}
+              onClick={() => compose(`${pathOnDisk(spot)}\n\n`)}
             >
               <Icon name="chat" />
               {gt`Ask in chat`}
