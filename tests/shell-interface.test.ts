@@ -49,7 +49,9 @@ const themeValues = Object.fromEntries(
 // nothing; its addendum of 2026-12-26 added `<lazurio-screen>` with its
 // attributes and its event, `screens` and `current` on `<lazurio-tools>` and
 // `screens` on `<lazurio-profile>`, and later `compose`, `phone` and `fit` on
-// the screen, and removed nothing; F60's addendum of 2026-12-27 added the
+// the screen, and removed nothing; its addendum of 2026-12-29 added
+// `<lazurio-product>` with its attributes and `product` on
+// `<lazurio-tools>`, and removed nothing; F60's addendum of 2026-12-27 added the
 // property `open` of `<lazurio-buddy>` (`elementProperties`) and its event
 // `lazurio-buddy`, and removed nothing.
 
@@ -63,8 +65,9 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-buddy": ["lang", "version"],
       "lazurio-new-tab": ["strip", "tools", "focus-address", "lang"],
       "lazurio-environment": ["environment", "lang", "space"],
-      "lazurio-tools": ["layout", "lang", "screens", "current"],
+      "lazurio-tools": ["layout", "lang", "screens", "current", "product"],
       "lazurio-profile": ["layout", "lang", "screens"],
+      "lazurio-product": ["active", "lang"],
       "lazurio-screen": ["screen", "at", "lang", "compose", "phone", "fit"],
     },
     layouts: {
@@ -186,6 +189,8 @@ test("the elements keep every promised name", async () => {
     expect(observed("LazurioTools")).toContain(attribute);
   for (const attribute of shellElementInterface.elements["lazurio-profile"])
     expect(observed("LazurioProfile")).toContain(attribute);
+  for (const attribute of shellElementInterface.elements["lazurio-product"])
+    expect(observed("LazurioProduct")).toContain(attribute);
   for (const attribute of shellElementInterface.elements["lazurio-screen"])
     expect(observed("LazurioScreen", screen)).toContain(attribute);
   // What the host says by an attribute that is there or not reaches the page
@@ -208,6 +213,7 @@ test("the elements keep every promised name", async () => {
     "lazurio-buddy",
     "lazurio-tools",
     "lazurio-profile",
+    "lazurio-product",
     "lazurio-screen",
   ])
     expect(source).toMatch(
