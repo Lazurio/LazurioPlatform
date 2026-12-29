@@ -1211,6 +1211,45 @@ export function switchTabs(
   );
 }
 
+/** A product of the switch Lazurio Chat · Lazurio Bots
+ * (`<lazurio-product>`). */
+export type Product = Readonly<{
+  app: "chat" | "automate";
+  name: string;
+  href: string;
+  current: boolean;
+}>;
+
+/** The products the switch offers in the one the host sits in (`active`),
+ * in a fixed order (F36's addendum of 2026-12-29): that one, which leads to
+ * its own start, and the other where the current Environment has it, on its
+ * own address. None where the document does not permit Chat's panel
+ * (`chatPanel`), so the switch exists only where the new Chat does. */
+export function products(
+  shell: Shell,
+  copy: ShellCopy,
+  active: string | null,
+): readonly Product[] {
+  const environment = currentEnvironment(shell);
+  if (shell.chatPanel !== true || environment === null) return [];
+  if (active !== "chat" && active !== "automate") return [];
+  return (["chat", "automate"] as const).flatMap((app) => {
+    const current = app === active;
+    const href = current ? "/" : environment.apps[app];
+    return href === null
+      ? []
+      : [{ app, name: copy.products[app], href, current }];
+  });
+}
+
+/** The Chat whose switch Lazurio Bots shows and whose Settings it leads to;
+ * null where the Bots page keeps the switch Chat · Apps · Automate. */
+function botsChat(shell: Shell, active: string | null): string | null {
+  return shell.chatPanel === true && active === "automate"
+    ? (currentEnvironment(shell)?.apps.chat ?? null)
+    : null;
+}
+
 /** The quiet prompt of the column head while the current Environment lacks
  * a basic (root decision 0201 point 2): how many of the three are done, and
  * Začínáme of its Launchpad. */
@@ -1254,6 +1293,7 @@ export function columnSetupPrompt(
   copy: ShellCopy,
   active: ShellApp | null,
 ): ColumnSetupPrompt | null {
+  const chat = botsChat(shell, active);
   const setup = shell.setup;
   if (setup === undefined || active === null) return null;
   const environment = currentEnvironment(shell);
@@ -1277,7 +1317,10 @@ export function columnSetupPrompt(
       done: String(done),
       total: String(total),
     }),
-    href: startHref(environment.apps.apps),
+    href:
+      chat === null
+        ? startHref(environment.apps.apps)
+        : new URL("/settings/lazurio/start", chat).href,
     done,
     total,
   };
@@ -1339,11 +1382,18 @@ export type PanelTool = Readonly<{
  * Automate where the Environment has it. A public Environment (`audience`)
  * offers its visitors no Integrations, as its Launchpad does not. None on a
  * page that is no Environment's. A tool whose screen the host draws itself
- * (`screens`, F36's addendum of 2026-12-26) leads to the host's address. */
+ * (`screens`, F36's addendum of 2026-12-26) leads to the host's address.
+ * In a host with the switch of products (`product`, F36's addendum of
+ * 2026-12-29) Automate is Lazurio Bots: the switch leads there from the rows,
+ * and a phone, which has no switch, keeps the tile under that name. */
 export function panelTools(
   shell: Shell,
   copy: ShellCopy,
   screens: HostScreens = {},
+  host: Readonly<{ product: boolean; tiles: boolean }> = {
+    product: false,
+    tiles: false,
+  },
 ): PanelTool[] {
   const environment = currentEnvironment(shell);
   if (environment === null) return [];
@@ -1373,9 +1423,15 @@ export function panelTools(
             screen: "connections" as const,
           },
         ]),
-    ...(automate === null
+    ...(automate === null || (host.product && !host.tiles)
       ? []
-      : [{ icon: "automate" as const, label: copy.automate, href: automate }]),
+      : [
+          {
+            icon: "automate" as const,
+            label: host.product ? copy.products.automate : copy.automate,
+            href: automate,
+          },
+        ]),
   ];
 }
 
@@ -1405,8 +1461,12 @@ export type ColumnHead = Readonly<{
     /** Inside those Settings (`active="settings"`): `aria-current`. */
     current: boolean;
   }>;
-  /** The switch; null on an Organization's Dashboard, which has none. */
+  /** The switch; null on an Organization's Dashboard, which has none, and
+   * where `product` stands instead. */
   tabs: readonly SwitchTab[] | null;
+  /** Lazurio Bots beside the new Chat: the switch of products instead of
+   * Chat · Apps · Automate; absent elsewhere. */
+  product?: true;
   setup: ColumnSetupPrompt | null;
   /** On a public Environment, that it is public and shared; absent
    * elsewhere, so every other head is what it was. */
@@ -1423,7 +1483,9 @@ export type ColumnHead = Readonly<{
  * "Organization Dashboard"), the gear opens the Organization Settings
  * (`settings`, else `<its Dashboard page>/settings`), and there is no switch
  * and no setup prompt. On the personal Dashboard: nothing (null). `active`
- * `settings` marks the gear in either. */
+ * `settings` marks the gear in either. In Lazurio Bots beside the new Chat
+ * (`chatPanel`, F36's addendum of 2026-12-29) the switch is that of products,
+ * and the gear and the prompt lead to that Chat's Settings. */
 export function columnHead(
   shell: Shell,
   copy: ShellCopy,
@@ -1464,16 +1526,23 @@ export function columnHead(
   const app = (shellApps as readonly (string | null)[]).includes(options.active)
     ? (options.active as ShellApp)
     : null;
+  const chat = botsChat(shell, app);
   return {
     here: space,
     picker: identityOf(shell, environment, copy, space),
     gear: {
-      href: own ?? environmentSettingsHref(environment),
+      href:
+        own ??
+        (chat === null
+          ? environmentSettingsHref(environment)
+          : new URL("/settings/lazurio/environment", chat).href),
       // "Nastavení Týmového Prostředí": the Settings of the kind it names.
       label: copy.settings[environment.kind],
       current: inSettings,
     },
-    tabs: switchTabs(shell, copy, app),
+    ...(chat === null
+      ? { tabs: switchTabs(shell, copy, app) }
+      : { tabs: null, product: true as const }),
     setup: columnSetupPrompt(shell, copy, app),
     ...(notice === null ? {} : { notice }),
   };

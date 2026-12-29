@@ -650,7 +650,8 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   of 2026-12-09, [Buddy's
   bubble](#buddys-bubble-decision-f60), and its addendum of 2026-12-27 with the
   property `open` of `<lazurio-buddy>` and the event `lazurio-buddy`, and by the
-  addendum of 2026-12-23 with `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below); `tests/shell-interface.test.ts` keeps every
+  addendum of 2026-12-23 with `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below,
+  and that of 2026-12-29 with `<lazurio-product>`); `tests/shell-interface.test.ts` keeps every
   promised name, the token names a fork may rely on among them.
 - **The language of Apps** ([#1533](https://github.com/Lazurio/LazurioPlatform/issues/1533)).
   On a page that already loads the shell, use the same module URL to subscribe.
@@ -710,6 +711,14 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   own links and buttons and handles their actions. Rows have no slot. When the
   flag is missing, render the extra tiles separately below the element. In both
   cases keep the existing `subscribePanel` gate.
+  **The switch to Lazurio Bots (optional in v1,** [F36's addendum of
+  2026-12-29](decisions.md#f36-addendum-of-2026-12-29-the-products-name-switches-between-lazurio-chat-and-lazurio-bots)**).**
+  Once the panel is ready and `customElements.get("lazurio-product")` is defined, place
+  `<lazurio-product active="chat" lang>` where the product's name stands and set the
+  attribute `product` on every `<lazurio-tools>`. Take over `lazurio-navigate` with
+  `{ href: "/" }` to go home without a page load. With an older script keep the own name and
+  leave `product` out, so the row Automate stays. MausBot changes nothing: its column head
+  draws the switch by itself.
 
 - **A host page that is no Environment's** ([F36's addendum of
   2026-10-05](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),
