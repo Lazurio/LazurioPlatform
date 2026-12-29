@@ -106,7 +106,10 @@ test("a tool is updated in its row, only where the update can work", () => {
   expect(
     row(tool("composio", { ...old, organization: { allowed: false } })).act,
   ).toBeNull();
-  expect(row(tool("composio", { ...old, standardPath: false }))).toMatchObject({
+  expect(
+    row(tool("composio", { ...old, standardPath: false, path: "/opt/c" })),
+  ).toMatchObject({
+    astray: "/opt/c",
     act: null,
     byAgent: [{ label: "Fix with an agent" }],
   });

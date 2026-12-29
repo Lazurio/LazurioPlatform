@@ -165,6 +165,11 @@ function Row({ row, reads }: Readonly<{ row: ToolRow; reads: boolean }>) {
               {note}
             </p>
           ))}
+          {row.astray === null ? null : (
+            <p className="wrap-anywhere text-muted-foreground text-xs leading-4.5">
+              {gt`It is not where Lazurio installs it: ${{ path: row.astray }}`}
+            </p>
+          )}
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 max-sm:w-full max-sm:ps-10.5 sm:justify-end">

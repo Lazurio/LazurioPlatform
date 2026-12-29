@@ -44,6 +44,9 @@ export type ToolRow = Readonly<{
   state: Readonly<{ text: string; tone: Tone }> | null;
   /** What else there is to know, a sentence each. */
   notes: readonly string[];
+  /** Where it is, when that is not where Lazurio installs it: an agent can
+   * put that right. */
+  astray: string | null;
   /** Signing in, or what can be done once signed in: a page of its own. */
   step: Readonly<{ label: string; first: boolean }> | null;
   /** What is done right in the row. */
@@ -108,6 +111,7 @@ function toolRow(
   const status = toolStatusView(tool, copy, overview.hosted, team);
   const update = own ? null : updateAction(tool, copy);
   const byHand = !own && tool.offered;
+  const astray = byHand && status.fix ? (tool.path ?? "") : null;
   return {
     tool,
     name,
@@ -125,6 +129,7 @@ function toolRow(
       heldLine(tool, copy),
       ...(own || !tool.installed ? [] : status.notes),
     ].filter((note) => note !== null),
+    astray,
     step: !byHand
       ? null
       : primary !== null && primary.mode !== "install-only"
@@ -154,17 +159,17 @@ function toolRow(
       ...(byHand && tool.setup === "agent"
         ? [{ label: copy.toolsAgentAction, text: tool.prompt }]
         : []),
-      ...(byHand && status.fix
-        ? [
+      ...(astray === null
+        ? []
+        : [
             {
               label: copy.toolsFixWithAgent,
               text: fill(copy.toolsFixPrompt, {
                 command: tool.command,
-                path: tool.path ?? "",
+                path: astray,
               }),
             },
-          ]
-        : []),
+          ]),
     ],
     agents:
       tool.tier === "required"
