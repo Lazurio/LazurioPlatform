@@ -11,8 +11,6 @@ const ways = [
   /["'`](\/(?:settings|o|apps|files|integrations|vault|marketplace)\b[^"'`]*)["'`]/g,
 ];
 const recovery = 'EnvironmentSection.tsx: "recovery"';
-/** Its steps follow in a change of their own. */
-const waits = "DevicesSection.tsx: ";
 
 test("nothing in Settings leads to an old page but Recovery", async () => {
   const found: string[] = [];
@@ -22,5 +20,5 @@ test("nothing in Settings leads to an old page but Recovery", async () => {
     for (const way of ways)
       for (const [, to] of source.matchAll(way)) found.push(`${file}: ${to}`);
   }
-  expect(found.filter((each) => !each.startsWith(waits))).toEqual([recovery]);
+  expect(found).toEqual([recovery]);
 });

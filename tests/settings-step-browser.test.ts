@@ -182,11 +182,19 @@ test.skipIf(!chatBrowserRuns)(
 );
 
 test.skipIf(!chatBrowserRuns)(
-  "the content waits for GitHub, starts by itself once it is there, and a stop goes to an agent",
+  "the content waits for GitHub, starts by itself once it is there, and a stop goes to an agent and never starts again by itself",
   async () => {
     const { answers } = it.state;
     let job: Record<string, unknown> | null = null;
-    let github: Record<string, unknown> = { state: "signed-out" };
+    /** Answers about the last preparation that are lost from now on. */
+    let lost = 0;
+    const signedOut = { state: "signed-out" };
+    const signedIn = {
+      state: "signed-in",
+      account: "ada",
+      ssh: { state: "linked" },
+    };
+    let github: Record<string, unknown> = signedOut;
     let starts = 0;
     const item = { kind: "organization", login: "example" };
     answers.set("/api/ai", async () => ({
@@ -198,13 +206,24 @@ test.skipIf(!chatBrowserRuns)(
       allowed: true,
       items: [{ ...item, name: "Example", state: "absent" }],
     }));
-    answers.set("/api/content/jobs/latest", async () => job);
+    answers.set("/api/content/jobs/latest", async () => {
+      if (lost > 0) {
+        lost -= 1;
+        return new Response(null, { status: 503 });
+      }
+      return job ?? new Response(null, { status: 404 });
+    });
     answers.set("/api/content/install", async () => {
       starts += 1;
       job = { id: "1", state: "running", steps: [] };
       return { job: "1" };
     });
     const content = "Organizace Example";
+    /** As when a step page says that it changed something. */
+    const changed = () =>
+      it.chat.frame(
+        `window.dispatchEvent(new StorageEvent("storage", { key: "lazurio:changed" }))`,
+      );
     await settings("start");
     await rowSays("AI", "Hotovo");
     const revision = await it.chat.frame(
@@ -239,30 +258,26 @@ test.skipIf(!chatBrowserRuns)(
     await rowSays("GitHub", "Nedokončeno");
     await rowSays(content, "Spustí se samo po připojení GitHubu.");
     expect(starts).toBe(0);
-    github = {
-      state: "signed-in",
-      account: "ada",
-      ssh: { state: "linked" },
-    };
+    github = signedIn;
     await settings("start");
     await rowSays("GitHub", "Hotovo");
     // There already when the section was opened: nothing starts by itself.
     await rowSays(content, "Stáhnout");
     expect(starts).toBe(0);
-    github = { state: "signed-out" };
+    github = signedOut;
     await settings("start");
     await rowSays("GitHub", "Nedokončeno");
-    github = {
-      state: "signed-in",
-      account: "ada",
-      ssh: { state: "linked" },
-    };
-    await it.chat.frame(
-      `window.dispatchEvent(new StorageEvent("storage", { key: "lazurio:changed" }))`,
-    );
+    github = signedIn;
+    await changed();
     await rowSays(content, "Na řadě");
     expect(starts).toBe(1);
 
+    // One answer lost on the way does not end the progress.
+    lost = 1;
+    await settles(
+      async () => lost,
+      (left) => left === 0,
+    );
     job = {
       id: "1",
       state: "failed",
@@ -278,6 +293,22 @@ test.skipIf(!chatBrowserRuns)(
       () => it.chat.page("JSON.stringify(heard)"),
       (heard) => typeof heard === "string" && heard.includes("exit 128"),
     );
+
+    // While the stop cannot be read, it is not known what is missing here,
+    // and GitHub that comes meanwhile starts nothing.
+    lost = Number.POSITIVE_INFINITY;
+    github = signedOut;
+    await changed();
+    await rowSays("GitHub", "Nedokončeno");
+    await rowSays("Obsah", "Nepodařilo se ověřit");
+    github = signedIn;
+    await changed();
+    await rowSays("GitHub", "Hotovo");
+    await rowSays("Obsah", "Nepodařilo se ověřit");
+    lost = 0;
+    await changed();
+    await rowSays(content, "Zastavilo se");
+    expect(starts).toBe(1);
     neverAnOldPage();
   },
   60_000,

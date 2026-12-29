@@ -10191,9 +10191,13 @@ whose first sign-in was not finished can be signed in to again; before, it had t
 What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
 Admin makes available, open as a prepared text for a new conversation.
 
-What Settings do so: signing in to an AI provider, in the Environment browser or by a code, and
+What Settings do so: signing in to an AI provider, in the Environment browser or by a code;
 allowing agents to send people messages without approval, which its page explains first and
-never offers as switched on. GitHub is the tool's step of Connections, not a second one. What is
+never offers as switched on; pairing a phone, with the restart of Codex it may need; adding the
+key of a device; connecting a computer; and removing a phone, a key or a computer for agents.
+The page that connects a computer is also what the agent on that computer reads: the prompt
+leads to it, and it has the form and the settings under the names the prompt uses, as the
+Launchpad's page of SSH does (F49). GitHub is the tool's step of Connections, not a second one. What is
 not sensitive is done right in the section: Buddy's name and how he speaks to the person, the
 content of the Environment with its automatic start, and the facts for support. Only Recovery
 still leads to the Launchpad's own page, because it is there for when Chat does not run. A step
@@ -10203,7 +10207,8 @@ Launchpad is read again at once.
 The old pages stay as they are for every Environment without the new Chat. Verified in a real
 browser by `tests/connections-step-browser.test.ts` and
 `tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with
-stand-ins for the services, and by `tests/launchpad-web.test.ts` and
+stand-ins for the services, by `tests/settings-step-browser.test.ts` and
+`tests/settings-devices-browser.test.ts` the same way, and by `tests/launchpad-web.test.ts` and
 `tests/integrations-routes.test.ts`. Not verified: real accounts of the services, Safari and
 Lazurio App.
 

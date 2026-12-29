@@ -117,7 +117,12 @@ export const contentAtom = launchpadAtom(
       ask("/api/content", { signal }),
       ask("/api/content/jobs/latest", { signal }),
     ]);
-    const job = latest.ok ? parseContentJob(latest.value) : null;
+    // Only 404 says that nothing was prepared yet. A preparation that cannot
+    // be read may have stopped, and then nothing may start it by itself.
+    const job =
+      latest.status === 404
+        ? null
+        : taken(latest.ok ? parseContentJob(latest.value) : null);
     return {
       list: taken(list.ok ? parseContentList(list.value) : null),
       job,
