@@ -16692,7 +16692,7 @@ browser.
      GitHub refusing or silent, a build that failed while the previous one keeps running.
 
    The Environment's Bun (F62's addendum of 2026-12-29) is a row of its own named "Bun",
-   after Lazurio, only when it moved or could not be moved, with the version the apps run
+   just before Lazurio's, only when it moved or could not be moved, with the version the apps run
    on. An Organization
    root shows only when it is a finding, under the Organization's name; an absent
    repository shows nothing. Another update holding the content is one sentence for
