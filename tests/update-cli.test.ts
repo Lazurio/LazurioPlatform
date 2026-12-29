@@ -234,6 +234,7 @@ test("install and self-check through the command surface", async () => {
   expect(JSON.parse(report.stdout ?? "")).toEqual({
     schemaVersion: 1,
     identity: { version: "1.0.0", commit: commitOf("1.0.0"), target },
+    bun: Bun.version,
     fixture: false,
     templateRevision: instructionTemplateRevision,
     base: { active: "1.0.0", highWater: null },

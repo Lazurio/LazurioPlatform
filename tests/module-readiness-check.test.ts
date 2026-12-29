@@ -17,12 +17,12 @@ import {
   type ModuleStack,
   moduleScaffoldStacks,
   planModuleScaffold,
-  scaffoldBunVersion,
   scaffoldReadinessJob,
   scaffoldReadinessLazurio,
   scaffoldReadinessStacks,
 } from "../src/modules/scaffold";
 import { moduleTemplates } from "../src/modules/scaffold-templates";
+import { carriedBun } from "../src/tools/environment-bun";
 import { runChild } from "./fixtures/run-child";
 
 // The check run `lazurio-readiness` the application host requires on the
@@ -50,7 +50,7 @@ function plan(stack: ModuleStack, data = false): ModuleScaffoldPlan {
     existingSlots: [],
     takenPorts: [],
     templates: moduleTemplates,
-    versions: { bun: scaffoldBunVersion, ...defaultScaffoldVersions },
+    versions: { bun: carriedBun, ...defaultScaffoldVersions },
   });
 }
 

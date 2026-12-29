@@ -61,8 +61,14 @@ import {
   type ReadRoutesSource,
   type RoutesDeclaration,
 } from "../ssh-access/routes";
+import {
+  type BunMove,
+  moveEnvironmentBun,
+  removeFormerBunCache,
+} from "../tools/environment-bun";
+import { networkEnvironmentOf } from "../tools/network-environment";
 import { toolsEnvironmentOf } from "../tools/overview";
-import { runTool } from "../tools/status";
+import { runTool, type ToolRunner } from "../tools/status";
 import {
   type AttestationVerifier,
   createAttestationVerifier,
@@ -166,14 +172,13 @@ update [--folder <absolute Folder>] [--json]
   Brings everything up to date, in this order (root decision 0212 point 3):
   the content (the clean primary checkouts of the Organizations this
   Environment holds on their published branch, as lazurio organization sync
-  does), the tools (the Bun each app of a module that moved pins, fetched
-  into the runtime cache unless it is there already), the builds (every built
+  does), the tools the Organization declares, the builds (every built
   app someone opened whose checkout moved past its build is built and swapped
   in), then Lazurio itself as below. Each part keeps its own lock and outcome,
   and one that fails or cannot run never stops the next. The content, tools
   and builds need the Folder (--folder, the supervised unit's, or in a Remote
   Environment the declared operator's); without one only Lazurio is updated.
-  --json adds items, one per repository, pinned Bun, built app and the
+  --json adds items, one per repository, declared tool, built app and the
   product, to the product's own answer; the exit status is the product's.
 update --version <vX.Y.Z[-rc.N]> [--folder <absolute Folder>] [--json]
   Lazurio itself only, exactly that tag.
@@ -197,6 +202,12 @@ update --version <vX.Y.Z[-rc.N]> [--folder <absolute Folder>] [--json]
   (folderRefresh in --json: refreshed, unchanged, blocked or failed, with its
   reason and path). The Folder is --folder, the supervised unit's, or in a
   Remote Environment the declared operator's.
+  Then it moves the Environment's Bun (~/.local/bin/bun), which runs every
+  App here, to the version this release carries, with Bun's own installer and
+  never to a lower one; a missing or broken one is installed. If that fails,
+  the update stays successful, says so (environmentBun in --json) and the Apps
+  run on the Bun that is there. The Launchpad builds and restarts them on the
+  new one within minutes.
 update --check [--version <tag>] [--json]
   Verifies and reports; downloads and activates nothing.
   Exit 0 up to date, 10 update available.
@@ -249,6 +260,9 @@ export type CliContext = Readonly<{
   organizationTools?:
     | ((folder: string) => NonNullable<UpdateParts["organizationTools"]>)
     | undefined;
+  /** What `lazurio update` runs Bun and its installer with (root decision
+   * 0267). Absent: Bun stays as it is (tests of the other parts). */
+  bun?: ToolRunner | undefined;
 }>;
 
 export const processContext = (): CliContext =>
@@ -276,6 +290,7 @@ export const processContext = (): CliContext =>
         onStep,
         published,
       ),
+    bun: runTool,
   });
 
 const usage = (message: string): CommandOutput =>
@@ -427,6 +442,20 @@ export const routesAtStart =
       : { kind: "declared", service: source as AccessServiceLocation };
   };
 
+const moveBun =
+  (run: ToolRunner, home: string, env: CliContext["env"]) =>
+  async (wanted: string): Promise<BunMove> => {
+    const moved = await moveEnvironmentBun({
+      home,
+      path: env.PATH,
+      network: networkEnvironmentOf(env),
+      wanted,
+      run,
+    });
+    await removeFormerBunCache(home).catch(() => undefined);
+    return moved;
+  };
+
 export async function updateEnvironment(
   context: CliContext,
   base: string,
@@ -470,6 +499,13 @@ export async function updateEnvironment(
         run: context.run,
         detach: detachRefresh,
       }),
+    // Never by a qualification build, which moves nobody's Bun.
+    ...(context.bun === undefined ||
+    context.env.HOME === undefined ||
+    context.platform !== "linux" ||
+    fixture
+      ? {}
+      : { moveBun: moveBun(context.bun, context.env.HOME, context.env) }),
     resumeFolder: (resumed) =>
       resumePreparedTransaction({
         base,
@@ -976,6 +1012,9 @@ function productItem(result: UpdateResult): ProductItem {
       part: "product",
       result: "current",
       version: result.running,
+      ...(result.environmentBun === undefined
+        ? {}
+        : { bun: result.environmentBun }),
     });
   return Object.freeze({
     part: "product",
@@ -986,20 +1025,15 @@ function productItem(result: UpdateResult): ProductItem {
 
 /** The content, tools and builds of `lazurio update` for this Folder (root
  * decision 0212 point 3): the content core with this install base's content
- * lock, and the module core as its CLI owner: it reads the Bun the moved
- * modules pin and makes it available with its own resolver (decision F62),
- * swaps an app the service manager runs and leaves a session's app to its
- * Launchpad's sweep, which then finds that Bun in the cache. Nothing without
+ * lock, and the module core as its CLI owner: it swaps an app the service
+ * manager runs and leaves a session's app to its Launchpad's sweep. Nothing without
  * a Folder or without the context's module host: then `lazurio update` is
  * Lazurio's alone and answers exactly as before. */
 function folderParts(
   context: CliContext,
   base: string,
   folder: string | undefined,
-): Pick<
-  UpdateParts,
-  "content" | "organizationTools" | "tools" | "builds"
-> | null {
+): Pick<UpdateParts, "content" | "organizationTools" | "builds"> | null {
   if (context.modules === undefined || folder === undefined) return null;
   const { host, personalspace } = context.modules();
   const content = host.dataMounts;
@@ -1026,12 +1060,7 @@ function folderParts(
     ...(context.organizationTools === undefined
       ? {}
       : { organizationTools: context.organizationTools(folder) }),
-    tools: {
-      pins: (moved) => operations.runtimePins(moved),
-      resolve: operations.resolveBun,
-    },
-    builds: (onProgress, network) =>
-      operations.refreshBuilt(onProgress, network),
+    builds: (onProgress) => operations.refreshBuilt(onProgress),
   };
 }
 
@@ -1217,6 +1246,27 @@ function foreignLines(value: FolderForeignEntries | undefined): string[] {
     : [foreignEntriesText(value.folder, value.entries)];
 }
 
+/** What became of the Environment's Bun, in words; nothing when it was new
+ * enough already. */
+function bunLines(move: BunMove | undefined): string[] {
+  if (move === undefined || move.result === "current") return [];
+  if (move.result === "failed")
+    return [
+      `Bun could not be moved to ${move.wanted} (${move.reason}); ${
+        move.version === null
+          ? "none runs at ~/.local/bin/bun, so the Apps do not start"
+          : `the Apps run on Bun ${move.version}`
+      }. The next lazurio update tries again.${move.detail === undefined ? "" : `\n${move.detail}`}`,
+    ];
+  return [
+    `${
+      move.result === "updated"
+        ? `Updated Bun from ${move.from} to ${move.version}`
+        : `Installed Bun ${move.version}`
+    } (~/.local/bin/bun). The Launchpad builds and restarts the Apps on it within minutes; one that does not build keeps running as it was and says so.`,
+  ];
+}
+
 /** Where the agent who updated reads what changed. The Apps card with this
  * link is gone once the version is active, so the agent is the only one who
  * can tell the user. The version that ran the update prints it. */
@@ -1236,6 +1286,7 @@ function productText(result: UpdateResult): string {
         }`,
         notesLine(result),
         ...refreshLines(result.folderRefresh),
+        ...bunLines(result.environmentBun),
         ...foreignLines(result.folderForeignEntries),
         ...codexFinding(result.codexAppServer),
         ...browserFinding(result.environmentBrowser),
@@ -1246,6 +1297,7 @@ function productText(result: UpdateResult): string {
       ? [
           `Lazurio ${result.running} is up to date.`,
           ...refreshLines(result.folderRefresh),
+          ...bunLines(result.environmentBun),
           ...foreignLines(result.folderForeignEntries),
           ...codexFinding(result.codexAppServer),
           ...browserFinding(result.environmentBrowser),

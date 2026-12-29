@@ -255,11 +255,9 @@ async function readOwnerPackage(owner: string) {
   };
 }
 
-// A package that pins its Bun gets exactly that Bun, never the Platform build
-// runtime substituted for it: the user's when it is that version, otherwise
-// that version resolved as the App's runtime (decision F62). A package that
-// names none installs and runs with the operator's Bun, whichever version it
-// is (F25).
+// The exact Bun a package pins, or null when it pins none. The pin names the
+// Bun of the App's production version; in the Environment every App runs with
+// the Environment's own Bun (root decision 0267).
 function pinnedBun(
   manifest: Readonly<Record<string, unknown>>,
   refused: (reason: PreparationReason, message: string) => Error,
@@ -278,14 +276,6 @@ function pinnedBun(
       "Exact Bun packageManager required",
     );
   return declared ?? null;
-}
-
-/** The exact Bun the package in `owner` pins (`bun@x.y.z`), or null when it
- * pins none, by the rule the install authority reads it by: what a build
- * asks its App's runtime for (decision F62). */
-export async function readPinnedBun(owner: string): Promise<string | null> {
-  const { manifest, refused } = await readOwnerPackage(owner);
-  return pinnedBun(manifest, refused);
 }
 
 /** The owner's package and which lockfile beside it installs, null for a
