@@ -11491,14 +11491,14 @@ the vectors of `cli.json` and `unverified-binding.json`, and live on a separate 
 agent-browser 0.37.0-lazurio.1 and the 0.43.0 candidate (pull request #993).
 
 **Addendum 2026-12-29: the standard Chrome of Ubuntu instead of Chrome for Testing**
-(proposed on 2026-12-29, to meet point 2 of root decision 0191's amendment of the same day, plan
-LZD-0025 step B14). Point 1 runs the newest Chrome for Testing that agent-browser installed. That is
-Google's build for automated tests. It does not update itself, and it names itself to sites as
-`Chromium`, without `Google Chrome`. On 2026-12-29 the newest one on the Environment that was checked
-was 156, a stable release of 27 October, while the stable Chrome was 159. The Environment browser
-is to become the `google-chrome-stable` package from Google's repository for Ubuntu, updated with the
-system. It stays visible on the screen `:1`, one per Environment, with the same profile and sign-ins.
-Nothing of this is built yet.
+(decided by the product owner on 2026-12-29, to meet point 2 of root decision 0191's amendment of the
+same day, plan LZD-0025 step B14). Point 1 runs the newest Chrome for Testing that agent-browser
+installed. That is Google's build for automated tests. It does not update itself, and it names itself
+to sites as `Chromium`, without `Google Chrome`. On 2026-12-29 the newest one on the Environment that
+was checked was 156, a stable release of 27 October, while the stable Chrome was 159. The Environment
+browser becomes the `google-chrome-stable` package from Google's repository for Ubuntu, updated with
+the system. It stays visible on the screen `:1`, one per Environment, with the same profile and
+sign-ins. It is decided, not yet built, and starts on a trial Environment.
 
 A trial on 2026-12-29 compared the two in a container of its own (Ubuntu 24.04, empty profiles, a
 local page), with most of the flags of `lazurio-browser.service`:
