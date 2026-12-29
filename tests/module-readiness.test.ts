@@ -1,5 +1,12 @@
 import { expect, test } from "bun:test";
-import { mkdtemp, realpath, rename, rm, symlink } from "node:fs/promises";
+import {
+  chmod,
+  mkdtemp,
+  realpath,
+  rename,
+  rm,
+  symlink,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
@@ -339,6 +346,45 @@ test("the command answers JSON and exits 1 only when not ready", async () => {
   await expect(
     runModuleReadinessCommand(["module", "readiness", "relative/path"]),
   ).rejects.toThrow("Usage");
+});
+
+test("another Bun than the Environment's is a warning that names what to set, and lowers nothing", async () => {
+  const home = await realpath(
+    await mkdtemp(join(tmpdir(), "lazurio-readiness-home-")),
+  );
+  const bun = async (version: string) => {
+    const path = join(home, ".local/bin/bun");
+    await Bun.write(path, `#!/bin/sh\necho ${version}\n`);
+    await chmod(path, 0o755);
+  };
+  const check = (root: string, ...flags: string[]) =>
+    runModuleReadinessCommand(["module", "readiness", root, ...flags], {
+      HOME: home,
+      PATH: "/usr/bin:/bin",
+    });
+  try {
+    await fixture(readyServer(), async (root) => {
+      // No Bun of an Environment (a CI runner): nothing to compare with.
+      expect((await check(root)).result.warnings).toEqual([]);
+      // The fixture pins 1.3.4.
+      await bun("1.3.4");
+      expect((await check(root)).result.warnings).toEqual([]);
+      for (const version of ["1.5.0", "1.2.0"]) {
+        await bun(version);
+        const { code, text, result } = await check(root);
+        expect(code).toBe(0);
+        expect(result.verdict).toBe("ready-for-live");
+        expect(result.warnings.map((item) => item.id)).toEqual(["bun-differs"]);
+        expect(text).toContain("warn     bun-differs: ");
+        expect(text).toContain(`Set packageManager to "bun@${version}"`);
+      }
+      expect(
+        JSON.parse((await check(root, "--json")).text).warnings,
+      ).toHaveLength(1);
+    });
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
 
 test("source markers come from the committed tree, never through a symlinked directory", async () => {

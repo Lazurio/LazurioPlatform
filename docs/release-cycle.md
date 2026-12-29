@@ -212,6 +212,23 @@ first:
 gh run list --repo Lazurio/LazurioPlatform --workflow check.yml --event push --limit 1
 ```
 
+**The Bun it carries.** Every tag, before anything is built: `release.yml` runs
+`scripts/release-bun.ts`, because every Environment that takes the release runs its Apps
+on that Bun (root decision 0267). It refuses when a stable Bun above the one
+`package.json` pins has been out for more than seven days, or when a published advisory
+of `oven-sh/bun` rated high or critical affects it. An unreadable source or an advisory
+it cannot judge refuses too. Raise Bun, or let the release go on with a pull request that
+says why, in `qualification/bun.json`, for exactly this version:
+
+```json
+"assessed": {
+  "GHSA-xxxx-xxxx-xxxx": {"bun": "1.5.0", "reviewed_at": "2026-12-29", "reason": "…"}
+}
+```
+
+The key is the advisory's id, or the version of the newer Bun. A pull request is never
+held by this check.
+
 **1. Qualification.** When the Release workflow has published a prerelease
 `vX.Y.Z-rc.N`, it starts `.github/workflows/qualify.yml` (`workflow_run`; a
 maintainer can run it again by hand with the tag, `workflow_dispatch`). It is a

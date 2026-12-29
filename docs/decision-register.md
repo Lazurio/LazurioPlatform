@@ -623,9 +623,8 @@ Until the Lazurio account in the Dashboard controls which GitHub account belongs
 
 The hosting baseline of a Remote Environment is what Lazurio Machines delivers under 0144 and what its pin holds even after the user breaks everything else: system, accounts and sudo, network and Headscale, the gateway with certificates and admission, the entry units (Launchpad and T3 Code), a working Lazurio of at least the pinned version, and the first installation of the user's tools in the standard path. The user's tools (Codex, Claude Code, `gh`, Node, npm, Bun and any other on their `PATH` and in their home) belong to the user, who updates them with the official installers; a rollout never downgrades or overwrites them, readback reports their versions as facts, no second rescue copy exists, and an agent updates them only on the user's explicit instruction in the thread, while a Bun that an application pins is that application's runtime rather than a user tool (0171). A tool's standard path is the first executable of its name in `~/.local/bin` on the user's `PATH`, linked or wrapped there from the installer's own home, with Lazurio itself in `~/.local/share/lazurio/` behind `~/.local/bin/lazurio`; system tools belong to the operating system, and T3 Code runs on the Node runtime of its own service. When the user breaks the environment so that agents stop working, a rollout restores only the baseline and reinstalls only missing or broken user tools into the same path with their official installer, never touching configuration, sign-ins or history; it starts no AI agent itself, and the rest is repaired by the rolling-out agent on its user's instruction, with the readback as its brief. Lazurio has one updater, `lazurio update`, which the user runs in their Environment without a rollout; the hosting pin is a minimum that a rollout raises a Machine to and never lowers, and a newer version is a fact, not drift. After activating a new version, `lazurio update` refreshes the generated Folder files by itself, from the command line as from the Launchpad's Update button, and never shows that refresh to the user. One kind of tool is the Organization's rather than only the user's: on an Organization's Environments, a tool the Organization declares in its settings (0194) with a minimum version is installed, or raised to that minimum, by `lazurio update` without asking, because the Organization Admin's approval of the declaration is the consent; it goes through the tool's official installer into the standard path, never lowers a version and never replaces a tool installed another way, and every tool it could not provide is reported. How a tool is installed is Lazurio's catalog's, never the manifest's (F73).
 
-**Bun (2026-12-29, 0267, decided, not yet deployed).** `lazurio update` is to move the
-Environment's Bun together with Lazurio, without asking the user. The user's other
-tools keep waiting for their consent.
+**Bun (2026-12-29, 0267).** `lazurio update` moves the Environment's Bun together with
+Lazurio, without asking the user. The user's other tools keep waiting for their consent.
 
 ### 0162 — Integrations: applications connected to an Environment, one path each
 
@@ -724,9 +723,9 @@ and macOS jobs and Windows path checks. A project that ships software for
 people's computers or phones chooses and maintains its own checks for those
 systems. Existing workflows change in their own repositories.
 
-**Bun (2026-12-29, 0267, decided, not yet deployed).** In an Environment every App is to
-run on the Environment's Bun. `packageManager` is to name the Bun of a release, and Henry
-no longer converges it.
+**Bun (2026-12-29, 0267).** In an Environment every App runs on the Environment's Bun.
+`packageManager` names the Bun of a release, and Henry no longer converges it. The
+Application host does not follow it yet.
 
 ### 0172 — Agents work with full access; the Environment is the boundary
 
@@ -2272,7 +2271,7 @@ The conversion of customers' Organizations, step 6 and step 7 each wait for a se
 
 ### 0267 — One current Bun in every Environment; a production version keeps the Bun it was released with
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-12-29
+- **Status:** in force for Environments, new Modules and Lazurio releases; the Application host and the task for a person are decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-12-29
 - **Related:** 0161, 0171, 0249, 0265, F62, F69
 
 Bun releases often and its security fixes matter, so everyone who develops with Lazurio is to work on the current version. Until now each Application named its own exact Bun. The versions aged one repository at a time, and somebody would have had to move them by hand in every Organization.
@@ -2291,4 +2290,4 @@ Bun releases often and its security fixes matter, so everyone who develops with 
 
 **What it amends.** 0161: Bun no longer waits for the user's consent. 0171 and F62: `packageManager` names the Bun of a release, not of an Environment, and Henry no longer converges it. F69: Bun is no part of a stack profile, and a new Application starts with the Bun Lazurio carries.
 
-**What runs today.** In an Environment every App runs on exactly the Bun it pins (F62), and an agent updates the Environment's own Bun only with the user's consent. The Application host has one Bun for all production versions and replaces it when the host is updated. A production version then starts on the new one at its next restart, without a new build and without its release. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.
+**What runs today.** In an Environment every App is prepared, built and started with the Environment's one Bun, and `lazurio update` keeps that Bun at least at the version Lazurio carries, without asking (F62, addendum of 2026-12-29). `lazurio module readiness` reports a `packageManager` that differs. A Lazurio release with an old or affected Bun is refused, and a new Module starts with the Bun Lazurio carries. Nothing opens the issue for a person yet. The Application host has one Bun for all production versions and replaces it when the host is updated. A production version then starts on the new one at its next restart, without a new build and without its release. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.
