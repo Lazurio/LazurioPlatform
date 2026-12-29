@@ -81,6 +81,23 @@ export const screenPagePath = (name: ScreenName) => `/screen/${name}`;
 export const screenPagePaths: readonly string[] =
   screenNames.map(screenPagePath);
 
+/** The screens with a step page (F36's addendum of 2026-12-29): one sign-in,
+ * consent, key or removal of the screen, in a tab of its own and never in a
+ * frame. `at` says which one, as the screen's page reads it: never a secret
+ * and never how it went. */
+export const stepNames = [
+  "connections",
+] as const satisfies readonly ScreenName[];
+export type StepName = (typeof stepNames)[number];
+
+/** Where the Launchpad serves a screen's step page. */
+export const stepPagePath = (name: StepName) => `/step/${name}`;
+export const stepPagePaths: readonly string[] = stepNames.map(stepPagePath);
+
+/** The address of one step. */
+export const stepUrl = (name: StepName, at: string) =>
+  `${stepPagePath(name)}?at=${encodeURIComponent(at)}`;
+
 /** The protocol's version, which the page says with `ready`. An app's tab
  * keeps the element it loaded while the Launchpad may already serve the page
  * of a newer release. Added members keep it; a page of another version is

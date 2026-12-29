@@ -837,8 +837,52 @@ test("a sign-in the person refuses at the server returns to the Launchpad and en
   expect(await settled(app, started.session)).toEqual({
     kind: "ended",
     reason: "failed",
+    denied: true,
   });
   expect(world.executor.connections).toEqual([]);
+});
+
+test("a sign-in a step page began returns the person there; the address says neither the code nor how it went", async () => {
+  const { world, app } = await remote();
+  const begin = async (back: unknown = "step") =>
+    app.post("/api/integrations/connect", { app: "linear", return: back });
+  for (const wrong of ["page", "https://elsewhere.example.org", null])
+    expect((await begin(wrong)).status).toBe(400);
+  expect(world.executor.flows.size).toBe(0);
+  const come = async (query: string) => {
+    const back = await app.get(`/api/integrations/oauth/callback?${query}`, {
+      redirect: "manual",
+    });
+    expect(back.status).toBe(303);
+    expect(back.headers.get("location")).toBe(
+      "/step/connections?at=done%2Flinear",
+    );
+    expect(back.headers.get("cache-control")).toBe("no-store");
+    expect(await back.text()).toBe("");
+  };
+  const refused = (await (await begin()).json()) as { session: string };
+  await come("state=state1&error=access_denied");
+  expect(await settled(app, refused.session)).toEqual({
+    kind: "ended",
+    reason: "failed",
+    denied: true,
+  });
+  // One the server itself could not finish is no refusal of the person's.
+  const failed = (await (await begin()).json()) as { session: string };
+  await come("state=state2&error=server_error");
+  expect(await settled(app, failed.session)).toEqual({
+    kind: "ended",
+    reason: "failed",
+  });
+  const allowed = (await (await begin()).json()) as { session: string };
+  await come("state=state3&code=codeCanary0001");
+  expect(await settled(app, allowed.session)).toEqual({
+    kind: "connected",
+    app: "linear",
+  });
+  // A reload of the return leads there again and hands nothing on.
+  await come("state=state3&code=codeCanary0001");
+  expect(handedOn(world)).toHaveLength(3);
 });
 
 test("a server that registers only loopback addresses keeps the sign-in in the Environment browser", async () => {

@@ -213,7 +213,12 @@ export type ConnectRefusal =
 export type ConnectProgress =
   | Readonly<{ kind: "pending" }>
   | Readonly<{ kind: "connected"; app: string }>
-  | Readonly<{ kind: "ended"; reason: "failed" | "expired" | "cancelled" }>
+  | Readonly<{
+      kind: "ended";
+      reason: "failed" | "expired" | "cancelled";
+      /** `failed`: the person did not allow the access at the service. */
+      denied?: true;
+    }>
   /** Microsoft refused the company app's code because the sign-in did not
    * complete the multi-factor authentication it wants (#596). `retry` names the browser a
    * new sign-in should run in: the Environment browser, where the sign-in
@@ -302,6 +307,11 @@ type Session = {
   }>;
   /** The authorization server's return was handed to Executor once. */
   returned?: true;
+  /** That return said the person did not allow the access. */
+  denied?: true;
+  /** A step page started it (F36's addendum of 2026-12-29): the return leads
+   * back there, which says how it went, instead of the page of its own. */
+  step?: true;
   /** A company app's sign-in (Microsoft 365): where it ran in the
    * Environment browser, Microsoft's session there is cleared once it
    * ends. */
@@ -893,7 +903,7 @@ export function createConnectSessions(host: () => ConnectHost) {
                       ? "environment-browser"
                       : null,
                 }
-              : { kind: "ended", reason: "failed" };
+              : refused(session);
           journal({
             event: "connect",
             app: session.app,
@@ -915,6 +925,12 @@ export function createConnectSessions(host: () => ConnectHost) {
       }
     })();
   }
+
+  const refused = (session: Session): ConnectProgress => ({
+    kind: "ended",
+    reason: "failed",
+    ...(session.denied === true ? { denied: true } : {}),
+  });
 
   async function cancelFlow(session: Session) {
     const target = session.oauth?.target;
@@ -1776,6 +1792,7 @@ export function createConnectSessions(host: () => ConnectHost) {
     ): Promise<Readonly<{
       app: string;
       application?: string;
+      step?: true;
       progress: ConnectProgress;
     }> | null> {
       const session = desktop
@@ -1809,6 +1826,7 @@ export function createConnectSessions(host: () => ConnectHost) {
       // A second return of the same sign-in (a reload) is never handed on.
       if (session.outcome.kind === "pending" && session.returned !== true) {
         session.returned = true;
+        if (parameters.error === "access_denied") session.denied = true;
         if (
           session.application &&
           !(await stillOffered?.(session.application.id).catch(() => false))
@@ -1858,7 +1876,7 @@ export function createConnectSessions(host: () => ConnectHost) {
           session.outcome =
             delivered === "withheld"
               ? { kind: "ended", reason: "expired" }
-              : { kind: "ended", reason: "failed" };
+              : refused(session);
           if (desktop) ended(session);
           journal({
             event: "connect",
@@ -1879,7 +1897,14 @@ export function createConnectSessions(host: () => ConnectHost) {
         ...(session.application
           ? { application: session.application.name }
           : {}),
+        ...(session.step === true ? { step: true } : {}),
       };
+    },
+
+    /** The step page follows this sign-in: its return leads there. */
+    returnToStep(id: string): void {
+      const session = sessions.get(id);
+      if (session !== undefined) session.step = true;
     },
 
     /** Disconnects one account of an app, named as the reading names it. */

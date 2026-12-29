@@ -11,7 +11,9 @@ import {
   placeOf,
   saysItself,
 } from "./connectionsView";
+import { chatPlace } from "./places";
 import { ServiceMark } from "./ServiceMark";
+import { stepHref } from "./step/stepView";
 import { type Said, type Tone, useAccountWords, useEntryWords } from "./words";
 
 const tones: Readonly<Record<Tone, string>> = {
@@ -65,7 +67,11 @@ export function AccountActions({
   return (
     <>
       {again === null ? null : (
-        <OwnTab size="sm" href={entry.page} aria-description={about}>
+        <OwnTab
+          size="sm"
+          href={account.href ?? entry.page}
+          aria-description={about}
+        >
           {again}
         </OwnTab>
       )}
@@ -87,11 +93,15 @@ export function AccountActions({
  * manage what is not an account. */
 export function EntryActions({ entry }: Readonly<{ entry: Entry }>) {
   const gt = useGT();
-  const step = (label: string, variant: "outline" | "ghost-muted") => (
+  const step = (
+    label: string,
+    variant: "outline" | "ghost-muted",
+    href = entry.page,
+  ) => (
     <OwnTab
       size="sm"
       variant={variant}
-      href={entry.page}
+      href={href}
       aria-description={entry.name}
     >
       {label}
@@ -110,11 +120,22 @@ export function EntryActions({ entry }: Readonly<{ entry: Entry }>) {
   switch (entry.kind) {
     case "app":
       if (entry.path.path === "tool") return tools(gt`Manage`);
-      if (entry.more) return step(gt`+ Account`, "ghost-muted");
+      if (entry.more)
+        return step(
+          gt`+ Account`,
+          "ghost-muted",
+          stepHref({ kind: "add", app: entry.id }),
+        );
       // Whether it is connected is not known: nothing offers to connect it.
       if (entry.standing !== "none" || entry.accounts.length > 0) return null;
       return entry.step === "connect"
-        ? step(gt`Connect`, "outline")
+        ? step(
+            gt`Connect`,
+            "outline",
+            entry.path.path === null
+              ? entry.page
+              : stepHref({ kind: "connect", app: entry.id }),
+          )
         : entry.step === "tools"
           ? tools(gt`Open the tools`)
           : entry.step === "ask"
@@ -141,7 +162,8 @@ export function EntryActions({ entry }: Readonly<{ entry: Entry }>) {
         </>
       );
     case "composio":
-      if (entry.state === "signed-out") return step(gt`Connect`, "outline");
+      if (entry.state === "signed-out")
+        return step(gt`Connect`, "outline", stepHref({ kind: "composio" }));
       if (entry.state === "not-allowed" || entry.state === "unreadable")
         return null;
       if (entry.state === "ready" && entry.update)
@@ -245,7 +267,7 @@ function EntryName({ entry }: Readonly<{ entry: Entry }>) {
   return (
     <PlaceLink
       at={placeOf(entry.id)}
-      page={entry.page}
+      page={chatPlace(placeOf(entry.id))}
       data-entry={entry.id}
       title={entry.name}
       className={cn(
