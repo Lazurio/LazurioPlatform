@@ -16,7 +16,7 @@ const before = createHash("sha256")
   .digest("hex");
 const root = await realpath(await mkdtemp(join(tmpdir(), "candidate-smoke-")));
 const folder = join(root, "Lazurio");
-const env = { HOME: root, PATH: "/usr/bin:/bin" };
+const env = { HOME: root, PATH: join(root, "no-tools") };
 let server: ReturnType<typeof Bun.spawn> | undefined;
 let watchdog: ReturnType<typeof setTimeout> | undefined;
 const cli = async (args: string[]) => {
@@ -107,15 +107,49 @@ try {
     assert.ok(line.length < 16_384, "Unexpected readiness output");
   }
   const session = new URL(JSON.parse(line.split("\n")[0] as string).url);
+  assert.equal(session.protocol, "http:");
   assert.equal(session.hostname, "127.0.0.1");
-  const page = await fetch(session.origin, {
-    signal: AbortSignal.timeout(5000),
-  });
+  const get = (path: string) => {
+    const url = new URL(path, session.origin);
+    assert.equal(url.origin, session.origin);
+    return fetch(url, { redirect: "error", signal: AbortSignal.timeout(5000) });
+  };
+  const page = await get("/");
   assert.equal(page.status, 200);
-  assert.ok((await page.text()).includes("<html"));
+  assert.match(page.headers.get("content-type") ?? "", /^text\/html\b/);
+  const scripts = new Set<string>();
+  const styles = new Set<string>();
+  const html = await new HTMLRewriter()
+    .on("script[src]", {
+      element: (tag) => {
+        scripts.add(tag.getAttribute("src") ?? "");
+      },
+    })
+    .on('link[rel="stylesheet"]', {
+      element: (tag) => {
+        styles.add(tag.getAttribute("href") ?? "");
+      },
+    })
+    .transform(page)
+    .text();
+  assert.ok(html.includes("<html"));
+  for (const [paths, mime] of [
+    [scripts, /^(?:application|text)\/javascript\b/],
+    [styles, /^text\/css\b/],
+  ] as const) {
+    assert.ok(paths.size > 0, "Missing script or stylesheet");
+    for (const path of paths) {
+      const file = await get(path);
+      assert.equal(file.status, 200);
+      assert.match(file.headers.get("content-type") ?? "", mime);
+      assert.ok((await file.arrayBuffer()).byteLength > 0);
+    }
+  }
+  assert.equal((await get("/.lazurio/fonts/not-a-real.woff2")).status, 404);
   const request = (authorized: boolean) =>
     fetch(new URL("/api/profile", session), {
       method: "POST",
+      redirect: "error",
       signal: AbortSignal.timeout(5000),
       headers: {
         "Content-Type": "application/json",
@@ -141,7 +175,7 @@ try {
     before,
   );
   console.log(
-    `PASS: candidate ${before}; CLI initialization/update, embedded HTML, API denial/profile and graceful shutdown. Not installer or browser UI qualification.`,
+    `PASS · ${before} · CLI initialization and update, embedded HTML, JS and CSS, API denial and profile, graceful shutdown.`,
   );
 } finally {
   if (watchdog) clearTimeout(watchdog);

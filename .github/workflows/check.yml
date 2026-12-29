@@ -72,7 +72,7 @@ jobs:
       - name: Guard lane (documentation only)
         if: needs.scope.outputs.lane == 'docs'
         run: bun run lint && bun run check:public
-      - name: Lint, typecheck, public guard, proof build and smoke
+      - name: Lint, typecheck, public guard, CLI build and smoke
         if: needs.scope.outputs.lane != 'docs'
         run: bun run check:static
 

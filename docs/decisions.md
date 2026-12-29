@@ -76,32 +76,23 @@ required; restoring a runnable legacy checkout does not. See the migration contr
 **Direction accepted in the request:** a public TypeScript Platform repository containing
 CLI, Launchpad, Lazurio Folder Factory and shared contracts. Folder Factory owns only the
 generation/reconciliation capability; it is not the whole product or a Machine-level
-authority. Local and hosted environments, Buddy and AI Colleagues consume installed
-Platform releases.
+authority. Environments run installed Platform releases on Linux (0266).
 **Confirmed stack and installation direction:** develop the CLI and shared core in
 strict TypeScript with pinned Bun tooling. Distribute a standalone executable containing
 its required runtime; users do not need a separately installed Bun, Node or npm. First
 installation starts with a terminal command and a thin bootstrap that verifies and
 installs Lazurio; environment setup belongs to the shared core. HTTPS delivery from
 the official source followed by verification of the release attestation is accepted
-(F13; this replaces the earlier selection of TUF). A controlled internal
-pilot may precede Apple Developer ID, notarization and Windows publisher signing;
-these remain mandatory before public release. Remaining technical details are delegated
-to the implementer to specify and verify, without disabling OS protections.
-React/Vite for the real Launchpad remains under consideration;
-the proof's tiny native HTML surface is not a final UI framework selection.
+(F13). Keep OS protections enabled during implementation and verification.
 
-Baseline incremental cleanup of the legacy source-working directory retains deployment coupling.
-It remains the maintenance path for existing users, but cannot be the final daily
-installation model. A wholesale source copy reproduces hidden assumptions and
+A wholesale source copy reproduces hidden assumptions and
 licenses without review. Reuse behavior, fixtures and proven contracts selectively.
 A new service per subsystem increases lifecycle and recovery complexity without
 an independent consumer; reject that split at foundation stage.
 
 An npm distribution could reuse current tooling but still requires correct runtime
 and asset resolution. Standalone packaging reduces end-user runtime setup, at the
-cost of larger OS/CPU artifacts and native signing/upgrade work. The bounded
-[stack proof](stack-evidence.md) qualifies the choice only for its tested behavior.
+cost of larger OS/CPU artifacts and native signing/upgrade work.
 Do not maintain npm and standalone as two independently implemented update paths.
 If a package-manager shim is later needed, it must select the same verified release.
 
@@ -24589,7 +24580,7 @@ templates and generated Modules refer to.
 3. **Zod is the one source of the shape of a Module's data** from `app/v3` up. The
    types come from it and the JSON Schema for repository-db and CI is generated from
    it; no hand-written data types. The Platform's own contracts keep JSON Schema with
-   Ajv ([stack evidence](stack-evidence.md)).
+   Ajv.
 4. **TypeScript 7 for applications, TypeScript 6 for Astro.** `astro check` needs
    TypeScript's API, which 7.0 does not have; `content` moves to 7 by a release once
    Astro supports it.

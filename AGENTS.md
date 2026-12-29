@@ -29,9 +29,8 @@ accepted direction with installation and the synchronization of existing reposit
 implemented (`src/content/`), hosted
 entry records accepted direction, not implemented behavior, and workspace presets
 record the implemented local preset model next to the accepted typed-request
-direction. This foundation is a proposal and bounded
-proof, not authorization to migrate an installation, transfer a repository, publish
-a release or change access. Distinguish proposed contracts from executable evidence.
+direction. Migrating an installation, transferring a repository, publishing a release or
+changing access requires separate authorization. Distinguish proposed contracts from executable evidence.
 
 For Chat, read [entry and shared views](docs/launchpad-development.md#chat-and-shared-views)
 with the amendments to 0200, 0241 and 0248. Check the actual client, handover
@@ -75,12 +74,10 @@ deployment inventory and planning ledgers do not belong in this product reposito
 Do not import legacy source wholesale: preserve license and provenance for every
 deliberately reused component, and port only behavior justified by a consumer.
 
-The proof has no install/update/profile-write/migrate command. Lazurio Folder Factory is
-the shared planning/generation/reconciliation component used by CLI and Launchpad;
-the shared local core owns application of configuration and desired changes through CLI or Launchpad. A source
-checkout never applies them remotely. Do not quietly turn
-it into one. Satisfy the relevant ownership, schema and decision prerequisites before
-implementation. Isolated shared-core, Folder Factory and profile development may run
+CLI and Launchpad share Lazurio Folder Factory for planning, generation and
+reconciliation. The shared core applies changes locally. A source checkout
+never applies them remotely. Satisfy ownership, schema and decision prerequisites
+before implementation. Isolated shared-core, Folder Factory and profile development may run
 before signed distribution, as specified in `docs/acceptance.md`; installed-consumer
 completion still requires all recorded acceptance gates. Installer implementation
 still requires accepted distribution decisions. Test behavior and failure recovery, not source
@@ -88,7 +85,7 @@ text shape or arbitrary file-size limits. Compiling for a target is not testing 
 
 First transition acceptance requires official installation and real CLI/Launchpad on
 Linux, the only system Lazurio is installed on (decision 0266), plus actual Codex and Claude Code instruction/skill use.
-Do not equate compilation, prompt text or the preview proof with that acceptance.
+Do not equate compilation, prompt text or a CLI smoke test with that acceptance.
 Three parallel worktree tests isolate artifacts, process PATH, fixtures, ports and
 state. They never activate the user's daily installation. Whole-Machine candidate
 activation is a separate explicit action after integration and recovery qualification;

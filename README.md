@@ -75,7 +75,6 @@ and content synchronization land.
 - [Workspace presets](docs/workspace-presets.md)
 - [Hosted entry: admission versus identity](docs/hosted-entry.md)
 - [Acceptance and implementation slices](docs/acceptance.md)
-- [Stack experiment and evidence](docs/stack-evidence.md)
 - [Stack profiles of Modules](docs/stack-profiles.md)
 - [Agent contribution contract](AGENTS.md)
 

@@ -34,10 +34,6 @@ export const organizationRoles = [
 ] as const;
 export type OrganizationRole = (typeof organizationRoles)[number];
 
-export const isOrganizationRole = (value: unknown): value is OrganizationRole =>
-  typeof value === "string" &&
-  (organizationRoles as readonly string[]).includes(value);
-
 /** A repository permission as GitHub's REST `permissions` name it, the
  * highest one granted. */
 export type RepositoryPermission =

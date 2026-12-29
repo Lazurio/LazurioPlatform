@@ -95,8 +95,7 @@ The current increment is **foundation + Folder handover pilot, not Environment
 installation**.
 Organization materialization, tools/sign-ins, the first real GitHub Release through the
 product update path and gateway
-integration remain separate qualification gates. Organization conversion remains an
-experimental preview until consumer/rollout qualification. The existing Core schema
+integration remain separate qualification gates. The existing Core schema
 is already authoritative; see [contract convergence](docs/organization-contract.md)
 and [module adoption](docs/module-adoption.md).
 The [tool and sign-in proposal](docs/environment-tools.md) separates explicit local
@@ -598,7 +597,7 @@ Marketplace is primarily comparison and selection; personalization uses the same
 Machine-local settings/generation path. [Measurement](docs/profile-evidence.md) keeps
 controlled benchmarks separate from optional field evidence. [Hosted assistance](docs/hosted-assistance.md)
 defines advice, draft execution and publication without a second Organization authority.
-Neither future capability exists in the proof. Commercial strategy stays with its owning
+Commercial strategy stays with its owning
 Organization; this public source contains the complete generic technical boundaries.
 
 ## First use

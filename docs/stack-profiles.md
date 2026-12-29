@@ -54,8 +54,7 @@ with data stays in `content` with that data layer. Its manifest declares
 
 `python-uv` and `none` are outside the profiles: the first has no TypeScript,
 the second no App. This repository's own toolchain is not a profile either; it
-keeps its pins (`package.json`) and its contracts keep JSON Schema with Ajv
-([stack evidence](stack-evidence.md)).
+keeps its pins (`package.json`) and its contracts keep JSON Schema with Ajv.
 
 ## Common base
 
@@ -200,7 +199,7 @@ tests/
 Left out deliberately:
 
 - **JSON Schema with Ajv as the source.** It is the right choice for the
-  Platform's own contracts ([stack evidence](stack-evidence.md)), but in a
+  Platform's own contracts, but in a
   Module it gives two truths (a schema and hand-written types) or another type
   generator, and repository-db expects a Zod-style `parse()`.
 - **Valibot, ArkType.** Smaller or faster, but they fit the engine's
