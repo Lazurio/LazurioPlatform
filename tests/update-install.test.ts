@@ -1207,6 +1207,7 @@ test("on a supervised hosted base whose handover routes the browser's view, inst
     [
       codexAppServerUnit,
       launchpadUnit,
+      "app-org.chromium.Chromium-.scope.d",
       "lazurio-browser-view.service",
       "lazurio-browser.service",
       "lazurio-computer.service",

@@ -672,6 +672,12 @@ Codex unit:
   that is more (`systemctl --user set-property --runtime %n MemoryMax=<bytes>`, held
   in the user manager's runtime directory until the guest restarts, never in the unit
   file), `MemorySwapMax=20%`, `OOMPolicy=continue` and `OOMScoreAdjust=250`.
+  Chrome asks the user manager for a scope of its own, which this budget does not
+  reach, so the drop-in `app-org.chromium.Chromium-.scope.d/50-lazurio.conf` beside the
+  units (`RefuseManualStart=yes`) makes the manager refuse it
+  ([F38 addendum 2026-12-29](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway)).
+  A changed drop-in brings a `daemon-reload` and no restart; it holds from the
+  browser's next start.
   Before each start, `ExecStartPre=-/bin/rm -rf` removes the profile's
   `Default/Sessions`, so a restarted browser opens none of the old tabs.
 - `lazurio-browser-view.service`: the users' view (F39), this base's `<selector>
