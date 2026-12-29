@@ -1,5 +1,5 @@
 import { parseUrlPath, placeOfPath } from "../files/rules";
-import type { SettingsSectionName } from "../shell/screen-protocol";
+import { type SettingsSectionName, stepUrl } from "../shell/screen-protocol";
 import { pageRoute, routePath, type SettingsSection } from "./routes";
 
 // Where the Launchpad's own pages are in Lazurio Chat (F36's addendum of
@@ -28,9 +28,16 @@ const screen = (name: "apps" | "files" | "connections", at = "") =>
 const settings = (section: SettingsSectionName) =>
   `/settings/lazurio/${section}`;
 
-/** Chat's address of what the Launchpad shows at `pathname`; null where the
- * Launchpad's page stays, an address it does not know among them. */
-export function chatPageOf(pathname: string): string | null {
+/** Where what the Launchpad shows at `pathname` is with Chat at the origin
+ * `chat`: an address of Chat, or the step page that does the one thing the
+ * old page is for. Null where the Launchpad's page stays: Chat has nothing as
+ * exact, or the address is unknown. */
+export function chatPageOf(pathname: string, chat: string): string | null {
+  const page = pageOf(pathname);
+  return page === null || page.startsWith("/step/") ? page : chat + page;
+}
+
+function pageOf(pathname: string): string | null {
   const files = placeOfPath(pathname);
   if (files !== null) {
     if (files.place !== "documents") return null;
@@ -52,8 +59,14 @@ export function chatPageOf(pathname: string): string | null {
     case "guest":
       return screen("apps", `app/${routePath(route).slice("/o/".length)}`);
     case "marketplace":
-      return screen("apps", "templates");
+      // One offer has a place there only with whom it is for.
+      return route.offer === undefined ? screen("apps", "templates") : null;
     case "integrations":
+      if (route.form !== undefined)
+        return stepUrl(
+          "connections",
+          route.form.server === null ? "server" : `server/${route.form.server}`,
+        );
       return screen(
         "connections",
         route.app === undefined ? "" : `app/${route.app}`,

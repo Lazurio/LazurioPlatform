@@ -73,6 +73,19 @@ test.skipIf(!chatBrowserRuns)(
       "/integrations/app/gmail",
       "/lazurio/connections?at=app%2Fgmail",
     );
+    // The form of an own server is a step, in the same tab.
+    await it.chat.open(`${launchpad}/integrations/custom/new`);
+    await reaches(it.chat, `${launchpad}/step/connections?at=server`);
+    await settles(
+      () => it.chat.page("document.querySelector('input') !== null"),
+      (drawn) => drawn === true,
+    );
+    await it.chat.open(`${launchpad}/integrations/custom/server/own-server`);
+    await reaches(
+      it.chat,
+      `${launchpad}/step/connections?at=server%2Fown-server`,
+    );
+    await stays("/marketplace/any");
     await leads("/vault", "/settings/lazurio/vault");
     await leads("/settings/start", "/settings/lazurio/start");
     await stays("/settings/machine?launchpad");

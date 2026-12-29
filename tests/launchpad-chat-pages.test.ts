@@ -27,6 +27,8 @@ import { freePort } from "./fixtures/ports";
 // Chat (F36's addendum of 2026-12-29), only where the handover permits
 // Chat's left panel and only while Chat answers.
 
+const chat = "https://t3code.example.test";
+const server = "own-server";
 const id = "abcdefghijklmnopqrstuvwx";
 
 test("every page of the Launchpad that Chat has too has its address there", () => {
@@ -40,14 +42,13 @@ test("every page of the Launchpad that Chat has too has its address there", () =
     "/o/example/guest/Home/sales":
       "/lazurio/apps?at=app%2Fexample%2Fguest%2FHome%2Fsales",
     "/marketplace": "/lazurio/apps?at=templates",
-    "/marketplace/any": "/lazurio/apps?at=templates",
     "/files": "/lazurio/files",
     "/files/": "/lazurio/files",
     "/files/Plans%20100%25/a%26b.pdf":
       "/lazurio/files?at=Plans%20100%25%2Fa%26b.pdf",
     "/integrations": "/lazurio/connections",
     "/integrations/connected": "/lazurio/connections",
-    "/integrations/custom/new": "/lazurio/connections",
+    "/integrations/custom": "/lazurio/connections",
     "/integrations/app/gmail": "/lazurio/connections?at=app%2Fgmail",
     "/vault": "/settings/lazurio/vault",
     "/settings/vault": "/settings/lazurio/vault",
@@ -62,11 +63,23 @@ test("every page of the Launchpad that Chat has too has its address there", () =
     "/settings/ssh": "/settings/lazurio/devices",
   };
   for (const [old, page] of Object.entries(pages))
-    expect([old, chatPageOf(old)]).toEqual([old, page]);
+    expect([old, chatPageOf(old, chat)]).toEqual([old, chat + page]);
   for (const section of launchpadSections) {
-    const name = chatPageOf(`/settings/${section}`)?.split("/").at(-1);
+    const name = chatPageOf(`/settings/${section}`, chat)?.split("/").at(-1);
     if (name !== undefined)
       expect(settingsSections as readonly string[]).toContain(name);
+  }
+});
+
+test("the form of an own server is its step, the one it names", () => {
+  const forms = {
+    "/integrations/custom/new": "server",
+    [`/integrations/custom/server/${server}`]: `server/${server}`,
+  };
+  for (const [old, at] of Object.entries(forms)) {
+    expect(chatPageOf(old, chat)).toBe(
+      `/step/connections?at=${encodeURIComponent(at)}`,
+    );
   }
 });
 
@@ -77,6 +90,7 @@ test("what Chat has not, and what is no page of the Launchpad's own, stays", () 
     "/settings/unknown",
     `/vault/requests/${id}`,
     `/settings/vault/requests/${id}`,
+    "/marketplace/any",
     "/memory",
     "/downloads",
     "/downloads/a.pdf",
@@ -91,7 +105,7 @@ test("what Chat has not, and what is no page of the Launchpad's own, stays", () 
     ...screenPagePaths,
     ...stepPagePaths,
   ])
-    expect([path, chatPageOf(path)]).toEqual([path, null]);
+    expect([path, chatPageOf(path, chat)]).toEqual([path, null]);
 });
 
 const navigation = {
@@ -222,6 +236,9 @@ test.skipIf(process.platform === "win32")(
         "/lazurio/connections?at=app%2Fgmail",
       );
       await leads("/settings/start", "/settings/lazurio/start");
+      expect(
+        (await get("/integrations/custom/new")).headers.get("location"),
+      ).toBe("/step/connections?at=server");
       // Only the Environment's session goes to Chat, and nowhere on.
       expect(new Set(asked)).toEqual(
         new Set([

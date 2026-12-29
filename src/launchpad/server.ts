@@ -2023,7 +2023,7 @@ export async function startLaunchpad(
   async function toChat(request: Request, url: URL): Promise<Response | null> {
     if (entry === null || trust === null || publicEnvironment) return null;
     const page = opensPage(request, url.search)
-      ? chatPageOf(url.pathname)
+      ? chatPageOf(url.pathname, entry.t3codeOrigin)
       : null;
     if (
       page === null ||
@@ -2033,7 +2033,7 @@ export async function startLaunchpad(
       return null;
     return new Response(null, {
       status: 302,
-      headers: { ...headers, Location: entry.t3codeOrigin + page },
+      headers: { ...headers, Location: page },
     });
   }
 
