@@ -15,6 +15,7 @@ import { Icon } from "~/icons/Icon";
 import type { IconName } from "~/icons/paths";
 import type { ComposioEntry } from "./connectionsView";
 import { ServiceMark } from "./ServiceMark";
+import { stepHref } from "./step/stepView";
 import { useEntryWords } from "./words";
 
 /** Composio opens the way to other apps, so it stands before them, with the
@@ -34,7 +35,11 @@ export function ComposioCard({
     entry.state === "signed-out"
       ? (size: "sm" | "default") => (
           <Stale stale={entry.checking} className="grid">
-            <OwnTab size={size} href={entry.page} aria-description={entry.name}>
+            <OwnTab
+              size={size}
+              href={stepHref({ kind: "composio" })}
+              aria-description={entry.name}
+            >
               {gt`Connect`}
             </OwnTab>
           </Stale>

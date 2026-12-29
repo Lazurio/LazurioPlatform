@@ -69,7 +69,11 @@
 // messages with its page (screen-protocol.ts, versioned on its own) are not
 // promised. A later addition to that addendum gave the element the attribute
 // `compose` and its event the kind `compose`, and the next one the attributes
-// `phone` and `fit`. F60's addendum of 2026-12-27 added, in version 1, the
+// `phone` and `fit`; F76's addendum of 2026-12-29 gave its class the static
+// `settingsSections`. F36's addendum of 2026-12-29 added, in version 1, the
+// switch between Lazurio Chat and Lazurio Bots: the element
+// `<lazurio-product>` with its attributes and, on `<lazurio-tools>`, the
+// attribute `product`. F60's addendum of 2026-12-27 added, in version 1, the
 // property `open` of `<lazurio-buddy>` and its event `lazurio-buddy`: a page
 // with another window of its own beside Buddy's keeps at most one of them
 // open, and until then could only look for the launcher's button in the
@@ -114,10 +118,24 @@ export const shellElementInterface = Object.freeze({
     // `screens` names the screens the host draws itself and their addresses
     // on its own origin, as JSON (`{"files": "/lazurio/files"}`): such a tool
     // is a link there. `current` is the screen the host shows now.
-    "lazurio-tools": Object.freeze(["layout", "lang", "screens", "current"]),
+    // `product`, there or not, says the host has `<lazurio-product>`, so the
+    // rows leave out Automate and the tiles call it Lazurio Bots.
+    "lazurio-tools": Object.freeze([
+      "layout",
+      "lang",
+      "screens",
+      "current",
+      "product",
+    ]),
     // The profile takes `screens` too, for the Settings of the Environment
     // (`{"settings": "/settings/lazurio/environment"}`).
     "lazurio-profile": Object.freeze(["layout", "lang", "screens"]),
+    // The name of the product the page is, which `active` says (`chat` or
+    // `automate`), with the switch to the other one where the Environment has
+    // it (F36's addendum of 2026-12-29). The name alone is a link to `/`, and
+    // so is the current product in the menu: both announce
+    // `lazurio-navigate`. Nothing while the document has no `chatPanel`.
+    "lazurio-product": Object.freeze(["active", "lang"]),
     // One screen of the Platform in the host's main area (F36's addendum of
     // 2026-12-26): its name (`files`), the place inside it, kept by the host
     // in its own address (absent: where the screen starts), the language, and
@@ -169,7 +187,8 @@ export const shellElementInterface = Object.freeze({
     "lazurio-buddy": Object.freeze(["open"]),
   }),
   /** Values of `active` on `<lazurio-column-head>`: the app the head sits
-   * in, or `settings` inside the Settings its gear opens. */
+   * in, or `settings` inside the Settings its gear opens. `automate` beside
+   * a Chat with its own panel draws `<lazurio-product>` for the switch. */
   active: Object.freeze(["chat", "apps", "automate", "settings"]),
   /** Composed events: the first two are cancelable and a host may take them
    * over; `lazurio-new-tab` says what Nová karta became (`detail`:

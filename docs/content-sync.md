@@ -352,8 +352,8 @@ that, its workspace modules and root-level applications (`mission-control`,
 those with a GitHub remote, four at a time, or eight over the run's one SSH connection
 (below). A child's answer never stops its siblings.
 *Amended on 2026-10-31 ([F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)):*
-a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`) and its data
-mount are workspace children like any other, through the same identity and rules.
+a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`, in a GEN4 root `workspace/<Home>_GEN4/<module>`)
+and its data mount are workspace children like any other, through the same identity and rules.
 
 **Per repository** (`syncCheckout`), never interactive (`GIT_TERMINAL_PROMPT=0`, no
 askpass, SSH with `BatchMode=yes` added to the person's own SSH command) and bounded to
@@ -715,7 +715,8 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    (often `v3`) by the same function as the modules when the module is materialized or
    present in this install, `excluded` when it is not; an empty directory at its place
    counts as absent. A shared Module of another Organization
-   (`workspace/<Home>_GEN3/<module>` with `home_organization`, decision F67) and its data
+   (`workspace/<Home>_GEN3/<module>`, in a GEN4 root `workspace/<Home>_GEN4/<module>`,
+   with `home_organization`, decision F67) and its data
    mount (`…/<module>/db`) are children like a workspace module and its mount, cloned
    with this Environment's identity; a repository it cannot read is `denied` for that
    slot alone. A shared Module is never prepared. A present checkout is reported as for any child (`present`, or

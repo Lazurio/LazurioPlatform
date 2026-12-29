@@ -13,6 +13,7 @@ import { navigate, placeAtom } from "~/host/host";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { AppView, BackToList } from "./AppView";
+import { Attempts } from "./Attempts";
 import {
   applicationsAtom,
   checkAgain,
@@ -30,7 +31,9 @@ import {
   type Reading,
   troubles,
 } from "./connectionsView";
+import { InPlaceOutcome } from "./InPlaceNotes";
 import { ListView } from "./ListView";
+import { watchAttempts } from "./step/attempts";
 
 /** How far a reading is. A failed one that is asked again is waited for. */
 const readingOf = (
@@ -59,8 +62,8 @@ const rowOf = (id: string) =>
 
 /** Connections: the apps this Environment's agents use (decision F42), over
  * the Launchpad's `/api/integrations`. The empty place is the list, `app/<id>`
- * one app. Whatever signs in, takes a key or disconnects is a step of the
- * Launchpad's own page in a tab of its own. */
+ * one app. Whatever signs in, takes a key or disconnects is a step in a tab of
+ * its own (`step/`, `OwnTab`). */
 export default function ConnectionsScreen() {
   const gt = useGT();
   const locale = useLocale() === "cs" ? "cs" : "en";
@@ -130,6 +133,12 @@ export default function ConnectionsScreen() {
     check();
   });
   useEffect(() => watchReturn(() => back()), []);
+  // A sign-in that ended while the person was at it in its own tab.
+  const ended = useEffectEvent(() => {
+    setReturned(Date.now());
+    check();
+  });
+  useEffect(() => watchAttempts(() => ended()), []);
 
   // The link that led away was out of reach while its state was read again:
   // the focus returns to it, or to where it was.
@@ -173,14 +182,18 @@ export default function ConnectionsScreen() {
           nameRef={title}
           status={status}
           trouble={
-            unasked || (entry.kind === "app" && failed) ? (
-              <Troubles
-                failed={!unasked}
-                sources={[]}
-                applications={unasked}
-                retry={retry}
-              />
-            ) : null
+            <>
+              <InPlaceOutcome />
+              <Attempts only={entry.id} changed={check} />
+              {unasked || (entry.kind === "app" && failed) ? (
+                <Troubles
+                  failed={!unasked}
+                  sources={[]}
+                  applications={unasked}
+                  retry={retry}
+                />
+              ) : null}
+            </>
           }
         />
       );
@@ -244,6 +257,8 @@ export default function ConnectionsScreen() {
         {status}
       </p>
       <div className="mt-6 flex flex-1 flex-col">
+        <InPlaceOutcome />
+        <Attempts only={null} changed={check} />
         {overview === null || list === null ? (
           failed ? (
             unread

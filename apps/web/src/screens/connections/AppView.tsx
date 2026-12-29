@@ -7,6 +7,7 @@ import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
 import { AccountActions, EntryActions, State } from "./ConnectionRow";
 import type { AppEntry, ApplicationEntry } from "./connectionsView";
+import { chatPlace } from "./places";
 import { ServiceMark } from "./ServiceMark";
 import { useAccountWords, useEntryWords, useFieldNames } from "./words";
 
@@ -19,7 +20,7 @@ export function BackToList() {
       size="sm"
       className="-ms-2.5 self-start"
       render={
-        <PlaceLink at="" page="/integrations">
+        <PlaceLink at="" page={chatPlace("")}>
           <Icon name="back" />
           {gt`Integrations`}
         </PlaceLink>
@@ -62,7 +63,7 @@ export function AppView({
         </div>
       }
     >
-      {trouble === null ? null : <div className="mt-4">{trouble}</div>}
+      <div className="mt-4 empty:hidden">{trouble}</div>
       <Stale stale={entry.checking}>
         <div className="mt-4 rounded-xl border bg-card">
           <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
@@ -76,7 +77,7 @@ export function AppView({
               )}
             </div>
             <div className="flex gap-0.5 max-sm:w-full max-sm:*:flex-1">
-              <EntryActions entry={entry} />
+              <EntryActions entry={entry} whole />
             </div>
           </div>
           {said === null || said.text === about ? null : (
@@ -150,7 +151,8 @@ function How({ entry }: Readonly<{ entry: AppEntry | ApplicationEntry }>) {
       );
     else if (path.path === "tool")
       lines.push(
-        gt`The tool ${{ tool: path.tool }} of this Environment serves it. You change its sign-in in the tools.`,
+        gt`The tool ${{ tool: path.tool }} of this Environment serves it and holds the sign-in.`,
+        shared,
       );
     else if (path.missing === "tool")
       lines.push(

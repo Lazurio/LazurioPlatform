@@ -72,6 +72,13 @@ export type ShellCopy = Readonly<{
   chat: string;
   apps: string;
   automate: string;
+  /** The products of the switch Lazurio Chat · Lazurio Bots
+   * (`<lazurio-product>`), the name of its button and of its menu, and of
+   * the name alone, which is the link home. */
+  products: Readonly<{ chat: string; automate: string }>;
+  productSwitch: string;
+  productMenu: string;
+  productHome: string;
   /** A missing app's title, with a token of `inKind`. */
   chatMissing: string;
   automateMissing: string;
@@ -142,6 +149,12 @@ function byKind(
   ) as Readonly<Record<ShellEnvironmentKind, string>>;
 }
 
+// Names, the same in both languages.
+const products = Object.freeze({
+  chat: "Lazurio Chat",
+  automate: "Lazurio Bots",
+});
+
 const en: ShellCopy = {
   rail: "Organizations",
   dashboard: "Dashboard",
@@ -184,6 +197,10 @@ const en: ShellCopy = {
   chat: "Chat",
   apps: "Apps",
   automate: "Automate",
+  products,
+  productSwitch: "{name}, switch",
+  productMenu: "Lazurio",
+  productHome: "{name} · Home",
   chatMissing: "Chat does not run {in this}",
   automateMissing: "Automate does not run {in this}",
   setupPrompt: "Finish setting up ({done} of {total})",
@@ -261,6 +278,10 @@ const cs: ShellCopy = {
   chat: "Chat",
   apps: "Aplikace",
   automate: "Automatizace",
+  products,
+  productSwitch: "{name}, přepnout",
+  productMenu: "Lazurio",
+  productHome: "{name} · Domů",
   chatMissing: "Chat {v tomto} neběží",
   automateMissing: "Automatizace {v tomto} neběží",
   setupPrompt: "Dokončit nastavení ({done} ze {total})",

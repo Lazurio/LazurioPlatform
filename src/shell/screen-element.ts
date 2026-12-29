@@ -4,12 +4,14 @@ import {
   acceptScreenPageMessage,
   isDarkScheme,
   type ScreenHostMessage,
+  type SettingsSectionName,
   screenFits,
   screenFrameSource,
   screenHostMessageOf,
   screenMessage,
   screenNameOf,
   screenVersion,
+  settingsSectionsOf,
 } from "./screen-protocol";
 
 // `<lazurio-screen>` (F36's addendum of 2026-12-26): one screen of the
@@ -33,6 +35,10 @@ import {
 // would stay empty. Why the page is silent is not known here, and the words
 // do not claim it. A screen this release does not have, asked for by a newer
 // app, is said in the same place.
+//
+// The element's class says which sections the screen `settings` has here
+// (`settingsSections`), so that the app lists no other. An older one says
+// nothing of it.
 
 export type ScreenElementSeams = Readonly<{
   /** The page's own `lazurio.shell.v1` document of a person, or null. */
@@ -124,6 +130,9 @@ export function screenElement(
       "phone",
       "fit",
     ];
+    static get settingsSections(): readonly SettingsSectionName[] {
+      return settingsSectionsOf(seams.shell());
+    }
     private readonly root: ShadowRoot;
     private frame: HTMLIFrameElement | null = null;
     private source: string | null = null;

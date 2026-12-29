@@ -837,7 +837,92 @@ test("a sign-in the person refuses at the server returns to the Launchpad and en
   expect(await settled(app, started.session)).toEqual({
     kind: "ended",
     reason: "failed",
+    denied: true,
   });
+  expect(world.executor.connections).toEqual([]);
+});
+
+test("a sign-in a step page began returns the person there; the address says neither the code nor how it went", async () => {
+  const { world, app } = await remote();
+  const begin = async (back: unknown = "step") =>
+    app.post("/api/integrations/connect", { app: "linear", return: back });
+  for (const wrong of ["page", "https://elsewhere.example.org", null])
+    expect((await begin(wrong)).status).toBe(400);
+  expect(world.executor.flows.size).toBe(0);
+  const come = async (query: string) => {
+    const back = await app.get(`/api/integrations/oauth/callback?${query}`, {
+      redirect: "manual",
+    });
+    expect(back.status).toBe(303);
+    expect(back.headers.get("location")).toBe(
+      "/step/connections?at=done%2Flinear",
+    );
+    expect(back.headers.get("cache-control")).toBe("no-store");
+    expect(await back.text()).toBe("");
+  };
+  const refused = (await (await begin()).json()) as { session: string };
+  await come("state=state1&error=access_denied");
+  expect(await settled(app, refused.session)).toEqual({
+    kind: "ended",
+    reason: "failed",
+    denied: true,
+  });
+  // One the server itself could not finish is no refusal of the person's.
+  const failed = (await (await begin()).json()) as { session: string };
+  await come("state=state2&error=server_error");
+  expect(await settled(app, failed.session)).toEqual({
+    kind: "ended",
+    reason: "failed",
+  });
+  const allowed = (await (await begin()).json()) as { session: string };
+  await come("state=state3&code=codeCanary0001");
+  expect(await settled(app, allowed.session)).toEqual({
+    kind: "connected",
+    app: "linear",
+  });
+  // A reload of the return leads there again and hands nothing on.
+  await come("state=state3&code=codeCanary0001");
+  expect(handedOn(world)).toHaveLength(3);
+});
+
+test("an own server a step page adds returns the person there under its own name, and its sign-in starts again though none finished", async () => {
+  const { world, app } = await remote();
+  const url = "https://mcp.signin.example.test/mcp";
+  for (const each of [url, `${url}/new`])
+    world.executor.probes.set(each, { requiresOAuth: true });
+  const server = { type: "http", name: "Sign In", url, headers: [] };
+  const starts = [
+    ["add", server],
+    ["reconnect", { id: "sign_in" }],
+    ["update", { ...server, id: "sign_in", url: `${url}/new` }],
+  ] as const;
+  for (const [path, body] of starts)
+    expect(
+      (
+        await app.post(`/api/integrations/custom/${path}`, {
+          ...body,
+          return: "page",
+        })
+      ).status,
+    ).toBe(400);
+  expect(world.executor.flows.size).toBe(0);
+  for (const [index, [path, body]] of starts.entries()) {
+    const started = await (
+      await app.post(`/api/integrations/custom/${path}`, {
+        ...body,
+        return: "step",
+      })
+    ).json();
+    expect(started).toMatchObject({ kind: "authorize", app: "sign_in" });
+    const back = await app.get(
+      `/api/integrations/oauth/callback?state=state${index + 1}&error=access_denied`,
+      { redirect: "manual" },
+    );
+    expect(back.status).toBe(303);
+    expect(back.headers.get("location")).toBe(
+      "/step/connections?at=done%2Fsign_in",
+    );
+  }
   expect(world.executor.connections).toEqual([]);
 });
 

@@ -966,13 +966,13 @@ test("each catalog probe reads signed in, as whom, signed out or unknown from it
     readSignIn(
       composio,
       answer(
-        '{"account_type":"human","email":"op@example.com","current_org_name":"Spectoda"}\n',
+        '{"account_type":"human","email":"op@example.com","current_org_name":"Northwind"}\n',
       ),
     ),
   ).toEqual({
     state: "signed-in",
     account: "op@example.com",
-    organization: "Spectoda",
+    organization: "Northwind",
   });
   expect(
     readSignIn(composio, answer('Hi\n{"email":"op@example.com"}\n')),
@@ -1241,12 +1241,12 @@ exit 1
     });
     // Saved in its trimmed form; the same text again is unchanged.
     expect(
-      await note("gh", 1, "--text", "  Only the Spectoda org.\r\n"),
+      await note("gh", 1, "--text", "  Only the Northwind org.\r\n"),
     ).toEqual({
       code: 0,
       result: { kind: "updated", revision: 2, tool: "gh" },
     });
-    expect(await note("gh", 2, "--text", "Only the Spectoda org.")).toEqual({
+    expect(await note("gh", 2, "--text", "Only the Northwind org.")).toEqual({
       code: 0,
       result: { kind: "unchanged", tool: "gh" },
     });
@@ -1273,7 +1273,7 @@ exit 1
       tools: Record<string, unknown>[];
     };
     expect(listed.tools.map((tool) => tool.note)).toEqual([
-      "Only the Spectoda org.",
+      "Only the Northwind org.",
       undefined,
       "Use it for ClickUp.\n# not a heading",
       undefined,
@@ -1287,7 +1287,7 @@ exit 1
     expect(lines.slice(1, 7)).toEqual([
       `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}`,
       "          user's note:",
-      "          > Only the Spectoda org.",
+      "          > Only the Northwind org.",
       "executor  required     launchpad  enabled   missing https://github.com/UsefulSoftwareCo/executor  (not offered here)",
       "composio  recommended  launchpad  enabled   missing https://docs.composio.dev/docs/cli",
       "          user's note:",
@@ -1298,7 +1298,7 @@ exit 1
       ).toolNotes,
     ).toEqual({
       composio: "Use it for ClickUp.\n# not a heading",
-      gh: "Only the Spectoda org.",
+      gh: "Only the Northwind org.",
     });
     expect(await note("gh", 4, "--clear")).toEqual({
       code: 0,

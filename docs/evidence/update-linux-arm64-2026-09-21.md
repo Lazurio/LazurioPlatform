@@ -3,7 +3,7 @@
 Evidence for the [product update contract](../update.md), section *Evidence
 required before any Machine depends on this*, third item (native Linux with
 systemd, including a real reboot). It does **not** cover the real GitHub and
-Sigstore path, `linux-x64`, macOS or the Spectoda canary.
+Sigstore path, `linux-x64`, macOS or the first hosted canary.
 
 | | |
 | --- | --- |

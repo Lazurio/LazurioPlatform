@@ -20,15 +20,17 @@ import { targetOf } from "./newAppPlace";
 // is the Launchpad's (apps-view.ts, new-module-view.ts and marketplace.ts of
 // src/launchpad).
 
-/** The group a new application goes to, with what the person may do there. */
+/** The group a new application goes to, with what the person may do there;
+ * without a target, the first one that takes any. */
 export function offering(
   groups: readonly AppsGroup[],
-  target: string,
+  target: string | null,
 ): Readonly<{ group: AppsGroup; offer: NewModuleOffer }> | null {
   for (const group of groups)
     if (
       group.offer !== null &&
-      targetOf(group.offer).toLowerCase() === target.toLowerCase()
+      (target === null ||
+        targetOf(group.offer).toLowerCase() === target.toLowerCase())
     )
       return { group, offer: group.offer };
   return null;

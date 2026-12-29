@@ -1,17 +1,30 @@
-import { settingsPath } from "@lazurio/platform/launchpad/routes";
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import type { ReactNode } from "react";
 import { OwnTab } from "~/components/OwnTab";
 import { Stale } from "~/components/Stale";
+import { Button } from "~/components/ui/button";
 import { PlaceLink } from "~/host/PlaceLink";
 import { cn } from "~/lib/utils";
 import {
   type AccountShown,
+  byAgent,
   type Entry,
   placeOf,
   saysItself,
+  toolOf,
 } from "./connectionsView";
+import { HandOver } from "./HandOver";
+import {
+  agentPrompt,
+  type Doing,
+  doingAtom,
+  letAgentsUseComposio,
+  updateComposio,
+} from "./inPlace";
+import { chatPlace } from "./places";
 import { ServiceMark } from "./ServiceMark";
+import { type StepPlace, stepHref } from "./step/stepView";
 import { type Said, type Tone, useAccountWords, useEntryWords } from "./words";
 
 const tones: Readonly<Record<Tone, string>> = {
@@ -46,8 +59,8 @@ export function State({
   );
 }
 
-/** What can be done with one account. Every step leads to the page that takes
- * it, in a tab of its own. */
+/** What can be done with one account. Every step has a page of its own, in a
+ * tab of its own. */
 export function AccountActions({
   entry,
   account,
@@ -65,7 +78,7 @@ export function AccountActions({
   return (
     <>
       {again === null ? null : (
-        <OwnTab size="sm" href={entry.page} aria-description={about}>
+        <OwnTab size="sm" href={account.href} aria-description={about}>
           {again}
         </OwnTab>
       )}
@@ -84,78 +97,169 @@ export function AccountActions({
 }
 
 /** The next step of the whole entry: to connect it, to add an account, or to
- * manage what is not an account. */
-export function EntryActions({ entry }: Readonly<{ entry: Entry }>) {
+ * manage what is not an account. `whole` on the page of the entry, which says
+ * what the list only leads to. */
+export function EntryActions({
+  entry,
+  whole = false,
+}: Readonly<{ entry: Entry; whole?: boolean }>) {
   const gt = useGT();
-  const step = (label: string, variant: "outline" | "ghost-muted") => (
+  const doing = useAtomValue(doingAtom);
+  const step = (
+    label: string,
+    variant: "outline" | "ghost-muted",
+    place: StepPlace,
+  ) => (
     <OwnTab
       size="sm"
       variant={variant}
-      href={entry.page}
+      href={stepHref(place)}
       aria-description={entry.name}
     >
       {label}
     </OwnTab>
   );
-  const tools = (label: string) => (
-    <OwnTab
+  const inPlace = (
+    label: string,
+    running: string,
+    what: Doing,
+    run: () => void,
+  ) => (
+    <Button
       size="sm"
-      variant="ghost-muted"
-      href={settingsPath("tools")}
+      variant="outline"
+      disabled={doing !== null}
       aria-description={entry.name}
+      onClick={run}
     >
-      {label}
-    </OwnTab>
+      {doing === what ? running : label}
+    </Button>
   );
+  const letAgents = inPlace(
+    gt`Let agents use Composio`,
+    gt`Saving…`,
+    "composio-on",
+    letAgentsUseComposio,
+  );
+  const composio: StepPlace = { kind: "tool", tool: "composio" };
   switch (entry.kind) {
-    case "app":
-      if (entry.path.path === "tool") return tools(gt`Manage`);
-      if (entry.more) return step(gt`+ Account`, "ghost-muted");
+    case "app": {
+      const { path, step: next } = entry;
+      const tool = toolOf(entry);
+      if (tool !== null && entry.standing !== "unknown") {
+        const label = path.path === "tool" ? gt`Manage` : gt`Connect`;
+        return byAgent(tool) ? (
+          <HandOver
+            label={label}
+            about={entry.name}
+            title={gt`An agent connects ${{ name: entry.name }}`}
+            text={() => agentPrompt(tool)}
+          >
+            <p>
+              {gt`An agent prepares what is needed, leads you through the sign-in and changes it later. You type no password or key into Chat.`}
+            </p>
+          </HandOver>
+        ) : (
+          step(label, path.path === "tool" ? "ghost-muted" : "outline", {
+            kind: "tool",
+            tool,
+          })
+        );
+      }
+      if (entry.more)
+        return step(gt`+ Account`, "ghost-muted", {
+          kind: "add",
+          app: entry.id,
+        });
       // Whether it is connected is not known: nothing offers to connect it.
       if (entry.standing !== "none" || entry.accounts.length > 0) return null;
-      return entry.step === "connect"
-        ? step(gt`Connect`, "outline")
-        : entry.step === "tools"
-          ? tools(gt`Open the tools`)
-          : entry.step === "ask"
-            ? step(gt`What it needs`, "ghost-muted")
-            : null;
-    case "application":
-      if (entry.state === "off") return step(gt`Connect`, "outline");
-      // The sign-in ends where it began; its page can only cancel it.
-      if (entry.state === "pending") return step(gt`Manage`, "ghost-muted");
+      if (next === "connect")
+        return step(gt`Connect`, "outline", { kind: "connect", app: entry.id });
+      if (next === "tools") return letAgents;
+      if (next !== "ask") return null;
+      return whole ? (
+        <HandOver
+          label={gt`Ask an Admin`}
+          about={entry.name}
+          title={gt`Ask an Admin of the Organization`}
+          text={async () =>
+            gt`Prepare a request to the Admin of our Organization, and show it to me before you send it: I ask for ${{ name: entry.name }} to be made available in Integrations of our Environments.`
+          }
+        >
+          <p>
+            {gt`Only an Admin of the Organization makes ${{ name: entry.name }} available, once for everybody. An agent prepares the request with you.`}
+          </p>
+        </HandOver>
+      ) : (
+        <Button
+          size="sm"
+          variant="ghost-muted"
+          aria-description={entry.name}
+          render={
+            <PlaceLink
+              at={placeOf(entry.id)}
+              page={chatPlace(placeOf(entry.id))}
+            >
+              {gt`What it needs`}
+            </PlaceLink>
+          }
+        />
+      );
+    }
+    case "application": {
+      const place = {
+        kind: "application",
+        id: entry.id,
+        account: null,
+      } as const;
+      if (entry.state === "off") return step(gt`Connect`, "outline", place);
+      if (entry.state === "pending")
+        return step(gt`Manage`, "ghost-muted", place);
       return null;
+    }
     case "server":
       return (
         <>
-          {entry.reconnect ? (
-            <OwnTab
-              size="sm"
-              href="/integrations/custom"
-              aria-description={entry.name}
-            >
-              {gt`Connect again`}
-            </OwnTab>
-          ) : null}
-          {step(gt`Edit`, "ghost-muted")}
+          {entry.reconnect
+            ? step(gt`Connect again`, "outline", {
+                kind: "server-again",
+                id: entry.id,
+              })
+            : null}
+          {step(gt`Edit`, "ghost-muted", { kind: "server", id: entry.id })}
         </>
       );
     case "composio":
-      if (entry.state === "signed-out") return step(gt`Connect`, "outline");
-      if (entry.state === "not-allowed" || entry.state === "unreadable")
-        return null;
-      if (entry.state === "ready" && entry.update)
-        return (
-          <OwnTab
-            size="sm"
-            href="/integrations"
-            aria-description={entry.name}
-          >{gt`Update`}</OwnTab>
-        );
-      return step(
-        gt`Manage`,
-        entry.state === "ready" ? "ghost-muted" : "outline",
-      );
+      switch (entry.state) {
+        case "signed-out":
+          return step(gt`Connect`, "outline", { kind: "composio" });
+        case "not-allowed":
+        case "unreadable":
+          return null;
+        case "organization":
+          return step(gt`Finish`, "outline", { kind: "composio" });
+        case "off":
+          return (
+            <>
+              {letAgents}
+              {step(gt`Manage`, "ghost-muted", composio)}
+            </>
+          );
+        case "ready":
+          return (
+            <>
+              {entry.update
+                ? inPlace(
+                    gt`Update`,
+                    gt`Updating…`,
+                    "composio-update",
+                    updateComposio,
+                  )
+                : null}
+              {step(gt`Manage`, "ghost-muted", composio)}
+            </>
+          );
+      }
   }
 }
 
@@ -245,7 +349,7 @@ function EntryName({ entry }: Readonly<{ entry: Entry }>) {
   return (
     <PlaceLink
       at={placeOf(entry.id)}
-      page={entry.page}
+      page={chatPlace(placeOf(entry.id))}
       data-entry={entry.id}
       title={entry.name}
       className={cn(

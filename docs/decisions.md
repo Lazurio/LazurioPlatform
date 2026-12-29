@@ -3590,7 +3590,7 @@ returns the warning `shared-environment-sign-ins`.
 the Operator's note, sign-in state and one-click changes.**
 
 *The operator's note.* An operator who installs a tool with an intent ("use it for the
-ClickUp and Gmail of Spectoda; send nothing without my instruction") writes that intent
+ClickUp and Gmail of Northwind; send nothing without my instruction") writes that intent
 once, and agents read it in the Lazurio Folder. It is stored in
 `.lazurio/preferences.json` under a second optional top-level key, `toolNotes`: an
 object from a catalog tool name to the note. Only an activatable tool that is required
@@ -10102,6 +10102,102 @@ person's own computer serves its pages as before; they do nothing without its to
 
 Verified by `tests/launchpad-hosted.test.ts` and `tests/launchpad-recovery-page.test.ts`.
 
+### F36 addendum of 2026-12-29: the product's name switches between Lazurio Chat and Lazurio Bots
+
+An owner decided on 2026-12-27 that MausBot is called Lazurio Bots beside the new Chat,
+because "Automations" are T3 Code's scheduled tasks there, and on 2026-12-29 that a person
+opens it from the name Lazurio Chat instead of a row of the panel. The way back is the same
+on the Bots' own address. It holds only where the document has `chatPanel` (the addendum of
+2026-12-23); anywhere else no page and no word changes, "Automate" included.
+
+1. **`<lazurio-product active="chat|automate" lang>`** (interface v1, additive) draws the
+   mark and the name of the product the page is. Where the current Environment has the other
+   one too, the name is a button with a menu of both: the current one, marked, leads to `/` of
+   its own origin and announces `lazurio-navigate`; the other one is a plain link to its own
+   address in the same tab. Without the other one the name alone is that link to `/`. The
+   host says where the person is and places the element; what it offers and where it leads
+   is the shell's.
+2. **It looks like the name it replaces.** The size is in the host's `rem`, the typeface is
+   inherited and the colours are the roles, so Chat's header moves nothing but the arrow. In
+   a narrow column the name is cut before the arrow.
+3. **It reads the page's document only.** It names no other Environment and nothing of the
+   account, so unlike `<lazurio-tools>` and `<lazurio-profile>` it does not wait for the
+   account and keeps what it shows while a read fails.
+4. **`<lazurio-tools product>`**, an attribute that is there or not, says the host has the
+   switch. The rows then leave out Automate. The tiles keep it as Lazurio Bots, because a
+   phone has no such header. A host without the attribute, such as an older Chat, keeps
+   Automate in both.
+5. **`<lazurio-column-head active="automate">` draws the switch itself**, above the picker,
+   in place of Chat · Apps · Automate, so MausBot needs no release of its own. Its gear and
+   its setup prompt lead to that Chat's Settings (`/settings/lazurio/environment` and
+   `/settings/lazurio/start` on the origin of `apps.chat`). A `settings` the host sets still
+   wins. Apps and an older Chat keep their head.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Chat draws the menu itself | The second side would need the same in the MausBot fork, with its own rule for who has Bots; rejected (point 5 of F36) |
+| Both links always, the missing one disabled | An offer of something the person cannot use; rejected |
+| Renaming Automate everywhere | People with the older Chat would lose a name they know; rejected |
+
+**Honest limits.** On the Bots' page the shell still leads to the Launchpad in three places:
+the list of Environments and the rail, for an Environment without Bots; the meeting with
+Buddy in his bubble; and Nová karta, which is the Launchpad's page in a frame. MausBot's own
+sign-in card for AI also leads to the Launchpad's Začínáme. None of them changes here.
+
+Verified in a real browser on two origins by `tests/shell-product-browser.test.ts`, by unit
+tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the consumer.
+
+### F36 addendum of 2026-12-29: a step of a screen has a page of its own, not the Launchpad's old one
+
+Approved by an owner on 2026-12-29: a person who works in the new Chat never has to come to
+the old Launchpad, as they did when connecting an app. Point 6 of the addendum of 2026-12-26
+holds: a sign-in, a consent, a key or a password and a removal get a tab of their own, never
+the frame. This changes only what is in that tab.
+
+1. **A step page shows one step and nothing else.** The Launchpad serves it at
+   `/step/<screen>?at=<step>` from the same package, components and API as the screens, only
+   where it serves them (elsewhere 404), and behind the same admission. At the top it says
+   which Environment it is and what is done there.
+2. **Nobody frames it** (`frame-ancestors 'none'`), and the page itself does nothing in a
+   frame. Its other headers are a screen's; it may itself show one other origin, the
+   Environment browser's, for a sign-in that has to run there.
+3. **Nothing about the step leaves it.** The address says which step it is, never a secret
+   and never how it went. A sign-in started by the page (`return: "step"`) comes back from the
+   service through the Launchpad's callback and a redirect to the page, so that neither a code
+   nor a refusal stays in the address or the history. The page asks the Launchpad how it went.
+4. **It wears what Chat wears.** The frame and the step page share an origin, so the frame
+   keeps the last language, darkness and colours Chat said in the browser's storage, and the
+   page checks them as a message of Chat is checked. Without them it takes the Environment's
+   language and the device's darkness.
+5. **Both ends say the result.** The page says it and closes itself where the browser allows
+   that. The screen in Chat follows the sign-ins this browser began and says what became of
+   them also when the page was closed or the service leads nowhere back, as Composio's does.
+   For that the shared storage keeps the app and the sign-in's handle, which only an admitted
+   person can use, and never a result.
+6. **A person's press goes straight to the service** where there is nothing to fill in or to
+   decide. The tab is opened by that press and moves on by itself, so no browser blocks it. A
+   newer sign-in of the same app ends the one before it.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The steps inside the frame | The person cannot see whose page takes their key, and a service refuses to be framed; rejected with point 6 of 2026-12-26 |
+| Restyling the old pages | They show the whole Launchpad around one step, and leaving it leads further into it; rejected |
+| A window opened by a script | Browsers block it, and Lazurio App has no such window; rejected |
+
+What Connections does so: signing in to an app, directly or through Composio, and to a tool,
+an Application or an own MCP server; adding, changing and removing such a server, whose keys
+are typed there and go to the Launchpad once; and disconnecting an account. An own server
+whose first sign-in was not finished can be signed in to again; before, it had to be removed.
+What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
+Admin makes available, open as a prepared text for a new conversation.
+
+The old pages stay as they are for every Environment without the new Chat. Verified in a real
+browser by `tests/connections-step-browser.test.ts` and
+`tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with
+stand-ins for the services, and by `tests/launchpad-web.test.ts` and
+`tests/integrations-routes.test.ts`. Not verified: real accounts of the services, Safari and
+Lazurio App.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction
@@ -11550,6 +11646,45 @@ an update under a running browser, and the view, Lazurio Chat and agent-browser 
 | Keep Chrome for Testing and update it with each release of agent-browser (#978) | It stays a build for tests, and its security fixes wait for a release of ours |
 | Ubuntu's `chromium-browser` | The package only installs a snap, which has a confinement and updates of its own |
 | T3 Code's own browser | It is hidden (`chrome-headless-shell`) and has to be made to look like an ordinary Chrome |
+
+**Addendum 2026-12-29: Chrome stays in its unit, so its memory limit holds.** Root decision 0195
+point 22 gives the browser a limit, set on `lazurio-browser.service` (the addendum of 2026-10-20). The
+measurement for it used a stand-in for Chrome. The real one asks the user manager at its start for a
+scope of its own, `app-org.chromium.Chromium-<pid>.scope`, and moves there, where nothing of the unit
+reaches it. Measured in a virtual machine of its own (Ubuntu 24.04, systemd 255, the unit as
+rendered):
+
+| | Chrome for Testing 156 | Chrome for Testing 159 |
+| --- | --- | --- |
+| Processes outside the unit before | The main process, 1 of 17 | 13 of 15, every tab among them |
+| Processes outside the unit with the drop-in below | None of 15 | None of 15 |
+
+With 156 the tabs stayed in the unit, so the limit still held most of the browser. With 159 it holds
+none of a tab's memory, the tab-sleep rule reads the pressure of an almost empty group (F57) and
+Přehled shows almost no memory for the browser. An Environment that installs Chrome for Testing now
+gets 159.
+
+1. **The user manager refuses that scope.** `install` and `update` write
+   `app-org.chromium.Chromium-.scope.d/50-lazurio.conf` beside the units: `[Unit]` and
+   `RefuseManualStart=yes`. Chrome logs the refusal and stays where it was started. A stop and a
+   restart of the unit then reach the whole browser too.
+2. **It holds from the browser's next start.** A changed drop-in brings a `daemon-reload`, never a
+   restart.
+3. **An isolated browser of an agent stays in the agent's group.** It asks for the same name. With
+   159 it left the agents' slice and the limit T3 Code sets there; now it stays. Either way it ends
+   with its agent.
+4. **Doctor says when the browser is outside its unit** (`warn browser-outside-unit`), should a later
+   Chrome find another way out.
+
+With the drop-in and a limit of 900 MiB, a page of 156 that filled the memory ended in 4 s; the
+browser's main process stayed and the unit did not restart. On 159 the same held at 1500 MiB.
+
+Not taken: a slice of its own for the browser. The limit held there as well, but the slice is one more
+unit and it moves the group whose pressure and memory the view and Přehled read. Cutting the browser
+off the session bus would stop much more than this one request.
+
+Verified by `tests/environment-browser.test.ts` (the drop-in, a reload without a restart, doctor's
+finding) and in that virtual machine with this installer.
 
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
@@ -13874,8 +14009,8 @@ refuses a name written as the Organization's is ("Lazurio Example Organization")
   spaces, punctuation and underscores do not count, so every name Composio allows for
   the Organization matches it (`LazurioExampleOrganization`,
   `lazurio_example_organization` and `lazurioexampleorganization` all match "Lazurio
-  Example Organization"), and the existing `humanandmachine`, `spectoda` and `lumbio`
-  keep matching. No organization in Composio can hold punctuation. A name that had to
+  Example Organization"), and the existing names written as one lower-case word, such as
+  `humanandmachine`, keep matching. No organization in Composio can hold punctuation. A name that had to
   start with `Org` is also compared in that form, and the two forms together are two of
   the name. A display name with no letter or digit Composio could write is `unverified`,
   as an unreadable one is.
@@ -25801,6 +25936,8 @@ removing `apps/web`, the routes in `src/launchpad/web.ts` and the workspace.
 
 ### F76 addendum of 2026-12-27: the skills agents find here, read by the Launchpad
 
+Points 1, 3 and 5 are replaced by the addendum of 2026-12-29 below.
+
 The target design has a page Skills in Apps: what the person's agents can do, by the module or
 the Organization it belongs to. Nothing answered that question: the harnesses read their skills
 from files, and the Launchpad knew only those it writes itself. An owner asked for the API to
@@ -25857,3 +25994,91 @@ Verified by `tests/launchpad-skills.test.ts` over a real Folder, by
 `tests/launchpad-web.test.ts` for whom and where they answer, by
 `apps/web/src/screens/apps/skillsView.test.ts` and in Chromium by
 `tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: skills are an Organization's, and stand in Settings
+
+Decision [0249](decision-register.md), point 11, as amended on 2026-12-29: a skill of an
+Organization lives in one place, the Organization's root repository. Whoever reads the
+repository has the skill, whoever writes into it may change it, and a change is reviewed as
+any other. An owner decided the same day that the skills leave Apps for Settings, and that
+Apps hold only the applications, their search and New app. This replaces points 1, 3 and 5 of
+the addendum of 2026-12-27; points 2 and 4 hold.
+
+1. **`GET /api/skills`** lists the Organizations of this Folder, each with the skills of its
+   root checkout, and in a Personal Environment the person's own, from their verified
+   Personalspace: the decision speaks of an Organization, and these belong to none. Skills of
+   a module, of a shared Module and of Lazurio's Folder are not listed. A group has `kind`
+   (`organization` or `personal`), `root`, `name`, `avatar` (the Organization's picture on
+   GitHub, as the shell's document names it), `skills`, `unread` and `listed`, which is `false`
+   where not even the names could be read. An Organization without a skill is there too, so
+   that the first one has where to start; a checkout GitHub refused is not.
+2. **`GET /api/skills/document?path=<path>`** answers without `managed`: nothing Lazurio writes
+   is among them.
+3. **`GET /api/skills/write?root=<root>`** answers `{ kind: "skills-write", write }`: GitHub's
+   own `permissions.push` on the Organization's root repository, by the question that already
+   decides about a Module Maintainer (`module-maintainer.ts`), asked once per repository and
+   kept as long. The repository is the one the last synchronization read of the
+   Organization's declaration. No record, no answer, another owner and a Team Environment are
+   no. It decides what the page offers and grants nothing.
+4. **The section Skills of Settings** is one searched list per Organization. A skill opens in a
+   window with its text. "Use in Chat", "Change with an agent" and "New skill" prepare a message
+   that is not sent; the last two name the root repository and its review. Whoever may not
+   write, or where that is not known, is offered "Suggest a change" alone.
+5. **The shell says which sections there are**: `settingsSections` of the class of
+   `<lazurio-screen>`, so that Chat lists Skills only over a Platform that draws them, and only
+   where the Environment has an Organization or is the person's own.
+6. **Two origins more for the pictures** of the screen Settings: `github.com`, whose address of
+   an avatar the shell's document already has, and `avatars.githubusercontent.com`, where it
+   redirects. No referrer is sent, and without the picture the section shows a sign.
+7. **The old places in Apps stay**: `skills` and `preferences` say that they are in Settings and
+   lead there, `templates` is the choice in New app, which now shows the pictures of a template
+   and what it can do.
+
+Writing a skill in the window and sending it for review from there is a next step, not part of
+this one.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The right to write as a field of the list | One read. The list would wait for GitHub, once per Organization; rejected |
+| The remote of the checkout as the repository | Works before the first synchronization. A checkout may point elsewhere than the Organization declares; rejected |
+| Chat asks the Launchpad which sections there are | No property of the element. Chat reads the Launchpad only through the shell; rejected |
+
+Verified by `tests/launchpad-skills.test.ts`, `tests/module-maintainer.test.ts`,
+`tests/launchpad-web.test.ts`, `tests/shell-screen.test.ts`,
+`apps/web/src/screens/settings/skillsView.test.ts` and in Chromium by
+`tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: an application has its page in Apps
+
+An owner decided the same day that a person who works in the new Chat need not come to the old
+Launchpad at all. The menu of an application still led to the Launchpad's page of a module, and
+so did a link opened in a new tab.
+
+1. **A place of the screen is the Launchpad's own path**: `app/<organization>/<module>`, and
+   likewise a shared application and a repository with services. What is there is decided by the
+   rule the old page uses (`catalogSelection`), so nothing is named twice.
+2. **The page has what the old one has**: what the app does, its version, how it is and why, what
+   starts and stops it, its development version where a build failed (F58), its repository and
+   its log. All of it comes from the same API and the same pure rules (`module-view.ts`,
+   `catalog-view.ts`). Where something is wrong, "Fix it with an agent" prepares a message with
+   the reason; nothing is sent.
+3. **Apps say Application and the app's repository**, never module. The words are an overlay of
+   the Launchpad's catalog (`src/launchpad/app-words.ts`) under the same keys, so a rule that
+   gives a reason gives it to both. Commands, files and identifiers keep their names, and so
+   does a brief to an agent, whose skill is named so.
+4. **A link that another tab may open leads to Chat** (`/lazurio/apps?at=…`). A test asks every
+   card, row, menu and page of the screen that none leads to a page of the Launchpad.
+5. **The Dashboard comes back to `/screen/apps`.** It accepts only the Launchpad's origin, and
+   that page, opened on its own, goes on to Chat.
+
+A page of a service opens in the Environment's browser through an agent. Opening it there
+directly, as the old page does, is a next step.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Restyle the old module page | One page. It stays what people without the new Chat have, and they see no change; rejected |
+| Change the words of the catalog | No overlay. The old pages would speak of applications between menus that speak of modules; rejected |
+| A dialog over the cards | No new place. A person could not return to it or send its address; rejected |
+
+Verified by `apps/web/src/screens/apps/appPage.test.ts`, `tests/app-words.test.ts` and in
+Chromium by `tests/apps-screen-browser.test.ts`.

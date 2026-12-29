@@ -13,15 +13,15 @@ manifest readers. This standard adds requirements for GEN4.
 
 | ID | What belongs in the root | Enforced by |
 | --- | --- | --- |
-| OR-01 | `lazurio.organization.json` declares `kind: organization` and resolves as `current` and executable. | `lazurio organization check` checks execution today. Requiring this kind and state is pending. |
-| OR-02 | `organization.forge_binding.locator` names the owner and `root_repository.locator` names this repository. A folder name or suffix cannot prove identity. | `declaresRoot` during installation. CI comparison pending. Review checks naming and visibility. |
-| OR-03 | Only the Organization manifest and `modules.manifest.json` describe the Organization and its repository slots. No GEN3 projection or compatibility fields. | Manifest readers today. Additional exclusions pending below. |
+| OR-01 | `lazurio.organization.json` declares `kind: organization` and resolves as `current` and executable. | `lazurio organization check`. |
+| OR-02 | `organization.forge_binding.locator` names the owner and `root_repository.locator` names this repository. A folder name or suffix cannot prove identity. | `declaresRoot` during installation, `lazurio organization check` in GitHub Actions. Review checks naming and visibility. |
+| OR-03 | Only the Organization manifest and `modules.manifest.json` describe the Organization and its repository slots. No GEN3 projection or compatibility fields. | `lazurio organization check` ([below](#cli-contract)). |
 | OR-04 | Keep plans and tasks in Mission Control, issues on GitHub. Omit local ledgers, snapshots and generated views. | Review |
 | OR-05 | Use `settings.integrations` and the Environment's Executor. Keep credentials and integration catalogues out of Git. | Review |
-| OR-06 | Put shared procedures only in `.agents/skills/<name>/SKILL.md` (0249 §11). No skills index or manifest. Ignore the local `.claude/skills` link. `CLAUDE.md` imports only `AGENTS.md`. | Review. Header and import checks pending. |
+| OR-06 | Put shared procedures only in `.agents/skills/<name>/SKILL.md` (0249 §11). No skills index or manifest. Ignore the local `.claude/skills` link. `CLAUDE.md` imports only `AGENTS.md`. | `lazurio organization check` for the import and the skill headers. Review for the rest. |
 | OR-11 | Remove code and instructions kept solely for GEN2 or GEN3. Preserve historical decisions. | Review |
 | OR-13 | Use the template once. No synchronization, managed blocks, template metadata, Lazurio code, tests or toolchain. The Organization may maintain its own procedures in `manual/` and scripts in `scripts/`. Lazurio never checks or runs those scripts. | Review |
-| OR-14 | In `AGENTS.md` describe the work, who decides, where to find things, who reviews and merges, when to plan, local boundaries and which procedure to use. Put the map in a one-page `README.md`. Use Custom Instructions for personal preferences. | Review. Byte limits pending. |
+| OR-14 | In `AGENTS.md` describe the work, who decides, where to find things, who reviews and merges, when to plan, local boundaries and which procedure to use. Put the map in a one-page `README.md`. Use Custom Instructions for personal preferences. | `lazurio organization check` for the size of `AGENTS.md`. Review for the rest. |
 | OR-15 | Keep one caller for [Lazurio CI](#ci). The Organization may add its own workflows on any system. | Review and GitHub Actions (shared workflow pending) |
 | OR-16 | Keep repository defaults in `.gitignore`, `.gitattributes` and `.editorconfig`. Ignore nested checkouts, including `workspace/` and `productionspace/`. Add `docs/decisions/`, `GLOSSARY.md` and skills as needed. | Review, Git and editors |
 | OR-17 | Set review ownership in `.github/CODEOWNERS` and enforce it with branch rules. Instructions and skills grant no access (0234, 0245, 0266). | GitHub permissions and configured rules. Review verifies the setup. |
@@ -39,21 +39,25 @@ bindings, `kind: template` and five `planned_slot` paths:
 fill in both manifests, the two guides and review ownership. Activate slots
 in place when their repositories exist. Use the same check after conversion.
 
-## CLI contract (pending)
+## CLI contract
 
 Run `lazurio organization check [directory] [--json]` read-only, defaulting
-to the current directory. Today `src/organizations/check-cli.ts` returns the
-resolver's state, issues and execution flag. Its exit code follows that flag
-alone, which can be true even for a template. Separate validation from
-execution. Apply the following checks to both kinds unless stated otherwise.
+to the current directory. The checks below (`src/organizations/root-standard.ts`)
+apply to a root whose `root_repository.locator` ends in `_GEN4` and to every
+template, to both kinds unless stated otherwise. They separate validation from
+execution. Any other root is GEN3 and keeps the answer it had: the resolver's
+state, issues and execution flag, no `findings[]`, and an exit code that follows
+the flag. `--write` and the projection digest belong to GEN3 roots only and are
+invalid usage here. `src/organizations/root-generation.ts` alone tells the
+generations apart and goes once the last Organization is converted.
 
 | Input | Result |
 | --- | --- |
-| Both manifests | Error on reader failure, a state other than `current`, or a non-executable Organization. A valid template passes with `executable: false`. Never start it. |
+| Both manifests | Error on reader failure, a state other than `current`, or a non-executable Organization. An invalid `settings` section and a slot the inventory reader leaves out are reader failures too. A valid template passes with `executable: false`. Never start it. |
 | Organization in GitHub Actions | Require `GITHUB_REPOSITORY` as `owner/repo`. Compare it and its owner to OR-02, ignoring case. Missing, malformed or different values are errors. Outside Actions skip only the live comparison. |
-| GEN3 residue | Error on `company.gen3.json`, any `compatibility`, `legacy_projection`, nonempty `extensions.legacy`, inventory `organization_generation: gen3`, `schema_version: modules.manifest.v3` or a repository locator or slot path pointing to a `_GEN3` root. Check fields, never prose or scripts. |
+| GEN3 residue | Error on `company.gen3.json`, any `compatibility`, `legacy_projection`, nonempty `extensions.legacy`, inventory `organization_generation: gen3`, `schema_version: modules.manifest.v3` or a repository locator or slot path pointing to a `_GEN3` root: a `root_repository.locator` that ends in `_GEN3`, a slot's remote `<owner>/<owner>_GEN3` or a shared Module's folder `workspace/<home>_GEN3/`. A repository of another kind may keep `_GEN3` in its name, such as a template. Check fields, never prose or scripts. |
 | `CLAUDE.md` | Require exactly `@AGENTS.md` with at most one final LF. Anything else is an error. |
-| Each skill directory | Use `src/folder/read-skills.ts`. Require a readable `SKILL.md` with a leading YAML block between `---` lines and nonblank string `name` and `description`. Check the explicit name before the reader substitutes the directory name. Missing or invalid headers are errors. No skills is valid. |
+| Each skill directory | Use `src/folder/read-skills.ts`. Require a readable `SKILL.md` with a leading YAML block between `---` lines and nonblank string `name` and `description`. Check the explicit name before the reader substitutes the directory name. A directory without `SKILL.md` and a missing or invalid header are errors, so files that skills share belong inside one of them. Files beside the directories are not checked. No skills is valid. |
 | Root `AGENTS.md` | Count UTF-8 bytes including newlines. Up to 8,000 passes silently. 8,001–32,768 gives one warning. Above 32,768 gives an error. |
 
 Missing or unreadable required files are errors. Report each finding with
@@ -62,12 +66,13 @@ short reason. Include the observed byte count for size findings. Show the
 same findings in text and as `findings[]` in the JSON answer. Exit 1 for
 any error, 0 otherwise (including warnings alone), 2 for invalid usage.
 
-Two reader changes must precede rollout. Schema v1 and its parser require
-`extensions.legacy: {}` even on a clean root. Keep it empty until they drop
-that requirement together, then omit it. Shared slots currently require
-`workspace/<home>_GEN3/<mount>`. Update the slot reader and writers for
-`workspace/<home>_GEN4/<mount>` and its optional `/db` child before checking
-converted roots. Do not retain a GEN3 alias.
+Schema v1 and its parser require `extensions.legacy` only in a GEN3 root. Omit
+`extensions` from a GEN4 root once every Environment that holds it runs a
+Lazurio release with this reader: an older one refuses a manifest without
+`extensions.legacy: {}`. A shared Module is at `workspace/<home>_GEN4/<mount>`,
+with its optional `/db` child, in a GEN4 root and at `workspace/<home>_GEN3/<mount>`
+in a GEN3 one. The root that declares the slot decides, whatever the generation
+of the home Organization's own root. Neither root accepts the other's folder.
 
 ## CI
 

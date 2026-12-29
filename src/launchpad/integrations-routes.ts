@@ -44,6 +44,7 @@ import { composioToolkitOf } from "../integrations/model";
 import type { ComposioPolicySource } from "../integrations/policy";
 import { createIntegrationsReader } from "../integrations/read";
 import { escapeHtml } from "../shell/offline-page";
+import { stepUrl } from "../shell/screen-protocol";
 import type { CodexAppsInput } from "../tools/codex-apps";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
@@ -59,7 +60,8 @@ import { fill } from "./update-view";
 //
 //   GET  /api/integrations[?refresh=1]      the Integrace of this Environment
 //   POST /api/integrations/applications   list, start or remove by current selection
-//   POST /api/integrations/connect          {app, name?, account?}
+//   POST /api/integrations/connect          {app, name?, account?, browser?,
+//                                           return?}
 //   POST /api/integrations/poll             {session}
 //   POST /api/integrations/cancel           {session}
 //   POST /api/integrations/disconnect       {app, path, account, confirm: true}
@@ -295,6 +297,22 @@ export function createIntegrationsRoutes(
     },
   });
 
+  /** The answer of a sign-in that starts. One a step page asked for
+   * (`return: "step"`, F36's addendum of 2026-12-29) comes back to that page,
+   * which learns here under which app. */
+  function started(result: Readonly<{ kind: string }>, step: unknown) {
+    const session = ownDataValue(result, "session");
+    const app =
+      step === "step" && typeof session === "string"
+        ? sessions.returnToStep(session)
+        : null;
+    return response(
+      app === null ? result : { ...result, app },
+      result.kind === "blocked" ? 409 : 200,
+    );
+  }
+  const returns = (value: unknown) => value === undefined || value === "step";
+
   /** One POST body with exactly these keys (and these optional ones). */
   async function body(
     request: Request,
@@ -379,9 +397,11 @@ export function createIntegrationsRoutes(
         const value = await body(
           request,
           ["action"],
-          ["id", "account", "confirm"],
+          ["id", "account", "confirm", "return"],
         );
         if (value instanceof Response) return value;
+        if (!returns(value.return))
+          return response({ error: "invalid-return" }, 400);
         const { action, id, account, confirm } = value;
         const valid = (key: unknown): key is string =>
           typeof key === "string" && /^[0-9a-f]{64}$/.test(key);
@@ -420,7 +440,7 @@ export function createIntegrationsRoutes(
               app,
               typeof account === "string" ? account : undefined,
             );
-            return response(result, result.kind === "blocked" ? 409 : 200);
+            return started(result, value.return);
           }
           if (
             typeof account === "string" &&
@@ -458,7 +478,7 @@ export function createIntegrationsRoutes(
         const value = await body(
           request,
           ["app"],
-          ["name", "account", "browser"],
+          ["name", "account", "browser", "return"],
         );
         if (value instanceof Response) return value;
         const name = accountName(value.name);
@@ -466,6 +486,8 @@ export function createIntegrationsRoutes(
         // Environment browser, after Microsoft wanted MFA (#596).
         if (value.browser !== undefined && value.browser !== "environment")
           return response({ error: "invalid-browser" }, 400);
+        if (!returns(value.return))
+          return response({ error: "invalid-return" }, 400);
         if (typeof value.app !== "string" || !appPattern.test(value.app))
           return response({ error: "invalid-app" }, 400);
         if (name === "invalid") return response({ error: "invalid-name" }, 400);
@@ -504,7 +526,7 @@ export function createIntegrationsRoutes(
           );
         if (path.path !== "direct" && path.path !== "composio")
           return response({ kind: "blocked", reason: "path-unavailable" }, 409);
-        const started = await sessions.start(
+        const result = await sessions.start(
           app.id,
           path.path,
           name,
@@ -515,9 +537,9 @@ export function createIntegrationsRoutes(
         );
         if (path.path === "composio") forgetNames(app.id);
         // A Composio sign-in that now waits lists its pending account.
-        if (started.kind === "connected" || path.path === "composio")
+        if (result.kind === "connected" || path.path === "composio")
           reader.forget();
-        return response(started, started.kind === "blocked" ? 409 : 200);
+        return started(result, value.return);
       }
       if (url.pathname === "/api/integrations/oauth/callback") {
         if (request.method !== "GET")
@@ -581,6 +603,16 @@ export function createIntegrationsRoutes(
         // As a poll that sees it: a sign-in that ended no longer waits.
         if (outcome.progress.kind === "connected") forgetNames(outcome.app);
         if (outcome.progress.kind !== "pending") reader.forget();
+        // The step page asks how it went; its address never says it, and the
+        // redirect leaves no code in the tab's history.
+        if (outcome.step === true)
+          return new Response(null, {
+            status: 303,
+            headers: {
+              ...input.headers,
+              Location: stepUrl("connections", `done/${outcome.app}`),
+            },
+          });
         return page(outcome, 200);
       }
       if (
@@ -700,7 +732,7 @@ export function createIntegrationsRoutes(
             result.reason === "keys-required")
         )
           return response({ error: result.reason }, 400);
-        return response(result, result.kind === "blocked" ? 409 : 200);
+        return started(result, parsed.step);
       }
       if (url.pathname === "/api/integrations/custom/server") {
         if (request.method !== "GET")
@@ -731,14 +763,16 @@ export function createIntegrationsRoutes(
         return response(result, result.kind === "blocked" ? 409 : 200);
       }
       if (url.pathname === "/api/integrations/custom/reconnect") {
-        const value = await body(request, ["id"]);
+        const value = await body(request, ["id"], ["return"]);
         if (value instanceof Response) return value;
+        if (!returns(value.return))
+          return response({ error: "invalid-return" }, 400);
         if (typeof value.id !== "string" || !appPattern.test(value.id))
           return response({ error: "invalid-server" }, 400);
         extend(180);
         const result = await sessions.reconnectCustom(value.id);
         reader.forget();
-        return response(result, result.kind === "blocked" ? 409 : 200);
+        return started(result, value.return);
       }
       return response({ error: "not-found" }, 404);
     },
@@ -770,7 +804,7 @@ function keyOf(value: unknown): CustomKey | null {
 function customServerBody(
   input: unknown,
   update: boolean,
-): Readonly<{ id?: string; server: CustomServerInput }> | null {
+): Readonly<{ id?: string; server: CustomServerInput; step?: "step" }> | null {
   const type = ownDataValue(input, "type");
   const id = update ? ["id"] : [];
   const value =
@@ -778,10 +812,14 @@ function customServerBody(
       ? exactly(
           input,
           [...id, "type", "name", "command", "args", "env"],
-          ["cwd"],
+          ["cwd", "return"],
         )
       : type === "http"
-        ? exactly(input, [...id, "type", "name", "url", "headers"], ["bearer"])
+        ? exactly(
+            input,
+            [...id, "type", "name", "url", "headers"],
+            ["bearer", "return"],
+          )
         : null;
   if (value === null || typeof value.name !== "string") return null;
   if (update && (typeof value.id !== "string" || !appPattern.test(value.id)))
@@ -791,7 +829,11 @@ function customServerBody(
     const keys = rows.map(keyOf);
     return keys.every((key) => key !== null) ? (keys as CustomKey[]) : null;
   };
-  const at = update ? { id: value.id as string } : {};
+  if (value.return !== undefined && value.return !== "step") return null;
+  const at = {
+    ...(update ? { id: value.id as string } : {}),
+    ...(value.return === "step" ? { step: "step" as const } : {}),
+  };
   if (value.type === "stdio") {
     const env = keyed(value.env);
     if (
