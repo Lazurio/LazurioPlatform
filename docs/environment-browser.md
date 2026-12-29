@@ -285,7 +285,9 @@ agent-browser bindings and its viewers (F47 points 4 to 6, decision 0195):
 ## The host application's contract
 
 Every app that shows the Environment browser (the Launchpad, T3 Code and, once
-deployed, Lazurio MausBot) keeps these five rules and needs nothing more:
+deployed, Lazurio MausBot) keeps these five rules and needs nothing more. Lazurio Chat
+(Beta) keeps upstream's panel instead of the first two
+([below](#lazurio-chat-beta-lazuriolazurio-chat)):
 
 1. **Nová karta is a shell element.** The "+" of its right panel inserts
    `<lazurio-new-tab>` from the Environment's `/.lazurio/shell.js` with `strip`,
@@ -347,6 +349,32 @@ deployed, Lazurio MausBot) keeps these five rules and needs nothing more:
   `docs/operations/lazurio-overlay.md`. Until phase 2 of F50 point 8, T3 Code reads and
   writes C1 to C8, C10, C13 and C14 with copies of its own rather than the vendored
   module.
+
+### Lazurio Chat (Beta) ([`Lazurio/lazurio-chat`](https://github.com/Lazurio/lazurio-chat))
+
+- **The panel is upstream's.** Its Browser tabs are windows of the Environment browser,
+  and its server works in them over DevTools on loopback, as agents do. It shows neither
+  the view nor `<lazurio-new-tab>`; "+" is its own New tab.
+- **The strip is the whole Chat,** `t3-chat`. Its server writes the open tabs of all
+  threads into `holders/t3-chat.json` (C5) when one opens or ends, and removes the file
+  when none is left. It hears of a tab that ended from the browser itself and does not
+  read `tabs.json`. The hub ends a tab a few seconds after × or a stop of the server; after
+  a crash it does so once the server runs again and writes its file anew. Like a thread's
+  tab, a held one never sleeps.
+- **The preview tools** (`preview_*`) work in the same tabs. An agent's own window from
+  `lazurio browser window` stays outside the panel; the agent sends the link to it.
+- **Sign-ins** are the Environment's; only an incognito tab has its own. The panel's
+  "Clear cookies" signs out of the open site alone.
+- **Downloads** go the view's way: into the hidden folder, then into `~/Downloads`. The
+  panel offers a copy of its own. For it, the Chat opens `~/Downloads/.incoming/<GUID>`
+  when a download begins, so a change of that folder or of the names in it needs a release
+  of the Chat first.
+- **A page keeps the panel's size,** whatever its window has. When a person works in the
+  same tab in the view, the hub gives the window their size, and the panel's picture of a
+  page that is still can keep it until the page changes
+  ([#1803](https://github.com/Lazurio/LazurioPlatform/issues/1803)).
+- **Its side** of this is described in its
+  [`docs/internals/lazurio-environment-browser.md`](https://github.com/Lazurio/lazurio-chat/blob/main/docs/internals/lazurio-environment-browser.md).
 
 ### Lazurio MausBot ([`Lazurio/OpenMausBot`](https://github.com/Lazurio/OpenMausBot)): decided, not yet deployed
 
@@ -436,7 +464,7 @@ forks only where they touch a contract today.
 | # | Contract | Holder | Enforced in | Tested in | Other programs |
 | --- | --- | --- | --- | --- | --- |
 | C1 | **Remote tab id:** a DevTools target id, 32 hexadecimal digits, written in upper case and read in either case | Chrome; the rule: Platform | `isTargetId`, `targetIdOf` (`pure.ts`), which every Platform reader of an id takes (F50's second addendum of 2026-10-14), among them the view's routes (`people/service.ts`), `hubRequestOf` (`platform.ts`), the Launchpad (`new-tab/holder.ts`, `new-tab/hub-client.ts`, `new-tab-routes.ts`, `new-tab-view.ts`, `browser-panel-view.ts`), `src/browser/window.ts` | `remote-tab-ids.json` | T3 Code, server and web: own copy |
-| C2 | **Strip and session names:** `[A-Za-z0-9_-]{1,64}`, Lazurio's subset of agent-browser's names; the strips `launchpad` and `t3-<thread>`; the prefixes `t3-`, `codex-`, `claude-` and `bot-` (reserved for MausBot); a harness's name made into a session by `threadSession` | Platform (grammar and prefixes); each app its own names | `isStrip`, `launchpadStrip`, `stripPrefixes`, `stripAppOf`, `threadSession` (`pure.ts`); the hub counts no binding outside the grammar (`readHolds`, `node.ts`); `src/browser/cli.ts`, `src/browser/window.ts`; the Launchpad writes only `launchpad` (`new-tab/holder.ts`); Přehled names apps by prefix (`new-tab-routes.ts`, `new-tab-view.ts`) | `strips.json`; `environment-browser.test.ts` | T3 Code names `t3-…`; MausBot's `main` names `bot-<id>` |
+| C2 | **Strip and session names:** `[A-Za-z0-9_-]{1,64}`, Lazurio's subset of agent-browser's names; the strips `launchpad`, `t3-<thread>` and Lazurio Chat (Beta)'s `t3-chat`; the prefixes `t3-`, `codex-`, `claude-` and `bot-` (reserved for MausBot); a harness's name made into a session by `threadSession` | Platform (grammar and prefixes); each app its own names | `isStrip`, `launchpadStrip`, `stripPrefixes`, `stripAppOf`, `threadSession` (`pure.ts`); the hub counts no binding outside the grammar (`readHolds`, `node.ts`); `src/browser/cli.ts`, `src/browser/window.ts`; the Launchpad writes only `launchpad` (`new-tab/holder.ts`); Přehled names apps by prefix (`new-tab-routes.ts`, `new-tab-view.ts`) | `strips.json`; `environment-browser.test.ts` | T3 Code names `t3-…`; Lazurio Chat (Beta) names `t3-chat`; MausBot's `main` names `bot-<id>` |
 | C3 | **A view's address and its Environment:** `https://browser.<base>.lazurio.io/t/<id>` in the strict form (no port, credentials, query, fragment, or slash after the id), the bare origin for a new tab; `<base>` is the Environment id `environmentIdOf` gives (one label for a Personal Environment, `<machine>.<org>` for an Organization's); no Lazurio surface loads an address on a view host inside the Environment browser | Platform | `environmentIdOf`, `isEnvironmentId`, `viewPath`, `browserViewUrl`, `viewPathTab`, `viewAddressOf`, `isViewHost` (`pure.ts`; `src/shell/contract.ts` re-exports the id); the view (`people/service.ts`, `people/client.ts`, `people/bar.ts`), `src/browser/view.ts`, the Launchpad (`browser-panel-view.ts`, `new-tab-view.ts`, `server.ts`), `src/browser/cli.ts` | `view-addresses.json`; `shell-environment-id.test.ts`; `new-tab-view.test.ts` | T3 Code, server and web: own copies |
 | C4 | **Boot clock:** `{"boot": "<boot_id>", "at": <seconds>}` from `/proc/sys/kernel/random/boot_id` and the first number of `/proc/uptime`, never the wall clock | Platform | `parseBootTime` (`pure.ts`), `readBootClock` (`node.ts`); the hub (`people/serve.ts`), the Launchpad (`new-tab-routes.ts`, `new-tab/holder.ts`) | `boot-clock.json`; `environment-browser-holds.test.ts` | T3 Code server: own copy |
 | C5 | **Holder file** `$XDG_RUNTIME_DIR/lazurio-browser/holders/<strip>.json` = `{"schema": "lazurio.browser-holder.v1", "contract", "strip", "label", "tabs", "recordedAt"}`: mode 0600 in a 0700 directory, replaced atomically by its own app; the hub reads at most 64 Ki characters, 500 tabs and a 200-character label; a file without `schema` is v1; only its writer reads `recordedAt`; a strip that holds nothing has no file | The format: Platform; each file: its app | The text: `holderSchema`, `parseHolder`, `holderFileText`, `parseHolderRecords` (`pure.ts`). The write: `changeHolderFile`, `replaceOwnerFile` (`node.ts`), used by the Launchpad (`new-tab/holder.ts`). The reading: `readHolds`, `holdsReader`, `watchHolds` in the hub (`people/serve.ts`), `unreadableHolderFiles` in doctor (`src/browser/units.ts`) | `holder-files.json`; `environment-browser-holds.test.ts`; `environment-browser.test.ts` (doctor) | T3 Code writes `t3-<thread>.json` and reads the other files with its own copy; MausBot's `main` writes `bot-<id>.json` with the vendored module |
@@ -535,10 +563,10 @@ Read from the release tags of this repository.
 
 ## Updating the forks
 
-These are the consumers of the contract. Lazurio Chat (Beta) from
-[`Lazurio/lazurio-chat`](https://github.com/Lazurio/lazurio-chat) is not one of
-them: its right panel uses upstream's own server browser (decision 0200,
-point 5), and it moves by Machines' pin. For the two Chat distributions see
+These are the consumers of the contract's module or of a copy of it. Lazurio Chat (Beta)
+from [`Lazurio/lazurio-chat`](https://github.com/Lazurio/lazurio-chat) is not one of
+them. It writes one holder file (C5) under the name `t3-chat` (C2) and moves by Machines'
+pin, so a change of either needs a release of it first. For the two Chat distributions see
 [updates](update.md#chat-distributions) and the
 [boundary between browsers](launchpad-development.md#chat-and-shared-views).
 
