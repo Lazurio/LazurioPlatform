@@ -289,12 +289,12 @@
   ],
   "671e005187e3bb8c": "It connects through Composio, a service of another company, which holds the sign-in. You sign in to Composio first.",
   "aac56a88ef5f31d2": "It connects through Composio, a service of another company, which holds the sign-in.",
-  "d48c728e9a86e579": [
+  "8fdac370a9f9584f": [
     "The tool ",
     [
       "tool"
     ],
-    " of this Environment serves it. You change its sign-in in the tools."
+    " of this Environment serves it and holds the sign-in."
   ],
   "714e8f10b64ff29a": [
     "It connects with the tool ",
@@ -338,12 +338,29 @@
   "f7fb3d2fbe739eec": "Finish",
   "c692c133fd042255": "Disconnect",
   "86a99c2fdac34df7": "Manage",
+  "e0310e1e0fc2af87": "Let agents use Composio",
   "d49482589fd0dee7": "+ Account",
-  "3e8abe547668066d": "Open the tools",
+  "dd808fed82c5faca": "Ask an Admin",
+  "a6cf730b87c1e0ae": "Ask an Admin of the Organization",
+  "c1cf383676696800": [
+    "Prepare a request to the Admin of our Organization, and show it to me before you send it: I ask for ",
+    [
+      "name"
+    ],
+    " to be made available in Integrations of our Environments."
+  ],
+  "2a43844f00cc1895": [
+    "Only an Admin of the Organization makes ",
+    [
+      "name"
+    ],
+    " available, once for everybody. An agent prepares the request with you."
+  ],
   "70a487ed4333624d": "What it needs",
   "1da469c629fc3dbf": "Connect again",
   "be53fcb88a74fd09": "Edit",
   "7c16da895b8f6c2a": "Update",
+  "c0c720add533e30c": "Updating…",
   "c67f4d709e4519f6": "The connections could not be read.",
   "5430f6b2fdc30446": "Open Integrations",
   "c5ffa9540cff7aa3": "This app is not among the integrations.",
@@ -356,6 +373,22 @@
   "b413ea62842e2dfc": "Connections through Composio could not be read.",
   "ef515d5620dec7df": "Which Applications of the Organization you may use could not be verified.",
   "6ec964754de2f808": "Reading the connections…",
+  "2f7c4804f098217e": "The message could not be prepared. Try again.",
+  "a12e0af000b4eeeb": "Copy this message to a new conversation in Chat:",
+  "0e357c3559137e6f": "Preparing the message…",
+  "f3dd2ae10915e549": "Open in Chat",
+  "4dabf0df504b39f8": "Composio is updated.",
+  "8636c10b8490ae65": "Composio could not be updated. What worked before works on. Try again; if it fails again, tell an agent in Chat.",
+  "7a8ec24a1807bcc8": "The change could not be saved. Somebody may have changed the settings meanwhile, or the Organization decides it. Try again.",
+  "4a5a5910df4b29f9": "The Organization allows the apps of ChatGPT here, for what is not among the integrations.",
+  "ad1d82206c7b8e7c": "The apps of ChatGPT are off here: the Organization does not allow them. Agents use only what is connected in Integrations.",
+  "d740165e0b19006b": "The apps of ChatGPT are on here, for what is not among the integrations.",
+  "b10949eea461e327": "The apps of ChatGPT are off here. Agents use only what is connected in Integrations.",
+  "ddd118a00572cca8": "Codex still offers them to the agents. Ask an agent in Chat to put it right.",
+  "5a61452973dcf9a8": "Some of them stay on in Codex, whose own settings turn them on by name.",
+  "a5cc7a128db0788a": "The apps of ChatGPT",
+  "688280f8a1e75025": "Turn off",
+  "e0ba31a8b02bd1a8": "Turn on",
   "cb5e33098e07a648": [
     "Apps found: ",
     [
@@ -560,6 +593,13 @@
   "ab72d114d0d156a9": "Save",
   "a96c8598ac960564": "Discard changes",
   "3d7f0127e2fee356": "Saving…",
+  "d00a0d56f1e6e8d8": [
+    "An agent connects ",
+    [
+      "name"
+    ]
+  ],
+  "6f026e663f58b93d": "An agent prepares what is needed, leads you through the sign-in and changes it later. You type no password or key into Chat.",
   "b2b0196ed100a298": "Unsaved changes",
   "0f9733283a440753": "The current state could not be read. Until it is, nothing can be saved here.",
   "5153af87fcad3691": "The saved text changed elsewhere meanwhile, for example an agent added to it. Choose which one holds before you save.",
@@ -978,11 +1018,36 @@
   ],
   "a8688eb189f68bc8": "Your organizations in Composio could not be read now.",
   "7ad2504c745dd897": "In which organization of Composio should the apps connect?",
+  "cb72e5ff42d5eb32": "Working on it…",
+  "1ee7bca374f54012": "Lazurio did not answer, so what came of it is not known. Check the connections in Chat before you try again.",
+  "9c5ff1e704c3031d": "To leave it as it is, close this tab.",
   "9ba8690931694898": "There is nothing to do here",
   "94de35f78f494c9c": "This address leads to no step. Go back to Chat and start from Integrations.",
   "f0a12af61e1eec61": "Composio is connected",
   "0bef5cc13b500084": "Connect Composio",
   "958b8069a5c9f5ee": "Now you can connect apps through it.",
+  "1488b9e5850c3c36": "The account is disconnected",
+  "fb84b8968446976a": [
+    "Disconnect ",
+    [
+      "name"
+    ],
+    "?"
+  ],
+  "72dbf700985dc868": [
+    "Agents no longer work with this account of ",
+    [
+      "name"
+    ],
+    "."
+  ],
+  "b7f3c003eea8fe03": [
+    "Account: ",
+    [
+      "account"
+    ]
+  ],
+  "a62b41a27d7d916f": "without a name",
   "a1007ed057af41b6": "Nothing else changed. You can also close this tab and go back to Chat.",
   "547bc46f82a2583e": [
     [
@@ -1021,6 +1086,22 @@
       "name"
     ]
   ],
+  "f7a114ee27c1d80c": [
+    "Checking ",
+    [
+      "name"
+    ],
+    "…"
+  ],
+  "4f4076c1d8d3ba86": "This Application is not among those you may use here.",
+  "68912f28bb36492d": [
+    "A sign-in to ",
+    [
+      "name"
+    ],
+    " waits to be finished, here or with somebody else in this Environment."
+  ],
+  "afe6c812b948dd03": "Cancel it and start again",
   "84c7047b4fe5f12e": [
     "Opening the sign-in of ",
     [
@@ -1045,6 +1126,41 @@
   "4ad304a9e74d20cc": "Name the account so that you can tell it from the others, by its e-mail for example. The name cannot be changed later.",
   "534037259d248f60": "Name of the account",
   "0cc697d804f2cf0b": "Another account of the app has this name.",
+  "68f72818a6a51917": "Lazurio did not answer. Check your connection and try again.",
+  "e7b3319c204efe6c": [
+    [
+      "name"
+    ],
+    " is disconnected"
+  ],
+  "903ec166e903e58c": [
+    "Preparing what ",
+    [
+      "name"
+    ],
+    " connects with. It may take a few minutes."
+  ],
+  "528c2757d185e3c5": [
+    "Whether ",
+    [
+      "name"
+    ],
+    " is connected could not be told now. Try again in a moment."
+  ],
+  "03667552c98bb46a": [
+    "Agents of this Environment stop working with ",
+    [
+      "name"
+    ],
+    " until you connect it again."
+  ],
+  "6101e905875ce28b": "An agent sets up and changes this sign-in with you. Copy this message to Chat:",
+  "4a0a613b7fff22e7": [
+    "Pairing code for ",
+    [
+      "phone"
+    ]
+  ],
   "3cdc82d6554f7846": "Continue",
   "67690972acca3dc3": [
     [
@@ -1130,6 +1246,12 @@
     " does not accept this account. Try again later, or disconnect the account in Chat."
   ],
   "09f0554028c3114b": "This account is no longer among the connections of this Environment.",
+  "ef58e7483bec7d6d": "The server is saved",
+  "aef72319487b289d": "Remove the server…",
+  "70264060adb6a592": "The server could not be removed. Try again.",
+  "f4b25dbdadbebde7": "The server is removed",
+  "c6cbc7f2fcd2aa33": "Agents no longer use its tools.",
+  "dce3df6d36a740f6": "Remove the server?",
   "7e8c46218606260e": [
     [
       "name"

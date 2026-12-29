@@ -1901,10 +1901,13 @@ export function createConnectSessions(host: () => ConnectHost) {
       };
     },
 
-    /** The step page follows this sign-in: its return leads there. */
-    returnToStep(id: string): void {
+    /** The step page follows this sign-in: its return leads there, under
+     * the app this answers. */
+    returnToStep(id: string): string | null {
       const session = sessions.get(id);
-      if (session !== undefined) session.step = true;
+      if (session === undefined) return null;
+      session.step = true;
+      return session.app;
     },
 
     /** Disconnects one account of an app, named as the reading names it. */
@@ -2267,12 +2270,12 @@ export function createConnectSessions(host: () => ConnectHost) {
                   : "connect-failed",
           };
         const { config, template } = found;
-        // Only an account that signs in: a command server or one with keys
-        // has nothing to sign in again.
+        // Only a server that signs in, also one whose first sign-in did not
+        // finish: a command server or one with keys has nothing to sign in.
         if (
           config.transport !== "remote" ||
           typeof config.endpoint !== "string" ||
-          template !== "oauth2"
+          remoteAuthOf(config, template).kind !== "oauth2"
         )
           return { kind: "blocked", reason: "account-unknown" };
         const origin = config.endpoint.replace(/\/mcp$/, "");

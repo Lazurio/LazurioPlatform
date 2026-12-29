@@ -31,6 +31,7 @@ import {
   type Reading,
   troubles,
 } from "./connectionsView";
+import { InPlaceOutcome } from "./InPlaceNotes";
 import { ListView } from "./ListView";
 import { watchAttempts } from "./step/attempts";
 
@@ -182,6 +183,7 @@ export default function ConnectionsScreen() {
           status={status}
           trouble={
             <>
+              <InPlaceOutcome />
               <Attempts only={entry.id} changed={check} />
               {unasked || (entry.kind === "app" && failed) ? (
                 <Troubles
@@ -255,6 +257,7 @@ export default function ConnectionsScreen() {
         {status}
       </p>
       <div className="mt-6 flex flex-1 flex-col">
+        <InPlaceOutcome />
         <Attempts only={null} changed={check} />
         {overview === null || list === null ? (
           failed ? (

@@ -1,6 +1,5 @@
 import { useAtom } from "@effect/atom-react";
 import type { IntegrationsOverview } from "@lazurio/platform/integrations/model";
-import { customServerPath } from "@lazurio/platform/launchpad/routes";
 import { useGT } from "gt-react";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import { OwnTab } from "~/components/OwnTab";
@@ -16,6 +15,8 @@ import {
   type Field,
   found,
 } from "./connectionsView";
+import { ChatgptApps } from "./InPlaceNotes";
+import { stepHref } from "./step/stepView";
 import { useFieldNames } from "./words";
 
 /** The unverified shown before "Show all". */
@@ -130,6 +131,7 @@ export function ListView({
         </Part>
       ) : null}
       <OwnServer overview={overview} old={old} />
+      <ChatgptApps reading={overview.chatgptApps} />
     </>
   );
 }
@@ -275,7 +277,7 @@ function OwnServer({
             </OwnTab>
           )}
           {here ? (
-            <OwnTab href={customServerPath(null)}>
+            <OwnTab href={stepHref({ kind: "server", id: null })}>
               {gt`Add an own MCP server`}
             </OwnTab>
           ) : (

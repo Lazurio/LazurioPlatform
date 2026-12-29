@@ -61,6 +61,7 @@ bun run --cwd apps/web typecheck          # TypeScript 7 for the web package onl
 bun test apps/web
 bun test tests/shell-screen-browser.test.ts   # the frame in a real browser (LAZURIO_TEST_CHROME)
 bun test tests/connections-step-browser.test.ts   # a step in a tab of its own, with stand-ins for the services
+bun test tests/connections-manage-browser.test.ts   # tools, own servers, Applications and disconnecting there
 cd apps/web && bunx gt generate            # new texts into the catalogs; `--check` in the checks
 ```
 

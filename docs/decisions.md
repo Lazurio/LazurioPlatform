@@ -10184,8 +10184,16 @@ the frame. This changes only what is in that tab.
 | Restyling the old pages | They show the whole Launchpad around one step, and leaving it leads further into it; rejected |
 | A window opened by a script | Browsers block it, and Lazurio App has no such window; rejected |
 
+What Connections does so: signing in to an app, directly or through Composio, and to a tool,
+an Application or an own MCP server; adding, changing and removing such a server, whose keys
+are typed there and go to the Launchpad once; and disconnecting an account. An own server
+whose first sign-in was not finished can be signed in to again; before, it had to be removed.
+What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
+Admin makes available, open as a prepared text for a new conversation.
+
 The old pages stay as they are for every Environment without the new Chat. Verified in a real
-browser by `tests/connections-step-browser.test.ts` over a hosted Launchpad on two origins with
+browser by `tests/connections-step-browser.test.ts` and
+`tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with
 stand-ins for the services, and by `tests/launchpad-web.test.ts` and
 `tests/integrations-routes.test.ts`. Not verified: real accounts of the services, Safari and
 Lazurio App.

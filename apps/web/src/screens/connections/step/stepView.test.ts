@@ -6,11 +6,14 @@ import {
   readAttempts,
   readProgress,
   readStarted,
+  signInRequest,
   stepHref,
   stepPlace,
 } from "./stepView";
 
 const session = "0123456789abcdef0123456789abcdef";
+const key = "a".repeat(64);
+const other = "b".repeat(64);
 
 test("a place names one step and nothing else", () => {
   for (const at of [
@@ -20,6 +23,15 @@ test("a place names one step and nothing else", () => {
     "done/gmail",
     "again/gmail/ca_1",
     "again/linear/user/work",
+    "leave/gmail/composio/ca_1",
+    "leave/linear/direct/org/linear/default",
+    "tool/wacli",
+    "server",
+    "server/own-1",
+    "server-again/own-1",
+    `application/${key}`,
+    `application/${key}/${other}`,
+    `application-leave/${key}/${other}`,
   ]) {
     const place = stepPlace(at);
     if (place === null) throw new Error(at);
@@ -39,6 +51,14 @@ test("a place names one step and nothing else", () => {
     "connect/../settings",
     "connect/https://elsewhere.example.org",
     "composio/gmail",
+    "leave/gmail/ca_1",
+    "leave/gmail/elsewhere/ca_1",
+    "tool/../x",
+    "tool/gh/x",
+    "server/a/b",
+    "application/orders",
+    `application/${key}/x`,
+    `application-leave/${key}`,
   ])
     expect(stepPlace(at)).toBeNull();
 });
@@ -73,23 +93,22 @@ test("every end of a sign-in has its own word, and what says nothing is no end",
 
 test("a sign-in leads only to an address over HTTPS", () => {
   const url = "https://accounts.example.test/o?state=1";
-  expect(readStarted({ kind: "authorize", session, url })).toEqual({
+  const begun = { kind: "authorize", session, app: "gmail" };
+  expect(readStarted({ ...begun, url })).toEqual({
     kind: "leave",
     session,
+    app: "gmail",
     url,
   });
-  expect(readStarted({ kind: "authorize", session, view: url })).toEqual({
+  expect(readStarted({ ...begun, view: url })).toEqual({
     kind: "view",
     session,
+    app: "gmail",
     view: url,
   });
   for (const wrong of ["http://accounts.example.test/", "javascript:1", ""])
-    expect(readStarted({ kind: "authorize", session, url: wrong }).kind).toBe(
-      "refused",
-    );
-  expect(readStarted({ kind: "authorize", session: "1", url }).kind).toBe(
-    "refused",
-  );
+    expect(readStarted({ ...begun, url: wrong }).kind).toBe("refused");
+  expect(readStarted({ ...begun, session: "1", url }).kind).toBe("refused");
   expect(readStarted({ kind: "blocked", reason: "busy" })).toMatchObject({
     kind: "refused",
     reason: "busy",
@@ -98,17 +117,49 @@ test("a sign-in leads only to an address over HTTPS", () => {
 });
 
 test("the kept sign-ins are only those of their own app", () => {
-  const kept = { at: "connect/gmail", session };
+  const kept = { at: "connect/gmail", session, name: "Gmail" };
+  const server = { at: "server-again/own", session, name: "Own" };
+  const application = { at: `application/${key}`, session, name: "Orders" };
   expect(
     readAttempts(
       JSON.stringify({
         gmail: { ...kept, token: "x" },
         linear: kept,
-        slack: { at: "connect/slack", session: "x" },
+        slack: { ...kept, at: "connect/slack", session: "x" },
+        zoom: { at: "connect/zoom", session },
+        composio: { ...kept, at: "composio" },
+        own: server,
+        [key]: application,
         notion: null,
       }),
     ),
-  ).toEqual({ gmail: kept });
+  ).toEqual({ gmail: kept, own: server, [key]: application });
   for (const wrong of [null, "", "{", "1", "[]"])
     expect(readAttempts(wrong)).toEqual({});
+});
+
+test("each sign-in asks the Launchpad's own route and to come back to this page", () => {
+  const asks = (
+    place: Parameters<typeof signInRequest>[0],
+    name = "",
+    inEnvironment = false,
+  ) => signInRequest(place, name, inEnvironment);
+  expect(asks({ kind: "again", app: "linear", account: "org/l/w" })).toEqual({
+    path: "/api/integrations/connect",
+    body: { app: "linear", account: "org/l/w", return: "step" },
+  });
+  expect(asks({ kind: "add", app: "gmail" }, "Work", true).body).toEqual({
+    app: "gmail",
+    name: "Work",
+    browser: "environment",
+    return: "step",
+  });
+  expect(asks({ kind: "server-again", id: "own" })).toEqual({
+    path: "/api/integrations/custom/reconnect",
+    body: { id: "own", return: "step" },
+  });
+  expect(asks({ kind: "application", id: key, account: other })).toEqual({
+    path: "/api/integrations/applications",
+    body: { action: "start", id: key, account: other, return: "step" },
+  });
 });
