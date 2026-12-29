@@ -924,7 +924,7 @@ test.skipIf(!runs)(
       const query = new URLSearchParams({ at: `${folder}/${name}` });
       await it.open(`${chat}/files?${query}`);
       await settles(heading, name);
-      const ask = `[...document.querySelectorAll("button")].find(button => button.textContent.includes("Zeptat se v chatu"))`;
+      const ask = `[...document.querySelectorAll("button")].find(button => button.textContent.includes("Zeptat se v Chatu"))`;
       expect(await it.frame(`Boolean(${ask})`)).toBe(false);
       await it.page(
         "document.querySelector('lazurio-screen').toggleAttribute('compose', true)",

@@ -65,6 +65,18 @@ test("switching a tool on keeps the others and the revision it was read at", () 
   expect(toolSwitch(null, "wacli", true)).toBeNull();
 });
 
+test("a tool switched on again has its note back, beside those of the others", () => {
+  const noted = {
+    ...status({}),
+    tools: [tool({}), tool({ name: "gh", tier: "required", note: "Ours" })],
+  };
+  expect(toolSwitch(noted, "wacli", true, "Family")).toEqual({
+    expectedRevision: 7,
+    tools: ["wacli"],
+    notes: { gh: "Ours", wacli: "Family" },
+  });
+});
+
 test("a tab closes by itself only where nothing of the sign-in is left to do", () => {
   const end = { kind: "signed-in", tool: "gh", account: "octocat" } as const;
   expect(wholly({ kind: "signed-in", tool: "wacli" })).toBe(true);

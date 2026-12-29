@@ -201,9 +201,9 @@ function Group({
   return (
     <section aria-labelledby={id} className="flex flex-col gap-6">
       <div>
-        <h2 id={id} className="wrap-anywhere font-semibold text-lg leading-7">
+        <h2 className="wrap-anywhere font-semibold text-lg leading-7">
           {group.dashboard === null ? (
-            group.name
+            <span id={id}>{group.name}</span>
           ) : (
             <a
               href={group.dashboard}
@@ -212,7 +212,7 @@ function Group({
               title={copy.appsOrganizationDashboard}
               className={cn("rounded-sm hover:underline", focusRing)}
             >
-              {group.name}
+              <span id={id}>{group.name}</span>
               <Icon
                 name="external"
                 size={14}

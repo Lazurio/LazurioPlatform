@@ -446,8 +446,6 @@
   "56ffa429320ec3db": "What agents of this Environment work with. You decide which of them they use.",
   "2df26b9f599e72fc": "Check the tools",
   "7e82224cabaea612": "The tools could not be read again. You see how they stood before.",
-  "15dc388175dfe99b": "Versions, where each tool is, and your notes on them for agents are on a page of their own.",
-  "f4605171ac54bc21": "Details and notes",
   "9fdb15c7913b0a7d": "An easy way to many apps. You connect them in Connections.",
   "368c220bfc8071e7": [
     "It is not where Lazurio installs it: ",
@@ -673,6 +671,8 @@
   ],
   "f221828542740edd": "It could not be verified whether the change was saved.",
   "9f9e6002bd1a38ca": "The change could not be saved. Try again.",
+  "1fa64d362846e3fa": "The note you wrote comes back here once agents use this tool again.",
+  "fe4ac495e8697a23": "Your note is not saved yet. You find it in the details.",
   "d7d6200d5783eb1a": "You control this Environment's chats from the ChatGPT app.",
   "3cfee85e688a0cfd": "First sign in here with your ChatGPT account.",
   "f9add88ad5adbbf3": "The phone is not ready yet for Environments with the Organization's AI.",

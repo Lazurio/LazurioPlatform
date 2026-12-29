@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { settingsPath } from "@lazurio/platform/launchpad/routes";
+import type { ToolsOverview } from "@lazurio/platform/tools/overview";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
@@ -28,6 +28,7 @@ import {
 import { ServiceMark } from "./ServiceMark";
 import { useCopy } from "./step/copy";
 import { stepHref } from "./step/stepView";
+import { NoteWaits, ToolDetails } from "./ToolDetails";
 import { type ToolRow, toolRows } from "./toolRows";
 import { checkTools, executorAtom, readTools, toolsAtom } from "./toolsAtoms";
 
@@ -102,21 +103,14 @@ export function ToolsView({
             ) : null}
             <ul className="divide-y rounded-xl border bg-card">
               {toolRows(overview, executor, gt`Manage`, copy).map((row) => (
-                <Row key={row.tool.name} row={row} reads={reading.waiting} />
+                <Row
+                  key={row.tool.name}
+                  row={row}
+                  overview={overview}
+                  reads={reading.waiting}
+                />
               ))}
             </ul>
-            <p className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 text-muted-foreground text-xs leading-4.5">
-              <span className="min-w-0 flex-[1_1_16rem] text-pretty">
-                {gt`Versions, where each tool is, and your notes on them for agents are on a page of their own.`}
-              </span>
-              <OwnTab
-                size="sm"
-                variant="ghost-muted"
-                href={settingsPath("tools")}
-              >
-                {gt`Details and notes`}
-              </OwnTab>
-            </p>
           </>
         )}
       </div>
@@ -124,7 +118,11 @@ export function ToolsView({
   );
 }
 
-function Row({ row, reads }: Readonly<{ row: ToolRow; reads: boolean }>) {
+function Row({
+  row,
+  overview,
+  reads,
+}: Readonly<{ row: ToolRow; overview: ToolsOverview; reads: boolean }>) {
   const gt = useGT();
   const { tool, name, state } = row;
   return (
@@ -170,10 +168,12 @@ function Row({ row, reads }: Readonly<{ row: ToolRow; reads: boolean }>) {
               {gt`It is not where Lazurio installs it: ${{ path: row.astray }}`}
             </p>
           )}
+          <NoteWaits tool={tool} revision={overview.revision} />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-2.5 max-sm:w-full max-sm:ps-10.5 sm:justify-end">
         <Actions row={row} />
+        <ToolDetails tool={tool} name={name} overview={overview} />
         <Agents row={row} reads={reads} />
       </div>
     </li>
