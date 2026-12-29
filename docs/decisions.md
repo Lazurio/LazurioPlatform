@@ -15337,6 +15337,15 @@ can see its map in Apps. See 0046 for the private GitHub repository and what
 it holds, and 0233 for access to work notes and the conditions for rollout.
 The rule for other agents stays the same.
 
+**Addendum 2026-12-29 to point 1 (decided, not yet deployed).** The coordinator
+of an Organization's Environment has no Brain of its own any more, which ends
+the two addenda above. An Organization has one Brain, its repository `brain`,
+which its Environments read (root decision 0046). The code of the addendum of
+2026-12-27 (`src/brain/coordinator.ts`) stays until that Brain replaces it: it
+does nothing without `~/Koordinator/coordinator.json`. The next design has to
+settle where the vault's name comes from, how every agent of the Environment
+reads it and how a write is refused until a person approved the exact words.
+
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Machines keep managing GBrain | Machines manage it only on free Environments; the interim installs on paid ones had no manager and no updates; rejected |

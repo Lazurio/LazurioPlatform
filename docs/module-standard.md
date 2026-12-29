@@ -132,9 +132,8 @@ and manifests (`guests`, `home_organization`, `repository_db_mount`) keep their 
 | `app/v<N>/bun.lock` | the App's lockfile, committed | each App that declares dependencies |
 | `app/v<N>/tsconfig.json` | `strict: true`, or `extends` a framework's strict preset | each TypeScript App |
 | `biome.json` | lint and format, in the App or at the Module root | each App |
-| `README.md`, `AGENTS.md` | what the Module does and how to develop it; the rules for agents | always |
+| `README.md`, `AGENTS.md` | what the Module does and how to develop it; the rules for agents. A Module has no skills: a procedure for agents is a skill in the Organization's root repository (decision 0249, point 11) | always |
 | `.github/workflows/` | the Module's CI | always |
-| `.agents/skills/` | the Module's own procedures for agents, those that relate to this Module; a person who has only the Application gets them through its MCP server (decision 0249, addendum of 2026-11-22) | when the Module has such procedures |
 | `db/` | the Module's repository-db data, a checkout of its own, ignored by the Module's Git | a Module with data |
 
 An App never lives at the Module root. A Module without an App has
@@ -1437,13 +1436,9 @@ Application (decided, decision 0249, addendum of 2026-11-22); see
 - **The App's version.** `serverInfo.version` is the App's released version,
   never a fixed number. The server's `instructions` carry the domain's rules
   the agent should know, in the Organization's language.
-- **The Module's skills** (decision 0249, point 11; not built yet). The App's
-  build takes `.agents/skills/<name>/SKILL.md` of the Module, except a skill
-  whose file says it is about building the Module. `instructions` then add only
-  the name of each skill and when to use it, and a `read` tool returns the full
-  text, over `/mcp` and on the page. The full text never goes into
-  `instructions` alone: clients cut them or read only their beginning, and a
-  gateway between the agent and the App need not pass them on.
+- **No skills.** The server hands over no skills: they are in the
+  Organization's root repository (decision 0249, point 11, amended
+  2026-12-29).
 - **Lists page.** A list takes an opaque cursor and a limit, so the data layer
   under it can change.
 - **Audit.** Every call writes one line: channel, tool, entry, subject, role,
