@@ -1,6 +1,6 @@
 # Ring 0 and the canary stage of v0.1.42, 2026-12-29
 
-**The record of 0.1.42 is `v0.1.42-rc.4` (`c08103cd`):** [`qualification/canary/v0.1.42-rc.4.json`](../../qualification/canary/v0.1.42-rc.4.json), added by the same pull request as this file. Its canary stage ran 2026-12-29 10:15:37Z–10:22:21Z and is green.
+**The record of 0.1.42 is `v0.1.42-rc.4` (`c08103cd`):** [`qualification/canary/v0.1.42-rc.4.json`](../../qualification/canary/v0.1.42-rc.4.json), added by the same pull request as this file. Its canary stage ran 2026-12-29 09:11:28Z–10:22:21Z and is green. Complete readings on every Machine begin at 10:15:33Z; the Organization Owner accepted the stage with that gap ([decision](https://github.com/Lazurio/LazurioPlatform/pull/1807#issuecomment-8183408191)).
 
 **This record is not a release.** `main` moved past the candidate before this record (#1800, #1802, #1804), so the final `v0.1.42` is tagged on a release commit whose parent is this record's merge and whose tree is `c08103cd`'s outside `qualification/` and `docs/evidence/`; the `qualified` job of `release.yml` refuses any other tree. Publication waits for the release owner's approval in the `release` environment (`docs/update.md`, "Publishing").
 
@@ -22,12 +22,16 @@ The same six Machines as for 0.1.41: all five Environments of the pilot Organiza
 
 ## The stage
 
-**The stage runs from 10:15:37Z, when the last of the six Machines was proven on the candidate, to the Owner test account's green light at 10:22:21Z.** It opened with a deliberate restart of `lazurio-launchpad.service` on all six at once, so that every Machine started on the candidate under observation and its start edge could be measured there. Two sources cover it together:
+**The stage runs from 09:11:28Z, when the last of the six Machines started on the candidate, to the Owner test account's green light at 10:22:21Z.**
+
+**Its first hour was not measured as G.3 asks.** No Machine answered `update status`, `recover` and `NRestarts` for the record at 09:11:28Z, and the readings from outside cover the time after it only in part. At 10:15:32Z `lazurio-launchpad.service` was therefore restarted on purpose on all six at once, and from then on everything G.3 asks for was measured on every Machine. The Organization Owner accepted the stage with that gap on 2026-12-29 at 11:04:55Z ([decision](https://github.com/Lazurio/LazurioPlatform/pull/1807#issuecomment-8183408191)). What is known about the first hour has [its own section](#the-first-hour-of-the-stage).
+
+Two sources cover the measured part together:
 
 - **The CLI on every Machine,** run in a terminal there by one script on all six at the same time, just before the restart, just after it and at the end: `lazurio update status --json`, `lazurio recover --json` and `systemctl --user show lazurio-launchpad.service`.
 - **Readings from outside, 10:13:50–10:22:52Z,** begun before the restart. Signed in as the two test accounts, each Environment's own Launchpad was asked every few seconds for `GET /api/recovery` and `GET /api/update/status`. `/api/recovery` serves exactly the result of `lazurio recover` (`src/recover/cli.ts`).
 
-**The start edge.** Before the restart, at 10:15:32–33Z, all six answered running and active `0.1.42-rc.4`, `healthy` with all five checks `ok`, `NRestarts` 0. Each unit was then restarted once, and each Machine answered again:
+**The first complete readings, around the deliberate restart.** Before it, at 10:15:32–33Z, all six answered running and active `0.1.42-rc.4`, `healthy` with all five checks `ok`, `NRestarts` 0. Each unit was then restarted once, and each Machine answered again:
 
 | Machine | Kind | Launchpad started | `update status` and `recover` after it | Running and active | `recover` | `NRestarts` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -38,11 +42,11 @@ The same six Machines as for 0.1.41: all five Environments of the pilot Organiza
 | `4550053009501cde` | work | 10:15:32Z | 10:15:34.817Z | `0.1.42-rc.4` | `healthy`, 5 of 5 `ok` | 0 |
 | `bce5a5489ecd7010` | personal | 10:15:33Z | 10:15:36.291Z, the last of the six | `0.1.42-rc.4` | `healthy`, 5 of 5 `ok` | 0 |
 
-The record's `start` is the next whole second after the last answer.
+These are not the start of the stage: the record's `start` is 09:11:28Z, when the last Machine ran the candidate.
 
-**The end edge.** After the last suite the same script ran again on all six:
+**The end of the stage.** After the last suite the same script ran again on all six:
 
-| Machine | Read at | Running and active | `recover` | `NRestarts` | The same process as at the start | Readings from outside in the stage | Not ok |
+| Machine | Read at | Running and active | `recover` | `NRestarts` | The same process as after 10:15:33Z | Readings from outside, 10:15:37–10:22:21Z | Not ok |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `4cb47f16810a7edb` | 10:22:19.889Z | `0.1.42-rc.4` | `healthy`, 5 of 5 `ok` | 0 | yes | 57 | 0 |
 | `7d3f2189170e39ea` | 10:22:19.891Z | `0.1.42-rc.4` | `healthy`, 5 of 5 `ok` | 0 | yes | 57 | 0 |
@@ -53,7 +57,7 @@ The record's `start` is the next whole second after the last answer.
 
 The green light was given on this last answer; the record's `end` is the next whole second.
 
-Every one of the 341 readings from outside in the stage: running and active `0.1.42-rc.4`, `healthy` with all five checks `ok`, the Launchpad's health on the candidate, `NRestarts` 0. The longest gap on any Machine was 11.8 seconds. The 96 readings before the stage and the 30 after it had the same result.
+Every one of the 341 readings from outside between 10:15:37Z and 10:22:21Z: running and active `0.1.42-rc.4`, `healthy` with all five checks `ok`, the Launchpad's health on the candidate, `NRestarts` 0. The longest gap on any Machine was 11.8 seconds. The 96 readings before that and the 30 after it had the same result.
 
 - **Real work, 10:19:56–10:19:59Z,** on `c04fe553256c9e52`, from a terminal in its Chat: `lazurio machine folder-refresh` answered `unchanged`; the Launchpad was restarted on purpose at 10:19:57Z; two seconds later `recover` was `healthy` and `update status` on the candidate. The Chat kept running.
 - **The smoke test.** The standard suite as the Owner and a member, each run in a clean browser signed in from zero: sign-in, the Environments, Apps, the Chat answered, refusals, sign-out.
@@ -63,12 +67,12 @@ Every one of the 341 readings from outside in the stage: running and active `0.1
 - **Module starts, 10:16:59–10:17:45Z:** all eight modules with an app started and opened from their tiles on the Owner's and on the member's Work Environment: Knowledgebase, Time Tracker, App access, Presentations, Deals, Release probe, Design system and Mission Control. The other Environments the two accounts can open have no such tile.
 - **Recovery issues:** the public repository has none with the label `recovery`, and a search for issues naming `0.1.42-rc.4` found none (10:23Z).
 
-## Between the rollout and the stage
+## The first hour of the stage
 
-This is the second stage of the day. The last of the six Machines ran the candidate from 09:11:28Z, but the readings of the first stage began only at 09:27:21Z, so its start edge was never measured. That stage is not the record. It showed no fault, and what was read covers the time until this one:
+From 09:11:28Z to 10:15:33Z there are no complete readings on every Machine, and the start edge at 09:11:28Z was never measured. This is the gap the Organization Owner accepted. What was read about that time shows no fault:
 
 - **The journal of `lazurio-launchpad.service` on every Machine,** read there 09:53:54–09:55:49Z: the Launchpad had started on the candidate at the time below and the same process still ran, with `NRestarts` 0. A Launchpad enters Recovery mode only when it starts (`startOrRecover` in `src/launchpad/recovery-mode.ts`). A search of each journal since 2026-12-28 23:00Z, before the first Machine received the candidate, found no line about Recovery mode, an uncaught error, a panic or a core dump.
-- **The same processes until the restart that opened the stage:** the CLI on each Machine showed the same start time at 10:15:32–33Z, `NRestarts` 0.
+- **The same processes until the deliberate restart:** the CLI on each Machine showed the same start time at 10:15:32–33Z, `NRestarts` 0.
 
   | Machine | On the candidate, one process since |
   | --- | --- |
@@ -79,7 +83,7 @@ This is the second stage of the day. The last of the six Machines ran the candid
   | `4550053009501cde` | 08:16:22Z |
   | `bce5a5489ecd7010` | 08:33:23Z |
 
-- **The first stage, 09:27:21–09:33:37Z:** 321 readings from outside, all on the candidate and `healthy`; three suites with 17/17 required steps each; the same eight modules on both Environments; one deliberate restart, healthy after two seconds.
+- **From outside, 09:27:21–09:33:37Z:** 321 readings, all on the candidate and `healthy`; three suites with 17/17 required steps each; the same eight modules on both Environments; one deliberate restart, healthy after two seconds.
 
 ## The Platform's screens in Lazurio Chat (Beta)
 
@@ -87,6 +91,6 @@ Most of 0.1.42 is about them, and the standard suite does not open them inside t
 
 ## What this stage does not show
 
-- **How the Environments looked from outside between the rollout and 10:13:50Z,** the first stage's readings aside. For that time there are the journals and each apply's own checks.
-- **Slow failures.** The stage has no minimum length and this one took seven minutes. `c04fe553256c9e52` had run the candidate for ten hours before the green light, the other five for between 70 minutes and two hours.
+- **The start edge at 09:11:28Z,** and how the Environments looked from outside until 09:27:21Z and between 09:33:37Z and 10:13:50Z. For that time there are the journals and each apply's own checks.
+- **Slow failures.** The stage has no minimum length; the part measured on every Machine took seven minutes. `c04fe553256c9e52` had run the candidate for ten hours before the green light, the other five for between 70 minutes and two hours.
 - **`4550053009501cde` in use:** it was read, not used. It is not in a test account's list of Environments, so the suite does not open it. Its Chat opened for the Owner test account, whose terminal there gave the answers above.
