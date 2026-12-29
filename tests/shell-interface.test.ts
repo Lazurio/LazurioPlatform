@@ -9,6 +9,7 @@ import {
 import { environmentCss } from "../src/shell/identity-styles";
 import { shellElementInterface } from "../src/shell/interface";
 import { shellMessages } from "../src/shell/messages";
+import { profileCss } from "../src/shell/panel-styles";
 import { screenHostFlags } from "../src/shell/screen-protocol";
 import { accountSourceOf } from "../src/shell/state";
 import { columnHeadCss, railCss } from "../src/shell/styles";
@@ -50,8 +51,8 @@ const themeValues = Object.fromEntries(
 // attributes and its event, `screens` and `current` on `<lazurio-tools>` and
 // `screens` on `<lazurio-profile>`, and later `compose`, `phone` and `fit` on
 // the screen, and removed nothing; its addendum of 2026-12-29 added
-// `<lazurio-product>` with its attributes and `product` on
-// `<lazurio-tools>`, and removed nothing; F60's addendum of 2026-12-27 added the
+// `<lazurio-product>` with its attributes, `product` on `<lazurio-tools>` and
+// the property `--lazurio-profile-aside`, and removed nothing; F60's addendum of 2026-12-27 added the
 // property `open` of `<lazurio-buddy>` (`elementProperties`) and its event
 // `lazurio-buddy`, and removed nothing.
 
@@ -143,6 +144,7 @@ test("the promised interface v1 is exactly this", () => {
       "--lazurio-buddy-right",
       "--lazurio-buddy-bottom",
       "--lazurio-buddy-clearance",
+      "--lazurio-profile-aside",
       "--lazurio-surface",
       "--lazurio-ink",
       "--lazurio-ink-muted",
@@ -225,7 +227,7 @@ test("the elements keep every promised name", async () => {
     );
   // The rail width and the tone in the script, the colour roles in the
   // styles of both elements, where Buddy's launcher stands in the bubble's
-  // (decision F60). The launcher's corner stays declared but is no longer
+  // (decision F60), the room beside the profile in the profile's. The launcher's corner stays declared but is no longer
   // written (F60's addendum of 2026-12-09, #1016; tests/shell-buddy.test.ts).
   for (const property of shellElementInterface.properties.filter(
     (name) => name !== "--lazurio-buddy-clearance",
@@ -237,6 +239,7 @@ test("the elements keep every promised name", async () => {
         (railCss.includes(`var(${property},`) &&
           columnHeadCss.includes(`var(${property},`)) ||
         buddyBubbleCss.includes(`var(${property},`) ||
+        profileCss.includes(`var(${property},`) ||
         bubbleView.includes(`"${property}"`),
     }).toEqual({ property, read: true });
   // Every promised value of `active` marks something in the head: an app

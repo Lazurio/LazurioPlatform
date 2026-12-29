@@ -337,8 +337,9 @@ describe("the host's message", () => {
       }),
     ).toEqual({ "--lazurio-surface": "#151515" });
     // The roles are the interface's colour roles, without the rail's width,
-    // the host's tone, where Buddy's launcher stands (decision F60) and how
-    // wide its corner is (F60's addendum of 2026-10-25).
+    // the host's tone, where Buddy's launcher stands (decision F60), how
+    // wide its corner is (F60's addendum of 2026-10-25) and the room beside
+    // the profile (F36's addendum of 2026-12-29).
     expect(newTabThemeRoles).toEqual(
       shellElementInterface.properties.filter(
         (role) =>
@@ -346,7 +347,8 @@ describe("the host's message", () => {
           role !== "--lazurio-host-tone" &&
           role !== "--lazurio-buddy-right" &&
           role !== "--lazurio-buddy-bottom" &&
-          role !== "--lazurio-buddy-clearance",
+          role !== "--lazurio-buddy-clearance" &&
+          role !== "--lazurio-profile-aside",
       ),
     );
     expect(newTabThemeRoles).toHaveLength(12);

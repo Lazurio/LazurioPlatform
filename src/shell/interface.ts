@@ -74,7 +74,9 @@
 // switch between Lazurio Chat and Lazurio Bots: the element
 // `<lazurio-product>` with its attributes and, on `<lazurio-tools>`, the
 // attribute `product`. Another of that day lets `<lazurio-profile>` announce a
-// newer Lazurio (`updateTo` of the document), which asks nothing of the host.
+// newer Lazurio (`updateTo` of the document), which asks nothing of the host;
+// one with a control of its own beside the profile may name that room in the
+// property `--lazurio-profile-aside`.
 // F60's addendum of 2026-12-27 added, in version 1, the
 // property `open` of `<lazurio-buddy>` and its event `lazurio-buddy`: a page
 // with another window of its own beside Buddy's keeps at most one of them
@@ -314,7 +316,9 @@ export const shellElementInterface = Object.freeze({
   /** Custom properties: the rail sets the first on the document; a host may
    * set the second to override the detected tone, and the next two to move
    * Buddy's launcher (decision F60); the fifth is declared but no longer
-   * written (F60's addendum of 2026-12-09, #1016). The
+   * written (F60's addendum of 2026-12-09, #1016). The sixth is what a host
+   * keeps for its own control beside `<lazurio-profile>`; the card above the
+   * profile takes that room too (F36's addendum of 2026-12-29). The
    * rest are the colour roles (F36,
    * addendum of 2026-10-04, evening): a host fills them from its own theme on
    * its document (`:root`), each one optional; an unset role keeps the
@@ -325,6 +329,7 @@ export const shellElementInterface = Object.freeze({
     "--lazurio-buddy-right",
     "--lazurio-buddy-bottom",
     "--lazurio-buddy-clearance",
+    "--lazurio-profile-aside",
     "--lazurio-surface",
     "--lazurio-ink",
     "--lazurio-ink-muted",
