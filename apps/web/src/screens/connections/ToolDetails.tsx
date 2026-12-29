@@ -69,6 +69,7 @@ export function ToolDetails(props: Shown) {
             ) : (
               <NoteLater tool={props.tool} />
             )}
+            <ByAgent {...props} />
           </DialogPanel>
           <DialogFooter variant="bare">
             <Button variant="outline" onClick={() => setOpen(false)}>
@@ -93,7 +94,7 @@ function Part({
   );
 }
 
-function Facts({ tool, name, overview }: Shown) {
+function Facts({ tool, overview }: Shown) {
   const gt = useGT();
   const copy = useCopy();
   const locale = useLocale();
@@ -151,26 +152,36 @@ function Facts({ tool, name, overview }: Shown) {
           </p>
         )}
       </Part>
-      {tool.setup === "launchpad" &&
-      tool.offered &&
-      !organizationView(tool, copy).locked ? (
-        <Part title={copy.toolsAgentAction}>
-          <p className={muted}>{copy.toolsAgentFallback}</p>
-          <div className="pt-1">
-            <HandOver
-              label={copy.toolsAgentAction}
-              about={name}
-              title={`${name}: ${copy.toolsAgentAction}`}
-              text={async () => tool.prompt}
-            >
-              <p>
-                {gt`An agent does it with you. You type no password or key into Chat.`}
-              </p>
-            </HandOver>
-          </div>
-        </Part>
-      ) : null}
     </>
+  );
+}
+
+/** The agent's way to connect a tool that also has a sign-in of its own. */
+function ByAgent({ tool, name }: Shown) {
+  const gt = useGT();
+  const copy = useCopy();
+  if (
+    tool.setup !== "launchpad" ||
+    !tool.offered ||
+    organizationView(tool, copy).locked
+  )
+    return null;
+  return (
+    <Part title={copy.toolsAgentAction}>
+      <p className="text-muted-foreground">{copy.toolsAgentFallback}</p>
+      <div className="pt-1">
+        <HandOver
+          label={copy.toolsAgentAction}
+          about={name}
+          title={`${name}: ${copy.toolsAgentAction}`}
+          text={async () => tool.prompt}
+        >
+          <p>
+            {gt`An agent does it with you. You type no password or key into Chat.`}
+          </p>
+        </HandOver>
+      </div>
+    </Part>
   );
 }
 
@@ -209,7 +220,9 @@ function NoteField({ tool, name, overview }: Shown) {
         if (view.savable && !busy) save(saved, view.note);
       }}
     >
-      <Label htmlFor={ids.field}>{copy.toolsNoteLabel}</Label>
+      <Label htmlFor={ids.field} className="text-sm">
+        {copy.toolsNoteLabel}
+      </Label>
       <p id={ids.hint} className="text-muted-foreground">
         {copy.toolsNoteHint}
       </p>

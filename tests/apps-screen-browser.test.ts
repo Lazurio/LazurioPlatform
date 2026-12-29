@@ -518,6 +518,17 @@ test.skipIf(!runs)(
   async () => {
     const tab = await person.tab();
     await drawn(tab);
+    // An Organization's part is named by its name alone.
+    expect(
+      await tab.frame(`[...document.querySelectorAll("section[aria-labelledby]")]
+        .map((each) => document.getElementById(each.getAttribute("aria-labelledby"))?.textContent)
+        .some((name) => !name || name.includes("new tab"))`),
+    ).toBe(false);
+    expect(
+      await tab.frame(
+        `document.querySelector("section[aria-labelledby] h2 a .sr-only")?.textContent`,
+      ),
+    ).toBe("(opens in a new tab)");
     await tab.frame(`void ${star("stock")}.focus()`);
     const measure = async (width: number) => {
       await tab.page(
