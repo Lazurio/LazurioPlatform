@@ -37,13 +37,6 @@ import type { FolderPreferences } from "./state";
 export const antigravitySkillRoot = ".gemini/config/skills" as const;
 export type AntigravitySkillPath =
   `${typeof antigravitySkillRoot}/${KnownSkillName}/SKILL.md`;
-export const antigravitySkillPaths: readonly AntigravitySkillPath[] =
-  Object.freeze(
-    skillNames.map(
-      (name): AntigravitySkillPath =>
-        `${antigravitySkillRoot}/${name}/SKILL.md`,
-    ),
-  );
 
 const ownershipDirectories = [
   ".local",

@@ -469,10 +469,6 @@ export type ModuleLogs = Readonly<{
 
 export type ModuleResult = ModuleAnswer | ModuleLogs | ModuleBlocked;
 
-/** The result of an operation that completed as asked. */
-export const moduleSucceeded = (result: ModuleResult) =>
-  result.kind !== "blocked";
-
 export type ModuleOptions = Readonly<{
   /** A declared app other than the module's default (`--app`). */
   app?: string | undefined;

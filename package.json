@@ -9,10 +9,9 @@
   ],
   "scripts": {
     "check": "bun run check:static && bun test",
-    "check:static": "bun run lint && bun run typecheck && bun run check:translations && bun run check:public && bun run build:proof && bun run smoke:proof",
+    "check:static": "bun run lint && bun run typecheck && bun run check:translations && bun run check:public && bun run check:cli",
     "test": "bun test",
-    "build:proof": "bun build proof/main.ts --compile --trim --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/platform-proof",
-    "smoke:proof": "bun run scripts/smoke-proof.ts",
+    "check:cli": "bun run scripts/check-cli.ts",
     "lint": "biome check --error-on-warnings .",
     "format": "biome check --write .",
     "typecheck": "bun ./node_modules/typescript7/bin/tsc --noEmit && bun run --cwd apps/web typecheck",
