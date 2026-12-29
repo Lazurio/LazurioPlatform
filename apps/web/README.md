@@ -52,6 +52,8 @@ An app that asks for a screen this release does not have is told so by the eleme
 
 A screen with a sensitive step also has its name in `stepNames` (`src/shell/screen-protocol.ts`) and the default export of `src/screens/<name>/step/<Name>Step.tsx`, one `StepPage`, in `src/screens/steps.ts`. What `at` means there is the screen's own, checked by a pure rule with a test.
 
+The step page of Settings leads each section's steps to the section's own component: `at=vault/…` to `src/screens/vault/step/VaultStep.tsx`.
+
 ## Commands
 
 ```sh
@@ -61,6 +63,7 @@ bun run --cwd apps/web typecheck          # TypeScript 7 for the web package onl
 bun test apps/web
 bun test tests/shell-screen-browser.test.ts   # the frame in a real browser (LAZURIO_TEST_CHROME)
 bun test tests/connections-step-browser.test.ts   # a step in a tab of its own, with stand-ins for the services
+bun test tests/vault-step-browser.test.ts         # the vault's steps, with a stand-in for Bitwarden
 cd apps/web && bunx gt generate            # new texts into the catalogs; `--check` in the checks
 ```
 

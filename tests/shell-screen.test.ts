@@ -281,7 +281,7 @@ describe("the screen protocol", () => {
   });
 
   test("a step has an address of its own, which says where and nothing else", () => {
-    expect(stepPagePaths).toEqual(["/step/connections"]);
+    expect(stepPagePaths).toEqual(["/step/connections", "/step/settings"]);
     expect(stepUrl("connections", "again/linear/user/a b")).toBe(
       "/step/connections?at=again%2Flinear%2Fuser%2Fa%20b",
     );

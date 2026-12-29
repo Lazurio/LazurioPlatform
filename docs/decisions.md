@@ -10184,10 +10184,20 @@ the frame. This changes only what is in that tab.
 | Restyling the old pages | They show the whole Launchpad around one step, and leaving it leads further into it; rejected |
 | A window opened by a script | Browsers block it, and Lazurio App has no such window; rejected |
 
+**The vault** has four such steps, at `/step/settings?at=vault/…`: `connect` (the person's own
+Bitwarden), `invite`, `disconnect` and `request/<id>` (an agent's secret request, F54). They
+follow the rules and the API of the Launchpad's page of the vault, so root decisions 0198 and
+0203, F53 and F54 hold unchanged. What a person types stays in the input alone, goes once in the
+body of one request, and no field is filled in beforehand. The keys and the password of the
+agents' account leave the page as they are sent, also when they are refused; a request's values
+stay after a refusal, as on the old page, and go once they are saved. The vault itself opens at
+its own address, as before, and the steps for the Bitwarden extension take no secret, so they are
+in the frame.
+
 The old pages stay as they are for every Environment without the new Chat. Verified in a real
 browser by `tests/connections-step-browser.test.ts` over a hosted Launchpad on two origins with
-stand-ins for the services, and by `tests/launchpad-web.test.ts` and
-`tests/integrations-routes.test.ts`. Not verified: real accounts of the services, Safari and
+stand-ins for the services, by `tests/vault-step-browser.test.ts` with a stand-in for Bitwarden,
+and by `tests/launchpad-web.test.ts` and `tests/integrations-routes.test.ts`. Not verified: real accounts of the services, Safari and
 Lazurio App.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)

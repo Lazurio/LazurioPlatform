@@ -11,6 +11,7 @@ import type { IntegrationsSeams } from "../../src/launchpad/integrations-routes"
 import { startLaunchpad } from "../../src/launchpad/server";
 import { parseMachineContext } from "../../src/machine/context";
 import { toolsEnvironmentOf } from "../../src/tools/overview";
+import type { VaultHost } from "../../src/vault/flow";
 import { writeOrganization } from "./catalog-folder";
 import { chromeDevToolsSocket } from "./chrome-devtools";
 import {
@@ -91,6 +92,8 @@ export async function chatBrowser(
     world?: Parameters<typeof integrationsWorld>[1];
     tools?: readonly string[];
     seams?: Partial<IntegrationsSeams>;
+    /** The Environment's vault, a stand-in. */
+    vault?: VaultHost;
   }> = {},
 ) {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "chat-")));
@@ -166,7 +169,7 @@ export async function chatBrowser(
     undefined,
     undefined,
     undefined,
-    undefined,
+    options.vault,
     undefined,
     {
       executor: {
@@ -444,3 +447,63 @@ export async function settles(
   } while (performance.now() < deadline);
   throw new Error(`It stayed: ${JSON.stringify(answer)}`);
 }
+
+export const says = (where: Tab["page"], text: string) =>
+  settles(
+    () => where("document.body.innerText"),
+    (shown) => typeof shown === "string" && shown.includes(text),
+  );
+/** Presses what has this name, in `inside` where that is given. */
+export const press = (where: Tab["page"], name: string, inside = "document") =>
+  settles(
+    () =>
+      where(`(() => {
+        const found = [...(${inside})?.querySelectorAll("a, button") ?? []]
+          .find((each) => each.innerText.trim().startsWith(${JSON.stringify(name)}) && !each.disabled);
+        found?.click();
+        return found !== undefined;
+      })()`),
+    (pressed) => pressed === true,
+  );
+export const at = (tab: Tab) => tab.page("location.href");
+export const reaches = async (tab: Tab, start: string) => {
+  await settles(
+    () => at(tab),
+    (url) => typeof url === "string" && url.startsWith(start),
+  ).catch(async (error) => {
+    throw new Error(`${error} ${await tab.page("document.body.innerText")}`);
+  });
+};
+export const answer = async (tab: Tab, id: "allow" | "deny") => {
+  await settles(
+    () =>
+      tab.page(
+        `document.getElementById("${id}")?.click() ?? document.getElementById("${id}") !== null`,
+      ),
+    (clicked) => clicked === true,
+  );
+};
+/** Types into the field with this label, as a person does. */
+export const types = (tab: Tab, label: string, text: string) =>
+  settles(
+    () =>
+      tab.page(`(() => {
+        const field = [...document.querySelectorAll("input")].find((each) =>
+          [each.labels?.[0]?.innerText, each.ariaLabel].some((name) => name?.startsWith(${JSON.stringify(label)})));
+        field?.focus();
+        field?.select();
+        return field !== undefined && document.execCommand("insertText", false, ${JSON.stringify(text)});
+      })()`),
+    (typed) => typed === true,
+  );
+
+/** The pages of the Launchpad's own among what the browser asked for. */
+export const oldPages = (asked: readonly string[]) => {
+  const { hostname } = new URL(launchpad);
+  return asked.filter(
+    (path) =>
+      path.startsWith(hostname) &&
+      !/^\/(api|step|screen|\.lazurio)\//.test(path.slice(hostname.length)) &&
+      path !== `${hostname}/favicon.ico`,
+  );
+};
