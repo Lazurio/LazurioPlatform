@@ -251,6 +251,7 @@ import {
   mintChatPairing,
   publicEntry,
 } from "./chat";
+import { chatPageOf, opensFromOutside } from "./chat-pages";
 import { createComputersRoutes } from "./computers-routes";
 import { createConnectionsRoutes } from "./connections-routes";
 import { createContentRoutes } from "./content-routes";
@@ -2017,6 +2018,25 @@ export async function startLaunchpad(
       await liveContext().catch(() => null),
     );
 
+  /** The way to the same page in Chat for a navigation from outside, only
+   * while Chat answers; null leaves the Launchpad's own page. */
+  async function toChat(request: Request, url: URL): Promise<Response | null> {
+    if (entry === null || trust === null || publicEnvironment) return null;
+    const page = opensFromOutside(request, url.search)
+      ? chatPageOf(url.pathname)
+      : null;
+    if (
+      page === null ||
+      !(await screensHere()) ||
+      !(await trust.chatAnswers(request, entry.t3codeOrigin))
+    )
+      return null;
+    return new Response(null, {
+      status: 302,
+      headers: { ...headers, Location: entry.t3codeOrigin + page },
+    });
+  }
+
   async function pageBoot(): Promise<LaunchpadBoot | null> {
     let late: ReturnType<typeof setTimeout> | undefined;
     const read = (async () => {
@@ -2309,6 +2329,8 @@ export async function startLaunchpad(
           // admission as the page; a folder, or anything not served, is
           // the page, which says what is there.
           if (closing) return response({ error: "closing" }, 503);
+          const inChat = await toChat(request, url);
+          if (inChat !== null) return inChat;
           let answer: Awaited<ReturnType<typeof files.page>>;
           try {
             answer = await files.page(request, server, url);
@@ -2347,6 +2369,8 @@ export async function startLaunchpad(
             !(await screensHere())
           )
             return response({ error: "not-found" }, 404);
+          const inChat = await toChat(request, url);
+          if (inChat !== null) return inChat;
           const route = pageRoute(url.pathname);
           const absent =
             publicEnvironment &&

@@ -1,0 +1,95 @@
+import { parseUrlPath, placeOfPath } from "../files/rules";
+import type { SettingsSectionName } from "../shell/screen-protocol";
+import { pageRoute, routePath, type SettingsSection } from "./routes";
+
+// Where the Launchpad's own pages are in Lazurio Chat (F36's addendum of
+// 2026-12-29): a saved, sent or agent-written address of a page that Chat
+// has too opens it there. Pure; server.ts asks it only where the handover
+// permits Chat's left panel, and only while Chat answers.
+
+/** The section of Chat's Settings that does what the Launchpad's does; null
+ * for one that has something Chat does not. Recovery is for when Chat does
+ * not run, and Nástroje update the tools. */
+const sections: Readonly<Record<SettingsSection, SettingsSectionName | null>> =
+  {
+    start: "start",
+    general: "agents",
+    communication: "agents",
+    machine: "environment",
+    buddy: "environment",
+    connections: "devices",
+    ssh: "devices",
+    tools: null,
+    recovery: null,
+  };
+
+const screen = (name: "apps" | "files" | "connections", at = "") =>
+  `/lazurio/${name}${at === "" ? "" : `?at=${encodeURIComponent(at)}`}`;
+const settings = (section: SettingsSectionName) =>
+  `/settings/lazurio/${section}`;
+
+/** Chat's address of what the Launchpad shows at `pathname`; null where the
+ * Launchpad's page stays, an address it does not know among them. */
+export function chatPageOf(pathname: string): string | null {
+  const files = placeOfPath(pathname);
+  if (files !== null) {
+    if (files.place !== "documents") return null;
+    const parsed = parseUrlPath(files.rest, "linux");
+    return "segments" in parsed
+      ? screen("files", parsed.segments.join("/"))
+      : null;
+  }
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname;
+  if (path === "/settings") return settings("environment");
+  const route = pageRoute(path);
+  switch (route.view) {
+    case "home":
+      return path === "/" ? screen("apps") : null;
+    case "organization":
+      return screen("apps");
+    case "module":
+    case "repository":
+    case "guest":
+      return screen("apps", `app/${routePath(route).slice("/o/".length)}`);
+    case "marketplace":
+      return screen("apps", "templates");
+    case "integrations":
+      return screen(
+        "connections",
+        route.app === undefined ? "" : `app/${route.app}`,
+      );
+    case "vault":
+      // An agent's request is one step, which the section does not open.
+      return route.request === undefined ? settings("vault") : null;
+    case "settings": {
+      const section = sections[route.section];
+      return section === null || path !== routePath(route)
+        ? null
+        : settings(section);
+    }
+    default:
+      return null;
+  }
+}
+
+/** Whether the request opens a page from outside the Launchpad: a person's
+ * own navigation of a whole tab. What the Launchpad's pages and screens open
+ * themselves is `same-origin` and stays, as does an address with a query,
+ * which asks the page for something. Lazurio App stays too: it knows an
+ * Environment by its Launchpad's page. */
+export function opensFromOutside(
+  request: Pick<Request, "method" | "headers">,
+  search: string,
+): boolean {
+  const { headers } = request;
+  return (
+    request.method === "GET" &&
+    search === "" &&
+    headers.get("sec-fetch-mode") === "navigate" &&
+    ["document", "empty"].includes(headers.get("sec-fetch-dest") ?? "") &&
+    ["none", "same-site", "cross-site"].includes(
+      headers.get("sec-fetch-site") ?? "",
+    ) &&
+    !/\bLazurioApp\//.test(headers.get("user-agent") ?? "")
+  );
+}

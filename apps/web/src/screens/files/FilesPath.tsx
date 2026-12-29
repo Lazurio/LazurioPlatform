@@ -1,20 +1,29 @@
-import { filesHref } from "@lazurio/platform/launchpad/files-view";
 import { useGT } from "gt-react";
 import type { ComponentProps, Ref } from "react";
 import { Button } from "~/components/ui/button";
+import { chatAddress } from "~/host/host";
 import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { placeOf } from "./filesView";
 
-/** A link to a folder or a file of the Documents. */
+/** A link to a folder or a file of the Documents. A tab of its own shows it
+ * in Chat. */
 export const PathLink = ({
   path,
   ...props
 }: Omit<ComponentProps<typeof PlaceLink>, "at" | "page"> &
-  Readonly<{ path: readonly string[] }>) => (
-  <PlaceLink {...props} at={placeOf(path)} page={filesHref(path)} />
-);
+  Readonly<{ path: readonly string[] }>) => {
+  const at = placeOf(path);
+  const place = at === "" ? "" : `?at=${encodeURIComponent(at)}`;
+  return (
+    <PlaceLink
+      {...props}
+      at={at}
+      page={chatAddress(`/lazurio/files${place}`) ?? ""}
+    />
+  );
+};
 
 /** The way back up from a folder, whose name ends it, or from a file, whose
  * name stands below. */
