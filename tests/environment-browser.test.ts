@@ -447,9 +447,14 @@ test("installed only for a hosted operator whose handover routes the view; the b
       env,
     }),
   ).toEqual({ state: "enabled" });
+  const refusal = "app-org.chromium.Chromium-.scope.d";
   expect((await readdir(directory)).sort()).toEqual(
-    [browserUnit, browserViewUnit, displayUnit].sort(),
+    [refusal, browserUnit, browserViewUnit, displayUnit].sort(),
   );
+  // Chrome's own scope is refused, so it stays in its unit under the limit.
+  expect(
+    await readFile(join(directory, refusal, "50-lazurio.conf"), "utf8"),
+  ).toBe(`${unitMarker}\n[Unit]\nRefuseManualStart=yes\n`);
   expect(commands).toEqual([
     ["systemctl", "--user", "daemon-reload"],
     [
@@ -507,6 +512,27 @@ test("installed only for a hosted operator whose handover routes the view; the b
       browserViewUnit,
     ],
     ["systemctl", "--user", "start", displayUnit, browserUnit, browserViewUnit],
+  ]);
+
+  // An Environment from before the refusal gets it with a reload of the
+  // manager; the running browser is not restarted for it.
+  await rm(join(directory, refusal), { recursive: true });
+  commands.length = 0;
+  expect(
+    await installEnvironmentBrowser({
+      directory,
+      hosted: true,
+      entry,
+      selector,
+      run,
+      env,
+    }),
+  ).toEqual({ state: "enabled" });
+  expect(await readdir(join(directory, refusal))).toEqual(["50-lazurio.conf"]);
+  expect(commands.map((command) => command[2])).toEqual([
+    "daemon-reload",
+    "enable",
+    "start",
   ]);
 
   // The gateway moved the view's port: only the view is rewritten and
@@ -713,6 +739,37 @@ test("doctor: skipped where the browser cannot be, a warning naming the unit or 
     await observeEnvironmentBrowser({ ...base, fetch: answering(["4848"]) }),
   ).toEqual({ outcome: "warn", reason: "browser-view-not-answering" });
   expect(await observeEnvironmentBrowser(base)).toEqual({ outcome: "ok" });
+});
+
+// Root decision 0195 point 22: the browser's memory limit holds only what runs
+// in its unit, and Chrome moves into a scope of its own where it may (#978).
+test("doctor: a warning when the browser runs outside its unit, where its memory limit does not hold it", async () => {
+  const observeIn = (group: string | null) =>
+    observeEnvironmentBrowser({
+      platform: "linux",
+      env: { XDG_RUNTIME_DIR: "/run/user/1000" },
+      supervised: true,
+      hosted: async () => true,
+      entry,
+      run: async (command) =>
+        command.includes("--property=MainPID")
+          ? { exitCode: 0, stdout: "4242\n" }
+          : { exitCode: 0, stdout: "LoadState=loaded\nActiveState=active\n" },
+      fetch: answering(),
+      read: async (path) => {
+        if (path === "/proc/4242/cgroup" && group !== null)
+          return `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${group}\n`;
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      },
+    });
+  expect(await observeIn(browserUnit)).toEqual({ outcome: "ok" });
+  expect(await observeIn("app-org.chromium.Chromium-4242.scope")).toEqual({
+    outcome: "warn",
+    reason: "browser-outside-unit",
+    context: { unit: browserUnit },
+  });
+  // Unknown is no finding.
+  expect(await observeIn(null)).toEqual({ outcome: "ok" });
 });
 
 // Root decision 0191 point 32: doctor names a holder file that cannot be read,
