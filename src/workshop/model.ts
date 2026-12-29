@@ -78,6 +78,9 @@ export type TaskFacts = Readonly<{
   /** A unit, their folder or the crontab could not be read, so a reference
    * may be missing above. */
   referencesUnread: boolean;
+  /** The Chats that asked for the task's copies: one is at work, or could
+   * not be asked. Their turns count in `lastChange`. */
+  chat: "running" | "unknown" | "resting" | "none";
   /** Another file system is mounted inside. */
   mounted: boolean;
   /** Something could not be read. */
@@ -88,6 +91,8 @@ export const keepReasons = [
   "mounted",
   "unread",
   "git-unknown",
+  "chat",
+  "chat-unknown",
   "process",
   "reference",
   "reference-unknown",
@@ -135,6 +140,8 @@ export function verdictOf(
     )
   )
     reasons.add("git-unknown");
+  if (facts.chat === "running") reasons.add("chat");
+  if (facts.chat === "unknown") reasons.add("chat-unknown");
   if (facts.processes.length > 0) reasons.add("process");
   if (facts.references.length > 0) reasons.add("reference");
   if (facts.referencesUnread) reasons.add("reference-unknown");

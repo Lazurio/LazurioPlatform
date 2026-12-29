@@ -26235,7 +26235,9 @@ of worktrees").
 1. **The place is `<Folder>/workshop/<task>/<repository>`**, private to the account. A marker,
    `.lazurio-workshop.json`, says that Lazurio created it; a folder of that name without the
    marker is somebody else's and is neither used nor read. `.lazurio-task.json` keeps the T3 Code
-   threads a task was created from, for the later question whether its Chat is running.
+   threads a task was created from, for the later question whether its Chat is running. It is
+   written before the first copy is made. A task whose record is missing or damaged stays, and a
+   later create does not replace the record: nobody would know that an earlier Chat is missing.
 2. **`lazurio workshop create <checkout> --task <name>`** makes a Git worktree of a primary
    checkout. A branch that is on GitHub is continued from there, so a cleaned task goes on; a new
    one starts from the default branch GitHub names. A branch with commits GitHub lacks is taken as
@@ -26249,7 +26251,8 @@ of worktrees").
    ignored files, commits no remote branch holds, stashes of a clone, loose files. An ignored folder
    counts unless its name is one that an installation, a build or a test run makes again
    (`node_modules`, `dist`, `.cache` and the like; the list is `isRemade`).
-4. **What keeps a task:** a process of the account that stands in it, runs from it, has a file of
+4. **What keeps a task:** a Chat that asked for its copy and is running or could not be asked; an
+   enabled scheduled task of the Chat that names it or goes on in one of its threads; a process of the account that stands in it, runs from it, has a file of
    it open or names it in its command; a user unit, timer or crontab line that names it; a Git lock;
    a document or video outside a code checkout; another file system mounted inside; and anything
    that could not be read or that Git did not answer. A unit, their folder or a crontab that cannot
@@ -26261,17 +26264,25 @@ of worktrees").
 5. **`--existing`** measures the worktrees in the Organizations' `.worktrees/` by the same rules, to
    learn how people work before the clean-up is turned on. The clean-up will not touch them.
 
-**Before anything may delete:** the check of running Chats and of the Chat's scheduled tasks, the
-Organization's setting (the period and the off switch), a record of what was deleted, a lock against
-two clean-ups at once, and a second check right before each deletion. The status names the first of
-these in its own output. Processes that do not let the account read them (the service manager, an SSH
+The Chat is asked through T3 Code's own command (`t3 thread read`) and API
+(`scheduledTasks.subscribe`), with a session that may only read, lives two minutes and is revoked
+after the look; its database is never opened. A state this version does not know counts as running,
+an answer it does not understand as unknown, and a Chat that does not answer about its tasks keeps
+every task. The last change of a Chat's thread counts as activity. An Environment without T3 Code has
+no Chat to ask. A client that is not T3 Code (a desktop application over SSH) is seen by its processes and by
+the files it changes.
+
+**Before anything may delete:** the Organization's setting (the period and the off switch), a record
+of what was deleted, a lock against two clean-ups at once, and a second check right before each
+deletion. Processes that do not let the account read them (the service manager, an SSH
 or GPG agent) are listed, not guessed at.
 
-**Measured 2026-12-29** on one hosted Work Environment with `--existing`: 111 worktrees, 24.7 GiB;
-23 would go, 0.4 GiB, 7 of them with something that is nowhere else. A first run, before ignored
-files counted, said 25; the two that now stay are merged but hold an ignored file. The answers of
-the first run were compared with `git status`, `du`, `find`, `fuser` and the pull requests
-themselves and agreed. The Environment had been cleaned by hand the day before, so this says little about the space to gain.
+**Measured 2026-12-29** on one hosted Work Environment with `--existing`: 193 worktrees, 21.9 GiB;
+53 would go, 3.2 GiB, 23 of them with something that is nowhere else. All 53 were compared with
+`git status`, `du`, `find`, `fuser` and the pull requests themselves and agreed. The first published
+run said 111 and 23: it took a folder that holds several worktrees one level deeper for a single
+one, so that one recent file kept them all. The Environment had been cleaned by hand the day before,
+so this says little about the space to gain.
 
 | Alternative (0257) | Trade-off / disposition |
 | --- | --- |
@@ -26280,4 +26291,4 @@ themselves and agreed. The Environment had been cleaned by hand the day before, 
 | `git worktree prune`, `git maintenance` | Remove records of copies that are already gone, never a copy; `worktree add` and `worktree remove` are used |
 | A full clone for each task | Independent of the primary checkout. Every task would hold the whole history; rejected |
 
-Verified by `tests/workshop.test.ts` on real Git repositories.
+Verified by `tests/workshop.test.ts` on real Git repositories and by `tests/t3-links-rpc.test.ts`.
