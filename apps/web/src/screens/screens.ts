@@ -1,4 +1,7 @@
-import type { ScreenName } from "@lazurio/platform/shell/screen-protocol";
+import {
+  ownPage,
+  type ScreenName,
+} from "@lazurio/platform/shell/screen-protocol";
 import type { ComponentType } from "react";
 
 /** Each screen: its code, loaded when it is the one asked for, and the
@@ -15,7 +18,7 @@ export const screens: Readonly<
     }>
   >
 > = {
-  files: { load: () => import("./files/FilesScreen"), page: "/files" },
+  files: { load: () => import("./files/FilesScreen"), page: ownPage("/files") },
   apps: {
     load: () => import("./apps/AppsScreen"),
     page: "/",
@@ -23,10 +26,10 @@ export const screens: Readonly<
   },
   connections: {
     load: () => import("./connections/ConnectionsScreen"),
-    page: "/integrations",
+    page: ownPage("/integrations"),
   },
   settings: {
     load: () => import("./settings/SettingsScreen"),
-    page: "/settings",
+    page: ownPage("/settings"),
   },
 };

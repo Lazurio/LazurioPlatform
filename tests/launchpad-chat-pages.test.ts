@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { initializeHandoverFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
-import { chatPageOf, opensFromOutside } from "../src/launchpad/chat-pages";
+import { chatPageOf, opensPage } from "../src/launchpad/chat-pages";
 import { settingsSections as launchpadSections } from "../src/launchpad/routes";
 import { startLaunchpad } from "../src/launchpad/server";
 import { parseMachineContext } from "../src/machine/context";
@@ -25,7 +25,7 @@ import { freePort } from "./fixtures/ports";
 
 // An address of the Launchpad's own page opens the same thing in Lazurio
 // Chat (F36's addendum of 2026-12-29), only where the handover permits
-// Chat's left panel, only while Chat answers and only from outside.
+// Chat's left panel and only while Chat answers.
 
 const id = "abcdefghijklmnopqrstuvwx";
 
@@ -94,34 +94,32 @@ test("what Chat has not, and what is no page of the Launchpad's own, stays", () 
     expect([path, chatPageOf(path)]).toEqual([path, null]);
 });
 
-const outside = {
+const navigation = {
   "sec-fetch-mode": "navigate",
   "sec-fetch-dest": "document",
-  "sec-fetch-site": "none",
+  accept: "text/html,*/*;q=0.8",
 };
 
-test("only a person's own navigation of a whole tab from outside is one", () => {
+test("only a navigation of a whole tab with nothing asked of the page opens one", () => {
   const opens = (
     headers: Record<string, string>,
     search = "",
     method = "GET",
   ) =>
-    opensFromOutside(
-      { method, headers: new Headers({ ...outside, ...headers }) },
+    opensPage(
+      { method, headers: new Headers({ ...navigation, ...headers }) },
       search,
     );
   expect(opens({})).toBe(true);
-  expect(opens({ "sec-fetch-site": "same-site" })).toBe(true);
-  expect(opens({ "sec-fetch-site": "cross-site" })).toBe(true);
-  expect(opens({ "sec-fetch-site": "same-origin" })).toBe(false);
+  // As the offline guide's worker passes it on.
+  expect(opens({ "sec-fetch-dest": "empty" })).toBe(true);
+  expect(opens({ accept: "*/*" })).toBe(false);
   expect(opens({ "sec-fetch-dest": "iframe" })).toBe(false);
   expect(opens({ "sec-fetch-mode": "cors" })).toBe(false);
   expect(opens({ "user-agent": "Mozilla/5.0 LazurioApp/1.0.0" })).toBe(false);
   expect(opens({}, "?connected=1")).toBe(false);
   expect(opens({}, "", "HEAD")).toBe(false);
-  expect(opensFromOutside({ method: "GET", headers: new Headers() }, "")).toBe(
-    false,
-  );
+  expect(opensPage({ method: "GET", headers: new Headers() }, "")).toBe(false);
 });
 
 const session = "__Secure-lazurio-workspace=valid";
@@ -181,7 +179,7 @@ async function hosted(audience = false) {
       headers: {
         host: `launchpad.${host}`,
         cookie,
-        ...outside,
+        ...navigation,
         ...headers,
       },
     });
@@ -235,10 +233,8 @@ test.skipIf(process.platform === "win32")(
       asked.length = 0;
       expect(await stays("/settings/recovery")).toBe(200);
       expect(await stays("/settings/tools")).toBe(200);
-      expect(await stays("/?a=1")).toBe(200);
-      expect(await stays("/files", { "sec-fetch-site": "same-origin" })).toBe(
-        200,
-      );
+      expect(await stays("/files?launchpad")).toBe(200);
+      expect(await stays("/files", { accept: "*/*" })).toBe(200);
       expect(await stays("/", { "user-agent": "x LazurioApp/1.0.0" })).toBe(
         200,
       );

@@ -251,7 +251,7 @@ import {
   mintChatPairing,
   publicEntry,
 } from "./chat";
-import { chatPageOf, opensFromOutside } from "./chat-pages";
+import { chatPageOf, opensPage } from "./chat-pages";
 import { createComputersRoutes } from "./computers-routes";
 import { createConnectionsRoutes } from "./connections-routes";
 import { createContentRoutes } from "./content-routes";
@@ -2018,11 +2018,11 @@ export async function startLaunchpad(
       await liveContext().catch(() => null),
     );
 
-  /** The way to the same page in Chat for a navigation from outside, only
-   * while Chat answers; null leaves the Launchpad's own page. */
+  /** The way to the same page in Chat, only while Chat answers this person;
+   * null leaves the Launchpad's own page. */
   async function toChat(request: Request, url: URL): Promise<Response | null> {
     if (entry === null || trust === null || publicEnvironment) return null;
-    const page = opensFromOutside(request, url.search)
+    const page = opensPage(request, url.search)
       ? chatPageOf(url.pathname)
       : null;
     if (

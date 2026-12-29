@@ -72,12 +72,13 @@ export function chatPageOf(pathname: string): string | null {
   }
 }
 
-/** Whether the request opens a page from outside the Launchpad: a person's
- * own navigation of a whole tab. What the Launchpad's pages and screens open
- * themselves is `same-origin` and stays, as does an address with a query,
- * which asks the page for something. Lazurio App stays too: it knows an
- * Environment by its Launchpad's page. */
-export function opensFromOutside(
+/** Whether the request opens the page a whole tab asks for: a browser's
+ * navigation, not a frame's and not a download's. An address with a query
+ * asks the page for something (`ownPage`) and stays. So does Lazurio App,
+ * which knows an Environment by its Launchpad's page. Where the navigation
+ * came from decides nothing: through the offline guide's worker every one
+ * is the Launchpad's own (`same-origin`). */
+export function opensPage(
   request: Pick<Request, "method" | "headers">,
   search: string,
 ): boolean {
@@ -87,9 +88,7 @@ export function opensFromOutside(
     search === "" &&
     headers.get("sec-fetch-mode") === "navigate" &&
     ["document", "empty"].includes(headers.get("sec-fetch-dest") ?? "") &&
-    ["none", "same-site", "cross-site"].includes(
-      headers.get("sec-fetch-site") ?? "",
-    ) &&
+    (headers.get("accept") ?? "").includes("text/html") &&
     !/\bLazurioApp\//.test(headers.get("user-agent") ?? "")
   );
 }
