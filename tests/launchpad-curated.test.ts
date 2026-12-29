@@ -132,6 +132,7 @@ const routes = [
   "/api/tools/login/start",
   "/api/tools/login/poll",
   "/api/tools/login/cancel",
+  "/api/tools/login/code",
   "/api/tools/logout",
   "/api/tools/composio/organizations",
   "/api/tools/composio/organization",
@@ -166,6 +167,11 @@ test("the curated routes share the admission of every route and refuse what they
       ["/api/tools/install", { tool: "gh", path: "/usr/bin" }],
       ["/api/tools/upgrade", { tool: "composio", version: "0.4.4" }],
       ["/api/tools/login/start", { tool: "gh", command: ["sh"] }],
+      ["/api/tools/login/code", { tool: "claude", session: "0".repeat(32) }],
+      [
+        "/api/tools/login/code",
+        { tool: "claude", session: "0".repeat(32), code: "a#b", phone: "x" },
+      ],
       ["/api/tools/logout", {}],
       ["/api/tools/composio/organizations", { tool: "composio" }],
     ] as const)
@@ -518,6 +524,21 @@ test("wacli: the QR is drawn server-side as SVG and replaced when it rotates; ca
       (value) => (value.challenge as Json | undefined)?.sequence === 2,
     );
     expect(rotated.qrSvg).not.toBe(first);
+    // A lookalike path with a real session must not fall through to cancel.
+    expect(
+      await opened.json("/api/tools/login/unknown", {
+        tool: "wacli",
+        session: handle,
+      }),
+    ).toMatchObject({ status: 404, body: { error: "not-found" } });
+    expect(
+      (
+        await opened.json("/api/tools/login/poll", {
+          tool: "wacli",
+          session: handle,
+        })
+      ).body.kind,
+    ).toBe("pending");
     const helper = Number(
       await readFile(join(opened.home, "wacli.child"), "utf8"),
     );
@@ -607,6 +628,18 @@ test("composio: link, signed in, organizations with the current one, and the swi
       account: "op@example.com",
       organization: "First",
     });
+    const reading = async () => {
+      const { body } = await opened.json("/api/tools/status", { signIn: true });
+      const calls = await readFile(join(opened.home, "composio.calls"), "utf8");
+      return {
+        signIn: (body.tools as Json[]).find((tool) => tool.name === "composio")
+          ?.signIn,
+        versions: calls.split("\n").filter((line) => line === "--version")
+          .length,
+      };
+    };
+    const first = await reading();
+    expect(first.signIn).toMatchObject({ organization: "First" });
     expect(
       (await opened.json("/api/tools/composio/organizations", {})).body,
     ).toEqual({
@@ -620,6 +653,21 @@ test("composio: link, signed in, organizations with the current one, and the swi
       organization: null,
       personal: false,
     });
+    // Listing without a switch and declining a selection keep the reading.
+    expect(
+      (await opened.json("/api/tools/composio/organization", { id: "a b" }))
+        .status,
+    ).toBe(400);
+    expect(await reading()).toEqual(first);
+    // A sign-in operation drops it even when the session is not waiting.
+    expect(
+      await opened.json("/api/tools/login/code", {
+        tool: "claude",
+        session: "0".repeat(32),
+        code: "a#b",
+      }),
+    ).toMatchObject({ status: 409, body: { error: "not-waiting" } });
+    expect((await reading()).versions).toBe(first.versions + 1);
     expect(
       (await opened.json("/api/tools/composio/organization", { id: "org_2" }))
         .body,
@@ -628,6 +676,7 @@ test("composio: link, signed in, organizations with the current one, and the swi
       id: "org_2",
       organization: "Second",
     });
+    expect((await reading()).signIn).toMatchObject({ organization: "Second" });
   } finally {
     await opened.close();
   }
