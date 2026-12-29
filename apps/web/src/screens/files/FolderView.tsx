@@ -32,13 +32,17 @@ import { FileGlyph, FileType, FolderGlyph } from "./FileGlyphs";
 import { PathLink } from "./FilesPath";
 import { orderAtom, viewAtom } from "./filesAtoms";
 import {
+  above,
   type FilesOrder,
   type FilesView,
   filesShown,
   fileType,
+  inside,
   localeOf,
   placeOf,
+  type Spot,
   shortTimes,
+  spotOf,
 } from "./filesView";
 import { upload } from "./uploadAtoms";
 
@@ -61,7 +65,7 @@ export function FolderView({
   folder,
   entries,
 }: Readonly<{
-  folder: readonly string[];
+  folder: Spot;
   entries: readonly FilesEntry[];
 }>) {
   const gt = useGT();
@@ -115,7 +119,7 @@ export function FolderView({
         .map((entry) => (
           <FolderItem
             key={entry.name}
-            at={placeOf([...folder, entry.name])}
+            at={placeOf(inside(folder, entry.name))}
             name={entry.name}
             about={[holds(entry.contents), changed(entry.modifiedAt)]
               .filter(Boolean)
@@ -128,7 +132,7 @@ export function FolderView({
         .map((entry) => (
           <FileItem
             key={entry.name}
-            at={placeOf([...folder, entry.name])}
+            at={placeOf(inside(folder, entry.name))}
             name={entry.name}
             about={`${formatSize(entry.size ?? 0, locale)} · ${changed(entry.modifiedAt)}`}
             list={list}
@@ -232,7 +236,10 @@ export function FolderView({
               variant="outline"
               className={small}
               render={
-                <DownloadLink at={placeOf(folder)} href={zipPath(folder)}>
+                <DownloadLink
+                  at={placeOf(folder)}
+                  href={zipPath(folder.path, folder.root)}
+                >
                   <Icon name="download" />
                   {gt`Download as ZIP`}
                 </DownloadLink>
@@ -264,7 +271,7 @@ export function FolderView({
           <p role="status" className="mt-4 text-muted-foreground text-sm">
             {found.trim() !== ""
               ? gt`No file matches the search.`
-              : folder.length > 0 && entries.length === 0
+              : folder.path.length > 0 && entries.length === 0
                 ? gt`This folder is empty.`
                 : gt`No files yet.`}
           </p>
@@ -319,7 +326,7 @@ const FolderItem = memo(function FolderItem({
   return (
     <li className="min-w-0">
       <PathLink
-        path={at.split("/")}
+        at={at}
         className={cn(
           "flex min-h-14 min-w-0 items-center gap-2.5 px-3 py-2 hover:bg-accent/50",
           focusRing,
@@ -335,12 +342,13 @@ const FolderItem = memo(function FolderItem({
 
 const FileItem = memo(function FileItem({ at, name, about, list }: ItemProps) {
   const gt = useGT();
-  const path = at.split("/");
+  const spot = spotOf(at);
   const type = fileType(name);
+  if (spot === null) return null;
   return (
     <li className="group relative min-w-0">
       <PathLink
-        path={path}
+        at={at}
         className={cn(
           "min-w-0",
           focusRing,
@@ -367,8 +375,8 @@ const FileItem = memo(function FileItem({ at, name, about, list }: ItemProps) {
         )}
         render={
           <DownloadLink
-            at={placeOf(path.slice(0, -1))}
-            href={downloadPath(path)}
+            at={placeOf(above(spot))}
+            href={downloadPath(spot.path, spot.root)}
             aria-label={gt`Download ${{ name }}`}
             title={gt`Download`}
           >

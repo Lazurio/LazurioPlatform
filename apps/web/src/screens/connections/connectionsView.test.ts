@@ -462,21 +462,26 @@ describe("the Integrations screen", () => {
     ]);
   });
 
-  test("no link of the screen leads to a page of the Launchpad's own", async () => {
+  test("no link of the screen leads to a page of the Launchpad's own but for the notes on tools", async () => {
     const root = new URL(".", import.meta.url).pathname;
     for (const file of new Bun.Glob("**/*.{ts,tsx}").scanSync(root)) {
       if (file.endsWith(".test.ts")) continue;
       const text = await Bun.file(`${root}${file}`).text();
-      expect([file, text.match(/launchpad\/routes|\w+Path\(/g)]).toEqual([
+      expect([file, text.match(/\w+Path\([^)]*\)/g)]).toEqual([
         file,
-        null,
+        file === "ToolsView.tsx" ? ['settingsPath("tools")'] : null,
       ]);
       // An address on the Launchpad is a step page or its API.
       expect([
         file,
         [...text.matchAll(/["'`](\/(?!api\/)[a-z][^"'`\s]*)/g)]
           .map(([, path]) => path)
-          .filter((path) => !/^\/(lazurio|step)\/connections/.test(path ?? "")),
+          .filter(
+            (path) =>
+              !/^\/((lazurio|step)\/connections|settings\/lazurio\/)/.test(
+                path ?? "",
+              ),
+          ),
       ]).toEqual([file, []]);
     }
   });

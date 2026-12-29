@@ -6,6 +6,7 @@ import { OwnTab } from "~/components/OwnTab";
 import { Stale } from "~/components/Stale";
 import { Button } from "~/components/ui/button";
 import { Toggle, ToggleGroup } from "~/components/ui/toggle-group";
+import { PlaceLink } from "~/host/PlaceLink";
 import { ComposioCard } from "./ComposioCard";
 import { ConnectionRow } from "./ConnectionRow";
 import { fieldAtom, wholeAtom } from "./connectionsAtoms";
@@ -14,8 +15,10 @@ import {
   type Entry,
   type Field,
   found,
+  toolsPlace,
 } from "./connectionsView";
 import { ChatgptApps } from "./InPlaceNotes";
+import { chatPlace } from "./places";
 import { stepHref } from "./step/stepView";
 import { useFieldNames } from "./words";
 
@@ -61,6 +64,7 @@ export function ListView({
           </Part>
         )}
         <OwnServer overview={overview} old={old} />
+        <Tools />
       </>
     );
   }
@@ -131,6 +135,7 @@ export function ListView({
         </Part>
       ) : null}
       <OwnServer overview={overview} old={old} />
+      <Tools />
       <ChatgptApps reading={overview.chatgptApps} />
     </>
   );
@@ -288,5 +293,36 @@ function OwnServer({
         </div>
       </aside>
     </Stale>
+  );
+}
+
+/** The way to the tools, which serve some of the apps and the agents
+ * themselves. */
+function Tools() {
+  const gt = useGT();
+  return (
+    <aside className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-xl border px-3.5 py-3">
+      <div className="grid min-w-0 flex-[1_1_16rem] gap-0.5">
+        <p className="font-medium text-[0.8125rem] leading-4.5">
+          {gt`Tools of this Environment`}
+        </p>
+        <p className="text-pretty text-muted-foreground text-xs leading-4.5">
+          {gt`Their sign-ins and updates, and which of them agents use.`}
+        </p>
+      </div>
+      <Button
+        variant="outline"
+        className="max-sm:w-full"
+        render={
+          <PlaceLink
+            at={toolsPlace}
+            page={chatPlace(toolsPlace)}
+            data-entry={toolsPlace}
+          >
+            {gt`Open Tools`}
+          </PlaceLink>
+        }
+      />
+    </aside>
   );
 }

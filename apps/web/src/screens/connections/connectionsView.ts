@@ -131,11 +131,18 @@ export const toolOf = ({ path }: AppEntry): AppTool | null =>
  * Application of the Organization. */
 export const placeOf = (id: string): string => `app/${id}`;
 
-/** What a place names: the whole list, one app, or nothing there is. */
+/** The place of the tools the agents work with. */
+export const toolsPlace = "tools";
+
+/** What a place names: the whole list, the tools, one app, or nothing there
+ * is. */
 export function connectionsPlace(
   at: string,
-): Readonly<{ kind: "list" } | { kind: "app"; id: string }> | null {
+): Readonly<
+  { kind: "list" } | { kind: "tools" } | { kind: "app"; id: string }
+> | null {
   if (at === "") return { kind: "list" };
+  if (at === toolsPlace) return { kind: "tools" };
   const id = /^app\/([^/]+)$/.exec(at)?.[1];
   return id === undefined ? null : { kind: "app", id };
 }
@@ -246,6 +253,7 @@ function appEntry(
       ...(entry === undefined
         ? []
         : [
+            entry.tool ?? "",
             entry.name.cs,
             entry.name.en,
             entry.description.cs,

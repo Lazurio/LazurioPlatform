@@ -25,6 +25,9 @@ beforeAll(async () => {
   const documents = join(it.world.home, "Documents");
   await mkdir(join(documents, "Plans"), { recursive: true });
   await writeFile(join(documents, "Plans", "note.txt"), "note");
+  const saved = join(it.world.home, "Downloads");
+  await mkdir(join(saved, "Bills"), { recursive: true });
+  await writeFile(join(saved, "Bills", "bill.txt"), "bill");
 }, 120_000);
 beforeEach(() => {
   if (it !== undefined) it.state.chat = true;
@@ -96,7 +99,8 @@ test.skipIf(!chatBrowserRuns)(
     await leads("/settings/start", "/settings/lazurio/start");
     await stays("/settings/machine?launchpad");
     await stays("/settings/recovery");
-    await stays("/settings/tools");
+    await leads("/settings/tools", "/lazurio/connections?at=tools");
+    await stays("/settings/tools?launchpad");
   },
   90_000,
 );
@@ -153,4 +157,47 @@ test.skipIf(!chatBrowserRuns)(
     await says(it.chat.page, "Plans");
   },
   90_000,
+);
+
+test.skipIf(!chatBrowserRuns)(
+  "the Downloads are a place of Files with all that the Documents can do",
+  async () => {
+    await leads("/downloads", "/lazurio/files?at=%2Fdownloads");
+    await says(it.chat.frame, "Bills");
+    await press(it.chat.frame, "Dokumenty");
+    await reaches(it.chat, `${chat}/lazurio/files`);
+    await says(it.chat.frame, "Plans");
+    await press(it.chat.frame, "Stažené");
+    await says(it.chat.frame, "Bills");
+    await leads("/downloads/Bills", "/lazurio/files?at=%2Fdownloads%2FBills");
+    await says(it.chat.frame, "bill.txt");
+    const links = await it.chat.frame(
+      "[...document.querySelectorAll('a[download]')].map((a) => a.getAttribute('href')).join(' ')",
+    );
+    expect(links).toBe(
+      "/api/files/zip?path=Bills&place=downloads /api/files/download?path=Bills%2Fbill.txt&place=downloads",
+    );
+    await it.chat.frame(`(() => {
+      const input = document.querySelector('input[type="file"]');
+      const files = new DataTransfer();
+      files.items.add(new File(["new"], "new.txt"));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`);
+    await settles(
+      () =>
+        readFile(
+          join(it.world.home, "Downloads", "Bills", "new.txt"),
+          "utf8",
+        ).catch(() => null),
+      (text) => text === "new",
+    );
+    await says(it.chat.frame, "new.txt");
+    // A file is seen there too.
+    await it.chat.frame(
+      "document.querySelector('a[href*=\"bill.txt\"]:not([download])').click()",
+    );
+    await says(it.chat.frame, "bill\nStáhnout");
+  },
+  60_000,
 );

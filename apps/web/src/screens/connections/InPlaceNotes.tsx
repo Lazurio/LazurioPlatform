@@ -16,17 +16,19 @@ import {
 export function InPlaceOutcome() {
   const gt = useGT();
   const outcome = useAtomValue(outcomeAtom);
-  const words: Readonly<Record<Outcome, string>> = {
-    updated: gt`Composio is updated.`,
-    "update-failed": gt`Composio could not be updated. What worked before works on. Try again; if it fails again, tell an agent in Chat.`,
+  if (outcome === null) return null;
+  const { kind, name } = outcome;
+  const words: Readonly<Record<Outcome["kind"], string>> = {
+    updated: gt`Updated: ${{ name }}.`,
+    "update-failed": gt`The update did not succeed: ${{ name }}. What worked before works on. Try again; if it fails again, tell an agent in Chat.`,
+    "setup-failed": gt`The setup did not finish: ${{ name }}. Try again; if it fails again, tell an agent in Chat.`,
     "change-failed": gt`The change could not be saved. Somebody may have changed the settings meanwhile, or the Organization decides it. Try again.`,
   };
-  if (outcome === null) return null;
-  const good = outcome === "updated";
+  const good = kind === "updated";
   return (
     <Alert variant={good ? "success" : "warning"} className="mb-4">
       <Icon name={good ? "check" : "alert"} />
-      <AlertDescription role="status">{words[outcome]}</AlertDescription>
+      <AlertDescription role="status">{words[kind]}</AlertDescription>
       <AlertAction>
         <Button
           size="sm"

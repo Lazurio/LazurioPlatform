@@ -21,8 +21,10 @@
   "2ccd0b07896d31a2": "This file has no preview here.",
   "14cdaaff34d10840": "The folder could not be read again, so what you see may be out of date.",
   "06c4da04c0e27d69": "This folder or file does not exist.",
+  "a46466eae1eaec2c": "The Downloads folder cannot be used: it is not a folder, or it is a link to the home folder or the Lazurio Folder. An agent can fix it on request.",
   "7b2afeb84a3319e1": "The Documents folder cannot be used: it is not a folder, or it is a link to the home folder or the Lazurio Folder. An agent can fix it on request.",
   "8f1f7fa05825af7f": "The folder could not be read.",
+  "569796ca2e9db910": "Downloads",
   "e4c2c55f50e86723": "Open Files",
   "54aa046892677e0e": "Try again",
   "91a722809443c87f": "You cannot start an app here, or it could not be verified now.",
@@ -149,6 +151,7 @@
   "a7be7f71abe81a41": "Say in your own words what you need. An agent designs and builds it with you.",
   "fafab8f9b22e83da": "Describe your own app",
   "4aa0229d97fef38d": "Open the vault",
+  "6c6260188e1b6b1b": "An agent does it with you. You type no password or key into Chat.",
   "82aba162b8b8fe61": "The templates could not be read.",
   "394a1166087ce6fd": "There are no templates yet.",
   "1341508f3abd660a": "Search for a template…",
@@ -168,6 +171,7 @@
       "folder"
     ]
   ],
+  "f1bf74f71ec5ef68": "Where to look",
   "ac53d0dfebe7a30a": "Last modified",
   "1381f649a54865d2": "Name",
   "3d7c31730036b724": [
@@ -378,8 +382,27 @@
   "a12e0af000b4eeeb": "Copy this message to a new conversation in Chat:",
   "0e357c3559137e6f": "Preparing the message…",
   "f3dd2ae10915e549": "Open in Chat",
-  "4dabf0df504b39f8": "Composio is updated.",
-  "8636c10b8490ae65": "Composio could not be updated. What worked before works on. Try again; if it fails again, tell an agent in Chat.",
+  "2615a62e04590e1e": [
+    "Updated: ",
+    [
+      "name"
+    ],
+    "."
+  ],
+  "6a5f4051cd87e220": [
+    "The update did not succeed: ",
+    [
+      "name"
+    ],
+    ". What worked before works on. Try again; if it fails again, tell an agent in Chat."
+  ],
+  "79723a1fc06c212f": [
+    "The setup did not finish: ",
+    [
+      "name"
+    ],
+    ". Try again; if it fails again, tell an agent in Chat."
+  ],
   "7a8ec24a1807bcc8": "The change could not be saved. Somebody may have changed the settings meanwhile, or the Organization decides it. Try again.",
   "4a5a5910df4b29f9": "The Organization allows the apps of ChatGPT here, for what is not among the integrations.",
   "ad1d82206c7b8e7c": "The apps of ChatGPT are off here: the Organization does not allow them. Agents use only what is connected in Integrations.",
@@ -416,6 +439,18 @@
   "1e0b748d31293258": "An own MCP server cannot be added now: direct connections do not work in this Environment.",
   "53fc9eb17731638e": "Search in Composio",
   "d5018072aae29407": "Add an own MCP server",
+  "81ef0f1eb9788a66": "Tools of this Environment",
+  "bbbfc719d66be648": "Their sign-ins and updates, and which of them agents use.",
+  "a795f2583988270d": "Open Tools",
+  "6d094f19f872ffda": "Tools",
+  "56ffa429320ec3db": "What agents of this Environment work with. You decide which of them they use.",
+  "2df26b9f599e72fc": "Check the tools",
+  "7e82224cabaea612": "The tools could not be read again. You see how they stood before.",
+  "15dc388175dfe99b": "Versions, where each tool is, and your notes on them for agents are on a page of their own.",
+  "f4605171ac54bc21": "Details and notes",
+  "9fdb15c7913b0a7d": "An easy way to many apps. You connect them in Connections.",
+  "bb13948928f4ce11": "Installing…",
+  "cea19a1a20b54e79": "Preparing…",
   "4059c17d167ecc56": "Your Organization's Applications",
   "a8a38d63c2ea61a0": "Mail and calendar",
   "eabbcbffe1823d7f": "Communication",
@@ -864,6 +899,13 @@
   "4388902a8ba62a8c": "Recovery",
   "5f93fec94d3fb435": "Lazurio's emergency page for when Chat does not run. It stays in Lazurio.",
   "c2b87a18cae44237": "Open Recovery",
+  "d098e5e5efb019ff": "Update of Lazurio",
+  "ad5dbf2fba134d09": "Whether a newer version of Lazurio waits for this Environment.",
+  "6b544558e3b677d0": "Tour of Lazurio",
+  "349f020476c90cd4": "A walk through Lazurio, which you can start again.",
+  "42574baf6a074dc4": "Memory map",
+  "7e2fde4e94dbefcd": "What the agents of this Environment remember, as a map.",
+  "37b9ca9335a18b3a": "On pages of their own",
   "77eed42f82f03137": "This could not be read.",
   "0b8fbd55e2a811ef": "The current state could not be read. This is what was read last.",
   "480478b091527c44": "Settings do not have this section.",

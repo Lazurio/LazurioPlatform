@@ -21,8 +21,10 @@
   "2ccd0b07896d31a2": "Tento soubor tu nemá náhled.",
   "14cdaaff34d10840": "Složku se nepodařilo znovu načíst, takže to, co vidíte, nemusí být aktuální.",
   "06c4da04c0e27d69": "Tato složka nebo soubor neexistuje.",
+  "a46466eae1eaec2c": "Složku Stažené nejde použít: není to složka, nebo je to odkaz na domovskou složku či na Lazurio Folder. Na požádání to opraví agent.",
   "7b2afeb84a3319e1": "Složku Dokumenty nejde použít: není to složka, nebo je to odkaz na domovskou složku či Lazurio Folder. Na požádání to opraví agent.",
   "8f1f7fa05825af7f": "Složku se nepodařilo načíst.",
+  "569796ca2e9db910": "Stažené",
   "e4c2c55f50e86723": "Otevřít Soubory",
   "54aa046892677e0e": "Zkusit znovu",
   "91a722809443c87f": "Novou aplikaci tu založit nemůžete, nebo se to teď nepodařilo ověřit.",
@@ -149,6 +151,7 @@
   "a7be7f71abe81a41": "Popište běžnými slovy, co potřebujete. Agent aplikaci navrhne a postaví s vámi.",
   "fafab8f9b22e83da": "Popsat vlastní aplikaci",
   "4aa0229d97fef38d": "Otevřít Trezor",
+  "6c6260188e1b6b1b": "Udělá to s vámi agent. Do Chatu nepíšete žádné heslo ani klíč.",
   "82aba162b8b8fe61": "Šablony se nepodařilo načíst.",
   "394a1166087ce6fd": "Zatím tu nejsou žádné šablony.",
   "1341508f3abd660a": "Hledat šablonu…",
@@ -168,6 +171,7 @@
       "folder"
     ]
   ],
+  "f1bf74f71ec5ef68": "Kde hledat",
   "ac53d0dfebe7a30a": "Poslední změna",
   "1381f649a54865d2": "Název",
   "3d7c31730036b724": [
@@ -402,8 +406,27 @@
   "a12e0af000b4eeeb": "Zkopírujte tuto zprávu do nové konverzace v Chatu:",
   "0e357c3559137e6f": "Připravuji zprávu…",
   "f3dd2ae10915e549": "Otevřít v Chatu",
-  "4dabf0df504b39f8": "Composio je aktualizované.",
-  "8636c10b8490ae65": "Composio se nepodařilo aktualizovat. Co fungovalo předtím, funguje dál. Zkuste to znovu, a když to selže i podruhé, napište agentovi v Chatu.",
+  "2615a62e04590e1e": [
+    "Aktualizováno: ",
+    [
+      "name"
+    ],
+    "."
+  ],
+  "6a5f4051cd87e220": [
+    "Aktualizace se nepovedla: ",
+    [
+      "name"
+    ],
+    ". Co fungovalo předtím, funguje dál. Zkuste to znovu; když se nepovede ani potom, napište agentovi v Chatu."
+  ],
+  "79723a1fc06c212f": [
+    "Nastavení se nedokončilo: ",
+    [
+      "name"
+    ],
+    ". Zkuste to znovu; když se nepovede ani potom, napište agentovi v Chatu."
+  ],
   "7a8ec24a1807bcc8": "Změnu se nepodařilo uložit. Možná mezitím nastavení změnil někdo jiný, nebo o něm rozhoduje Organizace. Zkuste to znovu.",
   "4a5a5910df4b29f9": "Aplikace z ChatGPT tu Organizace povoluje pro to, co v Napojení není.",
   "ad1d82206c7b8e7c": "Aplikace z ChatGPT jsou tu vypnuté, Organizace je nepovoluje. Agenti používají jen to, co je připojené v Napojení.",
@@ -440,6 +463,18 @@
   "1e0b748d31293258": "Vlastní MCP server teď přidat nejde: přímá napojení v tomto Prostředí nefungují.",
   "53fc9eb17731638e": "Hledat v Composiu",
   "d5018072aae29407": "Přidat vlastní MCP server",
+  "81ef0f1eb9788a66": "Nástroje tohoto Prostředí",
+  "bbbfc719d66be648": "Přihlášení, aktualizace a to, které z nich používají agenti.",
+  "a795f2583988270d": "Otevřít Nástroje",
+  "6d094f19f872ffda": "Nástroje",
+  "56ffa429320ec3db": "S čím pracují agenti tohoto Prostředí. O tom, které nástroje používají, rozhodujete vy.",
+  "2df26b9f599e72fc": "Zkontrolovat nástroje",
+  "7e82224cabaea612": "Nástroje se nepodařilo znovu načíst. Vidíte, jak na tom byly předtím.",
+  "15dc388175dfe99b": "Verze, umístění nástrojů a vaše poznámky pro agenty jsou na samostatné stránce.",
+  "f4605171ac54bc21": "Podrobnosti a poznámky",
+  "9fdb15c7913b0a7d": "Snadná cesta k mnoha aplikacím. Připojíte je v Napojení.",
+  "bb13948928f4ce11": "Instaluje se…",
+  "cea19a1a20b54e79": "Připravuje se…",
   "4059c17d167ecc56": "Aplikace vaší Organizace",
   "a8a38d63c2ea61a0": "Pošta a kalendář",
   "eabbcbffe1823d7f": "Komunikace",
@@ -913,6 +948,13 @@
   "4388902a8ba62a8c": "Obnova",
   "5f93fec94d3fb435": "Nouzové rozhraní Lazuria pro případ, že Chat neběží. Zůstává v Lazuriu.",
   "c2b87a18cae44237": "Otevřít Obnovu",
+  "d098e5e5efb019ff": "Aktualizace Lazuria",
+  "ad5dbf2fba134d09": "Jestli na toto Prostředí čeká novější verze Lazuria.",
+  "6b544558e3b677d0": "Prohlídka Lazuria",
+  "349f020476c90cd4": "Průchod Lazuriem, který si můžete spustit znovu.",
+  "42574baf6a074dc4": "Mapa paměti",
+  "7e2fde4e94dbefcd": "Co si pamatují agenti tohoto Prostředí, jako mapa.",
+  "37b9ca9335a18b3a": "Na samostatných stránkách",
   "77eed42f82f03137": "Nepodařilo se to načíst.",
   "0b8fbd55e2a811ef": "Aktuální stav se nepodařilo načíst. Toto je poslední načtený.",
   "480478b091527c44": "Tuto sekci Nastavení nemá.",

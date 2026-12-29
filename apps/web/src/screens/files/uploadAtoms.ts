@@ -4,7 +4,7 @@ import { leaveToHost } from "~/host/host";
 import { keep, kept } from "~/host/tab";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { folderAtom } from "./filesAtoms";
-import { placeOf } from "./filesView";
+import { placeOf, type Spot } from "./filesView";
 
 // Uploads of the Files screen. They go one at a time, each with its own
 // progress, and never replace a file: the server picks a free name.
@@ -30,7 +30,7 @@ export type UploadFailure =
 export type Upload = Readonly<{
   id: number;
   name: string;
-  folder: readonly string[];
+  folder: Spot;
   state: UploadState;
 }>;
 
@@ -52,7 +52,7 @@ function unanswered(): readonly Upload[] {
     return {
       id: ids,
       name,
-      folder: [],
+      folder: { root: "documents", path: [] },
       state: { kind: "failed", reason: "unanswered" },
     };
   });
@@ -76,7 +76,7 @@ function rememberUnderWay() {
 type Job = Readonly<{
   id: number;
   file: File;
-  folder: readonly string[];
+  folder: Spot;
 }>;
 const queue: Job[] = [];
 let running: Readonly<{ id: number; request: XMLHttpRequest }> | null = null;
@@ -143,7 +143,7 @@ function next() {
     appAtomRegistry.refresh(folderAtom(placeOf(folder)));
     next();
   };
-  request.open("POST", uploadPath(folder, file.name));
+  request.open("POST", uploadPath(folder.path, file.name, folder.root));
   request.setRequestHeader("Content-Type", "application/octet-stream");
   request.upload.addEventListener("progress", (event) => {
     if (event.lengthComputable && event.total > 0)
@@ -169,7 +169,7 @@ function next() {
   request.send(file);
 }
 
-export function upload(files: readonly File[], folder: readonly string[]) {
+export function upload(files: readonly File[], folder: Spot) {
   const jobs = files.map((file): Job => {
     ids += 1;
     return { id: ids, file, folder };
@@ -215,10 +215,7 @@ export function closeUploads() {
 }
 
 /** Uploads the files of a drop. */
-export function uploadDropped(
-  transfer: DataTransfer,
-  folder: readonly string[],
-) {
+export function uploadDropped(transfer: DataTransfer, folder: Spot) {
   const files: File[] = [];
   let folders = false;
   for (const item of transfer.items) {
