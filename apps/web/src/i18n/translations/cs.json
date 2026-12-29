@@ -367,7 +367,7 @@
   "189f0ba3e3edc4ca": "Výsledky hledání",
   "9a38adbf0fc9d21a": "Vaše napojení",
   "a6945342bd129f76": "Teď nejde ověřit",
-  "757120ac52be1d5f": "Teď se nepodařilo zjistit, jestli jsou připojené. Co jste připojili, zůstává připojené.",
+  "757120ac52be1d5f": "Teď se nepodařilo zjistit, jestli jsou připojené. Připojené aplikace zůstávají připojené.",
   "5c6c9c1200507768": [
     "Zobrazit všechny (",
     [
@@ -378,7 +378,7 @@
   "7349dd9d050abcc2": "Co připojit?",
   "83d3274ac358f073": "Přidat další",
   "a2771901b7b37388": "Obor aplikací",
-  "f4f035037ac532aa": "Nenašli jste aplikaci?",
+  "f4f035037ac532aa": "Chybí tu aplikace?",
   "43cdbce5d6c45699": "Pokud má MCP server, můžete ho přidat.",
   "789bb57bf5468137": "Může ji mít Composio. Pokud má MCP server, můžete ho přidat.",
   "1e0b748d31293258": "Vlastní MCP server teď přidat nejde: přímá napojení v tomto Prostředí nefungují.",
@@ -1174,7 +1174,7 @@
     [
       "name"
     ],
-    " není připojená: přístup jste nepovolili."
+    " není připojená: přístup nebyl povolený."
   ],
   "cc22fc94de4bf753": [
     "Aplikace ",

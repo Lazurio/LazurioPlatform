@@ -69,11 +69,11 @@ test.skipIf(!chatBrowserRuns)(
     await answer(refused, "deny");
     await reaches(refused, `${launchpad}/step/connections`);
     await says(refused.page, "Nepřipojeno: Linear");
-    await says(refused.page, "přístup jste nepovolili");
+    await says(refused.page, "přístup nebyl povolený");
     expect(await at(refused)).toBe(
       `${launchpad}/step/connections?at=done%2Flinear`,
     );
-    await says(it.chat.frame, "přístup jste nepovolili");
+    await says(it.chat.frame, "přístup nebyl povolený");
     for (const url of await refused.history())
       expect(url).not.toContain("error=");
 
