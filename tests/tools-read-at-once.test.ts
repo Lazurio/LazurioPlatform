@@ -107,62 +107,56 @@ function mostAtOnce(
   return most;
 }
 
-test.skipIf(process.platform === "win32")(
-  "the Launchpad's reading holds at most three tools at a time, each tool's sign-in in its own place right after its version",
-  async () => {
-    const w = await world();
-    try {
-      const live = await readToolsLive(w.environment, true);
-      expect(live.status.tools.map((tool) => tool.name)).toEqual(
-        activatableTools().map((entry) => entry.name),
+test("the Launchpad's reading holds at most three tools at a time, each tool's sign-in in its own place right after its version", async () => {
+  const w = await world();
+  try {
+    const live = await readToolsLive(w.environment, true);
+    expect(live.status.tools.map((tool) => tool.name)).toEqual(
+      activatableTools().map((entry) => entry.name),
+    );
+    expect(live.signIns?.length).toBe(activatableTools().length);
+    expect(mostAtOnce(w.events)).toBe(toolsReadAtOnce);
+    // A tool's sign-in starts once its version has ended, with no other
+    // tool's version started in between in that place.
+    const probed = activatableTools().filter(
+      (entry) => entry.signInProbe !== undefined,
+    );
+    for (const entry of probed) {
+      const versionEnd = w.events.findIndex(
+        (event) =>
+          event.tool === entry.name && event.at === "end" && event.version,
       );
-      expect(live.signIns?.length).toBe(activatableTools().length);
-      expect(mostAtOnce(w.events)).toBe(toolsReadAtOnce);
-      // A tool's sign-in starts once its version has ended, with no other
-      // tool's version started in between in that place.
-      const probed = activatableTools().filter(
-        (entry) => entry.signInProbe !== undefined,
+      const signInStart = w.events.findIndex(
+        (event) =>
+          event.tool === entry.name && event.at === "start" && !event.version,
       );
-      for (const entry of probed) {
-        const versionEnd = w.events.findIndex(
-          (event) =>
-            event.tool === entry.name && event.at === "end" && event.version,
-        );
-        const signInStart = w.events.findIndex(
-          (event) =>
-            event.tool === entry.name && event.at === "start" && !event.version,
-        );
-        expect([entry.name, versionEnd < signInStart]).toEqual([
-          entry.name,
-          true,
-        ]);
-        const between = w.events
-          .slice(versionEnd + 1, signInStart)
-          .filter((event) => event.at === "start" && event.version);
-        expect([entry.name, between]).toEqual([entry.name, []]);
-      }
-    } finally {
-      await w.close();
+      expect([entry.name, versionEnd < signInStart]).toEqual([
+        entry.name,
+        true,
+      ]);
+      const between = w.events
+        .slice(versionEnd + 1, signInStart)
+        .filter((event) => event.at === "start" && event.version);
+      expect([entry.name, between]).toEqual([entry.name, []]);
     }
-  },
-);
+  } finally {
+    await w.close();
+  }
+});
 
-test.skipIf(process.platform === "win32")(
-  "`tools status` reads at most three tools at a time, in catalog order",
-  async () => {
-    const w = await world();
-    try {
-      const result = await toolsStatus({
-        ...w.environment,
-        catalog: activatableTools(),
-      });
-      expect(result.tools.map((tool) => tool.name)).toEqual(
-        activatableTools().map((entry) => entry.name),
-      );
-      expect(w.events.every((event) => event.version)).toBe(true);
-      expect(mostAtOnce(w.events)).toBe(toolsReadAtOnce);
-    } finally {
-      await w.close();
-    }
-  },
-);
+test("`tools status` reads at most three tools at a time, in catalog order", async () => {
+  const w = await world();
+  try {
+    const result = await toolsStatus({
+      ...w.environment,
+      catalog: activatableTools(),
+    });
+    expect(result.tools.map((tool) => tool.name)).toEqual(
+      activatableTools().map((entry) => entry.name),
+    );
+    expect(w.events.every((event) => event.version)).toBe(true);
+    expect(mostAtOnce(w.events)).toBe(toolsReadAtOnce);
+  } finally {
+    await w.close();
+  }
+});

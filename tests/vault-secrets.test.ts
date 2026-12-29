@@ -40,7 +40,6 @@ import {
 // personal one the Personalspace's (0198 point 4). Against the fake
 // Vaultwarden and the fake bw; every name, id and value is invented.
 
-const posix = process.platform !== "win32";
 const otherOrganizationId = "9c8b7a6f-5e4d-4c3b-8a29-1f0e9d8c7b6a";
 const otherCollectionId = "1f2e3d4c-5b6a-4f9e-8d7c-6b5a4f3e2d1c";
 // A value that must never appear anywhere but in the result.
@@ -148,237 +147,222 @@ async function everyFile(directory: string, skip?: string): Promise<string> {
   return text;
 }
 
-test.skipIf(!posix)(
-  "a declared name is the login password of the one item of that name anywhere in the Environment's vault, read after a sync and never written anywhere",
-  async () => {
-    const w = await connected();
-    try {
-      await w.items([
-        { name: "EXTERNAL_API_KEY", notes: "fake-unrelated-note-5c1e" },
-        // Another collection of the same vault holds one as well.
-        {
-          name: "SECOND_KEY",
-          collection: "other",
-          password: "fake-second-value-4e2a",
-        },
-        { name: "UNRELATED_ITEM", password: "fake-unrelated-value-0d4f" },
-      ]);
-      const result = await vaultSecrets(w.host, {
-        ...application,
-        names: ["EXTERNAL_API_KEY", "SECOND_KEY"],
-      });
-      expect(result).toEqual({
-        kind: "vault-secrets",
-        secrets: new Map([
-          ["EXTERNAL_API_KEY", { kind: "value", value }],
-          ["SECOND_KEY", { kind: "value", value: "fake-second-value-4e2a" }],
-        ]),
-      });
-      // A sync came first; the items of exactly the own vault were listed;
-      // no value was ever an argument.
-      const calls = await w.vault.calls();
-      const lines = calls.trim().split("\n");
-      const sync = lastIndex(lines, "sync ");
-      const list = lastIndex(lines, "list items --organizationid");
-      expect(sync).toBeGreaterThan(-1);
-      expect(list).toBeGreaterThan(sync);
-      expect(lines[list]).toBe(
-        `list items --organizationid ${w.organizationId} --nointeraction|session=yes`,
-      );
-      expect(calls).not.toContain(value);
-      // The journal says what happened, never a value or a name.
-      expect(w.journal.at(-1)).toEqual({
-        operation: "secrets",
-        outcome: "read",
-      });
-      expect(JSON.stringify(w.journal)).not.toContain(value);
-      // No file of this Platform under XDG_STATE_HOME or the install base
-      // holds it. The fake CLI keeps its synced copy in plain text under
-      // `fake/` of its data directory, where the real bw keeps its
-      // encrypted store; that copy is bw's, not this Platform's.
-      const state = join(w.home, ".local", "state");
-      expect(await everyFile(state, join(w.data, "fake"))).not.toContain(value);
-      expect(await everyFile(join(w.home, ".local", "share"))).not.toContain(
-        value,
-      );
-    } finally {
-      await w.close();
-    }
-  },
-);
+test("a declared name is the login password of the one item of that name anywhere in the Environment's vault, read after a sync and never written anywhere", async () => {
+  const w = await connected();
+  try {
+    await w.items([
+      { name: "EXTERNAL_API_KEY", notes: "fake-unrelated-note-5c1e" },
+      // Another collection of the same vault holds one as well.
+      {
+        name: "SECOND_KEY",
+        collection: "other",
+        password: "fake-second-value-4e2a",
+      },
+      { name: "UNRELATED_ITEM", password: "fake-unrelated-value-0d4f" },
+    ]);
+    const result = await vaultSecrets(w.host, {
+      ...application,
+      names: ["EXTERNAL_API_KEY", "SECOND_KEY"],
+    });
+    expect(result).toEqual({
+      kind: "vault-secrets",
+      secrets: new Map([
+        ["EXTERNAL_API_KEY", { kind: "value", value }],
+        ["SECOND_KEY", { kind: "value", value: "fake-second-value-4e2a" }],
+      ]),
+    });
+    // A sync came first; the items of exactly the own vault were listed;
+    // no value was ever an argument.
+    const calls = await w.vault.calls();
+    const lines = calls.trim().split("\n");
+    const sync = lastIndex(lines, "sync ");
+    const list = lastIndex(lines, "list items --organizationid");
+    expect(sync).toBeGreaterThan(-1);
+    expect(list).toBeGreaterThan(sync);
+    expect(lines[list]).toBe(
+      `list items --organizationid ${w.organizationId} --nointeraction|session=yes`,
+    );
+    expect(calls).not.toContain(value);
+    // The journal says what happened, never a value or a name.
+    expect(w.journal.at(-1)).toEqual({
+      operation: "secrets",
+      outcome: "read",
+    });
+    expect(JSON.stringify(w.journal)).not.toContain(value);
+    // No file of this Platform under XDG_STATE_HOME or the install base
+    // holds it. The fake CLI keeps its synced copy in plain text under
+    // `fake/` of its data directory, where the real bw keeps its
+    // encrypted store; that copy is bw's, not this Platform's.
+    const state = join(w.home, ".local", "state");
+    expect(await everyFile(state, join(w.data, "fake"))).not.toContain(value);
+    expect(await everyFile(join(w.home, ".local", "share"))).not.toContain(
+      value,
+    );
+  } finally {
+    await w.close();
+  }
+});
 
-test.skipIf(!posix)(
-  "missing, held twice, in another organization or the account's own vault, or without a password: no value, and why",
-  async () => {
-    const w = await connected();
-    try {
-      await w.items([
-        { name: "TWICE" },
-        // Twice across two collections of the vault is twice too.
-        { name: "TWICE", collection: "other", password: "fake-second-6a1c" },
-        { name: "FOREIGN", owner: "foreign" },
-        { name: "PERSONAL", owner: "personal" },
-        { name: "EMPTY", password: "" },
-        { name: "NO_LOGIN", password: null },
-        // Another case of the name is another name.
-        { name: "external_api_key" },
-      ]);
-      const result = await vaultSecrets(w.host, {
-        ...application,
-        names: [
-          "MISSING",
-          "TWICE",
-          "FOREIGN",
-          "PERSONAL",
-          "EMPTY",
-          "NO_LOGIN",
-          "EXTERNAL_API_KEY",
-        ],
-      });
-      expect(result).toEqual({
-        kind: "vault-secrets",
-        secrets: new Map([
-          ["MISSING", { kind: "absent", reason: "missing" }],
-          ["TWICE", { kind: "absent", reason: "ambiguous" }],
-          ["FOREIGN", { kind: "absent", reason: "missing" }],
-          ["PERSONAL", { kind: "absent", reason: "missing" }],
-          ["EMPTY", { kind: "absent", reason: "empty" }],
-          ["NO_LOGIN", { kind: "absent", reason: "empty" }],
-          ["EXTERNAL_API_KEY", { kind: "absent", reason: "missing" }],
-        ]),
-      });
-      expect(
-        JSON.stringify([
-          ...(result.kind === "vault-secrets" ? result.secrets : []),
-        ]),
-      ).not.toContain(value);
-    } finally {
-      await w.close();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "a Secure note gives the value of its one hidden field; two hidden fields are ambiguous and none is empty",
-  async () => {
-    const w = await connected();
-    try {
-      // What an agent's secret request becomes (decision F54): text fields
-      // for what is not secret, a hidden one for the secret.
-      const note = (name: string, fields: readonly unknown[]) => ({
-        object: "item",
-        id: crypto.randomUUID(),
-        type: 2,
-        name,
-        organizationId: w.organizationId,
-        collectionIds: [w.agents],
-        notes: "fake-unrelated-note-8b1d",
-        secureNote: { type: 0 },
-        login: null,
-        fields,
-      });
-      await w.vault.items([
-        note("NOTE_KEY", [
-          { name: "Client ID", value: "fake-client-id-3c9e", type: 0 },
-          { name: "Client secret", value, type: 1 },
-        ]),
-        note("TWO_HIDDEN", [
-          { name: "Key", value: "fake-first-hidden-5a0b", type: 1 },
-          { name: "Secret", value: "fake-second-hidden-7e2c", type: 1 },
-        ]),
-        note("NO_HIDDEN", [
-          { name: "Account", value: "fake-text-value-1f4d", type: 0 },
-        ]),
-        note("EMPTY_HIDDEN", [{ name: "Key", value: "", type: 1 }]),
-      ]);
-      const result = await vaultSecrets(w.host, {
-        ...application,
-        names: ["NOTE_KEY", "TWO_HIDDEN", "NO_HIDDEN", "EMPTY_HIDDEN"],
-      });
-      expect(result).toEqual({
-        kind: "vault-secrets",
-        secrets: new Map([
-          ["NOTE_KEY", { kind: "value", value }],
-          ["TWO_HIDDEN", { kind: "absent", reason: "ambiguous" }],
-          ["NO_HIDDEN", { kind: "absent", reason: "empty" }],
-          ["EMPTY_HIDDEN", { kind: "absent", reason: "empty" }],
-        ]),
-      });
-      // Nothing of a note but the one hidden value reaches the answer.
-      const answer = JSON.stringify([
+test("missing, held twice, in another organization or the account's own vault, or without a password: no value, and why", async () => {
+  const w = await connected();
+  try {
+    await w.items([
+      { name: "TWICE" },
+      // Twice across two collections of the vault is twice too.
+      { name: "TWICE", collection: "other", password: "fake-second-6a1c" },
+      { name: "FOREIGN", owner: "foreign" },
+      { name: "PERSONAL", owner: "personal" },
+      { name: "EMPTY", password: "" },
+      { name: "NO_LOGIN", password: null },
+      // Another case of the name is another name.
+      { name: "external_api_key" },
+    ]);
+    const result = await vaultSecrets(w.host, {
+      ...application,
+      names: [
+        "MISSING",
+        "TWICE",
+        "FOREIGN",
+        "PERSONAL",
+        "EMPTY",
+        "NO_LOGIN",
+        "EXTERNAL_API_KEY",
+      ],
+    });
+    expect(result).toEqual({
+      kind: "vault-secrets",
+      secrets: new Map([
+        ["MISSING", { kind: "absent", reason: "missing" }],
+        ["TWICE", { kind: "absent", reason: "ambiguous" }],
+        ["FOREIGN", { kind: "absent", reason: "missing" }],
+        ["PERSONAL", { kind: "absent", reason: "missing" }],
+        ["EMPTY", { kind: "absent", reason: "empty" }],
+        ["NO_LOGIN", { kind: "absent", reason: "empty" }],
+        ["EXTERNAL_API_KEY", { kind: "absent", reason: "missing" }],
+      ]),
+    });
+    expect(
+      JSON.stringify([
         ...(result.kind === "vault-secrets" ? result.secrets : []),
-      ]);
-      for (const kept of [
-        "fake-client-id-3c9e",
-        "fake-first-hidden-5a0b",
-        "fake-text-value-1f4d",
-        "fake-unrelated-note-8b1d",
-      ])
-        expect(answer).not.toContain(kept);
-      expect(await w.vault.calls()).not.toContain(value);
-      expect(JSON.stringify(w.journal)).not.toContain(value);
-    } finally {
-      await w.close();
-    }
-  },
-);
+      ]),
+    ).not.toContain(value);
+  } finally {
+    await w.close();
+  }
+});
 
-test.skipIf(!posix)(
-  "a value changed in the vault is read at the next start",
-  async () => {
-    const w = await connected();
-    try {
-      await w.items([{ name: "EXTERNAL_API_KEY" }]);
-      const read = async () => {
-        const result = await vaultSecrets(w.host, {
-          ...application,
-          names: ["EXTERNAL_API_KEY"],
-        });
-        return result.kind === "vault-secrets"
-          ? result.secrets.get("EXTERNAL_API_KEY")
-          : result;
-      };
-      expect(await read()).toEqual({ kind: "value", value });
-      await w.items([{ name: "EXTERNAL_API_KEY", password: changed }]);
-      expect(await read()).toEqual({ kind: "value", value: changed });
-    } finally {
-      await w.close();
-    }
-  },
-);
+test("a Secure note gives the value of its one hidden field; two hidden fields are ambiguous and none is empty", async () => {
+  const w = await connected();
+  try {
+    // What an agent's secret request becomes (decision F54): text fields
+    // for what is not secret, a hidden one for the secret.
+    const note = (name: string, fields: readonly unknown[]) => ({
+      object: "item",
+      id: crypto.randomUUID(),
+      type: 2,
+      name,
+      organizationId: w.organizationId,
+      collectionIds: [w.agents],
+      notes: "fake-unrelated-note-8b1d",
+      secureNote: { type: 0 },
+      login: null,
+      fields,
+    });
+    await w.vault.items([
+      note("NOTE_KEY", [
+        { name: "Client ID", value: "fake-client-id-3c9e", type: 0 },
+        { name: "Client secret", value, type: 1 },
+      ]),
+      note("TWO_HIDDEN", [
+        { name: "Key", value: "fake-first-hidden-5a0b", type: 1 },
+        { name: "Secret", value: "fake-second-hidden-7e2c", type: 1 },
+      ]),
+      note("NO_HIDDEN", [
+        { name: "Account", value: "fake-text-value-1f4d", type: 0 },
+      ]),
+      note("EMPTY_HIDDEN", [{ name: "Key", value: "", type: 1 }]),
+    ]);
+    const result = await vaultSecrets(w.host, {
+      ...application,
+      names: ["NOTE_KEY", "TWO_HIDDEN", "NO_HIDDEN", "EMPTY_HIDDEN"],
+    });
+    expect(result).toEqual({
+      kind: "vault-secrets",
+      secrets: new Map([
+        ["NOTE_KEY", { kind: "value", value }],
+        ["TWO_HIDDEN", { kind: "absent", reason: "ambiguous" }],
+        ["NO_HIDDEN", { kind: "absent", reason: "empty" }],
+        ["EMPTY_HIDDEN", { kind: "absent", reason: "empty" }],
+      ]),
+    });
+    // Nothing of a note but the one hidden value reaches the answer.
+    const answer = JSON.stringify([
+      ...(result.kind === "vault-secrets" ? result.secrets : []),
+    ]);
+    for (const kept of [
+      "fake-client-id-3c9e",
+      "fake-first-hidden-5a0b",
+      "fake-text-value-1f4d",
+      "fake-unrelated-note-8b1d",
+    ])
+      expect(answer).not.toContain(kept);
+    expect(await w.vault.calls()).not.toContain(value);
+    expect(JSON.stringify(w.journal)).not.toContain(value);
+  } finally {
+    await w.close();
+  }
+});
 
-test.skipIf(!posix)(
-  "an unreachable vault and a refused grant refuse every name with a fixed reason",
-  async () => {
-    const w = await connected();
-    try {
-      await w.items([{ name: "EXTERNAL_API_KEY" }]);
-      await w.vault.unreachable(true);
-      expect(
-        await vaultSecrets(w.host, {
-          ...application,
-          names: ["EXTERNAL_API_KEY"],
-        }),
-      ).toEqual({ kind: "vault-secrets-refused", reason: "unreachable" });
-      expect(w.journal.at(-1)).toEqual({
-        operation: "secrets",
-        outcome: "refused",
-        reason: "unreachable",
+test("a value changed in the vault is read at the next start", async () => {
+  const w = await connected();
+  try {
+    await w.items([{ name: "EXTERNAL_API_KEY" }]);
+    const read = async () => {
+      const result = await vaultSecrets(w.host, {
+        ...application,
+        names: ["EXTERNAL_API_KEY"],
       });
-      await w.vault.unreachable(false);
-      // The vault refuses the account's grant: no longer connected.
-      await writeFile(join(w.vault.world, "invalid-grant"), "");
-      expect(
-        await vaultSecrets(w.host, {
-          ...application,
-          names: ["EXTERNAL_API_KEY"],
-        }),
-      ).toEqual({ kind: "vault-secrets-refused", reason: "not-connected" });
-    } finally {
-      await w.close();
-    }
-  },
-);
+      return result.kind === "vault-secrets"
+        ? result.secrets.get("EXTERNAL_API_KEY")
+        : result;
+    };
+    expect(await read()).toEqual({ kind: "value", value });
+    await w.items([{ name: "EXTERNAL_API_KEY", password: changed }]);
+    expect(await read()).toEqual({ kind: "value", value: changed });
+  } finally {
+    await w.close();
+  }
+});
+
+test("an unreachable vault and a refused grant refuse every name with a fixed reason", async () => {
+  const w = await connected();
+  try {
+    await w.items([{ name: "EXTERNAL_API_KEY" }]);
+    await w.vault.unreachable(true);
+    expect(
+      await vaultSecrets(w.host, {
+        ...application,
+        names: ["EXTERNAL_API_KEY"],
+      }),
+    ).toEqual({ kind: "vault-secrets-refused", reason: "unreachable" });
+    expect(w.journal.at(-1)).toEqual({
+      operation: "secrets",
+      outcome: "refused",
+      reason: "unreachable",
+    });
+    await w.vault.unreachable(false);
+    // The vault refuses the account's grant: no longer connected.
+    await writeFile(join(w.vault.world, "invalid-grant"), "");
+    expect(
+      await vaultSecrets(w.host, {
+        ...application,
+        names: ["EXTERNAL_API_KEY"],
+      }),
+    ).toEqual({ kind: "vault-secrets-refused", reason: "not-connected" });
+  } finally {
+    await w.close();
+  }
+});
 
 test("which applications read the own vault: the owning Organization's on a work Environment, the Personalspace's on a personal one; everything else is refused before bw runs", async () => {
   const calls: string[][] = [];

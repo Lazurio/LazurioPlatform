@@ -207,80 +207,71 @@ test("only the Owner Organization, renamed under the same recorded id, is a corr
   expect(ownerOrganizationCorrection(person, renamed, key)).toBeNull();
 });
 
-test.skipIf(process.platform === "win32")(
-  "the refresh records the corrected Owner Organization in one archived transaction; install and the identity follow it",
-  async () => {
-    const { parent, folder } = await setup();
-    try {
-      // The label is not the Organization's login: an install is refused.
-      expect(await admitted(folder)).toBe(false);
-      const before = await snapshot(folder);
-      const { preset } = await preferences(folder);
-      // Without the Organization id in the handover the identity is another
-      // Machine's, whatever its key.
-      await expect(
-        initializeMachineFolder(
-          folder,
-          binding(workHandover({ organization: "exampleorg" })),
-          noChoices,
-          false,
-          key,
-        ),
-      ).rejects.toEqual(new FolderAdoptionError("binding-changed", ".lazurio"));
-      // folder-init on that Folder says what the refresh will do, and writes
-      // nothing.
-      expect(
-        await initializeMachineFolder(
-          folder,
-          relabelled,
-          noChoices,
-          false,
-          key,
-        ),
-      ).toEqual({
-        code: 0,
-        result: {
-          kind: "already-adopted",
-          revision: 1,
-          preset,
-          bindingCorrection: "owner-renamed",
-          next: expect.stringContaining("folder-refresh"),
-        },
-      });
-      expect(await snapshot(folder)).toEqual(before);
+test("the refresh records the corrected Owner Organization in one archived transaction; install and the identity follow it", async () => {
+  const { parent, folder } = await setup();
+  try {
+    // The label is not the Organization's login: an install is refused.
+    expect(await admitted(folder)).toBe(false);
+    const before = await snapshot(folder);
+    const { preset } = await preferences(folder);
+    // Without the Organization id in the handover the identity is another
+    // Machine's, whatever its key.
+    await expect(
+      initializeMachineFolder(
+        folder,
+        binding(workHandover({ organization: "exampleorg" })),
+        noChoices,
+        false,
+        key,
+      ),
+    ).rejects.toEqual(new FolderAdoptionError("binding-changed", ".lazurio"));
+    // folder-init on that Folder says what the refresh will do, and writes
+    // nothing.
+    expect(
+      await initializeMachineFolder(folder, relabelled, noChoices, false, key),
+    ).toEqual({
+      code: 0,
+      result: {
+        kind: "already-adopted",
+        revision: 1,
+        preset,
+        bindingCorrection: "owner-renamed",
+        next: expect.stringContaining("folder-refresh"),
+      },
+    });
+    expect(await snapshot(folder)).toEqual(before);
 
-      expect(
-        await refreshMachineFolder(folder, relabelled, undefined, key),
-      ).toEqual({
-        code: 0,
-        result: {
-          kind: "refreshed",
-          revision: 2,
-          bindingCorrected: "owner-renamed",
-        },
-      });
-      const state = await preferences(folder);
-      expect(state.revision).toBe(2);
-      expect(state.machine).toEqual(JSON.parse(JSON.stringify(relabelled)));
-      expect(state.preset).toEqual(preset);
-      expect((await snapshot(folder)).history).toEqual([
-        ...before.history,
-        "revision-2",
-      ]);
-      expect(await admitted(folder)).toBe(true);
+    expect(
+      await refreshMachineFolder(folder, relabelled, undefined, key),
+    ).toEqual({
+      code: 0,
+      result: {
+        kind: "refreshed",
+        revision: 2,
+        bindingCorrected: "owner-renamed",
+      },
+    });
+    const state = await preferences(folder);
+    expect(state.revision).toBe(2);
+    expect(state.machine).toEqual(JSON.parse(JSON.stringify(relabelled)));
+    expect(state.preset).toEqual(preset);
+    expect((await snapshot(folder)).history).toEqual([
+      ...before.history,
+      "revision-2",
+    ]);
+    expect(await admitted(folder)).toBe(true);
 
-      // The same handover again: the identity is the recorded one now.
-      expect(
-        await refreshMachineFolder(folder, relabelled, undefined, key),
-      ).toEqual({ code: 0, result: { kind: "unchanged" } });
-      expect(
-        await initializeMachineFolder(folder, relabelled, noChoices),
-      ).toMatchObject({ code: 0, result: { kind: "already-adopted" } });
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    // The same handover again: the identity is the recorded one now.
+    expect(
+      await refreshMachineFolder(folder, relabelled, undefined, key),
+    ).toEqual({ code: 0, result: { kind: "unchanged" } });
+    expect(
+      await initializeMachineFolder(folder, relabelled, noChoices),
+    ).toMatchObject({ code: 0, result: { kind: "already-adopted" } });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 const refused: readonly Readonly<{
   label: string;
@@ -348,111 +339,96 @@ const refused: readonly Readonly<{
 ];
 
 for (const { label, live, key: given, initial } of refused)
-  test.skipIf(process.platform === "win32")(
-    `refused as another Machine, nothing written: ${label}`,
-    async () => {
-      const { parent, folder } = await setup(initial);
-      try {
-        const settled = await snapshot(folder);
-        // The adoption check refuses it by name …
-        await expect(
-          refreshMachineFolder(folder, live, undefined, given),
-        ).rejects.toEqual(
-          new FolderAdoptionError("binding-changed", ".lazurio"),
-        );
-        // … and so does the planner under the transaction lock.
-        expect(
-          await refreshFolder(folder, live, undefined, undefined, given),
-        ).toEqual({ kind: "blocked", reason: "binding-changed" });
-        expect(await snapshot(folder)).toEqual(settled);
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
-
-for (const stop of ["prepared", "applied"] as const)
-  test.skipIf(process.platform === "win32")(
-    `a correcting refresh interrupted after ${stop} is completed by profile-resume`,
-    async () => {
-      const { parent, folder } = await setup();
-      try {
-        await expect(
-          refreshFolder(
-            folder,
-            relabelled,
-            async (step) => {
-              if (step === stop) throw new Error("interrupted");
-            },
-            undefined,
-            key,
-          ),
-        ).rejects.toThrow("interrupted");
-        expect(await resumeProfileUpdate(folder, 2)).toEqual({
-          kind: "recovered",
-          revision: 2,
-        });
-        expect((await preferences(folder)).machine).toEqual(
-          JSON.parse(JSON.stringify(relabelled)),
-        );
-        expect(await admitted(folder)).toBe(true);
-        expect(
-          await refreshMachineFolder(folder, relabelled, undefined, key),
-        ).toEqual({ code: 0, result: { kind: "unchanged" } });
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
-
-test.skipIf(process.platform === "win32")(
-  "once the Folder recorded the Organization id, a missing or another id under the same login is another Machine; the first id is recorded",
-  async () => {
-    // A handover that newly names the id is a new document (new digest).
-    const rewritten = (bound: MachineBinding): MachineBinding => ({
-      ...bound,
-      contextDigest: "f".repeat(64),
-    });
-    const { parent, folder } = await setup(binding(workHandover()));
+  test(`refused as another Machine, nothing written: ${label}`, async () => {
+    const { parent, folder } = await setup(initial);
     try {
-      // The first id under the unchanged login: an ordinary refresh.
-      expect(
-        await refreshMachineFolder(
-          folder,
-          rewritten(withId(binding(workHandover()))),
-          undefined,
-          key,
-        ),
-      ).toMatchObject({ code: 0, result: { kind: "refreshed" } });
-      expect((await preferences(folder)).machine.owner.organizationId).toBe(
-        organizationId,
-      );
       const settled = await snapshot(folder);
-      // Then another id, or none, under the same login: refused everywhere.
-      for (const live of [
-        withId(binding(workHandover()), 9009),
-        binding(workHandover()),
-      ]) {
-        await expect(
-          refreshMachineFolder(folder, live, undefined, key),
-        ).rejects.toEqual(
-          new FolderAdoptionError("binding-changed", ".lazurio"),
-        );
-        expect(
-          await refreshFolder(folder, live, undefined, undefined, key),
-        ).toEqual({ kind: "blocked", reason: "binding-changed" });
-        await expect(
-          initializeMachineFolder(folder, live, noChoices, false, key),
-        ).rejects.toEqual(
-          new FolderAdoptionError("binding-changed", ".lazurio"),
-        );
-      }
+      // The adoption check refuses it by name …
+      await expect(
+        refreshMachineFolder(folder, live, undefined, given),
+      ).rejects.toEqual(new FolderAdoptionError("binding-changed", ".lazurio"));
+      // … and so does the planner under the transaction lock.
+      expect(
+        await refreshFolder(folder, live, undefined, undefined, given),
+      ).toEqual({ kind: "blocked", reason: "binding-changed" });
       expect(await snapshot(folder)).toEqual(settled);
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
-  },
-);
+  });
+
+for (const stop of ["prepared", "applied"] as const)
+  test(`a correcting refresh interrupted after ${stop} is completed by profile-resume`, async () => {
+    const { parent, folder } = await setup();
+    try {
+      await expect(
+        refreshFolder(
+          folder,
+          relabelled,
+          async (step) => {
+            if (step === stop) throw new Error("interrupted");
+          },
+          undefined,
+          key,
+        ),
+      ).rejects.toThrow("interrupted");
+      expect(await resumeProfileUpdate(folder, 2)).toEqual({
+        kind: "recovered",
+        revision: 2,
+      });
+      expect((await preferences(folder)).machine).toEqual(
+        JSON.parse(JSON.stringify(relabelled)),
+      );
+      expect(await admitted(folder)).toBe(true);
+      expect(
+        await refreshMachineFolder(folder, relabelled, undefined, key),
+      ).toEqual({ code: 0, result: { kind: "unchanged" } });
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
+
+test("once the Folder recorded the Organization id, a missing or another id under the same login is another Machine; the first id is recorded", async () => {
+  // A handover that newly names the id is a new document (new digest).
+  const rewritten = (bound: MachineBinding): MachineBinding => ({
+    ...bound,
+    contextDigest: "f".repeat(64),
+  });
+  const { parent, folder } = await setup(binding(workHandover()));
+  try {
+    // The first id under the unchanged login: an ordinary refresh.
+    expect(
+      await refreshMachineFolder(
+        folder,
+        rewritten(withId(binding(workHandover()))),
+        undefined,
+        key,
+      ),
+    ).toMatchObject({ code: 0, result: { kind: "refreshed" } });
+    expect((await preferences(folder)).machine.owner.organizationId).toBe(
+      organizationId,
+    );
+    const settled = await snapshot(folder);
+    // Then another id, or none, under the same login: refused everywhere.
+    for (const live of [
+      withId(binding(workHandover()), 9009),
+      binding(workHandover()),
+    ]) {
+      await expect(
+        refreshMachineFolder(folder, live, undefined, key),
+      ).rejects.toEqual(new FolderAdoptionError("binding-changed", ".lazurio"));
+      expect(
+        await refreshFolder(folder, live, undefined, undefined, key),
+      ).toEqual({ kind: "blocked", reason: "binding-changed" });
+      await expect(
+        initializeMachineFolder(folder, live, noChoices, false, key),
+      ).rejects.toEqual(new FolderAdoptionError("binding-changed", ".lazurio"));
+    }
+    expect(await snapshot(folder)).toEqual(settled);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 test("sameMachine: a recorded id must be named again; a first one is the same Machine", () => {
   const plain = binding(workHandover());

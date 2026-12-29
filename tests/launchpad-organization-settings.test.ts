@@ -151,129 +151,117 @@ const delivered = (version: string, settings: unknown) =>
     version,
   );
 
-test.skipIf(process.platform === "win32")(
-  "a work Environment with the relay applies its Organization's settings on a refresh, reports, and its surfaces follow",
-  async () => {
-    let answer = () => delivered(v1, off);
-    const work = await launchpad(
-      "hosted-organization-personal",
-      organizationWithRelay(freePort()),
-      () => answer(),
-    );
-    const first = await work.tools();
-    // The person's choice stays recorded; the Organization does not allow
-    // it here.
-    expect(first.tools.find((tool) => tool.name === "composio")).toMatchObject({
-      enabled: true,
-      organization: { allowed: false },
-    });
-    expect(first.organizationSettings).toMatchObject({
-      source: "dashboard",
-      version: v1,
-      error: null,
-      unapplied: [],
-    });
-    // Asked without a version, then reported what it applied.
-    const [asked, reported] = work.relay.requests;
-    expect(asked?.method).toBe("GET");
-    expect(asked?.headers["if-none-match"]).toBeUndefined();
-    expect(reported?.path).toBe("/organization/settings/report");
-    expect(JSON.parse(reported?.body ?? "")).toMatchObject({
-      version: v1,
-      last_error: null,
-      items: [
-        {
-          key: "integrations.composio.allowed",
-          outcome: "applied",
-          detail: null,
-        },
-      ],
-    });
-    expect(
-      await readFile(join(work.folder, "AGENTS.md"), "utf8"),
-    ).not.toContain("- `composio` (");
-    expect((await work.integrations()).composio).toMatchObject({
-      allowed: false,
-      source: "organization",
-    });
-
-    // The Organization allows it again: the next refresh brings the
-    // person's choice back.
-    answer = () => delivered(v2, on);
-    const second = await work.tools();
-    expect(second.tools.find((tool) => tool.name === "composio")).toMatchObject(
+test("a work Environment with the relay applies its Organization's settings on a refresh, reports, and its surfaces follow", async () => {
+  let answer = () => delivered(v1, off);
+  const work = await launchpad(
+    "hosted-organization-personal",
+    organizationWithRelay(freePort()),
+    () => answer(),
+  );
+  const first = await work.tools();
+  // The person's choice stays recorded; the Organization does not allow
+  // it here.
+  expect(first.tools.find((tool) => tool.name === "composio")).toMatchObject({
+    enabled: true,
+    organization: { allowed: false },
+  });
+  expect(first.organizationSettings).toMatchObject({
+    source: "dashboard",
+    version: v1,
+    error: null,
+    unapplied: [],
+  });
+  // Asked without a version, then reported what it applied.
+  const [asked, reported] = work.relay.requests;
+  expect(asked?.method).toBe("GET");
+  expect(asked?.headers["if-none-match"]).toBeUndefined();
+  expect(reported?.path).toBe("/organization/settings/report");
+  expect(JSON.parse(reported?.body ?? "")).toMatchObject({
+    version: v1,
+    last_error: null,
+    items: [
       {
-        enabled: true,
-        organization: { allowed: true },
+        key: "integrations.composio.allowed",
+        outcome: "applied",
+        detail: null,
       },
-    );
-    expect(second.organizationSettings).toMatchObject({ version: v2 });
-    expect(
-      work.relay.requests.filter((request) => request.method === "GET").at(-1)
-        ?.headers["if-none-match"],
-    ).toBe(`"${v1}"`);
-    expect((await work.integrations()).composio).toMatchObject({
-      allowed: true,
-      source: "organization",
-    });
+    ],
+  });
+  expect(await readFile(join(work.folder, "AGENTS.md"), "utf8")).not.toContain(
+    "- `composio` (",
+  );
+  expect((await work.integrations()).composio).toMatchObject({
+    allowed: false,
+    source: "organization",
+  });
 
-    // The Dashboard does not answer: the version applied last stays.
-    answer = () =>
-      Response.json({ error: "github_unavailable" }, { status: 503 });
-    const third = await work.tools();
-    expect(third.organizationSettings).toMatchObject({
-      version: v2,
-      error: "dashboard_unreachable",
-    });
-    expect(third.tools.find((tool) => tool.name === "composio")?.enabled).toBe(
-      true,
-    );
-  },
-  60_000,
-);
+  // The Organization allows it again: the next refresh brings the
+  // person's choice back.
+  answer = () => delivered(v2, on);
+  const second = await work.tools();
+  expect(second.tools.find((tool) => tool.name === "composio")).toMatchObject({
+    enabled: true,
+    organization: { allowed: true },
+  });
+  expect(second.organizationSettings).toMatchObject({ version: v2 });
+  expect(
+    work.relay.requests.filter((request) => request.method === "GET").at(-1)
+      ?.headers["if-none-match"],
+  ).toBe(`"${v1}"`);
+  expect((await work.integrations()).composio).toMatchObject({
+    allowed: true,
+    source: "organization",
+  });
 
-test.skipIf(process.platform === "win32")(
-  "opening the page asks the Organization's settings",
-  async () => {
-    const work = await launchpad(
-      "hosted-organization-personal",
-      organizationWithRelay(freePort()),
-      () => delivered(v1, off),
-    );
-    const page = await fetch(`${work.base}/`, { headers: work.valid });
-    expect(page.status).toBe(200);
-    await page.text();
-    for (let attempt = 0; attempt < 100; attempt += 1) {
-      if (work.relay.requests.length > 0) break;
-      await Bun.sleep(20);
-    }
-    expect(work.relay.requests[0]?.path).toBe("/organization/settings");
-  },
-);
+  // The Dashboard does not answer: the version applied last stays.
+  answer = () =>
+    Response.json({ error: "github_unavailable" }, { status: 503 });
+  const third = await work.tools();
+  expect(third.organizationSettings).toMatchObject({
+    version: v2,
+    error: "dashboard_unreachable",
+  });
+  expect(third.tools.find((tool) => tool.name === "composio")?.enabled).toBe(
+    true,
+  );
+}, 60_000);
 
-test.skipIf(process.platform === "win32")(
-  "a personal Environment asks nothing, whatever its handover names",
-  async () => {
-    const machine = binding({
-      ...personal,
-      entry: withEnvironmentRelay(
-        handoverEntry("example.lazurio.io", freePort()),
-      ),
-    });
-    const own = await launchpad("hosted-personal", machine, () =>
-      delivered(v1, off),
-    );
-    const read = await own.tools();
-    expect(read.organizationSettings).toBeUndefined();
-    expect(read.tools.find((tool) => tool.name === "composio")).toMatchObject({
-      enabled: true,
-    });
-    expect(
-      read.tools.find((tool) => tool.name === "composio")?.organization,
-    ).toBeUndefined();
-    const page = await fetch(`${own.base}/`, { headers: own.valid });
-    await page.text();
-    await Bun.sleep(100);
-    expect(own.relay.requests).toEqual([]);
-  },
-);
+test("opening the page asks the Organization's settings", async () => {
+  const work = await launchpad(
+    "hosted-organization-personal",
+    organizationWithRelay(freePort()),
+    () => delivered(v1, off),
+  );
+  const page = await fetch(`${work.base}/`, { headers: work.valid });
+  expect(page.status).toBe(200);
+  await page.text();
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    if (work.relay.requests.length > 0) break;
+    await Bun.sleep(20);
+  }
+  expect(work.relay.requests[0]?.path).toBe("/organization/settings");
+});
+
+test("a personal Environment asks nothing, whatever its handover names", async () => {
+  const machine = binding({
+    ...personal,
+    entry: withEnvironmentRelay(
+      handoverEntry("example.lazurio.io", freePort()),
+    ),
+  });
+  const own = await launchpad("hosted-personal", machine, () =>
+    delivered(v1, off),
+  );
+  const read = await own.tools();
+  expect(read.organizationSettings).toBeUndefined();
+  expect(read.tools.find((tool) => tool.name === "composio")).toMatchObject({
+    enabled: true,
+  });
+  expect(
+    read.tools.find((tool) => tool.name === "composio")?.organization,
+  ).toBeUndefined();
+  const page = await fetch(`${own.base}/`, { headers: own.valid });
+  await page.text();
+  await Bun.sleep(100);
+  expect(own.relay.requests).toEqual([]);
+});

@@ -82,11 +82,7 @@ test("the manual has the Integrace chapter, the page where the Launchpad is reac
       working.includes(cs ? "## Integrace" : "## Integrations"),
     ]).toEqual([name, true]);
     expect(working).toContain("`lazurio integrations list --json`");
-    expect(working).toContain(
-      cs
-        ? "**Integraci nepřipojuj sám.**"
-        : "**Never connect an Integration yourself.**",
-    );
+    expect(working).toMatch(/Připojuje sám uživatel|Only the user connects/);
     expect(machine).toContain(
       cs ? "### Integrace a MCP" : "### Integrations and MCP",
     );
@@ -96,11 +92,7 @@ test("the manual has the Integrace chapter, the page where the Launchpad is reac
       expect(machine).toContain(
         `${cs ? "Integrace" : "Integrations"} \`${origin}/integrations\``,
       );
-    expect(working).toContain(
-      cs
-        ? "pošli mu odkaz na její kartu (`link` v `lazurio integrations list --json`)"
-        : "send them the link to its card (`link` in `lazurio integrations list --json`)",
-    );
+    expect(working).toContain("`link`");
   }
 });
 

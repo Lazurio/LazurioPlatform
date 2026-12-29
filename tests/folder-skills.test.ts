@@ -731,160 +731,142 @@ async function expectCurrent(folder: string) {
   expect(Object.keys(manifest.outputs)).toEqual(recordedOutputPaths(current));
 }
 
-test.skipIf(process.platform === "win32")(
-  "a new Folder carries the skills from its initialization, in owner-only directories",
-  async () => {
-    const { parent, folder } = await setup("cs");
-    try {
-      await expectCurrent(folder);
-      for (const directory of [
-        ".agents",
-        ".agents/skills",
-        ".agents/skills/new-module",
-        ".agents/skills/module-standard",
-        ".agents/skills/ui-craft",
-        ".claude",
-        ".claude/skills",
-        ".claude/skills/new-module",
-        ".claude/skills/module-standard",
-        ".claude/skills/ui-craft",
-      ])
-        expect((await lstat(join(folder, directory))).mode & 0o777).toBe(0o700);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("a new Folder carries the skills from its initialization, in owner-only directories", async () => {
+  const { parent, folder } = await setup("cs");
+  try {
+    await expectCurrent(folder);
+    for (const directory of [
+      ".agents",
+      ".agents/skills",
+      ".agents/skills/new-module",
+      ".agents/skills/module-standard",
+      ".agents/skills/ui-craft",
+      ".claude",
+      ".claude/skills",
+      ".claude/skills/new-module",
+      ".claude/skills/module-standard",
+      ".claude/skills/ui-craft",
+    ])
+      expect((await lstat(join(folder, directory))).mode & 0o777).toBe(0o700);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 for (const locale of ["cs", "en"] as const)
-  test.skipIf(process.platform === "win32")(
-    `a Folder an earlier release rendered gains the skills in ${locale} by the next refresh, and a second refresh is unchanged`,
-    async () => {
-      const { parent, folder } = await setup(locale);
-      try {
-        await renderedBeforeTheSkills(folder);
-        expect(await refreshMachineFolder(folder, machine)).toEqual({
-          code: 0,
-          result: { kind: "refreshed", revision: 2 },
-        });
-        await expectCurrent(folder);
-        expect(
-          frontmatter(await readFile(join(folder, claude), "utf8")),
-        ).toEqual(frontmatter(await readFile(join(folder, codex), "utf8")));
-        expect(await refreshMachineFolder(folder, machine)).toEqual({
-          code: 0,
-          result: { kind: "unchanged" },
-        });
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
-
-test.skipIf(process.platform === "win32")(
-  "what a harness or the person keeps in .claude/ and .agents/ stays: the upgrade writes beside it, also in a group-writable directory",
-  async () => {
-    const { parent, folder } = await setup();
+  test(`a Folder an earlier release rendered gains the skills in ${locale} by the next refresh, and a second refresh is unchanged`, async () => {
+    const { parent, folder } = await setup(locale);
     try {
       await renderedBeforeTheSkills(folder);
-      await mkdir(join(folder, ".claude"));
-      await chmod(join(folder, ".claude"), 0o775);
-      await writeFile(join(folder, ".claude", "settings.local.json"), "{}\n");
-      await mkdir(join(folder, ".agents", "skills", "my-own"), {
-        recursive: true,
-      });
-      await writeFile(
-        join(folder, ".agents", "skills", "my-own", "SKILL.md"),
-        "My own skill\n",
-      );
       expect(await refreshMachineFolder(folder, machine)).toEqual({
         code: 0,
         result: { kind: "refreshed", revision: 2 },
       });
       await expectCurrent(folder);
-      expect(
-        await readFile(join(folder, ".claude", "settings.local.json"), "utf8"),
-      ).toBe("{}\n");
-      expect(
-        await readFile(
-          join(folder, ".agents", "skills", "my-own", "SKILL.md"),
-          "utf8",
-        ),
-      ).toBe("My own skill\n");
-      expect((await lstat(join(folder, ".claude"))).mode & 0o777).toBe(0o775);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "a file of the person's at a skill's path is never replaced: the upgrade is refused by path and nothing is written",
-  async () => {
-    const { parent, folder } = await setup();
-    try {
-      await renderedBeforeTheSkills(folder);
-      await mkdir(join(folder, ".claude", "skills", "new-module"), {
-        recursive: true,
-      });
-      await writeFile(join(folder, claude), "My own notes\n", { mode: 0o600 });
-      const before = await snapshot(folder);
+      expect(frontmatter(await readFile(join(folder, claude), "utf8"))).toEqual(
+        frontmatter(await readFile(join(folder, codex), "utf8")),
+      );
       expect(await refreshMachineFolder(folder, machine)).toEqual({
-        code: 2,
-        result: { kind: "blocked", reason: "unowned-file", path: claude },
+        code: 0,
+        result: { kind: "unchanged" },
       });
-      expect(await snapshot(folder)).toEqual(before);
-      await expect(lstat(join(folder, ".agents"))).rejects.toThrow();
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
-  },
-);
+  });
 
-test.skipIf(process.platform === "win32")(
-  "a symlinked .claude/ is never followed: the upgrade is refused as an unsafe path and nothing is written",
-  async () => {
-    const { parent, folder } = await setup();
-    try {
-      await renderedBeforeTheSkills(folder);
-      const elsewhere = join(parent, "elsewhere");
-      await mkdir(elsewhere, { mode: 0o700 });
-      await symlink(elsewhere, join(folder, ".claude"));
-      const before = await snapshot(folder);
-      expect(await refreshMachineFolder(folder, machine)).toEqual({
-        code: 2,
-        result: { kind: "blocked", reason: "unsafe-path", path: claude },
-      });
-      expect(await snapshot(folder)).toEqual(before);
-      await expect(lstat(join(elsewhere, "skills"))).rejects.toThrow();
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("what a harness or the person keeps in .claude/ and .agents/ stays: the upgrade writes beside it, also in a group-writable directory", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    await mkdir(join(folder, ".claude"));
+    await chmod(join(folder, ".claude"), 0o775);
+    await writeFile(join(folder, ".claude", "settings.local.json"), "{}\n");
+    await mkdir(join(folder, ".agents", "skills", "my-own"), {
+      recursive: true,
+    });
+    await writeFile(
+      join(folder, ".agents", "skills", "my-own", "SKILL.md"),
+      "My own skill\n",
+    );
+    expect(await refreshMachineFolder(folder, machine)).toEqual({
+      code: 0,
+      result: { kind: "refreshed", revision: 2 },
+    });
+    await expectCurrent(folder);
+    expect(
+      await readFile(join(folder, ".claude", "settings.local.json"), "utf8"),
+    ).toBe("{}\n");
+    expect(
+      await readFile(
+        join(folder, ".agents", "skills", "my-own", "SKILL.md"),
+        "utf8",
+      ),
+    ).toBe("My own skill\n");
+    expect((await lstat(join(folder, ".claude"))).mode & 0o777).toBe(0o775);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test("a file of the person's at a skill's path is never replaced: the upgrade is refused by path and nothing is written", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    await mkdir(join(folder, ".claude", "skills", "new-module"), {
+      recursive: true,
+    });
+    await writeFile(join(folder, claude), "My own notes\n", { mode: 0o600 });
+    const before = await snapshot(folder);
+    expect(await refreshMachineFolder(folder, machine)).toEqual({
+      code: 2,
+      result: { kind: "blocked", reason: "unowned-file", path: claude },
+    });
+    expect(await snapshot(folder)).toEqual(before);
+    await expect(lstat(join(folder, ".agents"))).rejects.toThrow();
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test("a symlinked .claude/ is never followed: the upgrade is refused as an unsafe path and nothing is written", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    const elsewhere = join(parent, "elsewhere");
+    await mkdir(elsewhere, { mode: 0o700 });
+    await symlink(elsewhere, join(folder, ".claude"));
+    const before = await snapshot(folder);
+    expect(await refreshMachineFolder(folder, machine)).toEqual({
+      code: 2,
+      result: { kind: "blocked", reason: "unsafe-path", path: claude },
+    });
+    expect(await snapshot(folder)).toEqual(before);
+    await expect(lstat(join(elsewhere, "skills"))).rejects.toThrow();
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 for (const stop of ["prepared", "applied"] as const)
-  test.skipIf(process.platform === "win32")(
-    `an upgrade that creates the skills, interrupted after ${stop}, completes by profile-resume`,
-    async () => {
-      const { parent, folder } = await setup();
-      try {
-        await renderedBeforeTheSkills(folder);
-        await expect(
-          refreshFolder(folder, machine, async (step) => {
-            if (step === stop) throw new Error("interrupted");
-          }),
-        ).rejects.toThrow("interrupted");
-        expect(await resumeProfileUpdate(folder, 2)).toEqual({
-          kind: "recovered",
-          revision: 2,
-        });
-        await expectCurrent(folder);
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
+  test(`an upgrade that creates the skills, interrupted after ${stop}, completes by profile-resume`, async () => {
+    const { parent, folder } = await setup();
+    try {
+      await renderedBeforeTheSkills(folder);
+      await expect(
+        refreshFolder(folder, machine, async (step) => {
+          if (step === stop) throw new Error("interrupted");
+        }),
+      ).rejects.toThrow("interrupted");
+      expect(await resumeProfileUpdate(folder, 2)).toEqual({
+        kind: "recovered",
+        revision: 2,
+      });
+      await expectCurrent(folder);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
 
 // Prepare the upgrade under the Folder's lock, as the refresh does, and stop.
 async function prepareUpgrade(
@@ -909,46 +891,20 @@ for (const stop of [
   `renamed:${claude}`,
   "renamed:instructions.json",
 ] as const)
-  test.skipIf(process.platform === "win32")(
-    `the activation that creates the skills resumes after ${stop ?? "no interruption"}`,
-    async () => {
-      const { parent, folder } = await setup();
-      try {
-        await renderedBeforeTheSkills(folder);
-        expect((await prepareUpgrade(folder)).kind).toBe("prepared");
-        // The prepared upgrade is inspected as consistent before activation.
-        const previous = (await inspectPreparation(folder)).previousIdentities;
-        expect([previous[codex], previous[claude]]).toEqual([null, null]);
-        if (stop)
-          await expect(
-            applyPreparation(folder, async (step) => {
-              if (step === stop) throw new Error("Injected interruption");
-            }),
-          ).rejects.toThrow("Injected interruption");
-        expect(await applyPreparation(folder)).toEqual({
-          kind: "applied-journal-retained",
-          revision: 2,
-        });
-        await finalizePreparation(folder, 2);
-        await expectCurrent(folder);
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
-
-test.skipIf(process.platform === "win32")(
-  "the activation resumes when it created a skill's directories but not the file",
-  async () => {
+  test(`the activation that creates the skills resumes after ${stop ?? "no interruption"}`, async () => {
     const { parent, folder } = await setup();
     try {
       await renderedBeforeTheSkills(folder);
       expect((await prepareUpgrade(folder)).kind).toBe("prepared");
-      // An interruption between the directories and the rename.
-      await mkdir(join(folder, ".claude", "skills", "new-module"), {
-        recursive: true,
-        mode: 0o700,
-      });
+      // The prepared upgrade is inspected as consistent before activation.
+      const previous = (await inspectPreparation(folder)).previousIdentities;
+      expect([previous[codex], previous[claude]]).toEqual([null, null]);
+      if (stop)
+        await expect(
+          applyPreparation(folder, async (step) => {
+            if (step === stop) throw new Error("Injected interruption");
+          }),
+        ).rejects.toThrow("Injected interruption");
       expect(await applyPreparation(folder)).toEqual({
         kind: "applied-journal-retained",
         revision: 2,
@@ -958,39 +914,56 @@ test.skipIf(process.platform === "win32")(
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
-  },
-);
+  });
 
-test.skipIf(process.platform === "win32")(
-  "a file that appears at a skill's path after the upgrade was prepared stops it, and the file is kept",
-  async () => {
-    const { parent, folder } = await setup();
-    try {
-      await renderedBeforeTheSkills(folder);
-      expect((await prepareUpgrade(folder)).kind).toBe("prepared");
-      await mkdir(join(folder, ".claude", "skills", "new-module"), {
-        recursive: true,
-      });
-      await writeFile(join(folder, claude), "Written meanwhile\n", {
-        mode: 0o600,
-      });
-      await expect(inspectPreparation(folder)).rejects.toThrow(
-        "no longer matches",
-      );
-      await expect(applyPreparation(folder)).rejects.toThrow("conflicts");
-      expect(await readFile(join(folder, claude), "utf8")).toBe(
-        "Written meanwhile\n",
-      );
-      expect(
-        JSON.parse(
-          await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
-        ).schemaVersion,
-      ).toBe(2);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("the activation resumes when it created a skill's directories but not the file", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    expect((await prepareUpgrade(folder)).kind).toBe("prepared");
+    // An interruption between the directories and the rename.
+    await mkdir(join(folder, ".claude", "skills", "new-module"), {
+      recursive: true,
+      mode: 0o700,
+    });
+    expect(await applyPreparation(folder)).toEqual({
+      kind: "applied-journal-retained",
+      revision: 2,
+    });
+    await finalizePreparation(folder, 2);
+    await expectCurrent(folder);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
+
+test("a file that appears at a skill's path after the upgrade was prepared stops it, and the file is kept", async () => {
+  const { parent, folder } = await setup();
+  try {
+    await renderedBeforeTheSkills(folder);
+    expect((await prepareUpgrade(folder)).kind).toBe("prepared");
+    await mkdir(join(folder, ".claude", "skills", "new-module"), {
+      recursive: true,
+    });
+    await writeFile(join(folder, claude), "Written meanwhile\n", {
+      mode: 0o600,
+    });
+    await expect(inspectPreparation(folder)).rejects.toThrow(
+      "no longer matches",
+    );
+    await expect(applyPreparation(folder)).rejects.toThrow("conflicts");
+    expect(await readFile(join(folder, claude), "utf8")).toBe(
+      "Written meanwhile\n",
+    );
+    expect(
+      JSON.parse(
+        await readFile(join(folder, ".lazurio", "instructions.json"), "utf8"),
+      ).schemaVersion,
+    ).toBe(2);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 for (const stop of [
   "before",
@@ -999,34 +972,31 @@ for (const stop of [
   "instructions",
   "manual",
 ] as const)
-  test.skipIf(process.platform === "win32")(
-    `an upgrade interrupted while staging at ${stop} is retired without writing the skills, and the next refresh creates them`,
-    async () => {
-      const { parent, folder } = await setup();
-      try {
-        await renderedBeforeTheSkills(folder);
-        const before = await snapshot(folder);
-        await expect(
-          prepareUpgrade(folder, async (step) => {
-            if (step === stop) throw new Error("Interrupted");
-          }),
-        ).rejects.toThrow("Interrupted");
-        expect(
-          (await retireIncompletePreparation(folder, 1, "c".repeat(32))).kind,
-        ).toBe("incomplete-preparation-retained");
-        expect(await snapshot(folder)).toEqual(before);
-        await expect(lstat(join(folder, ".agents"))).rejects.toThrow();
-        await expect(lstat(join(folder, ".claude"))).rejects.toThrow();
-        expect(await refreshMachineFolder(folder, machine)).toEqual({
-          code: 0,
-          result: { kind: "refreshed", revision: 2 },
-        });
-        await expectCurrent(folder);
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-  );
+  test(`an upgrade interrupted while staging at ${stop} is retired without writing the skills, and the next refresh creates them`, async () => {
+    const { parent, folder } = await setup();
+    try {
+      await renderedBeforeTheSkills(folder);
+      const before = await snapshot(folder);
+      await expect(
+        prepareUpgrade(folder, async (step) => {
+          if (step === stop) throw new Error("Interrupted");
+        }),
+      ).rejects.toThrow("Interrupted");
+      expect(
+        (await retireIncompletePreparation(folder, 1, "c".repeat(32))).kind,
+      ).toBe("incomplete-preparation-retained");
+      expect(await snapshot(folder)).toEqual(before);
+      await expect(lstat(join(folder, ".agents"))).rejects.toThrow();
+      await expect(lstat(join(folder, ".claude"))).rejects.toThrow();
+      expect(await refreshMachineFolder(folder, machine)).toEqual({
+        code: 0,
+        result: { kind: "refreshed", revision: 2 },
+      });
+      await expectCurrent(folder);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  });
 
 // The two skills from the Lazurio Root (decision F14, addendum of
 // 2026-11-01): on every preset and in both locales the same bytes for both

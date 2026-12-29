@@ -41,8 +41,6 @@ import {
 // `lazurio vault` (decisions F43, F53): what an agent's shell gets, what it
 // reads when there is nothing to get, and the commands over the same core.
 
-const posix = process.platform !== "win32";
-
 async function world() {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-cli-")));
   const home = join(parent, "home");
@@ -92,7 +90,6 @@ test("the exports are single-quoted shell words that eval back exactly", () => {
     LAZURIO_VAULT_COLLECTION_ID: collectionId,
   });
   expect(exports.split("\n")).toHaveLength(4);
-  if (!posix) return;
   const evaluated = spawnSync(
     "/bin/sh",
     [
@@ -106,118 +103,114 @@ test("the exports are single-quoted shell words that eval back exactly", () => {
   expect(evaluated.stdout).toBe(`${value}|${collectionId}`);
 });
 
-test.skipIf(!posix)(
-  "vault env prints the exports alone, or one line on stderr and nothing on stdout",
-  async () => {
-    const w = await world();
-    try {
-      // Not set up: a refusal an agent can read, exit 2, no stdout.
-      const refused = await runVaultCommand(["env"], w.context);
-      expect(refused.code).toBe(2);
-      expect(refused.stdout).toBeUndefined();
-      expect(refused.stderr?.split("\n")).toHaveLength(1);
-      expect(refused.stderr).toContain("not set up yet");
-      expect(refused.stderr).toContain("lazurio vault status");
+test("vault env prints the exports alone, or one line on stderr and nothing on stdout", async () => {
+  const w = await world();
+  try {
+    // Not set up: a refusal an agent can read, exit 2, no stdout.
+    const refused = await runVaultCommand(["env"], w.context);
+    expect(refused.code).toBe(2);
+    expect(refused.stdout).toBeUndefined();
+    expect(refused.stderr?.split("\n")).toHaveLength(1);
+    expect(refused.stderr).toContain("not set up yet");
+    expect(refused.stderr).toContain("lazurio vault status");
 
-      // Not allowed by the network yet: exit 2, waiting for a person.
-      const notAllowed = await runVaultCommand(["setup"], w.context);
-      expect(notAllowed.code).toBe(2);
-      expect(notAllowed.stdout).toContain("Not allowed yet");
+    // Not allowed by the network yet: exit 2, waiting for a person.
+    const notAllowed = await runVaultCommand(["setup"], w.context);
+    expect(notAllowed.code).toBe(2);
+    expect(notAllowed.stdout).toContain("Not allowed yet");
 
-      // An agent sets it up (what the Launchpad does at its start).
-      w.vault.allow(ownAccount);
-      w.progress.length = 0;
-      const setup = await runVaultCommand(["setup"], w.context);
-      expect(setup.code).toBe(0);
-      const record = await readRecord(w.paths);
-      expect(setup.stdout).toBe(
-        `Connected: this Environment's own vault "${vaultName}", ${ownAccount} in ${vaultOrigin}; it holds 0 items. Open it at ${vaultOrigin}/#/vault?organizationId=${record.organizationId}.`,
-      );
-      expect(w.progress).toEqual([
-        "Installing the pinned Bitwarden CLI…",
-        "Registering the account…",
-        "Setting up the Environment's vault…",
-        "Signing in…",
-      ]);
-      const status = await runVaultCommand(["status", "--json"], w.context);
-      expect(status.code).toBe(0);
-      expect(JSON.parse(status.stdout ?? "")).toMatchObject({
-        kind: "vault-status",
-        state: "connected",
-        origin: "own",
+    // An agent sets it up (what the Launchpad does at its start).
+    w.vault.allow(ownAccount);
+    w.progress.length = 0;
+    const setup = await runVaultCommand(["setup"], w.context);
+    expect(setup.code).toBe(0);
+    const record = await readRecord(w.paths);
+    expect(setup.stdout).toBe(
+      `Connected: this Environment's own vault "${vaultName}", ${ownAccount} in ${vaultOrigin}; it holds 0 items. Open it at ${vaultOrigin}/#/vault?organizationId=${record.organizationId}.`,
+    );
+    expect(w.progress).toEqual([
+      "Installing the pinned Bitwarden CLI…",
+      "Registering the account…",
+      "Setting up the Environment's vault…",
+      "Signing in…",
+    ]);
+    const status = await runVaultCommand(["status", "--json"], w.context);
+    expect(status.code).toBe(0);
+    expect(JSON.parse(status.stdout ?? "")).toMatchObject({
+      kind: "vault-status",
+      state: "connected",
+      origin: "own",
+      organizationId: record.organizationId,
+      collectionId: record.collectionId,
+    });
+    const refreshed = await runVaultCommand(["refresh", "--json"], w.context);
+    expect(refreshed.code).toBe(0);
+    expect(JSON.parse(refreshed.stdout ?? "")).toMatchObject({
+      state: "connected",
+    });
+
+    const env = await runVaultCommand(["env"], w.context);
+    expect(env.code).toBe(0);
+    expect(env.stderr).toBeUndefined();
+    const session = await readSession(w.paths);
+    expect(env.stdout).toBe(
+      [
+        `export BITWARDENCLI_APPDATA_DIR='${w.paths.data}'`,
+        `export BW_SESSION='${session}'`,
+        `export LAZURIO_VAULT_ORGANIZATION_ID='${record.organizationId}'`,
+        `export LAZURIO_VAULT_COLLECTION_ID='${record.collectionId}'`,
+      ].join("\n"),
+    );
+    const json = await runVaultCommand(["env", "--json"], w.context);
+    expect(JSON.parse(json.stdout ?? "")).toEqual({
+      kind: "vault-env",
+      env: {
+        BITWARDENCLI_APPDATA_DIR: w.paths.data,
+        BW_SESSION: session,
+        LAZURIO_VAULT_ORGANIZATION_ID: record.organizationId,
+        LAZURIO_VAULT_COLLECTION_ID: record.collectionId,
+      },
+    });
+    // The status never carries a secret.
+    expect(status.stdout).not.toContain(session ?? "?");
+    // An agent's `bw` after eval: the pinned one, with the session, sees
+    // the vault's collection Agenti.
+    const shell = spawnSync(
+      "/bin/sh",
+      [
+        "-c",
+        'eval "$1"; PATH="$2:$PATH"; bw list collections',
+        "sh",
+        env.stdout ?? "",
+        join(w.home, ".local", "bin"),
+      ],
+      { encoding: "utf8", env: { HOME: w.home, PATH: "/usr/bin:/bin" } },
+    );
+    expect(JSON.parse(shell.stdout)).toEqual([
+      expect.objectContaining({
+        id: record.collectionId,
         organizationId: record.organizationId,
-        collectionId: record.collectionId,
-      });
-      const refreshed = await runVaultCommand(["refresh", "--json"], w.context);
-      expect(refreshed.code).toBe(0);
-      expect(JSON.parse(refreshed.stdout ?? "")).toMatchObject({
-        state: "connected",
-      });
-
-      const env = await runVaultCommand(["env"], w.context);
-      expect(env.code).toBe(0);
-      expect(env.stderr).toBeUndefined();
-      const session = await readSession(w.paths);
-      expect(env.stdout).toBe(
-        [
-          `export BITWARDENCLI_APPDATA_DIR='${w.paths.data}'`,
-          `export BW_SESSION='${session}'`,
-          `export LAZURIO_VAULT_ORGANIZATION_ID='${record.organizationId}'`,
-          `export LAZURIO_VAULT_COLLECTION_ID='${record.collectionId}'`,
-        ].join("\n"),
-      );
-      const json = await runVaultCommand(["env", "--json"], w.context);
-      expect(JSON.parse(json.stdout ?? "")).toEqual({
-        kind: "vault-env",
-        env: {
-          BITWARDENCLI_APPDATA_DIR: w.paths.data,
-          BW_SESSION: session,
-          LAZURIO_VAULT_ORGANIZATION_ID: record.organizationId,
-          LAZURIO_VAULT_COLLECTION_ID: record.collectionId,
-        },
-      });
-      // The status never carries a secret.
-      expect(status.stdout).not.toContain(session ?? "?");
-      // An agent's `bw` after eval: the pinned one, with the session, sees
-      // the vault's collection Agenti.
-      const shell = spawnSync(
-        "/bin/sh",
-        [
-          "-c",
-          'eval "$1"; PATH="$2:$PATH"; bw list collections',
-          "sh",
-          env.stdout ?? "",
-          join(w.home, ".local", "bin"),
-        ],
-        { encoding: "utf8", env: { HOME: w.home, PATH: "/usr/bin:/bin" } },
-      );
-      expect(JSON.parse(shell.stdout)).toEqual([
-        expect.objectContaining({
-          id: record.collectionId,
-          organizationId: record.organizationId,
-          name: "Agenti",
-        }),
-      ]);
-      // Without eval the wrapper still uses this Environment's data, which
-      // says locked instead of reaching a default profile.
-      const bare = spawnSync(
-        "/bin/sh",
-        [
-          "-c",
-          'PATH="$1:$PATH"; bw list collections',
-          "sh",
-          join(w.home, ".local", "bin"),
-        ],
-        { encoding: "utf8", env: { HOME: w.home, PATH: "/usr/bin:/bin" } },
-      );
-      expect(bare.status).not.toBe(0);
-      expect(bare.stderr).toContain("Vault is locked.");
-    } finally {
-      await w.close();
-    }
-  },
-  60_000,
-);
+        name: "Agenti",
+      }),
+    ]);
+    // Without eval the wrapper still uses this Environment's data, which
+    // says locked instead of reaching a default profile.
+    const bare = spawnSync(
+      "/bin/sh",
+      [
+        "-c",
+        'PATH="$1:$PATH"; bw list collections',
+        "sh",
+        join(w.home, ".local", "bin"),
+      ],
+      { encoding: "utf8", env: { HOME: w.home, PATH: "/usr/bin:/bin" } },
+    );
+    expect(bare.status).not.toBe(0);
+    expect(bare.stderr).toContain("Vault is locked.");
+  } finally {
+    await w.close();
+  }
+}, 60_000);
 
 test("the status in words names what is missing and never a secret", () => {
   const facts = {
@@ -300,48 +293,45 @@ test("the status in words names what is missing and never a secret", () => {
   ).toContain("disconnect it");
 });
 
-test.skipIf(!posix)(
-  "setup on a personal Environment waiting for its person runs nothing and waits for them (exit 2)",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-cli-")));
-    try {
-      const context: VaultCliContext = {
-        identity: embeddedIdentity(),
+test("setup on a personal Environment waiting for its person runs nothing and waits for them (exit 2)", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-cli-")));
+  try {
+    const context: VaultCliContext = {
+      identity: embeddedIdentity(),
+      platform: "linux",
+      env: {},
+      executable: process.execPath,
+      host: {
+        context: async () => ({
+          kind: "needs-connection",
+          name: "Osobní example",
+        }),
+        directory: () => join(parent, "never"),
+        connection: join(parent, "never"),
+        base: join(parent, "never"),
+        bin: join(parent, "never"),
+        home: parent,
+        path: undefined,
         platform: "linux",
-        env: {},
-        executable: process.execPath,
-        host: {
-          context: async () => ({
-            kind: "needs-connection",
-            name: "Osobní example",
-          }),
-          directory: () => join(parent, "never"),
-          connection: join(parent, "never"),
-          base: join(parent, "never"),
-          bin: join(parent, "never"),
-          home: parent,
-          path: undefined,
-          platform: "linux",
-          arch: "x64",
-          run: async () => {
-            throw new Error("nothing may run");
-          },
+        arch: "x64",
+        run: async () => {
+          throw new Error("nothing may run");
         },
-      };
-      const setup = await runVaultCommand(["setup", "--json"], context);
-      expect(setup.code).toBe(2);
-      expect(JSON.parse(setup.stdout ?? "")).toEqual({
-        kind: "vault-status",
-        state: "needs-connection",
-      });
-      const env = await runVaultCommand(["env"], context);
-      expect(env.code).toBe(2);
-      expect(env.stdout).toBeUndefined();
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+      },
+    };
+    const setup = await runVaultCommand(["setup", "--json"], context);
+    expect(setup.code).toBe(2);
+    expect(JSON.parse(setup.stdout ?? "")).toEqual({
+      kind: "vault-status",
+      state: "needs-connection",
+    });
+    const env = await runVaultCommand(["env"], context);
+    expect(env.code).toBe(2);
+    expect(env.stdout).toBeUndefined();
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 test("a wrong invocation is a usage error with the help", async () => {
   const context: VaultCliContext = {
@@ -386,58 +376,53 @@ test("a wrong invocation is a usage error with the help", async () => {
   });
 });
 
-test.skipIf(!posix)(
-  "a version probe of bw gets a data directory of its own, and F19's commands send to the vault's",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "vault-probe-")),
+test("a version probe of bw gets a data directory of its own, and F19's commands send to the vault's", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-probe-")));
+  try {
+    const bin = join(parent, "bin");
+    await mkdir(bin);
+    // A bw that records where it would write its data file.
+    await writeFile(
+      join(bin, "bw"),
+      `#!/bin/sh\necho "$BITWARDENCLI_APPDATA_DIR" > "${join(parent, "seen")}"\necho 2026.7.0\n`,
+      { mode: 0o755 },
     );
-    try {
-      const bin = join(parent, "bin");
-      await mkdir(bin);
-      // A bw that records where it would write its data file.
-      await writeFile(
-        join(bin, "bw"),
-        `#!/bin/sh\necho "$BITWARDENCLI_APPDATA_DIR" > "${join(parent, "seen")}"\necho 2026.7.0\n`,
-        { mode: 0o755 },
-      );
-      const entry = findTool("bitwarden");
-      if (entry === undefined) throw new Error("Expected the vault tool");
-      const status = await toolsStatus({
-        path: bin,
-        home: join(parent, "home"),
-        run: runTool,
-        catalog: [entry],
+    const entry = findTool("bitwarden");
+    if (entry === undefined) throw new Error("Expected the vault tool");
+    const status = await toolsStatus({
+      path: bin,
+      home: join(parent, "home"),
+      run: runTool,
+      catalog: [entry],
+    });
+    expect(status.tools[0]).toMatchObject({
+      name: "bitwarden",
+      installed: true,
+      version: "2026.7.0",
+    });
+    const seen = (await readFile(join(parent, "seen"), "utf8")).trim();
+    expect(seen.startsWith(tmpdir()) || seen.startsWith("/tmp")).toBe(true);
+    expect(seen).not.toContain(join(parent, "home"));
+    // Removed after the probe.
+    expect(await stat(seen).catch(() => null)).toBeNull();
+    // The curated install and sign-in of F19 point to the vault's flow.
+    for (const command of ["install", "login", "logout"]) {
+      const refused = await runToolsCommand([command, "bitwarden", "--json"], {
+        env: { HOME: join(parent, "home"), PATH: bin },
+        platform: "linux",
       });
-      expect(status.tools[0]).toMatchObject({
-        name: "bitwarden",
-        installed: true,
-        version: "2026.7.0",
+      expect(refused.code).toBe(2);
+      expect(refused.result).toEqual({
+        kind: "blocked",
+        reason: "setup-vault",
+        tool: "bitwarden",
+        command: "lazurio vault setup",
       });
-      const seen = (await readFile(join(parent, "seen"), "utf8")).trim();
-      expect(seen.startsWith(tmpdir()) || seen.startsWith("/tmp")).toBe(true);
-      expect(seen).not.toContain(join(parent, "home"));
-      // Removed after the probe.
-      expect(await stat(seen).catch(() => null)).toBeNull();
-      // The curated install and sign-in of F19 point to the vault's flow.
-      for (const command of ["install", "login", "logout"]) {
-        const refused = await runToolsCommand(
-          [command, "bitwarden", "--json"],
-          { env: { HOME: join(parent, "home"), PATH: bin }, platform: "linux" },
-        );
-        expect(refused.code).toBe(2);
-        expect(refused.result).toEqual({
-          kind: "blocked",
-          reason: "setup-vault",
-          tool: "bitwarden",
-          command: "lazurio vault setup",
-        });
-      }
-    } finally {
-      await rm(parent, { recursive: true, force: true });
     }
-  },
-);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 test("the agents' texts of the vault name a personal Environment's own Bitwarden and leave its credentials with its person", () => {
   const activation = findTool("bitwarden")?.activation;

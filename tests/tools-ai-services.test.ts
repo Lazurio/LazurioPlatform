@@ -138,185 +138,175 @@ test("T3 Code's answers are read field by field", () => {
   ).toBeUndefined();
 });
 
-test.skipIf(process.platform === "win32")(
-  "T3 Code is asked to turn the signed-in providers on and read them again, only where it can",
-  async () => {
-    const scratch = await home();
-    try {
-      const input = {
-        providers: ["claude", "codex"] as const,
-        path: scratch.path,
-        home: scratch.directory,
-        platform: process.platform,
-      };
-      // Contract version 1 with the refresh: asked, in the CLIs' order.
-      const asked = runner((command) =>
-        command[2] === "capabilities"
-          ? ok(capabilities(true))
-          : ok(`${refreshed}\n`),
+test("T3 Code is asked to turn the signed-in providers on and read them again, only where it can", async () => {
+  const scratch = await home();
+  try {
+    const input = {
+      providers: ["claude", "codex"] as const,
+      path: scratch.path,
+      home: scratch.directory,
+      platform: process.platform,
+    };
+    // Contract version 1 with the refresh: asked, in the CLIs' order.
+    const asked = runner((command) =>
+      command[2] === "capabilities"
+        ? ok(capabilities(true))
+        : ok(`${refreshed}\n`),
+    );
+    expect(await refreshT3Providers({ ...input, run: asked.run })).toEqual({
+      state: "refreshed",
+      providers: t3ProvidersAnswer(refreshed) ?? [],
+    });
+    expect(asked.calls.map((call) => call.command)).toEqual([
+      [join(scratch.bin, "t3"), "lazurio", "capabilities"],
+      [
+        join(scratch.bin, "t3"),
+        "lazurio",
+        "providers",
+        "--base-dir",
+        join(scratch.directory, ".t3"),
+        '{"providers":["codex","claude"],"enable":true}',
+      ],
+    ]);
+    expect(asked.calls[1]?.env).toEqual({
+      HOME: scratch.directory,
+      PATH: scratch.path,
+    });
+    // An older T3 Code: not asked; it reads the sign-in at its own check.
+    const older = runner(() => ok(capabilities(false)));
+    expect(await refreshT3Providers({ ...input, run: older.run })).toEqual({
+      state: "not-supported",
+    });
+    expect(older.calls).toHaveLength(1);
+    // An instance under the default ID that runs another driver: a clear
+    // failure, nothing turned on.
+    const mismatch = runner((command) =>
+      command[2] === "capabilities"
+        ? ok(capabilities(true))
+        : failed(
+            'The live T3 service refused the provider refresh (409): {"error":"driver-mismatch","mismatches":[{"provider":"codex","instanceId":"codex","driver":"claudeAgent"}]}',
+          ),
+    );
+    expect(await refreshT3Providers({ ...input, run: mismatch.run })).toEqual({
+      state: "driver-mismatch",
+      mismatches: [
+        { provider: "codex", instanceId: "codex", driver: "claudeAgent" },
+      ],
+    });
+    for (const [answer, reason] of [
+      [
+        failed("The T3 service must be running. Nothing was changed."),
+        "not-running",
+      ],
+      [
+        failed("The live T3 service refused the provider refresh (403): {}"),
+        "refused",
+      ],
+      [ok("garbage"), "unreadable"],
+      ["timeout", "timeout"],
+    ] as const) {
+      const other = runner((command) =>
+        command[2] === "capabilities" ? ok(capabilities(true)) : answer,
       );
-      expect(await refreshT3Providers({ ...input, run: asked.run })).toEqual({
-        state: "refreshed",
-        providers: t3ProvidersAnswer(refreshed) ?? [],
+      expect(await refreshT3Providers({ ...input, run: other.run })).toEqual({
+        state: "failed",
+        reason,
       });
-      expect(asked.calls.map((call) => call.command)).toEqual([
-        [join(scratch.bin, "t3"), "lazurio", "capabilities"],
-        [
-          join(scratch.bin, "t3"),
-          "lazurio",
-          "providers",
-          "--base-dir",
-          join(scratch.directory, ".t3"),
-          '{"providers":["codex","claude"],"enable":true}',
-        ],
-      ]);
-      expect(asked.calls[1]?.env).toEqual({
-        HOME: scratch.directory,
-        PATH: scratch.path,
-      });
-      // An older T3 Code: not asked; it reads the sign-in at its own check.
-      const older = runner(() => ok(capabilities(false)));
-      expect(await refreshT3Providers({ ...input, run: older.run })).toEqual({
-        state: "not-supported",
-      });
-      expect(older.calls).toHaveLength(1);
-      // An instance under the default ID that runs another driver: a clear
-      // failure, nothing turned on.
-      const mismatch = runner((command) =>
-        command[2] === "capabilities"
-          ? ok(capabilities(true))
-          : failed(
-              'The live T3 service refused the provider refresh (409): {"error":"driver-mismatch","mismatches":[{"provider":"codex","instanceId":"codex","driver":"claudeAgent"}]}',
-            ),
-      );
-      expect(await refreshT3Providers({ ...input, run: mismatch.run })).toEqual(
-        {
-          state: "driver-mismatch",
-          mismatches: [
-            { provider: "codex", instanceId: "codex", driver: "claudeAgent" },
-          ],
-        },
-      );
-      for (const [answer, reason] of [
-        [
-          failed("The T3 service must be running. Nothing was changed."),
-          "not-running",
-        ],
-        [
-          failed("The live T3 service refused the provider refresh (403): {}"),
-          "refused",
-        ],
-        [ok("garbage"), "unreadable"],
-        ["timeout", "timeout"],
-      ] as const) {
-        const other = runner((command) =>
-          command[2] === "capabilities" ? ok(capabilities(true)) : answer,
-        );
-        expect(await refreshT3Providers({ ...input, run: other.run })).toEqual({
-          state: "failed",
-          reason,
-        });
-      }
-    } finally {
-      await scratch.close();
     }
-    const without = await home(false);
-    try {
-      const nothing = runner(() => ok());
-      expect(
-        await refreshT3Providers({
-          providers: ["codex"],
-          path: without.path,
-          home: without.directory,
-          run: nothing.run,
-        }),
-      ).toEqual({ state: "not-installed" });
-      expect(nothing.calls).toEqual([]);
-    } finally {
-      await without.close();
-    }
-  },
-);
+  } finally {
+    await scratch.close();
+  }
+  const without = await home(false);
+  try {
+    const nothing = runner(() => ok());
+    expect(
+      await refreshT3Providers({
+        providers: ["codex"],
+        path: without.path,
+        home: without.directory,
+        run: nothing.run,
+      }),
+    ).toEqual({ state: "not-installed" });
+    expect(nothing.calls).toEqual([]);
+  } finally {
+    await without.close();
+  }
+});
 
-test.skipIf(process.platform === "win32")(
-  "an answer without an enabled instance of each CLI asked about did not turn it on (Pablo's review of #441)",
-  async () => {
-    const scratch = await home();
-    try {
-      const answering = (providers: readonly object[]) =>
-        runner((command) =>
-          command[2] === "capabilities"
-            ? ok(capabilities(true))
-            : ok(JSON.stringify({ version: 1, providers })),
-        ).run;
-      const input = {
-        providers: ["codex", "claude"] as const,
-        path: scratch.path,
-        home: scratch.directory,
-        platform: process.platform,
-      };
-      const codex = {
-        provider: "codex",
-        instanceId: "codex",
-        enabled: true,
-        status: "ready",
-        auth: "authenticated",
-      };
-      // No matching instance in T3's registry: an empty list.
-      expect(
-        await refreshT3Providers({ ...input, run: answering([]) }),
-      ).toEqual({
-        state: "failed",
-        reason: "not-enabled",
-        providers: ["codex", "claude"],
-      });
-      // Claude's instance still off after the request to turn it on.
-      expect(
-        await refreshT3Providers({
-          ...input,
-          run: answering([
-            codex,
-            {
-              provider: "claude",
-              instanceId: "claudeAgent",
-              enabled: false,
-              status: "disabled",
-              auth: "unknown",
-            },
-          ]),
-        }),
-      ).toEqual({
-        state: "failed",
-        reason: "not-enabled",
-        providers: ["claude"],
-      });
-      // Claude not in the answer at all.
-      expect(
-        await refreshT3Providers({ ...input, run: answering([codex]) }),
-      ).toEqual({
-        state: "failed",
-        reason: "not-enabled",
-        providers: ["claude"],
-      });
-      // Turned on and still being checked right after it: that is turned on.
-      const checking = {
-        provider: "claude",
-        instanceId: "claudeAgent",
-        enabled: true,
-        status: "warning",
-        auth: "unknown",
-      };
-      expect(
-        await refreshT3Providers({
-          ...input,
-          run: answering([codex, checking]),
-        }),
-      ).toEqual({ state: "refreshed", providers: [codex, checking] });
-    } finally {
-      await scratch.close();
-    }
-  },
-);
+test("an answer without an enabled instance of each CLI asked about did not turn it on (Pablo's review of #441)", async () => {
+  const scratch = await home();
+  try {
+    const answering = (providers: readonly object[]) =>
+      runner((command) =>
+        command[2] === "capabilities"
+          ? ok(capabilities(true))
+          : ok(JSON.stringify({ version: 1, providers })),
+      ).run;
+    const input = {
+      providers: ["codex", "claude"] as const,
+      path: scratch.path,
+      home: scratch.directory,
+      platform: process.platform,
+    };
+    const codex = {
+      provider: "codex",
+      instanceId: "codex",
+      enabled: true,
+      status: "ready",
+      auth: "authenticated",
+    };
+    // No matching instance in T3's registry: an empty list.
+    expect(await refreshT3Providers({ ...input, run: answering([]) })).toEqual({
+      state: "failed",
+      reason: "not-enabled",
+      providers: ["codex", "claude"],
+    });
+    // Claude's instance still off after the request to turn it on.
+    expect(
+      await refreshT3Providers({
+        ...input,
+        run: answering([
+          codex,
+          {
+            provider: "claude",
+            instanceId: "claudeAgent",
+            enabled: false,
+            status: "disabled",
+            auth: "unknown",
+          },
+        ]),
+      }),
+    ).toEqual({
+      state: "failed",
+      reason: "not-enabled",
+      providers: ["claude"],
+    });
+    // Claude not in the answer at all.
+    expect(
+      await refreshT3Providers({ ...input, run: answering([codex]) }),
+    ).toEqual({
+      state: "failed",
+      reason: "not-enabled",
+      providers: ["claude"],
+    });
+    // Turned on and still being checked right after it: that is turned on.
+    const checking = {
+      provider: "claude",
+      instanceId: "claudeAgent",
+      enabled: true,
+      status: "warning",
+      auth: "unknown",
+    };
+    expect(
+      await refreshT3Providers({
+        ...input,
+        run: answering([codex, checking]),
+      }),
+    ).toEqual({ state: "refreshed", providers: [codex, checking] });
+  } finally {
+    await scratch.close();
+  }
+});
 
 test("the Codex app-server is restarted through Lazurio's own unit, and nowhere else", async () => {
   const scratch = await home(false);

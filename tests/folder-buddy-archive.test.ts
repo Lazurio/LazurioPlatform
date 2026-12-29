@@ -26,8 +26,6 @@ import personal from "./fixtures/machine-context-personal.json";
 // Folder: initialization, a refresh and the writer itself leave everything
 // there byte for byte, with its modes.
 
-const posix = test.skipIf(process.platform === "win32");
-
 const noChoices = {
   preset: undefined,
   locale: "cs",
@@ -74,69 +72,64 @@ async function snapshot(root: string): Promise<Record<string, string>> {
   return out;
 }
 
-posix(
-  "initialization, a refresh and the writer of Buddy's folder leave ~/Buddy/archiv/ untouched",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "buddy-archiv-")),
+test("initialization, a refresh and the writer of Buddy's folder leave ~/Buddy/archiv/ untouched", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "buddy-archiv-")));
+  try {
+    const folder = join(parent, "Lazurio");
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+    // An archive already there before Lazurio first writes the folder.
+    const archive = join(parent, "Buddy", "archiv");
+    const one = join(archive, "older-20261118T090807Z");
+    await mkdir(join(one, "attachments"), { recursive: true, mode: 0o700 });
+    await writeFile(join(one, "manifest.json"), "{}\n", { mode: 0o600 });
+    await writeFile(join(one, "records.jsonl"), '{"id":"x"}\n', {
+      mode: 0o600,
+    });
+    await writeFile(join(one, "attachments", "abc-AGENTS.md"), "bytes", {
+      mode: 0o600,
+    });
+    // Papers beside the conversations: a list and a copied subfolder.
+    await writeFile(join(archive, "tasks-20261118T090807Z.md"), "- one\n", {
+      mode: 0o600,
+    });
+    const papers = join(archive, "papers-20261118T090807Z");
+    await mkdir(papers, { mode: 0o700 });
+    await writeFile(join(papers, "jobs.json"), "[]\n", { mode: 0o600 });
+    await writeFile(join(archive, "AGENTS.md"), "not Lazurio's", {
+      mode: 0o644,
+    });
+    const before = await snapshot(archive);
+
+    const machine = convertedAt(parent);
+    expect(
+      (await initializeMachineFolder(folder, machine, noChoices)).code,
+    ).toBe(0);
+    expect(await snapshot(archive)).toEqual(before);
+    expect((await stat(join(parent, "Buddy", "AGENTS.md"))).isFile()).toBe(
+      true,
     );
-    try {
-      const folder = join(parent, "Lazurio");
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-      // An archive already there before Lazurio first writes the folder.
-      const archive = join(parent, "Buddy", "archiv");
-      const one = join(archive, "older-20261118T090807Z");
-      await mkdir(join(one, "attachments"), { recursive: true, mode: 0o700 });
-      await writeFile(join(one, "manifest.json"), "{}\n", { mode: 0o600 });
-      await writeFile(join(one, "records.jsonl"), '{"id":"x"}\n', {
-        mode: 0o600,
-      });
-      await writeFile(join(one, "attachments", "abc-AGENTS.md"), "bytes", {
-        mode: 0o600,
-      });
-      // Papers beside the conversations: a list and a copied subfolder.
-      await writeFile(join(archive, "tasks-20261118T090807Z.md"), "- one\n", {
-        mode: 0o600,
-      });
-      const papers = join(archive, "papers-20261118T090807Z");
-      await mkdir(papers, { mode: 0o700 });
-      await writeFile(join(papers, "jobs.json"), "[]\n", { mode: 0o600 });
-      await writeFile(join(archive, "AGENTS.md"), "not Lazurio's", {
-        mode: 0o644,
-      });
-      const before = await snapshot(archive);
 
-      const machine = convertedAt(parent);
-      expect(
-        (await initializeMachineFolder(folder, machine, noChoices)).code,
-      ).toBe(0);
-      expect(await snapshot(archive)).toEqual(before);
-      expect((await stat(join(parent, "Buddy", "AGENTS.md"))).isFile()).toBe(
-        true,
-      );
+    // A refresh after the persona changed rewrites Buddy's own files.
+    await writePersona(
+      parent,
+      {
+        buddyName: "Bertík",
+        address: "ty",
+        user: { nominative: "Alena", accusative: "Alenu", dative: "Aleně" },
+      },
+      null,
+    );
+    expect((await refreshMachineFolder(folder, machine)).code).toBe(0);
+    expect(
+      await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
+    ).toContain("Jsi Bertík");
+    expect(await snapshot(archive)).toEqual(before);
 
-      // A refresh after the persona changed rewrites Buddy's own files.
-      await writePersona(
-        parent,
-        {
-          buddyName: "Bertík",
-          address: "ty",
-          user: { nominative: "Alena", accusative: "Alenu", dative: "Aleně" },
-        },
-        null,
-      );
-      expect((await refreshMachineFolder(folder, machine)).code).toBe(0);
-      expect(
-        await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8"),
-      ).toContain("Jsi Bertík");
-      expect(await snapshot(archive)).toEqual(before);
-
-      expect(await writeBuddyLocked(folder, async () => {})).toBeUndefined();
-      expect(await snapshot(archive)).toEqual(before);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    expect(await writeBuddyLocked(folder, async () => {})).toBeUndefined();
+    expect(await snapshot(archive)).toEqual(before);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});

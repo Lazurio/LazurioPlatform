@@ -128,90 +128,81 @@ async function tree(directory: string): Promise<Record<string, string>> {
   return files;
 }
 
-test.skipIf(process.platform === "win32")(
-  "hosted: the plain T3 Code origin, with or without --plain, even where the launcher would pair: nothing runs, nothing is written",
-  async () => {
-    const { home, bin, folder, runs, context } = await world("hosted");
-    await fakeLauncher(bin, "ok");
-    const before = await tree(home);
-    const answer = {
-      kind: "chat-link",
-      url: t3codeOrigin,
-      pairing: false,
-      reason: "t3-pairs-itself",
-    };
-    const stderr =
-      "The plain T3 Code link: T3 Code pairs the browser itself, and a browser that is already paired opens it at once.";
-    // `--plain` is accepted for compatibility and changes nothing.
-    for (const plain of [[], ["--plain"]]) {
-      const human = await runChatCommand(
-        ["link", ...plain, "--folder", folder],
-        context,
-      );
-      expect([plain, human]).toEqual([
-        plain,
-        { code: 0, stdout: t3codeOrigin, stderr },
-      ]);
-      const json = await runChatCommand(
-        ["link", ...plain, "--folder", folder, "--json"],
-        context,
-      );
-      expect([plain, json.code, JSON.parse(json.stdout ?? "")]).toEqual([
-        plain,
-        0,
-        answer,
-      ]);
-      expect(json.stderr).toBeUndefined();
-    }
-    // A launcher that would fail changes nothing either: it is never asked.
-    await fakeLauncher(bin, "fail");
-    const failing = await runChatCommand(
-      ["link", "--folder", folder, "--json"],
+test("hosted: the plain T3 Code origin, with or without --plain, even where the launcher would pair: nothing runs, nothing is written", async () => {
+  const { home, bin, folder, runs, context } = await world("hosted");
+  await fakeLauncher(bin, "ok");
+  const before = await tree(home);
+  const answer = {
+    kind: "chat-link",
+    url: t3codeOrigin,
+    pairing: false,
+    reason: "t3-pairs-itself",
+  };
+  const stderr =
+    "The plain T3 Code link: T3 Code pairs the browser itself, and a browser that is already paired opens it at once.";
+  // `--plain` is accepted for compatibility and changes nothing.
+  for (const plain of [[], ["--plain"]]) {
+    const human = await runChatCommand(
+      ["link", ...plain, "--folder", folder],
       context,
     );
-    expect([failing.code, JSON.parse(failing.stdout ?? "")]).toEqual([
+    expect([plain, human]).toEqual([
+      plain,
+      { code: 0, stdout: t3codeOrigin, stderr },
+    ]);
+    const json = await runChatCommand(
+      ["link", ...plain, "--folder", folder, "--json"],
+      context,
+    );
+    expect([plain, json.code, JSON.parse(json.stdout ?? "")]).toEqual([
+      plain,
       0,
       answer,
     ]);
-    expect(runs).toEqual([]);
-    expect(await readFile(join(bin, "t3.calls"), "utf8").catch(() => "")).toBe(
-      "",
-    );
-    expect(await tree(home)).toEqual(before);
-    // The reasons of the contract: the minting ones are retired.
-    expect([...chatLinkReasons]).toEqual(["t3-pairs-itself", "not-hosted"]);
-  },
-);
+    expect(json.stderr).toBeUndefined();
+  }
+  // A launcher that would fail changes nothing either: it is never asked.
+  await fakeLauncher(bin, "fail");
+  const failing = await runChatCommand(
+    ["link", "--folder", folder, "--json"],
+    context,
+  );
+  expect([failing.code, JSON.parse(failing.stdout ?? "")]).toEqual([0, answer]);
+  expect(runs).toEqual([]);
+  expect(await readFile(join(bin, "t3.calls"), "utf8").catch(() => "")).toBe(
+    "",
+  );
+  expect(await tree(home)).toEqual(before);
+  // The reasons of the contract: the minting ones are retired.
+  expect([...chatLinkReasons]).toEqual(["t3-pairs-itself", "not-hosted"]);
+});
 
-test.skipIf(process.platform === "win32")(
-  "workstation: no recorded entry, no link, exit 10; the launcher is never run",
-  async () => {
-    const { bin, folder, runs, context } = await world("workstation");
-    await fakeLauncher(bin, "ok");
-    const json = await runChatCommand(
-      ["link", "--folder", folder, "--json"],
-      context,
-    );
-    expect([json.code, JSON.parse(json.stdout ?? "")]).toEqual([
-      exitNotHosted,
-      { kind: "chat-link", url: null, pairing: false, reason: "not-hosted" },
-    ]);
-    expect(exitNotHosted).toBe(10);
-    const human = await runChatCommand(["link", "--folder", folder], context);
-    expect(human).toEqual({
-      code: 10,
-      stderr:
-        "No T3 Code link: this Folder has no recorded Remote Environment entry, so T3 Code runs wherever the user runs it.",
-    });
-    // No Folder at all (a workstation without a supervised unit): the same.
-    const none = await runChatCommand(["link", "--json"], context);
-    expect([none.code, JSON.parse(none.stdout ?? "").reason]).toEqual([
-      10,
-      "not-hosted",
-    ]);
-    expect(runs).toEqual([]);
-  },
-);
+test("workstation: no recorded entry, no link, exit 10; the launcher is never run", async () => {
+  const { bin, folder, runs, context } = await world("workstation");
+  await fakeLauncher(bin, "ok");
+  const json = await runChatCommand(
+    ["link", "--folder", folder, "--json"],
+    context,
+  );
+  expect([json.code, JSON.parse(json.stdout ?? "")]).toEqual([
+    exitNotHosted,
+    { kind: "chat-link", url: null, pairing: false, reason: "not-hosted" },
+  ]);
+  expect(exitNotHosted).toBe(10);
+  const human = await runChatCommand(["link", "--folder", folder], context);
+  expect(human).toEqual({
+    code: 10,
+    stderr:
+      "No T3 Code link: this Folder has no recorded Remote Environment entry, so T3 Code runs wherever the user runs it.",
+  });
+  // No Folder at all (a workstation without a supervised unit): the same.
+  const none = await runChatCommand(["link", "--json"], context);
+  expect([none.code, JSON.parse(none.stdout ?? "").reason]).toEqual([
+    10,
+    "not-hosted",
+  ]);
+  expect(runs).toEqual([]);
+});
 
 test("usage and an unreadable Folder", async () => {
   const { root: directory, context } = await world("workstation");
@@ -242,51 +233,48 @@ test("usage and an unreadable Folder", async () => {
   });
 });
 
-test.skipIf(process.platform === "win32")(
-  "lazurio chat link runs from the command line with a temporary home: the link alone on stdout",
-  async () => {
-    const { root: directory, home, bin, folder } = await world("hosted");
-    await fakeLauncher(bin, "ok");
-    const xdg = join(directory, "xdg");
-    const cli = async (...args: string[]) => {
-      const child = Bun.spawn(
-        [process.execPath, resolve("src/cli.ts"), "chat", "link", ...args],
-        {
-          // Only the fake launcher: nothing of this computer's can answer.
-          env: {
-            HOME: home,
-            PATH: bin,
-            XDG_CONFIG_HOME: join(xdg, "config"),
-            XDG_STATE_HOME: join(xdg, "state"),
-            XDG_DATA_HOME: join(xdg, "data"),
-          },
-          stdout: "pipe",
-          stderr: "pipe",
+test("lazurio chat link runs from the command line with a temporary home: the link alone on stdout", async () => {
+  const { root: directory, home, bin, folder } = await world("hosted");
+  await fakeLauncher(bin, "ok");
+  const xdg = join(directory, "xdg");
+  const cli = async (...args: string[]) => {
+    const child = Bun.spawn(
+      [process.execPath, resolve("src/cli.ts"), "chat", "link", ...args],
+      {
+        // Only the fake launcher: nothing of this computer's can answer.
+        env: {
+          HOME: home,
+          PATH: bin,
+          XDG_CONFIG_HOME: join(xdg, "config"),
+          XDG_STATE_HOME: join(xdg, "state"),
+          XDG_DATA_HOME: join(xdg, "data"),
         },
-      );
-      const [code, stdout, stderr] = await Promise.all([
-        child.exited,
-        new Response(child.stdout).text(),
-        new Response(child.stderr).text(),
-      ]);
-      return { code, stdout, stderr };
-    };
-    const human = await cli("--folder", folder);
-    expect([human.code, human.stdout]).toEqual([0, `${t3codeOrigin}\n`]);
-    expect(human.stderr).not.toContain(credential);
-    const json = await cli("--folder", folder, "--json");
-    expect(json.code).toBe(0);
-    expect(JSON.parse(json.stdout)).toEqual({
-      kind: "chat-link",
-      url: t3codeOrigin,
-      pairing: false,
-      reason: "t3-pairs-itself",
-    });
-    expect(json.stderr).toBe("");
-    const plain = await cli("--folder", folder, "--plain");
-    expect([plain.code, plain.stdout]).toEqual([0, `${t3codeOrigin}\n`]);
-    // The usage error of the real command line.
-    const usage = await cli("--folder", "relative");
-    expect([usage.code, usage.stdout]).toEqual([2, ""]);
-  },
-);
+        stdout: "pipe",
+        stderr: "pipe",
+      },
+    );
+    const [code, stdout, stderr] = await Promise.all([
+      child.exited,
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+    ]);
+    return { code, stdout, stderr };
+  };
+  const human = await cli("--folder", folder);
+  expect([human.code, human.stdout]).toEqual([0, `${t3codeOrigin}\n`]);
+  expect(human.stderr).not.toContain(credential);
+  const json = await cli("--folder", folder, "--json");
+  expect(json.code).toBe(0);
+  expect(JSON.parse(json.stdout)).toEqual({
+    kind: "chat-link",
+    url: t3codeOrigin,
+    pairing: false,
+    reason: "t3-pairs-itself",
+  });
+  expect(json.stderr).toBe("");
+  const plain = await cli("--folder", folder, "--plain");
+  expect([plain.code, plain.stdout]).toEqual([0, `${t3codeOrigin}\n`]);
+  // The usage error of the real command line.
+  const usage = await cli("--folder", "relative");
+  expect([usage.code, usage.stdout]).toEqual([2, ""]);
+});

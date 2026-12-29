@@ -11,8 +11,6 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { acquireFileLock, FileLockError } from "../src/platform/flock";
 
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
-
 async function scope(run: (root: string) => Promise<void>) {
   const root = await realpath(await mkdtemp(join(tmpdir(), "file-lock-")));
   try {
@@ -22,7 +20,7 @@ async function scope(run: (root: string) => Promise<void>) {
   }
 }
 
-posixTest("one holder at a time; a contender gets a bounded, typed busy", () =>
+test("one holder at a time; a contender gets a bounded, typed busy", () =>
   scope(async (root) => {
     const path = join(root, "coordination.lock");
     const first = await acquireFileLock(path, { timeoutMs: 0 });
@@ -41,10 +39,9 @@ posixTest("one holder at a time; a contender gets a bounded, typed busy", () =>
     await first.release();
     const second = await acquireFileLock(path, { timeoutMs: 0 });
     await second.release();
-  }),
-);
+  }));
 
-posixTest("a waiter acquires as soon as the holder releases", () =>
+test("a waiter acquires as soon as the holder releases", () =>
   scope(async (root) => {
     const path = join(root, "coordination.lock");
     const first = await acquireFileLock(path, { timeoutMs: 0 });
@@ -61,49 +58,45 @@ posixTest("a waiter acquires as soon as the holder releases", () =>
     const lock = await waiter;
     expect(acquired).toBe(true);
     await lock.release();
-  }),
-);
+  }));
 
-posixTest(
-  "the kernel releases the lock of a killed holder; nothing is retained",
-  () =>
-    scope(async (root) => {
-      const path = join(root, "coordination.lock");
-      const child = Bun.spawn(
-        [
-          process.execPath,
-          "-e",
-          `import {acquireFileLock} from ${JSON.stringify(resolve("src/platform/flock.ts"))};
+test("the kernel releases the lock of a killed holder; nothing is retained", () =>
+  scope(async (root) => {
+    const path = join(root, "coordination.lock");
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import {acquireFileLock} from ${JSON.stringify(resolve("src/platform/flock.ts"))};
            await acquireFileLock(${JSON.stringify(path)}, { timeoutMs: 0 });
            console.log("held");
            await Bun.sleep(60_000);`,
-        ],
-        { env: {}, stdout: "pipe", stderr: "ignore" },
-      );
-      const reader = child.stdout.getReader();
-      let output = "";
-      while (!output.includes("held")) {
-        const chunk = await reader.read();
-        if (chunk.done) break;
-        output += new TextDecoder().decode(chunk.value);
-      }
-      expect(output).toContain("held");
-      await expect(
-        acquireFileLock(path, { timeoutMs: 50, pollMs: 10 }),
-      ).rejects.toBeInstanceOf(FileLockError);
-      // No shutdown code of the holder runs at all.
-      child.kill("SIGKILL");
-      await child.exited;
-      const next = await acquireFileLock(path, { timeoutMs: 2000, pollMs: 10 });
-      // No owner record: one empty regular file, never a directory or a PID.
-      expect(await readdir(root)).toEqual(["coordination.lock"]);
-      expect((await readFile(path)).byteLength).toBe(0);
-      await next.release();
-      expect(await readdir(root)).toEqual(["coordination.lock"]);
-    }),
-);
+      ],
+      { env: {}, stdout: "pipe", stderr: "ignore" },
+    );
+    const reader = child.stdout.getReader();
+    let output = "";
+    while (!output.includes("held")) {
+      const chunk = await reader.read();
+      if (chunk.done) break;
+      output += new TextDecoder().decode(chunk.value);
+    }
+    expect(output).toContain("held");
+    await expect(
+      acquireFileLock(path, { timeoutMs: 50, pollMs: 10 }),
+    ).rejects.toBeInstanceOf(FileLockError);
+    // No shutdown code of the holder runs at all.
+    child.kill("SIGKILL");
+    await child.exited;
+    const next = await acquireFileLock(path, { timeoutMs: 2000, pollMs: 10 });
+    // No owner record: one empty regular file, never a directory or a PID.
+    expect(await readdir(root)).toEqual(["coordination.lock"]);
+    expect((await readFile(path)).byteLength).toBe(0);
+    await next.release();
+    expect(await readdir(root)).toEqual(["coordination.lock"]);
+  }));
 
-posixTest("a lock held only by its handle survives garbage collection", () =>
+test("a lock held only by its handle survives garbage collection", () =>
   scope(async (root) => {
     const path = join(root, "coordination.lock");
     // The returned object is dropped on purpose; the descriptor must stay open.
@@ -114,33 +107,29 @@ posixTest("a lock held only by its handle survives garbage collection", () =>
     await expect(
       acquireFileLock(path, { timeoutMs: 50, pollMs: 10 }),
     ).rejects.toMatchObject({ reason: "busy" });
-  }),
-);
+  }));
 
-posixTest(
-  "symlinks, unsupported filesystems and unbounded waits are refused",
-  () =>
-    scope(async (root) => {
-      const path = join(root, "coordination.lock");
-      await symlink(join(root, "elsewhere"), path);
-      await expect(acquireFileLock(path, { timeoutMs: 0 })).rejects.toThrow();
-      expect(await readdir(root)).toEqual(["coordination.lock"]);
-      const plain = join(root, "plain.lock");
-      // A filesystem without flock can never become free: no waiting, no `busy`.
-      let attempts = 0;
-      await expect(
-        acquireFileLock(plain, {
-          timeoutMs: 60_000,
-          tryLock: () => {
-            attempts++;
-            return "unsupported";
-          },
-        }),
-      ).rejects.toMatchObject({ reason: "unsupported" });
-      expect(attempts).toBe(1);
-      for (const timeoutMs of [-1, 1.5, Number.POSITIVE_INFINITY, 3_600_001])
-        await expect(acquireFileLock(plain, { timeoutMs })).rejects.toThrow(
-          "Bounded",
-        );
-    }),
-);
+test("symlinks, unsupported filesystems and unbounded waits are refused", () =>
+  scope(async (root) => {
+    const path = join(root, "coordination.lock");
+    await symlink(join(root, "elsewhere"), path);
+    await expect(acquireFileLock(path, { timeoutMs: 0 })).rejects.toThrow();
+    expect(await readdir(root)).toEqual(["coordination.lock"]);
+    const plain = join(root, "plain.lock");
+    // A filesystem without flock can never become free: no waiting, no `busy`.
+    let attempts = 0;
+    await expect(
+      acquireFileLock(plain, {
+        timeoutMs: 60_000,
+        tryLock: () => {
+          attempts++;
+          return "unsupported";
+        },
+      }),
+    ).rejects.toMatchObject({ reason: "unsupported" });
+    expect(attempts).toBe(1);
+    for (const timeoutMs of [-1, 1.5, Number.POSITIVE_INFINITY, 3_600_001])
+      await expect(acquireFileLock(plain, { timeoutMs })).rejects.toThrow(
+        "Bounded",
+      );
+  }));

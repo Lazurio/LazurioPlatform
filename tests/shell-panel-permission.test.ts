@@ -125,144 +125,141 @@ test("only the handover of the Launchpad and Chat the Folder records permits the
     );
 });
 
-test.skipIf(process.platform === "win32")(
-  "a running Launchpad permits the panel exactly while its handover does, on the document and on the page, and changes nothing else",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "panel-permission-")),
+test("a running Launchpad permits the panel exactly while its handover does, on the document and on the page, and changes nothing else", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "panel-permission-")),
+  );
+  const folder = join(parent, "Lazurio");
+  const root = join(parent, "machine");
+  const file = join(root, machineContextPath);
+  const port = freePort();
+  const entry = withSignOut(
+    handoverEntry("workspace.example.lazurio.io", port),
+  );
+  const permitted = work(withChatPanel(entry));
+  const write = async (value: unknown) => {
+    await rm(file, { force: true });
+    await writeFile(file, bytes(value), { mode: 0o644 });
+  };
+  try {
+    await mkdir(dirname(file), { recursive: true, mode: 0o755 });
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o755 });
+    await write(permitted);
+    // The Folder is recorded while the permission is given.
+    const preset = "hosted-organization-personal";
+    await initializeHandoverFolder(folder, {
+      preset,
+      machine: binding(permitted),
+      profile: presetProfile(preset, executionOs(process.platform)),
+    });
+    const app = await startLaunchpad(
+      folder,
+      undefined,
+      undefined,
+      undefined,
+      {
+        fetcher: async () => new Response("ok"),
+        ownerKey: async () => null,
+        offlineTailnet: async () => null,
+        serverServices: async () => null,
+        // The handover as production reads it: custody, schema, parser.
+        liveContext: async () =>
+          (
+            await readMachineContext({
+              platform: "linux",
+              root,
+              custodian: process.getuid?.() ?? 0,
+            })
+          ).context,
+      },
+      // Tools of its own: never the host's gh, its speed or its sign-ins.
+      {
+        path: join(parent, "bin"),
+        home: join(parent, "home"),
+        platform: process.platform,
+        run: async () => ({
+          exitCode: 1,
+          stdout: "",
+          stderr: "You are not logged into any GitHub hosts.",
+        }),
+      },
     );
-    const folder = join(parent, "Lazurio");
-    const root = join(parent, "machine");
-    const file = join(root, machineContextPath);
-    const port = freePort();
-    const entry = withSignOut(
-      handoverEntry("workspace.example.lazurio.io", port),
-    );
-    const permitted = work(withChatPanel(entry));
-    const write = async (value: unknown) => {
-      await rm(file, { force: true });
-      await writeFile(file, bytes(value), { mode: 0o644 });
-    };
     try {
-      await mkdir(dirname(file), { recursive: true, mode: 0o755 });
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o755 });
-      await write(permitted);
-      // The Folder is recorded while the permission is given.
-      const preset = "hosted-organization-personal";
-      await initializeHandoverFolder(folder, {
-        preset,
-        machine: binding(permitted),
-        profile: presetProfile(preset, executionOs(process.platform)),
-      });
-      const app = await startLaunchpad(
-        folder,
-        undefined,
-        undefined,
-        undefined,
-        {
-          fetcher: async () => new Response("ok"),
-          ownerKey: async () => null,
-          offlineTailnet: async () => null,
-          serverServices: async () => null,
-          // The handover as production reads it: custody, schema, parser.
-          liveContext: async () =>
-            (
-              await readMachineContext({
-                platform: "linux",
-                root,
-                custodian: process.getuid?.() ?? 0,
-              })
-            ).context,
-        },
-        // Tools of its own: never the host's gh, its speed or its sign-ins.
-        {
-          path: join(parent, "bin"),
-          home: join(parent, "home"),
-          platform: process.platform,
-          run: async () => ({
-            exitCode: 1,
-            stdout: "",
-            stderr: "You are not logged into any GitHub hosts.",
-          }),
-        },
-      );
-      try {
-        const read = async (path: string) => {
-          const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
-            headers: {
-              host: "launchpad.workspace.example.lazurio.io",
-              cookie: "__Secure-lazurio-workspace=valid",
-            },
-          });
-          expect(answer.status).toBe(200);
-          return answer.text();
+      const read = async (path: string) => {
+        const answer = await fetch(`http://127.0.0.1:${port}${path}`, {
+          headers: {
+            host: "launchpad.workspace.example.lazurio.io",
+            cookie: "__Secure-lazurio-workspace=valid",
+          },
+        });
+        expect(answer.status).toBe(200);
+        return answer.text();
+      };
+      const documents = async () => {
+        const document = JSON.parse(await read("/.lazurio/shell.json"));
+        expect(parseShell(document)).not.toBeNull();
+        const boot = /id="lazurio-boot">([^<]*)</.exec(await read("/"))?.[1];
+        return {
+          document,
+          page: parseBoot(boot ?? "")?.shell,
         };
-        const documents = async () => {
-          const document = JSON.parse(await read("/.lazurio/shell.json"));
-          expect(parseShell(document)).not.toBeNull();
-          const boot = /id="lazurio-boot">([^<]*)</.exec(await read("/"))?.[1];
-          return {
-            document,
-            page: parseBoot(boot ?? "")?.shell,
-          };
-        };
-        // The first read starts the background reading of `setup`, which
-        // joins the document once it ends: every document is compared whole
-        // with one that has it.
-        expect((await documents()).document.chatPanel).toBe(true);
-        await app.settled();
-        const on = await documents();
-        expect(on.document.setup).toBeDefined();
-        expect(on.document.chatPanel).toBe(true);
-        expect(on.page?.chatPanel).toBe(true);
-        const { chatPanel: __, ...off } = on.document;
-        expect(off.signOut).toBe("/.lazurio/sign-out");
-        const isOff = async () => {
-          const { document, page } = await documents();
-          expect(document).toEqual(off);
-          expect(page).not.toBeUndefined();
-          expect(page).not.toHaveProperty("chatPanel");
-        };
-        const isOn = async () => {
-          await write(permitted);
-          expect((await documents()).document).toEqual(on.document);
-        };
-
-        // Withdrawn: off at the next read, before and after the Folder
-        // records the new handover.
-        await write(work(entry));
-        await isOff();
-        await refreshFolder(folder, binding(work(entry)));
-        await isOff();
-        await isOn();
-        for (const wrong of notTrue) {
-          await write(work(withChatPanel(entry, wrong)));
-          await isOff();
-        }
-        await isOn();
-        // Another target's handover, one without an entry, and one that is
-        // not in its owner's sole custody.
-        await write(
-          work(withChatPanel(handoverEntry("other.example.lazurio.io", port))),
-        );
-        await isOff();
-        await write(work(undefined));
-        await isOff();
+      };
+      // The first read starts the background reading of `setup`, which
+      // joins the document once it ends: every document is compared whole
+      // with one that has it.
+      expect((await documents()).document.chatPanel).toBe(true);
+      await app.settled();
+      const on = await documents();
+      expect(on.document.setup).toBeDefined();
+      expect(on.document.chatPanel).toBe(true);
+      expect(on.page?.chatPanel).toBe(true);
+      const { chatPanel: __, ...off } = on.document;
+      expect(off.signOut).toBe("/.lazurio/sign-out");
+      const isOff = async () => {
+        const { document, page } = await documents();
+        expect(document).toEqual(off);
+        expect(page).not.toBeUndefined();
+        expect(page).not.toHaveProperty("chatPanel");
+      };
+      const isOn = async () => {
         await write(permitted);
-        await chmod(file, 0o666);
+        expect((await documents()).document).toEqual(on.document);
+      };
+
+      // Withdrawn: off at the next read, before and after the Folder
+      // records the new handover.
+      await write(work(entry));
+      await isOff();
+      await refreshFolder(folder, binding(work(entry)));
+      await isOff();
+      await isOn();
+      for (const wrong of notTrue) {
+        await write(work(withChatPanel(entry, wrong)));
         await isOff();
-        await isOn();
-        await rm(file);
-        await isOff();
-        expect(
-          await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
-        ).not.toMatch(/chat_?panel/i);
-      } finally {
-        await app.close();
       }
+      await isOn();
+      // Another target's handover, one without an entry, and one that is
+      // not in its owner's sole custody.
+      await write(
+        work(withChatPanel(handoverEntry("other.example.lazurio.io", port))),
+      );
+      await isOff();
+      await write(work(undefined));
+      await isOff();
+      await write(permitted);
+      await chmod(file, 0o666);
+      await isOff();
+      await isOn();
+      await rm(file);
+      await isOff();
+      expect(
+        await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
+      ).not.toMatch(/chat_?panel/i);
     } finally {
-      await rm(parent, { recursive: true, force: true });
+      await app.close();
     }
-  },
-);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});

@@ -93,7 +93,6 @@ const cs = messages("cs");
 const en = messages("en");
 const shellCs = shellMessages("cs");
 const shellEn = shellMessages("en");
-const posixTest = test.skipIf(process.platform === "win32");
 
 // --- The handover and the binding -------------------------------------
 
@@ -177,56 +176,53 @@ for (const [name, audience] of Object.entries({
     ).toThrow();
   });
 
-posixTest(
-  "a refresh records the audience the handover gained, and the generated texts then say there is no GitHub identity",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "public-handover-")),
+test("a refresh records the audience the handover gained, and the generated texts then say there is no GitHub identity", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "public-handover-")),
+  );
+  const folder = join(parent, "Lazurio");
+  try {
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await initializeHandoverFolder(folder, {
+      preset: "hosted-organization-personal",
+      machine: bindings.organizationEntry,
+      profile: presetProfile(
+        "hosted-organization-personal",
+        executionOs(process.platform),
+      ),
+    });
+    const before = await readFile(join(folder, "AGENTS.md"), "utf8");
+    const gained = binding({
+      ...workVm,
+      entry: withAudience(entries.organization),
+    });
+    expect(await refreshFolder(folder, gained)).toEqual({
+      kind: "refreshed",
+      revision: 2,
+    });
+    const preferences = JSON.parse(
+      await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
     );
-    const folder = join(parent, "Lazurio");
-    try {
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await initializeHandoverFolder(folder, {
-        preset: "hosted-organization-personal",
-        machine: bindings.organizationEntry,
-        profile: presetProfile(
-          "hosted-organization-personal",
-          executionOs(process.platform),
-        ),
-      });
-      const before = await readFile(join(folder, "AGENTS.md"), "utf8");
-      const gained = binding({
-        ...workVm,
-        entry: withAudience(entries.organization),
-      });
-      expect(await refreshFolder(folder, gained)).toEqual({
-        kind: "refreshed",
-        revision: 2,
-      });
-      const preferences = JSON.parse(
-        await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
-      );
-      expect(preferences.machine.entry.audience).toBe("public");
-      // Decision F55's addendum of 2026-10-17: a public Environment has no
-      // GitHub identity, and its agents' texts say so instead of the
-      // Operator's own sign-in.
-      const after = await readFile(join(folder, "AGENTS.md"), "utf8");
-      expect(before).toContain(
-        "- Identity: the user's own sign-ins. GitHub is the authority for source code (repositories, review, Publication), and Headscale holds the network. For entry to Environments use the existing path until the Lazurio account takes over (0247) (`manual/lazurio.md`).",
-      );
-      expect(after).not.toContain("the user's own sign-ins");
-      expect(after).toContain("- Identity: no GitHub identity.");
-      expect(after).toContain("no GitHub identity.");
-      expect(after).not.toContain("gh auth status");
-      expect(await refreshFolder(folder, gained)).toEqual({
-        kind: "unchanged",
-      });
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    expect(preferences.machine.entry.audience).toBe("public");
+    // Decision F55's addendum of 2026-10-17: a public Environment has no
+    // GitHub identity, and its agents' texts say so instead of the
+    // Operator's own sign-in.
+    const after = await readFile(join(folder, "AGENTS.md"), "utf8");
+    expect(before).toContain(
+      "- Identity: the user's own sign-ins. GitHub is the authority for source code (repositories, review, Publication), and Headscale holds the network. For entry to Environments use the existing path until the Lazurio account takes over (0247) (`manual/lazurio.md`).",
+    );
+    expect(after).not.toContain("the user's own sign-ins");
+    expect(after).toContain("- Identity: no GitHub identity.");
+    expect(after).toContain("no GitHub identity.");
+    expect(after).not.toContain("gh auth status");
+    expect(await refreshFolder(folder, gained)).toEqual({
+      kind: "unchanged",
+    });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 test("the entry's answer and the boot document carry the audience only as public", () => {
   const entry = publicEntry(bindings.organizationPublic.entry ?? null);
@@ -786,119 +782,107 @@ const toolRoutes: readonly (readonly [string, string, unknown])[] = [
 
 // This Environment's vault core answers no vault of its own (a handover not
 // at the production place), so Trezor answers as absent with them.
-posixTest(
-  "hosted, public: Integrace, Trezor without a vault and Nástroje answer as absent, the shell says it is public, the entry names the audience",
-  async () => {
-    const app = await hosted(true);
-    try {
-      for (const path of withheldPages) {
-        const answer = await app.get(path);
-        // The page itself, which shows Apps or Settings in its place.
-        expect([path, answer.status]).toEqual([path, 404]);
-        expect(answer.headers.get("content-type")).toStartWith("text/html");
-        await answer.body?.cancel();
-      }
-      for (const path of shownPages) {
-        const answer = await app.get(path);
-        expect([path, answer.status]).toEqual([path, 200]);
-        await answer.body?.cancel();
-      }
-      for (const [method, path] of [
-        ["GET", "/api/integrations"],
-        ["GET", "/api/integrations?refresh=1"],
-        ["POST", "/api/integrations/connect"],
-        ["GET", "/api/vault"],
-        ["POST", "/api/vault/membership"],
-        ["GET", "/api/vault/requests"],
-        ["GET", "/api/vault/requests/abcdefghijklmnopqrstuvwx"],
-        ["POST", "/api/vault/connect"],
-        ["POST", "/api/vault/disconnect"],
-      ] as const) {
-        const answer =
-          method === "GET" ? await app.get(path) : await app.post(path);
-        expect([method, path, answer.status, await answer.json()]).toEqual([
-          method,
-          path,
-          404,
-          { error: "not-found" },
-        ]);
-      }
-      const shell = await (await app.get("/.lazurio/shell.json")).json();
-      expect(shell.audience).toBe("public");
-      expect(shell.setup).toBeUndefined();
-      const entry = await (await app.get("/api/entry")).json();
-      expect(entry.entry.audience).toBe("public");
-      // Začínáme's module is the Organization's first.
-      expect(demoModule(await readFolderCatalog(app.folder))).toEqual({
-        name: "deals",
-        href: "/o/example/deals",
-      });
-    } finally {
-      await app.close();
+test("hosted, public: Integrace, Trezor without a vault and Nástroje answer as absent, the shell says it is public, the entry names the audience", async () => {
+  const app = await hosted(true);
+  try {
+    for (const path of withheldPages) {
+      const answer = await app.get(path);
+      // The page itself, which shows Apps or Settings in its place.
+      expect([path, answer.status]).toEqual([path, 404]);
+      expect(answer.headers.get("content-type")).toStartWith("text/html");
+      await answer.body?.cancel();
     }
-  },
-  30_000,
-);
+    for (const path of shownPages) {
+      const answer = await app.get(path);
+      expect([path, answer.status]).toEqual([path, 200]);
+      await answer.body?.cancel();
+    }
+    for (const [method, path] of [
+      ["GET", "/api/integrations"],
+      ["GET", "/api/integrations?refresh=1"],
+      ["POST", "/api/integrations/connect"],
+      ["GET", "/api/vault"],
+      ["POST", "/api/vault/membership"],
+      ["GET", "/api/vault/requests"],
+      ["GET", "/api/vault/requests/abcdefghijklmnopqrstuvwx"],
+      ["POST", "/api/vault/connect"],
+      ["POST", "/api/vault/disconnect"],
+    ] as const) {
+      const answer =
+        method === "GET" ? await app.get(path) : await app.post(path);
+      expect([method, path, answer.status, await answer.json()]).toEqual([
+        method,
+        path,
+        404,
+        { error: "not-found" },
+      ]);
+    }
+    const shell = await (await app.get("/.lazurio/shell.json")).json();
+    expect(shell.audience).toBe("public");
+    expect(shell.setup).toBeUndefined();
+    const entry = await (await app.get("/api/entry")).json();
+    expect(entry.entry.audience).toBe("public");
+    // Začínáme's module is the Organization's first.
+    expect(demoModule(await readFolderCatalog(app.folder))).toEqual({
+      name: "deals",
+      href: "/o/example/deals",
+    });
+  } finally {
+    await app.close();
+  }
+}, 30_000);
 
-posixTest(
-  "hosted, public: Nástroje offers no sign-in: its page and every route of its rows answer as absent, and no tool is asked to sign in, out, install or set up",
-  async () => {
-    const app = await hosted(true);
-    try {
-      const page = await app.get("/settings/tools");
-      expect(page.status).toBe(404);
-      expect(page.headers.get("content-type")).toStartWith("text/html");
-      await page.body?.cancel();
-      for (const [method, path, body] of toolRoutes) {
-        const answer =
-          method === "GET" ? await app.get(path) : await app.post(path, body);
-        expect([method, path, answer.status, await answer.json()]).toEqual([
-          method,
-          path,
-          404,
-          { error: "not-found" },
-        ]);
-      }
-      // Nothing was signed in, out, installed or set up for a visitor.
-      expect(
-        app.commands.filter((command) =>
-          command.some((part) => /^(login|logout|install|setup)$/.test(part)),
-        ),
-      ).toEqual([]);
-    } finally {
-      await app.close();
+test("hosted, public: Nástroje offers no sign-in: its page and every route of its rows answer as absent, and no tool is asked to sign in, out, install or set up", async () => {
+  const app = await hosted(true);
+  try {
+    const page = await app.get("/settings/tools");
+    expect(page.status).toBe(404);
+    expect(page.headers.get("content-type")).toStartWith("text/html");
+    await page.body?.cancel();
+    for (const [method, path, body] of toolRoutes) {
+      const answer =
+        method === "GET" ? await app.get(path) : await app.post(path, body);
+      expect([method, path, answer.status, await answer.json()]).toEqual([
+        method,
+        path,
+        404,
+        { error: "not-found" },
+      ]);
     }
-  },
-  30_000,
-);
+    // Nothing was signed in, out, installed or set up for a visitor.
+    expect(
+      app.commands.filter((command) =>
+        command.some((part) => /^(login|logout|install|setup)$/.test(part)),
+      ),
+    ).toEqual([]);
+  } finally {
+    await app.close();
+  }
+}, 30_000);
 
-posixTest(
-  "hosted, not public: the same Environment serves Integrace, Trezor and Nástroje as before and its shell says nothing of an audience",
-  async () => {
-    const app = await hosted(false);
-    try {
-      for (const path of [...withheldPages, ...shownPages]) {
-        const answer = await app.get(path);
-        expect([path, answer.status]).toEqual([path, 200]);
-        await answer.body?.cancel();
-      }
-      const shell = await (await app.get("/.lazurio/shell.json")).json();
-      expect(Object.hasOwn(shell, "audience")).toBe(false);
-      // Nástroje answer as before: the reading of the tools.
-      const tools = await app.post("/api/tools/status", {});
-      expect(tools.status).toBe(200);
-      const overview = await tools.json();
-      expect(
-        overview.tools.some((tool: { name: string }) => tool.name === "gh"),
-      ).toBe(true);
-      const entry = await (await app.get("/api/entry")).json();
-      expect(Object.hasOwn(entry.entry, "audience")).toBe(false);
-    } finally {
-      await app.close();
+test("hosted, not public: the same Environment serves Integrace, Trezor and Nástroje as before and its shell says nothing of an audience", async () => {
+  const app = await hosted(false);
+  try {
+    for (const path of [...withheldPages, ...shownPages]) {
+      const answer = await app.get(path);
+      expect([path, answer.status]).toEqual([path, 200]);
+      await answer.body?.cancel();
     }
-  },
-  30_000,
-);
+    const shell = await (await app.get("/.lazurio/shell.json")).json();
+    expect(Object.hasOwn(shell, "audience")).toBe(false);
+    // Nástroje answer as before: the reading of the tools.
+    const tools = await app.post("/api/tools/status", {});
+    expect(tools.status).toBe(200);
+    const overview = await tools.json();
+    expect(
+      overview.tools.some((tool: { name: string }) => tool.name === "gh"),
+    ).toBe(true);
+    const entry = await (await app.get("/api/entry")).json();
+    expect(Object.hasOwn(entry.entry, "audience")).toBe(false);
+  } finally {
+    await app.close();
+  }
+}, 30_000);
 
 test("a Team Environment's handover with the member is public too: the assignment does not decide it", () => {
   expect(bindings.teamPublic.owner).toMatchObject({

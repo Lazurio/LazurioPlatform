@@ -235,6 +235,13 @@ a Henry, Henry may converge the pins up to Lazurio's default version (decision
 is ([F25](decisions.md#f25--a-module-without-a-preparation-declaration-starts-by-a-default-preparation));
 a conformant App always pins one.
 
+**This is to change with
+[0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with)
+(decided, not yet deployed).** In an Environment every App is to run on the
+Environment's one Bun, which `lazurio update` keeps current. `packageManager` is
+to name the Bun a release was tried on, and the Application host is to build and
+start that release with it.
+
 ### The run declaration: `lazurio.runtime`
 
 ```json

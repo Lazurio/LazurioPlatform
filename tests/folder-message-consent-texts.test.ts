@@ -57,10 +57,6 @@ const exceptions: readonly Readonly<{ why: string; mark: RegExp }>[] = [
     mark: /Jiným vláknům zprávy|Send other threads|t3 thread send/,
   },
   {
-    why: "the question about publishing changes, written as a message",
-    mark: /Blok zůstává textem zprávy|blok zůstává textem zprávy/,
-  },
-  {
     why: "an external platform's own rules on automation come first",
     mark: /Cizí platformy|Other platforms/,
   },
@@ -506,10 +502,6 @@ test("no closed list shuts out by silence a message the one rule allows", () => 
         /; jen zprávu člověku řídí pravidlo „Zprávy lidem“/,
       ],
       [
-        /^- \*\*Zadání z Lazuria\.\*\*/,
-        /Publikaci \(zprávu člověku jen tehdy, když to chce pravidlo „Zprávy lidem“\)/,
-      ],
-      [
         /[Pp]ublikuješ jen v mandátu/,
         /^- Mimo zprávy lidem publikuješ jen v mandátu/,
       ],
@@ -518,10 +510,6 @@ test("no closed list shuts out by silence a message the one rule allows", () => 
       [
         /^- \*\*A write is a Publication\.\*\*/,
         /; only a message to a person follows the rule “Messages to people”/,
-      ],
-      [
-        /^- \*\*Tasks from Lazurio\.\*\*/,
-        /Publication \(a message to a person only when the rule “Messages to people” asks for it\)/,
       ],
       [
         /[Yy]ou publish only within the mandate/,

@@ -39,12 +39,9 @@ import { mkdirOwnedFixture as mkdir } from "./fixtures/owned-files";
 // named bun that logs every call, prints the version for --version and runs
 // the real Bun otherwise; it exports LAZURIO_FIXTURE_BUN, so whatever a
 // module process reports, it ran under that version. No network.
-const supported = ["darwin", "linux"].includes(process.platform);
-const posixTest = test.skipIf(!supported);
 let root = "";
 let binary = "";
 beforeAll(async () => {
-  if (!supported) return;
   root = await realpath(await mkdtemp(join(tmpdir(), "module-bun-runtime-")));
   binary = join(root, "platform");
   await compilePlatform(binary);
@@ -271,276 +268,260 @@ const runtimeBin = (home: string, version: string) =>
     "bin",
   );
 
-posixTest(
-  "Apps with different pins run side by side, each prepared and started with its own Bun first on its PATH; an App whose pin is the user's Bun downloads nothing and keeps its PATH",
-  async () => {
-    const w = await world("side-by-side", [
-      { id: "older", pin: "bun@1.4.98" },
-      { id: "newer", pin: "bun@1.4.99" },
-      { id: "same", pin: `bun@${Bun.version}` },
+test("Apps with different pins run side by side, each prepared and started with its own Bun first on its PATH; an App whose pin is the user's Bun downloads nothing and keeps its PATH", async () => {
+  const w = await world("side-by-side", [
+    { id: "older", pin: "bun@1.4.98" },
+    { id: "newer", pin: "bun@1.4.99" },
+    { id: "same", pin: `bun@${Bun.version}` },
+  ]);
+  const { operations } = w;
+  try {
+    // An explicit preparation installs and checks with the pinned Bun.
+    expect(answer(await operations.prepare("alpha/newer")).outcome).toBe(
+      "prepared",
+    );
+    expect(await w.npm.calls("1.4.99")).toEqual([
+      expect.stringMatching(/^--no-env-file install --frozen-lockfile\b/),
+      "--no-env-file run check",
     ]);
-    const { operations } = w;
-    try {
-      // An explicit preparation installs and checks with the pinned Bun.
-      expect(answer(await operations.prepare("alpha/newer")).outcome).toBe(
-        "prepared",
-      );
-      expect(await w.npm.calls("1.4.99")).toEqual([
-        expect.stringMatching(/^--no-env-file install --frozen-lockfile\b/),
-        "--no-env-file run check",
-      ]);
-      for (const id of ["older", "newer", "same"])
-        expect(answer(await operations.start(`alpha/${id}`)).outcome).toBe(
-          "started",
-        );
-      const reports = Object.fromEntries(
-        await Promise.all(
-          ["older", "newer", "same"].map(async (id) => [
-            id,
-            await until(
-              () => w.report(id),
-              (value) => value !== null,
-            ),
-          ]),
-        ),
-      );
-      expect(reports.older?.bun).toBe("1.4.98");
-      expect(reports.newer?.bun).toBe("1.4.99");
-      expect(reports.same?.bun).toBeNull();
-      // Its own version's directory ahead of the user's PATH, so nested
-      // `bun` and `bunx` are that version too.
-      for (const [id, version] of [
-        ["older", "1.4.98"],
-        ["newer", "1.4.99"],
-      ] as const) {
-        const path = (reports[id]?.path ?? "").split(":");
-        const own = path.indexOf(runtimeBin(w.home, version));
-        expect(own).toBeGreaterThanOrEqual(0);
-        expect(own).toBeLessThan(path.indexOf("/usr/bin"));
-      }
-      expect(
-        (reports.same?.path ?? "")
-          .split(":")
-          .some((entry: string) => entry.startsWith(moduleBunRoot(w.home))),
-      ).toBe(false);
-      // Fetched once each; nothing for the App on the user's Bun.
-      expect([...w.npm.fetched].sort()).toEqual([
-        "@oven/bun-linux-aarch64@1.4.98",
-        "@oven/bun-linux-aarch64@1.4.99",
-      ]);
-      // The start's own step (the install, the check) and the app itself
-      // ran with the pinned Bun.
-      expect((await w.npm.calls("1.4.99")).slice(2)).toEqual([
-        expect.stringMatching(/^--no-env-file install --frozen-lockfile\b/),
-        "--no-env-file run check",
-        "--no-env-file run dev",
-      ]);
-      // Stopped and started again: from the cache, nothing downloaded.
-      expect(answer(await operations.stop("alpha/newer")).outcome).toBe(
-        "group-stopped",
-      );
-      expect(answer(await operations.start("alpha/newer")).outcome).toBe(
+    for (const id of ["older", "newer", "same"])
+      expect(answer(await operations.start(`alpha/${id}`)).outcome).toBe(
         "started",
       );
-      expect(
-        (
+    const reports = Object.fromEntries(
+      await Promise.all(
+        ["older", "newer", "same"].map(async (id) => [
+          id,
           await until(
-            () => w.report("newer"),
+            () => w.report(id),
             (value) => value !== null,
-          )
-        )?.bun,
-      ).toBe("1.4.99");
-      expect(w.npm.fetched).toHaveLength(2);
-    } finally {
-      for (const id of ["older", "newer", "same"])
-        await operations.stop(`alpha/${id}`);
-      await operations.close();
+          ),
+        ]),
+      ),
+    );
+    expect(reports.older?.bun).toBe("1.4.98");
+    expect(reports.newer?.bun).toBe("1.4.99");
+    expect(reports.same?.bun).toBeNull();
+    // Its own version's directory ahead of the user's PATH, so nested
+    // `bun` and `bunx` are that version too.
+    for (const [id, version] of [
+      ["older", "1.4.98"],
+      ["newer", "1.4.99"],
+    ] as const) {
+      const path = (reports[id]?.path ?? "").split(":");
+      const own = path.indexOf(runtimeBin(w.home, version));
+      expect(own).toBeGreaterThanOrEqual(0);
+      expect(own).toBeLessThan(path.indexOf("/usr/bin"));
     }
-  },
-  120_000,
-);
-
-posixTest(
-  "a pinned version that cannot be fetched refuses the start and the preparation with its reason and the package that pins it, starts and keeps nothing; once it can be fetched the same start runs it",
-  async () => {
-    const w = await world("refused", [{ id: "offline", pin: "bun@1.4.97" }]);
-    const { operations } = w;
-    w.npm.offline.add("1.4.97");
-    try {
-      const where = {
-        kind: "blocked",
-        reason: "runtime-unavailable",
-        organization: "alpha",
-        module: "offline",
-        app: "app/package.json",
-        file: "app/package.json",
-      } as const;
-      expect(await operations.start("alpha/offline")).toEqual({
-        ...where,
-        operation: "start",
-      });
-      expect(await operations.prepare("alpha/offline")).toEqual({
-        ...where,
-        operation: "prepare",
-      });
-      expect(await w.report("offline")).toBeNull();
-      expect(await w.npm.calls("1.4.97")).toEqual([]);
-      // Nothing kept, nothing left over of the fetch.
-      expect(await readdir(moduleBunRoot(w.home))).toEqual([]);
-      w.npm.offline.delete("1.4.97");
-      expect(answer(await operations.start("alpha/offline")).outcome).toBe(
-        "started",
-      );
-      expect(
-        (
-          await until(
-            () => w.report("offline"),
-            (value) => value !== null,
-          )
-        )?.bun,
-      ).toBe("1.4.97");
-    } finally {
-      await operations.stop("alpha/offline");
-      await operations.close();
-    }
-  },
-  120_000,
-);
-
-posixTest(
-  "a built app pinned to another Bun builds with it when opened, after a pull in the background and by lazurio module build, while the Platform's static server stays on the operator's Bun; a build whose runtime could not be fetched is built by the next sweep with nobody present",
-  async () => {
-    const w = await world("built", [
-      { id: "site", pin: "bun@1.4.99", built: true },
-      { id: "next", pin: "bun@1.4.99", built: true },
-      { id: "later", pin: "bun@1.4.96", built: true },
+    expect(
+      (reports.same?.path ?? "")
+        .split(":")
+        .some((entry: string) => entry.startsWith(moduleBunRoot(w.home))),
+    ).toBe(false);
+    // Fetched once each; nothing for the App on the user's Bun.
+    expect([...w.npm.fetched].sort()).toEqual([
+      "@oven/bun-linux-aarch64@1.4.98",
+      "@oven/bun-linux-aarch64@1.4.99",
     ]);
-    const { operations } = w;
-    const builds = async () =>
-      (await w.npm.calls("1.4.99")).filter(
+    // The start's own step (the install, the check) and the app itself
+    // ran with the pinned Bun.
+    expect((await w.npm.calls("1.4.99")).slice(2)).toEqual([
+      expect.stringMatching(/^--no-env-file install --frozen-lockfile\b/),
+      "--no-env-file run check",
+      "--no-env-file run dev",
+    ]);
+    // Stopped and started again: from the cache, nothing downloaded.
+    expect(answer(await operations.stop("alpha/newer")).outcome).toBe(
+      "group-stopped",
+    );
+    expect(answer(await operations.start("alpha/newer")).outcome).toBe(
+      "started",
+    );
+    expect(
+      (
+        await until(
+          () => w.report("newer"),
+          (value) => value !== null,
+        )
+      )?.bun,
+    ).toBe("1.4.99");
+    expect(w.npm.fetched).toHaveLength(2);
+  } finally {
+    for (const id of ["older", "newer", "same"])
+      await operations.stop(`alpha/${id}`);
+    await operations.close();
+  }
+}, 120_000);
+
+test("a pinned version that cannot be fetched refuses the start and the preparation with its reason and the package that pins it, starts and keeps nothing; once it can be fetched the same start runs it", async () => {
+  const w = await world("refused", [{ id: "offline", pin: "bun@1.4.97" }]);
+  const { operations } = w;
+  w.npm.offline.add("1.4.97");
+  try {
+    const where = {
+      kind: "blocked",
+      reason: "runtime-unavailable",
+      organization: "alpha",
+      module: "offline",
+      app: "app/package.json",
+      file: "app/package.json",
+    } as const;
+    expect(await operations.start("alpha/offline")).toEqual({
+      ...where,
+      operation: "start",
+    });
+    expect(await operations.prepare("alpha/offline")).toEqual({
+      ...where,
+      operation: "prepare",
+    });
+    expect(await w.report("offline")).toBeNull();
+    expect(await w.npm.calls("1.4.97")).toEqual([]);
+    // Nothing kept, nothing left over of the fetch.
+    expect(await readdir(moduleBunRoot(w.home))).toEqual([]);
+    w.npm.offline.delete("1.4.97");
+    expect(answer(await operations.start("alpha/offline")).outcome).toBe(
+      "started",
+    );
+    expect(
+      (
+        await until(
+          () => w.report("offline"),
+          (value) => value !== null,
+        )
+      )?.bun,
+    ).toBe("1.4.97");
+  } finally {
+    await operations.stop("alpha/offline");
+    await operations.close();
+  }
+}, 120_000);
+
+test("a built app pinned to another Bun builds with it when opened, after a pull in the background and by lazurio module build, while the Platform's static server stays on the operator's Bun; a build whose runtime could not be fetched is built by the next sweep with nobody present", async () => {
+  const w = await world("built", [
+    { id: "site", pin: "bun@1.4.99", built: true },
+    { id: "next", pin: "bun@1.4.99", built: true },
+    { id: "later", pin: "bun@1.4.96", built: true },
+  ]);
+  const { operations } = w;
+  const builds = async () =>
+    (await w.npm.calls("1.4.99")).filter(
+      (line) => line === "--no-env-file run build",
+    ).length;
+  try {
+    const first = w.head("site");
+    expect(answer(await operations.start("alpha/site")).build).toMatchObject({
+      mode: "built",
+      served: { commit: first },
+    });
+    expect(
+      await until(
+        () => w.page("site"),
+        (page) => page === "<p>one 1.4.99</p>",
+      ),
+    ).toBe("<p>one 1.4.99</p>");
+    expect(await builds()).toBe(1);
+    // The static server is the Platform's own process: never this App's
+    // Bun.
+    expect(
+      (await w.npm.calls("1.4.99")).some((line) =>
+        line.includes("static-server"),
+      ),
+    ).toBe(false);
+    // `lazurio module build` of an app never opened (no start of its own
+    // refreshes it in the background meanwhile).
+    const next = answer(await operations.build("alpha/next"));
+    expect(next.outcome).toBe("built");
+    expect(next.build?.current?.commit).toBe(w.head("next"));
+    expect(await builds()).toBe(2);
+    // A pull: the Launchpad's watch builds it in the background, with the
+    // pinned Bun, and swaps it in.
+    const keeper = operations.keepBuilt({
+      quietMs: 100,
+      sweepMs: 3_600_000,
+    });
+    await w.commit("site", "two");
+    expect(
+      await until(
+        () => w.page("site"),
+        (page) => page === "<p>two 1.4.99</p>",
+      ),
+    ).toBe("<p>two 1.4.99</p>");
+    expect(await builds()).toBe(3);
+    expect(w.npm.fetched).toEqual(["@oven/bun-linux-aarch64@1.4.99"]);
+    // A runtime that cannot be fetched: the build fails with the typed
+    // reason, recorded as the app's build state…
+    w.npm.offline.add("1.4.96");
+    const later = w.head("later");
+    expect(await operations.start("alpha/later")).toMatchObject({
+      kind: "blocked",
+      operation: "start",
+      reason: "runtime-unavailable",
+      file: "app/package.json",
+      build: {
+        current: null,
+        failure: { commit: later, reason: "runtime-unavailable" },
+      },
+    });
+    expect(
+      answer(await operations.status("alpha/later")).build?.failure?.reason,
+    ).toBe("runtime-unavailable");
+    // …and the next sweep, which asks nobody, builds it once the registry
+    // answers.
+    w.npm.offline.delete("1.4.96");
+    await keeper?.sweep();
+    const built = answer(
+      await until(
+        () => operations.status("alpha/later"),
+        (status) => status.kind === "module" && status.build?.current != null,
+      ),
+    );
+    expect(built.build).toMatchObject({
+      current: { commit: later },
+      failure: null,
+    });
+    expect(
+      (await w.npm.calls("1.4.96")).filter(
         (line) => line === "--no-env-file run build",
-      ).length;
-    try {
-      const first = w.head("site");
-      expect(answer(await operations.start("alpha/site")).build).toMatchObject({
-        mode: "built",
-        served: { commit: first },
-      });
-      expect(
-        await until(
-          () => w.page("site"),
-          (page) => page === "<p>one 1.4.99</p>",
-        ),
-      ).toBe("<p>one 1.4.99</p>");
-      expect(await builds()).toBe(1);
-      // The static server is the Platform's own process: never this App's
-      // Bun.
-      expect(
-        (await w.npm.calls("1.4.99")).some((line) =>
-          line.includes("static-server"),
-        ),
-      ).toBe(false);
-      // `lazurio module build` of an app never opened (no start of its own
-      // refreshes it in the background meanwhile).
-      const next = answer(await operations.build("alpha/next"));
-      expect(next.outcome).toBe("built");
-      expect(next.build?.current?.commit).toBe(w.head("next"));
-      expect(await builds()).toBe(2);
-      // A pull: the Launchpad's watch builds it in the background, with the
-      // pinned Bun, and swaps it in.
-      const keeper = operations.keepBuilt({
-        quietMs: 100,
-        sweepMs: 3_600_000,
-      });
-      await w.commit("site", "two");
-      expect(
-        await until(
-          () => w.page("site"),
-          (page) => page === "<p>two 1.4.99</p>",
-        ),
-      ).toBe("<p>two 1.4.99</p>");
-      expect(await builds()).toBe(3);
-      expect(w.npm.fetched).toEqual(["@oven/bun-linux-aarch64@1.4.99"]);
-      // A runtime that cannot be fetched: the build fails with the typed
-      // reason, recorded as the app's build state…
-      w.npm.offline.add("1.4.96");
-      const later = w.head("later");
-      expect(await operations.start("alpha/later")).toMatchObject({
-        kind: "blocked",
-        operation: "start",
-        reason: "runtime-unavailable",
-        file: "app/package.json",
-        build: {
-          current: null,
-          failure: { commit: later, reason: "runtime-unavailable" },
-        },
-      });
-      expect(
-        answer(await operations.status("alpha/later")).build?.failure?.reason,
-      ).toBe("runtime-unavailable");
-      // …and the next sweep, which asks nobody, builds it once the registry
-      // answers.
-      w.npm.offline.delete("1.4.96");
-      await keeper?.sweep();
-      const built = answer(
-        await until(
-          () => operations.status("alpha/later"),
-          (status) => status.kind === "module" && status.build?.current != null,
-        ),
-      );
-      expect(built.build).toMatchObject({
-        current: { commit: later },
-        failure: null,
-      });
-      expect(
-        (await w.npm.calls("1.4.96")).filter(
-          (line) => line === "--no-env-file run build",
-        ),
-      ).toHaveLength(1);
-    } finally {
-      await operations.stop("alpha/site");
-      await operations.close();
-    }
-  },
-  120_000,
-);
+      ),
+    ).toHaveLength(1);
+  } finally {
+    await operations.stop("alpha/site");
+    await operations.close();
+  }
+}, 120_000);
 
-posixTest(
-  "lazurio module build of an App whose pinned Bun cannot be fetched names the reason, the package that pins it and why",
-  async () => {
-    // No Launchpad holds this world's apps: the CLI builds beside none.
-    const w = await world("cli", [
-      { id: "later", pin: "bun@1.4.95", built: true },
-    ]);
-    w.npm.offline.add("1.4.95");
-    try {
-      const cli = await runModuleCommand(
-        ["module", "build", "alpha/later", "--folder", w.folder],
-        {
-          identity: {
-            version: "1.0.0",
-            commit: "0".repeat(40),
-            target: "fixture",
-          },
-          platform: process.platform,
-          env: { HOME: w.home },
-          executable: join(w.home, "lazurio"),
-          hostedFolder: async () => undefined,
+test("lazurio module build of an App whose pinned Bun cannot be fetched names the reason, the package that pins it and why", async () => {
+  // No Launchpad holds this world's apps: the CLI builds beside none.
+  const w = await world("cli", [
+    { id: "later", pin: "bun@1.4.95", built: true },
+  ]);
+  w.npm.offline.add("1.4.95");
+  try {
+    const cli = await runModuleCommand(
+      ["module", "build", "alpha/later", "--folder", w.folder],
+      {
+        identity: {
+          version: "1.0.0",
+          commit: "0".repeat(40),
+          target: "fixture",
         },
-        w.host,
-      );
-      expect(cli.code).toBe(2);
-      expect(cli.text).toContain("runtime-unavailable (app/package.json)");
-      expect(cli.text).toContain("could not be downloaded");
-      expect(cli.result).toMatchObject({
-        kind: "blocked",
-        operation: "build",
-        reason: "runtime-unavailable",
-        build: { failure: { reason: "runtime-unavailable" } },
-      });
-    } finally {
-      await w.operations.close();
-    }
-  },
-  120_000,
-);
+        platform: process.platform,
+        env: { HOME: w.home },
+        executable: join(w.home, "lazurio"),
+        hostedFolder: async () => undefined,
+      },
+      w.host,
+    );
+    expect(cli.code).toBe(2);
+    expect(cli.text).toContain("runtime-unavailable (app/package.json)");
+    expect(cli.text).toContain("could not be downloaded");
+    expect(cli.result).toMatchObject({
+      kind: "blocked",
+      operation: "build",
+      reason: "runtime-unavailable",
+      build: { failure: { reason: "runtime-unavailable" } },
+    });
+  } finally {
+    await w.operations.close();
+  }
+}, 120_000);
