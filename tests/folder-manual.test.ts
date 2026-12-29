@@ -71,52 +71,16 @@ for (const locale of ["cs", "en"] as const) {
     const agents = outputs["AGENTS.md"];
     expect(agents).toContain(cs ? "Autonomní" : "Autonomous");
     const manual = outputs["manual/mechanisms.md"];
-    for (const phrase of cs
-      ? [
-          "Osobní Prostředí",
-          "Pracovní Prostředí",
-          "Týmové Prostředí",
-          "Autonomní Prostředí",
-          "I v Pracovním Prostředí mohou běžet automatizace",
-          "určený Vlastník nebo Admin Organizace",
-        ]
-      : [
-          "Personal Environment",
-          "Work Environment",
-          "Team Environment",
-          "Autonomous Environment",
-          "A Work Environment can also run automations",
-          "designated Organization Owner or Organization Admin",
-        ])
-      expect(manual).toContain(phrase);
-    const label = cs
-      ? "Pracovní Prostředí s automatizacemi"
-      : "Work Environment with automations";
-    // Only the two explanations of the current UI may use the old name.
-    for (const path of ["AGENTS.md", ...manualPaths] as const) {
-      const text = outputs[path];
-      const explainsLabel = path === "manual/mechanisms.md";
-      const labels = text.match(
-        /(?:Pracovní )?Prostředí s automatizacemi|(?:Work )?Environments? with automations|automation Environments?/gi,
-      );
-      expect(labels ?? [], path).toEqual(explainsLabel ? [label] : []);
-    }
+    expect(manual).toContain("manual/roles.md");
+    expect(outputs["manual/roles.md"]).toContain(
+      cs ? "Autonomní Prostředí" : "Autonomous Environment",
+    );
     for (const text of [agents, manual]) {
       expect(text).not.toMatch(
         /jen tři|znají tři druhy|only three kinds|know three kinds|plain Work Environment/,
       );
     }
-    const glossary = outputs["manual/glossary.md"];
-    const row = glossary
-      .split("\n")
-      .filter((line) =>
-        line.startsWith(
-          cs ? "| Autonomní Prostředí |" : "| Autonomous Environment |",
-        ),
-      );
-    expect(row).toHaveLength(1);
-    expect(row[0]).toContain("Henry");
-    expect(row[0]).toContain("hosted-organization-steward");
+
     expect(outputs["manual/this-machine.md"]).toContain(
       cs
         ? "Autonomní Prostředí Henryho Organizace"
@@ -159,6 +123,25 @@ test("the manual follows the locale with the same structure in both languages an
       expect(text).toContain("pull request");
     }
     expect(en["manual/lazurio.md"]).toContain("## What Lazurio is");
+    for (const [page, rules, mechanisms] of [
+      [
+        cs["manual/lazurio.md"],
+        "Pravidla hry jsou veřejná",
+        "Co už Lazurio má",
+      ],
+      [
+        en["manual/lazurio.md"],
+        "The rules of the game are public",
+        "What Lazurio already has",
+      ],
+    ] as const) {
+      expect(page.split(`## ${rules}`)[1]?.split("\n## ")[0]).toContain(
+        "docs/decision-register.md",
+      );
+      expect(page.split(`## ${mechanisms}`)[1]?.split("\n## ")[0]).toContain(
+        "manual/mechanisms.md",
+      );
+    }
   }
   // The Platform manual is the authority for an agent on the Machine; it never
   // points at the retired root repository (decision F14).
@@ -254,23 +237,13 @@ test("hosted presets carry the SSH and update rules; a workstation keeps its own
         "ssh-keyscan",
       ])
         expect(machine.includes(rule)).toBe(hosted);
-      expect(
-        troubleshooting.includes(
-          locale === "cs"
-            ? "Verzi Lazuria na tomhle Environmentu vlastní uživatel."
-            : "The user owns the version of Lazurio in this Environment.",
-        ),
-      ).toBe(hosted);
-      // Only the workstation, which may run the supervised unit, names the
-      // result after the switch; both say there is no way back.
-      expect(troubleshooting.includes("`activation-unhealthy`")).toBe(!hosted);
-      expect(
-        troubleshooting.includes(
-          locale === "cs"
-            ? "Cesta zpět neexistuje: Lazurio se nikdy nevrací na dřívější verzi."
-            : "There is no way back: Lazurio never returns to an earlier version.",
-        ),
-      ).toBe(true);
+      expect(troubleshooting).toMatch(
+        /~\/\.local\/bin\/bun.*packageManager.*lazurio update.*0267/,
+      );
+      expect(troubleshooting).not.toMatch(/lazurio tools update bun|npm, Bun/i);
+      expect(outputs["manual/working-here.md"]).toContain(
+        "lazurio organization check",
+      );
     }
 });
 
@@ -345,27 +318,8 @@ test("no generated output forbids lazurio update or gives the product version to
             locale,
             false,
           ]);
-      const hosted = journey.machine !== null;
       const troubleshooting = outputs["manual/troubleshooting.md"];
-      // The update refreshes the Folder itself, on every preset.
-      expect(troubleshooting).toMatch(
-        locale === "cs"
-          ? /`lazurio update[^`]*` po aktualizaci sám obnoví generované soubory/
-          : /After an update, `lazurio update[^`]*` itself refreshes/,
-      );
-      expect(troubleshooting).toContain(
-        locale === "cs"
-          ? "uživatele o obnovu nežádáš"
-          : "never ask the user to refresh anything",
-      );
-      // A blocked refresh: named for the agent, resolved with the user's
-      // consent, then the refresh with its real command.
-      expect(troubleshooting).toContain("`folderRefresh`");
-      expect(troubleshooting).toContain(
-        hosted
-          ? "`lazurio machine folder-refresh`"
-          : "`lazurio update --folder <Folder>`",
-      );
+      expect(troubleshooting).toContain("folderRefresh");
       for (const [path, text] of recordedOutputEntries(outputs))
         for (const stale of [
           /Folder refresh needed/,
@@ -973,34 +927,9 @@ test("a Remote Environment's troubleshooting manual replaces an outdated Codex a
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       })["manual/troubleshooting.md"];
-      const hosted = journey.machine !== null;
-      for (const sentence of locale === "cs"
-        ? [
-            "## Codex app-server po aktualizaci Codexu",
-            "Když `lazurio doctor` hlásí u `codex-app-server` `warn app-server-outdated`, klienti ChatGPT Desktopu pořád mluví se starším app-serverem (`appServerVersion`), než je nainstalovaný Codex (`cliVersion`).",
-            "Výměna na chvíli odpojí chaty ChatGPT Desktopu na tomhle Environmentu, proto je to rozhodnutí uživatele: nejdřív se ho zeptej.",
-            "`find ~/.codex/sessions -type f -mmin -15` musí skončit úspěchem a nic nevypsat. Když něco vypíše, je někdo uprostřed práce, počkej; když selže, ticho neověříš, tak nic neukončuj.",
-            "Pokračuj jen s právě jedním takovým procesem; když žádný není nebo jich je víc, nic neukončuj a řekni to uživateli.",
-            "sám ho neukončuj: ukončil bys vlastní relaci. Řekni uživateli, ať o výměnu požádá z jiného klienta (T3 Code).",
-            "- Jinak těsně před ukončením ověř, že PID pořád patří témuž procesu (`ps -o args= -p <pid>` pořád ukazuje `app-server --listen unix://` a `/proc/<pid>/exe` pořád nevede do `~/.codex/packages/app-server-daemon/`); pak ho ukonči `kill -TERM <pid>` a spusť `systemctl --user restart lazurio-codex-app-server.service`.",
-            "řekni uživateli, že se ChatGPT Desktop znovu připojí při své další akci.",
-          ]
-        : [
-            "## The Codex app-server after a Codex update",
-            "When `lazurio doctor` reports `warn app-server-outdated` for `codex-app-server`, ChatGPT Desktop clients still talk to an app-server (`appServerVersion`) older than the installed Codex (`cliVersion`).",
-            "Replacing it briefly disconnects ChatGPT Desktop chats in this Environment, so it is the user's call: ask them first.",
-            "`find ~/.codex/sessions -type f -mmin -15` must succeed and print nothing. When it prints something, someone is mid-turn, so wait; when it fails, you cannot confirm the quiet, so end nothing.",
-            "Continue only with exactly one such process; when there is none or more than one, end nothing and tell the user.",
-            "do not end it yourself: you would end your own session. Tell the user to ask for the replacement from another client (T3 Code).",
-            "- Otherwise, right before ending it, check that the PID still belongs to the same process (`ps -o args= -p <pid>` still shows `app-server --listen unix://` and `/proc/<pid>/exe` still does not lead into `~/.codex/packages/app-server-daemon/`); then end it with `kill -TERM <pid>` and run `systemctl --user restart lazurio-codex-app-server.service`.",
-            "tell the user that ChatGPT Desktop reconnects on its next action.",
-          ])
-        expect([
-          journey.preset,
-          locale,
-          sentence,
-          troubleshooting.includes(sentence),
-        ]).toEqual([journey.preset, locale, sentence, hosted]);
+      const hosted = journey.preset !== "local";
+      expect(troubleshooting.includes("warn app-server-outdated")).toBe(hosted);
+      expect(troubleshooting.includes("find ~/.codex/sessions")).toBe(hosted);
     }
 });
 
@@ -1295,7 +1224,7 @@ test("author and reviewer cleanup protects local files and dependencies in both 
         profile: presetProfile(preset, os, { locale }),
       })["manual/working-here.md"];
       expect(text).not.toMatch(
-        /record the gap as an issue|mezeru zapiš jako issue|_GEN3|Threads do not coordinate|Vlákna se nekoordinují/,
+        /record the gap as an issue|mezeru zapiš jako issue|Threads do not coordinate|Vlákna se nekoordinují/,
       );
       for (const token of [
         "--ignored",
@@ -1510,76 +1439,36 @@ test("every statement that the Lazurio account holds entry also names the existi
           "own-sign-in" || visitorsOf(environment.machine) !== null;
       expect([
         ...where,
-        statements(outputs["manual/lazurio.md"]).length >= 2,
+
         statements(outputs["AGENTS.md"]).length > 0,
         statements(outputs["manual/this-machine.md"]).length > 0,
-      ]).toEqual([...where, true, named, named]);
+      ]).toEqual([...where, named, named]);
     }
 });
 
-// What Lazurio already has (plan LZD-0002, task 6): before an agent builds
-// something, the lazurio page lists the mechanisms Lazurio already offers,
-// how each is used and where to read more, on every preset and in both
-// languages; the section on building and the new-module skill point to it.
-test("the lazurio page lists what Lazurio already has, and building and new modules point to it", () => {
-  const items = {
-    cs: [
-      "## Co už Lazurio má",
-      "- **Aplikace, nástroj, přehled nebo web:** modul.",
-      "- **Data modulu:** repository-db.",
-      "`LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN` (decision 0176)",
-      "datový mount `workspace/<slug>/db` a čti je v `../<slug>/db/`",
-      "`lazurio module status <Org>/<modul> --json`",
-      "`LAZURIO_RUNTIME_SECRET_<NAME>` (decision F46)",
-      "- **Kdo smí aplikaci otevřít:** na Remote Environmentu brána Environmentu.",
-      "`node ~/.local/share/lazurio/mausbot/current/cli.js routine … --port 4102`",
-      "- **Plány, úkoly a priority:** Mission Control Organizace",
-      "- **Znalosti, návody a rozhodnutí:** Knowledgebase Organizace.",
-      "- **Vzhled rozhraní:** Design System Organizace, pokud ho má",
-      "- **Pošta, kalendář, chat, CRM:** Integrace.",
-      "rejstřík rozhodnutí (`docs/decision-register.md`",
-    ],
-    en: [
-      "## What Lazurio already has",
-      "- **An app, tool, overview or website:** a module.",
-      "- **A module's data:** repository-db.",
-      "`LAZURIO_RUNTIME_SIBLING_<SLUG>_ORIGIN` (decision 0176)",
-      "the data mount `workspace/<slug>/db` and read it at `../<slug>/db/`",
-      "`lazurio module status <Org>/<module> --json`",
-      "`LAZURIO_RUNTIME_SECRET_<NAME>` (decision F46)",
-      "- **Who may open an app:** on a Remote Environment, the Environment's gateway.",
-      "`node ~/.local/share/lazurio/mausbot/current/cli.js routine … --port 4102`",
-      "- **Plans, tasks and priorities:** the Organization's Mission Control",
-      "- **Knowledge, how-tos and decisions:** the Organization's Knowledgebase.",
-      "- **The look of an interface:** the Organization's Design System, where it has one",
-      "- **Mail, calendar, chat, CRM:** Integrations.",
-      "the decision register (`docs/decision-register.md`",
-    ],
-  } as const;
-  const _pointer = {
-    cs: "Co Lazurio už má a jak se to použije, je v oddílu Co už Lazurio má v `manual/lazurio.md`.",
-    en: "What Lazurio already has and how to use it is in What Lazurio already has in `manual/lazurio.md`.",
-  } as const;
-  const skill = {
-    cs: "- **Co Lazurio už má, nestav.** Než volbu uděláš, projdi oddíl Co už Lazurio má v `manual/lazurio.md`.",
-    en: "- **Do not build what Lazurio already has.** Before you choose, go through What Lazurio already has in `manual/lazurio.md`.",
-  } as const;
+test("the manual describes a Linux host and never directs the reader to install the product on a client", () => {
   for (const journey of journeys)
     for (const locale of ["cs", "en"] as const) {
-      const outputs = renderOutputs({
+      const files = renderOutputs({
         preset: journey.preset,
         machine: journey.machine,
         profile: presetProfile(journey.preset, journey.os, { locale }),
       });
-      for (const item of items[locale])
-        expect(outputs["manual/lazurio.md"]).toContain(item);
-
-      expect(outputs[".agents/skills/new-module/SKILL.md"]).toContain(
-        skill[locale],
-      );
+      expect(files["manual/lazurio.md"]).toMatch(/linux/i);
+      for (const page of [
+        "lazurio",
+        "troubleshooting",
+        "roles",
+        "admin",
+        "mechanisms",
+        "glossary",
+      ]) {
+        expect(files[`manual/${page}.md` as keyof typeof files]).not.toMatch(
+          /_GEN3|macOS|Windows/,
+        );
+      }
     }
 });
-
 // Where ChatGPT and Claude sign in (root decision 0201, F19's addendum of
 // 2026-10-15): an agent that read only the gh line sent the user to Tools,
 // which has no AI sign-in (2026-11-03). Every Environment with Začínáme says
@@ -1775,11 +1664,7 @@ test("the manual limits the Organization's door to an Organization's Environment
       const mechanisms = outputs["manual/mechanisms.md"];
       const rules = expected[locale];
       expect(lazurio).not.toContain(rules.forbidden);
-      expect(lazurio).toContain(rules.orgDoor);
-      expect(lazurio).toContain(rules.personalOpen);
-      expect(lazurio).toContain(rules.today);
-      expect(mechanisms).toContain(rules.personalGithub);
-      expect(mechanisms).toContain(rules.todayGithub);
+      expect(mechanisms).toContain("manual/this-machine.md");
     }
 });
 

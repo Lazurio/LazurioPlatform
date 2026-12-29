@@ -1,4 +1,3 @@
-import { roleCheck } from "./manual-mechanisms";
 import type { Text } from "./render";
 
 // `admin-request` (decision F14, proposed addendum of 2026-11-05): the one way
@@ -25,15 +24,12 @@ export const adminRequest: readonly Text[] = [
   blank,
   t("## Postup", "## Steps"),
   t(
-    "1. **Pojmenuj jednu věc.** Co přesně uživatel chce, pro které Prostředí, zařízení nebo modul a proč. Podle tabulky Kdo co dělá v `manual/mechanisms.md` ověř, jestli to nezvládne sám: telefon s vlastním účtem, přihlášení AI nebo vlastní Integraci udělá v Nastavení a žádost není potřeba. Ukaž mu kde.",
-    "1. **Name one thing.** What exactly the user wants, for which Environment, device or module, and why. Check against the table Who does what in `manual/mechanisms.md` whether they can do it alone: a phone with an own account, an AI sign-in or their own Integration they do in Settings, and no request is needed. Show them where.",
+    "1. **Pojmenuj jednu věc.** Co přesně uživatel chce, pro které Prostředí, zařízení nebo modul a proč. Podle `manual/mechanisms.md` ověř, jestli to nezvládne sám: telefon s vlastním účtem, přihlášení AI nebo vlastní Integraci udělá v Nastavení a žádost není potřeba. Ukaž mu kde.",
+    "1. **Name one thing.** What exactly the user wants, for which Environment, device or module, and why. Check in `manual/mechanisms.md` whether they can do it alone: a phone with an own account, an AI sign-in or their own Integration they do in Settings, and no request is needed. Show them where.",
   ),
   t(
     "2. **Ověř roli.** Jen s ověřeným jmenováním Adminem této Organizace pokračuj pro správní úkon přímo podle `manual/admin.md` a příslušného skillu. Samotné vlastnictví nestačí.",
     "2. **Check the role.** Only a verified Admin appointment in this Organization lets you proceed directly with an Admin action under `manual/admin.md` and the relevant skill. Ownership alone is insufficient.",
-  ),
-  ...roleCheck.map((line) =>
-    line.cs === "" ? line : { cs: `   ${line.cs}`, en: `   ${line.en}` },
   ),
   t(
     "Jde-li pouze o roli v již nasazené aplikaci vlastního modulu, Správce modulu nebo Přispěvatel modulu přejde přímo ke společnému oddílu Role v Aplikaci v `manual/admin.md` a na stejnou stránku v Přehledu Organizace bez žádosti Adminovi Organizace, ale jen s ověřeným živým grantem a nasazeným ověřovatelem role modulu (`manual/admin.md`, oddíl Role v Aplikaci). Postupy pro správu celé Organizace přeskočí. Bez živého grantu, záznamu modulu nebo ověřovatele tato cesta není splněná: připrav jednu žádost Adminovi Organizace. Toto právo nepotvrzuje záznam modulu a neschvaluje zveřejnění ani novou nasazovanou verzi; ty zůstávají Adminovi Organizace.",
