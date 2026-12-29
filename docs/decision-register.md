@@ -737,10 +737,12 @@ Task Agents in T3 Code, Codex or Claude Code and the bot teams of Lazurio MausBo
 
 ### 0173 — An agent does restructuring by a guide; scripts only add new things or take simple steps
 
-- **Status:** in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-02
-- **Related:** 0112, 0132, 0171, F14
+- **Status:** in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-02 · **Amended:** 2026-12-29 (the script that converts an Organization root)
+- **Related:** 0112, 0132, 0171, 0251, F14
 
 Where an old structure is discarded or rebuilt (a module brought to the standard, an App generation, a data layer, a moved port, a changed file layout), the Task Agent and its subagents do it as a reviewed refactor, one unit per pull request, and Lazurio builds no script or mechanism that performs the conversion by itself. A script may only add something missing that can be written unambiguously, or take a straightforward deterministic step without edge cases; once a step has edge cases, changes existing files based on their content or assumes how foreign code is built, it is a refactor and belongs to an agent. A conversion ships a guide for the agent with full context (why, the target design, the procedure, what done means and how to verify it) and checks that read and report findings with the next step; an agent may write a one-off script for bulk data in its own pull request, prove it with a parity check and delete it afterwards. A button in an application may start an agent with the guide or show the person instructions to paste into the chat. When an Organization needs an update, conversions are done at once as parallel pull requests that bring the Organization in line as a whole, while creating something new from a template, `lazurio update` and deterministic generation from one source are not conversions. A subagent's output is no proof: the delegating agent reads the diff and runs the checks itself, and Publication still belongs to the user.
+
+One exception, by the Owner's decision of 2026-12-29: the one-time conversion of an Organization root from `<Org>_GEN3` to `<Org>_GEN4` is done by a script (`tools/gen4` in LazurioDevelopment_GEN3), including steps that depend on the content of files. It writes only in a clean worktree of the new repository and lists what the agent completes by hand. The agent reads the plan before the write and the whole diff after it, and the result is a reviewed pull request. The script is deleted after the last conversion. Every other conversion follows this entry unchanged.
 
 ### 0174 — A repository created from a template keeps its lineage through merge commits
 
