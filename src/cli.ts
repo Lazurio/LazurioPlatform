@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { appsHelp, runAppsCommand } from "./agent-entry/cli";
 import { runBrainSetup } from "./brain/at-start";
 import { brainHelp, runBrainCommand } from "./brain/cli";
+import { browserBuildHelp, runBrowserBuildCommand } from "./browser/build-cli";
 import {
   browserCommandWithoutNotice,
   browserHelp,
@@ -39,6 +40,7 @@ import {
   inspectOwnedDirectory,
 } from "./folder/owned-directory";
 import { executionOs } from "./folder/platform";
+import { presetPurpose } from "./folder/presets";
 import { previewFolder } from "./folder/preview";
 import { parseFolderProfile } from "./folder/profile";
 import { resumeInitialization } from "./folder/resume-initialization";
@@ -423,6 +425,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // view unit runs until it is stopped.
   if (args[0] === "browser" && args[1] === "serve")
     return runViewService(args.slice(2), process.env);
+  // Which Chrome the Environment browser is, and its change (decision F38's
+  // addendum of 2026-12-29): the steps go to stderr.
+  if (args[0] === "browser" && args[1] === "build")
+    return emit(
+      await runBrowserBuildCommand(args.slice(2), {
+        ...processContext(),
+        progress: (line) => console.error(line),
+      }),
+    );
   // The Environment browser (decision F38): a thread's window and the link to
   // its view.
   if (args[0] === "browser")
@@ -716,16 +727,14 @@ async function runOtherCommand(args: string[]): Promise<number> {
     console.log(`Lazurio — Folder profiles
 
 folder-preview --folder <absolute Folder directory>
-  --access <local|remote> --purpose <human|buddy|ai_colleague>
-  --locale <cs|en> --detail <concise|technical>
+  --access local --locale <cs|en> --detail <concise|technical>
 
-All four choices are required.
-Alternatively supply --profile <JSON> instead of the four profile choices.
+Supply all three options or a complete --profile <JSON>.
 Optional --previous-digest <sha256> is inventory input, not proof of ownership.
 The directory must already exist and be caller-owned, non-shared and stable.
 No files are written by folder-preview. No command installs or migrates Lazurio.
-profile-preview uses the same profile choices and --folder, plus required
---expected-revision <positive integer>. It reads existing .lazurio state and
+profile-preview takes the same options with --access matching the preset (local or
+remote) and --expected-revision <positive integer>. It reads existing .lazurio state and
 creates/removes only its operation lock. It does not apply the proposed change.
 Both profile commands accept optional --preset <name> to change the workspace preset
 within what the recorded Environment handover allows; omitted keeps the current preset.
@@ -815,6 +824,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(buddyHelp);
     console.log(themeHelp);
     console.log(browserHelp);
+    console.log(browserBuildHelp);
     console.log(appsHelp);
     console.log(filesHelp);
     console.log(folderInstructionsHelp);
@@ -1096,21 +1106,21 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     throw new Error("Explicit expected revision required");
   const folder = values.folder;
   if (!folder) throw new Error("Explicit --folder required");
-  const axes = {
-    access: values.access,
-    purpose: values.purpose,
-    locale: values.locale,
-    detail: values.detail,
-  };
   if (
     values.profile !== undefined &&
-    Object.values(axes).some((value) => value !== undefined)
+    ["access", "purpose", "locale", "detail"].some((key) => supplied.has(key))
   )
     throw new Error("Profile JSON and profile choices cannot be mixed");
   const profile = parseFolderProfile(
     values.profile !== undefined
       ? JSON.parse(values.profile)
-      : { os: executionOs(process.platform), ...axes },
+      : {
+          os: executionOs(process.platform),
+          access: values.access,
+          purpose: values.purpose ?? presetPurpose,
+          locale: values.locale,
+          detail: values.detail,
+        },
   );
   if (initializing) {
     console.log(JSON.stringify(await initializeFolder(folder, profile)));

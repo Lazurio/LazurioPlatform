@@ -132,16 +132,13 @@ private filesystem paths. No installed CLI, Windows support, mutation or UI pari
 is claimed. The full local check passed with 23 tests and 217 assertions after this
 entrypoint was added; this extends the earlier foundation evidence above.
 
-For readable profile selection, `bun run src/cli.ts --help` documents an alternative
-to JSON: pass all of `--access`, `--purpose`, `--locale` and `--detail`.
-`--coordination` is still accepted without effect, because the updater of an older
-release passes it when it refreshes the Folder. The execution OS is detected
-automatically. For example, append `--access remote --purpose human --locale cs
---detail concise` to `folder-preview --folder <canonical-fixture-path>`. These
-choices go through the same profile validator and preview use case as JSON; mixing
-the two forms is rejected. This is a noninteractive development preview, not
-completed first-run onboarding. `--previous-digest` is a supplied test input, not
-evidence that a file is owned.
+For `folder-preview` and `folder-init`, pass `--access local --locale cs
+--detail concise` or a complete `--profile` JSON object. The CLI rejects mixed
+forms. With individual flags it detects the execution OS and takes the purpose
+from the workspace preset. It validates an explicit `--purpose` from older callers.
+Profile changes require the access mode of the selected preset. The updater can
+also pass `--coordination` without effect. A supplied `--previous-digest` is
+inventory input and cannot establish ownership.
 
 `profile-preview --folder <canonical-fixture-path> --expected-revision <revision>`
 uses the same profile choices but reads the fixture's `.lazurio/preferences.json`

@@ -8,6 +8,7 @@ import {
 import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isDeepStrictEqual } from "node:util";
 import { crc32 } from "node:zlib";
 import { writeDurableFile } from "../../update/durable-file";
 import {
@@ -171,7 +172,7 @@ export const packagedExtensionId = [
 
 /** Chrome looks for a new version of an extension only every few hours. A
  * release that changes it restarts the browser, and the extension then asks at
- * once and takes the new version (measured: 1.3 s after the restart). */
+ * once and takes the new version (measured: 1 to 3 s after the restart). */
 const background = `${browserExtensionFiles[browserExtensionWorker]}
 // Lazurio (decision F38): the version the Platform packed for this start.
 chrome.runtime.onUpdateAvailable.addListener(() => chrome.runtime.reload());
@@ -243,7 +244,8 @@ export const writtenPackageVersion = async (home: string) =>
 
 /** What the ordinary Chrome needs in its managed policy to run the extension,
  * a file of its own next to the one with the blocked pages
- * (`ordinaryChromePolicyPath`). Machines writes it (measured on 159, #978):
+ * (`ordinaryChromePolicyPath`). Machines writes it; `lazurio browser build`
+ * asks for each member of it (measured on 159, #978):
  * - `ExtensionSettings` installs the package and takes its new versions, also
  *   an earlier content under a higher version. `ExtensionInstallForcelist`
  *   only installs it once;
@@ -268,6 +270,30 @@ export const packagedExtensionPolicy = (home: string) =>
     DeveloperToolsAvailability: 1,
     CommandLineFlagSecurityWarningsEnabled: false,
   });
+
+/** Whether a policy file's text asks for all of `packagedExtensionPolicy`; it
+ * may name other extensions and other policies too. */
+export function holdsPackagedExtension(text: string, home: string): boolean {
+  let policy: Record<string, unknown> | null;
+  try {
+    policy = JSON.parse(text);
+  } catch {
+    return false;
+  }
+  const { ExtensionSettings: wanted, ...others } =
+    packagedExtensionPolicy(home);
+  const settings = policy?.ExtensionSettings as
+    | Record<string, unknown>
+    | null
+    | undefined;
+  return (
+    isDeepStrictEqual(
+      settings?.[packagedExtensionId],
+      wanted[packagedExtensionId],
+    ) &&
+    Object.entries(others).every(([name, value]) => policy?.[name] === value)
+  );
+}
 
 const packageName = /^lazurio-[0-9.]+\.crx$/;
 

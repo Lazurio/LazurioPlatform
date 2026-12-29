@@ -219,9 +219,9 @@ the view. That text is the agents' instruction; this list is what it follows.
 11. **Diagnosis.** `lazurio doctor`, fact `environment-browser` (`src/browser/units.ts`):
    the three units, DevTools and the view on loopback, holder files that cannot be
    read (`browser-holder-unreadable`), an ordinary Chrome that is old
-   (`browser-restart-due`, `browser-updates-missing`), and the GitHub login of the
-   browser's kept github.com sign-in. It warns and never fails, and it starts and
-   restarts nothing.
+   (`browser-restart-due`, `browser-updates-missing`), a copy of the profile left behind
+   (`browser-profile-copy-left`), and the GitHub login of the browser's kept
+   github.com sign-in. It warns and never fails, and it starts and restarts nothing.
    Fact `browser-payment-cards` (`src/browser/payment-cards.ts`): whether Chrome's
    saving and filling of payment cards is really off, read from Chrome through the
    Lazurio extension's worker over DevTools; it starts a stopped worker as a new tab
@@ -238,10 +238,65 @@ One of two builds is the Environment browser, over the same profile (F38's adden
 | How it gets the Lazurio extension | A flag names the folder `~/.local/share/lazurio-browser/extension` | A managed policy names the package in `~/.local/share/lazurio-browser/extension-package` |
 | Where it reads managed policies | `/etc/opt/chrome_for_testing/policies/managed` | `/etc/opt/chrome/policies/managed` |
 
-Every Environment runs Chrome for Testing today. The change to the ordinary Chrome gets a command of
-its own, which needs the package and both policies from Machines first. The first line of
-`lazurio-browser.service` says which build it is, and `install` and `update` keep it. A browser that
-an agent starts for itself without `--cdp` stays Chrome for Testing.
+Every Environment runs Chrome for Testing today. It changes to the ordinary Chrome once Machines has
+installed the package and both policies there. The first line of `lazurio-browser.service` says which
+build it is, and `install` and `update` keep it. A browser that an agent starts for itself without
+`--cdp` stays Chrome for Testing.
+
+### Changing it
+
+`lazurio browser build` prints the build and the version that runs. `lazurio browser build chrome`
+says what the change still needs and how many open pages it closes, and changes nothing. Only
+`lazurio browser build chrome --confirm` makes the change. It belongs to a maintenance window: every
+window closes, and people and agents lose their open pages. The sign-ins stay. It takes about as long
+as a copy of the profile, plus 15 s for the last check.
+
+Before the change the whole profile is copied to
+`~/.local/share/lazurio-browser/profile-before-chrome`. When a check of the new browser does not hold,
+the command brings the earlier profile and browser back by itself. The copy stays for 7 days and then
+goes at the next `lazurio update`. A command that was killed, or a machine that lost its power, needs
+no repair: run the same command again.
+
+### A newer version
+
+The system updates the ordinary Chrome on disk, and the running browser takes the new version when it
+starts again. In a maintenance window the same `lazurio browser build chrome --confirm` does that: it
+closes the browser, starts the new version and checks it. Without `--confirm` it says which version
+waits and how many open pages the start closes. Doctor warns (`browser-restart-due`) when the running
+version has got too old.
+
+### Back to the earlier Chrome
+
+This is for a problem that shows only after the change, while the copy is still there. The browser
+goes back to the day of the change: what people signed in to or saved since then is lost. Never point
+an older Chrome at the profile that the newer one used. It deletes the saved addresses and cards and
+signs the Google accounts out for good.
+
+First see which Chrome last used the copy. Go on only when it is not newer than the newest one in
+`~/.agent-browser/browsers/`:
+
+```sh
+cd ~/.local/share/lazurio-browser
+cat 'profile-before-chrome/Last Version'
+ls ~/.agent-browser/browsers
+```
+
+Then, in a maintenance window, as the Environment's user:
+
+```sh
+systemctl --user stop lazurio-browser.service
+mv profile profile-changed
+mv profile-before-chrome profile
+rm ~/.config/systemd/user/lazurio-browser.service
+lazurio update
+```
+
+`lazurio update` finds no unit, writes the one for Chrome for Testing and starts it. Remove
+`profile-changed` once the browser works, since it holds sign-ins too. `lazurio browser build chrome
+--confirm` makes the change again later.
+
+Chrome for Testing of the same version as the ordinary Chrome needs no copy:
+`agent-browser install`, then `lazurio browser build testing --confirm`.
 
 ## The parts and who owns them
 
@@ -257,7 +312,7 @@ an agent starts for itself without `--cdp` stays Chrome for Testing.
 | The hub's loopback requests, `/.lazurio/tabs…` | The hub (C11); only the Launchpad and `lazurio browser` call them | List, open, close for everyone, Vrátit, Uspat, Probudit; never through the gateway, never from a page |
 | Přehled and the Launchpad's actions, `/api/new-tab/…` | Platform, `src/launchpad/new-tab-routes.ts` | Memory, tabs and running Modules; open, hold, release, close for everyone, Vrátit |
 | Nová karta: the page `/new-tab` and the element `<lazurio-new-tab>` | Platform shell (C10) | One New Tab for every app's "+", and a standalone page for ChatGPT Desktop |
-| `lazurio browser` | Platform CLI, `src/browser/cli.ts` (C13) | `window`, `link`, `open`, `tabs` (with `--all`, every tab), `take` and `done` for agents and CLIs |
+| `lazurio browser` | Platform CLI, `src/browser/cli.ts` (C13) | `window`, `link`, `open`, `tabs` (with `--all`, every tab), `take` and `done` for agents and CLIs; `build` ([which Chrome it is](#which-chrome-it-is)) for Machines |
 | `agent-browser` | Fork [`Lazurio/agent-browser`](https://github.com/Lazurio/agent-browser) (C7) | The agents' tool: sessions, a session's binding to its tab, the pinned tab, the idle timeout |
 | The agents' text | Platform, `src/folder/manual.ts` | The Folder's `manual/this-machine.md` section and the AGENTS.md line |
 
@@ -645,9 +700,8 @@ refresh of a fork on a new upstream stable release, keeps these rules:
 ## Not yet deployed
 
 - **The amendment of 0191 of 2026-12-29:** the standard Chrome of Ubuntu (F38's addendum of
-  that day; the Platform [can run it](#which-chrome-it-is), and the command that changes the build
-  and Machines' package and policies are next. Until then the browser is Chrome for Testing, which
-  does not update itself,
+  that day; the Platform's part is [ready](#which-chrome-it-is), Machines' package and policies are
+  next, and until then the browser is Chrome for Testing, which does not update itself,
   [#978](https://github.com/Lazurio/LazurioPlatform/issues/978)), the view that only shows a tab of
   Lazurio Chat (Beta) (F39's addendum of that day), Beta's own part ([above](#lazurio-chat-beta-lazuriolazurio-chat)),
   a trial of taking control on a real phone, and the agents' manual for Beta
