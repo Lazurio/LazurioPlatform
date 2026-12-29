@@ -6,6 +6,14 @@ Machines owns provisioning, networking, firewall, SSH and the infrastructure
 gateway. Platform owns the environment inside the delivered Machine. This boundary
 does not authorize deployment, restart, access changes or resident removal.
 
+## Standalone Organization VM handover (0263)
+
+The reader extension for standalone Organization VMs is being prepared against
+an upstream schema change. It keeps `machine.kind: workspace-vm` and the
+Organization owner; placement does not define another kind of Environment.
+The existing Proxmox and personal handovers remain supported. No release or
+infrastructure change is part of this reader work.
+
 ## One upstream contract
 
 Machines writes `/etc/lazurio/lazurio.machine.json`, root-owned and non-shared,
