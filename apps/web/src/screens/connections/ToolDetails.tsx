@@ -47,6 +47,7 @@ export function ToolDetails(props: Shown) {
   const gt = useGT();
   const copy = useCopy();
   const [open, setOpen] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
   return (
     <>
       <Button
@@ -58,9 +59,12 @@ export function ToolDetails(props: Shown) {
         {copy.toolsDetails}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogPopup>
+        {/* Its first link may be far below: it opens at its start. */}
+        <DialogPopup initialFocus={title}>
           <DialogHeader>
-            <DialogTitle>{props.name}</DialogTitle>
+            <DialogTitle ref={title} tabIndex={-1} className="outline-none">
+              {props.name}
+            </DialogTitle>
           </DialogHeader>
           <DialogPanel className="space-y-5 text-pretty text-sm">
             <Facts {...props} />
@@ -206,8 +210,18 @@ function NoteField({ tool, name, overview }: Shown) {
     if (over) changeNote(tool.name, { draft: undefined });
   }, [over, tool.name]);
 
+  // What came of a save may be below the edge on a phone.
+  const outcome = useRef<HTMLDivElement>(null);
+  const seen = useRef(said);
+  useEffect(() => {
+    if (saving) return;
+    if (view.conflict || (said !== undefined && said !== seen.current))
+      outcome.current?.scrollIntoView({ block: "nearest" });
+    seen.current = said;
+  }, [said, saving, view.conflict]);
+
   // A button that has done its work goes away: the text takes the focus.
-  const done = () => field.current?.focus();
+  const done = () => field.current?.focus({ preventScroll: true });
   const write = (next: typeof draft) => changeNote(tool.name, { draft: next });
   const save = (before: string, note: string, undo = false) =>
     void saveNote(tool.name, name, before, note, undo).then(done);
@@ -271,71 +285,73 @@ function NoteField({ tool, name, overview }: Shown) {
           {view.count}
         </span>
       </div>
-      <div
-        id={ids.said}
-        role="status"
-        className="space-y-1 text-muted-foreground text-xs empty:hidden"
-      >
-        {saving ? (
-          gt`Saving…`
-        ) : view.problem !== null ? (
-          <p className="text-destructive-foreground">{view.problem}</p>
-        ) : says === null ? null : says.kind === "unsaved" ? (
-          gt`Unsaved changes`
-        ) : says.kind === "unsent" ? (
-          <p className="text-destructive-foreground">
-            {gt`The change could not be saved. Try again.`}
-          </p>
-        ) : says.kind === "saved" ? (
-          says.outcome.message
-        ) : (
-          <>
+      <div ref={outcome} className="scroll-my-10 space-y-2 empty:hidden">
+        <div
+          id={ids.said}
+          role="status"
+          className="space-y-1 text-muted-foreground text-xs empty:hidden"
+        >
+          {saving ? (
+            gt`Saving…`
+          ) : view.problem !== null ? (
+            <p className="text-destructive-foreground">{view.problem}</p>
+          ) : says === null ? null : says.kind === "unsaved" ? (
+            gt`Unsaved changes`
+          ) : says.kind === "unsent" ? (
             <p className="text-destructive-foreground">
-              {says.outcome.message}
+              {gt`The change could not be saved. Try again.`}
             </p>
-            {says.outcome.detail === undefined ? null : (
-              <p className="wrap-anywhere">{says.outcome.detail}</p>
-            )}
-          </>
-        )}
+          ) : says.kind === "saved" ? (
+            says.outcome.message
+          ) : (
+            <>
+              <p className="text-destructive-foreground">
+                {says.outcome.message}
+              </p>
+              {says.outcome.detail === undefined ? null : (
+                <p className="wrap-anywhere">{says.outcome.detail}</p>
+              )}
+            </>
+          )}
+        </div>
+        {saving || said === undefined ? null : says?.kind === "saved" &&
+          says.undo ? (
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => save(said.note, said.before, true)}
+          >
+            {copy.toolsUndo}
+          </Button>
+        ) : says?.kind === "refused" && says.outcome.reload ? (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              changeNote(tool.name, { said: undefined });
+              readTools();
+              done();
+            }}
+          >
+            {copy.toolsReload}
+          </Button>
+        ) : null}
+        {view.dirty ? <Unkept /> : null}
+        {view.conflict ? (
+          <TextConflict
+            saved={saved}
+            takeSaved={() => {
+              write(undefined);
+              done();
+            }}
+            keepMine={() => {
+              write({ base: saved, text: view.text });
+              done();
+            }}
+          />
+        ) : null}
       </div>
-      {saving || said === undefined ? null : says?.kind === "saved" &&
-        says.undo ? (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={busy}
-          onClick={() => save(said.note, said.before, true)}
-        >
-          {copy.toolsUndo}
-        </Button>
-      ) : says?.kind === "refused" && says.outcome.reload ? (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => {
-            changeNote(tool.name, { said: undefined });
-            readTools();
-            done();
-          }}
-        >
-          {copy.toolsReload}
-        </Button>
-      ) : null}
-      {view.dirty ? <Unkept /> : null}
-      {view.conflict ? (
-        <TextConflict
-          saved={saved}
-          takeSaved={() => {
-            write(undefined);
-            done();
-          }}
-          keepMine={() => {
-            write({ base: saved, text: view.text });
-            done();
-          }}
-        />
-      ) : null}
     </form>
   );
 }
