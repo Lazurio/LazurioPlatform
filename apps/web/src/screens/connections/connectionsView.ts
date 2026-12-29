@@ -29,6 +29,8 @@ import {
   settingsPath,
 } from "@lazurio/platform/launchpad/routes";
 
+import { stepHref } from "./step/stepView";
+
 // Pure rules of the Connections screen: what the Launchpad's reading
 // (`GET /api/integrations`, its rules in src/integrations/model.ts) comes to
 // as rows of one list. The words are the components', so that they go through
@@ -51,6 +53,8 @@ export type AccountShown = Readonly<{
   /** The step that makes it work again; null where there is none, or the
    * Launchpad would refuse it now. */
   again: "sign-in" | "retry" | "finish" | null;
+  /** Where that step is taken; null for the entry's own page. */
+  href: string | null;
   /** Where it is disconnected or managed; null where nothing here can. */
   leave: Readonly<{ kind: "disconnect" | "manage"; href: string }> | null;
 }>;
@@ -132,7 +136,7 @@ export function connectionsPlace(
   return id === undefined ? null : { kind: "app", id };
 }
 
-const catalogOf = (id: string): CatalogApp | undefined =>
+export const catalogOf = (id: string): CatalogApp | undefined =>
   id === microsoft365Card.id
     ? microsoft365Card
     : integrationsCatalog.apps.find((app) => app.id === id);
@@ -160,6 +164,13 @@ function accountShown(
     label: account.label,
     state,
     again: steps[state],
+    // Only a direct account signs in again by its name; Composio links the
+    // app anew.
+    href: stepHref(
+      account.path === "direct" && account.selector !== null
+        ? { kind: "again", app: app.id, account: account.selector }
+        : { kind: "connect", app: app.id },
+    ),
     leave:
       account.selector !== null &&
       (account.manage === null || composioDisconnects)
@@ -285,6 +296,7 @@ function applicationEntry(
       label: account.name,
       state: account.state === "active" ? "connected" : account.state,
       again: signsIn && account.state === "expired" ? "sign-in" : null,
+      href: null,
       leave:
         app.state === "pending" ? null : { kind: "disconnect", href: page },
     })),

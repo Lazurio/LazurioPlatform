@@ -7,8 +7,9 @@ import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import { privatePage, shellSource } from "../src/launchpad/page";
 import { startLaunchpad } from "../src/launchpad/server";
+import { screenPageHeaders } from "../src/launchpad/web";
 import { parseMachineContext } from "../src/machine/context";
-import { screenPagePaths } from "../src/shell/screen-protocol";
+import { screenPagePaths, stepPagePaths } from "../src/shell/screen-protocol";
 import {
   handoverEntry,
   organizationWithEntry,
@@ -87,6 +88,18 @@ test.skipIf(process.platform === "win32")(
         );
       }
       expect(policy).not.toContain("raw.githubusercontent.com");
+      // A step of a screen has a tab of its own and nobody frames it.
+      for (const path of stepPagePaths) {
+        const step = await get(path);
+        expect(step.status).toBe(200);
+        expect(step.headers.get("content-security-policy")).toBe(
+          policy.replace(
+            `frame-ancestors https://t3code.${host}`,
+            "frame-ancestors 'none'",
+          ),
+        );
+        expect((await get(path, "none")).status).toBe(401);
+      }
       expect(page.headers.get("x-content-type-options")).toBe("nosniff");
       expect(page.headers.get("cache-control")).toBe("no-store");
       const html = await page.text();
@@ -132,7 +145,13 @@ test.skipIf(process.platform === "win32")(
         expect((await get(path, "none")).status).toBe(401);
       }
       permitted = false;
-      for (const path of ["/screen/files", ...files, skills, skill])
+      for (const path of [
+        "/screen/files",
+        ...stepPagePaths,
+        ...files,
+        skills,
+        skill,
+      ])
         expect((await get(path)).status).toBe(404);
       expect((await get("/")).status).toBe(200);
     } finally {
@@ -147,10 +166,20 @@ test.skipIf(process.platform === "win32")(
   "the Launchpad's own page serves no screen, and the shell's script, which every app loads, carries nothing of the web",
   async () => {
     await privatePage(async (get) => {
-      for (const path of screenPagePaths)
+      for (const path of [...screenPagePaths, ...stepPagePaths])
         expect((await get(path)).status).toBe(404);
       return true;
     });
+    // Only a step page may show the Environment browser, for its sign-in.
+    const entry = { t3codeOrigin: "https://t3code.example.test" };
+    const policy = (path: string, browser: string | null) =>
+      screenPageHeaders(entry, path, browser)["Content-Security-Policy"];
+    const browser = "https://browser.example.test";
+    expect(policy("/step/connections", browser)).toContain(
+      `frame-src ${browser};`,
+    );
+    expect(policy("/step/connections", null)).not.toContain("frame-src");
+    expect(policy("/screen/connections", browser)).not.toContain("frame-src");
     for (const name of ["react", "effect/", "gt-react", "tailwind"])
       expect(shellSource).not.toContain(name);
   },

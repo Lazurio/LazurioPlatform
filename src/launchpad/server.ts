@@ -162,7 +162,6 @@ import {
 } from "../shell/buddy-notice";
 import type { ShellSetup } from "../shell/contract";
 import { newTabPagePath } from "../shell/new-tab-protocol";
-import { screenPagePaths } from "../shell/screen-protocol";
 import { processSshAccessHost, type SshAccessHost } from "../ssh-access/host";
 import {
   expireRoutes,
@@ -383,7 +382,7 @@ import { createVaultConnectionRoutes } from "./vault-connection-routes";
 import { createVaultPageRoutes } from "./vault-page-routes";
 import { createVaultRequestRoutes } from "./vault-request-routes";
 import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
-import { screenPageHeaders, webRoutes } from "./web";
+import { screenPageHeaders, webPagePaths, webRoutes } from "./web";
 import { webFilesPath } from "./web-build";
 
 // One local owner. Optional application adapters are trusted composition, never
@@ -2080,7 +2079,7 @@ export async function startLaunchpad(
       if (
         !publicEnvironment &&
         pathname !== newTabPagePath &&
-        !screenPagePaths.includes(pathname)
+        !webPagePaths.includes(pathname)
       )
         toolsReading.warm();
       return boot === null ? answer : withBoot(answer, boot);
@@ -2324,7 +2323,7 @@ export async function startLaunchpad(
           // page itself, which shows Apps or Settings in its place. Its
           // vault is read only for Trezor's own routes.
           if (
-            (screenPagePaths.includes(url.pathname) ||
+            (webPagePaths.includes(url.pathname) ||
               url.pathname.startsWith(webFilesPath)) &&
             !(await screensHere())
           )
@@ -2345,8 +2344,12 @@ export async function startLaunchpad(
               ? {}
               : url.pathname === newTabPagePath
                 ? newTabPageHeaders(entry)
-                : screenPagePaths.includes(url.pathname)
-                  ? screenPageHeaders(entry, url.pathname)
+                : webPagePaths.includes(url.pathname)
+                  ? screenPageHeaders(
+                      entry,
+                      url.pathname,
+                      browserEntryOf(entry)?.origin ?? null,
+                    )
                   : {},
           );
         }

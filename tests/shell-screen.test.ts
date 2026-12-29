@@ -14,6 +14,8 @@ import {
   screenPagePaths,
   screenPlace,
   screenText,
+  stepPagePaths,
+  stepUrl,
 } from "../src/shell/screen-protocol";
 
 // F36's addendum of 2026-12-26: a screen of the Platform inside Chat. The
@@ -274,6 +276,13 @@ describe("the screen protocol", () => {
     );
     expect(screenFrameSource(shellOf({}, null), chat, "files")).toBeNull();
     expect(screenFrameSource(null, chat, "files")).toBeNull();
+  });
+
+  test("a step has an address of its own, which says where and nothing else", () => {
+    expect(stepPagePaths).toEqual(["/step/connections"]);
+    expect(stepUrl("connections", "again/linear/user/a b")).toBe(
+      "/step/connections?at=again%2Flinear%2Fuser%2Fa%20b",
+    );
   });
 
   test("dark is the element's computed color-scheme, the device's where it allows both", () => {

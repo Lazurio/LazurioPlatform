@@ -44,6 +44,7 @@ import { composioToolkitOf } from "../integrations/model";
 import type { ComposioPolicySource } from "../integrations/policy";
 import { createIntegrationsReader } from "../integrations/read";
 import { escapeHtml } from "../shell/offline-page";
+import { stepUrl } from "../shell/screen-protocol";
 import type { CodexAppsInput } from "../tools/codex-apps";
 import type { ToolsEnvironment } from "../tools/overview";
 import { resolveOnPath } from "../tools/status";
@@ -59,7 +60,8 @@ import { fill } from "./update-view";
 //
 //   GET  /api/integrations[?refresh=1]      the Integrace of this Environment
 //   POST /api/integrations/applications   list, start or remove by current selection
-//   POST /api/integrations/connect          {app, name?, account?}
+//   POST /api/integrations/connect          {app, name?, account?, browser?,
+//                                           return?}
 //   POST /api/integrations/poll             {session}
 //   POST /api/integrations/cancel           {session}
 //   POST /api/integrations/disconnect       {app, path, account, confirm: true}
@@ -458,7 +460,7 @@ export function createIntegrationsRoutes(
         const value = await body(
           request,
           ["app"],
-          ["name", "account", "browser"],
+          ["name", "account", "browser", "return"],
         );
         if (value instanceof Response) return value;
         const name = accountName(value.name);
@@ -466,6 +468,10 @@ export function createIntegrationsRoutes(
         // Environment browser, after Microsoft wanted MFA (#596).
         if (value.browser !== undefined && value.browser !== "environment")
           return response({ error: "invalid-browser" }, 400);
+        // Only "step": the sign-in came from a step page, which the person's
+        // own browser returns to (F36's addendum of 2026-12-29).
+        if (value.return !== undefined && value.return !== "step")
+          return response({ error: "invalid-return" }, 400);
         if (typeof value.app !== "string" || !appPattern.test(value.app))
           return response({ error: "invalid-app" }, 400);
         if (name === "invalid") return response({ error: "invalid-name" }, 400);
@@ -513,6 +519,8 @@ export function createIntegrationsRoutes(
             : undefined,
           value.browser === "environment",
         );
+        if (value.return === "step" && started.kind === "authorize")
+          sessions.returnToStep(started.session);
         if (path.path === "composio") forgetNames(app.id);
         // A Composio sign-in that now waits lists its pending account.
         if (started.kind === "connected" || path.path === "composio")
@@ -581,6 +589,16 @@ export function createIntegrationsRoutes(
         // As a poll that sees it: a sign-in that ended no longer waits.
         if (outcome.progress.kind === "connected") forgetNames(outcome.app);
         if (outcome.progress.kind !== "pending") reader.forget();
+        // The step page asks how it went; its address never says it, and the
+        // redirect leaves no code in the tab's history.
+        if (outcome.step === true)
+          return new Response(null, {
+            status: 303,
+            headers: {
+              ...input.headers,
+              Location: stepUrl("connections", `done/${outcome.app}`),
+            },
+          });
         return page(outcome, 200);
       }
       if (
