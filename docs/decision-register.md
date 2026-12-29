@@ -2201,7 +2201,7 @@ The conversion of customers' Organizations, step 6 and step 7 each wait for a se
 1. The Environment is a remote project over SSH, and the agent runs in the Environment. This stays supported. It is not the target.
 2. The agent runs on the person's computer and works in the Environment over SSH. This way is to end. Until then the agent keeps the app's own permissions on the computer and has full access only inside the Environment.
 
-**A workstation** is a computer that only agents work on, for example because of phones or development kits attached to it. It is no Environment. It is an extension of the Environment whose agents use it, and a Device of the Organization in the sense of 0240. T3 Code Desktop, or Lazurio's distribution of it, is to run there and link to that Environment by T3 Code's own means. Lazurio App for people is not installed there.
+**A workstation** is a computer that only agents work on, for example because of phones or development kits attached to it. It is no Environment. It is an extension of the Environment whose agents use it, and a Device of the Organization in the sense of 0240. T3 Code Desktop, or Lazurio's distribution of it, is to run there and link to that Environment by T3 Code's own means. Lazurio App for people is not installed there. A workstation belongs to exactly one Environment, so the boundary of that Environment holds for it too. Only AI is signed in on it. GitHub, mail and the Organization's applications stay in the Environment.
 
 **Access decides what an agent can do.** Whoever gives an agent a tool also gives it the steps the tool makes possible, irreversible ones included. An agent that is not to take a step does not get the tool for it, and hands a draft to a person who takes the step. When an agent has access it should not have, the access is removed from the whole Environment; a sentence in its instructions is no substitute. Written rules say how people and agents want to work together and when an agent asks first. Publication (0103) stays such a rule and stays in force.
 
@@ -2211,7 +2211,7 @@ The conversion of customers' Organizations, step 6 and step 7 each wait for a se
 
 **GEN3 has ended.** The people who worked on it have moved to GEN4. Nothing is developed or repaired for it any more. Its repository `HumanAndMachines/Lazurio` closes on 2027-01-01 and is archived. This does not concern the root repositories of Organizations whose names still end in `_GEN3`: they are in use and move to `_GEN4` under 0251.
 
-**What is not settled.** Which accounts may be signed in on a workstation, and whether one may serve more than one Environment. What an agent may do with a message from outside the Organization; the direction is that it may read it and never takes it as an instruction.
+**What is not settled.** What an agent may do with a message from outside the Organization; the direction is that it may read it and never takes it as an instruction.
 
 **What it amends.** It supersedes 0219 and amends 0161, 0164, 0165, 0167, 0182, 0188, 0193, 0201, 0207, 0225, 0233 and 0240, and F16, F20 and F28. It supersedes F6. Wherever an earlier entry still speaks of Lazurio, an Environment or a Work Environment on a person's computer, this decision holds.
 
