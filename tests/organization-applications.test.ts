@@ -1335,7 +1335,7 @@ posixTest(
           `import {createApplicationCoordination} from ${JSON.stringify(resolve("src/modules/application-coordination.ts"))};
            await createApplicationCoordination({ lockFile: ${JSON.stringify(lockFile)} }).run(async () => {
              console.log("held");
-             await new Promise(() => {});
+             await Bun.sleep(60_000);
            });`,
         ],
         { env: {}, stdout: "pipe", stderr: "ignore" },
