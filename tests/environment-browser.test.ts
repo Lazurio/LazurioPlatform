@@ -22,13 +22,16 @@ import {
 } from "../src/browser/cli";
 import {
   agentBrowserSocketDirectory,
+  processStart,
   stopSessionDaemon,
 } from "../src/browser/contract/node";
 import {
   browserCliExit,
   browserViewUrl,
+  chatStrip,
   isStrip,
   threadSession,
+  viewPathTab,
 } from "../src/browser/contract/pure";
 import {
   browserExtensionDigest,
@@ -1846,6 +1849,61 @@ test("the Folder opens a new page in a new tab and names T3 Code's preview tools
     expect(text).toContain("`lazurio browser link --url <");
     expect(text).toContain("`lazurio browser window --session <");
     expect(text).not.toMatch(/web T3 has none|ve webovém T3 nejsou/);
+  }
+});
+
+// One text for both Chats (LazurioPlatform#1805): a tab from `preview_open` in
+// Lazurio Chat (Beta) has the Chat's own id, which no link leads to, and a
+// person works in it only after they take control in the panel.
+test("the Folder shows a person a tab by its link, and one of Lazurio Chat (Beta) in its panel", () => {
+  // Beta's ids are upstream's: `tab_<id>_<run>`.
+  expect(viewPathTab("/t/tab_m1x2y3z4_1")).toBeNull();
+  expect(viewPathTab(`/t/${"a".repeat(32)}`)).toBe("A".repeat(32));
+  for (const [locale, point, digits, others] of [
+    [
+      "cs",
+      "Jak uživateli ukázat záložku",
+      "32 šestnáctkových číslic",
+      ["Přihlášení a ověření", "Platba kartou", "Vývojový náhled"],
+    ],
+    [
+      "en",
+      "Showing the user a tab",
+      "32 hexadecimal digits",
+      ["Sign-in and verification", "Paying by card", "Development preview"],
+    ],
+  ] as const) {
+    const profile = presetProfile("hosted-organization-personal", "linux", {
+      locale,
+    });
+    const lines = renderManual({
+      preset: "hosted-organization-personal",
+      machine: bindings.organizationBrowser,
+      profile,
+    })["manual/this-machine.md"].split("\n");
+    const line = (title: string) => {
+      const found = lines.filter((text) => text.startsWith(`- **${title}.**`));
+      expect(found).toHaveLength(1);
+      return found[0] as string;
+    };
+    const showing = line(point);
+    for (const token of [
+      "`https://browser.…/t/<id>`",
+      "`preview_open`",
+      "Lazurio Chat",
+      "`tabId`",
+      digits,
+      "Take control",
+      "Release control",
+      "`lazurio browser window`",
+    ])
+      expect(showing).toContain(token);
+    // The points where a person acts in the agent's tab leave the way to it
+    // to that one.
+    for (const title of others)
+      expect(line(title)).not.toMatch(
+        /browser\.…|odkaz na (svou|tu) záložku|link to (your|that) tab/,
+      );
   }
 });
 
@@ -4408,6 +4466,81 @@ test("take refuses, with nothing changed, a tab that is not there, a session tha
   ).rejects.toEqual(new BrowserWindowFailure("holder-busy", "t3-other"));
   expect(await present(join(world.socketDir, "codex-019a-2.target"))).toBe(
     false,
+  );
+});
+
+// F39's addendum of 2026-12-29: the tabs in the panel of the running Lazurio
+// Chat (Beta) are its own.
+test("take refuses a tab of the running Chat, confirmed or not, with nothing changed; once its server ended, or in a file that names none, it is taken as any other", async () => {
+  const world = await takeWorld();
+  const holders = join(world.runtime, "lazurio-browser", "holders");
+  await mkdir(holders, { recursive: true, mode: 0o700 });
+  const chat = (more: Record<string, unknown>) =>
+    writeFile(
+      join(holders, `${chatStrip}.json`),
+      JSON.stringify({
+        schema: "lazurio.browser-holder.v1",
+        strip: chatStrip,
+        label: "Lazurio Chat",
+        tabs: [OWN_TAB, TAKEN_TAB],
+        ...more,
+      }),
+    );
+  const start = processStart(process.pid);
+  const server = { pid: process.pid, start };
+  // One the Chat has not taken over yet is about to be its own.
+  for (const more of [{ server }, { server, free: [TAKEN_TAB] }]) {
+    await chat(more);
+    for (const args of [
+      ["take", TAKEN_TAB],
+      ["take", TAKEN_TAB, "--confirm"],
+    ]) {
+      const refused = await world.run(args);
+      expect(refused.code).toBe(1);
+      expect(refused.stdout).toBeUndefined();
+      expect(refused.stderr).toContain(
+        `The tab ${TAKEN_TAB} is in the panel of the running Lazurio Chat`,
+      );
+      expect(refused.stderr).toContain("Nothing was taken.");
+    }
+  }
+  // The Chat opened it in its panel only after the command looked.
+  const seams: WindowSeams = {
+    ...windowSeams({
+      socketDir: world.socketDir,
+      targets: [TAKEN_TAB, OWN_TAB],
+      env: world.env,
+    }).seams,
+    daemon: world.daemon,
+  };
+  await expect(
+    takeTab("codex-019a", TAKEN_TAB, seams, { thread: "codex-019a" }),
+  ).rejects.toEqual(new BrowserWindowFailure("tab-of-chat"));
+  expect(world.asked).toEqual([]);
+  expect(await present(join(world.socketDir, "codex-019a.target"))).toBe(false);
+  expect(await present(join(world.runtime, "lazurio-browser", "taken"))).toBe(
+    false,
+  );
+  // Another tab is not the Chat's.
+  await chat({ server, tabs: [OWN_TAB] });
+  expect((await world.run(["take", TAKEN_TAB])).code).toBe(3);
+  // A later process has the number of the server that ended; a Chat from
+  // before this names no server; a file nobody can read names none either.
+  await chat({ server: { pid: process.pid, start: Number(start) - 1 } });
+  expect((await world.run(["take", TAKEN_TAB])).code).toBe(3);
+  await writeFile(join(holders, `${chatStrip}.json`), "{");
+  expect((await world.run(["take", TAKEN_TAB])).code).toBe(3);
+  await chat({});
+  expect((await world.run(["take", TAKEN_TAB])).code).toBe(3);
+  const taken = await world.run(["take", TAKEN_TAB, "--confirm"]);
+  expect(taken.code).toBe(0);
+  expect(world.asked).toEqual(["t3-other"]);
+  // Its own window by now: said as before, also while the Chat runs.
+  await chat({ server });
+  const again = await world.run(["take", TAKEN_TAB]);
+  expect(again.code).toBe(0);
+  expect(again.stdout).toContain(
+    `The tab ${TAKEN_TAB} is your session's window already.`,
   );
 });
 

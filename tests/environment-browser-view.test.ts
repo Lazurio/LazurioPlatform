@@ -16,12 +16,15 @@ import {
   type Holds,
   holdsReader,
   noHolds,
+  processStart,
 } from "../src/browser/contract/node";
 import type { TabFacts } from "../src/browser/contract/platform";
 import {
   appShellOrigin,
+  chatStrip,
   viewFrameAncestors as frameAncestors,
   navigableAddress,
+  type ServerProcess,
 } from "../src/browser/contract/pure";
 import type { CdpConnection, CdpEvent } from "../src/browser/people/cdp";
 import { incomingFiles } from "../src/browser/people/downloads";
@@ -42,6 +45,7 @@ import {
 import {
   type ClientMessage,
   decodeFrame,
+  onlyWatches,
   type ServerMessage,
 } from "../src/browser/people/protocol";
 import { parseServeArgs } from "../src/browser/people/serve";
@@ -370,6 +374,11 @@ type HoldsState = {
   idle?: readonly string[];
   /** Holder strips and the targets each holds. */
   holders?: Readonly<Record<string, readonly string[]>>;
+  /** What a holder file says of its app's own panel, by its strip: the
+   * server that wrote it and the tabs that server has not taken over yet. */
+  servers?: Readonly<
+    Record<string, Readonly<{ server: ServerProcess; free?: string[] }>>
+  >;
 };
 
 /** The holds a state names, as `readHolds` answers them in `holds`. */
@@ -379,7 +388,16 @@ function holdsOf(state: HoldsState): Holds {
     for (const target of ids)
       holders.set(target, [
         ...(holders.get(target) ?? []),
-        { strip, label: `Strip ${strip}` },
+        {
+          strip,
+          label: `Strip ${strip}`,
+          ...(state.servers?.[strip] === undefined
+            ? {}
+            : { server: state.servers[strip].server }),
+          ...(state.servers?.[strip]?.free?.includes(target)
+            ? { free: true as const }
+            : {}),
+        },
       ]);
   const working = new Map<string, string[]>();
   const bound = new Map<string, string[]>();
@@ -402,6 +420,9 @@ async function serve(
     reconnectMs?: number;
     /** The real reader instead of the state above. */
     holds?: () => Promise<Holds>;
+    /** Whether an app's server runs, and how soon the hub looks again. */
+    serverRuns?: HubSeams["serverRuns"];
+    controlEveryMs?: number;
     /** How the shell names the Environment, for the page. */
     identity?: (() => Promise<EnvironmentIdentity | null>) | undefined;
     /** The cookie sweep at each connection (#504). */
@@ -457,6 +478,12 @@ async function serve(
           if (failing) throw new Error("unreadable");
           return state;
         }),
+      ...(options.serverRuns === undefined
+        ? {}
+        : { serverRuns: options.serverRuns }),
+      ...(options.controlEveryMs === undefined
+        ? {}
+        : { controlEveryMs: options.controlEveryMs }),
       watchHolds: (callback) => {
         changed = callback;
         return { retry: () => {}, stop: () => {} };
@@ -1675,6 +1702,545 @@ test("a file chooser is answered with the person's files; without a viewer it is
   view.socket.close();
 });
 
+// ---- A tab the running Chat controls (F39's addendum of 2026-12-29) -------------
+
+const chatServer: ServerProcess = { pid: 4_711, start: 8_123_456 };
+/** The holds of a Chat with these tabs, the last ones not taken over yet. */
+const chatHolds = (tabs: string[], free: string[] = []): HoldsState => ({
+  holders: { [chatStrip]: tabs },
+  servers: { [chatStrip]: { server: chatServer, free } },
+});
+
+type Acting = Exclude<
+  ClientMessage["t"],
+  "hello" | "size" | "picture" | "visible" | "ack"
+>;
+const point = {
+  x: 120,
+  y: 80,
+  button: "left",
+  buttons: 1,
+  clickCount: 1,
+  modifiers: 0,
+} as const;
+const letter = {
+  t: "key",
+  key: "a",
+  code: "KeyA",
+  keyCode: 65,
+  modifiers: 0,
+  location: 0,
+  repeat: false,
+} as const;
+/** Everything a page can send that acts in its tab, and what each asks of the
+ * browser. The type names every message of the protocol: one added later has
+ * to come here, or be one that only watches. */
+const acting: Readonly<
+  Record<Acting, Readonly<{ sends: ClientMessage[]; asks: string[] }>>
+> = {
+  mouse: {
+    sends: [
+      { t: "mouse", type: "mousePressed", ...point },
+      { t: "mouse", type: "mouseReleased", ...point, buttons: 0 },
+      { t: "mouse", type: "mouseWheel", ...point, deltaX: 0, deltaY: 120 },
+    ],
+    asks: ["Input.dispatchMouseEvent"],
+  },
+  key: {
+    sends: [
+      { ...letter, type: "keyDown", text: "a" },
+      { ...letter, type: "keyUp" },
+    ],
+    asks: ["Input.dispatchKeyEvent"],
+  },
+  text: {
+    sends: [{ t: "text", text: "vložený text" }],
+    asks: ["Input.insertText"],
+  },
+  touch: {
+    sends: [
+      {
+        t: "touch",
+        type: "touchStart",
+        points: [{ id: 1, x: 9, y: 9 }],
+        modifiers: 0,
+      },
+      { t: "touch", type: "touchEnd", points: [], modifiers: 0 },
+    ],
+    asks: ["Input.dispatchTouchEvent"],
+  },
+  nav: {
+    sends: [
+      { t: "nav", action: "back" },
+      { t: "nav", action: "reload" },
+      { t: "nav", action: "stop" },
+    ],
+    asks: ["Page.navigateToHistoryEntry", "Page.reload", "Page.stopLoading"],
+  },
+  goto: {
+    sends: [{ t: "goto", url: "https://example.com/jinam" }],
+    asks: ["Page.navigate"],
+  },
+  dialog: {
+    sends: [{ t: "dialog", accept: true }],
+    asks: ["Page.handleJavaScriptDialog"],
+  },
+  // Answers to what the view offered: without an offer they ask nothing.
+  "files-cancel": { sends: [{ t: "files-cancel", token: "x" }], asks: [] },
+  pick: { sends: [{ t: "pick", token: "x", index: 0 }], asks: [] },
+  "pick-cancel": { sends: [{ t: "pick-cancel", token: "x" }], asks: [] },
+  // Last: it ends the tab.
+  close: { sends: [{ t: "close" }], asks: ["Target.closeTarget"] },
+};
+/** The window's size, which `hello` and `size` ask for. */
+const sizes = "Browser.setWindowBounds";
+/** What the hub may ask of the browser for a page that only watches. */
+const pictureCalls = new Set([
+  "Page.startScreencast",
+  "Page.stopScreencast",
+  "Page.screencastFrameAck",
+  "Page.captureScreenshot",
+  "Page.getNavigationHistory",
+  "Runtime.evaluate",
+  // Its own list of the browser's tabs.
+  "Target.getTargets",
+]);
+
+/** A page that says its size and then sends everything it can, one kind after
+ * another, and what the browser was asked meanwhile. */
+async function everything(
+  browser: FakeBrowser,
+  view: Awaited<ReturnType<typeof person>>,
+): Promise<string[]> {
+  const from = browser.calls.length;
+  view.send({ t: "hello", width: 700, height: 500, dpr: 1, resize: true });
+  view.send({ t: "size", width: 640, height: 480, dpr: 1 });
+  await until(() =>
+    browser
+      .called("Page.startScreencast")
+      .some((call) => call.params.maxWidth === 640),
+  );
+  // Past the time a size waits before the window takes it.
+  await settle(250);
+  for (const { sends } of Object.values(acting))
+    for (const message of sends) {
+      view.send(message);
+      await settle(10);
+    }
+  await settle(250);
+  return browser.calls.slice(from).map((call) => call.method);
+}
+
+test("of a tab the running Chat controls a page gets the picture, and nothing it sends reaches the tab; once the Chat stopped, all of it does", async () => {
+  let runs = true;
+  const asked: ServerProcess[] = [];
+  const browser = new FakeBrowser([tab(1)]);
+  const { base } = await serve(browser, {
+    ...chatHolds([id(1)]),
+    serverRuns: (server) => {
+      asked.push(server);
+      return runs;
+    },
+    controlEveryMs: 20,
+  });
+  // The page of an earlier release: it never heard of `control`.
+  const old = await person(base, id(1));
+  await until(() => old.of("info").length > 0);
+  // First of all, so a page that knows it offers no input.
+  expect(old.messages[0]).toEqual({ t: "control", by: "chat" });
+  const refused = await everything(browser, old);
+  expect(refused.filter((method) => !pictureCalls.has(method))).toEqual([]);
+  expect(refused).toContain("Page.startScreencast");
+  expect(browser.targets.has(id(1))).toBe(true);
+  expect(asked[0]).toEqual(chatServer);
+  // Nobody touched a file: the server's process is gone.
+  runs = false;
+  await until(() => old.of("control").length === 2);
+  expect(old.of("control")[1]).toEqual({ t: "control", by: null });
+  // The window takes the person's size with the first thing they do.
+  expect(browser.called(sizes)).toEqual([]);
+  old.send({ t: "text", text: "už zase" });
+  await until(() => browser.called(sizes).length > 0);
+  const taken = await everything(browser, old);
+  for (const method of [
+    sizes,
+    ...Object.values(acting).flatMap(({ asks }) => asks),
+  ])
+    expect(taken).toContain(method);
+  old.socket.close();
+});
+
+test("every message acts in the tab unless it only serves its picture", () => {
+  const watches: ClientMessage[] = [
+    { t: "hello", width: 700, height: 500, dpr: 1, resize: true },
+    { t: "size", width: 700, height: 500, dpr: 1 },
+    { t: "picture", picture: "saver" },
+    { t: "visible", visible: true },
+    { t: "ack", frame: 1 },
+  ];
+  expect(watches.filter((message) => !onlyWatches(message))).toEqual([]);
+  expect(
+    Object.values(acting)
+      .flatMap(({ sends }) => sends)
+      .filter(onlyWatches),
+  ).toEqual([]);
+});
+
+test("a tab the Chat has not taken over yet, one of a Chat that names no server and one of another app stay the people's", async () => {
+  const browser = new FakeBrowser([tab(1), tab(2), tab(3)]);
+  const { base } = await serve(browser, {
+    holders: {
+      [chatStrip]: [id(1)],
+      // A thread of T3 Code, whatever its file would say of a server.
+      "t3-thread": [id(2)],
+      launchpad: [id(2)],
+    },
+    servers: {
+      [chatStrip]: { server: chatServer, free: [id(1)] },
+      "t3-thread": { server: chatServer },
+    },
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  for (const n of [1, 2, 3]) {
+    const view = await person(base, id(n));
+    await until(() => view.of("info").length > 0);
+    const from = browser.calls.length;
+    view.send({ t: "text", text: `záložka ${n}` });
+    view.send({ t: "hello", width: 700, height: 500, dpr: 1, resize: true });
+    await until(() =>
+      browser.calls.slice(from).some((call) => call.method === sizes),
+    );
+    expect(browser.called("Input.insertText").at(-1)).toMatchObject({
+      params: { text: `záložka ${n}` },
+      sessionId: `S-${id(n)}`,
+    });
+    expect(view.of("control")).toEqual([]);
+    view.socket.close();
+  }
+});
+
+test("a holder file of a Chat before this names no server: its tabs work as before", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base } = await serve(browser, {
+    holders: { [chatStrip]: [id(1)] },
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  const view = await person(base, id(1));
+  await until(() => view.of("info").length > 0);
+  view.send({ t: "text", text: "jako dřív" });
+  await until(() => browser.called("Input.insertText").length > 0);
+  expect(view.of("control")).toEqual([]);
+  view.socket.close();
+});
+
+test("when the Chat takes a tab over, its viewers hear it at once, an open dialog comes again and what they had begun ends", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base, setHolds } = await serve(browser, {
+    ...chatHolds([id(1)], [id(1)]),
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  const view = await person(base, id(1));
+  await until(() => view.of("info").length > 0);
+  expect(view.of("control")).toEqual([]);
+  // A file chooser and a dialog the person may answer, and a size that waits.
+  browser.emit(
+    "Page.fileChooserOpened",
+    { frameId: "F", mode: "selectSingle", backendNodeId: 42 },
+    `S-${id(1)}`,
+  );
+  await until(() => view.of("files").length > 0);
+  const token = String(view.of("files")[0]?.token);
+  browser.emit(
+    "Page.javascriptDialogOpening",
+    { type: "confirm", message: "Opravdu?" },
+    `S-${id(1)}`,
+  );
+  await until(() => view.of("dialog").length > 0);
+  view.send({ t: "hello", width: 700, height: 500, dpr: 1, resize: true });
+  await until(() => browser.called("Page.startScreencast").length > 0);
+  setHolds(chatHolds([id(1)]));
+  await until(() => view.of("control").length > 0);
+  expect(view.of("control")).toEqual([{ t: "control", by: "chat" }]);
+  expect(view.of("files-closed")).toEqual([{ t: "files-closed", token }]);
+  // After the change, so a page shows it without its answers.
+  await until(() => view.of("dialog").length === 2);
+  const kinds = view.messages.map((m) => ("t" in m ? m.t : "frame"));
+  expect(kinds.lastIndexOf("dialog")).toBeGreaterThan(
+    kinds.lastIndexOf("control"),
+  );
+  view.send({ t: "dialog", accept: true });
+  await settle(250);
+  expect(browser.called("Page.handleJavaScriptDialog")).toEqual([]);
+  expect(browser.called(sizes)).toEqual([]);
+  // Given back: the same dialog, now with its answers, and the person's size
+  // with their next action.
+  setHolds(chatHolds([id(1)], [id(1)]));
+  await until(() => view.of("dialog").length === 3);
+  expect(view.of("control").at(-1)).toEqual({ t: "control", by: null });
+  view.send({ t: "dialog", accept: false });
+  await until(() => browser.called("Page.handleJavaScriptDialog").length > 0);
+  expect(browser.called("Page.handleJavaScriptDialog")[0]?.params).toEqual({
+    accept: false,
+  });
+  view.send({ t: "text", text: "dál" });
+  await until(() => browser.called(sizes).length > 0);
+  view.socket.close();
+});
+
+test("files reach no tab the Chat controls: neither a drop nor an answered chooser, and the view offers none", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base, setHolds } = await serve(browser, {
+    ...chatHolds([id(1)], [id(1)]),
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  const view = await person(base, id(1));
+  await until(() => view.of("upload-token").length > 0);
+  const chooser = () =>
+    browser.emit(
+      "Page.fileChooserOpened",
+      { frameId: "F", mode: "selectSingle", backendNodeId: 42 },
+      `S-${id(1)}`,
+    );
+  chooser();
+  await until(() => view.of("files").length > 0);
+  const send = (token: string, fields: Record<string, string>) => {
+    const form = new FormData();
+    for (const [name, value] of Object.entries(fields))
+      form.append(name, value);
+    form.append("file", new File(["obsah"], "faktura.pdf"));
+    return fetch(`${base}/t/${id(1)}/files?token=${token}`, {
+      method: "POST",
+      headers: { Host: host, Origin: origin },
+      body: form,
+    });
+  };
+  const chosen = String(view.of("files")[0]?.token);
+  const own = String(view.of("upload-token")[0]?.token);
+  setHolds(chatHolds([id(1)]));
+  await until(() => view.of("control").length > 0);
+  for (const response of [
+    await send(chosen, {}),
+    await send(own, { deliver: "drop", x: "5", y: "5" }),
+  ]) {
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "not-accepted" });
+  }
+  // Refused before anything was written down.
+  expect(await readdir(join(root ?? "", "uploads")).catch(() => [])).toEqual(
+    [],
+  );
+  chooser();
+  // One no file could answer: the Chat's panel says it, not this view.
+  browser.emit(
+    "Page.fileChooserOpened",
+    { frameId: "F", mode: "selectSingle" },
+    `S-${id(1)}`,
+  );
+  await settle(100);
+  expect(view.of("files")).toHaveLength(1);
+  expect(view.of("files-refused")).toEqual([]);
+  expect(browser.called("DOM.setFileInputFiles")).toEqual([]);
+  expect(browser.called("Input.dispatchDragEvent")).toEqual([]);
+  view.socket.close();
+});
+
+/** A tab the Chat has not taken over yet, with a person in it, and a browser
+ * that keeps back its answer to one method until `answer` is called. */
+async function slowBrowser(method: string) {
+  const browser = new FakeBrowser([tab(1)]);
+  const served = await serve(browser, {
+    ...chatHolds([id(1)], [id(1)]),
+    serverRuns: () => true,
+    controlEveryMs: 20,
+  });
+  const view = await person(served.base, id(1));
+  await until(() => view.of("upload-token").length > 0);
+  view.send({ t: "hello", width: 700, height: 500, dpr: 1, resize: true });
+  await until(() => browser.called(sizes).length > 0);
+  await settle();
+  let answer = () => {};
+  browser.holdReply = {
+    method,
+    until: new Promise((resolve) => {
+      answer = resolve;
+    }),
+  };
+  const before = browser.called(method).length;
+  const from = browser.calls.length;
+  return {
+    ...served,
+    browser,
+    view,
+    /** Once the browser was asked it, the Chat takes the tab over, and only
+     * then the answer comes. Returns what was asked since the start. */
+    takenOver: async () => {
+      await until(() => browser.called(method).length > before);
+      served.setHolds(chatHolds([id(1)]));
+      await until(() => view.of("control").length > 0);
+      answer();
+      await settle(100);
+      return browser.calls.slice(from).map((call) => call.method);
+    },
+  };
+}
+
+test("a step back that waits for the tab's history when the Chat takes the tab over is not made", async () => {
+  const { view, takenOver } = await slowBrowser("Page.getNavigationHistory");
+  view.send({ t: "nav", action: "back" });
+  expect(await takenOver()).not.toContain("Page.navigateToHistoryEntry");
+  view.socket.close();
+});
+
+test("a window whose bars are being measured when the Chat takes the tab over keeps its size", async () => {
+  const { view, takenOver } = await slowBrowser("Browser.getWindowForTarget");
+  view.send({ t: "size", width: 900, height: 600, dpr: 1 });
+  expect(await takenOver()).not.toContain(sizes);
+  view.socket.close();
+});
+
+test("files dragged over the page when the Chat takes the tab over are not dropped", async () => {
+  const { base, browser, view, takenOver } = await slowBrowser(
+    "Input.dispatchDragEvent",
+  );
+  const form = new FormData();
+  form.append("deliver", "drop");
+  form.append("x", "5");
+  form.append("y", "5");
+  form.append("file", new File(["obsah"], "faktura.pdf"));
+  const response = fetch(
+    `${base}/t/${id(1)}/files?token=${view.of("upload-token")[0]?.token}`,
+    { method: "POST", headers: { Host: host, Origin: origin }, body: form },
+  );
+  await takenOver();
+  expect(
+    browser.called("Input.dispatchDragEvent").map((call) => call.params.type),
+  ).toEqual(["dragEnter"]);
+  expect((await response).status).toBe(409);
+  view.socket.close();
+});
+
+test("a chooser whose input is being read when the Chat takes the tab over is not offered", async () => {
+  const { browser, view, takenOver } = await slowBrowser("DOM.describeNode");
+  browser.emit(
+    "Page.fileChooserOpened",
+    { frameId: "F", mode: "selectSingle", backendNodeId: 42 },
+    `S-${id(1)}`,
+  );
+  await takenOver();
+  expect(view.of("files")).toEqual([]);
+  view.socket.close();
+});
+
+test("input behind a press whose control is looked for ends with it when the Chat takes the tab over, and takes no size for later", async () => {
+  const { browser, view, setHolds, takenOver } = await slowBrowser(
+    "Page.createIsolatedWorld",
+  );
+  view.send({ t: "mouse", type: "mousePressed", ...point });
+  view.send({ t: "text", text: "za klikem" });
+  const asked = await takenOver();
+  expect(asked).not.toContain("Input.dispatchMouseEvent");
+  expect(asked).not.toContain("Input.insertText");
+  // The Chat sized the window meanwhile: with the tab the person's again,
+  // their first input gives it their size.
+  const sized = browser.called(sizes).length;
+  setHolds(chatHolds([id(1)], [id(1)]));
+  await until(() => view.of("control").length === 2);
+  view.send({ t: "text", text: "už zase" });
+  await until(() => browser.called(sizes).length > sized);
+  view.socket.close();
+});
+
+test("a page that comes back while the hub is still connecting hears first that the Chat controls its tab", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  let early: Awaited<ReturnType<typeof person>> | undefined;
+  await serve(browser, {
+    ...chatHolds([id(1)]),
+    serverRuns: () => true,
+    // After the browser reported its tabs, before the hub is ready.
+    sweepCookies: async () => {
+      expect(service?.hub.ready).toBe(false);
+      early = await person(`http://127.0.0.1:${service?.server.port}`, id(1));
+      await until(() => (early?.messages.length ?? 0) > 0);
+      return { removed: 0, remaining: 0, github: null };
+    },
+  });
+  expect(early?.messages[0]).toEqual({ t: "control", by: "chat" });
+  early?.socket.close();
+});
+
+test("the hub reads the Chat's own file and its process: a killed server gives its tabs to the people, also to a later process with its number", async () => {
+  const dir = await realpath(await mkdtemp(join(tmpdir(), "people-holders-")));
+  const holders = join(dir, "holders");
+  await mkdir(holders, { mode: 0o700 });
+  const child = Bun.spawn(["sleep", "60"]);
+  const start = processStart(child.pid);
+  const write = (server: unknown) =>
+    writeFile(
+      join(holders, `${chatStrip}.json`),
+      JSON.stringify({
+        strip: chatStrip,
+        label: "Lazurio Chat",
+        tabs: [id(1)],
+        server,
+      }),
+    );
+  await write({ pid: child.pid, start });
+  const browser = new FakeBrowser([tab(1)]);
+  try {
+    const { base, refresh } = await serve(browser, {
+      holds: holdsReader({ holders }),
+      controlEveryMs: 20,
+    });
+    const view = await person(base, id(1));
+    await until(() => view.of("info").length > 0);
+    expect(view.of("control")).toEqual([{ t: "control", by: "chat" }]);
+    // The lists name who holds the tab, never the server.
+    expect(service?.hub.list().find((t) => t.id === id(1))?.holders).toEqual([
+      { strip: chatStrip, label: "Lazurio Chat" },
+    ]);
+    // The file of a server that ended: its number now names another process.
+    await write({ pid: child.pid, start: Number(start) - 1 });
+    refresh();
+    await until(() => view.of("control").length === 2);
+    await write({ pid: child.pid, start });
+    refresh();
+    await until(() => view.of("control").length === 3);
+    // Killed: no file changes and nobody asks.
+    child.kill("SIGKILL");
+    await until(() => view.of("control").length === 4);
+    expect(view.of("control").map(({ by }) => by)).toEqual([
+      "chat",
+      null,
+      "chat",
+      null,
+    ]);
+    view.send({ t: "text", text: "zachráněno" });
+    await until(() => browser.called("Input.insertText").length > 0);
+    view.socket.close();
+  } finally {
+    child.kill("SIGKILL");
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("Přehled still closes a tab the Chat controls, for everyone and with Vrátit", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const { base } = await serve(browser, {
+    ...chatHolds([id(1)]),
+    serverRuns: () => true,
+    graceMs: 40,
+  });
+  const closed = await loopback(base, `/.lazurio/tabs/${id(1)}/close`, {
+    method: "POST",
+  });
+  expect(closed.status).toBe(202);
+  await until(() => closedTargets(browser).includes(id(1)));
+});
+
 // ---- Closing (F39 point 9, F47 point 5) -----------------------------------------
 
 test("a closed person's tab closes its remote tab after the grace; a tab an agent works in stays", async () => {
@@ -2846,6 +3412,68 @@ test("a resize, another quality, the last viewer leaving, a closed tab and a los
       browser.emit("Target.targetDestroyed", { targetId: id(1) });
     else hub.stop();
     await settle(250);
+    expect(starts()).toBe(1);
+    hub.stop();
+  }
+});
+
+test("a page that took another size is asked for its picture once the size stays, also when a late frame of the size before came", async () => {
+  const browser = new FakeBrowser([tab(1)]);
+  const hub = await flowHub(browser);
+  const viewer = await flowViewer(hub, id(1), true);
+  await until(() => viewer.got.length === 1);
+  await viewer.ack(1);
+  const starts = () => browser.called("Page.startScreencast").length;
+  await until(() => starts() === 1);
+  const resized = () => browser.emit("Page.frameResized", {}, `S-${id(1)}`);
+  // Two sizes in a row (the Chat lets the tab go, the window takes the
+  // person's size). Chrome draws the first late and the second never.
+  resized();
+  await settle(100);
+  resized();
+  chromeFrame(browser, id(1), 1360);
+  await until(() => viewer.got.length === 2);
+  await viewer.ack(2);
+  await settle(120);
+  expect(starts()).toBe(1);
+  await until(() => starts() === 2);
+  const [first, again] = browser.called("Page.startScreencast");
+  expect(again?.params).toEqual(first?.params ?? {});
+  chromeFrame(browser, id(1), 900);
+  await until(() => viewer.got.length === 3);
+  await viewer.ack(3);
+  // Once for both, and never without a resize.
+  await settle(400);
+  expect(starts()).toBe(2);
+  // Where Chrome did draw it, the same picture is not sent twice.
+  resized();
+  chromeFrame(browser, id(1), 640);
+  await until(() => viewer.got.length === 4);
+  await viewer.ack(4);
+  await until(() => starts() === 3);
+  const acked = chromeAcks(browser);
+  chromeFrame(browser, id(1), 640);
+  await until(() => chromeAcks(browser) === acked + 1);
+  expect(viewer.got).toEqual([1, 2, 3, 4]);
+  hub.stop();
+});
+
+test("a resize asks nothing of a tab nobody views, nor of one closed or lost meanwhile", async () => {
+  for (const end of ["leave", "close", "lost"] as const) {
+    const browser = new FakeBrowser([tab(1)]);
+    const hub = await flowHub(browser);
+    const viewer = await flowViewer(hub, id(1), true);
+    await until(() => viewer.got.length === 1);
+    const starts = () => browser.called("Page.startScreencast").length;
+    await until(() => starts() === 1);
+    const resized = () => browser.emit("Page.frameResized", {}, `S-${id(1)}`);
+    resized();
+    if (end === "leave") hub.detach(id(1), viewer.viewer);
+    else if (end === "close")
+      browser.emit("Target.targetDestroyed", { targetId: id(1) });
+    else hub.stop();
+    resized();
+    await settle(300);
     expect(starts()).toBe(1);
     hub.stop();
   }
