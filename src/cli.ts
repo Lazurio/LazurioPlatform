@@ -27,7 +27,6 @@ import { executorHelp, runExecutorCommand } from "./executor/cli";
 import { filesHelp, runFilesCommand } from "./files/cli";
 import { FolderAdoptionError } from "./folder/handover-layout";
 import { initializeFolder } from "./folder/initialize-folder";
-import { inspectLegacyPaths } from "./folder/inspect-legacy-paths";
 import { inspectProfileChange } from "./folder/inspect-profile-change";
 import {
   folderInstructionsHelp,
@@ -117,7 +116,6 @@ import {
   catalogHelp,
   runCatalogCommand,
 } from "./organizations/cli";
-import { inspectOrganizationConversion } from "./organizations/inspect-conversion";
 import { readOrganizationApplications } from "./organizations/read-applications";
 import {
   RoleUsageError,
@@ -680,24 +678,7 @@ async function runOtherCommand(args: string[]): Promise<number> {
       return 2;
     }
   }
-  if (args[0] === "legacy-paths-inspect") {
-    const { values, tokens } = parseArgs({
-      args: args.slice(1),
-      strict: true,
-      tokens: true,
-      options: { home: { type: "string" } },
-    });
-    if (!values.home || tokens.length !== 1)
-      throw new Error("One explicit home fixture required");
-    const result = await inspectLegacyPaths(values.home);
-    console.log(JSON.stringify(result));
-    return result.kind === "observed" ? 0 : 2;
-  }
-  if (
-    ["organization-inspect", "organization-conversion-preview"].includes(
-      args[0] ?? "",
-    )
-  ) {
+  if (args[0] === "organization-inspect") {
     const { values, positionals, tokens } = parseArgs({
       args: args.slice(1),
       strict: true,
@@ -706,14 +687,9 @@ async function runOtherCommand(args: string[]): Promise<number> {
     });
     if (!values.directory || positionals.length !== 0 || tokens.length !== 1)
       throw new Error("One explicit Organization directory required");
-    const result =
-      args[0] === "organization-conversion-preview"
-        ? await inspectOrganizationConversion(values.directory)
-        : await readOrganizationApplications(values.directory);
+    const result = await readOrganizationApplications(values.directory);
     console.log(JSON.stringify(result));
-    return ["applications-observed", "conversion-draft"].includes(result.kind)
-      ? 0
-      : 2;
+    return result.kind === "applications-observed" ? 0 : 2;
   }
   if (args.length === 1 && args[0] === "app-request") {
     const request = await readApplicationRequest(Bun.stdin.stream());
@@ -821,22 +797,11 @@ through the same core, runner and coordination lock. Where applications are
 session-scoped it answers launchpad-required; it never starts or prepares anything.
 open returns the local URL in the Environment that runs it; it does not launch a browser or tunnel.
 Native Windows filesystem inspection is not yet qualified.`);
-    console.log(`legacy-paths-inspect --home <absolute owned home directory>
-Read-only macOS inventory of Lazurio, Conglomerate and Conglomerate_GEN3 paths.
-No implicit home discovery, content inspection, locks, moves or migration approval.
-Exit 0 means observations available, NOT that migration is safe; 2 means blocked.
-organization-inspect --directory <canonical Organization directory>
+    console.log(`organization-inspect --directory <canonical Organization directory>
 Read declared workspace applications without executing scripts or querying GitHub.
 Requires canonical Organization and module inventory documents; no GEN3 fallback.
 Output is local declaration evidence, not access, readiness or permission to launch.
-Per-module conflicts remain explicit even when other modules are observed.
-organization-conversion-preview --directory <legacy Organization directory>
-Preview only: canonical Organization adoption is decided upstream (decision 0145).
-Reads legacy declarations and inventory; outputs a lossless canonical JSON draft only.
-Refuses an occupied canonical target, conflicting declarations or observed drift.
-No files, locks, provider requests or applications are created. Output may contain
-private Organization metadata: keep it in the owning scope, not public logs.
-This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 blocked.`);
+Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(catalogHelp);
     console.log(roleHelp);
     console.log(skillsHelp);

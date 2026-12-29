@@ -1292,8 +1292,6 @@ validated by JSON.parse, then an iterative source scan checks per-object key
 uniqueness before the parsed value can escape. Equal keys in separate objects
 remain valid. Errors contain no key names or values. This prevents last-member-wins
 parsing from discarding declaration content before conversion hashes are computed.
-Compiled conversion CLI tests cover duplicate legacy custom/nested members and
-inventory members with exact source-byte/directory preservation and no output write.
 It never falls back from an invalid canonical document to a legacy projection.
 Boundary failure returns unavailable, without raw filesystem errors or file contents
 in diagnostics. The shared `providers/owned-json.ts` retains the bounded no-follow
@@ -1434,44 +1432,6 @@ lock, preserve edits and support interruption recovery. It must not overwrite an
 existing canonical document. No active Organization is migrated by this function.
 Synthetic tests cover lossless custom-data preservation, declared/unverified IDs,
 binding conflicts, inventory drift, duplicate slots, alias loss and accessor refusal.
-
-The development CLI exposes `organization-conversion-preview --directory <fixture>`
-through `inspectOrganizationConversion`. It reads only the explicit owned directory,
-refuses any occupied canonical target (including invalid files or links), requires
-both legacy declarations and inventory, and repeats directory/document observation
-before returning a draft. Changed observations are refused; this is not an atomic
-snapshot or protection against same-user replacement. Exit 0 means a draft, not an
-applied conversion; exit 2 reports a reason-only block. Draft JSON may contain private
-Organization metadata and must remain within the owning scope. It performs no write,
-lock creation, provider query or app execution. Compiled CLI fixture tests verify
-unchanged source bytes and directory contents, plus refusal of occupied targets.
-Projection conflicts additionally identify fixed section labels such as `modules`
-or `company`, never arbitrary metadata keys or values. A section diagnostic does
-not choose which declaration wins, reorder entries or authorize reconciliation.
-
-`scripts/smoke-organization-conversion.ts` is a standalone native qualification
-runner. Compile it and `src/cli.ts` for the target with compile-time dotenv/bunfig
-autoloading disabled; pass the CLI's absolute path to the compiled runner. It
-creates and removes only its own temporary synthetic fixture, checks a successful
-draft and an exact conflict result from the real CLI, and verifies unchanged input
-bytes and absence of a canonical output. It is not a publisher-signature verifier,
-installer test, full migration test or Launchpad qualification.
-
-On 2026-09-14, the initial runner executed successfully in the existing Ubuntu ARM64
-development VM against CLI source `cdfb444ecd833b99e6547f9f1cdf121da96b300c`.
-The CLI SHA-256 was `3e6b0e4bbb6ec387301fc277ad22867959da751c2475e0454a772445bed7938f`;
-the pre-publication runner SHA-256 was
-`90159bf5a08a5ce76d4f5d4c39e44cc1286c1e2df4e0519e0aaa3f36c2c5c71f`.
-Transferred hashes matched the host artifacts, the command exited zero, and the VM
-was stopped afterward. Both executables carried the Bun 1.4.2 runtime. This was a
-prepared development VM, not evidence of installation on a pristine system. Rebuild
-and record new artifact hashes when rerunning the checked-in formatted runner.
-The checked-in runner also resolves its owned temporary directory to a canonical
-path before calling the CLI: the initial Mac-host run correctly hit CLI refusal
-on the system's aliased temporary path. After that runner correction, the compiled
-smoke passed on the macOS ARM64 development host. This does not change or relax
-the product's symlink/custody checks; the corrected runner has not yet been rerun
-in the Linux guest.
 
 `inspectCanonicalInventory` composes canonical schema validation with the existing
 modules-manifest header contract and mount diagnostics. A missing schema/generation
