@@ -5,7 +5,7 @@
 > current admission or recovery instructions. See [Chat entry](launchpad-development.md#chat-entry),
 > [native pairing](native-chat-pairing.md) and [server links](t3-links.md).
 > One hosted OS distribution here says nothing about the choice of
-> [Chat distribution or return to Alpha](update.md#chat-distributions).
+> [Chat distribution](update.md#chat-distributions).
 
 > **Preview direction changed 2026-10-20.** [Stable applications and development previews](development-previews.md) supersedes B14, P9, H3 and their temporary-hostname/lease references throughout this historical parity report. Normal module URLs stay on `main`; worktree previews use a separate loopback port through the Environment browser. The implementation observations below remain dated evidence, not current preview instructions.
 
