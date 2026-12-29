@@ -1,10 +1,4 @@
 import type { FolderProfile } from "@lazurio/platform/folder/profile";
-import {
-  messageApprovalHeld,
-  parseMessageApproval,
-} from "@lazurio/platform/launchpad/message-approval-panel";
-import { parseOwnInstructionsView } from "@lazurio/platform/launchpad/own-instructions-view";
-import { settingsPath } from "@lazurio/platform/launchpad/routes";
 import { useGT } from "gt-react";
 import { OwnTab } from "~/components/OwnTab";
 import {
@@ -18,7 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { voiceProblem } from "./agentsView";
+import { approvalOf, voiceProblem } from "./agentsView";
+import { useApprovalWords } from "./approvalWords";
 import { useHere } from "./environmentAtoms";
 import { OwnInstructions } from "./OwnInstructions";
 import { profileAtom } from "./profileAtoms";
@@ -26,6 +21,7 @@ import type { Profile } from "./profileView";
 import { ReadingRow } from "./ReadingRow";
 import { type Reading, useReading } from "./readings";
 import { type Saving, useSaving } from "./saving";
+import { stepHref } from "./step/stepView";
 import { Said, TextForm, useText } from "./TextForm";
 
 /** How agents write and work with the person in this Environment. A choice
@@ -190,29 +186,20 @@ function Voice({ saving }: Part) {
 }
 
 /** Whether agents may send a message without showing it first. Letting them
- * is a consent, so the switch is on the Launchpad's page alone. */
+ * is a consent, so it is given on its step page alone. */
 function MessageApproval({ saving }: Part) {
   const gt = useGT();
-  const { ownInstructions } = saving.profile;
-  const required = parseMessageApproval(ownInstructions);
-  if (required === null) return null;
-  const buddy =
-    parseOwnInstructionsView(ownInstructions)?.rolesAllowed === true;
-  const state = required
-    ? gt`On: before an agent sends someone a message for you, it shows you the wording and waits for your approval.`
-    : messageApprovalHeld(ownInstructions)
-      ? gt`Off, but not in effect yet: the whole instructions for agents are too long, so agents still wait for your approval. Shorten your own instructions, the tone or the notes on tools.`
-      : gt`Off: agents may send messages to people without asking. This allows no merge, form, payment or access, and a stricter rule of the Organization comes first.`;
+  const words = useApprovalWords();
+  const approval = approvalOf(saving.profile.ownInstructions);
+  if (approval === null) return null;
   return (
     <SettingsSection title={gt`Messages to people`}>
       <SettingsRow
         title={gt`Approve before sending`}
-        description={
-          buddy ? `${state} ${gt`The same holds for Buddy.`}` : state
-        }
+        description={words(approval)}
         control={
-          <OwnTab size="sm" href={settingsPath("communication")}>
-            {gt`Change in Lazurio`}
+          <OwnTab size="sm" href={stepHref("messages")}>
+            {gt`Change`}
           </OwnTab>
         }
       />

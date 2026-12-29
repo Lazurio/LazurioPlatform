@@ -27,6 +27,7 @@ import { ask, sayChanged } from "./attempts";
 import { ComposioSignIn } from "./ComposioSignIn";
 import { Confirm } from "./Confirm";
 import { kind, useCopy } from "./copy";
+import { CodeToRead, DeviceCode } from "./DeviceCode";
 import { followLogin, installMs, type LoginPending } from "./login";
 import { type ToolStart, toolStart, toolSwitch, wholly } from "./toolView";
 
@@ -390,44 +391,23 @@ function Waits({
 }>) {
   const gt = useGT();
   const copy = useCopy();
-  const [copied, setCopied] = useState(false);
   const progress = loginProgress(state, copy);
   const challenge = state?.challenge;
   const waits = <StepWaits>{progress.status}</StepWaits>;
   if (state?.step !== undefined || challenge === undefined) return waits;
-  const code = (text: string, name: string) => (
-    <div className="grid gap-1">
-      <p className="text-muted-foreground text-xs leading-4.5">{name}</p>
-      <p className="select-all rounded-lg border bg-card px-4 py-2.5 font-medium font-mono text-xl leading-7 tracking-widest">
-        {text}
-      </p>
-    </div>
-  );
   switch (challenge.kind) {
     case "device-code": {
       const url = loginLink(challenge.url, "github.com");
       return (
         <>
           <p>{ghCodeText(copy, ssh ? "ssh" : "login", kind === "automated")}</p>
-          {code(challenge.code, copy.toolsLoginCodeLabel)}
-          <div className="flex flex-wrap gap-2">
+          <DeviceCode code={challenge.code}>
             {url === null ? null : (
               <OwnTab variant="default" href={url}>
                 {copy.toolsLoginGhLink}
               </OwnTab>
             )}
-            <Button
-              variant="outline"
-              onClick={() =>
-                void navigator.clipboard.writeText(challenge.code).then(
-                  () => setCopied(true),
-                  () => setCopied(false),
-                )
-              }
-            >
-              {copied ? copy.toolsLoginCodeCopied : copy.toolsLoginCopyCode}
-            </Button>
-          </div>
+          </DeviceCode>
           <p className="text-muted-foreground">{copy.toolsLoginGhHint}</p>
           {waits}
         </>
@@ -437,10 +417,10 @@ function Waits({
       return (
         <>
           <p>{copy.toolsLoginPairText}</p>
-          {code(
-            challenge.code,
-            gt`Pairing code for ${{ phone: challenge.phone }}`,
-          )}
+          <CodeToRead
+            code={challenge.code}
+            name={gt`Pairing code for ${{ phone: challenge.phone }}`}
+          />
           <Button variant="ghost-muted" onClick={() => signIn({})}>
             {copy.toolsLoginQrAgain}
           </Button>
