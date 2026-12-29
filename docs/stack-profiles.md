@@ -61,6 +61,10 @@ keeps its pins (`package.json`) and its contracts keep JSON Schema with Ajv
 
 Every profile builds on this base.
 
+Bun is to leave this table with
+[0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with)
+(decided, not yet deployed): a new Module is to start with the Bun Lazurio carries.
+
 | Tool | Exact pin | Why |
 | --- | --- | --- |
 | Bun: runtime, package manager, tests | `packageManager: "bun@1.4.4"` | The App's runtime ([Bun is the App's runtime](module-standard.md#bun-is-the-apps-runtime), F62). 1.4 brought `bun test --parallel`, `--changed` and `--isolate`. |
