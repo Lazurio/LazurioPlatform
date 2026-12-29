@@ -134,6 +134,7 @@ type Answers = {
   /** What every skill says, in Markdown. */
   skillText: string;
 };
+let skillReads = 0;
 let answers: Answers;
 let person: Person;
 beforeEach(async () => {
@@ -223,6 +224,7 @@ async function answer(request: Request): Promise<Response> {
     case "/api/marketplace":
       return Response.json(builtInMarketplace);
     case "/api/skills":
+      skillReads += 1;
       return answers.skills === null
         ? new Response(null, { status: 503 })
         : Response.json({ kind: "skills", groups: answers.skills });
@@ -1118,7 +1120,11 @@ test.skipIf(!runs)(
       [[answers.picture, 160]],
     );
     answers.skills = null;
+    skillReads = 0;
     const failed = await person.tab("/settings?at=skills");
+    // A screen reads once more by itself as it opens; only then may the
+    // answer change, or the failure is gone before it is tried again.
+    await settles(async () => skillReads >= 2, true);
     await settles(
       () => failed.frame("document.querySelector('[role=alert]')?.textContent"),
       "SkillsThis could not be read.Try again",
