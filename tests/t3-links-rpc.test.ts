@@ -277,3 +277,58 @@ test("a message that arrives before anyone listens is kept for the first listene
   expect(received).toEqual(['{"_tag":"Ping"}']);
   socket.close();
 });
+
+test("the first value of a stream is read and the stream is given up; the session has the asked scopes", async () => {
+  const received: Record<string, unknown>[] = [];
+  const server = Bun.serve({
+    port: 0,
+    hostname: "127.0.0.1",
+    fetch: (request, current) =>
+      current.upgrade(request) ? undefined : new Response("no"),
+    websocket: {
+      message(socket, data) {
+        const message = JSON.parse(String(data));
+        received.push(message);
+        if (message._tag !== "Request") return;
+        const requestId = message.id;
+        if (message.tag === "quiet") {
+          socket.send(
+            JSON.stringify({
+              _tag: "Exit",
+              requestId,
+              exit: { _tag: "Failure", cause: [] },
+            }),
+          );
+          return;
+        }
+        for (const values of [[], [{ tasks: [1] }], [{ tasks: [2] }]])
+          socket.send(JSON.stringify({ _tag: "Chunk", requestId, values }));
+      },
+    },
+  });
+  servers.push(server);
+  const home = await homeWith(`http://127.0.0.1:${server.port}`);
+  const commands: (readonly string[])[] = [];
+  const rpc = await openChatT3Rpc({
+    home,
+    uid: process.getuid?.(),
+    t3: "/bin/t3",
+    run: t3Cli(commands),
+    env: {},
+    scopes: ["orchestration:read"],
+    label: "Lazurio workshop",
+  })();
+  if (typeof rpc === "string") throw new Error(rpc);
+  expect(await rpc.first("scheduledTasks.subscribe", {})).toEqual({
+    ok: true,
+    value: { tasks: [1] },
+  });
+  expect((await rpc.first("quiet", {})).ok).toBe(false);
+  await rpc.close();
+  expect(received.some((one) => one._tag === "Interrupt")).toBe(true);
+  const issue = commands.find((one) => one[3] === "issue") ?? [];
+  expect(issue.filter((_, at) => issue[at - 1] === "--scope")).toEqual([
+    "orchestration:read",
+  ]);
+  expect(issue).toContain("Lazurio workshop");
+});

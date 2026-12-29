@@ -155,6 +155,7 @@ import { selectActivator } from "./update/launchpad-activation";
 import { layout } from "./update/layout";
 import { detectServiceControl } from "./update/service-control";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
+import { runWorkshopCommand, workshopHelp } from "./workshop/cli";
 
 // Update commands return their own typed output and stable exit status.
 /** A command whose output is a file's exact bytes (`lazurio device`): written
@@ -506,6 +507,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
         cwd: process.cwd(),
       }),
     );
+  // The workshop (decision 0242): a working copy for a task, and what its
+  // clean-up would do. It only measures.
+  if (args[0] === "workshop")
+    return emit(
+      await runWorkshopCommand(args.slice(1), {
+        ...processContext(),
+        cwd: process.cwd(),
+      }),
+    );
   // The person's own instructions for agents (root decision 0233): the
   // answer on stdout, a wrong invocation with the help on stderr. Without
   // --folder it speaks about the Environment's own Folder, found as
@@ -827,6 +837,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(browserBuildHelp);
     console.log(appsHelp);
     console.log(filesHelp);
+    console.log(workshopHelp);
     console.log(folderInstructionsHelp);
     console.log(integrationsHelp);
     console.log(vaultHelp);

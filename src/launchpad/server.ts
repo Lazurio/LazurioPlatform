@@ -3881,32 +3881,11 @@ export async function startLaunchpad(
                   taken === "invalid-code" ? 400 : 409,
                 );
           }
-          if (url.pathname === "/api/tools/install") {
-            if (installing.has(tool))
-              return response({ kind: "blocked", reason: "busy", tool }, 409);
-            installing.add(tool);
-            server.timeout(request, 660);
-            try {
-              return response(
-                await installTool(tool, {
-                  ...toolsEnvironment,
-                  ...(curatedOptions.fetch
-                    ? { fetch: curatedOptions.fetch }
-                    : {}),
-                  ...(curatedOptions.arch ? { arch: curatedOptions.arch } : {}),
-                }),
-              );
-            } finally {
-              installing.delete(tool);
-            }
-          }
-          // A tool's own update (`lazurio tools update`), only where it is
-          // its curated installer at the build Lazurio pins (composio,
-          // decision F42 addendum (3)): "Update" in Settings → Tools, the
-          // person's click being the consent. One run of a tool's installer
-          // at a time, an installation's or an update's.
-          if (url.pathname === "/api/tools/upgrade") {
-            if (findTool(tool)?.updater.kind !== "curated")
+          // An upgrade runs the same installer at Lazurio's pinned build
+          // (F42 addendum (3)). Only one installer may run per tool.
+          const upgrade = url.pathname === "/api/tools/upgrade";
+          if (upgrade || url.pathname === "/api/tools/install") {
+            if (upgrade && findTool(tool)?.updater.kind !== "curated")
               return response(
                 { kind: "blocked", reason: "update-unavailable", tool },
                 409,
@@ -3914,8 +3893,20 @@ export async function startLaunchpad(
             if (installing.has(tool))
               return response({ kind: "blocked", reason: "busy", tool }, 409);
             installing.add(tool);
-            server.timeout(request, 660);
             try {
+              server.timeout(request, 660);
+              if (!upgrade)
+                return response(
+                  await installTool(tool, {
+                    ...toolsEnvironment,
+                    ...(curatedOptions.fetch
+                      ? { fetch: curatedOptions.fetch }
+                      : {}),
+                    ...(curatedOptions.arch
+                      ? { arch: curatedOptions.arch }
+                      : {}),
+                  }),
+                );
               return response(
                 await toolsUpdate({
                   tool,

@@ -442,14 +442,14 @@
           "const": true
         },
         "buddy": {
-          "description": "Buddy GEN4 on this personal VM (root decision 0210, plan LZD-0033), a thread of the shared T3 Code in `folder`, which the Platform writes for `profile` (buddy or employee); an Organization work VM never carries it. The origin of his window is present where the lane keeps it: the gateway sends it to the shared T3 Code, admits only the owner and without a session serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. It has the same base host as launchpad.external_origin, which a reader must check. A reader below PLATFORM_ENTRY_BUDDY_GENERATION_MINIMUM gets no Buddy member.",
+          "description": "Buddy GEN4 on this personal VM (root decision 0210, plan LZD-0033), a thread of the shared T3 Code in `folder`, which the Platform writes; an Organization work VM never carries it. The origin of his window is present where the lane keeps it: the gateway sends it to the shared T3 Code, admits only the owner and without a session serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. It has the same base host as launchpad.external_origin, which a reader must check. A reader below PLATFORM_ENTRY_BUDDY_GENERATION_MINIMUM gets no Buddy member.",
           "type": "object",
           "additionalProperties": false,
           "required": ["generation", "folder", "profile"],
           "properties": {
             "generation": { "const": 4 },
             "folder": { "description": "Absolute path of Buddy's folder: <home of the operator>/Buddy.", "type": "string", "maxLength": 128, "pattern": "^/home/[a-z_][a-z0-9_-]*/Buddy$" },
-            "profile": { "enum": ["buddy", "employee"] },
+            "profile": { "const": "buddy" },
             "external_origin": { "description": "Origin of Buddy on the gateway: https://buddy.<personal-dns-slug>.lazurio.io, or https://buddy.<personal-dns-slug>.personal.lazurio.io in the personal zone (plan PCH M1).", "type": "string", "maxLength": 66, "pattern": "^https://buddy\\.[a-z0-9]+(?:-[a-z0-9]+)*\\.(?:personal\\.)?lazurio\\.io$" }
           }
         }
@@ -578,14 +578,14 @@
           "const": "public"
         },
         "buddy": {
-          "description": "Buddy GEN4 on this personal VM (root decision 0210, plan LZD-0033), a thread of the shared T3 Code in `folder`, which the Platform writes for `profile` (buddy or employee); an Organization work VM never carries it. The origin of his window is present where the lane keeps it: the gateway sends it to the shared T3 Code, admits only the owner and without a session serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. It has the same base host as launchpad.external_origin, which a reader must check. A reader below PLATFORM_ENTRY_BUDDY_GENERATION_MINIMUM gets no Buddy member.",
+          "description": "Buddy GEN4 on this personal VM (root decision 0210, plan LZD-0033), a thread of the shared T3 Code in `folder`, which the Platform writes; an Organization work VM never carries it. The origin of his window is present where the lane keeps it: the gateway sends it to the shared T3 Code, admits only the owner and without a session serves only its own static sign-in pages, so that the bubble's frame can offer the sign-in. It has the same base host as launchpad.external_origin, which a reader must check. A reader below PLATFORM_ENTRY_BUDDY_GENERATION_MINIMUM gets no Buddy member.",
           "type": "object",
           "additionalProperties": false,
           "required": ["generation", "folder", "profile"],
           "properties": {
             "generation": { "const": 4 },
             "folder": { "description": "Absolute path of Buddy's folder: <home of the operator>/Buddy.", "type": "string", "maxLength": 128, "pattern": "^/home/[a-z_][a-z0-9_-]*/Buddy$" },
-            "profile": { "enum": ["buddy", "employee"] },
+            "profile": { "const": "buddy" },
             "external_origin": {
               "description": "Template of Buddy's origin on the gateway: https://buddy.{dns_slug}.lazurio.io.",
               "type": "string",
