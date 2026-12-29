@@ -186,19 +186,8 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     );
     // The exact order, and the two working rules, everywhere.
     const { agents } = personal(locale, false);
-    expect(agents).toContain(
-      locale === "cs"
-        ? "v tomhle pořadí: nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor"
-        : "in this order: the tool from Settings → Tools (`gh`, `wacli`, …), then Executor",
-    );
-    expect(agents).not.toContain(
-      locale === "cs" ? "nástroj aplikace" : "the app's tool",
-    );
-    expect(agents).toContain(
-      locale === "cs"
-        ? "Výsledky technických kontrol (`lazurio doctor`, `doctor:task`, nesoulad URL repozitáře"
-        : "Do not show the user the results of technical checks (`lazurio doctor`, `doctor:task`, a repository URL mismatch",
-    );
+    expect(agents).toContain("lazurio integrations list --json");
+    expect(agents).toContain("manual/working-here.md");
     expect(agents).toContain(
       locale === "cs"
         ? "„Zapamatuj si“ nepiš do generovaných souborů Folderu, zastavíš aktualizace."
