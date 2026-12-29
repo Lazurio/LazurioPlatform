@@ -529,8 +529,10 @@ canary.
 
 **Journeys against the real release candidate.** `qualify.yml` runs when a
 prerelease `vX.Y.Z-rc.N` is published, on GitHub-hosted runners (a fresh VM with
-`sudo` each run): `ubuntu-24.04`, `ubuntu-24.04-arm`, through the real
-Release and Sigstore path, not the fixture origin.
+`sudo` each run): `ubuntu-24.04`, the `linux-x64` executable, through the real
+Release and Sigstore path, not the fixture origin. An
+`ubuntu-24.04-arm` runner is proposed but not in the gate: no journey runs on arm64, so
+a qualified candidate is no evidence for `linux-arm64`.
 
 **Linux means Ubuntu in the first phase** (Matěj, 2026-09-28). The journeys run
 on Ubuntu runners and on Ubuntu VMs of the release the fleet runs: Machines asserts
