@@ -1,19 +1,26 @@
 import type { Account } from "@lazurio/platform/launchpad/account";
+import { appMessages } from "@lazurio/platform/launchpad/app-words";
 import {
   type AppsTile,
   appsHeading,
   appsScopes,
   appsSections,
+  appsTiles,
   groupDashboardSlug,
+  guestTile,
   type NewModuleOffer,
   newModuleOffer,
   ownerApplications,
   sharedApplicationsSection,
+  type TileApplications,
 } from "@lazurio/platform/launchpad/apps-view";
-import type { CatalogGroupEntry } from "@lazurio/platform/launchpad/catalog-view";
+import {
+  type CatalogGroupEntry,
+  catalogSelection,
+} from "@lazurio/platform/launchpad/catalog-view";
 import type { PublicEntry } from "@lazurio/platform/launchpad/chat";
 import { toggleFavorite } from "@lazurio/platform/launchpad/favorites";
-import type { messages } from "@lazurio/platform/launchpad/messages";
+import { moduleCopy } from "@lazurio/platform/launchpad/module-view";
 import type { Catalog } from "@lazurio/platform/organizations/catalog";
 import {
   currentEnvironment,
@@ -21,12 +28,24 @@ import {
 } from "@lazurio/platform/shell/contract";
 import { AsyncResult } from "effect/reactivity";
 import { searchable } from "../files/filesView";
+import { appAt, appRoute } from "./appPlace";
 
 // Pure rules of the Apps screen: how the tiles the Launchpad's own rules make
 // of the catalog (src/launchpad/apps-view.ts) are laid out here. What may be
 // opened, by whom and why not is decided there.
 
-export type Copy = ReturnType<typeof messages>;
+export type Copy = ReturnType<typeof appMessages>;
+
+/** What the Launchpad says, in the words of Apps and of this Environment. */
+export function appCopy(locale: string, shell: Shell | null): Copy {
+  const kind =
+    shell === null ? null : (currentEnvironment(shell)?.kind ?? null);
+  return moduleCopy(appMessages(locale, kind), kind === "team");
+}
+
+/** Where a card leads: to the application, always in a tab of its own, or
+ * to its page here. */
+export type Opens = Readonly<{ href: string } | { at: string }>;
 
 /** One application to open. */
 export type AppCard = Readonly<{
@@ -34,8 +53,7 @@ export type AppCard = Readonly<{
   name: string;
   description: string;
   stone: string | null;
-  /** Always opened in a tab of its own. */
-  href: string;
+  opens: Opens;
   /** Its favourite key; null where it cannot be one. */
   star: string | null;
   favorite: boolean;
@@ -49,8 +67,8 @@ export type AppRow = Readonly<{
   name: string;
   stone: string | null;
   reason: string;
-  /** The Launchpad's page about it. */
-  info: string | null;
+  /** Its page here. */
+  at: string | null;
 }>;
 
 /** One Organization's applications, or the personal space's. */
@@ -61,8 +79,6 @@ export type AppsGroup = Readonly<{
   name: string;
   /** The Organization's page in the Dashboard. */
   dashboard: string | null;
-  /** Its page of the Launchpad. */
-  page: string;
   /** What is to be said of the whole: why it cannot be read, or that it is
    * empty. */
   note: string | null;
@@ -107,25 +123,25 @@ export const dashboardOf =
 const stoneOf = (tile: AppsTile): string | null =>
   "stone" in tile ? tile.stone.src : null;
 
-/** Where a card leads; null where there is nothing to open here. Only the
- * Launchpad starts an app of a workstation, so its card leads to the page
- * that does. */
-function hrefOf({ action }: AppsTile): string | null {
+/** Where a card leads; null where there is nothing to open here. An app of a
+ * workstation is started on its page and the services of a repository are
+ * listed on theirs. */
+function opensOf({ action, info }: AppsTile): Opens | null {
   if (action.kind === "say") return null;
-  if (action.kind !== "open") return action.href;
-  return action.target.kind === "start"
-    ? action.target.overview
-    : action.target.href;
+  if (action.kind === "open" && action.target.kind !== "start")
+    return { href: action.target.href };
+  const at = appAt(info);
+  return at === null ? null : { at };
 }
 
-function cardOf(tile: AppsTile, href: string): AppCard {
+function cardOf(tile: AppsTile, opens: Opens): AppCard {
   const starred = tile.kind === "module" || tile.kind === "repository";
   return {
     key: tile.key,
     name: tile.name,
     description: tile.description,
     stone: stoneOf(tile),
-    href,
+    opens,
     star: starred ? tile.key : null,
     favorite: tile.favorite,
     tile: tile.kind === "application" ? null : tile,
@@ -148,7 +164,7 @@ function rowOf(tile: AppsTile, copy: Copy): AppRow {
     name: tile.name,
     stone: stoneOf(tile),
     reason,
-    info: tile.info,
+    at: appAt(tile.info),
   };
 }
 
@@ -197,8 +213,8 @@ function beforeCheckout(
   if (own === null) return [];
   const { organization, section } = own;
   const cards = section.tiles.flatMap((tile) => {
-    const href = hrefOf(tile);
-    return href === null ? [] : [cardOf(tile, href)];
+    const opens = opensOf(tile);
+    return opens === null ? [] : [cardOf(tile, opens)];
   });
   return [
     {
@@ -209,7 +225,6 @@ function beforeCheckout(
           (each) => each.slug.toLowerCase() === organization.toLowerCase(),
         )?.name ?? organization,
       dashboard: dashboardOf(shell)(organization),
-      page: "/",
       note: null,
       favorites: [],
       sections: [{ key: "all", title: null, cards }],
@@ -218,6 +233,15 @@ function beforeCheckout(
     },
   ];
 }
+
+/** The Applications the person may open in a group. */
+const applicationsOf = (
+  { shell, account }: AppsSources,
+  group: CatalogGroupEntry,
+): TileApplications => ({
+  slug: account ? groupDashboardSlug(group, dashboardOf(shell)) : null,
+  list: account?.applications ?? [],
+});
 
 /** Everything the screen shows, group by group in the catalog's order. */
 export function appsGroups(
@@ -229,7 +253,7 @@ export function appsGroups(
   const current = shell === null ? null : currentEnvironment(shell);
   const groups = appsScopes(catalog, copy);
   if (groups.length === 0) return beforeCheckout(sources, copy);
-  return groups.map((group, index): AppsGroup => {
+  return groups.map((group): AppsGroup => {
     const offer = newModuleOffer(group, {
       ...sources.roles(group),
       holder: sources.holder,
@@ -241,18 +265,15 @@ export function appsGroups(
       entry,
       sources.favorites(group),
       offer !== null,
-      {
-        slug: account ? groupDashboardSlug(group, dashboard) : null,
-        list: account?.applications ?? [],
-      },
+      applicationsOf(sources, group),
     );
     const favorites: AppCard[] = [];
     const closed: { row: AppRow; home: string | null }[] = [];
     const cards = (list: readonly AppsTile[]) =>
       list.flatMap((tile) => {
         // A guest Module is only looked at here.
-        const href = tile.kind === "guest" ? null : hrefOf(tile);
-        if (href === null) {
+        const opens = tile.kind === "guest" ? null : opensOf(tile);
+        if (opens === null) {
           // A repository without a page is no application at all.
           if (tile.kind !== "repository")
             closed.push({
@@ -261,7 +282,7 @@ export function appsGroups(
             });
           return [];
         }
-        const card = cardOf(tile, href);
+        const card = cardOf(tile, opens);
         if (!card.favorite) return [card];
         favorites.push(card);
         return [];
@@ -298,7 +319,7 @@ export function appsGroups(
           name: tile.name,
           description: `${tile.host} · ${tile.role}`,
           stone: tile.stone.src,
-          href: tile.href,
+          opens: { href: tile.href },
           star: null,
           favorite: false,
           tile: null,
@@ -315,7 +336,6 @@ export function appsGroups(
       group,
       name: heading.text,
       dashboard: heading.link?.href ?? null,
-      page: index === 0 ? "/" : (group.href ?? "/"),
       note:
         group.organization.reason !== undefined
           ? group.status.text
@@ -330,6 +350,54 @@ export function appsGroups(
       offer,
     };
   });
+}
+
+/** What one application's page is about. */
+export type AppShown = Readonly<{
+  group: CatalogGroupEntry;
+  tile: Exclude<AppsTile, { kind: "application" }>;
+}>;
+
+/** The application, the shared one or the repository of a place, as its card
+ * shows it; null where the Environment does not have it. */
+export function appShown(
+  sources: AppsSources,
+  at: string,
+  copy: Copy,
+): AppShown | null {
+  const { catalog } = sources;
+  const route = appRoute(at);
+  const found = route === null ? null : catalogSelection(catalog, route);
+  if (
+    found?.kind !== "module" &&
+    found?.kind !== "guest" &&
+    found?.kind !== "repository"
+  )
+    return null;
+  const group = appsScopes(catalog, copy).find(
+    (each) => each.organization === found.organization,
+  );
+  if (group === undefined) return null;
+  if (found.kind === "guest") {
+    const tile = guestTile(catalog, found.organization, found.guest, copy);
+    return tile.kind === "guest" ? { group, tile } : null;
+  }
+  const { modules, repositories } = appsTiles(
+    catalog,
+    group,
+    copy,
+    sources.entry,
+    sources.favorites(group),
+    applicationsOf(sources, group),
+  );
+  const tile = [...modules, ...repositories].find((each) =>
+    found.kind === "module"
+      ? each.kind === "module" && each.entry.module === found.module
+      : each.kind === "repository" && each.repository === found.repository,
+  );
+  return tile === undefined || tile.kind === "application"
+    ? null
+    : { group, tile };
 }
 
 /** What of a group the search leaves; null where nothing. Whoever searches

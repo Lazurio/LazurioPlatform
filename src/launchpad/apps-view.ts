@@ -147,7 +147,7 @@ export function tileTarget(
       return { kind: "overview", href: overview };
     }
   }
-  const base = `/api/modules/${encodeURIComponent(key)}/${encodeURIComponent(module.module)}`;
+  const base = moduleOperations(key, module.module);
   return {
     kind: "start",
     start: `${base}/start`,
@@ -155,6 +155,15 @@ export function tileTarget(
     overview,
   };
 }
+
+/** Where the Launchpad answers for a module's app: `/start`, `/stop` and
+ * `/status` under it. `organization` is the Organization's key
+ * (`catalogOrganizationKey`). */
+export const moduleOperations = (
+  organization: string,
+  module: string,
+): string =>
+  `/api/modules/${encodeURIComponent(organization)}/${encodeURIComponent(module)}`;
 
 /** The name a module is shown under: its default app's title without a
  * trailing version (the root Launchpad's `appBaseTitle`), otherwise its id. */
