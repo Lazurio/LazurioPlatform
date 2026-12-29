@@ -22,8 +22,9 @@ held by review and by the release process.
   writes: `lazurio-display`, `lazurio-browser` and `lazurio-browser-view`
   (`src/browser/units.ts`; [product update](update.md#state-on-disk)). The browser
   has a memory budget of its own and opens none of its old tabs after a restart.
-- **Its sign-ins are the Environment's.** Every thread, agent, bot and Buddy of the
-  Environment shares them, and nothing divides them inside it (decisions 0172 and
+- **Its sign-ins are the Environment's.** The whole operating system is there for the
+  agents, and so is the whole browser. Every thread, agent, bot and Buddy of the
+  Environment shares the sign-ins, and nothing divides them inside it (decisions 0172 and
   0191). Whoever needs other sign-ins gets another Environment. Personal matters and
   their sign-ins belong only in the Personal Environment; on a Team Environment the
   whole Team sees them.
@@ -625,8 +626,10 @@ refresh of a fork on a new upstream stable release, keeps these rules:
 
 ## Not yet deployed
 
-- **The amendment of 0191 of 2026-12-29:** the view that only shows a tab of Lazurio Chat
-  (Beta) (F39's addendum of that day), Beta's own part ([above](#lazurio-chat-beta-lazuriolazurio-chat)),
+- **The amendment of 0191 of 2026-12-29:** the standard Chrome of Ubuntu (F38's addendum of
+  that day; until then the browser is Chrome for Testing, which does not update itself,
+  [#978](https://github.com/Lazurio/LazurioPlatform/issues/978)), the view that only shows a tab of
+  Lazurio Chat (Beta) (F39's addendum of that day), Beta's own part ([above](#lazurio-chat-beta-lazuriolazurio-chat)),
   a trial of taking control on a real phone, and the agents' manual for Beta
   ([#1805](https://github.com/Lazurio/LazurioPlatform/issues/1805)).
 - **T3 Code on the vendored module** (phase 2 of F50 point 8): it drops its copies and

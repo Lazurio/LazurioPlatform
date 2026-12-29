@@ -11490,6 +11490,52 @@ refused; `take` described, confirmed, already held and refused; the earlier hold
 the vectors of `cli.json` and `unverified-binding.json`, and live on a separate Chromium with
 agent-browser 0.37.0-lazurio.1 and the 0.43.0 candidate (pull request #993).
 
+**Addendum 2026-12-29: the standard Chrome of Ubuntu instead of Chrome for Testing**
+(proposed on 2026-12-29, to meet point 2 of root decision 0191's amendment of the same day, plan
+LZD-0025 step B14). Point 1 runs the newest Chrome for Testing that agent-browser installed. That is
+Google's build for automated tests. It does not update itself, and it names itself to sites as
+`Chromium`, without `Google Chrome`. On 2026-12-29 the newest one on the Environment that was checked
+was 156, a stable release of 27 October, while the stable Chrome was 159. The Environment browser
+is to become the `google-chrome-stable` package from Google's repository for Ubuntu, updated with the
+system. It stays visible on the screen `:1`, one per Environment, with the same profile and sign-ins.
+Nothing of this is built yet.
+
+A trial on 2026-12-29 compared the two in a container of its own (Ubuntu 24.04, empty profiles, a
+local page), with most of the flags of `lazurio-browser.service`:
+
+| | Chrome for Testing 156 | Chrome 159 from the package |
+| --- | --- | --- |
+| Its names in `Sec-CH-UA` | `Chromium` | `Google Chrome`, `Chromium` |
+| DevTools on the loopback port, with a profile directory of its own | Yes | Yes |
+| An extension given by `--load-extension` | Loads | Ignored |
+| An extension installed by managed policy from a local address | Not tried | Loads within two seconds |
+| Managed policy | `/etc/opt/chrome_for_testing/policies/managed` | `/etc/opt/chrome/policies/managed` |
+
+A cookie, `localStorage` and an IndexedDB record written by 156 were still there in 159 over the same
+profile, and again after going back to 156.
+
+What the change needs:
+
+1. **The Lazurio extension comes by managed policy,** packed and signed, instead of by a flag.
+2. **Machines installs the package and writes the policy into its directory,** the blocked pages of a
+   Lazurio account (#504) included. Ubuntu already ships the AppArmor profile for the package's path.
+3. **A new version takes effect when the browser restarts,** which closes the windows of all threads.
+   The restart belongs to a maintenance window, and doctor says when the running version is old
+   ([#978](https://github.com/Lazurio/LazurioPlatform/issues/978)).
+4. **The profile is backed up before the first change of the build.** It holds the sign-ins of the
+   whole Environment.
+
+Not tried: the Lazurio extension itself, a real profile, the sandbox (the container ran without it),
+an update under a running browser, and the view, Lazurio Chat and agent-browser on Chrome 159.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep Chrome for Testing and update it with each release of agent-browser (#978) | It stays a build for tests, and its security fixes wait for a release of ours |
+| Ubuntu's `chromium-browser` | The package only installs a snap, which has a confinement and updates of its own |
+| T3 Code's own browser | It is hidden (`chrome-headless-shell`) and has to be made to look like an ordinary Chrome |
+
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
 For the boundary between remote tabs and the person’s browser,
