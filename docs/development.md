@@ -66,8 +66,7 @@ explicit absolute directory. Its caller must validate ownership and maintain a s
 parent directory; this snapshot is not a lock or defense against parent substitution.
 It rejects root symlinks, nonregular instruction files and hardlinks; IO failures
 propagate rather than masquerading as absent files. Tests use synthetic temporary
-directories on macOS, not personal data. Windows explicitly remains unsupported by
-this adapter. Linux proof results above do not qualify this new adapter on Linux.
+directories on macOS, not personal data. Linux proof results above do not qualify this new adapter on Linux.
 
 `src/folder/profile.ts` validates the internal composed profile input independently
 of the preview proof. Execution OS, access context, purpose, locale and detail are
@@ -165,8 +164,7 @@ checked into Git or installed by this test.
 
 The CLI also compares the requested profile OS with the actual execution process
 through `src/folder/platform.ts` before inventory. A remote client's OS cannot select
-the execution OS. Mapping Windows does not qualify the Windows filesystem adapter;
-that remains unsupported. With mismatch coverage the complete local check passes
+the execution OS. Only Linux is mapped; any other system is refused. With mismatch coverage the complete local check passes
 25 tests and 226 assertions. This is still development-fixture evidence, not a native
 three-OS acceptance result.
 
@@ -258,7 +256,7 @@ stale-lock reclamation, arbitrary journal repair or installed migration recovery
 
 `scripts/smoke-profile-transaction.ts` is an independently reviewed fixture runner,
 not the installed CLI. It accepts no paths or arguments and creates/removes only its
-own temporary data. Compile with the pinned Bun 1.4.2:
+own temporary data. Compile with the pinned Bun (`packageManager`):
 
 ```sh
 bun build scripts/smoke-profile-transaction.ts --compile --target=bun-linux-arm64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/profile-transaction-smoke

@@ -3,7 +3,7 @@ import { artifactIdentity } from "../scripts/artifact-identity";
 
 const input = {
   version: "0.1.0-preview.1",
-  target: "darwin-arm64",
+  target: "linux-arm64",
   sourceCommit: "a".repeat(40),
   toolchain: "bun@1.4.2",
   schemas: { preferences: [1], manifest: [1] },
@@ -31,6 +31,7 @@ test("rejects ambiguous identity and empty inputs", () => {
     { version: "../1.0.0" },
     { version: "01.0.0" },
     { target: "linux" },
+    { target: "darwin-arm64" },
     { sourceCommit: "abc123" },
     { toolchain: "bun@latest" },
     { schemas: { preferences: [], manifest: [1] } },

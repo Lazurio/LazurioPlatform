@@ -111,7 +111,6 @@ test.skipIf(!["darwin", "linux"].includes(process.platform))(
         git: processContentGit({
           path: Bun.env.PATH,
           home: current.home,
-          platform: process.platform,
           run: runTool,
           env: current.gitEnv,
         }),

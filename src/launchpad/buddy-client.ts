@@ -4,8 +4,8 @@ import {
   type PersonaDraft,
   type PersonaSaveResult,
   parseBuddyReading,
-  parsePersona,
   personaBody,
+  personaSaved,
   unknownBuddyReading,
 } from "./buddy-view";
 
@@ -178,30 +178,9 @@ export function createBuddyClient(
       } catch {
         return { kind: "failed" };
       }
-      const value = answer.value;
-      if (!isRecord(value)) return { kind: "failed" };
-      if (answer.ok && value.kind === "persona") {
-        const persona = parsePersona(value.persona);
-        if (persona === null) return { kind: "failed" };
-        install(persona);
-        const applied = isRecord(value.applied) ? value.applied.state : null;
-        return applied === "failed"
-          ? { kind: "saved", pending: persona.pending, unapplied: true }
-          : { kind: "saved", pending: persona.pending };
-      }
-      if (typeof value.error === "string") {
-        if (value.error === "invalid-buddy-name")
-          return { kind: "invalid", field: "buddy-name" };
-        if (value.error.startsWith("invalid-user"))
-          return { kind: "invalid", field: "user" };
-        return { kind: "failed" };
-      }
-      if (value.kind === "blocked" && value.reason === "persona-changed") {
-        // What is there now, for the page to show and to change again.
-        install(parsePersona(value.current));
-        return { kind: "changed" };
-      }
-      return { kind: "failed" };
+      const { result, persona } = personaSaved(answer.ok, answer.value);
+      if (persona !== undefined) install(persona);
+      return result;
     },
 
     /** The page goes: nothing more is asked. */

@@ -76,7 +76,7 @@ posixTest(
           `import {acquireFileLock} from ${JSON.stringify(resolve("src/platform/flock.ts"))};
            await acquireFileLock(${JSON.stringify(path)}, { timeoutMs: 0 });
            console.log("held");
-           await new Promise(() => {});`,
+           await Bun.sleep(60_000);`,
         ],
         { env: {}, stdout: "pipe", stderr: "ignore" },
       );

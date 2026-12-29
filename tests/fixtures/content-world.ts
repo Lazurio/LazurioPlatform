@@ -610,7 +610,6 @@ export function contentHost(
     git: processContentGit({
       path: Bun.env.PATH,
       home: world.home,
-      platform: process.platform,
       run: runTool,
       env: world.gitEnv,
     }),

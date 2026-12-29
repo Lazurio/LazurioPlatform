@@ -32,7 +32,7 @@ import type {
 // the kept one changes the watches: one a change, a forget or a newer
 // reading superseded answers its own read and never closes a watch the kept
 // reading needs. The system tells of a change
-// a moment after it (on macOS some 10 to 30 ms): a read right after a write
+// a moment after it: a read right after a write
 // may still answer the reading before it.
 //
 // A change outside those directories (a dependency elsewhere in the

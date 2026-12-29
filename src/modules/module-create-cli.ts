@@ -314,7 +314,7 @@ export function processModuleInstall(
         };
       argv = [bun, "install", "--cwd", app];
     } else {
-      const uv = await resolveOnPath("uv", host.path, context.platform);
+      const uv = await resolveOnPath("uv", host.path);
       if (uv === undefined) return { ok: false, detail: "uv is not on PATH" };
       argv = [uv, "lock", "--directory", app];
     }

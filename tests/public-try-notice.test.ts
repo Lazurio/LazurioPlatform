@@ -386,7 +386,7 @@ async function tryLaunchpad(preset: PresetName) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
   );
   const headers = {
     host: new URL(entry.externalOrigin).host,

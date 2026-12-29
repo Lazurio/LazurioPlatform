@@ -214,7 +214,7 @@ export async function chatDefaults(
     state: "unavailable",
     reason: "t3-defaults-unavailable",
   } as const;
-  const executable = await resolveOnPath("t3", tools.path, tools.platform);
+  const executable = await resolveOnPath("t3", tools.path);
   if (executable === undefined)
     return { ...unavailable, reason: "t3-launcher-missing" };
   if (!tools.home || (options.apply && !options.folder)) return unavailable;

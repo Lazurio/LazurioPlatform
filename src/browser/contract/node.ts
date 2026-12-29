@@ -650,7 +650,7 @@ const daemonAnswerMs = 5_000;
 const maxDaemonReplyBytes = 64 * 1024;
 
 /** Connection errors that prove nothing listens on a socket path: no file,
- * a socket nobody listens on (Linux), a file that is no socket (macOS).
+ * a socket nobody listens on, a file that is no socket.
  * Anything else, a permission above all, proves nothing. */
 const absentSocketCodes = new Set(["ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
 

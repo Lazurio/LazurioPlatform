@@ -200,7 +200,6 @@ const hostOf = (
   git: processContentGit({
     path,
     home: current.home,
-    platform: process.platform,
     run: runTool,
     env,
   }),
@@ -417,7 +416,6 @@ posixTest(
     const ssh = await standIn(world, "works");
     const connection = sharedConnection({
       path: ssh.path,
-      platform: process.platform,
       env: { PATH: ssh.path },
       run: async (argv, timeout, env, options) => {
         if (options?.cwd === world?.home) return "timeout";
@@ -547,7 +545,6 @@ posixTest(
     const ssh = await standIn(world, "works");
     const git = processContentGit({
       path: ssh.path,
-      platform: process.platform,
       home: world.home,
       env: {},
       run: async (argv, timeout, env, options) =>
@@ -601,7 +598,7 @@ posixTest(
   60_000,
 );
 
-test("only GitHub's own SSH address is shared, and Windows shares nothing", () => {
+test("only GitHub's own SSH address is shared", () => {
   expect(reachesSharedDestination("git@github.com:Alpha/web.git")).toBe(true);
   expect(reachesSharedDestination("ssh://git@github.com/Alpha/web")).toBe(true);
   for (const url of [
@@ -613,15 +610,6 @@ test("only GitHub's own SSH address is shared, and Windows shares nothing", () =
     "/srv/git@github.com:Alpha/web.git",
   ])
     expect(reachesSharedDestination(url)).toBe(false);
-  expect(
-    processContentGit({
-      path: "",
-      home: "C:\\Users\\person",
-      platform: "win32",
-      run: runTool,
-      env: {},
-    }).shareConnection?.(),
-  ).toBeNull();
 });
 
 posixTest(
@@ -631,7 +619,6 @@ posixTest(
     const ssh = await standIn(world, "works");
     const nowhere = sharedConnection({
       path: ssh.path,
-      platform: process.platform,
       run: runTool,
       env: { PATH: ssh.path },
       parent: join(world.root, "missing"),

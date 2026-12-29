@@ -22,7 +22,6 @@ import {
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { derivePreset, type PresetName } from "./presets";
 import { readFolderState, readOwnedStateFile } from "./read-state";
 import {
@@ -217,8 +216,6 @@ export async function prepareFolderChangeLocked(
   if (stateRoot.dev !== root.dev)
     throw new Error("Cross-filesystem preparation is unsupported");
   const state = await readFolderState(stateDirectory);
-  if (state.preferences.profile.os !== executionOs(process.platform))
-    throw new Error("Stored profile does not match execution Machine");
   const plan = await planRequestedChange(state, request, (path) =>
     inspectOutput(folder, path),
   );

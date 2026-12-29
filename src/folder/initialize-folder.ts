@@ -37,7 +37,6 @@ import {
   recordedOutputPaths,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import {
   type PresetName,
   presetReference,
@@ -163,8 +162,6 @@ async function initialize(
     customInstructions: "",
   });
   const desired = desiredOutputs(instructionSource(preferences));
-  if (preferences.profile.os !== executionOs(process.platform))
-    throw new Error("Initialization OS mismatch");
   const manifest = parseInstructionManifest({
     schemaVersion: instructionManifestSchema,
     preferenceRevision: 1,

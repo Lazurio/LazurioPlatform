@@ -144,7 +144,7 @@ async function world() {
     undefined,
     undefined,
     undefined,
-    { home, platform: process.platform, folder: base },
+    { home, folder: base },
   );
 
   const shell = await Bun.build({

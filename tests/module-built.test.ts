@@ -847,7 +847,6 @@ posixTest(
       git: processContentGit({
         path: Bun.env.PATH,
         home,
-        platform: process.platform,
         run: runTool,
         env: gitEnv,
       }),
@@ -1014,7 +1013,6 @@ async function publishedSite(
     git: processContentGit({
       path: Bun.env.PATH,
       home,
-      platform: process.platform,
       run: runTool,
       env: gitEnv,
     }),

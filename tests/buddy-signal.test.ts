@@ -302,7 +302,6 @@ posix(
         // Ours first; the shell's own tools after it.
         path: `${bin}:/usr/bin:/bin`,
         home: root,
-        platform: process.platform,
       })((text) => seen.push(parseBuddySignalLine(text).state));
       try {
         const deadline = Date.now() + 5_000;
@@ -339,7 +338,6 @@ posix(
       const started = await buddySignalProcess({
         path: `${bin}:/usr/bin:/bin`,
         home: root,
-        platform: process.platform,
         stopGraceMs: 200,
       })((text) => seen.push(parseBuddySignalLine(text).state));
       const deadline = Date.now() + 5_000;
@@ -377,7 +375,6 @@ posix(
         const started = await buddySignalProcess({
           path: `${bin}:/usr/bin:/bin`,
           home: root,
-          platform: process.platform,
           stopGraceMs: 200,
           kill: (pid, signal) => {
             if (pid < 0) {
@@ -429,7 +426,6 @@ posix(
       const started = await buddySignalProcess({
         path: `${bin}:/usr/bin:/bin`,
         home: root,
-        platform: process.platform,
       })((text) => seen.push(parseBuddySignalLine(text).state));
       const deadline = Date.now() + 5_000;
       while (seen.length < 1 && Date.now() < deadline) await Bun.sleep(20);

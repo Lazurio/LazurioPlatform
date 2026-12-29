@@ -367,7 +367,6 @@ test.skipIf(process.platform === "win32")(
       await toolsStatus({
         path: bin,
         home,
-        platform: process.platform,
         run,
         catalog: [bitwarden],
       });

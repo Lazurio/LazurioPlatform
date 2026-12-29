@@ -15,10 +15,7 @@ export async function startGuardedProcess(
   input: unknown,
   platformExecutable: string,
 ) {
-  if (
-    !["darwin", "linux"].includes(process.platform) ||
-    !isAbsolute(platformExecutable)
-  )
+  if (process.platform !== "linux" || !isAbsolute(platformExecutable))
     throw new Error("Explicit POSIX Platform executable required");
   const config = parseProcessLaunch(input);
   const request = `${JSON.stringify(config)}\n`;

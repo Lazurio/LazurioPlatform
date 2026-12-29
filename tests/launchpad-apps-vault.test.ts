@@ -650,7 +650,7 @@ async function served(environment: Environment) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
     undefined,
     undefined,
     undefined,

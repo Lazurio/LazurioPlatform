@@ -69,7 +69,6 @@ import {
   sourceChatgptApps,
   type Text,
   type ToolEnvironment,
-  toolEnvironmentOf,
   toolLines,
   visitorsHeading,
   visitorsOf,
@@ -4172,7 +4171,7 @@ function thisMachine(source: InstructionSource): string {
       blank,
       ...enabledToolsSection(
         agents.tools,
-        toolEnvironmentOf(preset, source.profile),
+        { preset },
         agents.notes,
         locale,
         sharedEnvironment(preset),

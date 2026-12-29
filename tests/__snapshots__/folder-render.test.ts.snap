@@ -2,7 +2,7 @@
 
 exports[`rendered AGENTS.md snapshot: local / cs 1`] = `
 "# Lazurio
-<!-- base-instructions-229; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"cs","detail":"concise"}} -->
+<!-- base-instructions-229; {"preset":"local","profile":{"os":"linux","access":"local","purpose":"human","locale":"cs","detail":"concise"}} -->
 Vlákno v této složce je vlákno Lazurio Chatu: jsi agent, pracovník uživatele.
 ## Tón komunikace
 Tón níže platí pro všechny texty v jazyce zadání a publika. Píšeš-li za uživatele a Vlastní pokyny uvádějí profil hlasu v Personalspace, má přednost. Nenajdeš-li uvedený profil, řekni to před psaním. Změny jen navrhuj, provádí je uživatel. Tón nemění pravdivost, oprávnění, pravidla Publikace ani produktové názvosloví.
@@ -49,7 +49,6 @@ produktový slovník, názvy v kódu ani přesné citace.
 ## Tenhle Environment
 - Preset: \`local\` (verze 1).
 - Pracovní stanice uživatele bez handoveru; přihlášený uživatel je i jejím Ownerem.
-- macOS sám příkaz \`timeout\` nemá: kontrola, která na něm stojí, potichu projde, protože chybějící příkaz vypadá jako prázdný výsledek (třeba nula nálezů). Spusť ji bez \`timeout\` a ověř, že umí selhat.
 ## Hranice
 - Personalspace: \`personalspace/\` je intimní prostor jednoho uživatele, Ownera tohohle Environmentu, a jeho Buddyho. Nikdo cizí ho nečte a nikdy se nesdílí.
 - Organizace: repozitáře žijí v \`organizations/<org>/\`; každá Organizace je vlastní access hranice a vlastní git repozitář.
@@ -94,7 +93,7 @@ produktový slovník, názvy v kódu ani přesné citace.
 - Před merge, při konfliktu, u víceřádkového textu pro \`gh\`, před smazáním branche a ve forku se řiď oddílem Git a GitHub v \`manual/working-here.md\`.
 - Když uživatel chce postavit nový modul, aplikaci, nástroj, přehled nebo web (třeba zadáním z „+ Nový modul“), použij skill \`new-module\` v \`.agents/skills/\` (Codex) nebo \`.claude/skills/\` (Claude Code) tohoto Folderu. Pro každé rozhraní použij i \`ui-craft\`.
 - Před prací v Organizaci načti její aktuální AGENTS.md v \`organizations/<org>/\`; pravidla Organizace platí uvnitř jejího checkoutu a tenhle dokument je nenahrazuje. Z rootu Folderu se v konkrétní Organizaci nepracuje a její skilly odtud harness nenačte: spusť \`lazurio organization skills\` a přečti celý každý, který sedí na úkol nebo jeho část (\`manual/working-here.md\`).
-- Ověř systém Environmentu, na kterém pracuješ (macos); přístup local nemění identitu ani oprávnění. Pro připojené operace ověř živou identitu a práva; lokální checkout není důkaz oprávnění.
+- Ověř systém Environmentu, na kterém pracuješ (linux); přístup local nemění identitu ani oprávnění. Pro připojené operace ověř živou identitu a práva; lokální checkout není důkaz oprávnění.
 - Síť Environmentu nikdy nepřepínej, neodhlašuj ani nevypínej a do jiného tailnetu choď jen cestou, kterou Environment nabízí (rozhodnutí 0217). Než přidáš počítač do Headscale, přečti Přidání počítače do tailnetu v \`manual/this-machine.md\`.
 - Profil neuděluje přístup, publikační mandát ani oprávnění k práci na pozadí. Nečti cizí Personalspace a nekopíruj přihlašovací údaje.
 - Zachovej existující cesty a obsah Organizations a Personalspace. Jazyk profilu nepřejmenovává složky ani nepřekládá uživatelská data.
@@ -131,7 +130,7 @@ Používej nejdřív tahle CLI z katalogu Lazuria, jak je popisuje \`manual/this
 
 exports[`rendered AGENTS.md snapshot: local / en 1`] = `
 "# Lazurio
-<!-- base-instructions-229; {"preset":"local","profile":{"os":"macos","access":"local","purpose":"human","locale":"en","detail":"concise"}} -->
+<!-- base-instructions-229; {"preset":"local","profile":{"os":"linux","access":"local","purpose":"human","locale":"en","detail":"concise"}} -->
 A thread in this folder is a Lazurio Chat thread: you are an agent, the user's worker.
 ## Communication voice
 Use this voice in the language of the task and audience. When writing on the user's behalf, give precedence to any Personalspace voice profile named in their own instructions. Report a missing named profile before drafting. Suggest edits. Only the user may make them. Voice cannot change truthfulness, permissions, Publication rules or product terminology.
@@ -178,7 +177,6 @@ code identifiers and exact quotations.
 ## This Environment
 - Preset: \`local\` (version 1).
 - The user's own workstation, no handover; the signed-in user is also its Owner.
-- macOS itself has no \`timeout\` command: a check built on it silently passes, because the missing command looks like an empty result (zero matches, say). Run the check without \`timeout\` and make sure it can fail.
 ## Boundaries
 - Personalspace: \`personalspace/\` is the intimate space of one user, the Owner of this Environment, and their Buddy. Nobody else reads it and it is never shared.
 - Organizations: repositories live under \`organizations/<org>/\`; each Organization is its own access boundary and its own git repository.
@@ -223,7 +221,7 @@ code identifiers and exact quotations.
 - Before a merge, in a conflict, with multi-line text for \`gh\`, before deleting a branch and in a fork, follow the section Git and GitHub in \`manual/working-here.md\`.
 - When the user wants to build a new module, app, tool, overview or website (for instance by the brief of “+ Nový modul”), use the skill \`new-module\` in this Folder's \`.agents/skills/\` (Codex) or \`.claude/skills/\` (Claude Code). For any interface, use \`ui-craft\` too.
 - Before Organization work, load its current AGENTS.md under \`organizations/<org>/\`; the Organization's rules apply inside its checkout and this document does not replace them. Never work in a specific Organization from the Folder root, where your harness does not load its skills: run \`lazurio organization skills\` and read in full each one that fits the task or a part of it (\`manual/working-here.md\`).
-- Verify the OS of the Environment you work in (macos); local access changes neither identity nor permissions. Verify live identity and rights for connected operations; a local checkout is not proof of permission.
+- Verify the OS of the Environment you work in (linux); local access changes neither identity nor permissions. Verify live identity and rights for connected operations; a local checkout is not proof of permission.
 - Never switch, sign out or stop the Environment's network; reach another tailnet only the way the Environment offers (decision 0217). Before adding a computer to Headscale, read Adding a computer to a tailnet in \`manual/this-machine.md\`.
 - A profile grants no access, publication mandate or background-work authority. Do not read anyone else's Personalspace or copy credentials.
 - Preserve existing Organizations and Personalspace paths and content. Profile language neither renames folders nor translates user data.

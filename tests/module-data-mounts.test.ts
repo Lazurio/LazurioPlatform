@@ -120,7 +120,6 @@ function provide(
       git: processContentGit({
         path: Bun.env.PATH,
         home: context.world.home,
-        platform: process.platform,
         run: runTool,
         env: gitEnv,
       }),

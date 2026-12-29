@@ -141,62 +141,18 @@ export type BunSystem = Readonly<{
   avx2: boolean | null;
 }>;
 
-/** One package of Bun's npm distribution, `@oven/bun-<name>`, and its
- * program in `bin/`. */
-export type BunTarget = Readonly<{
-  name: string;
-  executable: "bun" | "bun.exe";
-}>;
-
-function atLeast(version: string, minimum: readonly number[]) {
-  const parts = version.split(".").map(Number);
-  for (let index = 0; index < minimum.length; index++) {
-    const part = parts[index] ?? 0;
-    const floor = minimum[index] ?? 0;
-    if (part !== floor) return part > floor;
-  }
-  return true;
-}
-
-/** The packages that may run `version` on `system`, in the order they are
- * tried; null when Bun publishes none for it (Linux with musl, FreeBSD and
- * anything else, for now). An x64 CPU without AVX2 needs the baseline build:
- * on Linux /proc/cpuinfo decides up front, elsewhere the baseline is tried
- * once when the plain build does not run. */
-export function bunTargets(
-  system: BunSystem,
-  version: string,
-): readonly BunTarget[] | null {
-  const x64 = (os: string, executable: BunTarget["executable"]) =>
-    (system.avx2 === true
-      ? [`${os}-x64`]
-      : system.avx2 === false
-        ? [`${os}-x64-baseline`]
-        : [`${os}-x64`, `${os}-x64-baseline`]
-    ).map((name) => Object.freeze({ name, executable }));
-  const one = (name: string, executable: BunTarget["executable"]) => [
-    Object.freeze({ name, executable }),
-  ];
-  if (system.platform === "darwin") {
-    if (system.arch === "arm64") return one("darwin-aarch64", "bun");
-    if (system.arch === "x64") return x64("darwin", "bun");
-    return null;
-  }
-  if (system.platform === "linux") {
-    if (system.libc !== "glibc") return null;
-    if (system.arch === "arm64") return one("linux-aarch64", "bun");
-    if (system.arch === "x64") return x64("linux", "bun");
-    return null;
-  }
-  if (system.platform === "win32") {
-    if (system.arch === "arm64")
-      return atLeast(version, [1, 3, 10])
-        ? one("windows-aarch64", "bun.exe")
-        : null;
-    if (system.arch === "x64") return x64("windows", "bun.exe");
-    return null;
-  }
-  return null;
+/** The packages of Bun's npm distribution, `@oven/bun-<name>`, that may run
+ * on `system`, in the order they are tried; null when there is none for it
+ * (Linux with musl and anything else, for now). An x64 CPU without AVX2 needs
+ * the baseline build: /proc/cpuinfo decides up front, and where it cannot be
+ * read the baseline is tried once when the plain build does not run. */
+export function bunTargets(system: BunSystem): readonly string[] | null {
+  if (system.platform !== "linux" || system.libc !== "glibc") return null;
+  if (system.arch === "arm64") return ["linux-aarch64"];
+  if (system.arch !== "x64") return null;
+  if (system.avx2 === true) return ["linux-x64"];
+  if (system.avx2 === false) return ["linux-x64-baseline"];
+  return ["linux-x64", "linux-x64-baseline"];
 }
 
 // glibc or musl, as detect-libc tells them apart: the C library the runtime
@@ -347,7 +303,7 @@ const fetchesOfThisProcess = new Map<string, Promise<ModuleBun>>();
 /** The exclusion of one version's directory across processes: one kernel
  * `flock` (`acquireFileLock`) on `<version>` in `moduleBunLocks`, which a
  * dead holder releases by itself. Null where there is none to take: a system
- * without a qualified `flock` (Windows, for now) or a filesystem that does
+ * without a qualified `flock` or a filesystem that does
  * not support it; there two processes repairing one broken version at once
  * are not excluded from each other. */
 export type RuntimeLock = (
@@ -356,8 +312,7 @@ export type RuntimeLock = (
 ) => Promise<FileLock | null>;
 
 const versionLock: RuntimeLock = async (path, timeoutMs) => {
-  if (process.platform !== "darwin" && process.platform !== "linux")
-    return null;
+  if (process.platform !== "linux") return null;
   try {
     return await acquireFileLock(path, { timeoutMs });
   } catch (error) {
@@ -430,15 +385,8 @@ export function createModuleBunResolver(options: {
       return null;
     }
   };
-  const programOf = (directory: string, target: BunTarget) =>
-    join(
-      directory,
-      "node_modules",
-      "@oven",
-      `bun-${target.name}`,
-      "bin",
-      target.executable,
-    );
+  const programOf = (directory: string, target: string) =>
+    join(directory, "node_modules", "@oven", `bun-${target}`, "bin", "bun");
   const placed = (executable: string, source: ModuleBun["source"]) =>
     Object.freeze({ executable, binDir: dirname(executable), source });
 
@@ -447,7 +395,7 @@ export function createModuleBunResolver(options: {
   async function cached(
     directory: string,
     version: string,
-    targets: readonly BunTarget[],
+    targets: readonly string[],
   ) {
     const entry = await lstat(directory).catch(() => null);
     if (entry === null) return { kind: "absent" as const };
@@ -498,7 +446,7 @@ export function createModuleBunResolver(options: {
   async function fetchVersion(
     directory: string,
     version: string,
-    targets: readonly BunTarget[],
+    targets: readonly string[],
   ): Promise<ModuleBun> {
     await mkdir(root, { recursive: true, mode: 0o700 });
     if (!(await lstat(root)).isDirectory())
@@ -522,7 +470,7 @@ export function createModuleBunResolver(options: {
         const installed = await install({
           installer: userBun,
           directory: staging,
-          packageName: `@oven/bun-${target.name}`,
+          packageName: `@oven/bun-${target}`,
           version,
           home: privateHome,
           cache,
@@ -547,12 +495,11 @@ export function createModuleBunResolver(options: {
         if (reported !== version)
           throw new RuntimeFailure("runtime-integrity-failed");
         // `bunx` is Bun under that name, as Bun's own installer links it.
-        if (target.executable === "bun")
-          await symlink("bun", join(dirname(executable), "bunx")).catch(
-            (error: NodeJS.ErrnoException) => {
-              if (error.code !== "EEXIST") throw error;
-            },
-          );
+        await symlink("bun", join(dirname(executable), "bunx")).catch(
+          (error: NodeJS.ErrnoException) => {
+            if (error.code !== "EEXIST") throw error;
+          },
+        );
         await rm(privateHome, { recursive: true, force: true });
         await rm(cache, { recursive: true, force: true });
         try {
@@ -585,7 +532,7 @@ export function createModuleBunResolver(options: {
   // review of #626): a second process waits, then finds it ready.
   async function provide(
     version: string,
-    targets: readonly BunTarget[],
+    targets: readonly string[],
     userRuns: boolean,
   ): Promise<ModuleBun> {
     const directory = join(root, version);
@@ -639,7 +586,7 @@ export function createModuleBunResolver(options: {
         join(owner, "package.json"),
         "Pinned Bun runtime unavailable",
       );
-    const targets = bunTargets(await system(), version);
+    const targets = bunTargets(await system());
     if (targets === null) throw refusal("runtime-unsupported-platform");
     // Without the network: the cache as it is, read without the version's
     // exclusion (a fetch under way elsewhere is not waited for); a version
