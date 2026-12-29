@@ -26224,3 +26224,60 @@ directly, as the old page does, is a next step.
 
 Verified by `apps/web/src/screens/apps/appPage.test.ts`, `tests/app-words.test.ts` and in
 Chromium by `tests/apps-screen-browser.test.ts`.
+
+## F77 — The workshop: a working copy for each task, and a status that measures before anything deletes
+
+**Proposed 2026-12-29 by the implementing agent for root decision 0242** (its amendment of the
+same day: the workshop). This is the first step, which only measures. Nothing in the product
+deletes from the workshop yet, and the rules agents read do not name it yet (0049, "The place
+of worktrees").
+
+1. **The place is `<Folder>/workshop/<task>/<repository>`**, private to the account. A marker,
+   `.lazurio-workshop.json`, says that Lazurio created it; a folder of that name without the
+   marker is somebody else's and is neither used nor read. `.lazurio-task.json` keeps the T3 Code
+   threads a task was created from, for the later question whether its Chat is running.
+2. **`lazurio workshop create <checkout> --task <name>`** makes a Git worktree of a primary
+   checkout. A branch that is on GitHub is continued from there, so a cleaned task goes on; a new
+   one starts from the default branch GitHub names. A branch with commits GitHub lacks is taken as
+   it is, and one that is only behind is fast-forwarded. There is no reset and no force. A path
+   that merely lies inside another repository is refused, because its copy would be of the wrong
+   one.
+3. **`lazurio workshop status`** says what the clean-up would do. A merged task is one whose
+   every checkout stands exactly on the head of a merged pull request, has no change, no ignored
+   file of its own, no other branch or stash of a clone that GitHub lacks, and no loose file beside
+   it; any other goes after 7 days without a change. What would be lost is counted: changed files,
+   ignored files, commits no remote branch holds, stashes of a clone, loose files. An ignored folder
+   counts unless its name is one that an installation, a build or a test run makes again
+   (`node_modules`, `dist`, `.cache` and the like; the list is `isRemade`).
+4. **What keeps a task:** a process of the account that stands in it, runs from it, has a file of
+   it open or names it in its command; a user unit, timer or crontab line that names it; a Git lock;
+   a document or video outside a code checkout; another file system mounted inside; and anything
+   that could not be read or that Git did not answer. A unit, their folder or a crontab that cannot
+   be read keeps every task, because nobody knows what it refers to; no crontab is an answer. A symbolic link in a task is never followed. Among the
+   units a linked unit or drop-in folder is read as systemd reads it, and where the link leads counts
+   as a reference. When GitHub
+   does not answer, nothing counts as merged. Looking at a copy takes no optional Git lock, so it
+   does not count as work.
+5. **`--existing`** measures the worktrees in the Organizations' `.worktrees/` by the same rules, to
+   learn how people work before the clean-up is turned on. The clean-up will not touch them.
+
+**Before anything may delete:** the check of running Chats and of the Chat's scheduled tasks, the
+Organization's setting (the period and the off switch), a record of what was deleted, a lock against
+two clean-ups at once, and a second check right before each deletion. The status names the first of
+these in its own output. Processes that do not let the account read them (the service manager, an SSH
+or GPG agent) are listed, not guessed at.
+
+**Measured 2026-12-29** on one hosted Work Environment with `--existing`: 111 worktrees, 24.7 GiB;
+23 would go, 0.4 GiB, 7 of them with something that is nowhere else. A first run, before ignored
+files counted, said 25; the two that now stay are merged but hold an ignored file. The answers of
+the first run were compared with `git status`, `du`, `find`, `fuser` and the pull requests
+themselves and agreed. The Environment had been cleaned by hand the day before, so this says little about the space to gain.
+
+| Alternative (0257) | Trade-off / disposition |
+| --- | --- |
+| T3 Code's own clean-up of worktrees | Exists. It knows only the worktrees T3 made for a thread, and Lazurio's threads have none; its checks were the model |
+| `systemd-tmpfiles` with an age | Standard and installed. It knows ages, not merged pull requests, unpushed commits or a unit that refers to a path; rejected |
+| `git worktree prune`, `git maintenance` | Remove records of copies that are already gone, never a copy; `worktree add` and `worktree remove` are used |
+| A full clone for each task | Independent of the primary checkout. Every task would hold the whole history; rejected |
+
+Verified by `tests/workshop.test.ts` on real Git repositories.
