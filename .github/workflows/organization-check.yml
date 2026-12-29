@@ -1,0 +1,86 @@
+name: Organization root check
+
+# The one check of a GEN4 Organization root and of its template
+# (docs/organization-root-standard.md "CI"). The root's own
+# .github/workflows/check.yml calls it on every pull request and push to main;
+# it takes no input and no secret. It installs one exact released Lazurio,
+# runs `lazurio organization check` on the caller's checkout and shows each
+# finding as an annotation. Nothing of the caller's repository is executed.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lazurio
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # The release every Organization is checked with. A new one is a pull
+      # request here; it must be a published release that has the check.
+      LAZURIO_VERSION: v0.1.42
+      # TemplatesRozjedeme-ai/OrganizationTemplate_GEN4, by GitHub's ID, which
+      # a repository created from it never has.
+      TEMPLATE_REPOSITORY_ID: "1467800861"
+    steps:
+      # The caller's repository at the revision of its event.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # The release's own installer: it holds the executable against the
+      # release's manifest, and the executable verifies its attestation.
+      - name: Install Lazurio
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --silent --show-error --location \
+            --retry 3 --output install.sh \
+            "https://github.com/Lazurio/LazurioPlatform/releases/download/$LAZURIO_VERSION/install.sh"
+          sh install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Check the Organization root
+        env:
+          REPOSITORY_ID: ${{ github.repository_id }}
+        run: |
+          answer="$RUNNER_TEMP/organization-check.json"
+          status=0
+          lazurio organization check . --json > "$answer" || status=$?
+
+          # Everything shown comes from the caller's files, so it is escaped
+          # as GitHub's workflow commands require.
+          if ! jq -e '(.findings | type == "array") and all(.findings[];
+              (.severity == "error" or .severity == "warning") and
+              all(.code, .path, .message; type == "string"))' "$answer" > /dev/null; then
+            echo "::error title=organization_check_no_findings::Lazurio $LAZURIO_VERSION gave no findings (exit status $status). The check needs a root whose root_repository.locator ends in _GEN4, or the template, and a release that has it."
+            exit 1
+          fi
+          jq -r '
+            def data: gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
+            def property: data | gsub(":"; "%3A") | gsub(","; "%2C");
+            .findings[]
+            | "::\(.severity) file=\(.path | property),title=\(.code | property)::"
+              + ((if .pointer then "\(.pointer): " else "" end) + .message | data)
+          ' "$answer"
+          # GitHub shows ten annotations of a kind per step; the summary has all.
+          jq -r '
+            def cell: gsub("[\r\n]+"; " ") | gsub("&"; "&amp;") | gsub("<"; "&lt;") | gsub("\\|"; "&#124;") | gsub("`"; "&#96;");
+            if .findings == [] then "The Organization root has no findings."
+            else "| Severity | Code | Place | Reason |", "| --- | --- | --- | --- |",
+              (.findings[] | "| \(.severity) | \(.code | cell) | \(.path + (if .pointer then "#" + .pointer else "" end) | cell) | \(.message | cell) |")
+            end
+          ' "$answer" >> "$GITHUB_STEP_SUMMARY"
+
+          # Only the template repository may hold a template, and nothing else.
+          expected=organization
+          if [[ "$REPOSITORY_ID" == "$TEMPLATE_REPOSITORY_ID" ]]; then
+            expected=template
+          fi
+          kind=$(jq -r '.kind | strings' lazurio.organization.json 2> /dev/null || true)
+          if [[ -n "$kind" && "$kind" != "$expected" ]]; then
+            echo "::error file=lazurio.organization.json,title=organization_kind_mismatch::/kind: This repository must hold kind $expected."
+            exit 1
+          fi
+          exit "$status"
