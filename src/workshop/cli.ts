@@ -18,20 +18,20 @@ import {
 } from "../update/cli";
 import { exitFailure, exitOk, exitUsage } from "../update/errors";
 import { type Chat, openChat } from "./chat";
+import {
+  type Cleaned,
+  type CleanResult,
+  cleaned,
+  cleanWorkshop,
+} from "./clean";
 import { type CreateRefusal, createCopy, openWorkshop } from "./create";
 import type { WorkshopRun } from "./git";
-import {
-  defaultIdleDays,
-  isTaskName,
-  type KeepReason,
-  type TaskFacts,
-  type Verdict,
-  verdictOf,
-} from "./model";
-import { githubMergedHeads, heldPaths, startTexts, taskFacts } from "./scan";
+import { lookAround, type Measured, measureAll } from "./measure";
+import { defaultIdleDays, isTaskName, type KeepReason } from "./model";
+import { githubMergedHeads } from "./scan";
 
-/** `lazurio workshop` (decision 0242, F77): a working copy for a task, and
- * what the clean-up would do. It measures; it has no way to delete. */
+/** `lazurio workshop` (decision 0242, F77): a working copy for a task, what
+ * the clean-up would do, and the clean-up itself, which nothing starts yet. */
 export const workshopHelp = `workshop create <checkout> --task <name> [--branch <branch>] [--folder <absolute Folder>] [--json]
   A working copy of a repository for one task, in the workshop of the Folder:
   workshop/<task>/<repository>, a Git worktree of the primary checkout
@@ -45,16 +45,22 @@ workshop status [--existing] [--days <n>] [--folder <absolute Folder>] [--json]
   days without a change (${defaultIdleDays} unless the Organization's settings or --days say
   otherwise), what would be lost and why the rest stays. It says so when the
   Organization turned the clean-up off, and measures all the same. Read only:
-  nothing is deleted, and this version has no command that deletes. --existing
-  measures the worktrees in the
+  nothing is deleted. It ends with what the clean-up deleted lately.
+  --existing measures the worktrees in the
   .worktrees/ folders of the Organizations instead; the clean-up will never
   touch those. It asks GitHub for merged pull requests, and the Chat (T3
   Code) whether a Chat that asked for a copy is running and what its
   scheduled tasks name. The older worktrees do not record their Chat.
+workshop clean [--folder <absolute Folder>] [--json]
+  Deletes in the workshop what status says would go, for good and with no copy
+  kept, after it asked everything once more right before each deletion. The
+  period and whether it may run at all are the Organization's; there is no way
+  to force a task out. Nothing starts it on its own yet.
   Exit status: 0 done, 2 refused or usage, 1 failure.`;
 
 const synopsis = `lazurio workshop create <checkout> --task <name> [--branch <branch>] [--folder <absolute Folder>] [--json]
-       lazurio workshop status [--existing] [--days <n>] [--folder <absolute Folder>] [--json]`;
+       lazurio workshop status [--existing] [--days <n>] [--folder <absolute Folder>] [--json]
+       lazurio workshop clean [--folder <absolute Folder>] [--json]`;
 
 export type WorkshopContext = CliContext & Readonly<{ cwd: string }>;
 
@@ -85,6 +91,8 @@ const refusals: Readonly<Record<Locale, Record<CreateRefusal, string>>> = {
       "Something else already lies at this place in the workshop. Choose another task name or branch.",
     "remote-unavailable":
       "GitHub did not answer, so the copy could start from an old state. Nothing was created.",
+    "workshop-busy":
+      "The clean-up or another copy holds the workshop. Run the command again.",
     "git-failed": "Git refused to create the copy.",
   },
   cs: {
@@ -100,6 +108,8 @@ const refusals: Readonly<Record<Locale, Record<CreateRefusal, string>>> = {
       "Na tomto místě v dílně už leží něco jiného. Zvol jiný název úkolu nebo větev.",
     "remote-unavailable":
       "GitHub neodpověděl, takže by kopie mohla vyjít ze starého stavu. Nic nevzniklo.",
+    "workshop-busy":
+      "Dílnu právě drží úklid nebo jiná kopie. Spusť příkaz znovu.",
     "git-failed": "Git odmítl kopii vytvořit.",
   },
 };
@@ -130,12 +140,18 @@ const words = {
     lost: (tasks: number) =>
       `Work that is nowhere else would be lost in ${tasks}.`,
     footer: "Read only; nothing was deleted.",
-    off: "The Organization turned the clean-up off: none of this would be deleted.",
+    off: "The Organization turned the clean-up off: nothing is deleted.",
     set: (days: number) =>
       `The Organization set the clean-up to ${days} days without a change.`,
     existing:
       "These worktrees do not record their Chat, so a running one is not checked.",
     unread: "Processes that could not be read",
+    last: "Deleted by the clean-up (UTC):",
+    busy: "Another clean-up is running.",
+    deleted: (count: number, size: string) =>
+      `Deleted ${count}, freed ${size}.`,
+    spared: "Stays, something changed at the last look",
+    unfinished: "Not wholly deleted yet, the next clean-up goes on",
     lose: "lost",
   },
   cs: {
@@ -162,12 +178,18 @@ const words = {
     lost: (tasks: number) =>
       `Práce, která jinde není, by zmizela v tolika úkolech: ${tasks}.`,
     footer: "Jen čtení; nic se nesmazalo.",
-    off: "Organizace úklid vypnula: nic z toho by se nesmazalo.",
+    off: "Organizace úklid vypnula: nic se nemaže.",
     set: (days: number) =>
       `Organizace nastavila úklid po tolika dnech beze změny: ${days}.`,
     existing:
       "Tyto worktrees nemají zapsaný svůj Chat, takže se neověřuje, jestli běží.",
     unread: "Procesy, které nešlo přečíst",
+    last: "Smazal úklid (čas UTC):",
+    busy: "Právě běží jiný úklid.",
+    deleted: (count: number, size: string) =>
+      `Smazáno ${count}, uvolněno ${size}.`,
+    spared: "Zůstává, při poslední kontrole se něco změnilo",
+    unfinished: "Ještě není smazáno celé, příští úklid pokračuje",
     lose: "ztratilo by se",
   },
 } as const satisfies Record<
@@ -179,13 +201,6 @@ const size = (bytes: number) =>
   bytes >= 2 ** 30
     ? `${(bytes / 2 ** 30).toFixed(1)} GiB`
     : `${Math.round(bytes / 2 ** 20)} MiB`;
-
-type Measured = Readonly<{
-  name: string;
-  path: string;
-  facts: TaskFacts;
-  verdict: Verdict;
-}>;
 
 const directoriesIn = async (path: string): Promise<string[]> => {
   try {
@@ -227,14 +242,68 @@ const isLosing = ({ verdict }: Measured) =>
   verdict.kind === "would-delete" &&
   Object.values(verdict.lost).some((count) => count > 0);
 
-function statusText(
-  tasks: readonly Measured[],
-  unread: readonly string[],
-  now: number,
-  locale: Locale,
-  existing: boolean,
-  cleanUp: WorkshopCleanUp,
-): string {
+const lostText = ({
+  changed,
+  ignored,
+  unpushed,
+  looseFiles,
+}: Cleaned["lost"]) =>
+  [
+    ["changed", changed],
+    ["ignored", ignored],
+    ["unpushed", unpushed],
+    ["files", looseFiles],
+  ]
+    .filter(([, count]) => count !== 0)
+    .map(([what, count]) => `${what}=${count}`)
+    .join(" ");
+
+function cleanedRow(one: Cleaned, locale: Locale): string[] {
+  const text = words[locale];
+  const lost = lostText(one.lost);
+  return [
+    one.at.slice(0, 16).replace("T", " "),
+    one.task,
+    size(one.bytes),
+    `${text[one.why]}${lost === "" ? "" : `; ${text.lose}: ${lost}`}`,
+  ];
+}
+
+function cleanText(result: CleanResult, locale: Locale): string {
+  const text = words[locale];
+  if (result.state !== "done") return text[result.state];
+  return [
+    ...columns(result.deleted.map((one) => cleanedRow(one, locale))),
+    text.deleted(
+      result.deleted.length,
+      size(result.deleted.reduce((total, one) => total + one.bytes, 0)),
+    ),
+    ...(result.spared.length === 0
+      ? []
+      : [`${text.spared}: ${result.spared.join(", ")}.`]),
+    ...(result.unfinished.length === 0
+      ? []
+      : [`${text.unfinished}: ${result.unfinished.join(", ")}.`]),
+  ].join("\n");
+}
+
+function statusText({
+  tasks,
+  unread,
+  now,
+  locale,
+  existing,
+  cleanUp,
+  last,
+}: Readonly<{
+  tasks: readonly Measured[];
+  unread: readonly string[];
+  now: number;
+  locale: Locale;
+  existing: boolean;
+  cleanUp: WorkshopCleanUp;
+  last: Awaited<ReturnType<typeof cleaned>>;
+}>): string {
   const text = words[locale];
   const rows = tasks.map(({ name, facts, verdict }) => {
     const age = `${Math.max(0, Math.floor((now - facts.lastChange) / 86_400_000))} d`;
@@ -246,16 +315,7 @@ function statusText(
         age,
         verdict.reasons.map((reason) => text.reasons[reason]).join(", "),
       ];
-    const { changed, ignored, unpushed, looseFiles } = verdict.lost;
-    const lost = [
-      ["changed", changed],
-      ["ignored", ignored],
-      ["unpushed", unpushed],
-      ["files", looseFiles],
-    ]
-      .filter(([, count]) => count !== 0)
-      .map(([what, count]) => `${what}=${count}`)
-      .join(" ");
+    const lost = lostText(verdict.lost);
     return [
       text.delete,
       name,
@@ -278,9 +338,25 @@ function statusText(
     ...(unread.length === 0 ? [] : [`${text.unread}: ${unread.join(", ")}.`]),
     ...(existing ? [text.existing] : []),
     // The worktrees of --existing are never cleaned, whatever is set.
-    ...(cleanUp.source === "organization" && !existing
-      ? [cleanUp.on ? text.set(cleanUp.idleDays) : text.off]
-      : []),
+    ...(existing
+      ? []
+      : !cleanUp.on
+        ? [text.off]
+        : cleanUp.organization.includes("idleDays")
+          ? [text.set(cleanUp.idleDays)]
+          : []),
+    ...(existing || last.unfinished.length === 0
+      ? []
+      : [`${text.unfinished}: ${last.unfinished.join(", ")}.`]),
+    ...(existing || last.deleted.length === 0
+      ? []
+      : [
+          "",
+          text.last,
+          ...columns(
+            last.deleted.slice(0, 10).map((one) => cleanedRow(one, locale)),
+          ),
+        ]),
     text.footer,
   ].join("\n");
 }
@@ -320,6 +396,7 @@ export async function runWorkshopCommand(
   const { values, positionals } = parsed;
   const [verb, target] = positionals;
   const creates = verb === "create";
+  const cleans = verb === "clean";
   const asked = values.days === undefined ? undefined : Number(values.days);
   if (
     (creates
@@ -327,7 +404,9 @@ export async function runWorkshopCommand(
         values.task === undefined ||
         values.existing !== undefined ||
         values.days !== undefined
-      : verb !== "status" ||
+      : (verb !== "status" && !cleans) ||
+        (cleans &&
+          (values.existing !== undefined || values.days !== undefined)) ||
         positionals.length !== 1 ||
         values.task !== undefined ||
         values.branch !== undefined) ||
@@ -385,9 +464,44 @@ export async function runWorkshopCommand(
       state.preferences.preset.name,
       folderOrganizationSettings(state.preferences),
     );
-    const days = asked ?? cleanUp.idleDays;
-    const now = seams.now ?? Date.now();
     const workshop = await openWorkshop(folder);
+    const mergedHeads = githubMergedHeads(host);
+    // A new Chat each time: it remembers what a thread answered.
+    const look = async () =>
+      lookAround({
+        host,
+        home,
+        chat: seams.chat ?? (await openChat(host, home)),
+        mergedHeads,
+        existing: values.existing === true,
+        proc: seams.proc,
+      });
+    const now = () => seams.now ?? Date.now();
+    if (cleans) {
+      const none = {
+        kind: "workshop-clean",
+        deleted: [],
+        spared: [],
+        unfinished: [],
+      } as const;
+      const result: CleanResult = !cleanUp.on
+        ? { ...none, state: "off" }
+        : workshop === null
+          ? { ...none, state: "done" }
+          : await cleanWorkshop({
+              host,
+              workshop,
+              look,
+              proc: seams.proc,
+              idleDays: cleanUp.idleDays,
+              now,
+            });
+      return {
+        code: result.state === "busy" ? exitUsage : exitOk,
+        stdout: json ? JSON.stringify(result) : cleanText(result, locale),
+      };
+    }
+    const days = asked ?? cleanUp.idleDays;
     const places =
       values.existing === true
         ? await existingWorktrees(folder)
@@ -396,36 +510,12 @@ export async function runWorkshopCommand(
           : (await directoriesIn(workshop))
               .filter(isTaskName)
               .map((name) => ({ name, path: join(workshop, name) }));
-    const chat = seams.chat ?? (await openChat(host, home));
-    const [{ held, unread }, starts, chatTasks] = await Promise.all([
-      heldPaths(seams.proc),
-      startTexts(host, home),
-      chat.tasks(),
-    ]);
-    const surroundings = {
-      host,
-      held,
-      starts,
-      chat,
-      chatTasks,
-      mergedHeads: githubMergedHeads(host),
-      existing: values.existing === true,
-    };
-    const tasks: Measured[] = [];
-    const queue = [...places];
-    await Promise.all(
-      Array.from({ length: 4 }, async () => {
-        for (let next = queue.shift(); next; next = queue.shift()) {
-          const facts = await taskFacts(next.path, surroundings).catch(
-            () => null,
-          );
-          // It went away while it was being read.
-          if (facts === null) continue;
-          tasks.push({ ...next, facts, verdict: verdictOf(facts, now, days) });
-        }
-      }),
-    );
-    tasks.sort((a, b) => b.facts.bytes - a.facts.bytes);
+    const around = await look();
+    const tasks = await measureAll(places, around, now(), days);
+    const last =
+      workshop === null
+        ? { deleted: [], unfinished: [] }
+        : await cleaned(workshop);
     return {
       code: exitOk,
       stdout: json
@@ -435,22 +525,27 @@ export async function runWorkshopCommand(
             existing: values.existing === true,
             idleDays: days,
             cleanUp,
-            processesUnread: unread,
+            processesUnread: around.processesUnread,
             referencesUnread: [
-              ...starts.unread,
-              ...(chatTasks === null ? ["chat-tasks"] : []),
+              ...around.starts.unread,
+              ...(around.chatTasks === null ? ["chat-tasks"] : []),
             ],
             notChecked: values.existing === true ? ["running-chats"] : [],
             tasks,
+            cleaned: last.deleted,
+            unfinished: last.unfinished,
           })
-        : statusText(
+        : statusText({
             tasks,
-            unread,
-            now,
+            unread: around.processesUnread,
+            now: now(),
             locale,
-            values.existing === true,
-            cleanUp,
-          ),
+            existing: values.existing === true,
+            // `--days` asked about another period than the one that is set.
+            cleanUp:
+              asked === undefined ? cleanUp : { ...cleanUp, organization: [] },
+            last,
+          }),
     };
   } catch {
     // Nothing else is printed: it could quote a private path.

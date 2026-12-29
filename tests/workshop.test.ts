@@ -16,24 +16,13 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  initializeFolder,
-  initializeHandoverFolder,
-} from "../src/folder/initialize-folder";
-import { executionOs } from "../src/folder/platform";
-import { presetProfile } from "../src/folder/presets";
-import { recordOrganizationSettings } from "../src/folder/update-profile";
 import { workshopCleanUpOf } from "../src/organization-settings/governance";
-import { runTool, type ToolRunner } from "../src/tools/status";
+import { runTool } from "../src/tools/status";
 import {
-  type Chat,
-  type ChatTask,
   openChat,
   chatTasks as parseChatTasks,
-  type ThreadState,
   threadState,
 } from "../src/workshop/chat";
-import { runWorkshopCommand, type WorkshopContext } from "../src/workshop/cli";
 import {
   githubRepository,
   isDocument,
@@ -41,193 +30,24 @@ import {
   type TaskFacts,
   verdictOf,
 } from "../src/workshop/model";
-import { bindings } from "./fixtures/machine-bindings";
-import { commitOf, target } from "./fixtures/update-world";
+import {
+  day,
+  later,
+  removeLater,
+  removeWorlds,
+  soon,
+  world,
+} from "./fixtures/workshop-world";
 
 // The workshop of decision 0242 (F77). Real Git repositories in a temporary
 // home, a stand-in for gh and for the crontab; the tests also prove that the
 // status leaves every byte where it was.
 
-const day = 86_400_000;
-const roots: string[] = [];
 const children: ReturnType<typeof spawn>[] = [];
 afterEach(async () => {
   for (const child of children.splice(0)) child.kill("SIGKILL");
-  for (const root of roots.splice(0))
-    await rm(root, { recursive: true, force: true });
+  await removeWorlds();
 });
-
-const gitEnv = (home: string) => ({
-  PATH: process.env.PATH ?? "/usr/bin:/bin",
-  HOME: home,
-  GIT_CONFIG_NOSYSTEM: "1",
-});
-
-async function world(settings?: Readonly<Record<string, unknown>>) {
-  const root = await realpath(await mkdtemp(join(tmpdir(), "workshop-")));
-  roots.push(root);
-  const home = join(root, "home");
-  await mkdir(home, { mode: 0o700 });
-  await writeFile(
-    join(home, ".gitconfig"),
-    "[user]\n\tname = Alena\n\temail = alena@example.com\n[init]\n\tdefaultBranch = main\n",
-  );
-  const folder = join(home, "Lazurio");
-  const os = executionOs(process.platform);
-  if (settings === undefined)
-    await initializeFolder(
-      folder,
-      presetProfile("local", os, { locale: "en" }),
-    );
-  else {
-    // An Organization's Environment that recorded its settings.
-    const preset = "hosted-organization-personal";
-    await mkdir(folder, { mode: 0o700 });
-    await mkdir(join(folder, "organizations"), { mode: 0o700 });
-    await initializeHandoverFolder(folder, {
-      preset,
-      machine: bindings.organization,
-      profile: presetProfile(preset, os, { locale: "en" }),
-    });
-    await recordOrganizationSettings(folder, settings);
-  }
-  const git = async (cwd: string, ...args: string[]) => {
-    const result = await runTool(
-      ["git", "-C", cwd, ...args],
-      30_000,
-      gitEnv(home),
-    );
-    if (result === "timeout" || result.exitCode !== 0)
-      throw new Error(`git ${args.join(" ")}: ${JSON.stringify(result)}`);
-    return result.stdout.trim();
-  };
-  const remote = join(root, "remote.git");
-  await mkdir(remote);
-  await git(remote, "init", "--bare", "--quiet", "--initial-branch=v3");
-  const organization = join(folder, "organizations", "Contoso_GEN4");
-  await mkdir(organization, { recursive: true });
-  const seed = join(root, "seed");
-  await mkdir(seed);
-  await git(seed, "init", "--quiet", "--initial-branch=v3");
-  await writeFile(join(seed, "README.md"), "one\n");
-  await git(seed, "add", ".");
-  await git(seed, "commit", "--quiet", "-m", "one");
-  await git(seed, "remote", "add", "origin", remote);
-  await git(seed, "push", "--quiet", "origin", "v3");
-  await git(organization, "clone", "--quiet", remote, "forecast");
-  const checkout = join(organization, "forecast");
-
-  const merged = new Map<string, number>();
-  let crontab: Exclude<Awaited<ReturnType<ToolRunner>>, "timeout"> | undefined;
-  let gh: "answers" | "fails" = "answers";
-  const run: ToolRunner = async (command, timeoutMs, env, options) => {
-    if (command[0] === "gh")
-      return gh === "fails"
-        ? { exitCode: 1, stdout: "", stderr: "offline" }
-        : {
-            exitCode: 0,
-            stdout: JSON.stringify(
-              [...merged].map(([headRefOid, number]) => ({
-                number,
-                headRefOid,
-              })),
-            ),
-            stderr: "",
-          };
-    if (command[0] === "crontab")
-      return (
-        crontab ?? { exitCode: 1, stdout: "", stderr: "no crontab for alena\n" }
-      );
-    return runTool(command, timeoutMs, env, options);
-  };
-  // The Chat rests unless a test says otherwise.
-  const threads = new Map<string, ThreadState>();
-  let askThread: Chat["thread"] | undefined;
-  let chatTasks: readonly ChatTask[] | null = [];
-  const chat: Chat = {
-    thread: async (id) =>
-      askThread?.(id) ?? threads.get(id) ?? { kind: "resting", lastChange: 0 },
-    tasks: async () => chatTasks,
-  };
-  const context: WorkshopContext = {
-    identity: { version: "1.0.0", commit: commitOf("1.0.0"), target },
-    platform: process.platform,
-    env: { ...gitEnv(home), T3CODE_THREAD_ID: "thread-1" },
-    executable: join(root, "unused"),
-    hostedFolder: undefined,
-    cwd: folder,
-  };
-  const command = (args: string[], now?: number) =>
-    runWorkshopCommand(
-      [...args, "--folder", folder],
-      context,
-      now === undefined ? { run, chat } : { run, chat, now },
-    );
-  const create = async (task: string, ...more: string[]) => {
-    const answer = await command([
-      "create",
-      checkout,
-      "--task",
-      task,
-      ...more,
-      "--json",
-    ]);
-    return JSON.parse(answer.stdout ?? "null");
-  };
-  const status = async (now: number, ...more: string[]) => {
-    const answer = await command(["status", ...more, "--json"], now);
-    expect(answer.code).toBe(0);
-    const { tasks } = JSON.parse(answer.stdout ?? "null") as {
-      tasks: { name: string; facts: TaskFacts; verdict: unknown }[];
-    };
-    return new Map(tasks.map((one) => [one.name, one]));
-  };
-  /** The checkout's origin named as on GitHub, so that gh is asked. */
-  const onGitHub = () =>
-    git(
-      checkout,
-      "remote",
-      "set-url",
-      "origin",
-      "git@github.com:contoso/forecast.git",
-    );
-  const commit = async (path: string, file: string) => {
-    await writeFile(join(path, file), file);
-    await git(path, "add", file);
-    await git(path, "commit", "--quiet", "-m", file);
-    return git(path, "rev-parse", "HEAD");
-  };
-  return {
-    home,
-    folder,
-    workshop: join(folder, "workshop"),
-    checkout,
-    remote,
-    merged,
-    git,
-    command,
-    create,
-    status,
-    commit,
-    onGitHub,
-    threads,
-    setChatTasks: (tasks: readonly ChatTask[] | null) => {
-      chatTasks = tasks;
-    },
-    setThread: (ask: Chat["thread"] | undefined) => {
-      askThread = ask;
-    },
-    setCrontab: (stdout: string, exitCode = 0, stderr = "") => {
-      crontab = { exitCode, stdout, stderr };
-    },
-    failGh: () => {
-      gh = "fails";
-    },
-  };
-}
-
-const soon = () => Date.now() + day;
-const later = () => Date.now() + 8 * day;
 
 test("a new task starts from the default branch, and is continued from GitHub after its copy is gone", async () => {
   const w = await world();
@@ -595,7 +415,7 @@ test("units or a crontab that cannot be read keep every task; none at all is an 
 });
 
 test("the Organization changes the period or turns the clean-up off; a person's own Environment does not follow it", async () => {
-  const own = { on: true, idleDays: 7, source: "lazurio" } as const;
+  const own = { on: true, idleDays: 7, organization: [] } as const;
   for (const preset of ["local", "hosted-personal"] as const)
     expect(
       workshopCleanUpOf(preset, { workshop: { clean_up: false } }),
@@ -605,7 +425,7 @@ test("the Organization changes the period or turns the clean-up off; a person's 
   expect(workshopCleanUpOf(preset, { workshop: { idle_days: 3 } })).toEqual({
     on: true,
     idleDays: 3,
-    source: "organization",
+    organization: ["idleDays"],
   });
 
   const longer = await world({ workshop: { idle_days: 30 } });
@@ -627,7 +447,7 @@ test("the Organization changes the period or turns the clean-up off; a person's 
   expect(JSON.parse(answer.stdout ?? "null").cleanUp).toEqual({
     on: false,
     idleDays: 7,
-    source: "organization",
+    organization: ["on"],
   });
   expect((await off.command(["status"], days(8))).stdout).toContain(
     "turned the clean-up off",
@@ -831,7 +651,7 @@ test("what the Chat says is read narrowly: anything unfamiliar is running or unk
 
 test("without T3 Code there is no Chat; its data without its program is no answer", async () => {
   const home = await realpath(await mkdtemp(join(tmpdir(), "workshop-chat-")));
-  roots.push(home);
+  removeLater(home);
   const host = { run: runTool, env: { HOME: home, PATH: home } };
   const none = await openChat(host, home);
   expect((await none.thread("x")).kind).toBe("gone");
@@ -911,7 +731,8 @@ test("a wrong invocation is usage", async () => {
   const w = await world();
   for (const args of [
     [],
-    ["clean"],
+    ["clean", "--task", "a"],
+    ["delete"],
     ["status", "--days", "0"],
     ["status", "--task", "a"],
     ["create", w.checkout],

@@ -26275,9 +26275,9 @@ Chromium by `tests/apps-screen-browser.test.ts`.
 ## F77 — The workshop: a working copy for each task, and a status that measures before anything deletes
 
 **Proposed 2026-12-29 by the implementing agent for root decision 0242** (its amendment of the
-same day: the workshop). This is the first step, which only measures. Nothing in the product
-deletes from the workshop yet, and the rules agents read do not name it yet (0049, "The place
-of worktrees").
+same day: the workshop). Nothing starts the clean-up on its own yet, and the rules agents read do
+not name the workshop yet (0049, "The place of worktrees"), so it holds only what somebody made
+there by the command.
 
 1. **The place is `<Folder>/workshop/<task>/<repository>`**, private to the account. A marker,
    `.lazurio-workshop.json`, says that Lazurio created it; a folder of that name without the
@@ -26326,9 +26326,36 @@ every task. The last change of a Chat's thread counts as activity. An Environmen
 no Chat to ask. A client that is not T3 Code (a desktop application over SSH) is seen by its processes and by
 the files it changes.
 
-**Before anything may delete:** a record of what was deleted, a lock against two clean-ups at once, and a second check right before each
-deletion. Processes that do not let the account read them (the service manager, an SSH
-or GPG agent) are listed, not guessed at.
+**The clean-up is `lazurio workshop clean`**, the only code that deletes in the workshop
+(`src/workshop/clean.ts`). It has no option to force a task out or to choose another period. One runs
+at a time. For each task the status would delete, it
+
+1. takes the lock that `create` takes too and asks everything once more: files, Git, processes,
+   units, the Chat and its tasks (merged pull requests are asked once in a run; a merge stays true);
+2. renames the task aside, so that nobody enters it by its path, and looks again at what could have
+   slipped in: a process inside, a mount, a file changed since step 1. Any of them brings it back;
+3. writes the record (`workshop/.lazurio-cleaned.jsonl`: time, task, size, why, how much was lost and
+   which worktrees they were; not a copy). Without the record nothing is deleted;
+4. renames it once more to say that it was decided and looks for a process, a mount or a newer
+   file; whoever is inside keeps a working copy, because its worktrees are still listed. Then it
+   takes exactly its worktrees off their repositories' lists, never a branch, and asks Git whether
+   they are off. A repository that is gone has no list; one that cannot be reached, or whose list
+   cannot be read whole, leaves the task not finished. It looks a last time and deletes the task.
+   Links are removed, not followed.
+
+A clean-up cut off before step 4 leaves `.checking-<task>.<id>`, which the next one puts back and
+judges anew. Whatever stops step 4, also Git that does not answer or somebody who went in, leaves
+`.removing-<task>.<id>`; the next one goes through the whole step again by the record, and without
+its record leaves it. Until then the task is named as not finished, never as deleted. Somebody who goes in after the
+worktrees were taken off keeps the files, but Git no longer works in them. A process that opens a
+file by another way in the moment between the last look and the deletion loses it; the lock, the rename and the rest of a Chat
+make that moment short, not impossible. A folder of the same disk mounted inside a task looks like
+any other folder, so mounts are read from the kernel's list. A clone in a task stays while a worktree
+made from it lies elsewhere, and while its list of them cannot be read. The status ends with what was deleted lately.
+
+**Before it starts on its own:** measuring at other Organizations and a trial in which a tester tries
+to make it delete live work or leave the workshop. Processes that do not let the account read them
+(the service manager, an SSH or GPG agent) are listed, not guessed at.
 
 **Measured 2026-12-29** on one hosted Work Environment with `--existing`: 193 worktrees, 21.9 GiB;
 53 would go, 3.2 GiB, 23 of them with something that is nowhere else. All 53 were compared with
@@ -26344,4 +26371,4 @@ so this says little about the space to gain.
 | `git worktree prune`, `git maintenance` | Remove records of copies that are already gone, never a copy; `worktree add` and `worktree remove` are used |
 | A full clone for each task | Independent of the primary checkout. Every task would hold the whole history; rejected |
 
-Verified by `tests/workshop.test.ts` on real Git repositories and by `tests/t3-links-rpc.test.ts`.
+Verified by `tests/workshop.test.ts` and `tests/workshop-clean.test.ts` on real Git repositories and by `tests/t3-links-rpc.test.ts`.
