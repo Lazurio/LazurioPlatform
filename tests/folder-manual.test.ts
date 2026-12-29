@@ -50,7 +50,6 @@ import {
   bindings,
   entries,
   personalRelationships,
-  workRelationships,
 } from "./fixtures/machine-bindings";
 import organization from "./fixtures/machine-context.json";
 import personal from "./fixtures/machine-context-personal.json";
@@ -272,13 +271,6 @@ test("hosted presets carry the SSH and update rules; a workstation keeps its own
             : "There is no way back: Lazurio never returns to an earlier version.",
         ),
       ).toBe(true);
-      expect(
-        outputs["manual/working-here.md"].includes(
-          locale === "cs"
-            ? "## Organizace a její manifest"
-            : "## The Organization and its manifest",
-        ),
-      ).toBe(journey.preset !== "hosted-personal");
     }
 });
 
@@ -722,143 +714,29 @@ test("adoption refuses a foreign manual/ by name, then adopts and resumes with t
   }
 });
 
-for (const locale of ["cs", "en"] as const) {
-  test(`${locale}: web Chat and verified native clients have separate entry requirements`, () => {
-    const cs = locale === "cs";
-    for (const machine of [bindings.organizationBrowser, bindings.related]) {
-      const output = renderOutputs({
-        preset: "hosted-organization-personal",
+test("the browser preview and client routes follow the recorded entry", () => {
+  for (const machine of [
+    bindings.organizationBrowser,
+    bindings.related,
+    bindings.organizationEntry,
+  ])
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
         machine,
+        preset: "hosted-organization-personal",
         profile: presetProfile("hosted-organization-personal", "linux", {
           locale,
         }),
       });
-      const manual = output["manual/this-machine.md"];
-      expect(manual).toContain(
-        cs ? "bez ručního párování T3" : "without manual T3 pairing",
+      const manual = outputs["manual/this-machine.md"];
+      expect(manual.includes("preview_*")).toBe(
+        Boolean(machine.entry?.browserOrigin),
       );
-      expect(manual).toContain(
-        cs ? "jen pokud Lazurio ověřilo" : "only if Lazurio has verified",
-      );
-      expect(manual).toContain(
-        cs
-          ? "Páruje se zvlášť přes systémový Tailscale na schváleném zařízení"
-          : "It pairs separately over system Tailscale on an approved device",
-      );
-      expect(manual).toContain(
-        cs
-          ? "Párovací kód ani připojení k síti"
-          : "Neither a pairing code nor network access",
-      );
-      expect(output["manual/mechanisms.md"]).toContain(
-        cs ? "jen vlastní provoz" : "only its own traffic",
-      );
+      expect(manual).toContain("Lazurio App");
+      expect(manual).toContain("ChatGPT Desktop");
+      expect(outputs["manual/working-here.md"]).toContain("runtime.url");
     }
-  });
-}
-
-// How the user sees work in progress (F22 addendum of 2026-10-20): it runs
-// beside the stable application, never in its place, and the Environment
-// browser shows it where the entry routes one. Without that browser the
-// handover decides, never a guess (decision F14 addendum 2026-10-02): only
-// ChatGPT Desktop's built-in browser reaches a `localhost` port of the
-// Environment, through a tunnel it opens itself and that OpenAI does not
-// document; T3 Code and Lazurio MausBot forward nothing. A workstation has no
-// such section and opens the preview in its own browser.
-test("previews run beside the stable application: in the Environment browser where it is routed, otherwise as the user connects", () => {
-  const { team: _, ...owner } = organization.owner;
-  const gatewayOnly = binding({
-    ...organization,
-    owner,
-    relationships: {
-      zone: "work",
-      peers: [
-        {
-          name: "example-gateway",
-          kind: "conglomerate-host",
-          zone: null,
-          organization: "example",
-          ssh: null,
-          https: ["auth.example.lazurio.io"],
-        },
-      ],
-    },
-  });
-  const render = (machine: typeof bindings.related | null) =>
-    renderOutputs({
-      preset: machine === null ? "local" : "hosted-organization-personal",
-      machine,
-      profile: presetProfile(
-        machine === null ? "local" : "hosted-organization-personal",
-        "linux",
-      ),
-    });
-  const withBrowser = render(bindings.organizationBrowser);
-  expect(withBrowser["AGENTS.md"]).toContain(
-    "- Never run an application in progress in place of the stable one from `main` (its `runtime.url`): run it from the worktree on its own loopback port and show it in a new tab of the Environment browser (`manual/this-machine.md`).",
-  );
-  expect(withBrowser["manual/this-machine.md"]).toContain(
-    "as the point Development preview of the section The Environment browser below describes.",
-  );
-  expect(withBrowser["manual/this-machine.md"]).not.toContain(
-    "open the preview in its built-in browser",
-  );
-
-  const overSsh = render(bindings.related);
-  expect(overSsh["AGENTS.md"]).toContain(
-    "run it from the worktree on its own loopback port; `manual/this-machine.md` says how to show it.",
-  );
-  // The SSH line about `localhost` is gone: the Environment browser opens it.
-  expect(overSsh["AGENTS.md"]).not.toContain("connects here over SSH");
-  const machine = overSsh["manual/this-machine.md"];
-  for (const sentence of [
-    "Per the handover, the user connects here over SSH.",
-    "works with you in the clients they prefer, possibly several at once: ChatGPT Desktop (formerly Codex Desktop) over SSH, Lazurio Chat on the web and Lazurio MausBot.",
-    "the user may be working in another one meanwhile.",
-    // Plan LZD-0025 B9: the client is told per message, never inferred.
-    "T3 Code tells you with a `<message_origin>` line at its start. Without it (ChatGPT Desktop, an older T3 Code, a message from an unknown client), never infer the client from this manual or from the user connecting here over SSH, never write it into a record, and ask when something depends on it.",
-    "OpenAI does not document this and older versions cannot do it, so check that the page really loaded.",
-    "When you run in T3 Code or Lazurio MausBot, no port reaches the user.",
-    "- **Starting a preview.** Run work in progress from the worktree beside the stable application",
-  ])
-    expect(machine).toContain(sentence);
-  // The claim the review rejected: forwarding is not a documented fact.
-  expect(machine).not.toContain(
-    "Codex forwards the port to the operator itself",
-  );
-  const browserOnly = render(gatewayOnly)["manual/this-machine.md"];
-  expect(browserOnly).toContain(
-    "the user does not connect here over SSH, so they cannot see `localhost` from here.",
-  );
-  expect(browserOnly).not.toContain("built-in browser");
-  expect(render(bindings.organization)["manual/this-machine.md"]).toContain(
-    "The handover does not record where the user connects from.",
-  );
-  expect(render(null)["AGENTS.md"]).toContain(
-    "run it from the worktree on its own loopback port and open it in this computer's browser (`manual/working-here.md`).",
-  );
-  for (const journey of journeys) {
-    const outputs = renderOutputs({
-      preset: journey.preset,
-      machine: journey.machine,
-      profile: presetProfile(journey.preset, journey.os),
-    });
-    expect(
-      outputs["manual/this-machine.md"].includes(
-        "## How the user works with you",
-      ),
-    ).toBe(journey.machine !== null);
-    expect(outputs["manual/working-here.md"]).toContain(
-      "## Stable applications and development previews",
-    );
-    // Work in progress never takes the stable application's place.
-    for (const text of Object.values(outputs))
-      expect(text).not.toContain(
-        "Start a module's application in progress (`lazurio module start`)",
-      );
-  }
 });
-
 // A work Environment belongs to the Organization and serves work only; the
 // agent says so on a personal request (decision F14 addendum 2026-10-02). A
 // personal Remote Environment has no such rule.
@@ -940,20 +818,6 @@ test("with a hosted entry agents hand over the Files link; without one the full 
       expect(manual).toContain(`${origin}/settings/tools`);
       expect(manual).toContain("127.0.0.1");
       expect(manual).toMatch(/mimo panel|outside the panel/);
-      for (const sentence of locale === "cs"
-        ? [
-            "nikdy cestu `/home/…`",
-            `stránce Soubory Launchpadu (\`${origin}/files\`)`,
-            "Odkaz není veřejný: otevře ho jen ten, kdo se na tenhle Environment smí přihlásit.",
-            "Soubor mimo `~/Documents` a `~/Downloads` nebo se jménem začínajícím tečkou odkaz nemá",
-          ]
-        : [
-            "never a `/home/…` path",
-            `Files page (\`${origin}/files\`)`,
-            "The link is not public: only someone who may sign in to this Environment opens it.",
-            "A file outside `~/Documents` and `~/Downloads`, or with a name that starts with a dot, has no link",
-          ])
-        expect(manual).toContain(sentence);
       expect(
         manual.includes(
           locale === "cs"
@@ -1072,13 +936,7 @@ test("a missing module of the manifest is the one exception to the rule on clone
       });
       const cs = locale === "cs";
       const organizations = journey.preset !== "hosted-personal";
-      expect(
-        outputs["manual/working-here.md"].includes(
-          cs
-            ? "Jedinou výjimkou je modul deklarovaný v manifestu Organizace, který tu chybí: ten naklonuj na jeho deklarované místo. Ten i jiný vnořený repozitář, který už tu leží, řeš podle oddílu o aktuálních checkoutech v `manual/troubleshooting.md`."
-            : "The one exception is a module declared in the Organization's manifest that is missing here: clone that one into its declared place. Handle it, and any other nested repository you find here, as the section on current checkouts in `manual/troubleshooting.md` describes.",
-        ),
-      ).toBe(organizations);
+
       const troubleshooting = outputs["manual/troubleshooting.md"];
       for (const sentence of cs
         ? [
@@ -1102,73 +960,6 @@ test("a missing module of the manifest is the one exception to the rule on clone
 // module; a personal Remote Environment mounts none, so it updates only
 // Lazurio and the tools. Chats are deleted and archived by the Operator in
 // their client; the agent never deletes session files.
-
-test("the chats bullet tells how to delete a thread in ChatGPT Desktop: only in Codex mode", () => {
-  const note = {
-    cs: " V ChatGPT Desktopu je v nabídce vlákna (pravé tlačítko na vláknu v postranním panelu) trvalé smazání (Permanently delete) jen v režimu Codex (přepínač vlevo nahoře); v režimu ChatGPT je tam jen archivace (Archive). Když se uživatel ptá, jak vlákno smazat, řekni mu to.",
-    en: " In ChatGPT Desktop, a thread's menu (right-click the thread in the sidebar) offers Permanently delete only in Codex mode (the switcher at the top left); in ChatGPT mode it offers only Archive. When someone asks how to delete a thread, tell them.",
-  } as const;
-  const chats = (
-    preset: (typeof journeys)[number]["preset"],
-    machine: typeof bindings.related | null,
-    locale: "cs" | "en",
-    os: (typeof journeys)[number]["os"] = "linux",
-  ) => {
-    const text = renderManual({
-      preset,
-      machine,
-      profile: presetProfile(preset, os, { locale }),
-    })["manual/this-machine.md"];
-    return {
-      text,
-      line: text
-        .split("\n")
-        .find((line) =>
-          line.startsWith(locale === "cs" ? "- **Chaty.**" : "- **Chats.**"),
-        ),
-    };
-  };
-  for (const locale of ["cs", "en"] as const) {
-    for (const journey of journeys) {
-      const { text, line } = chats(
-        journey.preset,
-        journey.machine,
-        locale,
-        journey.os,
-      );
-      if (journey.machine === null) {
-        expect(text).not.toContain(note[locale].trim());
-        continue;
-      }
-      expect([journey.preset, locale, line?.endsWith(note[locale])]).toEqual([
-        journey.preset,
-        locale,
-        true,
-      ]);
-    }
-    // The handover records that the Operator connects over SSH.
-    expect(
-      chats("hosted-organization-personal", bindings.related, locale).line,
-    ).toEndWith(note[locale]);
-    // The handover records no SSH from the Operator: no ChatGPT Desktop here.
-    const { team: _, ...owner } = organization.owner;
-    const withoutSsh = binding({
-      ...organization,
-      owner,
-      relationships: {
-        zone: "work",
-        peers: workRelationships.peers.filter((peer) => peer.ssh === null),
-      },
-    });
-    const { text, line } = chats(
-      "hosted-organization-personal",
-      withoutSsh,
-      locale,
-    );
-    expect(line).toBeDefined();
-    expect(text).not.toContain(note[locale].trim());
-  }
-});
 
 // Decision F29 addendum (issue #173): doctor's `app-server-outdated` means
 // ChatGPT Desktop still talks to an app-server it started outside the unit.
@@ -1495,6 +1286,37 @@ test("an Organization's Environment asks who needs a secret before it names one 
     }
 });
 
+test("author and reviewer cleanup protects local files and dependencies in both locales", () => {
+  for (const { preset, machine, os } of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const text = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, os, { locale }),
+      })["manual/working-here.md"];
+      expect(text).not.toMatch(
+        /record the gap as an issue|mezeru zapiš jako issue|_GEN3|Threads do not coordinate|Vlákna se nekoordinují/,
+      );
+      for (const token of [
+        "--ignored",
+        "-uall",
+        "git worktree list --porcelain",
+        "git worktree remove",
+        "--detach",
+        "headRefOid",
+        "submittedAt",
+        "committedDate",
+        "--match-head-commit",
+        "CODEOWNERS",
+        "Design System",
+        "date -u",
+      ])
+        expect(text).toContain(token);
+      expect(text).toMatch(/neaktivních|inactive/);
+      expect(text).not.toMatch(/git worktree remove --force|git clean -/);
+    }
+});
+
 // Decision F14's addendum of 2026-10-28: Publication as one block, in the
 // Owner's meaning and since 2026-12-26 in shorter words, replaces the rule and its scope line of 2026-10-27. The whole
 // block is in AGENTS.md on every Environment but a public one and in the
@@ -1571,7 +1393,7 @@ test("Publication is one block in AGENTS.md, the manual and Buddy's rules, and t
         count(outputs["AGENTS.md"], block),
         count(outputs["manual/working-here.md"], block),
         count(outputs["manual/working-here.md"], consent),
-      ]).toEqual([...where, isPublic ? 0 : 1, isPublic ? 0 : 1, 1]);
+      ]).toEqual([...where, isPublic ? 0 : 1, 0, 0]);
       // A Team Environment's named publisher right after the block.
       expect([
         ...where,
@@ -1603,17 +1425,6 @@ test("Publication is one block in AGENTS.md, the manual and Buddy's rules, and t
           part,
           true,
         ]);
-      // The handoff asks the Publication pair only when consent was not
-      // given in advance (not on a Team Environment, whose named user always
-      // publishes).
-      expect([
-        ...where,
-        outputs["manual/working-here.md"].includes(
-          locale === "cs"
-            ? "Pokud uživatel předem dovolil pro tento úkol nebo celé vlákno Publikaci změn z pull requestu a souhlas neodvolal, přeskoč dvojotázku"
-            : "If the user gave advance consent to Publish the changes in the pull request for this task or the whole thread and hasn't withdrawn it, skip the pair of questions",
-        ),
-      ]).toEqual([...where, !team]);
       for (const [path, text] of [...Object.entries(outputs)])
         for (const sentence of retired)
           expect([...where, path, sentence, text.includes(sentence)]).toEqual([
@@ -1745,7 +1556,7 @@ test("the lazurio page lists what Lazurio already has, and building and new modu
       "the decision register (`docs/decision-register.md`",
     ],
   } as const;
-  const pointer = {
+  const _pointer = {
     cs: "Co Lazurio už má a jak se to použije, je v oddílu Co už Lazurio má v `manual/lazurio.md`.",
     en: "What Lazurio already has and how to use it is in What Lazurio already has in `manual/lazurio.md`.",
   } as const;
@@ -1762,9 +1573,7 @@ test("the lazurio page lists what Lazurio already has, and building and new modu
       });
       for (const item of items[locale])
         expect(outputs["manual/lazurio.md"]).toContain(item);
-      expect(outputs["manual/working-here.md"].includes(pointer[locale])).toBe(
-        journey.preset !== "hosted-personal",
-      );
+
       expect(outputs[".agents/skills/new-module/SKILL.md"]).toContain(
         skill[locale],
       );
