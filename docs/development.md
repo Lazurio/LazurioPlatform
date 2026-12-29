@@ -258,7 +258,7 @@ stale-lock reclamation, arbitrary journal repair or installed migration recovery
 
 `scripts/smoke-profile-transaction.ts` is an independently reviewed fixture runner,
 not the installed CLI. It accepts no paths or arguments and creates/removes only its
-own temporary data. Compile with the pinned Bun 1.4.2:
+own temporary data. Compile with the pinned Bun (`packageManager`):
 
 ```sh
 bun build scripts/smoke-profile-transaction.ts --compile --target=bun-linux-arm64 --no-compile-autoload-dotenv --no-compile-autoload-bunfig --outfile dist/profile-transaction-smoke
