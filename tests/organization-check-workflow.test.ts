@@ -99,7 +99,7 @@ test("a clean root passes silently and a warning is annotated without failing", 
   const warned = await run(answer(warning));
   expect(warned.code).toBe(0);
   expect(warned.lines).toEqual([
-    "::warning file=AGENTS.md,title=agents_guide_large::The file has 8001 bytes.",
+    "::warning file=AGENTS.md,line=1,title=agents_guide_large::The file has 8001 bytes.",
   ]);
 });
 
@@ -115,11 +115,19 @@ test("every finding is annotated with its place and listed in the summary, and a
   expect(failed.code).toBe(1);
   expect(failed.lines).toHaveLength(13);
   expect(failed.lines[11]).toBe(
-    "::error file=modules.manifest.json,title=gen3_slot_path::/module_slots/11/path: GEN3 folder.",
+    "::error file=modules.manifest.json,line=1,title=gen3_slot_path::/module_slots/11/path: GEN3 folder.",
   );
   expect(failed.summary).toContain(
     "| error | gen3_slot_path | modules.manifest.json#/module_slots/11/path | GEN3 folder. |",
   );
+});
+
+test("a finding about the root itself names no file", async () => {
+  const root = await run(
+    answer({ ...warning, severity: "error", code: "x", path: "." }),
+    1,
+  );
+  expect(root.lines).toEqual(["::error title=x::The file has 8001 bytes."]);
 });
 
 test("text of the caller's files is data: no second command, property or table row", async () => {
@@ -133,7 +141,7 @@ test("text of the caller's files is data: no second command, property or table r
     1,
   );
   expect(hostile.lines).toEqual([
-    "::error file=.agents/skills/a%2Ctitle=x%3A%3Ab%0A%3A%3Awarning%3A%3Ac/SKILL.md,title=skill_name_missing::50%25%0A::add-mask::x | <b>",
+    "::error file=.agents/skills/a%2Ctitle=x%3A%3Ab%0A%3A%3Awarning%3A%3Ac/SKILL.md,line=1,title=skill_name_missing::50%25%0A::add-mask::x | <b>",
   ]);
   expect(hostile.summary.trimEnd().split("\n")).toHaveLength(3);
   expect(hostile.summary).toContain("&#124; &lt;b>");

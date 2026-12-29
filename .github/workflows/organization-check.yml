@@ -50,7 +50,8 @@ jobs:
           lazurio organization check . --json > "$answer" || status=$?
 
           # Everything shown comes from the caller's files, so it is escaped
-          # as GitHub's workflow commands require.
+          # as GitHub's workflow commands require. A finding names no line; the
+          # first one places it in the pull request's files.
           if ! jq -e '(.findings | type == "array") and all(.findings[];
               (.severity == "error" or .severity == "warning") and
               all(.code, .path, .message; type == "string"))' "$answer" > /dev/null; then
@@ -61,7 +62,7 @@ jobs:
             def data: gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
             def property: data | gsub(":"; "%3A") | gsub(","; "%2C");
             .findings[]
-            | "::\(.severity) file=\(.path | property),title=\(.code | property)::"
+            | "::\(.severity) \(if .path == "." then "" else "file=\(.path | property),line=1," end)title=\(.code | property)::"
               + ((if .pointer then "\(.pointer): " else "" end) + .message | data)
           ' "$answer"
           # GitHub shows ten annotations of a kind per step; the summary has all.
