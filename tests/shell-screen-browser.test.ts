@@ -430,7 +430,7 @@ test.skipIf(!runs)(
   "each folder is one step of Chat's own history, the frame stays and Chat keeps what is written in it",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page("document.getElementById('draft').value = 'a draft'");
     const steps = (await it.page("history.length")) as number;
     // A page that loaded again would lose this.
@@ -447,7 +447,7 @@ test.skipIf(!runs)(
       await it.page("history.forward()");
       await settles(place, inner);
       await it.page("history.go(-2)");
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
       expect(await it.page("location.search")).toBe("");
     }
     // Two folders, however often they were walked: no step of the frame's.
@@ -712,7 +712,7 @@ test.skipIf(!runs)(
   "while a folder is read, nothing acts on the one still shown",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const before = await readdir(it.documents);
     it.state.held = (path) => (path === "/api/files/list" ? 2_000 : 0);
     try {
@@ -724,7 +724,7 @@ test.skipIf(!runs)(
         () => it.frame(`${upload}.closest('[inert]') !== null`),
         true,
       );
-      expect(await place()).toBe("Soubory");
+      expect(await place()).toBe("Dokumenty");
       expect(
         await it.frame(`(() => {
           const dragged = new DataTransfer();
@@ -768,7 +768,7 @@ test.skipIf(!runs)(
     const all = (await readdir(long)).sort();
     try {
       await it.open(`${chat}/files`);
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
       // What stood on the page after each change of it: rows, and the count
       // that the heading says.
       await it.frame(`(() => {
@@ -845,7 +845,7 @@ test.skipIf(!runs)(
     const gone = join(it.documents, folder, "smazáno.txt");
     await writeFile(gone, "soon gone");
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await click(folder);
     await settles(place, folder);
     const steps = await it.page("history.length");
@@ -858,7 +858,7 @@ test.skipIf(!runs)(
     expect(await notice()).toBeNull();
     expect(await it.page("history.length")).toBe(steps);
     await it.page("history.back()");
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
   },
   60_000,
 );
@@ -870,7 +870,7 @@ test.skipIf(!runs)(
   "Escape and Tab leave the frame, and Escape something used does not",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page(
       "document.querySelector('lazurio-screen').shadowRoot.querySelector('iframe').focus()",
     );
@@ -951,7 +951,7 @@ test.skipIf(!runs)(
   "a text for a new conversation reaches only a Chat that takes one, as it was written",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const text = "Nová aplikace\n\tpro výjezdy <b>& lidi</b>";
     const hand = (value: string) =>
       it.frame(
@@ -969,7 +969,7 @@ test.skipIf(!runs)(
     await hand(text);
     await settles(() => it.page("heard"), [{ kind: "compose", text }]);
     // The place and the page in the frame stay as they were.
-    expect(await place()).toBe("Soubory");
+    expect(await place()).toBe("Dokumenty");
   },
   30_000,
 );
@@ -1055,7 +1055,7 @@ test.skipIf(!runs)(
         return place.height > 0 && found.top === place.top && found.height === place.height;
       })()`);
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await fit();
     expect(await fills("iframe")).toBe(true);
 
@@ -1085,7 +1085,7 @@ test.skipIf(!runs)(
   "a late answer does not bring back the theme that another tab has just replaced",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page(`(() => {
       window.themes = [];
       document.addEventListener("lazurio-theme", ({ detail }) => themes.push(detail.id));
@@ -1140,7 +1140,7 @@ test.skipIf(!runs)(
   "a theme whose record another tab removed comes back with the page, though the document says the same",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const theme = () =>
       it.page(
         "document.documentElement.dataset.lazurioEnvironmentTheme ?? null",
@@ -1202,7 +1202,7 @@ test.skipIf(!runs)(
     await it.page(
       "document.querySelector('lazurio-screen').shadowRoot.querySelector('button').click()",
     );
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     expect(await notice()).toBeNull();
 
     // The session ends while the screen is open.
@@ -1369,7 +1369,7 @@ test.skipIf(!runs)(
     try {
       const before = it.asked.length;
       await it.open(`${chat}/files`);
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
       const last = it.asked
         .slice(before)
         .filter((path) => path.includes("/web/") && path.endsWith(".js"))
@@ -1381,7 +1381,7 @@ test.skipIf(!runs)(
       expect(await said(8_000)).toBeLessThan(6_000);
       // Late is better than never.
       await settles(async () => (await notice()) === null, true);
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
     } finally {
       it.state.held = () => 0;
       await it.caches(true);
