@@ -1980,8 +1980,7 @@ shipped at the time.
   Publication block's to say, the same for work he hands over. His own role and rules are his
   folder's `AGENTS.md` (`src/folder/buddy-gen4.ts`): he rests an irreversible step only on a
   consent that named it. It also tells him to begin every brief and message to a thread with
-  that mark, the user's name filled in from his persona. The `employee` profile, nobody's Buddy
-  (0220), is told never to use it.
+  that mark, the user's name filled in from his persona.
 
 ### F14: Git, GitHub, forks and safe habits
 
@@ -2119,8 +2118,8 @@ one Machine).
     asks in text with numbered options and says that it waits and what is on hold;
   - a subagent, a Lazurio MausBot bot or an automated reviewer has no person in its session: it
     does not use the tool and passes the question in its output to whoever gave it the work.
-- **Wording shared across channels (0211, 2026-12-24).** The working agent, Buddy, AI Employee
-  and connected computer share `questionWording` outside the customizable voice. A decision
+- **Wording shared across channels (0211, 2026-12-24).** The working agent, Buddy and
+  connected computer share `questionWording` outside the customizable voice. A decision
   must make sense without earlier messages, even when relayed. Give the situation, the reason
   for asking, the choice and its practical effects in plain language. Explain any recommendation.
   Omit pull request and issue links and numbers from the introduction, question and options.
@@ -2628,9 +2627,9 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
     `hosted-organization-steward` a bot sends a message without an approved wording only within a
     mandate a person explicitly recorded for messages; mandates recorded before stay valid and a
     general permission in advance is not enough. Everything else waits for the approval of the
-    wording. A bot never records, widens or renews a mandate itself. `AGENTS.md` and the AI
-    Employee's Buddy file say it (`messagesMandate`), the manual with what a mandate is and is
-    not. Where a mandate may be recorded, turning on replies without approval in a channel's
+    wording. A bot never records, widens or renews a mandate itself. `AGENTS.md`
+    says it (`messagesMandate`), the manual with what a mandate is and is not. Where a mandate
+    may be recorded, turning on replies without approval in a channel's
     settings included, is this implementation's reading of the decision (0233, the addendum of
     2026-12-26).
   - **The consent given in advance leaves messages out (2026-12-26, #1715).** `AGENTS.md` said

@@ -10,7 +10,6 @@ import {
   isEntryAudience,
 } from "../launchpad/public-environment";
 import { environmentIdOf, isShellBuddyOrigin } from "../shell/contract";
-import type { BuddyProfile } from "./buddy-gen4";
 import { ownDataValue, stateFields } from "./state-fields";
 
 // The handover part of a hosted Folder: a projection of the root-issued
@@ -268,10 +267,11 @@ export type MachineEntry = HostedEntry &
     buddyOrigin?: string;
     // Buddy GEN4 (plan LZD-0033, Machines#1398):
     // Buddy is a thread of the shared T3 Code in this folder (`<home>/Buddy`)
-    // in this profile, and the Folder writes his instructions there. Both or
-    // neither, from the handover's `entry.buddy.generation: 4`.
+    // and the Folder writes his instructions there. The profile is the one the
+    // handover names, always `buddy`. Both or neither, from the handover's
+    // `entry.buddy.generation: 4`.
     buddyFolder?: string;
-    buddyProfile?: BuddyProfile;
+    buddyProfile?: "buddy";
   }>;
 
 /** Which Buddy an entry names (plan LZD-0033): 4 where it records Buddy
@@ -302,9 +302,6 @@ export const isBuddyFolder = (value: unknown): value is string =>
   posix.normalize(value) === value &&
   posix.basename(value) === "Buddy" &&
   !value.endsWith("/");
-
-const isBuddyProfile = (value: unknown): value is BuddyProfile =>
-  value === "buddy" || value === "employee";
 
 /** The socket of the Environment's relay, by the wire schema's rule: one
  * directory under `/run` and a `.sock` file, at most 100 characters. */
@@ -817,7 +814,7 @@ export function parseMachineEntry(input: unknown): MachineEntry {
   if (withBuddyFolder) {
     if (!isBuddyFolder(buddyFolder))
       throw new Error("Invalid hosted entry Buddy folder");
-    if (!isBuddyProfile(buddyProfile))
+    if (buddyProfile !== "buddy")
       throw new Error("Invalid hosted entry Buddy profile");
     entry = { ...entry, buddyFolder, buddyProfile };
   }
