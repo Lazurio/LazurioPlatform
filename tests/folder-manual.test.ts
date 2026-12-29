@@ -43,6 +43,7 @@ import {
 } from "../src/folder/render";
 import { resumeInitialization } from "../src/folder/resume-initialization";
 import { updateProfile } from "../src/folder/update-profile";
+import { compositions } from "./fixtures/folder-compositions";
 import { journeys } from "./fixtures/journeys";
 import {
   assignments,
@@ -721,6 +722,23 @@ test("work products go to the Documents folder", () => {
       profile: presetProfile(journey.preset, journey.os),
     })["AGENTS.md"];
     expect(agents).toContain("~/Documents/");
+  }
+});
+
+test("every profile links to its language’s values and distinguishes uploads from downloads", () => {
+  for (const composition of compositions()) {
+    const { locale } = composition.profile;
+    const files = renderOutputs(composition);
+    expect(files["manual/lazurio.md"]).toContain(
+      `https://documentation.lazurio.ai/${locale}/values/`,
+    );
+    const guide = files["manual/working-here.md"];
+    expect(guide).toContain(
+      locale === "cs"
+        ? "Apps → Soubory → Dokumenty"
+        : "Apps → Files → Documents",
+    );
+    expect(guide).toMatch(/~\/Documents.*~\/Downloads/);
   }
 });
 
