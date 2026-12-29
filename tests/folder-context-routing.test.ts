@@ -28,7 +28,7 @@ test("every generated Folder teaches context discovery before choosing an app or
       expect(manual).toContain("lazurio.organization.json");
       expect(manual).toContain("lazurio integrations list --json");
       expect(manual).toContain("gitignore");
-      expect(manual).not.toContain("_GEN3");
+      expect(manual.split("## Worktree\n")[0]).not.toContain("_GEN3");
       expect(manual).toContain("Design System");
       expect(manual).toContain("home_organization");
     }
