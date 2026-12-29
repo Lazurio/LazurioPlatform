@@ -29,7 +29,14 @@ import {
   writePackagedExtension,
   writtenPackageVersion,
 } from "./people/extension-package";
-import { type BrowserBuild, browserProfileDirectory } from "./profile";
+import {
+  type BrowserBuild,
+  browserProfileDirectory,
+  lockBrowser,
+  profileCopies,
+  profileCopyDays,
+  removeOldProfileCopies,
+} from "./profile";
 
 export { type BrowserBuild, browserProfileDirectory };
 
@@ -534,17 +541,24 @@ export type EnvironmentBrowser =
   | Readonly<{ state: "foreign-unit"; unit: BrowserUnit; next: string }>
   | Readonly<{ state: "failed"; step: BrowserUnitsStep; next: string }>;
 
-/** Where the installer stopped. */
-type BrowserUnitsStep = "unit" | "reload" | "enable" | "start";
+/** Where the installer stopped; `lock` when another command works with the
+ * browser (`lockBrowser`) and did not end in time. */
+type BrowserUnitsStep = "lock" | "unit" | "reload" | "enable" | "start";
 
 const foreignNext = (unit: BrowserUnit) =>
   `A unit ${unit} that lazurio install did not write is left unchanged, so the Environment browser is not set up. To have lazurio install manage it, remove that file and run the same install again.`;
 const failedNext = `The Environment browser is not set up to start with this Environment; the Launchpad is not affected. Read systemctl --user status ${browserUnits.join(" ")}, then run the same install again.`;
+const busyNext =
+  "Another command is changing the Environment browser now, so this one left it alone. Run the same install again when that command ends.";
 
 export const environmentBrowserFailed = (
   step: BrowserUnitsStep,
 ): EnvironmentBrowser =>
-  Object.freeze({ state: "failed", step, next: failedNext });
+  Object.freeze({
+    state: "failed",
+    step,
+    next: step === "lock" ? busyNext : failedNext,
+  });
 
 type BrowserUnitsInput = Readonly<{
   directory: string;
@@ -558,35 +572,57 @@ type BrowserUnitsInput = Readonly<{
   locale?: BrowserLocale | null;
 }>;
 
+/** How long the installer waits for a command that works with the browser.
+ * Another installer ends in seconds; a change of the build takes minutes,
+ * writes the units itself and starts the browser. */
+const installLockMs = 30_000;
+
 /** The Environment browser on the build its unit says (`browserBuildOf`),
- * Chrome for Testing where there is no unit yet. */
+ * Chrome for Testing where there is no unit yet. Only `lazurio browser build`
+ * changes the build. */
 export async function installEnvironmentBrowser(
   input: Omit<BrowserUnitsInput, "entry"> &
     Readonly<{
       hosted: boolean;
       entry: BrowserEntry | undefined;
+      lockTimeoutMs?: number;
     }>,
 ): Promise<EnvironmentBrowser> {
   const { entry } = input;
   if (!input.hosted) return Object.freeze({ state: "skipped-not-hosted" });
   if (entry === undefined)
     return Object.freeze({ state: "skipped-not-declared" });
-  const unit = await readFile(join(input.directory, browserUnit), "utf8").catch(
-    () => "",
-  );
-  return convergeBrowserUnits(
-    { ...input, entry },
-    browserBuildOf(unit) ?? "testing",
-  );
+  const home = input.env.HOME;
+  if (home === undefined || !home.startsWith("/"))
+    return environmentBrowserFailed("unit");
+  const lock = await lockBrowser(
+    home,
+    input.lockTimeoutMs ?? installLockMs,
+  ).catch(() => null);
+  if (lock === null) return environmentBrowserFailed("lock");
+  try {
+    await removeOldProfileCopies(home).catch(() => {});
+    const unit = await readFile(
+      join(input.directory, browserUnit),
+      "utf8",
+    ).catch(() => "");
+    return await convergeBrowserUnits(
+      { ...input, entry },
+      browserBuildOf(unit) ?? "testing",
+    );
+  } finally {
+    await lock.release();
+  }
 }
 
-/** Write what differs, reread the manager once, enable and start all three.
- * `start` of an active unit changes nothing, so the screen keeps running
- * across every install and update. The view is restarted when its own text
- * changed (a new installation path, port or origin): a viewer reconnects.
- * The browser is restarted when its own text changed (F39 point 10): its
- * windows close, agents open theirs again, the profile keeps its sign-ins. */
-async function convergeBrowserUnits(
+/** Under the lock: write what differs, reread the manager once, enable and
+ * start all three. `start` of an active unit changes nothing, so the screen
+ * keeps running across every install and update. The view is restarted when
+ * its own text changed (a new installation path, port or origin): a viewer
+ * reconnects. The browser is restarted when its own text changed (F39 point
+ * 10): its windows close, agents open theirs again, the profile keeps its
+ * sign-ins. */
+export async function convergeBrowserUnits(
   input: BrowserUnitsInput,
   build: BrowserBuild,
 ): Promise<EnvironmentBrowser> {
@@ -644,6 +680,8 @@ async function convergeBrowserUnits(
   }
   if (reload && !(await systemctl(command, "daemon-reload")))
     return failed("reload");
+  // `enable` makes systemd read the units again, so one that a cut-off command
+  // wrote and did not reload counts from here too (measured on systemd 255).
   if (!(await systemctl(command, "enable", ...browserUnits)))
     return failed("enable");
   for (const unit of [browserUnit, browserViewUnit] as const)
@@ -871,6 +909,7 @@ export const environmentBrowserReasons = [
   "browser-outside-unit",
   "browser-restart-due",
   "browser-updates-missing",
+  "browser-profile-copy-left",
 ] as const;
 
 /** Where Chrome for Testing reads its managed policy on Linux (Machines
@@ -1101,14 +1140,14 @@ const resolverRuleArgument =
   /(?:^|[\s\0])--host-resolver-rules=MAP \*\.([a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?) 127\.0\.0\.1:\d{1,5},/;
 
 /** The version in DevTools' `Browser` ("Chrome/159.0.8154.112"), or null. */
-const browserVersionOf = (browser: unknown): string | null =>
+export const browserVersionOf = (browser: unknown): string | null =>
   (typeof browser === "string"
     ? /^Chrome\/(\d+(?:\.\d+){3})$/.exec(browser)?.[1]
     : undefined) ?? null;
 
 /** The running Environment browser's main process, or null where the manager
  * names none. */
-async function browserMainPid(
+export async function browserMainPid(
   run: ProcessRunner,
   env: Readonly<Record<string, string | undefined>>,
 ): Promise<number | null> {
@@ -1140,6 +1179,9 @@ const probeTimeoutMs = 3_000;
  * too long: Chrome brings a new version about every two weeks and fixes in
  * between (#978). The browser gets a new one at its next start. */
 const oldBuildDays = 35;
+/** A copy of the profile that outlived its days (`profileCopyDays`) by as many
+ * again was forgotten: `install` and `update` remove it. */
+const forgottenCopyDays = 2 * profileCopyDays;
 
 /** Read-only: `systemctl --user show` of the three units, whether the
  * browser's DevTools and the view answer on loopback, then whether every
@@ -1284,7 +1326,8 @@ export async function observeEnvironmentBrowser(
     return warn("browser-outside-unit", { unit: browserUnit });
   const now = input.now ?? Date.now();
   // The system updates the ordinary Chrome on disk, never the running one
-  // (#978). Chrome for Testing is not asked: nothing here updates it.
+  // (#978). Chrome for Testing is not asked: nothing here updates it, and
+  // `lazurio browser build` replaces it.
   if (build === "chrome" && pid !== null) {
     const modified =
       input.modified ?? (async (path: string) => (await stat(path)).mtimeMs);
@@ -1302,6 +1345,15 @@ export async function observeEnvironmentBrowser(
       );
     }
   }
+  const { HOME: home } = input.env;
+  const forgotten =
+    home === undefined
+      ? undefined
+      : (await profileCopies(home, now)).find(
+          (copy) => copy.days >= forgottenCopyDays,
+        );
+  if (forgotten !== undefined)
+    return warn("browser-profile-copy-left", { days: forgotten.days });
   // Whom the browser's kept github.com sign-in names (#504): signed in to
   // GitHub as this login, a public name. None in a public Environment,
   // whose view removes that sign-in.

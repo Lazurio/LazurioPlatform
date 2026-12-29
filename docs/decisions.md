@@ -11740,7 +11740,7 @@ trial Environment. Everywhere else the browser stays Chrome for Testing and its 
    same id and a higher version got it saved as a download, never installed. The version is the time
    of packing and always above that of the package before, whatever the clock says: Chrome takes only
    a higher one, also when a release goes back to earlier content. The extension asks for a new
-   version at every start of the browser; new content ran 1.3 s after a restart. Doctor's check of
+   version at every start of the browser; new content ran 1 to 3 s after a restart. Doctor's check of
    payment cards says when Chrome runs another version than the packed one
    (`browser-extension-outdated`).
 5. **Machines writes two files into `/etc/opt/chrome/policies/managed/`:**
@@ -11772,6 +11772,74 @@ Measured on 2026-12-29 in a virtual machine of its own (Ubuntu 24.04, systemd 25
 `google-chrome-stable` 159.0.8154.112, synthetic sign-ins and a stand-in for Google's sign-in
 service). Verified by `tests/environment-browser-ordinary.test.ts` and
 `tests/browser-payment-cards.test.ts`.
+
+**Addendum 2026-12-29: the change of the browser's build and the way back.** `lazurio browser build`
+says which Chrome the Environment browser is and what a change needs, and with `--confirm` it makes
+the change (`src/browser/build.ts`). Nothing else does, neither a release nor the package's
+installation nor `lazurio update`, because the change closes the windows of all people and agents.
+Machines runs it in a maintenance window, at the end of an apply.
+
+1. **The order keeps the sign-ins.** The browser closes on `Browser.close`: Chrome for Testing 156 to
+   158 ended by a signal loses about the last 30 s of cookies and storage. The whole profile is copied
+   next to itself and the copy compared byte by byte. The other build then starts over the profile,
+   and the copy stays untouched. `install` and `update` wait meanwhile (`lockBrowser`), since an
+   agent's `lazurio update` would start the browser in the middle of the copy.
+2. **The checks come before the change counts.** The browser answers and runs in its unit, has this
+   release's extension, does not open a page of a Lazurio account and still has every lasting cookie.
+   Cookies are compared by name, domain and path, and only 15 s after the other checks, because
+   Chrome looks at its Google accounts after its start. The report never names one. A browser that does
+   not pass gets one more start: a profile that comes back from Chrome for Testing has lost the
+   packaged extension there, and the ordinary Chrome then puts its installation off to the next start.
+3. **When a check does not hold, the copy goes back first and the earlier unit second.** An older
+   Chrome must never open a profile that a newer one changed. The trial in the first addendum of this
+   day found the cookies, `localStorage` and IndexedDB of 159 again in 156. That is right, and not the
+   whole of it. 156 cannot read the file `Web Data` of 157 and later and starts a new, empty one. The
+   saved addresses, cards and search engines are gone, and so is the browser's own record of its
+   Google accounts. Chrome then signs those accounts out at Google, where a copy of the profile does
+   not bring them back. So before every start the command compares the whole version on disk with the
+   one that last opened the profile and refuses an older one (`older-than-profile`), also when it
+   would only start the same build again. Chrome for Testing of the ordinary Chrome's version may take
+   the profile over. The way to an older one is the copy, by hand
+   ([steps](environment-browser.md#back-to-the-earlier-chrome)).
+4. **The copy holds every sign-in of the Environment.** It lies next to the profile, so it has the
+   same readers and is wiped with the browser's folder at a hand-over (0191 point 10). `install` and
+   `update` remove it after 7 days, and doctor says when one is still there after 14
+   (`browser-profile-copy-left`).
+5. **A change that was cut off leaves nothing to repair.** At every moment the profile is whole and
+   the unit names a Chrome that may open it. `lazurio update` starts it, and the same command again
+   ends the change.
+6. **The same command starts a newer version of the same Chrome** (`updated`). The system replaces the
+   program on disk, and the running browser stays on the old one until it starts again. The command
+   closes the browser, starts the new version and checks it. It makes no copy: Chrome takes every new
+   version this way, and the package's earlier program is gone by then, so a copy would have no
+   Chrome to go back to. One command is thus the whole step of a maintenance window, whether it finds
+   a change to make, a newer version, a change that was cut off or nothing to do.
+
+Measured in the virtual machine of the addendum above, with real browsers:
+
+| What was tried | What happened |
+| --- | --- |
+| The change from 156 with a profile of 610 MB, 4 times | About 20 s, 15 of them the wait before the last check. Every lasting cookie, `localStorage`, IndexedDB, cached files, a service worker and a saved password stayed |
+| Something written right before the browser closed, on 156, 157 and 158, 3 times each | The cookie, the `localStorage` and the IndexedDB were in the ordinary Chrome every time |
+| A page that asks before it is left, and one with an open dialog | Neither held the change up |
+| An account of a stand-in for Google's sign-in service, through a change, a return and a second change | It stayed signed in, and no sign-out reached the service |
+| The process killed at 10 places of a change and 7 of a return | The browser started again with every sign-in, and the same command ended the change |
+| The machine reset without a warning at 9 of those places | The same |
+| Four checks that do not hold: cookies missing, Chrome that cannot start, either policy gone | The earlier browser came back with every sign-in, after 7 s with the cookies missing and after 83 to 88 s otherwise |
+| `lazurio update` in the middle of the copy | It waits, or ends with `lock` after 30 s; the browser stays closed until the change starts it |
+| The package updated from 158 to 159 under the running browser, then this command | 159 ran after about 3 s, with every sign-in and with what was written right before the browser closed |
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| The change as a part of `lazurio update` | Agents run it when they start their work, and it would close everyone's windows then |
+| A file that records how far a change got | The unit and the profile already say it, and a second record could say something else |
+| Going back over the live profile, then restoring the sign-ins from the copy | Google has already ended those sessions |
+
+Verified by `tests/environment-browser-build.test.ts`, `tests/environment-browser-ordinary.test.ts`
+and `tests/path-exchange.test.ts`, and in that virtual machine with these commands. Not tried yet: a
+real Google account and an extension that a person added from the Web Store.
 
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
