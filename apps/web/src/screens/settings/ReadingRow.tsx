@@ -1,13 +1,19 @@
+import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useEffectEvent } from "react";
 import { SettingsRow } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
+import { restartingAtom } from "./lazurioAtoms";
 import type { Reading } from "./readings";
+
+/** How often what could not be read is tried while Lazurio restarts. */
+const againMs = 3_000;
 
 /** The rows of one reading, or the one row that says it is still being read
  * or could not be. Where reading it again failed, that row stands above what
- * was read before. */
+ * was read before. While Lazurio restarts for its update it reads again by
+ * itself instead. */
 export function ReadingRow<A>({
   title,
   reading,
@@ -19,7 +25,19 @@ export function ReadingRow<A>({
   children: (value: A) => ReactNode;
 }>) {
   const gt = useGT();
-  if (reading.state === "loading")
+  const restarting = useAtomValue(restartingAtom);
+  const failed =
+    reading.state === "failed" || (reading.state === "read" && reading.stale);
+  const waits = failed && restarting;
+  const again = useEffectEvent(() => {
+    if (reading.state !== "loading") reading.retry();
+  });
+  useEffect(() => {
+    if (!waits) return;
+    const timer = setInterval(again, againMs);
+    return () => clearInterval(timer);
+  }, [waits]);
+  if (reading.state === "loading" || (reading.state === "failed" && waits))
     return (
       <div className="px-4 py-3.5 phone:px-4.5 phone:py-3" aria-busy="true">
         <Skeleton className="h-9 animate-late" />
@@ -27,7 +45,7 @@ export function ReadingRow<A>({
     );
   return (
     <>
-      {reading.state === "failed" || reading.stale ? (
+      {failed && !waits ? (
         <SettingsRow
           role="alert"
           title={title}

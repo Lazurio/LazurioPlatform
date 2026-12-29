@@ -954,11 +954,9 @@
   "4388902a8ba62a8c": "Obnova",
   "5f93fec94d3fb435": "Nouzové rozhraní Lazuria pro případ, že Chat neběží. Zůstává v Lazuriu.",
   "c2b87a18cae44237": "Otevřít Obnovu",
-  "d098e5e5efb019ff": "Aktualizace Lazuria",
-  "ad5dbf2fba134d09": "Jestli na toto Prostředí čeká novější verze Lazuria.",
   "42574baf6a074dc4": "Mapa paměti",
+  "777196f627814dc3": "Na samostatné stránce",
   "7e2fde4e94dbefcd": "Co si pamatují agenti tohoto Prostředí, jako mapa.",
-  "37b9ca9335a18b3a": "Na samostatných stránkách",
   "77eed42f82f03137": "Nepodařilo se to načíst.",
   "0b8fbd55e2a811ef": "Aktuální stav se nepodařilo načíst. Toto je poslední načtený.",
   "480478b091527c44": "Tuto sekci Nastavení nemá.",
@@ -990,6 +988,22 @@
   "700d9d0c9a0acbf3": "Toto Prostředí nemá žádné první kroky.",
   "dfeb2ffa3bae5ff4": "Toto Prostředí nemá žádné první kroky. Připravuje ho jeho Organizace.",
   "7b0aa21dde485b57": "Otevřít",
+  "c79b324462c88787": "Lazurio tohoto Prostředí se odsud neaktualizuje.",
+  "3a2753e0df695f48": "Je to nejnovější verze.",
+  "f19b3ec52ee5797a": "Hledá se novější verze…",
+  "78e4277f23150130": "Zatím se nekontrolovalo, jestli je novější verze.",
+  "6906222db4dac2ad": [
+    "Naposledy zkontrolováno ",
+    [
+      "time"
+    ]
+  ],
+  "4a35e2e8f3cc4aa0": [
+    "Lazurio ",
+    [
+      "version"
+    ]
+  ],
   "7c610a8b38673cd4": "Hesla a klíče pro agenty",
   "e2308f51e089a1a7": "Volitelné",
   "9d9ab06c01495d8a": "Telefon a počítač",

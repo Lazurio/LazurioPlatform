@@ -1,11 +1,18 @@
 import { expect, test } from "bun:test";
 import { messages } from "../src/launchpad/messages";
-import { noMemory, type UpdateMemory } from "../src/launchpad/update-notice";
+import {
+  noMemory,
+  readMemory,
+  type UpdateMemory,
+} from "../src/launchpad/update-notice";
 import type { PillStatus } from "../src/launchpad/update-pill";
 import {
+  applyRefusal,
   type CardInput,
   checkAge,
+  dismissCard,
   fill,
+  parsePillStatus,
   placement,
   startingForMs,
   updateCard,
@@ -459,4 +466,48 @@ test("a check over a day old is shown by its age in every state the card shows (
       });
     }
   }
+});
+
+test("what a click was answered: it started, the offer is an older one, or a code", () => {
+  expect(applyRefusal(true, { kind: "started" })).toBeNull();
+  expect(applyRefusal(false, { kind: "stale" })).toEqual({ code: null });
+  expect(applyRefusal(false, { kind: "error", code: "busy" })).toEqual({
+    code: "busy",
+  });
+  for (const unknown of [null, "", {}, { code: 1 }])
+    expect(applyRefusal(false, unknown)).toEqual({ code: "internal" });
+  // Only a kept answer is a start.
+  expect(applyRefusal(false, { kind: "started" })).toEqual({
+    code: "internal",
+  });
+});
+
+test("Later and Close are remembered for what the card said", () => {
+  const kept = new Map<string, string>();
+  const storage = () => ({
+    getItem: (key: string) => kept.get(key) ?? null,
+    setItem: (key: string, value: string) => void kept.set(key, value),
+    removeItem: (key: string) => void kept.delete(key),
+  });
+  const offer = card("en", offered);
+  if (offer === null) throw new Error("no offer");
+  dismissCard(storage, offer, latest, now);
+  expect(readMemory(storage, now).later?.version).toBe(latest);
+  const invalid = card("en", { stateInvalid: "/state" });
+  if (invalid === null) throw new Error("no failure");
+  dismissCard(storage, invalid, latest, now);
+  expect(readMemory(storage, now).closed?.key).toBe("state-invalid:/state");
+});
+
+test("an answer that is no status is not taken for one", () => {
+  expect(parsePillStatus(status())).toEqual(status());
+  for (const other of [
+    null,
+    "<h1>Bad gateway</h1>",
+    { error: "closing" },
+    { ...status(), state: "unknown" },
+    { ...status(), running: null },
+    { ...status(), error: {} },
+  ])
+    expect(parsePillStatus(other)).toBeNull();
 });
