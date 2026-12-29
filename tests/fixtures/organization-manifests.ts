@@ -162,6 +162,7 @@ export const everySetting = {
     chatgpt_apps: { allowed: false },
     microsoft365,
   },
+  workshop: { clean_up: true, idle_days: 14 },
   workspace: { tabs: workspaceTabs },
   access_requests: { enabled: true },
 };
@@ -229,6 +230,9 @@ export const acceptedSettings: readonly (readonly [
   ["access requests off", { access_requests: { enabled: false } }],
   ["Organization tools", { tools: organizationTools }],
   ["a tool at 0.0.0", { tools: [{ tool: "pnpm", minimum: "0.0.0" }] }],
+  ["the workshop's clean-up off", { workshop: { clean_up: false } }],
+  ["the longest period of the clean-up", { workshop: { idle_days: 365 } }],
+  ["empty workshop", { workshop: {} }],
   ["every setting", everySetting],
 ];
 
@@ -1407,6 +1411,36 @@ export const chatgptAppsRefusals: readonly SettingsCase[] = [
       issue("settings_type_invalid", `${atChatgpt}/allowed`),
       issue("settings_field_unknown", `${atChatgpt}/plugins`),
     ],
+  ],
+];
+
+const atWorkshop = "/settings/workshop";
+
+/** Settings of the workshop the settings reader refuses (F77). */
+export const workshopRefusals: readonly SettingsCase[] = [
+  [
+    "a clean-up switched by a word",
+    { workshop: { clean_up: "off" } },
+    [issue("settings_type_invalid", `${atWorkshop}/clean_up`)],
+  ],
+  ...[0, -7, 366].map(
+    (days): SettingsCase => [
+      `a period of ${days} days`,
+      { workshop: { idle_days: days } },
+      [issue("settings_value_invalid", `${atWorkshop}/idle_days`)],
+    ],
+  ),
+  ...[1.5, "7", null].map(
+    (days): SettingsCase => [
+      `a period of ${JSON.stringify(days)}`,
+      { workshop: { idle_days: days } },
+      [issue("settings_type_invalid", `${atWorkshop}/idle_days`)],
+    ],
+  ),
+  [
+    "a folder of the Organization's own to clean",
+    { workshop: { path: "/home" } },
+    [issue("settings_field_unknown", `${atWorkshop}/path`)],
   ],
 ];
 
