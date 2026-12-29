@@ -189,6 +189,92 @@ test.skipIf(!chatBrowserRuns)(
 );
 
 test.skipIf(!chatBrowserRuns)(
+  "a row that keeps failing says so in its own time, though the update goes on and answers",
+  async () => {
+    await open();
+    status = { ...offer, state: "downloading", target: latest, action: null };
+    // The two minutes of `ReadingRow` pass in five seconds here. Nothing else
+    // on the page waits as long.
+    const { identifier } = (await it.chat.send(
+      "Page.addScriptToEvaluateOnNewDocument",
+      {
+        source: `{ const later = setTimeout;
+          window.setTimeout = (run, ms, ...more) => later(run, ms === 120_000 ? 5_000 : ms, ...more); }`,
+      },
+    )) as { identifier: string };
+    const rows = {
+      "/api/agent-entry": "Agenti v aplikacích kolegů",
+      "/api/buddy": "Buddy",
+    } as const;
+    type Path = keyof typeof rows;
+    const row = (path: Path) =>
+      `[...document.querySelectorAll('[role="alert"]')].find((each) => each.innerText.startsWith("${rows[path]}"))`;
+    const said = (path: Path) => it.chat.frame(`${row(path)} !== undefined`);
+    const failed = new Map<Path, number>();
+    const fails = (path: Path) =>
+      it.state.answers.set(path, async () => {
+        if (!failed.has(path)) failed.set(path, Date.now());
+        return new Response(null, { status: 502 });
+      });
+    const isSaid = async (path: Path) => {
+      await settles(
+        () => said(path),
+        (shown) => shown === true,
+        15_000,
+      );
+      expect(Date.now() - (failed.get(path) ?? 0)).toBeGreaterThan(5_000);
+    };
+    try {
+      // One that was never read, and one that was read before it failed.
+      fails("/api/agent-entry");
+      await it.chat.open(`${chat}/lazurio/settings?at=environment`);
+      await reads("Stahuje se a ověřuje");
+      const before = await alerts();
+      await Bun.sleep(2_100);
+      fails("/api/buddy");
+      await comesBack();
+      await isSaid("/api/agent-entry");
+      await isSaid("/api/buddy");
+      expect(await alerts()).toBe((before as number) + 2);
+
+      // Said once: it stands still and waits for the person.
+      const then = it.asked.length;
+      const until = Date.now() + 4_000;
+      while (Date.now() < until) {
+        expect(await alerts()).toBe((before as number) + 2);
+        expect(await text()).toContain("Stahuje se a ověřuje");
+        await Bun.sleep(200);
+      }
+      expect(
+        it.asked.slice(then).filter((path) => /agent-entry|buddy$/.test(path)),
+      ).toEqual([]);
+
+      // It is read again when they ask, or by itself once the update is over.
+      it.state.answers.set("/api/agent-entry", async () => ({
+        available: true,
+        agentEntry: "on",
+        page: "https://auth.example.test/environment",
+      }));
+      await press(it.chat.frame, "Zkusit znovu", row("/api/agent-entry"));
+      await settles(
+        () => said("/api/agent-entry"),
+        (shown) => shown === false,
+      );
+      expect(await said("/api/buddy")).toBe(true);
+      it.state.answers.delete("/api/buddy");
+      status = { ...quiet, running: latest, active: latest, latest };
+      await reads("Je to nejnovější verze.");
+      await settles(alerts, (count) => count === before);
+    } finally {
+      await it.chat.send("Page.removeScriptToEvaluateOnNewDocument", {
+        identifier,
+      });
+    }
+  },
+  90_000,
+);
+
+test.skipIf(!chatBrowserRuns)(
   "a failure says its code and is tried again, a refused click too",
   async () => {
     status = {

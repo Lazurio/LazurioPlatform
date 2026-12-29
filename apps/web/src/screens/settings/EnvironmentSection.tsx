@@ -131,12 +131,11 @@ function Content() {
 function AgentEntry() {
   const gt = useGT();
   const entry = useReading(agentEntryAtom);
-  // Only a person's own Environment has the switch.
-  if (
-    entry.state === "loading" ||
-    (entry.state === "read" && !entry.value.available)
-  )
-    return null;
+  // Only a person's own Environment has the switch. The section comes with the
+  // first answer or failure and stays while it is asked for again.
+  const [came, setCame] = useState(false);
+  if (!came && entry.state !== "loading") setCame(true);
+  if (!came || (entry.state === "read" && !entry.value.available)) return null;
   const title = gt`Agents in colleagues' applications`;
   return (
     <SettingsSection title={title}>
