@@ -39,7 +39,8 @@ export const catalogHelp = `organization list [--folder <absolute Folder>] [--js
   Machine handover names its owner, with no directory and no modules, which
   is not an installed Organization and is not in the table), its shared
   Modules (guests: Modules of another Organization, its home Organization,
-  mounted at workspace/<Home>_GEN3/<module>, each with homeOrganization,
+  mounted at workspace/<Home>_GEN3/<module>, in a GEN4 root at
+  workspace/<Home>_GEN4/<module>, each with homeOrganization,
   guest true and whether it is checked out; read-only, never run here), and
   on a Folder with a Personalspace its group (personalspace), which is not
   an Organization and is not in the table.
@@ -53,7 +54,8 @@ module list [<Organization>] [--folder <absolute Folder>] [--json]
   module_slots[].teams; an older manifest's legacy alias (workspaces, then
   workspace) is read for compatibility and named once per Organization; a
   module that declares none is in the default Team workspace. Shared Modules
-  of another Organization (workspace/<Home>_GEN3/<module>) follow, listed
+  of another Organization (workspace/<Home>_GEN3/<module>, in a GEN4 root
+  workspace/<Home>_GEN4/<module>) follow, listed
   read-only under their home Organization (guests in --json, with
   homeOrganization and guest true): they are kept up to date here and never
   run, and a change to one goes as a pull request to its home repository

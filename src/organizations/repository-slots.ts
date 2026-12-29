@@ -1,6 +1,7 @@
 import { posix } from "node:path";
 import { array } from "../modules/manifest";
 import { organizationDocumentHash } from "./document-hash";
+import type { RootGeneration } from "./root-generation";
 
 /** The root-level application slots of an Organization: beside its workspace
  * modules, each its own repository, and a module of the catalog when it
@@ -21,9 +22,14 @@ const database = new RegExp(`^(workspace|modules)/(${mount})/db$`);
 // A guest Module (root decision 0221, DEV-6694): a Module of another
 // Organization, its home Organization, mounted in the host's `workspace/`
 // below a folder named after that Organization's own mount
-// (`<home_organization>_GEN3`), with its repository database child below it.
+// (`<home_organization>_GEN3` in a GEN3 root, `<home_organization>_GEN4` in a
+// GEN4 one), with its repository database child below it. The root that
+// declares the slot decides, never the generation of the home's own root.
 const login = "[A-Za-z0-9][A-Za-z0-9-]{0,38}";
-const guest = new RegExp(`^workspace/(${login})_GEN3/(${mount})(/db)?$`);
+const guest: Readonly<Record<RootGeneration, RegExp>> = {
+  gen3: new RegExp(`^workspace/(${login})_GEN3/(${mount})(/db)?$`),
+  gen4: new RegExp(`^workspace/(${login})_GEN4/(${mount})(/db)?$`),
+};
 const homeOrganization = new RegExp(`^${login}$`);
 // The owner of a declared GitHub remote, in any of the forms a slot spells
 // one (`git.url`, `repo`, `repository`, `repository_db.url`, or the bare
@@ -70,12 +76,14 @@ export type RepositorySlotPath = Readonly<{
 // Exact repository-mount grammar, not general filesystem normalization. Never
 // rewrite historical case/spelling or infer permission from a path or scope.
 // With `home` (a slot's `home_organization`) only the guest grammar applies:
-// `workspace/<home>_GEN3/<mount>` and its `/db` child, the middle segment
-// exactly the home Organization's mount; without it a guest path stays
+// `workspace/<home>_GEN3/<mount>` (`_GEN4` where the declaring root is GEN4)
+// and its `/db` child, the middle segment exactly the home Organization's
+// mount; without it a guest path stays
 // unsupported, as `workspace/` stays flat for the host's own modules (0041).
 export function classifyRepositorySlotPath(
   input: unknown,
   home?: unknown,
+  generation: RootGeneration = "gen3",
 ): RepositorySlotPath | null {
   if (
     typeof input !== "string" ||
@@ -84,7 +92,7 @@ export function classifyRepositorySlotPath(
   )
     return null;
   if (home !== undefined) {
-    const match = guest.exec(input);
+    const match = guest[generation].exec(input);
     return typeof home === "string" &&
       homeOrganization.test(home) &&
       match !== null &&
@@ -148,8 +156,8 @@ function declaredRemoteOwners(declaration: Readonly<Record<string, unknown>>) {
 
 /** The declaration issues of a guest slot (DEV-6694), each quarantining
  * only that slot: `home_organization` that is no GitHub login, or the host
- * itself; a path that is not `workspace/<home>_GEN3/<mount>` (or its `/db`
- * child); a remote of another owner. */
+ * itself; a path that is not `workspace/<home>_GEN3/<mount>` (`_GEN4` in a
+ * GEN4 root; or its `/db` child); a remote of another owner. */
 export const guestSlotIssues = Object.freeze([
   "guest-home-organization-invalid",
   "guest-home-is-host",
@@ -176,8 +184,13 @@ type Issue = Readonly<{ code: string; indices: readonly number[] }>;
 // Report implicated declaration indices so a later discovery consumer can quarantine
 // conflicts without losing unrelated siblings. This is not an app/module catalog.
 // `host` is the Organization's own GitHub login (`github_org`): a guest slot's
-// home Organization is never the host itself.
-export function inspectRepositorySlots(input: unknown, host?: string) {
+// home Organization is never the host itself. `generation` is the declaring
+// root's.
+export function inspectRepositorySlots(
+  input: unknown,
+  host?: string,
+  generation: RootGeneration = "gen3",
+) {
   organizationDocumentHash(input);
   const declarations = array(input);
   const issues: Issue[] = [];
@@ -207,7 +220,7 @@ export function inspectRepositorySlots(input: unknown, host?: string) {
       }
       home = value;
     }
-    const path = classifyRepositorySlotPath(declaration.path, home);
+    const path = classifyRepositorySlotPath(declaration.path, home, generation);
     if (!path) {
       issue(
         home === undefined ? "unsupported-path" : "guest-path-invalid",

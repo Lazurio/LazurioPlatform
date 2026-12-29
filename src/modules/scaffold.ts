@@ -1246,7 +1246,7 @@ function normalizePool(pool: PortPool | null): PortPool | null {
 
 // A guest Module of another Organization (DEV-6694) is named in its home
 // Organization: its slug never takes one of the host's own, and its path
-// (`workspace/<Home>_GEN3/…`) is never a new module's.
+// (`workspace/<Home>_GEN3/…`, `_GEN4` in a GEN4 root) is never a new module's.
 function assertSlotFree(slug: string, slots: readonly unknown[]) {
   const wanted = slug.toLowerCase();
   for (const item of Array.isArray(slots) ? slots : []) {
