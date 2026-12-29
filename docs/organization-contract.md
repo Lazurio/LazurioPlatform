@@ -139,7 +139,9 @@ Organization's work Environments have ([F73](decisions.md#f73--an-organizations-
 a list of `{ tool, minimum }`, each a tool the catalog has a recipe for
 (`organizationToolIds`) with a `major.minor.patch` minimum, each tool once. The
 recipe (installer, update, version) is the catalog's, never the manifest's, so
-the leaf refuses any other key.
+the leaf refuses any other key. `workshop` is the clean-up of the workshop in the Organization's work
+Environments ([F77](decisions.md#f77--the-workshop-a-working-copy-for-each-task-and-a-status-that-measures-before-anything-deletes)):
+`clean_up` switches it and `idle_days` (1 to 365) is its period, each optional.
 
 - `parseCanonicalOrganization` accepts the section and keeps it as authored but
   never judges it. `organizationSettings` (`src/organizations/organization-settings.ts`)

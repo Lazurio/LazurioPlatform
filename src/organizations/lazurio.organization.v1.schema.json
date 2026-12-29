@@ -209,6 +209,23 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "workshop": {
+          "description": "The clean-up of the workshop in the Organization's work Environments (decision 0242, F77). An absent value leaves Lazurio's own: on, after 7 days.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "clean_up": {
+              "description": "Whether Lazurio cleans the workshop on its own.",
+              "type": "boolean"
+            },
+            "idle_days": {
+              "description": "After how many days without a change work that is not merged is deleted.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          }
+        },
         "workspace": {
           "type": "object",
           "additionalProperties": false,

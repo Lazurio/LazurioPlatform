@@ -26262,7 +26262,14 @@ of worktrees").
    as a reference. When GitHub
    does not answer, nothing counts as merged. Looking at a copy takes no optional Git lock, so it
    does not count as work.
-5. **`--existing`** measures the worktrees in the Organizations' `.worktrees/` by the same rules, to
+5. **The Organization's setting** is `settings.workshop` of its `lazurio.organization.json`:
+   `clean_up` (boolean) and `idle_days` (1 to 365), each optional; what is absent is Lazurio's own, on
+   and 7 days. It reaches an Environment as every other setting (F45) and governs the Organization's
+   Environments only. The status measures by the period and says when the clean-up is turned off;
+   merged work does not wait for the period. An Organization writes it only once all its Environments
+   and its Dashboard know it, because to an older reader the whole section is invalid and it keeps
+   the settings it applied last.
+6. **`--existing`** measures the worktrees in the Organizations' `.worktrees/` by the same rules, to
    learn how people work before the clean-up is turned on. The clean-up will not touch them.
 
 The Chat is asked through T3 Code's own command (`t3 thread read`) and API
@@ -26273,8 +26280,7 @@ every task. The last change of a Chat's thread counts as activity. An Environmen
 no Chat to ask. A client that is not T3 Code (a desktop application over SSH) is seen by its processes and by
 the files it changes.
 
-**Before anything may delete:** the Organization's setting (the period and the off switch), a record
-of what was deleted, a lock against two clean-ups at once, and a second check right before each
+**Before anything may delete:** a record of what was deleted, a lock against two clean-ups at once, and a second check right before each
 deletion. Processes that do not let the account read them (the service manager, an SSH
 or GPG agent) are listed, not guessed at.
 

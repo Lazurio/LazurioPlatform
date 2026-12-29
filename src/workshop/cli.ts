@@ -3,7 +3,12 @@ import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { gitEnvironmentOf } from "../content/git";
 import { accountHome } from "../files/documents";
+import { folderOrganizationSettings } from "../folder/state";
 import { readStartState } from "../launchpad/start-check";
+import {
+  type WorkshopCleanUp,
+  workshopCleanUpOf,
+} from "../organization-settings/governance";
 import { columns } from "../organizations/cli";
 import { runTool, type ToolRunner } from "../tools/status";
 import {
@@ -37,9 +42,11 @@ export const workshopHelp = `workshop create <checkout> --task <name> [--branch 
   copy that is there.
 workshop status [--existing] [--days <n>] [--folder <absolute Folder>] [--json]
   What lies in the workshop and what a clean-up would delete, after how many
-  days without a change (${defaultIdleDays} unless --days says otherwise), what would be lost
-  and why the rest stays. Read only: nothing is deleted, and this version has
-  no command that deletes. --existing measures the worktrees in the
+  days without a change (${defaultIdleDays} unless the Organization's settings or --days say
+  otherwise), what would be lost and why the rest stays. It says so when the
+  Organization turned the clean-up off, and measures all the same. Read only:
+  nothing is deleted, and this version has no command that deletes. --existing
+  measures the worktrees in the
   .worktrees/ folders of the Organizations instead; the clean-up will never
   touch those. It asks GitHub for merged pull requests, and the Chat (T3
   Code) whether a Chat that asked for a copy is running and what its
@@ -123,6 +130,9 @@ const words = {
     lost: (tasks: number) =>
       `Work that is nowhere else would be lost in ${tasks}.`,
     footer: "Read only; nothing was deleted.",
+    off: "The Organization turned the clean-up off: none of this would be deleted.",
+    set: (days: number) =>
+      `The Organization set the clean-up to ${days} days without a change.`,
     existing:
       "These worktrees do not record their Chat, so a running one is not checked.",
     unread: "Processes that could not be read",
@@ -152,6 +162,9 @@ const words = {
     lost: (tasks: number) =>
       `Práce, která jinde není, by zmizela v tolika úkolech: ${tasks}.`,
     footer: "Jen čtení; nic se nesmazalo.",
+    off: "Organizace úklid vypnula: nic z toho by se nesmazalo.",
+    set: (days: number) =>
+      `Organizace nastavila úklid po tolika dnech beze změny: ${days}.`,
     existing:
       "Tyto worktrees nemají zapsaný svůj Chat, takže se neověřuje, jestli běží.",
     unread: "Procesy, které nešlo přečíst",
@@ -220,6 +233,7 @@ function statusText(
   now: number,
   locale: Locale,
   existing: boolean,
+  cleanUp: WorkshopCleanUp,
 ): string {
   const text = words[locale];
   const rows = tasks.map(({ name, facts, verdict }) => {
@@ -263,6 +277,10 @@ function statusText(
     ...(losing === 0 ? [] : [text.lost(losing)]),
     ...(unread.length === 0 ? [] : [`${text.unread}: ${unread.join(", ")}.`]),
     ...(existing ? [text.existing] : []),
+    // The worktrees of --existing are never cleaned, whatever is set.
+    ...(cleanUp.source === "organization" && !existing
+      ? [cleanUp.on ? text.set(cleanUp.idleDays) : text.off]
+      : []),
     text.footer,
   ].join("\n");
 }
@@ -302,8 +320,7 @@ export async function runWorkshopCommand(
   const { values, positionals } = parsed;
   const [verb, target] = positionals;
   const creates = verb === "create";
-  const days =
-    values.days === undefined ? defaultIdleDays : Number(values.days);
+  const asked = values.days === undefined ? undefined : Number(values.days);
   if (
     (creates
       ? positionals.length !== 2 ||
@@ -314,9 +331,8 @@ export async function runWorkshopCommand(
         positionals.length !== 1 ||
         values.task !== undefined ||
         values.branch !== undefined) ||
-    !Number.isInteger(days) ||
-    days < 1 ||
-    days > 3650 ||
+    (asked !== undefined &&
+      (!Number.isInteger(asked) || asked < 1 || asked > 3650)) ||
     (values.folder !== undefined &&
       (!isAbsolute(values.folder) || resolve(values.folder) !== values.folder))
   )
@@ -365,6 +381,11 @@ export async function runWorkshopCommand(
         stderr: `${result.branch} (${result.from})`,
       };
     }
+    const cleanUp = workshopCleanUpOf(
+      state.preferences.preset.name,
+      folderOrganizationSettings(state.preferences),
+    );
+    const days = asked ?? cleanUp.idleDays;
     const now = seams.now ?? Date.now();
     const workshop = await openWorkshop(folder);
     const places =
@@ -413,6 +434,7 @@ export async function runWorkshopCommand(
             deletes: false,
             existing: values.existing === true,
             idleDays: days,
+            cleanUp,
             processesUnread: unread,
             referencesUnread: [
               ...starts.unread,
@@ -421,7 +443,14 @@ export async function runWorkshopCommand(
             notChecked: values.existing === true ? ["running-chats"] : [],
             tasks,
           })
-        : statusText(tasks, unread, now, locale, values.existing === true),
+        : statusText(
+            tasks,
+            unread,
+            now,
+            locale,
+            values.existing === true,
+            cleanUp,
+          ),
     };
   } catch {
     // Nothing else is printed: it could quote a private path.
