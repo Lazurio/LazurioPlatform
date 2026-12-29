@@ -1511,9 +1511,11 @@ An Environment is the place where agents work, not where an Organization keeps i
 
 Lazurio cleans the workshop on its own, in every Environment by default. Merged work is deleted at once and other work after 7 days without activity; the Organization's Admin can change the period or turn the clean-up off. What was not pushed or stored by then is deleted for good, with no copy kept. The work of a running Chat is never deleted, and neither is a folder that a live process, a service, a timer or a scheduled task still uses; Lazurio reports such a folder instead. When a check is uncertain, nothing is deleted. The clean-up never leaves the workshop: Documents, Downloads, the person's own things, sign-ins, backups and worktrees that existed before the workshop are outside it. Nothing that has to keep running, such as a service, a timer or a backup, runs from the workshop or from Documents.
 
+**Helper scripts (amended 2026-12-29).** A script for one use stays in the workshop and is deleted with it. A script that will be used again has its original in the Organization's repository, in a skill or among its shared tools. What has to keep running in an Environment is installed by Lazurio from that repository into a folder Lazurio owns there; Lazurio keeps a list of it, shows it to agents and can install it again at any time. The installed copy is never the only one.
+
 **Moving to the storage (amended 2026-12-29).** Every Organization is expected to arrange a cloud storage for its Environments, and Lazurio supports it fully: agents work in it with the person's own rights. While an Environment has no storage connected, Files asks the person to connect one. Once it is connected, Lazurio offers a prepared task with which an agent moves the finished outputs from Documents to the storage, verifies them there, hands over their links and only then removes the local copies.
 
-The product owner decided the workshop and the move on 2026-12-29; the literal wording is recorded in the development Organization's Mission Control.
+The product owner decided the workshop, the helper scripts and the move on 2026-12-29; the literal wording is recorded in the development Organization's Mission Control.
 
 People are told this with a guide for the Admin, who chooses the storage, and for every person, including what happens without one. Decision 0233's sentence on work products is amended to match: agents keep work in progress in the workshop and put finished outputs in an Application, on GitHub or in the Organization's storage.
 
