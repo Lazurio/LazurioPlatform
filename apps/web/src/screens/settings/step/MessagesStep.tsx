@@ -3,6 +3,7 @@ import { useGT } from "gt-react";
 import { useState } from "react";
 import { StepDone, StepPage, StepWaits } from "~/components/StepPage";
 import { Button } from "~/components/ui/button";
+import { sayChanged } from "~/host/launchpad";
 import { Confirm } from "../../connections/step/Confirm";
 import { useCopy } from "../../connections/step/copy";
 import { type Approval, approvalOf } from "../agentsView";
@@ -72,6 +73,7 @@ export function MessagesStep() {
     const answer = await ask("/api/message-approval/update", {
       body: { expectedRevision: revision, required },
     }).catch(() => null);
+    sayChanged();
     const { read, last } = await readAgain(profileAtom);
     const then = read ? approvalOf(last?.ownInstructions) : null;
     if (then === null) return copy.approvalUnknown;

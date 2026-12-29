@@ -9,6 +9,7 @@ import {
 import type { AiFact } from "@lazurio/platform/launchpad/first-run";
 import { type AiReading, parseAiAnswer } from "@lazurio/platform/tools/ai";
 import { useEffect, useState } from "react";
+import { sayChanged } from "~/host/launchpad";
 import { ask } from "../readings";
 
 type Known = Readonly<{
@@ -59,6 +60,7 @@ export function useAiSignIn(): Known &
       }).catch(() => ({ ok: false, value: null }));
       const reading = ok ? parseAiAnswer(value) : null;
       const shown = takeAiReading(order, controller, asked, reading);
+      if (fresh) sayChanged();
       setKnown((last) => ({
         ...last,
         reading: shown ? reading : last.reading,
