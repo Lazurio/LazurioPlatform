@@ -220,10 +220,12 @@ The full decision is internal to the HumanAndMachine-ai Organization.
 
 ### 0049 — Plan-owned worktrees with sidecar metadata
 
-- **Status:** in force (amended by 0167) · **Applies to:** GEN3 and GEN4 · **Amended:** 2026-09-28, 2026-12-29 (the workshop of 0242 as the place of worktrees, decided, not yet deployed)
-- **Related:** 0131, 0167, 0195, 0242, F14, F22
+- **Status:** in force (amended by 0167); the end of the sidecar is decided, implementation in progress · **Applies to:** GEN3 and GEN4 · **Amended:** 2026-09-28, 2026-12-29 (the workshop of 0242 as the place of worktrees, decided, not yet deployed; no sidecar in the Folder and in a `_GEN4` root)
+- **Related:** 0131, 0167, 0195, 0218, 0242, 0251, F14, F22
 
-Every change is made in a plan-owned worktree under `.worktrees/` of the owning repository, with sidecar metadata (`companiesascode.worktree.v1`) naming the repository, branch, plan, pull request and originating session; the primary checkout stays on `main`. This is the working discipline of agents in GEN3 and GEN4. The GEN3 Launchpad also runs applications from these worktrees. The GEN4 Launchpad runs modules from `main` and creates no worktrees from plans; on a hosted Environment a pull request preview gets a temporary address as a lease, whose exact rules are still a proposal (0167).
+Every change is made in its own worktree under `.worktrees/` of the owning repository; the primary checkout stays on `main`. This is the working discipline of agents in GEN3 and GEN4. The GEN3 Launchpad also runs applications from these worktrees. The GEN4 Launchpad runs modules from `main` and creates no worktrees from plans; on a hosted Environment a pull request preview gets a temporary address as a lease, whose exact rules are still a proposal (0167).
+
+**No record beside the worktree (2026-12-29).** In the Folder and in an Organization whose root is `<Organization>_GEN4`, a worktree has no sidecar file (`companiesascode.worktree.v1`), and nothing replaces it. The Draft pull request names the owner of the work and, by its signature (0218), the thread; the plan is in Mission Control. A Lazurio MausBot bot signs with its own UUID, which names no conversation, so the description of its Draft pull request also names the assignment it works from (the issue or the task in the plan) and the conversation in which it works, when that conversation has an identifier. An Organization whose root is still `<Organization>_GEN3` keeps the sidecar, which names the repository, branch, plan, pull request and originating session, until its root is converted (0251). A repository whose own check requires the file keeps it until that check stops requiring it: today that is `worktrees:check` in Lazurio Dashboard.
 
 **The place of worktrees (amended 2026-12-29).** Where Lazurio has created the workshop of 0242 in an Environment, a new worktree is made there, in the subfolder of its task, instead of in `.worktrees/` of the owning repository. This holds for roots of GEN3 and GEN4 alike; everything else in this decision stays, one worktree per change included. The order is fixed: first the workshop and its command are delivered and the tools that look for worktrees in `.worktrees/`, the GEN3 Launchpad among them, find them in the workshop too; only then do the rules rendered to agents name the workshop. Until that happens in an Environment, and wherever there is no workshop, such as on a person's own computer, worktrees stay in `.worktrees/`. A worktree that already exists there is not moved and the workshop's clean-up does not touch it.
 
@@ -416,10 +418,10 @@ The canonical name for a tool's working session (Claude Code, Codex, Cursor and 
 
 ### 0131 — A worktree points back to the session that created it
 
-- **Status:** in force · **Applies to:** GEN3 and GEN4
-- **Related:** 0049
+- **Status:** in force; the end of `conversation_origin` is decided, implementation in progress · **Applies to:** GEN3 and GEN4 · **Amended:** 2026-12-29 (the pull request instead of a local pointer)
+- **Related:** 0049, 0218, 0251
 
-A Task Agent's worktree carries a local, Git-ignored pointer to the session it came from, so that unfinished work can be resumed; in the worktree sidecar this is `conversation_origin`. The pointer only orients and creates no identity, attribution or permission.
+Unfinished work can be traced to where it came from, so that it can be resumed. Since 2026-12-29 the Draft pull request does this. The signature of a T3 Code thread names that thread (0218). The description of a Lazurio MausBot bot's pull request names the assignment and, when the bot's conversation has an identifier, that conversation (0049). A conversation without an identifier cannot be traced; `conversation_origin` holds an identifier, so it could not name such a conversation either, and that work is resumed from the assignment, the branch and the pull request. Work that is not on GitHub yet has nothing on the disk that says whose it is. The local, Git-ignored pointer `conversation_origin` ends with the worktree sidecar without a replacement. Where 0049 still keeps the sidecar, the pointer stays in it. Either one only orients and creates no identity, attribution or permission.
 
 ### 0132 — The user owns the outcome; the agent owns a clean solution
 
@@ -737,10 +739,12 @@ Task Agents in T3 Code, Codex or Claude Code and the bot teams of Lazurio MausBo
 
 ### 0173 — An agent does restructuring by a guide; scripts only add new things or take simple steps
 
-- **Status:** in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-02
-- **Related:** 0112, 0132, 0171, F14
+- **Status:** in force · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-10-02 · **Amended:** 2026-12-29 (the script that converts an Organization root)
+- **Related:** 0112, 0132, 0171, 0251, F14
 
 Where an old structure is discarded or rebuilt (a module brought to the standard, an App generation, a data layer, a moved port, a changed file layout), the Task Agent and its subagents do it as a reviewed refactor, one unit per pull request, and Lazurio builds no script or mechanism that performs the conversion by itself. A script may only add something missing that can be written unambiguously, or take a straightforward deterministic step without edge cases; once a step has edge cases, changes existing files based on their content or assumes how foreign code is built, it is a refactor and belongs to an agent. A conversion ships a guide for the agent with full context (why, the target design, the procedure, what done means and how to verify it) and checks that read and report findings with the next step; an agent may write a one-off script for bulk data in its own pull request, prove it with a parity check and delete it afterwards. A button in an application may start an agent with the guide or show the person instructions to paste into the chat. When an Organization needs an update, conversions are done at once as parallel pull requests that bring the Organization in line as a whole, while creating something new from a template, `lazurio update` and deterministic generation from one source are not conversions. A subagent's output is no proof: the delegating agent reads the diff and runs the checks itself, and Publication still belongs to the user.
+
+One exception, by the Owner's decision of 2026-12-29: the one-time conversion of an Organization root from `<Org>_GEN3` to `<Org>_GEN4` is done by a script (`tools/gen4` in LazurioDevelopment_GEN3), including steps that depend on the content of files. It writes only in a clean worktree of the new repository and lists what the agent completes by hand. The agent reads the plan before the write and the whole diff after it, and the result is a reviewed pull request. The script is deleted after the last conversion. Every other conversion follows this entry unchanged.
 
 ### 0174 — A repository created from a template keeps its lineage through merge commits
 

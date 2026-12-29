@@ -1955,8 +1955,12 @@ shipped at the time.
   the plan goes on in others (2026-10-31, decision 0218). The sidecar
   `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`, decision 0049) records
   the plan, the pull request and the agent session, so accumulated worktrees can be traced and
-  cleaned up (2026-10-02). Someone else's pull request is reviewed in a detached checkout of its
-  exact head (2026-11-02).
+  cleaned up (2026-10-02). By 0049 as amended on 2026-12-29 it ends without a replacement in the
+  Folder and in an Organization with a `_GEN4` root, where the Draft pull request says whose work
+  it is and where it came from. It stays in an Organization with a `_GEN3` root until the
+  conversion, and in a repository whose own check still reads it, today Lazurio Dashboard. The
+  generated texts follow separately. Someone else's pull request is reviewed in a detached
+  checkout of its exact head (2026-11-02).
 - **Threads do not coordinate with each other (Matěj, 2026-10-31; decision 0218;
   `threadsRule`).** No thread sends another a message unless the user explicitly asks for direct
   coordination, and what needs an order or a dependency goes on GitHub as a dependency, a hold
