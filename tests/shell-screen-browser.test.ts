@@ -997,6 +997,10 @@ test.skipIf(!runs)(
   "a screen that is one part of a page of Chat is as tall as what it shows, also when that changes",
   async () => {
     await it.open(`${chat}/settings?at=theme`);
+    await settles(
+      () => it.page("Boolean(document.querySelector('lazurio-screen'))"),
+      true,
+    );
     await it.page(`(() => {
       const screen = document.querySelector("lazurio-screen");
       screen.style.height = "auto";
