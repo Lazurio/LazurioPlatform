@@ -204,18 +204,25 @@ test("the document: the brief in the person's language, opened in the Lazurio Fo
   ).toStartWith("/");
 });
 
-test("Chat takes a prompt by link on a Lazurio fork release, stable or preview", () => {
+test("Chat takes a prompt by link on a Lazurio release or preview", () => {
   for (const version of [
     "0.1.2-lazurio.3",
     "0.1.10-lazurio.2",
     "0.1.0-preview.20261019.2",
     "v0.1.2-lazurio.3",
     "1.0.0-lazurio.1",
+    // From 1.0.0 on Lazurio Chat has a number of its own.
+    "1.0.0",
+    "v1.0.1",
+    "12.3.4",
   ])
     expect([version, chatTakesPromptsAt(version)]).toEqual([version, true]);
   for (const version of [
     // Vanilla upstream and anything else: no.
     "0.1.2",
+    "0.9.0",
+    "1.0.0-rc.1",
+    "1.0",
     "0.1.2-nightly.20261101.1",
     "0.1.2-lazurio",
     "0.1.2-preview.2026101.1",
@@ -228,6 +235,7 @@ test("Chat takes a prompt by link on a Lazurio fork release, stable or preview",
     "0.1.3-preview.20261101.3",
   );
   expect(t3Version("t3 v0.1.2")).toBe("0.1.2");
+  expect(t3Version("t3 v1.0.0\n")).toBe("1.0.0");
   expect(t3Version("t3 v0.1.2-lazurio.3 v0.1.3-lazurio.1")).toBeNull();
   expect(t3Version("something else")).toBeNull();
 });

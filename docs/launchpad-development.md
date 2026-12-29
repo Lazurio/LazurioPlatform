@@ -1065,9 +1065,9 @@ in a new thread's composer, not sent (Lazurio/t3code#35, Lazurio/LazurioPlatform
   Environment's Chat takes it. `GET /api/chat/prompt-handoff` answers
   `{"kind": "chat-prompt-handoff", "accepted": true|false}`: the server asks the T3 Code
   installed here, through the same `t3` launcher the pairing runs (`t3 --version`), and
-  says yes for a Lazurio fork release, stable or preview (`chatTakesPromptsAt` in
-  `chat.ts`): every fork release an Environment runs carries the hand-off, which came
-  with the overlay of Lazurio/t3code#36. A vanilla upstream
+  says yes for a Lazurio release (`X.Y.Z-lazurio.N`, from 1.0.0 on `X.Y.Z`) or preview
+  (`chatTakesPromptsAt` in `chat.ts`): every one an Environment runs carries the hand-off,
+  which came with the overlay of Lazurio/t3code#36. A vanilla upstream
   build, another shape, a missing launcher, a failure or a workstation (no Chat origin,
   nothing run) is no. The answer is kept five minutes. The page reads it once with the
   entry. Yes: the click opens Chat with the link and copies nothing. No: the click writes
