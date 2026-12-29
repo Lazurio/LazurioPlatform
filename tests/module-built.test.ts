@@ -156,6 +156,9 @@ async function staticModule(
     readCatalog?: (folder: string) => Promise<Catalog>;
     /** `workspace/site/db`: a data mount of its own Git repository. */
     dataMount?: boolean;
+    /** The Environment's Bun of this host; otherwise the one running these
+     * tests. */
+    bun?: string;
     /** One runner for every owner of this host's apps, as the service
      * manager outlives a Launchpad; otherwise one per lifecycle. */
     runner?: ApplicationRunner;
@@ -226,7 +229,7 @@ async function staticModule(
     path: "/usr/bin:/bin",
     runtimeDirectory: undefined,
     platformExecutable: binary,
-    bunExecutable: process.execPath,
+    bunExecutable: options.bun ?? process.execPath,
     runnerKind: async () => "session",
     createRunner: () => options.runner ?? createSessionRunner(binary),
     readJournal: async () => ({ kind: "unavailable" }) as const,
@@ -1161,6 +1164,160 @@ test("the Launchpad's own run builds what changed and swaps it at once; a commit
     ).toBe(false);
   } finally {
     await operations.stop("alpha/site");
+    await operations.close();
+  }
+}, 120_000);
+
+test("every app runs on the Environment's one Bun whatever its package pins; when that Bun moves, a static app and one with its own server are built again and swapped, a development run is restarted, and one that does not build keeps running as it was (root decision 0267)", async () => {
+  const home = join(root, "home-one-bun");
+  await mkdir(home);
+  // The Environment's Bun: the real one under a version of its own, which
+  // logs what it runs and, once broken, fails every build.
+  const bun = join(home, "bun");
+  const log = join(home, "bun.log");
+  let moves = 0;
+  const place = async (version: string, broken = false) => {
+    moves++;
+    await writeFile(
+      bun,
+      [
+        "#!/bin/sh",
+        `if [ "$1" = "--version" ]; then echo '${version}'; exit 0; fi`,
+        `printf '%s\\n' "${version} $(basename "$(dirname "$PWD")") $*" >> '${log}'`,
+        ...(broken ? ['case "$*" in *"run build"*) exit 1;; esac'] : []),
+        `exec '${process.execPath}' "$@"`,
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+  };
+  await place("1.5.90");
+  // What the kernel says of a process whose program was replaced since.
+  const session = createSessionRunner(binary);
+  const startedAt = new Map<string, number>();
+  const starts: string[] = [];
+  const runner: ApplicationRunner = {
+    ...session,
+    start: (request) => {
+      startedAt.set(request.application.module, moves);
+      starts.push(request.application.module);
+      return session.start(request);
+    },
+    inspect: async (application) => {
+      const state = await session.inspect(application);
+      return state.kind === "running"
+        ? {
+            ...state,
+            executable:
+              startedAt.get(application.module) === moves
+                ? bun
+                : `${bun} (deleted)`,
+          }
+        : state;
+    },
+  };
+  const journal: Readonly<Record<string, unknown>>[] = [];
+  const fixture = await staticModule("one-bun", home, {
+    server: true,
+    bun,
+    runner,
+    journal: (line) => journal.push(line),
+  });
+  const { operations, folder } = fixture;
+  // Another Bun, and one newer than the Environment's.
+  for (const [module, pin] of [
+    ["site", "bun@1.3.0"],
+    ["next", "bun@99.0.0"],
+    ["plain", "bun@99.0.0"],
+  ] as const) {
+    const file = join(
+      folder,
+      "organizations/alpha/workspace",
+      module,
+      "app/package.json",
+    );
+    const pkg = JSON.parse(await readFile(file, "utf8"));
+    await writeFile(file, JSON.stringify({ ...pkg, packageManager: pin }));
+  }
+  fixture.git("commit", "-qam", "Pin another Bun");
+  execFileSync("git", [
+    ...["-C", fixture.next, "-c", "user.name=fixture"],
+    ...["-c", "user.email=fixture@example.invalid"],
+    ...["-c", "commit.gpgsign=false", "commit", "-qam", "Pin another Bun"],
+  ]);
+  const modules = ["site", "next", "plain"] as const;
+  const status = async (module: string) =>
+    answer(await operations.status(`alpha/${module}`));
+  const healthy = (module: string) =>
+    until(
+      () => status(module),
+      (read) => read.healthy === true,
+    );
+  const ran = async () => (await readFile(log, "utf8")).split("\n");
+  try {
+    for (const module of modules) {
+      answer(await operations.start(`alpha/${module}`));
+      expect((await healthy(module)).healthy).toBe(true);
+    }
+    expect(await ran()).toContain("1.5.90 site --no-env-file run build");
+    expect(await ran()).toContain("1.5.90 next --no-env-file run build");
+    expect(await ran()).toContain("1.5.90 plain --no-env-file run dev");
+    const keys = async () => [
+      (await status("site")).build?.served?.key,
+      (await status("next")).build?.served?.key,
+    ];
+    const before = await keys();
+    const keeper = operations.keepBuilt({
+      quietMs: 100,
+      sweepMs: 60_000,
+      running: async () =>
+        modules.map((module) => ({
+          org: "alpha",
+          module,
+          app: "app/package.json",
+        })) as unknown as RunningApp[],
+    });
+    const sweep = async () => {
+      starts.length = 0;
+      await keeper?.sweep();
+      await keeper?.settled();
+      for (const module of modules) await healthy(module);
+      return [...starts].sort();
+    };
+    // Nothing moved: nothing starts again.
+    expect(await sweep()).toEqual([]);
+    await place("1.5.91");
+    expect(await sweep()).toEqual(["next", "plain", "site"]);
+    const moved = await keys();
+    expect(moved[0]).not.toBe(before[0]);
+    expect(moved[1]).not.toBe(before[1]);
+    expect(await ran()).toContain("1.5.91 site --no-env-file run build");
+    expect(await ran()).toContain("1.5.91 plain --no-env-file run dev");
+    expect(
+      journal.find((line) => line.scope === "module-restart"),
+    ).toMatchObject({
+      module: "plain",
+      reason: "bun-moved",
+      result: "started",
+    });
+    expect(await sweep()).toEqual([]);
+    // A Bun the apps do not build with: each says so and keeps serving
+    // what it was built as before; the third one moves all the same.
+    await place("1.5.92", true);
+    expect(await sweep()).toEqual(["plain"]);
+    expect(await keys()).toEqual(moved);
+    for (const module of ["site", "next"]) {
+      const read = await status(module);
+      expect(read.healthy).toBe(true);
+      expect(read.build?.failure?.reason).toBe("build-script-failed");
+    }
+    // No Bun at all: nothing is stopped for it.
+    moves++;
+    await rm(bun);
+    expect(await sweep()).toEqual([]);
+    expect((await status("plain")).healthy).toBe(true);
+  } finally {
+    for (const module of modules) await operations.stop(`alpha/${module}`);
     await operations.close();
   }
 }, 120_000);
