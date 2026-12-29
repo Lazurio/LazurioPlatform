@@ -21,7 +21,6 @@ import { writePersonalspaceCheckout } from "./fixtures/personalspace-template";
 // the operator's real git, so nothing reaches a real account. Synthetic
 // names only.
 
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
 let parent = "";
 beforeAll(async () => {
   parent = await realpath(await mkdtemp(join(tmpdir(), "module-create-cli-")));
@@ -166,53 +165,50 @@ test("refusals by name alone: an Organization outside a Folder, the stack and th
   await refused(["personalspace/mausbot", "--stack", "none"], "reserved_slug");
 });
 
-posixTest(
-  "a workstation without a Personalspace or the Organization refuses before GitHub is asked",
-  async () => {
-    const folder = join(parent, "workstation", "Lazurio");
-    await mkdir(dirname(folder), { recursive: true });
-    await initializeFolder(
-      folder,
-      presetProfile("local", executionOs(process.platform)),
-    );
-    const run = await cli([
-      "module",
-      "create",
-      "personalspace/notes",
-      "--stack",
-      "none",
-      "--dry-run",
-      "--json",
-      "--folder",
-      folder,
-    ]);
-    expect(run.code).toBe(2);
-    expect(report(run.stdout)).toMatchObject({
-      status: "blocked",
-      reason: "personalspace-absent",
-      next_steps: ["Install it first: lazurio personalspace install."],
-    });
-    // The same Folder has no Organization Acme.
-    const organization = await cli([
-      "module",
-      "create",
-      "Acme/portal",
-      "--stack",
-      "none",
-      "--teams",
-      "core",
-      "--dry-run",
-      "--json",
-      "--folder",
-      folder,
-    ]);
-    expect(organization.code).toBe(2);
-    expect(report(organization.stdout)).toMatchObject({
-      status: "blocked",
-      reason: "organization_not_found",
-    });
-  },
-);
+test("a workstation without a Personalspace or the Organization refuses before GitHub is asked", async () => {
+  const folder = join(parent, "workstation", "Lazurio");
+  await mkdir(dirname(folder), { recursive: true });
+  await initializeFolder(
+    folder,
+    presetProfile("local", executionOs(process.platform)),
+  );
+  const run = await cli([
+    "module",
+    "create",
+    "personalspace/notes",
+    "--stack",
+    "none",
+    "--dry-run",
+    "--json",
+    "--folder",
+    folder,
+  ]);
+  expect(run.code).toBe(2);
+  expect(report(run.stdout)).toMatchObject({
+    status: "blocked",
+    reason: "personalspace-absent",
+    next_steps: ["Install it first: lazurio personalspace install."],
+  });
+  // The same Folder has no Organization Acme.
+  const organization = await cli([
+    "module",
+    "create",
+    "Acme/portal",
+    "--stack",
+    "none",
+    "--teams",
+    "core",
+    "--dry-run",
+    "--json",
+    "--folder",
+    folder,
+  ]);
+  expect(organization.code).toBe(2);
+  expect(report(organization.stdout)).toMatchObject({
+    status: "blocked",
+    reason: "organization_not_found",
+  });
+});
 
 test("module prepare reaches the module lifecycle (issue #114)", async () => {
   const run = await cli([
@@ -260,133 +256,127 @@ esac
   await chmod(gh, 0o755);
 }
 
-posixTest(
-  "the plan end to end through the CLI: the person's private repository, the slot and the lease, only GitHub reads",
-  async () => {
-    const root = join(parent, "end-to-end");
-    const home = join(root, "home");
-    const bin = join(root, "bin");
-    const folder = join(root, "Lazurio");
-    const calls = join(root, "gh-calls");
-    await mkdir(home, { recursive: true });
-    await mkdir(bin, { recursive: true });
-    await fakeGh(bin, calls);
-    await initializeFolder(
+test("the plan end to end through the CLI: the person's private repository, the slot and the lease, only GitHub reads", async () => {
+  const root = join(parent, "end-to-end");
+  const home = join(root, "home");
+  const bin = join(root, "bin");
+  const folder = join(root, "Lazurio");
+  const calls = join(root, "gh-calls");
+  await mkdir(home, { recursive: true });
+  await mkdir(bin, { recursive: true });
+  await fakeGh(bin, calls);
+  await initializeFolder(
+    folder,
+    presetProfile("local", executionOs(process.platform)),
+  );
+  await writePersonalspaceCheckout(
+    join(folder, "personalspace", "example_GEN3"),
+    "example/example_GEN3",
+  );
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      resolve(import.meta.dir, "..", "src", "cli.ts"),
+      "module",
+      "create",
+      "personalspace/notes",
+      "--stack",
+      "bun-service",
+      "--name",
+      "Poznámky",
+      "--dry-run",
+      "--json",
+      "--folder",
       folder,
-      presetProfile("local", executionOs(process.platform)),
-    );
-    await writePersonalspaceCheckout(
-      join(folder, "personalspace", "example_GEN3"),
-      "example/example_GEN3",
-    );
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        resolve(import.meta.dir, "..", "src", "cli.ts"),
-        "module",
-        "create",
-        "personalspace/notes",
-        "--stack",
-        "bun-service",
-        "--name",
-        "Poznámky",
-        "--dry-run",
-        "--json",
-        "--folder",
-        folder,
-      ],
-      {
-        cwd: folder,
-        env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
-        stdout: "pipe",
-        stderr: "pipe",
-      },
-    );
-    const [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).text(),
-      new Response(child.stderr).text(),
-      child.exited,
-    ]);
-    // The plan's blocked reason is on stdout (module-create-step and the report), stderr is empty.
-    expect(code, `${stderr}\n${stdout}`).toBe(0);
-    const lines = stdout.trim().split("\n");
-    expect(JSON.parse(lines[1] as string)).toMatchObject({
-      kind: "module-create-step",
-      key: "plan",
-      state: "done",
-    });
-    expect(report(lines)).toMatchObject({
-      status: "actionable",
-      reason: "scaffold_planned",
-      module: { name: "personalspace/notes", display_name: "Poznámky" },
-      repository: { full_name: "example/notes", private: true, create: true },
-      slot: {
-        default_access: "private",
-        git: { url: "git@github.com:example/notes.git" },
-      },
-      lease: { port: 23_052 },
-      manifest: { adds_pool: true },
-      worktree: null,
-    });
-    expect((await readFile(calls, "utf8")).trim().split("\n")).toEqual([
-      "api user",
-      "api repos/example/example_GEN3",
-      "api repos/example/notes",
-    ]);
-  },
-);
+    ],
+    {
+      cwd: folder,
+      env: { HOME: home, PATH: `${bin}:/usr/bin:/bin` },
+      stdout: "pipe",
+      stderr: "pipe",
+    },
+  );
+  const [stdout, stderr, code] = await Promise.all([
+    new Response(child.stdout).text(),
+    new Response(child.stderr).text(),
+    child.exited,
+  ]);
+  // The plan's blocked reason is on stdout (module-create-step and the report), stderr is empty.
+  expect(code, `${stderr}\n${stdout}`).toBe(0);
+  const lines = stdout.trim().split("\n");
+  expect(JSON.parse(lines[1] as string)).toMatchObject({
+    kind: "module-create-step",
+    key: "plan",
+    state: "done",
+  });
+  expect(report(lines)).toMatchObject({
+    status: "actionable",
+    reason: "scaffold_planned",
+    module: { name: "personalspace/notes", display_name: "Poznámky" },
+    repository: { full_name: "example/notes", private: true, create: true },
+    slot: {
+      default_access: "private",
+      git: { url: "git@github.com:example/notes.git" },
+    },
+    lease: { port: 23_052 },
+    manifest: { adds_pool: true },
+    worktree: null,
+  });
+  expect((await readFile(calls, "utf8")).trim().split("\n")).toEqual([
+    "api user",
+    "api repos/example/example_GEN3",
+    "api repos/example/notes",
+  ]);
+});
 
-posixTest(
-  "the data init runs the app's own engine with the operator's Bun and the environment git and gh take, nothing else",
-  async () => {
-    const home = join(parent, "data-init-home");
-    const app = join(parent, "data-init-app");
-    await mkdir(join(home, ".local", "bin"), { recursive: true });
-    await mkdir(join(app, "node_modules", "@lazurio", "repository-db", "src"), {
-      recursive: true,
-    });
-    const engine = join(
-      app,
-      "node_modules",
-      "@lazurio",
-      "repository-db",
-      "src",
-      "cli.ts",
-    );
-    await writeFile(engine, "// the engine\n");
-    const record = join(parent, "data-init-record");
-    // A Bun that records its arguments and environment.
-    const bun = join(home, ".local", "bin", "bun");
-    await writeFile(
-      bun,
-      `#!/bin/sh\nprintf '%s\\n' "$@" > '${record}.argv'\nenv > '${record}.env'\n`,
-    );
-    await chmod(bun, 0o755);
-    const init = processDataInit({
-      platform: process.platform,
-      env: {
-        HOME: home,
-        PATH: "/usr/bin:/bin",
-        SSH_AUTH_SOCK: "/tmp/agent.sock",
-        GIT_SSH_COMMAND: "ssh -i key",
-        XDG_CONFIG_HOME: join(home, ".config"),
-        GH_TOKEN: "must-not-pass",
-        UNRELATED: "must-not-pass",
-      },
-    });
-    const answer = await init({
-      app,
-      name: "ledger",
-      remote: "git@github.com:Acme/ledger-data.git",
-      branch: "v3",
-      mount: join(parent, "ledger", "db"),
-      schemaName: "ledger-data",
-      schemaVersion: "0.1.0",
-    });
-    expect(answer).toEqual({ ok: true });
-    expect(
-      (await readFile(`${record}.argv`, "utf8")).trim().split("\n"),
-    ).toEqual([
+test("the data init runs the app's own engine with the operator's Bun and the environment git and gh take, nothing else", async () => {
+  const home = join(parent, "data-init-home");
+  const app = join(parent, "data-init-app");
+  await mkdir(join(home, ".local", "bin"), { recursive: true });
+  await mkdir(join(app, "node_modules", "@lazurio", "repository-db", "src"), {
+    recursive: true,
+  });
+  const engine = join(
+    app,
+    "node_modules",
+    "@lazurio",
+    "repository-db",
+    "src",
+    "cli.ts",
+  );
+  await writeFile(engine, "// the engine\n");
+  const record = join(parent, "data-init-record");
+  // A Bun that records its arguments and environment.
+  const bun = join(home, ".local", "bin", "bun");
+  await writeFile(
+    bun,
+    `#!/bin/sh\nprintf '%s\\n' "$@" > '${record}.argv'\nenv > '${record}.env'\n`,
+  );
+  await chmod(bun, 0o755);
+  const init = processDataInit({
+    platform: process.platform,
+    env: {
+      HOME: home,
+      PATH: "/usr/bin:/bin",
+      SSH_AUTH_SOCK: "/tmp/agent.sock",
+      GIT_SSH_COMMAND: "ssh -i key",
+      XDG_CONFIG_HOME: join(home, ".config"),
+      GH_TOKEN: "must-not-pass",
+      UNRELATED: "must-not-pass",
+    },
+  });
+  const answer = await init({
+    app,
+    name: "ledger",
+    remote: "git@github.com:Acme/ledger-data.git",
+    branch: "v3",
+    mount: join(parent, "ledger", "db"),
+    schemaName: "ledger-data",
+    schemaVersion: "0.1.0",
+  });
+  expect(answer).toEqual({ ok: true });
+  expect((await readFile(`${record}.argv`, "utf8")).trim().split("\n")).toEqual(
+    [
       engine,
       "init",
       "--app",
@@ -401,34 +391,34 @@ posixTest(
       "ledger-data",
       "--schema-version",
       "0.1.0",
-    ]);
-    const env = await readFile(`${record}.env`, "utf8");
-    for (const line of [
-      "SSH_AUTH_SOCK=/tmp/agent.sock",
-      "GIT_SSH_COMMAND=ssh -i key",
-      `XDG_CONFIG_HOME=${join(home, ".config")}`,
-      `HOME=${home}`,
-      "PATH=/usr/bin:/bin",
-      "GIT_TERMINAL_PROMPT=0",
-    ])
-      expect(env).toContain(line);
-    expect(env).not.toContain("must-not-pass");
-    // Without the engine (the install did not finish), nothing runs.
-    await rm(engine);
-    expect(
-      await init({
-        app,
-        name: "ledger",
-        remote: "git@github.com:Acme/ledger-data.git",
-        branch: "v3",
-        mount: join(parent, "ledger", "db"),
-        schemaName: "ledger-data",
-        schemaVersion: "0.1.0",
-      }),
-    ).toEqual({
-      ok: false,
-      detail:
-        "the app has no repository-db installed (bun install did not finish)",
-    });
-  },
-);
+    ],
+  );
+  const env = await readFile(`${record}.env`, "utf8");
+  for (const line of [
+    "SSH_AUTH_SOCK=/tmp/agent.sock",
+    "GIT_SSH_COMMAND=ssh -i key",
+    `XDG_CONFIG_HOME=${join(home, ".config")}`,
+    `HOME=${home}`,
+    "PATH=/usr/bin:/bin",
+    "GIT_TERMINAL_PROMPT=0",
+  ])
+    expect(env).toContain(line);
+  expect(env).not.toContain("must-not-pass");
+  // Without the engine (the install did not finish), nothing runs.
+  await rm(engine);
+  expect(
+    await init({
+      app,
+      name: "ledger",
+      remote: "git@github.com:Acme/ledger-data.git",
+      branch: "v3",
+      mount: join(parent, "ledger", "db"),
+      schemaName: "ledger-data",
+      schemaVersion: "0.1.0",
+    }),
+  ).toEqual({
+    ok: false,
+    detail:
+      "the app has no repository-db installed (bun install did not finish)",
+  });
+});

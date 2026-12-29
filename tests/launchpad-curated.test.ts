@@ -23,8 +23,7 @@ import {
   realSshKeygen,
 } from "./fixtures/fake-login-tools";
 
-const posix = process.platform !== "win32";
-const keygen = posix && realSshKeygen !== null;
+const keygen = realSshKeygen !== null;
 
 type Json = Record<string, unknown>;
 
@@ -135,105 +134,96 @@ const routes = [
   "/api/tools/composio/organization",
 ];
 
-test.skipIf(!posix)(
-  "the curated routes share the admission of every route and refuse what they do not take",
-  async () => {
-    const opened = await session();
-    try {
-      for (const route of routes) {
-        expect(
-          (await opened.call(route, {}, { Authorization: "" })).status,
-        ).toBe(403);
-        expect(
-          (
-            await opened.call(
-              route,
-              {},
-              { Origin: "https://untrusted.example" },
-            )
-          ).status,
-        ).toBe(403);
-        expect(
-          (await opened.call(route, {}, { "Content-Type": "text/plain" }))
-            .status,
-        ).toBe(415);
-        expect(
-          (
-            await fetch(new URL(route, new URL(opened.app.url)), {
-              headers: {
-                Authorization: `Bearer ${new URL(opened.app.url).hash.slice(1)}`,
-              },
-            })
-          ).status,
-        ).toBe(405);
-      }
-      // No field beyond the named ones: not a path, not a command.
-      for (const [route, body] of [
-        ["/api/tools/install", { tool: "gh", path: "/usr/bin" }],
-        ["/api/tools/upgrade", { tool: "composio", version: "0.4.4" }],
-        ["/api/tools/login/start", { tool: "gh", command: ["sh"] }],
-        ["/api/tools/logout", {}],
-        ["/api/tools/composio/organizations", { tool: "composio" }],
-      ] as const)
-        expect((await opened.call(route, body)).status).toBe(400);
+test("the curated routes share the admission of every route and refuse what they do not take", async () => {
+  const opened = await session();
+  try {
+    for (const route of routes) {
+      expect((await opened.call(route, {}, { Authorization: "" })).status).toBe(
+        403,
+      );
       expect(
-        (await opened.json("/api/tools/install", { tool: 3 })).status,
-      ).toBe(400);
-      expect(
-        await opened.json("/api/tools/install", { tool: "neon" }),
-      ).toMatchObject({
-        status: 409,
-        body: { kind: "blocked", reason: "setup-agent", tool: "neon" },
-      });
-      expect(
-        await opened.json("/api/tools/login/start", { tool: "git" }),
-      ).toMatchObject({
-        status: 409,
-        body: { kind: "blocked", reason: "tool-unknown" },
-      });
-      // codex and claude sign in here too (F19's addendum of 2026-10-15);
-      // this test's PATH has no codex.
-      expect(
-        await opened.json("/api/tools/login/start", { tool: "codex" }),
-      ).toMatchObject({
-        status: 200,
-        body: { kind: "failed", tool: "codex", reason: "not-installed" },
-      });
-      expect(
-        (
-          await opened.json("/api/tools/login/start", {
-            tool: "gh",
-            phone: "+420123456789",
-          })
-        ).status,
-      ).toBe(400);
-      expect(
-        (
-          await opened.json("/api/tools/login/poll", {
-            tool: "gh",
-            session: "../x",
-          })
-        ).status,
-      ).toBe(400);
-      // "Link SSH key" is gh's only, and only as `true`.
-      for (const body of [
-        { tool: "gh", sshKey: false },
-        { tool: "gh", sshKey: "yes" },
-        { tool: "wacli", sshKey: true },
-        { tool: "wacli", sshKey: true, phone: "+420123456789" },
-      ])
-        expect((await opened.json("/api/tools/login/start", body)).status).toBe(
-          400,
-        );
-      expect(
-        (await opened.json("/api/tools/composio/organization", { id: "a b" }))
+        (await opened.call(route, {}, { Origin: "https://untrusted.example" }))
           .status,
-      ).toBe(400);
-    } finally {
-      await opened.close();
+      ).toBe(403);
+      expect(
+        (await opened.call(route, {}, { "Content-Type": "text/plain" })).status,
+      ).toBe(415);
+      expect(
+        (
+          await fetch(new URL(route, new URL(opened.app.url)), {
+            headers: {
+              Authorization: `Bearer ${new URL(opened.app.url).hash.slice(1)}`,
+            },
+          })
+        ).status,
+      ).toBe(405);
     }
-  },
-);
+    // No field beyond the named ones: not a path, not a command.
+    for (const [route, body] of [
+      ["/api/tools/install", { tool: "gh", path: "/usr/bin" }],
+      ["/api/tools/upgrade", { tool: "composio", version: "0.4.4" }],
+      ["/api/tools/login/start", { tool: "gh", command: ["sh"] }],
+      ["/api/tools/logout", {}],
+      ["/api/tools/composio/organizations", { tool: "composio" }],
+    ] as const)
+      expect((await opened.call(route, body)).status).toBe(400);
+    expect((await opened.json("/api/tools/install", { tool: 3 })).status).toBe(
+      400,
+    );
+    expect(
+      await opened.json("/api/tools/install", { tool: "neon" }),
+    ).toMatchObject({
+      status: 409,
+      body: { kind: "blocked", reason: "setup-agent", tool: "neon" },
+    });
+    expect(
+      await opened.json("/api/tools/login/start", { tool: "git" }),
+    ).toMatchObject({
+      status: 409,
+      body: { kind: "blocked", reason: "tool-unknown" },
+    });
+    // codex and claude sign in here too (F19's addendum of 2026-10-15);
+    // this test's PATH has no codex.
+    expect(
+      await opened.json("/api/tools/login/start", { tool: "codex" }),
+    ).toMatchObject({
+      status: 200,
+      body: { kind: "failed", tool: "codex", reason: "not-installed" },
+    });
+    expect(
+      (
+        await opened.json("/api/tools/login/start", {
+          tool: "gh",
+          phone: "+420123456789",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await opened.json("/api/tools/login/poll", {
+          tool: "gh",
+          session: "../x",
+        })
+      ).status,
+    ).toBe(400);
+    // "Link SSH key" is gh's only, and only as `true`.
+    for (const body of [
+      { tool: "gh", sshKey: false },
+      { tool: "gh", sshKey: "yes" },
+      { tool: "wacli", sshKey: true },
+      { tool: "wacli", sshKey: true, phone: "+420123456789" },
+    ])
+      expect((await opened.json("/api/tools/login/start", body)).status).toBe(
+        400,
+      );
+    expect(
+      (await opened.json("/api/tools/composio/organization", { id: "a b" }))
+        .status,
+    ).toBe(400);
+  } finally {
+    await opened.close();
+  }
+});
 
 test.skipIf(!keygen)(
   "gh: start returns the device code uncached to its holder only; poll reports signed in with the SSH key once",
@@ -459,393 +449,371 @@ test.skipIf(!keygen)(
 // through this Launchpad read gh before the sign-out. Its answer is never
 // given as current (nor taken for the shell's GitHub, first-run-shell's
 // test of the probe): the route reads the tools again.
-test.skipIf(!posix)(
-  "a status read under way across a sign-out through the Launchpad answers the facts after it, never the ones before",
-  async () => {
-    const opened = await session(["gh"]);
-    try {
-      await writeFile(join(opened.home, "gh.state"), "octocat\n");
-      await writeFile(
-        join(opened.home, "gh.scopes"),
-        "gist read:org repo admin:public_key\n",
-      );
-      // gh's status answers signed in, and that answer is held back.
-      await writeFile(join(opened.home, "hang.auth-status"), "");
-      const reading = opened.json("/api/tools/status", {
-        signIn: true,
-        fresh: true,
-      });
-      const held = await until(
-        async () => ({
-          pid: (
-            await readFile(join(opened.home, "hang.pid"), "utf8").catch(
-              () => "",
-            )
-          ).trim(),
-        }),
-        (value) => value.pid !== "",
-      );
-      await rm(join(opened.home, "hang.auth-status"));
-      // Signed out through this Launchpad while the read waits for gh.
-      const logout = await opened.json("/api/tools/logout", { tool: "gh" });
-      expect(logout.body).toMatchObject({ kind: "logged-out", tool: "gh" });
-      // gh delivers its answer from before the sign-out.
-      process.kill(Number(held.pid));
-      const answer = (await reading).body;
-      expect(answer.stale).toBeUndefined();
-      expect(
-        (answer.tools as Json[]).find((tool) => tool.name === "gh")?.signIn,
-      ).toEqual({ state: "signed-out" });
-    } finally {
-      await opened.close();
-    }
-  },
-  // Real processes (the fakes): slower under a loaded run.
-  30_000,
-);
+test("a status read under way across a sign-out through the Launchpad answers the facts after it, never the ones before", async () => {
+  const opened = await session(["gh"]);
+  try {
+    await writeFile(join(opened.home, "gh.state"), "octocat\n");
+    await writeFile(
+      join(opened.home, "gh.scopes"),
+      "gist read:org repo admin:public_key\n",
+    );
+    // gh's status answers signed in, and that answer is held back.
+    await writeFile(join(opened.home, "hang.auth-status"), "");
+    const reading = opened.json("/api/tools/status", {
+      signIn: true,
+      fresh: true,
+    });
+    const held = await until(
+      async () => ({
+        pid: (
+          await readFile(join(opened.home, "hang.pid"), "utf8").catch(() => "")
+        ).trim(),
+      }),
+      (value) => value.pid !== "",
+    );
+    await rm(join(opened.home, "hang.auth-status"));
+    // Signed out through this Launchpad while the read waits for gh.
+    const logout = await opened.json("/api/tools/logout", { tool: "gh" });
+    expect(logout.body).toMatchObject({ kind: "logged-out", tool: "gh" });
+    // gh delivers its answer from before the sign-out.
+    process.kill(Number(held.pid));
+    const answer = (await reading).body;
+    expect(answer.stale).toBeUndefined();
+    expect(
+      (answer.tools as Json[]).find((tool) => tool.name === "gh")?.signIn,
+    ).toEqual({ state: "signed-out" });
+  } finally {
+    await opened.close();
+  }
+}, 30_000); // Real processes (the fakes): slower under a loaded run.
 
-test.skipIf(!posix)(
-  "wacli: the QR is drawn server-side as SVG and replaced when it rotates; cancel and shutdown kill the tool",
-  async () => {
-    const opened = await session(["wacli"]);
-    try {
-      const started = await opened.json("/api/tools/login/start", {
-        tool: "wacli",
-      });
-      expect(started.body).toMatchObject({
-        kind: "pending",
-        challenge: { kind: "qr", payload: fakeCodes.qrFirst, sequence: 1 },
-      });
-      const first = started.body.qrSvg as string;
-      expect(first).toMatch(
-        /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+"/,
-      );
-      expect(first).not.toContain(fakeCodes.qrFirst);
-      const handle = started.body.session as string;
-      await writeFile(join(opened.home, "rotate"), "");
-      const rotated = await until(
-        async () =>
-          (
-            await opened.json("/api/tools/login/poll", {
-              tool: "wacli",
-              session: handle,
-            })
-          ).body,
-        (value) => (value.challenge as Json | undefined)?.sequence === 2,
-      );
-      expect(rotated.qrSvg).not.toBe(first);
-      const helper = Number(
-        await readFile(join(opened.home, "wacli.child"), "utf8"),
-      );
-      expect(
+test("wacli: the QR is drawn server-side as SVG and replaced when it rotates; cancel and shutdown kill the tool", async () => {
+  const opened = await session(["wacli"]);
+  try {
+    const started = await opened.json("/api/tools/login/start", {
+      tool: "wacli",
+    });
+    expect(started.body).toMatchObject({
+      kind: "pending",
+      challenge: { kind: "qr", payload: fakeCodes.qrFirst, sequence: 1 },
+    });
+    const first = started.body.qrSvg as string;
+    expect(first).toMatch(
+      /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+"/,
+    );
+    expect(first).not.toContain(fakeCodes.qrFirst);
+    const handle = started.body.session as string;
+    await writeFile(join(opened.home, "rotate"), "");
+    const rotated = await until(
+      async () =>
         (
-          await opened.json("/api/tools/login/cancel", {
+          await opened.json("/api/tools/login/poll", {
             tool: "wacli",
             session: handle,
           })
         ).body,
-      ).toEqual({ kind: "cancelled", tool: "wacli" });
-      const dead = async () => {
-        const deadline = Date.now() + 5_000;
-        for (;;) {
-          try {
-            process.kill(helper, 0);
-          } catch {
-            return;
-          }
-          if (Date.now() > deadline) throw new Error("The tool survived");
-          await Bun.sleep(25);
-        }
-      };
-      await dead();
-      // A phone pairing, then the Launchpad shuts down while it runs.
-      const phone = await opened.json("/api/tools/login/start", {
-        tool: "wacli",
-        phone: "+420 123 456 789",
-      });
-      expect(phone.body).toMatchObject({
-        kind: "pending",
-        challenge: {
-          kind: "pair-code",
-          phone: "+420123456789",
-          code: fakeCodes.pair,
-        },
-      });
-      expect(phone.body.qrSvg).toBeUndefined();
-      const second = Number(
-        await readFile(join(opened.home, "wacli.child"), "utf8"),
-      );
-      await opened.app.close();
+      (value) => (value.challenge as Json | undefined)?.sequence === 2,
+    );
+    expect(rotated.qrSvg).not.toBe(first);
+    const helper = Number(
+      await readFile(join(opened.home, "wacli.child"), "utf8"),
+    );
+    expect(
+      (
+        await opened.json("/api/tools/login/cancel", {
+          tool: "wacli",
+          session: handle,
+        })
+      ).body,
+    ).toEqual({ kind: "cancelled", tool: "wacli" });
+    const dead = async () => {
       const deadline = Date.now() + 5_000;
       for (;;) {
         try {
-          process.kill(second, 0);
+          process.kill(helper, 0);
         } catch {
-          break;
+          return;
         }
-        if (Date.now() > deadline)
-          throw new Error("The tool survived the shutdown");
+        if (Date.now() > deadline) throw new Error("The tool survived");
         await Bun.sleep(25);
       }
-    } finally {
-      await rm(opened.parent, { recursive: true, force: true });
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "composio: link, signed in, organizations with the current one, and the switch",
-  async () => {
-    const opened = await session(["composio"]);
-    try {
-      const started = await opened.json("/api/tools/login/start", {
-        tool: "composio",
-      });
-      expect(started.body).toMatchObject({
-        kind: "pending",
-        challenge: {
-          kind: "url",
-          url: `https://dashboard.composio.dev/?cliKey=${fakeCodes.composioKey}`,
-        },
-      });
-      await opened.approve();
-      expect(
-        await until(
-          async () =>
-            (
-              await opened.json("/api/tools/login/poll", {
-                tool: "composio",
-                session: started.body.session,
-              })
-            ).body,
-          (value) => value.kind !== "pending",
-        ),
-      ).toEqual({
-        kind: "signed-in",
-        tool: "composio",
-        account: "op@example.com",
-        organization: "First",
-      });
-      expect(
-        (await opened.json("/api/tools/composio/organizations", {})).body,
-      ).toEqual({
-        kind: "composio-organizations",
-        organizations: [
-          { id: "org_1", name: "First", current: true },
-          { id: "org_2", name: "Second", current: false },
-        ],
-        // A computer: the person chooses the organization (decision F42,
-        // addendum of 2026-10-13).
-        organization: null,
-        personal: false,
-      });
-      expect(
-        (await opened.json("/api/tools/composio/organization", { id: "org_2" }))
-          .body,
-      ).toEqual({
-        kind: "composio-organization-selected",
-        id: "org_2",
-        organization: "Second",
-      });
-    } finally {
-      await opened.close();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "install: a working tool is already installed; a missing one comes from the verified release",
-  async () => {
-    const body = '#!/bin/sh\n[ "$1" = "--version" ] && echo "wacli 0.19.0"\n';
-    const header = new Uint8Array(512);
-    const put = (value: string, at: number) =>
-      header.set(new TextEncoder().encode(value), at);
-    put("wacli", 0);
-    put("0000755\0", 100);
-    put(`${body.length.toString(8).padStart(11, "0")}\0`, 124);
-    put("0", 156);
-    put("ustar\0", 257);
-    const data = new Uint8Array(512);
-    data.set(new TextEncoder().encode(body));
-    const archive = new Uint8Array(
-      gzipSync(Buffer.concat([header, data, new Uint8Array(1024)])),
-    );
-    const root = "https://github.com/openclaw/wacli/releases/download/v0.19.0";
-    const asset = `wacli_0.19.0_${process.platform === "darwin" ? "darwin" : "linux"}_amd64.tar.gz`;
-    const release: Record<string, BodyInit> = {
-      "https://api.github.com/repos/openclaw/wacli/releases/latest":
-        '{"tag_name":"v0.19.0"}',
-      [`${root}/checksums.txt`]: `${createHash("sha256").update(archive).digest("hex")}  ${asset}\n`,
-      [`${root}/${asset}`]: archive,
     };
-    const fetcher: InstallFetch = async (url) =>
-      release[url] === undefined
-        ? new Response("", { status: 404 })
-        : new Response(release[url]);
-    const opened = await session(["gh"], fetcher);
-    try {
-      expect(
-        (await opened.json("/api/tools/install", { tool: "gh" })).body,
-      ).toMatchObject({
-        kind: "already-installed",
-        tool: "gh",
-      });
-      const installed = await opened.json("/api/tools/install", {
-        tool: "wacli",
-      });
-      expect(installed.body).toMatchObject({
-        kind: "installed",
-        tool: "wacli",
-        version: "0.19.0",
-        path: join(opened.home, ".local", "bin", "wacli"),
-        onPath: true,
-      });
-    } finally {
-      await opened.close();
+    await dead();
+    // A phone pairing, then the Launchpad shuts down while it runs.
+    const phone = await opened.json("/api/tools/login/start", {
+      tool: "wacli",
+      phone: "+420 123 456 789",
+    });
+    expect(phone.body).toMatchObject({
+      kind: "pending",
+      challenge: {
+        kind: "pair-code",
+        phone: "+420123456789",
+        code: fakeCodes.pair,
+      },
+    });
+    expect(phone.body.qrSvg).toBeUndefined();
+    const second = Number(
+      await readFile(join(opened.home, "wacli.child"), "utf8"),
+    );
+    await opened.app.close();
+    const deadline = Date.now() + 5_000;
+    for (;;) {
+      try {
+        process.kill(second, 0);
+      } catch {
+        break;
+      }
+      if (Date.now() > deadline)
+        throw new Error("The tool survived the shutdown");
+      await Bun.sleep(25);
     }
-  },
-);
+  } finally {
+    await rm(opened.parent, { recursive: true, force: true });
+  }
+});
+
+test("composio: link, signed in, organizations with the current one, and the switch", async () => {
+  const opened = await session(["composio"]);
+  try {
+    const started = await opened.json("/api/tools/login/start", {
+      tool: "composio",
+    });
+    expect(started.body).toMatchObject({
+      kind: "pending",
+      challenge: {
+        kind: "url",
+        url: `https://dashboard.composio.dev/?cliKey=${fakeCodes.composioKey}`,
+      },
+    });
+    await opened.approve();
+    expect(
+      await until(
+        async () =>
+          (
+            await opened.json("/api/tools/login/poll", {
+              tool: "composio",
+              session: started.body.session,
+            })
+          ).body,
+        (value) => value.kind !== "pending",
+      ),
+    ).toEqual({
+      kind: "signed-in",
+      tool: "composio",
+      account: "op@example.com",
+      organization: "First",
+    });
+    expect(
+      (await opened.json("/api/tools/composio/organizations", {})).body,
+    ).toEqual({
+      kind: "composio-organizations",
+      organizations: [
+        { id: "org_1", name: "First", current: true },
+        { id: "org_2", name: "Second", current: false },
+      ],
+      // A computer: the person chooses the organization (decision F42,
+      // addendum of 2026-10-13).
+      organization: null,
+      personal: false,
+    });
+    expect(
+      (await opened.json("/api/tools/composio/organization", { id: "org_2" }))
+        .body,
+    ).toEqual({
+      kind: "composio-organization-selected",
+      id: "org_2",
+      organization: "Second",
+    });
+  } finally {
+    await opened.close();
+  }
+});
+
+test("install: a working tool is already installed; a missing one comes from the verified release", async () => {
+  const body = '#!/bin/sh\n[ "$1" = "--version" ] && echo "wacli 0.19.0"\n';
+  const header = new Uint8Array(512);
+  const put = (value: string, at: number) =>
+    header.set(new TextEncoder().encode(value), at);
+  put("wacli", 0);
+  put("0000755\0", 100);
+  put(`${body.length.toString(8).padStart(11, "0")}\0`, 124);
+  put("0", 156);
+  put("ustar\0", 257);
+  const data = new Uint8Array(512);
+  data.set(new TextEncoder().encode(body));
+  const archive = new Uint8Array(
+    gzipSync(Buffer.concat([header, data, new Uint8Array(1024)])),
+  );
+  const root = "https://github.com/openclaw/wacli/releases/download/v0.19.0";
+  const asset = `wacli_0.19.0_linux_amd64.tar.gz`;
+  const release: Record<string, BodyInit> = {
+    "https://api.github.com/repos/openclaw/wacli/releases/latest":
+      '{"tag_name":"v0.19.0"}',
+    [`${root}/checksums.txt`]: `${createHash("sha256").update(archive).digest("hex")}  ${asset}\n`,
+    [`${root}/${asset}`]: archive,
+  };
+  const fetcher: InstallFetch = async (url) =>
+    release[url] === undefined
+      ? new Response("", { status: 404 })
+      : new Response(release[url]);
+  const opened = await session(["gh"], fetcher);
+  try {
+    expect(
+      (await opened.json("/api/tools/install", { tool: "gh" })).body,
+    ).toMatchObject({
+      kind: "already-installed",
+      tool: "gh",
+    });
+    const installed = await opened.json("/api/tools/install", {
+      tool: "wacli",
+    });
+    expect(installed.body).toMatchObject({
+      kind: "installed",
+      tool: "wacli",
+      version: "0.19.0",
+      path: join(opened.home, ".local", "bin", "wacli"),
+      onPath: true,
+    });
+  } finally {
+    await opened.close();
+  }
+});
 
 // "Update" of Settings → Tools (decision F42, addendum (3)): composio's update
 // is its curated installer at Lazurio's build, the core of `lazurio tools
 // update`; a tool without a pinned build has none.
-test.skipIf(!posix)(
-  "upgrade: Update installs Lazurio's build of composio in place; a tool without a pinned build has none",
-  async () => {
-    // Composio's installer as a stand-in: the requested build in place of
-    // the fake composio, which keeps its mode.
-    const installer = `#!/bin/sh
+test("upgrade: Update installs Lazurio's build of composio in place; a tool without a pinned build has none", async () => {
+  // Composio's installer as a stand-in: the requested build in place of
+  // the fake composio, which keeps its mode.
+  const installer = `#!/bin/sh
 set -eu
 requested="\${COMPOSIO_INSTALL_VERSION:-}"
 [ "\${COMPOSIO_GITHUB_OWNER:-}" = "Lazurio" ] || exit 3
 printf '#!/bin/sh\\necho %s\\n' "\${requested#@composio/cli@}" > "$HOME/.local/bin/composio"
 echo "Installing Composio CLI $requested"
 `;
-    const requests: string[] = [];
-    const fetcher: InstallFetch = async (url) => {
-      requests.push(url);
-      return url === composioBuild.installer
-        ? new Response(installer)
-        : new Response("", { status: 404 });
-    };
-    const opened = await session(["gh", "composio"], fetcher);
-    try {
-      const composio = async (body: Json = {}) =>
-        (
-          (await opened.json("/api/tools/status", body)).body.tools as Json[]
-        ).find((tool) => tool.name === "composio");
-      // The fake composio is 0.3.1, not the build Lazurio pins.
-      expect(await composio()).toMatchObject({
-        installed: true,
-        version: "0.3.1",
-        pinned: "0.4.3-lazurio.3",
-      });
-      expect(
-        await opened.json("/api/tools/upgrade", { tool: "gh" }),
-      ).toMatchObject({
-        status: 409,
-        body: { kind: "blocked", reason: "update-unavailable", tool: "gh" },
-      });
-      expect(requests).toEqual([]);
-      const updated = await opened.json("/api/tools/upgrade", {
+  const requests: string[] = [];
+  const fetcher: InstallFetch = async (url) => {
+    requests.push(url);
+    return url === composioBuild.installer
+      ? new Response(installer)
+      : new Response("", { status: 404 });
+  };
+  const opened = await session(["gh", "composio"], fetcher);
+  try {
+    const composio = async (body: Json = {}) =>
+      (
+        (await opened.json("/api/tools/status", body)).body.tools as Json[]
+      ).find((tool) => tool.name === "composio");
+    // The fake composio is 0.3.1, not the build Lazurio pins.
+    expect(await composio()).toMatchObject({
+      installed: true,
+      version: "0.3.1",
+      pinned: "0.4.3-lazurio.3",
+    });
+    expect(
+      await opened.json("/api/tools/upgrade", { tool: "gh" }),
+    ).toMatchObject({
+      status: 409,
+      body: { kind: "blocked", reason: "update-unavailable", tool: "gh" },
+    });
+    expect(requests).toEqual([]);
+    const updated = await opened.json("/api/tools/upgrade", {
+      tool: "composio",
+    });
+    expect(updated).toMatchObject({
+      status: 200,
+      body: {
+        kind: "tool-updated",
         tool: "composio",
-      });
-      expect(updated).toMatchObject({
-        status: 200,
-        body: {
-          kind: "tool-updated",
-          tool: "composio",
-          installer: {
-            url: composioBuild.installer,
-            version: "0.4.3-lazurio.3",
-          },
-          before: { version: "0.3.1" },
-          after: { version: "0.4.3-lazurio.3" },
-          changed: true,
+        installer: {
+          url: composioBuild.installer,
+          version: "0.4.3-lazurio.3",
         },
-      });
-      expect(requests).toEqual([composioBuild.installer]);
-      expect(await composio()).toMatchObject({
-        version: "0.4.3-lazurio.3",
-        pinned: "0.4.3-lazurio.3",
-      });
-      // An Environment still on the previous pin, Lazurio's 0.4.3-lazurio.1:
-      // not the build Lazurio pins now, and the same update brings it there.
-      // Written behind the Launchpad's back, so read anew ("Refresh status")
-      // rather than from its reading of the last minute.
-      await writeFile(
-        join(opened.home, ".local", "bin", "composio"),
-        "#!/bin/sh\necho 0.4.3-lazurio.1\n",
-        { mode: 0o755 },
-      );
-      expect(await composio({ fresh: true })).toMatchObject({
-        version: "0.4.3-lazurio.1",
-        pinned: "0.4.3-lazurio.3",
-      });
-      expect(
-        await opened.json("/api/tools/upgrade", { tool: "composio" }),
-      ).toMatchObject({
-        status: 200,
-        body: {
-          kind: "tool-updated",
-          before: { version: "0.4.3-lazurio.1" },
-          after: { version: "0.4.3-lazurio.3" },
-          changed: true,
-        },
-      });
-      expect(await composio()).toMatchObject({ version: "0.4.3-lazurio.3" });
-    } finally {
-      await opened.close();
-    }
-  },
-);
+        before: { version: "0.3.1" },
+        after: { version: "0.4.3-lazurio.3" },
+        changed: true,
+      },
+    });
+    expect(requests).toEqual([composioBuild.installer]);
+    expect(await composio()).toMatchObject({
+      version: "0.4.3-lazurio.3",
+      pinned: "0.4.3-lazurio.3",
+    });
+    // An Environment still on the previous pin, Lazurio's 0.4.3-lazurio.1:
+    // not the build Lazurio pins now, and the same update brings it there.
+    // Written behind the Launchpad's back, so read anew ("Refresh status")
+    // rather than from its reading of the last minute.
+    await writeFile(
+      join(opened.home, ".local", "bin", "composio"),
+      "#!/bin/sh\necho 0.4.3-lazurio.1\n",
+      { mode: 0o755 },
+    );
+    expect(await composio({ fresh: true })).toMatchObject({
+      version: "0.4.3-lazurio.1",
+      pinned: "0.4.3-lazurio.3",
+    });
+    expect(
+      await opened.json("/api/tools/upgrade", { tool: "composio" }),
+    ).toMatchObject({
+      status: 200,
+      body: {
+        kind: "tool-updated",
+        before: { version: "0.4.3-lazurio.1" },
+        after: { version: "0.4.3-lazurio.3" },
+        changed: true,
+      },
+    });
+    expect(await composio()).toMatchObject({ version: "0.4.3-lazurio.3" });
+  } finally {
+    await opened.close();
+  }
+});
 
 // The Launchpad keeps its tools reading a minute (tools-reading.ts, plan
 // DEV-6656): a page that loads while an update runs reads the build before
 // it, and that reading must never be answered once the update has ended.
-test.skipIf(!posix)(
-  "a tools reading made while an update runs is not answered after it",
-  async () => {
-    const installer = `#!/bin/sh
+test("a tools reading made while an update runs is not answered after it", async () => {
+  const installer = `#!/bin/sh
 set -eu
 requested="\${COMPOSIO_INSTALL_VERSION:-}"
 printf '#!/bin/sh\\necho %s\\n' "\${requested#@composio/cli@}" > "$HOME/.local/bin/composio"
 `;
-    let fetching = () => {};
-    const fetched = new Promise<void>((resolve) => {
-      fetching = resolve;
+  let fetching = () => {};
+  const fetched = new Promise<void>((resolve) => {
+    fetching = resolve;
+  });
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const fetcher: InstallFetch = async (url) => {
+    fetching();
+    await released;
+    return url === composioBuild.installer
+      ? new Response(installer)
+      : new Response("", { status: 404 });
+  };
+  const opened = await session(["gh", "composio"], fetcher);
+  try {
+    // As a page loads: with the sign-ins, never fresh.
+    const composio = async () =>
+      (
+        (await opened.json("/api/tools/status", { signIn: true })).body
+          .tools as Json[]
+      ).find((tool) => tool.name === "composio");
+    const updating = opened.json("/api/tools/upgrade", { tool: "composio" });
+    await fetched;
+    expect(await composio()).toMatchObject({ version: "0.3.1" });
+    release();
+    expect(await updating).toMatchObject({
+      status: 200,
+      body: { kind: "tool-updated", changed: true },
     });
-    let release = () => {};
-    const released = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const fetcher: InstallFetch = async (url) => {
-      fetching();
-      await released;
-      return url === composioBuild.installer
-        ? new Response(installer)
-        : new Response("", { status: 404 });
-    };
-    const opened = await session(["gh", "composio"], fetcher);
-    try {
-      // As a page loads: with the sign-ins, never fresh.
-      const composio = async () =>
-        (
-          (await opened.json("/api/tools/status", { signIn: true })).body
-            .tools as Json[]
-        ).find((tool) => tool.name === "composio");
-      const updating = opened.json("/api/tools/upgrade", { tool: "composio" });
-      await fetched;
-      expect(await composio()).toMatchObject({ version: "0.3.1" });
-      release();
-      expect(await updating).toMatchObject({
-        status: 200,
-        body: { kind: "tool-updated", changed: true },
-      });
-      expect(await composio()).toMatchObject({ version: "0.4.3-lazurio.3" });
-    } finally {
-      release();
-      await opened.close();
-    }
-  },
-);
+    expect(await composio()).toMatchObject({ version: "0.4.3-lazurio.3" });
+  } finally {
+    release();
+    await opened.close();
+  }
+});

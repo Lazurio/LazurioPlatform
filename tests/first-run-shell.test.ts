@@ -45,7 +45,6 @@ import { freePort } from "./fixtures/ports";
 // `prepare-content` for "Vyřešit v Chatu", `GET /api/ai`, and in Settings →
 // Nástroje the plain sentences and the switch turned on after a sign-in.
 
-const posixTest = test.skipIf(process.platform === "win32");
 const cs = messages("cs");
 const en = messages("en");
 const shellCs = shellMessages("cs");
@@ -593,101 +592,93 @@ async function knownSetup(app: Awaited<ReturnType<typeof hosted>>) {
   return undefined;
 }
 
-posixTest(
-  "hosted: the shell document says what is missing from the real content routes; with a stopped job, what stopped",
-  async () => {
-    // No stub: the Launchpad's own content routes (src/content) answer. A
-    // work Environment's content is the Organization of its handover, and
-    // it is not here yet.
-    const without = await hosted();
-    try {
-      expect(await knownSetup(without)).toEqual({
-        ai: "missing",
-        github: "missing",
-        content: "missing",
-        item: { kind: "organization", name: "example", login: "example" },
-      });
-    } finally {
-      await without.close();
-    }
-    const stopped = await hosted(stub(listAnswer, failedAnswer));
-    try {
-      expect(await knownSetup(stopped)).toEqual({
-        ai: "missing",
-        github: "missing",
-        content: "failed",
-        item: { kind: "organization", name: "Example", login: "example-org" },
-      });
-    } finally {
-      await stopped.close();
-    }
-  },
-  30_000,
-);
+test("hosted: the shell document says what is missing from the real content routes; with a stopped job, what stopped", async () => {
+  // No stub: the Launchpad's own content routes (src/content) answer. A
+  // work Environment's content is the Organization of its handover, and
+  // it is not here yet.
+  const without = await hosted();
+  try {
+    expect(await knownSetup(without)).toEqual({
+      ai: "missing",
+      github: "missing",
+      content: "missing",
+      item: { kind: "organization", name: "example", login: "example" },
+    });
+  } finally {
+    await without.close();
+  }
+  const stopped = await hosted(stub(listAnswer, failedAnswer));
+  try {
+    expect(await knownSetup(stopped)).toEqual({
+      ai: "missing",
+      github: "missing",
+      content: "failed",
+      item: { kind: "organization", name: "Example", login: "example-org" },
+    });
+  } finally {
+    await stopped.close();
+  }
+}, 30_000);
 
-posixTest(
-  "hosted: prepare-content behind the admission, for the content that stopped, the same 404 otherwise",
-  async () => {
-    const app = await hosted(stub(listAnswer, failedAnswer));
-    try {
-      const { base, host, valid, folder } = app;
-      const path = `${base}/.lazurio/prompts/prepare-content?org=example-org`;
-      expect((await fetch(path, { headers: { host } })).status).toBe(401);
-      const answer = await fetch(path, { headers: valid });
-      expect(answer.status).toBe(200);
-      expect(answer.headers.get("cache-control")).toBe("no-store");
-      const document = (await answer.json()) as Record<string, string>;
-      expect(document.schema).toBe("lazurio.prompt.v1");
-      expect(document.id).toBe("prepare-content");
-      // The Lazurio Folder's root: the Organization is not here yet.
-      expect(document.cwd).toBe(folder);
-      // It names the kind of this Environment, as the page does (F28's
-      // addendum of 2026-10-18).
-      expect(document.text?.split("\n").slice(0, 2)).toEqual([
-        "Příprava Organizace Example (GitHub example-org) v tomto Pracovním Prostředí se zastavila u kroku „Stahuji Organizaci“:",
-        "git clone failed: Permission denied (publickey)",
+test("hosted: prepare-content behind the admission, for the content that stopped, the same 404 otherwise", async () => {
+  const app = await hosted(stub(listAnswer, failedAnswer));
+  try {
+    const { base, host, valid, folder } = app;
+    const path = `${base}/.lazurio/prompts/prepare-content?org=example-org`;
+    expect((await fetch(path, { headers: { host } })).status).toBe(401);
+    const answer = await fetch(path, { headers: valid });
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    const document = (await answer.json()) as Record<string, string>;
+    expect(document.schema).toBe("lazurio.prompt.v1");
+    expect(document.id).toBe("prepare-content");
+    // The Lazurio Folder's root: the Organization is not here yet.
+    expect(document.cwd).toBe(folder);
+    // It names the kind of this Environment, as the page does (F28's
+    // addendum of 2026-10-18).
+    expect(document.text?.split("\n").slice(0, 2)).toEqual([
+      "Příprava Organizace Example (GitHub example-org) v tomto Pracovním Prostředí se zastavila u kroku „Stahuji Organizaci“:",
+      "git clone failed: Permission denied (publickey)",
+    ]);
+    expect(document.text).toContain(
+      "`lazurio organization install example-org`",
+    );
+    // Without the login (a later fork that needs none): the same prompt.
+    const bare = await fetch(`${base}/.lazurio/prompts/prepare-content`, {
+      headers: valid,
+    });
+    expect(bare.status).toBe(200);
+    for (const other of [
+      "/.lazurio/prompts/prepare-content?org=someone-else",
+      "/.lazurio/prompts/prepare-content?org=-x",
+      "/.lazurio/prompts/prepare-content?org=example-org&text=hello",
+      "/.lazurio/prompts/prepare-content?org=example-org&org=example-org",
+    ]) {
+      const refused = await fetch(`${base}${other}`, { headers: valid });
+      expect([other, refused.status, await refused.json()]).toEqual([
+        other,
+        404,
+        { error: "not-found" },
       ]);
-      expect(document.text).toContain(
-        "`lazurio organization install example-org`",
+    }
+  } finally {
+    await app.close();
+  }
+  // Nothing stopped, by a stub or by the real routes before any job:
+  // nothing to resolve.
+  for (const reader of [stub(listAnswer, null), undefined]) {
+    const quiet = await hosted(reader);
+    try {
+      const refused = await fetch(
+        `${quiet.base}/.lazurio/prompts/prepare-content?org=example-org`,
+        { headers: quiet.valid },
       );
-      // Without the login (a later fork that needs none): the same prompt.
-      const bare = await fetch(`${base}/.lazurio/prompts/prepare-content`, {
-        headers: valid,
-      });
-      expect(bare.status).toBe(200);
-      for (const other of [
-        "/.lazurio/prompts/prepare-content?org=someone-else",
-        "/.lazurio/prompts/prepare-content?org=-x",
-        "/.lazurio/prompts/prepare-content?org=example-org&text=hello",
-        "/.lazurio/prompts/prepare-content?org=example-org&org=example-org",
-      ]) {
-        const refused = await fetch(`${base}${other}`, { headers: valid });
-        expect([other, refused.status, await refused.json()]).toEqual([
-          other,
-          404,
-          { error: "not-found" },
-        ]);
-      }
+      expect(refused.status).toBe(404);
     } finally {
-      await app.close();
+      await quiet.close();
     }
-    // Nothing stopped, by a stub or by the real routes before any job:
-    // nothing to resolve.
-    for (const reader of [stub(listAnswer, null), undefined]) {
-      const quiet = await hosted(reader);
-      try {
-        const refused = await fetch(
-          `${quiet.base}/.lazurio/prompts/prepare-content?org=example-org`,
-          { headers: quiet.valid },
-        );
-        expect(refused.status).toBe(404);
-      } finally {
-        await quiet.close();
-      }
-    }
-  },
-  60_000,
-);
+  }
+}, 60_000);
 
 const tool = (overrides: Partial<ToolOverview>): ToolOverview => ({
   name: "composio",

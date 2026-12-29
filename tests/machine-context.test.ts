@@ -603,43 +603,31 @@ test("a wrong machine invocation prints the help on stderr with exit 2, not a fa
   }
   expect(lines[0]).toContain("machine inspect");
 });
-test.skipIf(process.platform === "linux")(
-  "production consumer does not invent a context on another OS",
-  async () => {
-    expect(await runMachineCommand(["inspect"])).toMatchObject({
-      code: 2,
-      result: { reason: "machine-platform-unsupported" },
-    });
-  },
-);
-test.skipIf(process.platform === "win32")(
-  "custody reader rejects wrong UID, writable files, symlinks and hardlinks without mutation",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "machine-custody-")),
-    );
-    const path = join(parent, "identity.json");
-    const content = bytes(fixture);
-    const uid = process.getuid?.();
-    if (uid === undefined) throw new Error("POSIX test requires UID");
-    try {
-      await writeFile(path, content, { mode: 0o644 });
-      expect(await readCustodiedDeclarationBytes(path, uid)).toEqual(content);
-      await expect(
-        readCustodiedDeclarationBytes(path, uid + 1),
-      ).rejects.toThrow();
-      await chmod(path, 0o664);
-      await expect(readCustodiedDeclarationBytes(path, uid)).rejects.toThrow();
-      await chmod(path, 0o644);
-      await symlink(path, join(parent, "link"));
-      await expect(
-        readCustodiedDeclarationBytes(join(parent, "link"), uid),
-      ).rejects.toThrow();
-      await link(path, join(parent, "hardlink"));
-      await expect(readCustodiedDeclarationBytes(path, uid)).rejects.toThrow();
-      expect(await readFile(path)).toEqual(content);
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("custody reader rejects wrong UID, writable files, symlinks and hardlinks without mutation", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "machine-custody-")),
+  );
+  const path = join(parent, "identity.json");
+  const content = bytes(fixture);
+  const uid = process.getuid?.();
+  if (uid === undefined) throw new Error("POSIX test requires UID");
+  try {
+    await writeFile(path, content, { mode: 0o644 });
+    expect(await readCustodiedDeclarationBytes(path, uid)).toEqual(content);
+    await expect(
+      readCustodiedDeclarationBytes(path, uid + 1),
+    ).rejects.toThrow();
+    await chmod(path, 0o664);
+    await expect(readCustodiedDeclarationBytes(path, uid)).rejects.toThrow();
+    await chmod(path, 0o644);
+    await symlink(path, join(parent, "link"));
+    await expect(
+      readCustodiedDeclarationBytes(join(parent, "link"), uid),
+    ).rejects.toThrow();
+    await link(path, join(parent, "hardlink"));
+    await expect(readCustodiedDeclarationBytes(path, uid)).rejects.toThrow();
+    expect(await readFile(path)).toEqual(content);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});

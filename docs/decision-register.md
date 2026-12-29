@@ -43,7 +43,7 @@ on, and only the operational details stay internal.
 
 ## Recording a decision
 
-A new decision takes the next free number, **0267**, by a pull request to this
+A new decision takes the next free number, **0268**, by a pull request to this
 file. Check `main` again before the merge, because a parallel pull request may
 take the same number, and fix a collision by renumbering before the merge. An
 amendment is folded into the entry with its date. An internal decision gets a
@@ -614,10 +614,14 @@ Until the Lazurio account in the Dashboard controls which GitHub account belongs
 
 ### 0161 — Remote Environment baseline versus the user's own tools; a rollout repairs, it does not hold back
 
-- **Status:** in force (the Organization's tools of 2026-11-15 are decided, not yet deployed) · **Applies to:** GEN4 · **Decided:** 2026-09-26 (amended 2026-09-28, 2026-10-24, 2026-10-30 and 2026-11-15, by 0166 and by 0266 on 2026-12-29) · **GEN4 counterpart:** F17
-- **Related:** 0144, 0164, 0166, 0171, 0194, 0266, F13, F14, F73
+- **Status:** in force (the Organization's tools of 2026-11-15 are decided, not yet deployed) · **Applies to:** GEN4 · **Decided:** 2026-09-26 (amended 2026-09-28, 2026-10-24, 2026-10-30 and 2026-11-15, by 0166 and by 0266 and 0267 on 2026-12-29) · **GEN4 counterpart:** F17
+- **Related:** 0144, 0164, 0166, 0171, 0194, 0266, 0267, F13, F14, F73
 
 The hosting baseline of a Remote Environment is what Lazurio Machines delivers under 0144 and what its pin holds even after the user breaks everything else: system, accounts and sudo, network and Headscale, the gateway with certificates and admission, the entry units (Launchpad and T3 Code), a working Lazurio of at least the pinned version, and the first installation of the user's tools in the standard path. The user's tools (Codex, Claude Code, `gh`, Node, npm, Bun and any other on their `PATH` and in their home) belong to the user, who updates them with the official installers; a rollout never downgrades or overwrites them, readback reports their versions as facts, no second rescue copy exists, and an agent updates them only on the user's explicit instruction in the thread, while a Bun that an application pins is that application's runtime rather than a user tool (0171). A tool's standard path is the first executable of its name in `~/.local/bin` on the user's `PATH`, linked or wrapped there from the installer's own home, with Lazurio itself in `~/.local/share/lazurio/` behind `~/.local/bin/lazurio`; system tools belong to the operating system, and T3 Code runs on the Node runtime of its own service. When the user breaks the environment so that agents stop working, a rollout restores only the baseline and reinstalls only missing or broken user tools into the same path with their official installer, never touching configuration, sign-ins or history; it starts no AI agent itself, and the rest is repaired by the rolling-out agent on its user's instruction, with the readback as its brief. Lazurio has one updater, `lazurio update`, which the user runs in their Environment without a rollout; the hosting pin is a minimum that a rollout raises a Machine to and never lowers, and a newer version is a fact, not drift. After activating a new version, `lazurio update` refreshes the generated Folder files by itself, from the command line as from the Launchpad's Update button, and never shows that refresh to the user. One kind of tool is the Organization's rather than only the user's: on an Organization's Environments, a tool the Organization declares in its settings (0194) with a minimum version is installed, or raised to that minimum, by `lazurio update` without asking, because the Organization Admin's approval of the declaration is the consent; it goes through the tool's official installer into the standard path, never lowers a version and never replaces a tool installed another way, and every tool it could not provide is reported. How a tool is installed is Lazurio's catalog's, never the manifest's (F73).
+
+**Bun (2026-12-29, 0267, decided, not yet deployed).** `lazurio update` is to move the
+Environment's Bun together with Lazurio, without asking the user. The user's other
+tools keep waiting for their consent.
 
 ### 0162 — Integrations: applications connected to an Environment, one path each
 
@@ -702,8 +706,8 @@ Agents, application texts, human-readable command output and generated instructi
 
 ### 0171 — Lazurio Module Standard
 
-- **Status:** in force; in GEN4 the restart backoff and the refusal `module-nonconformant` are not implemented, and the generations and readiness of 0249 are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-09-30 (amended 2026-10-13, 2026-10-24, 2026-10-28 and 2026-11-05, by 0195 and by 0225 on 2026-11-01, by 0249 on 2026-11-17, terms by 0265 on 2026-12-27, CI on 2026-12-29) · **GEN4 counterpart:** F34
-- **Related:** 0026, 0041, 0161, 0173, 0174, 0195, 0225, 0249, 0265, F25, F26, F52, F62
+- **Status:** in force; in GEN4 the restart backoff and the refusal `module-nonconformant` are not implemented, and the generations and readiness of 0249 are decided, not yet deployed · **Applies to:** GEN3 and GEN4 · **Decided:** 2026-09-30 (amended 2026-10-13, 2026-10-24, 2026-10-28 and 2026-11-05, by 0195 and by 0225 on 2026-11-01, by 0249 on 2026-11-17, terms by 0265 on 2026-12-27, CI and Bun (0267) on 2026-12-29) · **GEN4 counterpart:** F34
+- **Related:** 0026, 0041, 0161, 0173, 0174, 0195, 0225, 0249, 0265, 0267, F25, F26, F52, F62
 
 The Launchpad implements no workarounds for deviating modules; all modules and Organizations converge on one maintainable standard, whose full text and authority is `docs/module-standard.md` in Lazurio Platform since 0225, together with its Organization contract: TypeScript strict, a single-process start, a declared preparation, a closed runtime environment, the repository boundary, disjoint port pools and the canonical Organization manifest. The stack is Vite, React and TypeScript for interface and data applications, Astro for websites and knowledge bases and Bun for services, with `@lazurio/module-kit` as the only runtime library of a module and Python modules through `uv` under the same contract. The Launchpad prepares before start, runs a closed environment, supervises with a bounded backoff (1 s, 5 s, 30 s, then `failed`) and treats an occupied port as the module's error; opening a module from `main` runs its built version while a worktree preview runs `dev` (0195), and after the cutover a non-conforming module is refused as `module-nonconformant`. A module keeps at most two App generations, `lazurio module setup` (checks `MS-01` to `MS-14`) and the doctor check conformance, and a person's own module is created with `lazurio module create personalspace/<slug>` as a private repository on their own account; module generation moves into the Platform as the single generator, and the Root's scaffold stays the generator of the Organization shape until that shape has moved too. The Bun an application pins exactly in `package.json#packageManager` is that application's runtime: Lazurio uses the user's Bun when it matches, otherwise a verified copy from its runtime cache or the official npm distribution with its integrity checked, never silently another version, and an Organization's Henry may converge pins up to Lazurio's default version and merge patch and minor bumps itself on green CI with a fresh independent approval, while a major bump goes to the Organization's Owner. Since 2026-11-05 an App with an interface for people offers its main actions to agents as WebMCP tools in its page, through the same server API as the interface and never completing a publication on its own (`MS-15`). Since 0249 the standard names five generations by where a Module's data are, V0 (no app) to V4 (a database in Server Services), and is the rule every Module with an app is brought to so that it can be deployed as an Application; the criteria a Module meets to pass the check that it is ready as an Application are to be defined in the standard together with that check, and until they are, no Module is presented as ready by them.
 
@@ -713,6 +717,10 @@ where the Environment runs (0266). This ends the requirement for Windows
 and macOS jobs and Windows path checks. A project that ships software for
 people's computers or phones chooses and maintains its own checks for those
 systems. Existing workflows change in their own repositories.
+
+**Bun (2026-12-29, 0267, decided, not yet deployed).** In an Environment every App is to
+run on the Environment's Bun. `packageManager` is to name the Bun of a release, and Henry
+no longer converges it.
 
 ### 0172 — Agents work with full access; the Environment is the boundary
 
@@ -2245,3 +2253,26 @@ The conversion of customers' Organizations, step 6 and step 7 each wait for a se
 **What it amends.** It supersedes 0219 and amends 0161, 0164, 0165, 0167, 0182, 0188, 0193, 0201, 0207, 0225, 0233 and 0240, and F16, F20 and F28. It supersedes F6. Wherever an earlier entry still speaks of Lazurio, an Environment or a Work Environment on a person's computer, this decision holds.
 
 **What runs today.** Environments run on Linux servers. Lazurio is built, checked, released and installed only on Linux; earlier releases also carry a macOS build. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.
+
+### 0267 — One current Bun in every Environment; a production version keeps the Bun it was released with
+
+- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-12-29
+- **Related:** 0161, 0171, 0249, 0265, F62, F69
+
+Bun releases often and its security fixes matter, so everyone who develops with Lazurio is to work on the current version. Until now each Application named its own exact Bun. The versions aged one repository at a time, and somebody would have had to move them by hand in every Organization.
+
+**The current version** is the one Lazurio carries. The target is the newest stable Bun, with a tolerance of seven days, so that a release does not have to wait for a Bun that has just come out. A Lazurio release is refused when a newer stable Bun has been out for more than seven days, or when its own Bun is affected by an advisory rated high or critical. In either case it goes out only when its pull request says why it may.
+
+**A development version** (DEV and STAGING in 0249) runs on the Bun of its Environment. An Environment has one Bun, and `lazurio update` moves it together with Lazurio, without asking the user. `packageManager` in the repository does not choose it. What stops working is repaired by the agents who work on that Application.
+
+**A production version** (PROD) is built and started with the Bun that `packageManager` names in its released commit. The Application host keeps several versions side by side. An update of the host changes the Bun of no production version, and a return to an earlier release brings back its Bun too. A version the host does not have, it takes from Bun's official release and verifies. It does not wait for an update of the host.
+
+**A release names the version it was tried on.** A change to an Application sets `packageManager` to the Bun of the Environment it was made in, and Lazurio's check reports a difference. The Repository Maintainer releases once the development version works. Nobody opens a pull request or gets a task only because a new Bun came out.
+
+**A person gets a task** only when a production version runs on a Bun affected by an advisory rated high or critical. The issue goes to the Application's Repository Maintainer, and to the Organization Admin when it has none.
+
+**When the host starts to follow this,** it records for every production version the Bun it runs on that day and keeps it until the next release. The `packageManager` of those releases was never used on the host and may name an older version.
+
+**What it amends.** 0161: Bun no longer waits for the user's consent. 0171 and F62: `packageManager` names the Bun of a release, not of an Environment, and Henry no longer converges it. F69: Bun is no part of a stack profile, and a new Application starts with the Bun Lazurio carries.
+
+**What runs today.** In an Environment every App runs on exactly the Bun it pins (F62), and an agent updates the Environment's own Bun only with the user's consent. The Application host has one Bun for all production versions and replaces it when the host is updated. A production version then starts on the new one at its next restart, without a new build and without its release. The product owner decided this on 2026-12-29; the literal wording is in this decision's pull request.

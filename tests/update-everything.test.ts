@@ -269,12 +269,9 @@ test("content waits for another content operation a while, then says it was busy
 // installer as a fake that lays out, for each version, a program reporting
 // it, or refuses as told. The user's Bun is the one running these tests. No
 // network.
-const supported = ["darwin", "linux"].includes(process.platform);
-const posixTest = test.skipIf(!supported);
 let scratch = "";
 beforeAll(async () => {
-  if (supported)
-    scratch = await realpath(await mkdtemp(join(tmpdir(), "update-tools-")));
+  scratch = await realpath(await mkdtemp(join(tmpdir(), "update-tools-")));
 });
 afterAll(async () => {
   if (scratch) await rm(scratch, { recursive: true, force: true });
@@ -347,247 +344,232 @@ const runWith = (
     product: async () => current,
   });
 
-posixTest(
-  "tools come after content and before any build: the Bun a moved module's apps pin and the cache does not hold is fetched before the build that needs it",
-  async () => {
-    const { resolve, asked } = await runtimes("before-build");
-    const order: string[] = [];
-    const checkouts: unknown[] = [];
-    const seen: UpdateLine[][] = [];
-    const items = await updateEverything(
-      {
-        content: async () => ({
-          kind: "content-sync",
-          at,
-          organizations: ["Alpha"],
-          entries: [
-            entry(".", { result: "fast-forwarded", to: "c".repeat(40) }),
-            moved,
-            entry("workspace/site/db", {
-              kind: "data",
-              result: "fast-forwarded",
-              to: "d".repeat(40),
-            }),
-            entry("workspace/docs"),
-          ],
-        }),
-        tools: {
-          pins: async (moving) => {
-            checkouts.push(moving);
-            order.push("tools");
-            return readable(["bun@1.4.99", "bun@1.4.99"]);
-          },
-          resolve,
-        },
-        builds: async () => {
-          // What the installer was asked for by the time the build starts.
-          order.push(`builds after [${asked.join(", ")}]`);
-          return [built()];
-        },
-        product: async () => current,
-      },
-      (lines) => seen.push([...lines]),
-    );
-    // Only the module checkouts this run fast-forwarded: not the root, a
-    // data mount or a module that was current.
-    expect(checkouts).toEqual([
-      [
-        {
-          organization: "Alpha",
-          root: "organizations/alpha",
-          path: "workspace/site",
-        },
-      ],
-    ]);
-    expect(order).toEqual(["tools", "builds after [1.4.99]"]);
-    expect(asked).toEqual(["1.4.99"]);
-    expect(items.map((item) => item.part)).toEqual([
-      "content",
-      "content",
-      "content",
-      "content",
-      "tools",
-      "build",
-      "product",
-    ]);
-    expect(toolsOf(items)).toEqual([
-      { part: "tools", packageManager: "bun@1.4.99", result: "fetched" },
-    ]);
-    // The pin's line: under way, then its answer.
-    expect([
-      ...new Set(
-        seen.flatMap((lines) =>
-          lines.flatMap((line) =>
-            line.part === "tools" && "packageManager" in line
-              ? ["step" in line ? line.step : line.result]
-              : [],
-          ),
-        ),
-      ),
-    ]).toEqual(["fetching", "fetched"]);
-    // The next run finds it in the cache and fetches nothing.
-    expect(toolsOf(await runWith(["bun@1.4.99"], resolve))).toEqual([
-      { part: "tools", packageManager: "bun@1.4.99", result: "cached" },
-    ]);
-    expect(asked).toEqual(["1.4.99"]);
-    // Nothing moved: no pins are read and nothing is resolved.
-    let read = false;
-    const still = await updateEverything({
+test("tools come after content and before any build: the Bun a moved module's apps pin and the cache does not hold is fetched before the build that needs it", async () => {
+  const { resolve, asked } = await runtimes("before-build");
+  const order: string[] = [];
+  const checkouts: unknown[] = [];
+  const seen: UpdateLine[][] = [];
+  const items = await updateEverything(
+    {
       content: async () => ({
         kind: "content-sync",
         at,
         organizations: ["Alpha"],
-        entries: [entry("."), entry("workspace/site")],
+        entries: [
+          entry(".", { result: "fast-forwarded", to: "c".repeat(40) }),
+          moved,
+          entry("workspace/site/db", {
+            kind: "data",
+            result: "fast-forwarded",
+            to: "d".repeat(40),
+          }),
+          entry("workspace/docs"),
+        ],
       }),
       tools: {
-        pins: async () => {
-          read = true;
-          return readable(["bun@1.4.98"]);
+        pins: async (moving) => {
+          checkouts.push(moving);
+          order.push("tools");
+          return readable(["bun@1.4.99", "bun@1.4.99"]);
         },
-        resolve: unasked,
+        resolve,
       },
-      builds: async () => [],
-      product: async () => current,
-    });
-    expect(read).toBe(false);
-    expect(toolsOf(still)).toEqual([]);
-  },
-);
-
-posixTest(
-  "offline: the first runtime-unavailable ends the pre-warm for the run; after it each pin is only looked up without the network, cached when the user's Bun or the cache has it, otherwise not fetched",
-  async () => {
-    let offline = false;
-    const { resolve, asked } = await runtimes("offline", () =>
-      offline ? "runtime-unavailable" : undefined,
-    );
-    // An earlier run fetched 1.4.96.
-    await runWith(["bun@1.4.96"], resolve);
-    expect(asked).toEqual(["1.4.96"]);
-    offline = true;
-    const items = await runWith(
-      ["bun@1.4.98", "bun@1.4.96", "bun@1.4.99", `bun@${Bun.version}`],
-      resolve,
-    );
-    // One attempt at the registry in this run, none after it.
-    expect(asked).toEqual(["1.4.96", "1.4.98"]);
-    expect(toolsOf(items)).toEqual([
-      {
-        part: "tools",
-        packageManager: "bun@1.4.98",
-        result: "refused",
-        reason: "runtime-unavailable",
-      },
-      { part: "tools", packageManager: "bun@1.4.96", result: "cached" },
-      {
-        part: "tools",
-        packageManager: "bun@1.4.99",
-        result: "not-fetched",
-        reason: "runtime-unavailable",
-      },
-      {
-        part: "tools",
-        packageManager: `bun@${Bun.version}`,
-        result: "cached",
-      },
-    ]);
-    // The rest of the run goes on.
-    expect(items.at(-1)).toEqual(current);
-  },
-);
-
-posixTest(
-  "one run, one answer about the network: after runtime-unavailable the builds of that run are told the registry does not answer; no other refusal tells them, and the next run asks again",
-  async () => {
-    let refuse: RuntimeReason | undefined = "runtime-unavailable";
-    const { resolve } = await runtimes("one-answer", () => refuse);
-    const heard: boolean[] = [];
-    await runWith(["bun@1.4.98"], resolve, heard);
-    expect(heard).toEqual([true]);
-    // Held for that run only: the next one asks the registry again.
-    refuse = undefined;
-    await runWith(["bun@1.4.98"], resolve, heard);
-    expect(heard).toEqual([true, false]);
-    // Only runtime-unavailable: a full disk is not an answer about the
-    // network.
-    refuse = "runtime-disk-full";
-    await runWith(["bun@1.4.97"], resolve, heard);
-    expect(heard).toEqual([true, false, false]);
-    // Nothing moved, no pre-warm: no answer, the builds ask themselves.
-    await updateEverything({
-      content: async () => ({
-        kind: "content-sync",
-        at,
-        organizations: ["Alpha"],
-        entries: [entry("workspace/site")],
-      }),
-      tools: { pins: async () => readable(["bun@1.4.95"]), resolve },
-      builds: async (_progress, run) => {
-        heard.push(run.registryUnavailable);
-        return [];
+      builds: async () => {
+        // What the installer was asked for by the time the build starts.
+        order.push(`builds after [${asked.join(", ")}]`);
+        return [built()];
       },
       product: async () => current,
-    });
-    expect(heard).toEqual([true, false, false, false]);
-  },
-);
+    },
+    (lines) => seen.push([...lines]),
+  );
+  // Only the module checkouts this run fast-forwarded: not the root, a
+  // data mount or a module that was current.
+  expect(checkouts).toEqual([
+    [
+      {
+        organization: "Alpha",
+        root: "organizations/alpha",
+        path: "workspace/site",
+      },
+    ],
+  ]);
+  expect(order).toEqual(["tools", "builds after [1.4.99]"]);
+  expect(asked).toEqual(["1.4.99"]);
+  expect(items.map((item) => item.part)).toEqual([
+    "content",
+    "content",
+    "content",
+    "content",
+    "tools",
+    "build",
+    "product",
+  ]);
+  expect(toolsOf(items)).toEqual([
+    { part: "tools", packageManager: "bun@1.4.99", result: "fetched" },
+  ]);
+  // The pin's line: under way, then its answer.
+  expect([
+    ...new Set(
+      seen.flatMap((lines) =>
+        lines.flatMap((line) =>
+          line.part === "tools" && "packageManager" in line
+            ? ["step" in line ? line.step : line.result]
+            : [],
+        ),
+      ),
+    ),
+  ]).toEqual(["fetching", "fetched"]);
+  // The next run finds it in the cache and fetches nothing.
+  expect(toolsOf(await runWith(["bun@1.4.99"], resolve))).toEqual([
+    { part: "tools", packageManager: "bun@1.4.99", result: "cached" },
+  ]);
+  expect(asked).toEqual(["1.4.99"]);
+  // Nothing moved: no pins are read and nothing is resolved.
+  let read = false;
+  const still = await updateEverything({
+    content: async () => ({
+      kind: "content-sync",
+      at,
+      organizations: ["Alpha"],
+      entries: [entry("."), entry("workspace/site")],
+    }),
+    tools: {
+      pins: async () => {
+        read = true;
+        return readable(["bun@1.4.98"]);
+      },
+      resolve: unasked,
+    },
+    builds: async () => [],
+    product: async () => current,
+  });
+  expect(read).toBe(false);
+  expect(toolsOf(still)).toEqual([]);
+});
 
-posixTest(
-  "every other refusal is an item with its reason and the pre-warm goes on; a download that did not verify is a warning",
-  async () => {
-    const { resolve, asked } = await runtimes("refusals", (version) =>
-      version === "1.4.96"
-        ? "runtime-integrity-failed"
-        : version === "1.4.97"
-          ? "runtime-version-unknown"
-          : version === "1.4.98"
-            ? "runtime-disk-full"
-            : undefined,
-    );
-    const items = await runWith(
-      ["bun@1.4.96", "bun@1.4.97", "bun@1.4.98", "bun@1.4.99"],
-      resolve,
-    );
-    expect(asked).toEqual(["1.4.96", "1.4.97", "1.4.98", "1.4.99"]);
-    expect(toolsOf(items)).toEqual([
-      {
-        part: "tools",
-        packageManager: "bun@1.4.96",
-        result: "refused",
-        reason: "runtime-integrity-failed",
-        warning: true,
-      },
-      {
-        part: "tools",
-        packageManager: "bun@1.4.97",
-        result: "refused",
-        reason: "runtime-version-unknown",
-      },
-      {
-        part: "tools",
-        packageManager: "bun@1.4.98",
-        result: "refused",
-        reason: "runtime-disk-full",
-      },
-      { part: "tools", packageManager: "bun@1.4.99", result: "fetched" },
-    ]);
-  },
-);
+test("offline: the first runtime-unavailable ends the pre-warm for the run; after it each pin is only looked up without the network, cached when the user's Bun or the cache has it, otherwise not fetched", async () => {
+  let offline = false;
+  const { resolve, asked } = await runtimes("offline", () =>
+    offline ? "runtime-unavailable" : undefined,
+  );
+  // An earlier run fetched 1.4.96.
+  await runWith(["bun@1.4.96"], resolve);
+  expect(asked).toEqual(["1.4.96"]);
+  offline = true;
+  const items = await runWith(
+    ["bun@1.4.98", "bun@1.4.96", "bun@1.4.99", `bun@${Bun.version}`],
+    resolve,
+  );
+  // One attempt at the registry in this run, none after it.
+  expect(asked).toEqual(["1.4.96", "1.4.98"]);
+  expect(toolsOf(items)).toEqual([
+    {
+      part: "tools",
+      packageManager: "bun@1.4.98",
+      result: "refused",
+      reason: "runtime-unavailable",
+    },
+    { part: "tools", packageManager: "bun@1.4.96", result: "cached" },
+    {
+      part: "tools",
+      packageManager: "bun@1.4.99",
+      result: "not-fetched",
+      reason: "runtime-unavailable",
+    },
+    {
+      part: "tools",
+      packageManager: `bun@${Bun.version}`,
+      result: "cached",
+    },
+  ]);
+  // The rest of the run goes on.
+  expect(items.at(-1)).toEqual(current);
+});
 
-posixTest(
-  "the user's own Bun is not fetched: a pin of exactly that version is there already",
-  async () => {
-    const { resolve, asked } = await runtimes("user-bun");
-    expect(toolsOf(await runWith([`bun@${Bun.version}`], resolve))).toEqual([
-      {
-        part: "tools",
-        packageManager: `bun@${Bun.version}`,
-        result: "cached",
-      },
-    ]);
-    expect(asked).toEqual([]);
-  },
-);
+test("one run, one answer about the network: after runtime-unavailable the builds of that run are told the registry does not answer; no other refusal tells them, and the next run asks again", async () => {
+  let refuse: RuntimeReason | undefined = "runtime-unavailable";
+  const { resolve } = await runtimes("one-answer", () => refuse);
+  const heard: boolean[] = [];
+  await runWith(["bun@1.4.98"], resolve, heard);
+  expect(heard).toEqual([true]);
+  // Held for that run only: the next one asks the registry again.
+  refuse = undefined;
+  await runWith(["bun@1.4.98"], resolve, heard);
+  expect(heard).toEqual([true, false]);
+  // Only runtime-unavailable: a full disk is not an answer about the
+  // network.
+  refuse = "runtime-disk-full";
+  await runWith(["bun@1.4.97"], resolve, heard);
+  expect(heard).toEqual([true, false, false]);
+  // Nothing moved, no pre-warm: no answer, the builds ask themselves.
+  await updateEverything({
+    content: async () => ({
+      kind: "content-sync",
+      at,
+      organizations: ["Alpha"],
+      entries: [entry("workspace/site")],
+    }),
+    tools: { pins: async () => readable(["bun@1.4.95"]), resolve },
+    builds: async (_progress, run) => {
+      heard.push(run.registryUnavailable);
+      return [];
+    },
+    product: async () => current,
+  });
+  expect(heard).toEqual([true, false, false, false]);
+});
+
+test("every other refusal is an item with its reason and the pre-warm goes on; a download that did not verify is a warning", async () => {
+  const { resolve, asked } = await runtimes("refusals", (version) =>
+    version === "1.4.96"
+      ? "runtime-integrity-failed"
+      : version === "1.4.97"
+        ? "runtime-version-unknown"
+        : version === "1.4.98"
+          ? "runtime-disk-full"
+          : undefined,
+  );
+  const items = await runWith(
+    ["bun@1.4.96", "bun@1.4.97", "bun@1.4.98", "bun@1.4.99"],
+    resolve,
+  );
+  expect(asked).toEqual(["1.4.96", "1.4.97", "1.4.98", "1.4.99"]);
+  expect(toolsOf(items)).toEqual([
+    {
+      part: "tools",
+      packageManager: "bun@1.4.96",
+      result: "refused",
+      reason: "runtime-integrity-failed",
+      warning: true,
+    },
+    {
+      part: "tools",
+      packageManager: "bun@1.4.97",
+      result: "refused",
+      reason: "runtime-version-unknown",
+    },
+    {
+      part: "tools",
+      packageManager: "bun@1.4.98",
+      result: "refused",
+      reason: "runtime-disk-full",
+    },
+    { part: "tools", packageManager: "bun@1.4.99", result: "fetched" },
+  ]);
+});
+
+test("the user's own Bun is not fetched: a pin of exactly that version is there already", async () => {
+  const { resolve, asked } = await runtimes("user-bun");
+  expect(toolsOf(await runWith([`bun@${Bun.version}`], resolve))).toEqual([
+    {
+      part: "tools",
+      packageManager: `bun@${Bun.version}`,
+      result: "cached",
+    },
+  ]);
+  expect(asked).toEqual([]);
+});
 
 test("the update never fails because of tools: pins that cannot be read and a resolver that throws are items, and builds and Lazurio run either way", async () => {
   const builds: string[] = [];

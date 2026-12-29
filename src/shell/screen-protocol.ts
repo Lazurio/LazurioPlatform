@@ -99,6 +99,10 @@ export const stepPagePaths: readonly string[] = stepNames.map(stepPagePath);
 export const stepUrl = (name: StepName, at: string) =>
   `${stepPagePath(name)}?at=${encodeURIComponent(at)}`;
 
+/** The address of a page of the Launchpad's own that is meant itself: a
+ * plain one leads to its place in Chat (chat-pages.ts), and a query stays. */
+export const ownPage = (path: string) => `${path}?launchpad`;
+
 /** The protocol's version, which the page says with `ready`. An app's tab
  * keeps the element it loaded while the Launchpad may already serve the page
  * of a newer release. Added members keep it; a page of another version is

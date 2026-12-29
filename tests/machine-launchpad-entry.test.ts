@@ -115,91 +115,88 @@ test("only the installer's unit that starts this Folder is restarted, and it mus
   expect(healthy.restarts).toHaveLength(1);
 });
 
-test.skipIf(process.platform === "win32")(
-  "a refresh that records a different entry restarts the Launchpad once; the same entry again restarts nothing",
-  async () => {
-    const { parent, folder } = await adoptedFolder();
-    try {
-      const withBrowser = organizationWithEntry(20000, host, true);
-      const before = await recordedEntry(folder);
-      expect(before).not.toBeNull();
-      expect(before).not.toContain("browserOrigin");
+test("a refresh that records a different entry restarts the Launchpad once; the same entry again restarts nothing", async () => {
+  const { parent, folder } = await adoptedFolder();
+  try {
+    const withBrowser = organizationWithEntry(20000, host, true);
+    const before = await recordedEntry(folder);
+    expect(before).not.toBeNull();
+    expect(before).not.toContain("browserOrigin");
 
-      const { restarts, seams } = supervised(folder);
-      expect(
-        await refreshMachineFolderAndLaunchpad(
-          folder,
-          withBrowser,
-          undefined,
-          seams,
-        ),
-      ).toEqual({
-        code: 0,
-        result: { kind: "refreshed", revision: 2, launchpad: "restarted" },
-      });
-      expect(restarts).toHaveLength(1);
-      expect(await recordedEntry(folder)).toContain(
-        `"browserOrigin":"https://browser.${host}"`,
-      );
+    const { restarts, seams } = supervised(folder);
+    expect(
+      await refreshMachineFolderAndLaunchpad(
+        folder,
+        withBrowser,
+        undefined,
+        seams,
+      ),
+    ).toEqual({
+      code: 0,
+      result: { kind: "refreshed", revision: 2, launchpad: "restarted" },
+    });
+    expect(restarts).toHaveLength(1);
+    expect(await recordedEntry(folder)).toContain(
+      `"browserOrigin":"https://browser.${host}"`,
+    );
 
-      // The same handover again: nothing written, nothing restarted, and the
-      // answer is the refresh's own.
-      expect(
-        await refreshMachineFolderAndLaunchpad(
-          folder,
-          withBrowser,
-          undefined,
-          seams,
-        ),
-      ).toEqual({ code: 0, result: { kind: "unchanged" } });
-      expect(restarts).toHaveLength(1);
+    // The same handover again: nothing written, nothing restarted, and the
+    // answer is the refresh's own.
+    expect(
+      await refreshMachineFolderAndLaunchpad(
+        folder,
+        withBrowser,
+        undefined,
+        seams,
+      ),
+    ).toEqual({ code: 0, result: { kind: "unchanged" } });
+    expect(restarts).toHaveLength(1);
 
-      // Another Folder's unit: the entry is recorded, the Launchpad takes it
-      // at its next start, and the answer says so.
-      const elsewhere = supervised("/home/someone/Lazurio");
-      expect(
-        await refreshMachineFolderAndLaunchpad(
-          folder,
-          organizationWithEntry(20001, host, true),
-          undefined,
-          elsewhere.seams,
-        ),
-      ).toEqual({
-        code: 0,
-        result: { kind: "refreshed", revision: 3, launchpad: "not-supervised" },
-      });
-      expect(elsewhere.restarts).toHaveLength(0);
+    // Another Folder's unit: the entry is recorded, the Launchpad takes it
+    // at its next start, and the answer says so.
+    const elsewhere = supervised("/home/someone/Lazurio");
+    expect(
+      await refreshMachineFolderAndLaunchpad(
+        folder,
+        organizationWithEntry(20001, host, true),
+        undefined,
+        elsewhere.seams,
+      ),
+    ).toEqual({
+      code: 0,
+      result: { kind: "refreshed", revision: 3, launchpad: "not-supervised" },
+    });
+    expect(elsewhere.restarts).toHaveLength(0);
 
-      // The health probe throws after the restart (review of d4fa5bf): the
-      // Folder already holds the new entry, so the refresh stays a success
-      // and only says that the restart failed.
-      const throwing = supervised(folder, { probeThrows: true });
-      expect(
-        await refreshMachineFolderAndLaunchpad(
-          folder,
-          organizationWithEntry(20003, host, true),
-          undefined,
-          throwing.seams,
-        ),
-      ).toEqual({
-        code: 0,
-        result: { kind: "refreshed", revision: 4, launchpad: "restart-failed" },
-      });
-      expect(throwing.restarts).toHaveLength(1);
-      expect(await recordedEntry(folder)).toContain('"listenPort":20003');
+    // The health probe throws after the restart (review of d4fa5bf): the
+    // Folder already holds the new entry, so the refresh stays a success
+    // and only says that the restart failed.
+    const throwing = supervised(folder, { probeThrows: true });
+    expect(
+      await refreshMachineFolderAndLaunchpad(
+        folder,
+        organizationWithEntry(20003, host, true),
+        undefined,
+        throwing.seams,
+      ),
+    ).toEqual({
+      code: 0,
+      result: { kind: "refreshed", revision: 4, launchpad: "restart-failed" },
+    });
+    expect(throwing.restarts).toHaveLength(1);
+    expect(await recordedEntry(folder)).toContain('"listenPort":20003');
 
-      // Without the Launchpad's seams (the library callers), the refresh
-      // restarts nothing and answers as before.
-      expect(
-        await refreshMachineFolderAndLaunchpad(
-          folder,
-          organizationWithEntry(20002, host, true),
-          undefined,
-          undefined,
-        ),
-      ).toEqual({ code: 0, result: { kind: "refreshed", revision: 5 } });
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    // Without the Launchpad's seams (the library callers), the refresh
+    // restarts nothing and answers as before.
+    expect(
+      await refreshMachineFolderAndLaunchpad(
+        folder,
+        organizationWithEntry(20002, host, true),
+        undefined,
+        undefined,
+      ),
+    ).toEqual({ code: 0, result: { kind: "refreshed", revision: 5 } });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});

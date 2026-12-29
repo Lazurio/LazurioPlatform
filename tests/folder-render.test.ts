@@ -299,8 +299,8 @@ test("the Steward preset renders the persona, its bot team and the publication r
       "## How work is done here",
     ],
     [cs, "## Tým botů Henryho Organizace", "## Jak se tu pracuje"],
-    [manual("en"), "## Lazurio MausBot", "## Enabled tools"],
-    [manual("cs"), "## Lazurio MausBot", "## Zapnuté nástroje"],
+    [manual("en"), "## Lazurio MausBot", "## How the user works with you"],
+    [manual("cs"), "## Lazurio MausBot", "## Jak s tebou uživatel pracuje"],
   ] as const) {
     const section = document.slice(
       document.indexOf(from),

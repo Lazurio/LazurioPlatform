@@ -40,12 +40,9 @@ import {
 // the operator's checkout. Refused, with the rule and the module-relative
 // file instead of `operation-failed`: a symlinked or oversized declaration,
 // a symlinked install input, another account's file.
-const supported = ["darwin", "linux"].includes(process.platform);
-const posixTest = test.skipIf(!supported);
 let root = "";
 let binary = "";
 beforeAll(async () => {
-  if (!supported) return;
   root = await realpath(await mkdtemp(join(tmpdir(), "checkout-custody-")));
   binary = join(root, "platform");
   await compilePlatform(binary);
@@ -204,156 +201,129 @@ const declarations = (world: World) => [
   join(world.module, "app/bun.lock"),
 ];
 
-posixTest(
-  "permission bits are not a reason: a checkout made under umask 022, 002 or 000 runs",
-  async () => {
-    for (const mode of [0o644, 0o664, 0o666])
-      await world(`mode-${mode.toString(8)}`, async (world) => {
-        for (const path of declarations(world)) await chmod(path, mode);
-        await expectRuns(world);
-      });
-  },
-  120_000,
-);
-
-posixTest(
-  "the link count is not a reason: a hard-linked owner package.json and a hard-linked local dependency package.json run",
-  async () => {
-    await world("owner-linked", async (world) => {
-      await link(
-        join(world.module, "app/package.json"),
-        join(world.parent, "owner-alias.json"),
-      );
+test("permission bits are not a reason: a checkout made under umask 022, 002 or 000 runs", async () => {
+  for (const mode of [0o644, 0o664, 0o666])
+    await world(`mode-${mode.toString(8)}`, async (world) => {
+      for (const path of declarations(world)) await chmod(path, mode);
       await expectRuns(world);
     });
-    // What an earlier `bun install` leaves: the local package's files
-    // hard-linked into node_modules (issue #93).
-    await world("dependency-linked", async (world) => {
-      const installed = join(
-        world.module,
-        "app/node_modules/fixture-dependency",
-      );
-      await mkdir(installed, { recursive: true });
-      await link(
-        join(world.module, "app/dependency/package.json"),
-        join(installed, "package.json"),
-      );
-      await link(
-        join(world.module, "app/dependency/package.json"),
-        join(world.parent, "third-link.json"),
-      );
-      await expectRuns(world);
-    });
-  },
-  120_000,
-);
+}, 120_000);
 
-posixTest(
-  "a symlinked lazurio.module.json is refused as declaration-not-regular, named by its module-relative file",
-  async () => {
-    await world("module-symlink", async (world) => {
-      const path = join(world.module, "lazurio.module.json");
-      await rename(path, join(world.parent, "outside.json"));
-      await symlink(join(world.parent, "outside.json"), path);
-      await expectDeclarationRefused(
-        world,
-        "declaration-not-regular",
-        "lazurio.module.json",
-      );
-    });
-  },
-  60_000,
-);
+test("the link count is not a reason: a hard-linked owner package.json and a hard-linked local dependency package.json run", async () => {
+  await world("owner-linked", async (world) => {
+    await link(
+      join(world.module, "app/package.json"),
+      join(world.parent, "owner-alias.json"),
+    );
+    await expectRuns(world);
+  });
+  // What an earlier `bun install` leaves: the local package's files
+  // hard-linked into node_modules (issue #93).
+  await world("dependency-linked", async (world) => {
+    const installed = join(world.module, "app/node_modules/fixture-dependency");
+    await mkdir(installed, { recursive: true });
+    await link(
+      join(world.module, "app/dependency/package.json"),
+      join(installed, "package.json"),
+    );
+    await link(
+      join(world.module, "app/dependency/package.json"),
+      join(world.parent, "third-link.json"),
+    );
+    await expectRuns(world);
+  });
+}, 120_000);
 
-posixTest(
-  "an oversized app package.json is refused as declaration-too-large",
-  async () => {
-    await world("app-large", async (world) => {
-      const path = join(world.module, "app/package.json");
-      const pkg = JSON.parse(await readFile(path, "utf8"));
-      await writeFile(
-        path,
-        JSON.stringify({ ...pkg, description: " ".repeat(1024 * 1024) }),
-      );
-      await expectDeclarationRefused(
-        world,
-        "declaration-too-large",
-        "app/package.json",
-      );
-    });
-  },
-  60_000,
-);
+test("a symlinked lazurio.module.json is refused as declaration-not-regular, named by its module-relative file", async () => {
+  await world("module-symlink", async (world) => {
+    const path = join(world.module, "lazurio.module.json");
+    await rename(path, join(world.parent, "outside.json"));
+    await symlink(join(world.parent, "outside.json"), path);
+    await expectDeclarationRefused(
+      world,
+      "declaration-not-regular",
+      "lazurio.module.json",
+    );
+  });
+}, 60_000);
 
-posixTest(
-  "a refused install input is not a declaration: the list says executable, the start and ensure refuse with its rule and file, never operation-failed",
-  async () => {
-    await world("dependency-symlink", async (world) => {
-      const path = join(world.module, "app/dependency/package.json");
-      await rename(path, join(world.parent, "dependency.json"));
-      await symlink(join(world.parent, "dependency.json"), path);
-      expect(await world.list()).toMatchObject({ executable: true });
-      const refused = {
-        kind: "blocked",
-        operation: "start",
-        reason: "declaration-not-regular",
-        organization: "gamma",
-        module: "notes",
-        app: "app/package.json",
-        file: "app/dependency/package.json",
-      };
-      expect(await world.run("start")).toEqual(refused);
-      expect(await world.ensure()).toEqual(refused);
-      expect(world.started()).toBe(0);
-    });
-  },
-  60_000,
-);
+test("an oversized app package.json is refused as declaration-too-large", async () => {
+  await world("app-large", async (world) => {
+    const path = join(world.module, "app/package.json");
+    const pkg = JSON.parse(await readFile(path, "utf8"));
+    await writeFile(
+      path,
+      JSON.stringify({ ...pkg, description: " ".repeat(1024 * 1024) }),
+    );
+    await expectDeclarationRefused(
+      world,
+      "declaration-too-large",
+      "app/package.json",
+    );
+  });
+}, 60_000);
 
-posixTest(
-  "a refused Organization document names its rule and file on the Organization and on the module's operations",
-  async () => {
-    await world("organization-symlink", async (world) => {
-      const path = join(world.organization, "modules.manifest.json");
-      await rename(path, join(world.parent, "modules.json"));
-      await symlink(join(world.parent, "modules.json"), path);
-      const result = await runCatalogCommand(
-        [
-          "organization",
-          "list",
-          "--folder",
-          join(world.parent, "Lazurio"),
-          "--json",
-        ],
-        cliContext(join(world.parent, "home")),
-      );
-      const organizations = (
-        result.result as { organizations: Record<string, unknown>[] }
-      ).organizations;
-      expect(
-        organizations.find((entry) => entry.directory === "gamma"),
-      ).toMatchObject({
-        executable: false,
-        reason: "declaration-not-regular",
-        file: "modules.manifest.json",
-      });
-      expect(await world.run("start")).toEqual({
-        kind: "blocked",
-        operation: "start",
-        reason: "declaration-not-regular",
-        organization: "gamma",
-        module: "notes",
-        file: "modules.manifest.json",
-      });
+test("a refused install input is not a declaration: the list says executable, the start and ensure refuse with its rule and file, never operation-failed", async () => {
+  await world("dependency-symlink", async (world) => {
+    const path = join(world.module, "app/dependency/package.json");
+    await rename(path, join(world.parent, "dependency.json"));
+    await symlink(join(world.parent, "dependency.json"), path);
+    expect(await world.list()).toMatchObject({ executable: true });
+    const refused = {
+      kind: "blocked",
+      operation: "start",
+      reason: "declaration-not-regular",
+      organization: "gamma",
+      module: "notes",
+      app: "app/package.json",
+      file: "app/dependency/package.json",
+    };
+    expect(await world.run("start")).toEqual(refused);
+    expect(await world.ensure()).toEqual(refused);
+    expect(world.started()).toBe(0);
+  });
+}, 60_000);
+
+test("a refused Organization document names its rule and file on the Organization and on the module's operations", async () => {
+  await world("organization-symlink", async (world) => {
+    const path = join(world.organization, "modules.manifest.json");
+    await rename(path, join(world.parent, "modules.json"));
+    await symlink(join(world.parent, "modules.json"), path);
+    const result = await runCatalogCommand(
+      [
+        "organization",
+        "list",
+        "--folder",
+        join(world.parent, "Lazurio"),
+        "--json",
+      ],
+      cliContext(join(world.parent, "home")),
+    );
+    const organizations = (
+      result.result as { organizations: Record<string, unknown>[] }
+    ).organizations;
+    expect(
+      organizations.find((entry) => entry.directory === "gamma"),
+    ).toMatchObject({
+      executable: false,
+      reason: "declaration-not-regular",
+      file: "modules.manifest.json",
     });
-  },
-  60_000,
-);
+    expect(await world.run("start")).toEqual({
+      kind: "blocked",
+      operation: "start",
+      reason: "declaration-not-regular",
+      organization: "gamma",
+      module: "notes",
+      file: "modules.manifest.json",
+    });
+  });
+}, 60_000);
 
 // Only root can give a file to another account; elsewhere the rule is
 // tested over a faked stat and another expected owner
 // (checkout-file-custody.test.ts).
-test.skipIf(!supported || process.getuid?.() !== 0)(
+test.skipIf(process.getuid?.() !== 0)(
   "another account's declaration is refused as declaration-owner",
   async () => {
     await world("owner-other", async (world) => {
@@ -547,94 +517,86 @@ async function cloned(name: string, body: (clone: Clone) => Promise<void>) {
   }
 }
 
-posixTest(
-  "a checkout cloned by Git under umask 002, with a hard-linked local dependency and a group-writable node_modules, runs every module",
-  async () => {
-    await cloned("umask-002", async (clone) => {
-      const organizations = (
-        await runCatalogCommand(
-          ["organization", "list", "--folder", clone.folder, "--json"],
-          cliContext(join(clone.folder, "..", "home")),
-        )
-      ).result as { organizations: Record<string, unknown>[] };
-      expect(organizations.organizations).toMatchObject([
-        { directory: "gamma", organization: "gamma", executable: true },
-      ]);
-      const modules = await clone.list();
-      for (const id of ["notes", "board"]) {
-        expect(modules[id]).toMatchObject({ executable: true });
-        expect(await clone.run("start", id)).toMatchObject({
-          kind: "module",
-          outcome: "started",
-          healthy: true,
-        });
-        expect(await clone.run("stop", id)).toMatchObject({
-          outcome: "group-stopped",
-        });
-        expect(await clone.ensure(id)).toMatchObject({
-          kind: "module",
-          operation: "ensure",
-          healthy: true,
-        });
-        expect(await clone.run("stop", id)).toMatchObject({
-          outcome: "group-stopped",
-        });
-      }
-    });
-  },
-  120_000,
-);
+test("a checkout cloned by Git under umask 002, with a hard-linked local dependency and a group-writable node_modules, runs every module", async () => {
+  await cloned("umask-002", async (clone) => {
+    const organizations = (
+      await runCatalogCommand(
+        ["organization", "list", "--folder", clone.folder, "--json"],
+        cliContext(join(clone.folder, "..", "home")),
+      )
+    ).result as { organizations: Record<string, unknown>[] };
+    expect(organizations.organizations).toMatchObject([
+      { directory: "gamma", organization: "gamma", executable: true },
+    ]);
+    const modules = await clone.list();
+    for (const id of ["notes", "board"]) {
+      expect(modules[id]).toMatchObject({ executable: true });
+      expect(await clone.run("start", id)).toMatchObject({
+        kind: "module",
+        outcome: "started",
+        healthy: true,
+      });
+      expect(await clone.run("stop", id)).toMatchObject({
+        outcome: "group-stopped",
+      });
+      expect(await clone.ensure(id)).toMatchObject({
+        kind: "module",
+        operation: "ensure",
+        healthy: true,
+      });
+      expect(await clone.run("stop", id)).toMatchObject({
+        outcome: "group-stopped",
+      });
+    }
+  });
+}, 120_000);
 
-posixTest(
-  "the same checkout with one module directory owned by another account: that module is refused as directory-owner, the other still starts",
-  async () => {
-    await cloned("umask-002-foreign", async (clone) => {
-      // A faked stat: only root can give a directory to another account.
-      const foreign = join(clone.organization, "workspace", "board");
-      const original = fsPromises.lstat;
-      const spy = spyOn(fsPromises, "lstat").mockImplementation((async (
-        path: Parameters<typeof original>[0],
-        options?: Parameters<typeof original>[1],
-      ) => {
-        const stat = await original(path, options as undefined);
-        if (path === foreign)
-          Object.defineProperty(stat, "uid", { value: stat.uid + 1 });
-        return stat;
-      }) as typeof original);
-      try {
-        const modules = await clone.list();
-        expect(modules.board).toMatchObject({
-          executable: false,
-          reason: "directory-owner",
-          file: ".",
-        });
-        expect(modules.notes).toMatchObject({ executable: true });
-        const refused = {
-          kind: "blocked",
-          reason: "directory-owner",
-          organization: "gamma",
-          module: "board",
-          file: ".",
-        };
-        expect(await clone.run("start", "board")).toEqual({
-          ...refused,
-          operation: "start",
-        });
-        expect(await clone.ensure("board")).toEqual({
-          ...refused,
-          operation: "ensure",
-        });
-        expect(await clone.run("start", "notes")).toMatchObject({
-          outcome: "started",
-          healthy: true,
-        });
-        expect(await clone.run("stop", "notes")).toMatchObject({
-          outcome: "group-stopped",
-        });
-      } finally {
-        spy.mockRestore();
-      }
-    });
-  },
-  120_000,
-);
+test("the same checkout with one module directory owned by another account: that module is refused as directory-owner, the other still starts", async () => {
+  await cloned("umask-002-foreign", async (clone) => {
+    // A faked stat: only root can give a directory to another account.
+    const foreign = join(clone.organization, "workspace", "board");
+    const original = fsPromises.lstat;
+    const spy = spyOn(fsPromises, "lstat").mockImplementation((async (
+      path: Parameters<typeof original>[0],
+      options?: Parameters<typeof original>[1],
+    ) => {
+      const stat = await original(path, options as undefined);
+      if (path === foreign)
+        Object.defineProperty(stat, "uid", { value: stat.uid + 1 });
+      return stat;
+    }) as typeof original);
+    try {
+      const modules = await clone.list();
+      expect(modules.board).toMatchObject({
+        executable: false,
+        reason: "directory-owner",
+        file: ".",
+      });
+      expect(modules.notes).toMatchObject({ executable: true });
+      const refused = {
+        kind: "blocked",
+        reason: "directory-owner",
+        organization: "gamma",
+        module: "board",
+        file: ".",
+      };
+      expect(await clone.run("start", "board")).toEqual({
+        ...refused,
+        operation: "start",
+      });
+      expect(await clone.ensure("board")).toEqual({
+        ...refused,
+        operation: "ensure",
+      });
+      expect(await clone.run("start", "notes")).toMatchObject({
+        outcome: "started",
+        healthy: true,
+      });
+      expect(await clone.run("stop", "notes")).toMatchObject({
+        outcome: "group-stopped",
+      });
+    } finally {
+      spy.mockRestore();
+    }
+  });
+}, 120_000);

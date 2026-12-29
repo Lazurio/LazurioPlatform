@@ -251,6 +251,7 @@ import {
   mintChatPairing,
   publicEntry,
 } from "./chat";
+import { chatPageOf, opensPage } from "./chat-pages";
 import { createComputersRoutes } from "./computers-routes";
 import { createConnectionsRoutes } from "./connections-routes";
 import { createContentRoutes } from "./content-routes";
@@ -2017,6 +2018,25 @@ export async function startLaunchpad(
       await liveContext().catch(() => null),
     );
 
+  /** The way to the same page in Chat, only while Chat answers this person;
+   * null leaves the Launchpad's own page. */
+  async function toChat(request: Request, url: URL): Promise<Response | null> {
+    if (entry === null || trust === null || publicEnvironment) return null;
+    const page = opensPage(request, url.search)
+      ? chatPageOf(url.pathname, entry.t3codeOrigin)
+      : null;
+    if (
+      page === null ||
+      !(await screensHere()) ||
+      !(await trust.chatAnswers(request, entry.t3codeOrigin))
+    )
+      return null;
+    return new Response(null, {
+      status: 302,
+      headers: { ...headers, Location: page },
+    });
+  }
+
   async function pageBoot(): Promise<LaunchpadBoot | null> {
     let late: ReturnType<typeof setTimeout> | undefined;
     const read = (async () => {
@@ -2307,7 +2327,7 @@ export async function startLaunchpad(
         ) {
           // A Files link: a regular file is its download, through the same
           // admission as the page; a folder, or anything not served, is
-          // the page, which says what is there.
+          // the page, which says what is there, or its place in Chat.
           if (closing) return response({ error: "closing" }, 503);
           let answer: Awaited<ReturnType<typeof files.page>>;
           try {
@@ -2316,6 +2336,8 @@ export async function startLaunchpad(
             return response({ error: "operation-failed" }, 500);
           }
           if (answer instanceof Response) return answer;
+          const inChat = await toChat(request, url);
+          if (inChat !== null) return inChat;
           return fromShell(request, url.pathname, (page) =>
             page.ok ? answer.status : page.status,
           );
@@ -2347,6 +2369,8 @@ export async function startLaunchpad(
             !(await screensHere())
           )
             return response({ error: "not-found" }, 404);
+          const inChat = await toChat(request, url);
+          if (inChat !== null) return inChat;
           const route = pageRoute(url.pathname);
           const absent =
             publicEnvironment &&

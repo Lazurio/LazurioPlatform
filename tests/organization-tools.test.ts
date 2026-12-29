@@ -163,7 +163,6 @@ const cargo = (minimum: string): OrganizationTool => ({
   minimum,
 });
 const pnpm = (minimum: string): OrganizationTool => ({ tool: "pnpm", minimum });
-const windows = process.platform === "win32";
 
 test("versions compare by number, a suffix aside", () => {
   expect(compareVersions("1.100.0", "1.89.0")).toBeGreaterThan(0);
@@ -191,313 +190,333 @@ test("every tool the reader accepts has exactly one recipe, and no recipe edits 
     expect(recipe.installer).not.toContain("| sh");
 });
 
-test.skipIf(windows)(
-  "a tool at its minimum is left exactly as it is, wherever it was installed",
-  async () => {
-    const user = await home();
-    const system = join(user, "system-bin");
-    await program(system, "cargo", "cargo 1.90.0 (abc 2026-01-01)");
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
-      tools: [cargo("1.89.0")],
-      path: system,
-      home: user,
-      platform: process.platform,
-      run: runner(async () => 0, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        result: "current",
-        version: "1.90.0",
-      },
-    ]);
-    expect(calls).toEqual([]);
-  },
-);
+test("a tool at its minimum is left exactly as it is, wherever it was installed", async () => {
+  const user = await home();
+  const system = join(user, "system-bin");
+  await program(system, "cargo", "cargo 1.90.0 (abc 2026-01-01)");
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.89.0")],
+    path: system,
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      result: "current",
+      version: "1.90.0",
+    },
+  ]);
+  expect(calls).toEqual([]);
+});
 
-test.skipIf(windows)(
-  "a missing tool: its official installer runs with the recipe's environment, and its programs are linked into ~/.local/bin, never over what is there",
-  async () => {
-    const user = await home();
-    const entry = join(user, ".local", "bin");
-    await mkdir(entry, { recursive: true });
-    // Someone's own `pnpx` already there: it stays.
-    await writeFile(join(entry, "pnpx"), "#!/bin/sh\necho mine\n");
-    const pnpmHome = join(user, ".local", "share", "pnpm", "bin");
-    const calls: string[] = [];
-    let installerEnv: Readonly<Record<string, string>> = {};
-    const items = await provisionOrganizationTools({
-      tools: [pnpm("11.0.0")],
-      path: "/usr/bin:/bin",
-      home: user,
-      platform: process.platform,
-      run: runner(async (env) => {
-        installerEnv = env;
-        await program(pnpmHome, "pnpm", "12.21.0");
-        await program(pnpmHome, "pnpx", "12.21.0");
-        return 0;
-      }, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "pnpm",
-        minimum: "11.0.0",
-        result: "installed",
-        version: "12.21.0",
-        onPath: false,
-      },
-    ]);
-    expect(calls).toEqual(["installer pnpm"]);
-    expect(installerEnv.PNPM_NO_MODIFY_PATH).toBe("1");
-    expect(installerEnv.HOME).toBe(user);
-    expect(await readlink(join(entry, "pnpm"))).toBe(join(pnpmHome, "pnpm"));
-    expect((await lstat(join(entry, "pnpx"))).isSymbolicLink()).toBe(false);
-    expect(await readFile(join(entry, "pnpx"), "utf8")).toContain("mine");
-    // No shell profile appeared.
-    await expect(lstat(join(user, ".profile"))).rejects.toThrow();
-    await expect(lstat(join(user, ".bashrc"))).rejects.toThrow();
-  },
-);
+test("a missing tool: its official installer runs with the recipe's environment, and its programs are linked into ~/.local/bin, never over what is there", async () => {
+  const user = await home();
+  const entry = join(user, ".local", "bin");
+  await mkdir(entry, { recursive: true });
+  // Someone's own `pnpx` already there: it stays.
+  await writeFile(join(entry, "pnpx"), "#!/bin/sh\necho mine\n");
+  const pnpmHome = join(user, ".local", "share", "pnpm", "bin");
+  const calls: string[] = [];
+  let installerEnv: Readonly<Record<string, string>> = {};
+  const items = await provisionOrganizationTools({
+    tools: [pnpm("11.0.0")],
+    path: "/usr/bin:/bin",
+    home: user,
+    platform: process.platform,
+    run: runner(async (env) => {
+      installerEnv = env;
+      await program(pnpmHome, "pnpm", "12.21.0");
+      await program(pnpmHome, "pnpx", "12.21.0");
+      return 0;
+    }, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "pnpm",
+      minimum: "11.0.0",
+      result: "installed",
+      version: "12.21.0",
+      onPath: false,
+    },
+  ]);
+  expect(calls).toEqual(["installer pnpm"]);
+  expect(installerEnv.PNPM_NO_MODIFY_PATH).toBe("1");
+  expect(installerEnv.HOME).toBe(user);
+  expect(await readlink(join(entry, "pnpm"))).toBe(join(pnpmHome, "pnpm"));
+  expect((await lstat(join(entry, "pnpx"))).isSymbolicLink()).toBe(false);
+  expect(await readFile(join(entry, "pnpx"), "utf8")).toContain("mine");
+  // No shell profile appeared.
+  await expect(lstat(join(user, ".profile"))).rejects.toThrow();
+  await expect(lstat(join(user, ".bashrc"))).rejects.toThrow();
+});
 
-test.skipIf(windows)(
-  "below the minimum: the toolchain the user selected is raised in place by rustup's own update, never switched",
-  async () => {
-    const user = await home();
-    const { bin, selected } = await rustupAt(user, {
-      default: "stable-x86_64-unknown-linux-gnu",
-      toolchains: { "stable-x86_64-unknown-linux-gnu": "1.80.0" },
-      channels: { "stable-x86_64-unknown-linux-gnu": "1.92.0" },
-    });
-    const entry = join(user, ".local", "bin");
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
-      tools: [cargo("1.89.0")],
-      path: bin,
-      home: user,
-      platform: process.platform,
-      run: runner(async () => 0, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        result: "updated",
-        from: "1.80.0",
-        version: "1.92.0",
-        onPath: true,
-      },
-    ]);
-    const rustup = join(bin, "rustup");
-    expect(calls).toEqual([
-      `${rustup} show active-toolchain`,
-      `${rustup} update stable-x86_64-unknown-linux-gnu --no-self-update`,
-      `${rustup} run stable-x86_64-unknown-linux-gnu cargo --version`,
-    ]);
-    expect(await selected()).toBe("stable-x86_64-unknown-linux-gnu");
-    expect(await readlink(join(entry, "cargo"))).toBe(join(bin, "cargo"));
-  },
-);
+test("below the minimum: the toolchain the user selected is raised in place by rustup's own update, never switched", async () => {
+  const user = await home();
+  const { bin, selected } = await rustupAt(user, {
+    default: "stable-x86_64-unknown-linux-gnu",
+    toolchains: { "stable-x86_64-unknown-linux-gnu": "1.80.0" },
+    channels: { "stable-x86_64-unknown-linux-gnu": "1.92.0" },
+  });
+  const entry = join(user, ".local", "bin");
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.89.0")],
+    path: bin,
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      result: "updated",
+      from: "1.80.0",
+      version: "1.92.0",
+      onPath: true,
+    },
+  ]);
+  const rustup = join(bin, "rustup");
+  expect(calls).toEqual([
+    `${rustup} show active-toolchain`,
+    `${rustup} update stable-x86_64-unknown-linux-gnu --no-self-update`,
+    `${rustup} run stable-x86_64-unknown-linux-gnu cargo --version`,
+  ]);
+  expect(await selected()).toBe("stable-x86_64-unknown-linux-gnu");
+  expect(await readlink(join(entry, "cargo"))).toBe(join(bin, "cargo"));
+});
 
-test.skipIf(windows)(
-  "a nightly above stable but below a new minimum is never switched to the older stable, and the default stays",
-  async () => {
-    const user = await home();
-    const { bin, selected } = await rustupAt(user, {
-      default: "nightly-2026-08-01",
-      toolchains: { "nightly-2026-08-01": "1.91.0" },
-      channels: { stable: "1.90.0" },
-    });
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
-      tools: [cargo("1.92.0")],
-      path: bin,
-      home: user,
-      platform: process.platform,
-      run: runner(async () => 0, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.92.0",
-        result: "failed",
-        stage: "update",
-        reason: "stable-below-minimum:1.90.0",
-        source: "https://rustup.rs",
-      },
-    ]);
-    expect(await selected()).toBe("nightly-2026-08-01");
-    expect(calls.some((call) => call.includes(" default "))).toBe(false);
-    const still = await runTool([join(bin, "cargo"), "--version"], 5_000, {});
-    expect(still !== "timeout" && still.stdout).toContain("1.91.0");
-  },
-);
+test("a nightly above stable but below a new minimum is never switched to the older stable, and the default stays", async () => {
+  const user = await home();
+  const { bin, selected } = await rustupAt(user, {
+    default: "nightly-2026-08-01",
+    toolchains: { "nightly-2026-08-01": "1.91.0" },
+    channels: { stable: "1.90.0" },
+  });
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.92.0")],
+    path: bin,
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.92.0",
+      result: "failed",
+      stage: "update",
+      reason: "stable-below-minimum:1.90.0",
+      source: "https://rustup.rs",
+    },
+  ]);
+  expect(await selected()).toBe("nightly-2026-08-01");
+  expect(calls.some((call) => call.includes(" default "))).toBe(false);
+  const still = await runTool([join(bin, "cargo"), "--version"], 5_000, {});
+  expect(still !== "timeout" && still.stdout).toContain("1.91.0");
+});
 
-test.skipIf(windows)(
-  "a minimum newer than any stable there is: the selected stable stays, and the failure names the stable there is",
-  async () => {
-    const user = await home();
-    const { bin, selected } = await rustupAt(user, {
-      default: "stable",
-      toolchains: { stable: "1.80.0" },
-      channels: { stable: "1.90.0" },
-    });
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
-      tools: [cargo("1.95.0")],
-      path: bin,
-      home: user,
-      platform: process.platform,
-      run: runner(async () => 0, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.95.0",
-        result: "failed",
-        stage: "update",
-        reason: "stable-below-minimum:1.90.0",
-        source: "https://rustup.rs",
-      },
-    ]);
-    expect(await selected()).toBe("stable");
-    expect(calls.some((call) => call.includes(" default "))).toBe(false);
-  },
-);
+test("a minimum newer than any stable there is: the selected stable stays, and the failure names the stable there is", async () => {
+  const user = await home();
+  const { bin, selected } = await rustupAt(user, {
+    default: "stable",
+    toolchains: { stable: "1.80.0" },
+    channels: { stable: "1.90.0" },
+  });
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.95.0")],
+    path: bin,
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.95.0",
+      result: "failed",
+      stage: "update",
+      reason: "stable-below-minimum:1.90.0",
+      source: "https://rustup.rs",
+    },
+  ]);
+  expect(await selected()).toBe("stable");
+  expect(calls.some((call) => call.includes(" default "))).toBe(false);
+});
 
-test.skipIf(windows)(
-  "a pinned toolchain below the minimum is switched to stable only because stable reaches the minimum",
-  async () => {
-    const user = await home();
-    const { bin, selected } = await rustupAt(user, {
-      default: "1.80.0",
-      toolchains: { "1.80.0": "1.80.0" },
-      channels: { stable: "1.92.0" },
-    });
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
-      tools: [cargo("1.89.0")],
-      path: bin,
-      home: user,
-      platform: process.platform,
-      run: runner(async () => 0, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        result: "updated",
-        from: "1.80.0",
-        version: "1.92.0",
-        onPath: true,
-      },
-    ]);
-    const rustup = join(bin, "rustup");
-    expect(calls).toEqual([
-      `${rustup} show active-toolchain`,
-      `${rustup} update 1.80.0 --no-self-update`,
-      `${rustup} run 1.80.0 cargo --version`,
-      `${rustup} toolchain install stable --profile minimal --no-self-update`,
-      `${rustup} run stable cargo --version`,
-      `${rustup} default stable`,
-    ]);
-    expect(await selected()).toBe("stable");
-  },
-);
+test("a pinned toolchain below the minimum is switched to stable only because stable reaches the minimum", async () => {
+  const user = await home();
+  const { bin, selected } = await rustupAt(user, {
+    default: "1.80.0",
+    toolchains: { "1.80.0": "1.80.0" },
+    channels: { stable: "1.92.0" },
+  });
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.89.0")],
+    path: bin,
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      result: "updated",
+      from: "1.80.0",
+      version: "1.92.0",
+      onPath: true,
+    },
+  ]);
+  const rustup = join(bin, "rustup");
+  expect(calls).toEqual([
+    `${rustup} show active-toolchain`,
+    `${rustup} update 1.80.0 --no-self-update`,
+    `${rustup} run 1.80.0 cargo --version`,
+    `${rustup} toolchain install stable --profile minimal --no-self-update`,
+    `${rustup} run stable cargo --version`,
+    `${rustup} default stable`,
+  ]);
+  expect(await selected()).toBe("stable");
+});
 
-test.skipIf(windows)(
-  "the tool is the one the user's own PATH finds first: a system cargo below the minimum ahead of Lazurio's is reported, as doctor reads it",
-  async () => {
-    const user = await home();
-    const system = join(user, "usr-bin");
-    await program(system, "cargo", "cargo 1.70.0 (system 2023-06-01)");
-    const { bin } = await rustupAt(user, {
-      default: "stable",
-      toolchains: { stable: "1.90.0" },
-      channels: { stable: "1.90.0" },
-    });
-    const entry = join(user, ".local", "bin");
-    await mkdir(entry, { recursive: true });
-    await symlink(join(bin, "cargo"), join(entry, "cargo"));
-    const path = `${system}:${entry}`;
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
+test("the tool is the one the user's own PATH finds first: a system cargo below the minimum ahead of Lazurio's is reported, as doctor reads it", async () => {
+  const user = await home();
+  const system = join(user, "usr-bin");
+  await program(system, "cargo", "cargo 1.70.0 (system 2023-06-01)");
+  const { bin } = await rustupAt(user, {
+    default: "stable",
+    toolchains: { stable: "1.90.0" },
+    channels: { stable: "1.90.0" },
+  });
+  const entry = join(user, ".local", "bin");
+  await mkdir(entry, { recursive: true });
+  await symlink(join(bin, "cargo"), join(entry, "cargo"));
+  const path = `${system}:${entry}`;
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.89.0")],
+    path,
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      result: "below-minimum",
+      version: "1.70.0",
+      reason: "foreign-installation",
+      path: join(system, "cargo"),
+      source: "https://rustup.rs",
+    },
+  ]);
+  expect(calls).toEqual([]);
+  expect(
+    await organizationToolsState({
       tools: [cargo("1.89.0")],
       path,
       home: user,
       platform: process.platform,
-      run: runner(async () => 0, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        result: "below-minimum",
-        version: "1.70.0",
-        reason: "foreign-installation",
-        path: join(system, "cargo"),
-        source: "https://rustup.rs",
-      },
-    ]);
-    expect(calls).toEqual([]);
-    expect(
-      await organizationToolsState({
-        tools: [cargo("1.89.0")],
-        path,
-        home: user,
-        platform: process.platform,
-        run: runTool,
-      }),
-    ).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        state: "below-minimum",
-        version: "1.70.0",
-      },
-    ]);
-  },
-);
+      run: runTool,
+    }),
+  ).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      state: "below-minimum",
+      version: "1.70.0",
+    },
+  ]);
+});
 
-test.skipIf(windows)(
-  "Lazurio's own installation that the user's PATH does not reach is kept, not installed again, and says it is off the PATH",
-  async () => {
-    const user = await home();
-    await rustupAt(user, {
-      default: "stable",
-      toolchains: { stable: "1.90.0" },
-      channels: { stable: "1.90.0" },
-    });
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
-      tools: [cargo("1.89.0")],
-      path: join(user, "empty"),
-      home: user,
-      platform: process.platform,
-      run: runner(async () => 0, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        result: "current",
-        version: "1.90.0",
-        onPath: false,
-      },
-    ]);
-    expect(calls).toEqual([]);
-    // Linked all the same, for a PATH that reaches ~/.local/bin later.
-    expect(await readlink(join(user, ".local", "bin", "cargo"))).toBe(
-      join(user, ".cargo", "bin", "cargo"),
-    );
-  },
-);
+test("Lazurio's own installation that the user's PATH does not reach is kept, not installed again, and says it is off the PATH", async () => {
+  const user = await home();
+  await rustupAt(user, {
+    default: "stable",
+    toolchains: { stable: "1.90.0" },
+    channels: { stable: "1.90.0" },
+  });
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.89.0")],
+    path: join(user, "empty"),
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      result: "current",
+      version: "1.90.0",
+      onPath: false,
+    },
+  ]);
+  expect(calls).toEqual([]);
+  // Linked all the same, for a PATH that reaches ~/.local/bin later.
+  expect(await readlink(join(user, ".local", "bin", "cargo"))).toBe(
+    join(user, ".cargo", "bin", "cargo"),
+  );
+});
 
-test.skipIf(windows)(
-  "an earlier installation outside ~/.local/bin is linked there, and the PATH that has ~/.local/bin then finds it (#1030)",
-  async () => {
-    const user = await home();
+test("an earlier installation outside ~/.local/bin is linked there, and the PATH that has ~/.local/bin then finds it (#1030)", async () => {
+  const user = await home();
+  await rustupAt(user, {
+    default: "stable",
+    toolchains: { stable: "1.99.1" },
+    channels: { stable: "1.99.1" },
+  });
+  const entry = join(user, ".local", "bin");
+  await mkdir(entry, { recursive: true });
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.89.0")],
+    path: `${entry}:${join(user, "empty")}`,
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      result: "current",
+      version: "1.99.1",
+    },
+  ]);
+  expect(calls).toEqual([]);
+  expect(await readlink(join(entry, "cargo"))).toBe(
+    join(user, ".cargo", "bin", "cargo"),
+  );
+});
+
+test("an entry in ~/.local/bin that does not run (a dangling link, a file that is not executable) is left and named, never reported as a PATH without ~/.local/bin", async () => {
+  for (const [blocker, spelling, where] of [
+    ["dangling", "literal", "short"],
+    ["not-executable", "literal", "short"],
+    // The same directory written another way on the PATH.
+    ["dangling", "equivalent", "short"],
+    // A home whose path has a long run without a dot, as macOS's temporary
+    // folders (/private/var/folders/9d/l02zfgrs…/T/…): the entry is a path
+    // Lazurio composed, named exactly, never withheld as if it were key
+    // material (main red on macOS after #1181).
+    ["dangling", "literal", "long"],
+  ] as const) {
+    const user =
+      where === "long"
+        ? join(await home(), "var-folders-9d-l02zfgrs7c16twd3wbpdmhkc0000gn")
+        : await home();
+    await mkdir(user, { recursive: true });
     await rustupAt(user, {
       default: "stable",
       toolchains: { stable: "1.99.1" },
@@ -505,82 +524,32 @@ test.skipIf(windows)(
     });
     const entry = join(user, ".local", "bin");
     await mkdir(entry, { recursive: true });
+    const occupied = join(entry, "cargo");
+    if (blocker === "dangling")
+      await symlink(join(user, "nowhere", "cargo"), occupied);
+    else await writeFile(occupied, "not a program\n", { mode: 0o644 });
     const calls: string[] = [];
-    const items = await provisionOrganizationTools({
+    const [item] = await provisionOrganizationTools({
       tools: [cargo("1.89.0")],
-      path: `${entry}:${join(user, "empty")}`,
+      path: `${spelling === "literal" ? entry : `${entry}/../bin/`}:${join(user, "empty")}`,
       home: user,
       platform: process.platform,
       run: runner(async () => 0, calls),
     });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        result: "current",
-        version: "1.99.1",
-      },
-    ]);
+    expect(item).toMatchObject({
+      tool: "cargo",
+      result: "failed",
+      stage: "link",
+      reason: "link-occupied",
+      detail: occupied,
+    });
     expect(calls).toEqual([]);
-    expect(await readlink(join(entry, "cargo"))).toBe(
-      join(user, ".cargo", "bin", "cargo"),
-    );
-  },
-);
-
-test.skipIf(windows)(
-  "an entry in ~/.local/bin that does not run (a dangling link, a file that is not executable) is left and named, never reported as a PATH without ~/.local/bin",
-  async () => {
-    for (const [blocker, spelling, where] of [
-      ["dangling", "literal", "short"],
-      ["not-executable", "literal", "short"],
-      // The same directory written another way on the PATH.
-      ["dangling", "equivalent", "short"],
-      // A home whose path has a long run without a dot, as macOS's temporary
-      // folders (/private/var/folders/9d/l02zfgrs…/T/…): the entry is a path
-      // Lazurio composed, named exactly, never withheld as if it were key
-      // material (main red on macOS after #1181).
-      ["dangling", "literal", "long"],
-    ] as const) {
-      const user =
-        where === "long"
-          ? join(await home(), "var-folders-9d-l02zfgrs7c16twd3wbpdmhkc0000gn")
-          : await home();
-      await mkdir(user, { recursive: true });
-      await rustupAt(user, {
-        default: "stable",
-        toolchains: { stable: "1.99.1" },
-        channels: { stable: "1.99.1" },
-      });
-      const entry = join(user, ".local", "bin");
-      await mkdir(entry, { recursive: true });
-      const occupied = join(entry, "cargo");
-      if (blocker === "dangling")
-        await symlink(join(user, "nowhere", "cargo"), occupied);
-      else await writeFile(occupied, "not a program\n", { mode: 0o644 });
-      const calls: string[] = [];
-      const [item] = await provisionOrganizationTools({
-        tools: [cargo("1.89.0")],
-        path: `${spelling === "literal" ? entry : `${entry}/../bin/`}:${join(user, "empty")}`,
-        home: user,
-        platform: process.platform,
-        run: runner(async () => 0, calls),
-      });
-      expect(item).toMatchObject({
-        tool: "cargo",
-        result: "failed",
-        stage: "link",
-        reason: "link-occupied",
-        detail: occupied,
-      });
-      expect(calls).toEqual([]);
-      // Left as it was.
-      if (blocker === "dangling")
-        expect(await readlink(occupied)).toBe(join(user, "nowhere", "cargo"));
-      else expect(await readFile(occupied, "utf8")).toBe("not a program\n");
-    }
-  },
-);
+    // Left as it was.
+    if (blocker === "dangling")
+      expect(await readlink(occupied)).toBe(join(user, "nowhere", "cargo"));
+    else expect(await readFile(occupied, "utf8")).toBe("not a program\n");
+  }
+});
 
 test("lazurio update says when a declared tool is current but its PATH does not reach ~/.local/bin (#1030)", () => {
   expect(
@@ -599,78 +568,72 @@ test("lazurio update says when a declared tool is current but its PATH does not 
   ]);
 });
 
-test.skipIf(windows)(
-  "below the minimum but installed another way (a system package): reported, never replaced or shadowed",
-  async () => {
-    const user = await home();
-    const system = join(user, "usr-bin");
-    await program(system, "cargo", "cargo 1.75.0");
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
-      tools: [cargo("1.89.0")],
-      path: system,
-      home: user,
-      platform: process.platform,
-      run: runner(async () => 0, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        result: "below-minimum",
-        version: "1.75.0",
-        reason: "foreign-installation",
-        path: join(system, "cargo"),
-        source: "https://rustup.rs",
-      },
-    ]);
-    expect(calls).toEqual([]);
-    await expect(lstat(join(user, ".local", "bin", "cargo"))).rejects.toThrow();
-  },
-);
+test("below the minimum but installed another way (a system package): reported, never replaced or shadowed", async () => {
+  const user = await home();
+  const system = join(user, "usr-bin");
+  await program(system, "cargo", "cargo 1.75.0");
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.89.0")],
+    path: system,
+    home: user,
+    platform: process.platform,
+    run: runner(async () => 0, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      result: "below-minimum",
+      version: "1.75.0",
+      reason: "foreign-installation",
+      path: join(system, "cargo"),
+      source: "https://rustup.rs",
+    },
+  ]);
+  expect(calls).toEqual([]);
+  await expect(lstat(join(user, ".local", "bin", "cargo"))).rejects.toThrow();
+});
 
-test.skipIf(windows)(
-  "a failed installer and a tool still below its minimum after it are failures that name their stage; the next tool runs either way",
-  async () => {
-    const user = await home();
-    const calls: string[] = [];
-    const items = await provisionOrganizationTools({
-      tools: [cargo("1.89.0"), pnpm("11.0.0")],
-      path: "/usr/bin:/bin",
-      home: user,
-      platform: process.platform,
-      run: runner(async (env) => {
-        if (env.PNPM_NO_MODIFY_PATH === undefined) return 1;
-        await program(
-          join(user, ".local", "share", "pnpm", "bin"),
-          "pnpm",
-          "10.0.0",
-        );
-        return 0;
-      }, calls),
-    });
-    expect(items).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        result: "failed",
-        stage: "install",
-        reason: "exit-1",
-        detail: "curl: (6) Could not resolve host",
-        source: "https://rustup.rs",
-      },
-      {
-        tool: "pnpm",
-        minimum: "11.0.0",
-        result: "failed",
-        stage: "verify",
-        reason: "below-minimum-after:10.0.0",
-        source: "https://pnpm.io/installation",
-      },
-    ]);
-    expect(calls).toEqual(["installer cargo", "installer pnpm"]);
-  },
-);
+test("a failed installer and a tool still below its minimum after it are failures that name their stage; the next tool runs either way", async () => {
+  const user = await home();
+  const calls: string[] = [];
+  const items = await provisionOrganizationTools({
+    tools: [cargo("1.89.0"), pnpm("11.0.0")],
+    path: "/usr/bin:/bin",
+    home: user,
+    platform: process.platform,
+    run: runner(async (env) => {
+      if (env.PNPM_NO_MODIFY_PATH === undefined) return 1;
+      await program(
+        join(user, ".local", "share", "pnpm", "bin"),
+        "pnpm",
+        "10.0.0",
+      );
+      return 0;
+    }, calls),
+  });
+  expect(items).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      result: "failed",
+      stage: "install",
+      reason: "exit-1",
+      detail: "curl: (6) Could not resolve host",
+      source: "https://rustup.rs",
+    },
+    {
+      tool: "pnpm",
+      minimum: "11.0.0",
+      result: "failed",
+      stage: "verify",
+      reason: "below-minimum-after:10.0.0",
+      source: "https://pnpm.io/installation",
+    },
+  ]);
+  expect(calls).toEqual(["installer cargo", "installer pnpm"]);
+});
 
 test("no recipe runs on Windows yet: each tool is one item", async () => {
   const items = await provisionOrganizationTools({
@@ -692,31 +655,28 @@ test("no recipe runs on Windows yet: each tool is one item", async () => {
   ]);
 });
 
-test.skipIf(windows)(
-  "doctor's reading changes nothing: at the minimum, below it, missing",
-  async () => {
-    const user = await home();
-    const bin = join(user, "bin");
-    await program(bin, "cargo", "cargo 1.80.0");
-    expect(
-      await organizationToolsState({
-        tools: [cargo("1.89.0"), pnpm("11.0.0")],
-        path: bin,
-        home: user,
-        platform: process.platform,
-        run: runTool,
-      }),
-    ).toEqual([
-      {
-        tool: "cargo",
-        minimum: "1.89.0",
-        state: "below-minimum",
-        version: "1.80.0",
-      },
-      { tool: "pnpm", minimum: "11.0.0", state: "missing" },
-    ]);
-  },
-);
+test("doctor's reading changes nothing: at the minimum, below it, missing", async () => {
+  const user = await home();
+  const bin = join(user, "bin");
+  await program(bin, "cargo", "cargo 1.80.0");
+  expect(
+    await organizationToolsState({
+      tools: [cargo("1.89.0"), pnpm("11.0.0")],
+      path: bin,
+      home: user,
+      platform: process.platform,
+      run: runTool,
+    }),
+  ).toEqual([
+    {
+      tool: "cargo",
+      minimum: "1.89.0",
+      state: "below-minimum",
+      version: "1.80.0",
+    },
+    { tool: "pnpm", minimum: "11.0.0", state: "missing" },
+  ]);
+});
 
 // ---- Which declaration applies --------------------------------------------
 
@@ -797,82 +757,75 @@ async function commitLocally(root: string, settings: unknown) {
   return git(root, "rev-parse", "HEAD");
 }
 
-test.skipIf(windows)(
-  "an Organization's Environment applies the declaration of the Organization its handover names, at the commit this run verified as published",
-  async () => {
-    const declared = [cargo("1.89.0"), pnpm("11.0.0")];
-    const { folder, tools, version, published, reader } = await folderWith(
-      "hosted-organization-team",
-      { tools: declared },
-    );
-    expect(
-      await declaredOrganizationTools(folder, tools, published, reader),
-    ).toEqual({
-      kind: "declared",
-      organization: "example",
-      version,
-      tools: declared,
-    });
-  },
-);
+test("an Organization's Environment applies the declaration of the Organization its handover names, at the commit this run verified as published", async () => {
+  const declared = [cargo("1.89.0"), pnpm("11.0.0")];
+  const { folder, tools, version, published, reader } = await folderWith(
+    "hosted-organization-team",
+    { tools: declared },
+  );
+  expect(
+    await declaredOrganizationTools(folder, tools, published, reader),
+  ).toEqual({
+    kind: "declared",
+    organization: "example",
+    version,
+    tools: declared,
+  });
+});
 
-test.skipIf(windows)(
-  "a declaration only on the local main, ahead of what was published, is never the one applied; without a published commit none is",
-  async () => {
-    const { folder, root, tools, version, published, reader } =
-      await folderWith("hosted-organization-team", {});
-    // Someone's unmerged declaration, committed on the local main.
-    await commitLocally(root, { tools: [cargo("1.89.0")] });
-    expect(
-      await declaredOrganizationTools(folder, tools, published, reader),
-    ).toEqual({
-      kind: "declared",
-      organization: "example",
-      version,
-      tools: [],
-    });
-    expect(
-      await declaredOrganizationTools(folder, tools, new Map(), reader),
-    ).toEqual({ kind: "not-run", reason: "not-published" });
-    // A published commit the checkout does not have is not read either.
-    expect(
-      await declaredOrganizationTools(
-        folder,
-        tools,
-        new Map([[relative(folder, root), "0".repeat(40)]]),
-        reader,
-      ),
-    ).toEqual({ kind: "not-run", reason: "settings-unreadable" });
-  },
-);
+test("a declaration only on the local main, ahead of what was published, is never the one applied; without a published commit none is", async () => {
+  const { folder, root, tools, version, published, reader } = await folderWith(
+    "hosted-organization-team",
+    {},
+  );
+  // Someone's unmerged declaration, committed on the local main.
+  await commitLocally(root, { tools: [cargo("1.89.0")] });
+  expect(
+    await declaredOrganizationTools(folder, tools, published, reader),
+  ).toEqual({
+    kind: "declared",
+    organization: "example",
+    version,
+    tools: [],
+  });
+  expect(
+    await declaredOrganizationTools(folder, tools, new Map(), reader),
+  ).toEqual({ kind: "not-run", reason: "not-published" });
+  // A published commit the checkout does not have is not read either.
+  expect(
+    await declaredOrganizationTools(
+      folder,
+      tools,
+      new Map([[relative(folder, root), "0".repeat(40)]]),
+      reader,
+    ),
+  ).toEqual({ kind: "not-run", reason: "settings-unreadable" });
+});
 
-test.skipIf(windows)(
-  "a personal Environment applies none, and an invalid section applies none and says so",
-  async () => {
-    const personal = await folderWith("hosted-personal", {
-      tools: [cargo("1.89.0")],
-    });
-    expect(
-      await declaredOrganizationTools(
-        personal.folder,
-        personal.tools,
-        personal.published,
-        personal.reader,
-      ),
-    ).toEqual({ kind: "not-run", reason: "not-governed" });
-    const invalid = await folderWith("hosted-organization-team", {
-      tools: [{ tool: "cargo", minimum: "latest" }],
-    });
-    expect(
-      await declaredOrganizationTools(
-        invalid.folder,
-        invalid.tools,
-        invalid.published,
-        invalid.reader,
-      ),
-    ).toEqual({ kind: "not-run", reason: "settings-invalid" });
-  },
-);
+test("a personal Environment applies none, and an invalid section applies none and says so", async () => {
+  const personal = await folderWith("hosted-personal", {
+    tools: [cargo("1.89.0")],
+  });
+  expect(
+    await declaredOrganizationTools(
+      personal.folder,
+      personal.tools,
+      personal.published,
+      personal.reader,
+    ),
+  ).toEqual({ kind: "not-run", reason: "not-governed" });
+  const invalid = await folderWith("hosted-organization-team", {
+    tools: [{ tool: "cargo", minimum: "latest" }],
+  });
+  expect(
+    await declaredOrganizationTools(
+      invalid.folder,
+      invalid.tools,
+      invalid.published,
+      invalid.reader,
+    ),
+  ).toEqual({ kind: "not-run", reason: "settings-invalid" });
+});
 
 // ---- In `lazurio update` ---------------------------------------------------
 
@@ -986,98 +939,95 @@ test("the Organization's tools run after the content and before the builds; a fa
   expect(everythingText(silent)).toEqual([]);
 });
 
-test.skipIf(windows)(
-  "lazurio update installs only from the root's published commit: a root left ahead, diverged, busy or failed by the content part installs nothing",
-  async () => {
-    const { folder, root, parent, version } = await folderWith(
-      "hosted-organization-team",
-      {},
-    );
-    const local = await commitLocally(root, { tools: [cargo("1.89.0")] });
-    const where = relative(folder, root);
-    // Only git on this PATH: no cargo, so a declaration that applied would
-    // run its installer.
-    const gitOnly = join(parent, "git-only");
-    await mkdir(gitOnly, { recursive: true });
-    await symlink(Bun.which("git") as string, join(gitOnly, "git"));
-    const calls: string[] = [];
-    const tools = toolsEnvironmentOf(
-      { PATH: gitOnly, HOME: parent },
-      process.platform,
-      runner(async () => 1, calls),
-    );
-    const rootEntry = (
-      result: "blocked" | "current" | "fast-forwarded" | "failed",
-      extra: Readonly<Record<string, string>> = {},
-    ) => ({
-      organization: "example",
-      root: where,
-      path: ".",
-      kind: "root" as const,
-      branch: "main",
-      result,
-      at: "2026-11-15T08:00:00.000Z",
-      ...extra,
-    });
-    const run = (content: UpdateParts["content"]) =>
-      updateEverything(
-        {
-          content,
-          organizationTools: (onStep, published) =>
-            provisionDeclaredTools(folder, tools, onStep, published),
-          builds: async () => [],
-          product: async () => product,
-        },
-        () => {},
-        { busyWaitMs: 0, busyPollMs: 0, sleep: async () => {} },
-      );
-    const sync = (entry: ReturnType<typeof rootEntry>) => async () => ({
-      kind: "content-sync" as const,
-      at: "2026-11-15T08:00:00.000Z",
-      organizations: ["example"],
-      entries: [entry],
-    });
-    const notPublished: UpdateItem = {
-      part: "organization-tools",
-      result: "not-run",
-      reason: "not-published",
-    };
-    for (const content of [
-      sync(rootEntry("blocked", { reason: "ahead" })),
-      sync(rootEntry("blocked", { reason: "diverged" })),
-      sync(rootEntry("blocked", { reason: "dirty" })),
-      sync(rootEntry("failed", { reason: "operation-failed" })),
-      async () => ({ kind: "busy" as const }),
-      async () => {
-        throw new Error("content failed");
+test("lazurio update installs only from the root's published commit: a root left ahead, diverged, busy or failed by the content part installs nothing", async () => {
+  const { folder, root, parent, version } = await folderWith(
+    "hosted-organization-team",
+    {},
+  );
+  const local = await commitLocally(root, { tools: [cargo("1.89.0")] });
+  const where = relative(folder, root);
+  // Only git on this PATH: no cargo, so a declaration that applied would
+  // run its installer.
+  const gitOnly = join(parent, "git-only");
+  await mkdir(gitOnly, { recursive: true });
+  await symlink(Bun.which("git") as string, join(gitOnly, "git"));
+  const calls: string[] = [];
+  const tools = toolsEnvironmentOf(
+    { PATH: gitOnly, HOME: parent },
+    process.platform,
+    runner(async () => 1, calls),
+  );
+  const rootEntry = (
+    result: "blocked" | "current" | "fast-forwarded" | "failed",
+    extra: Readonly<Record<string, string>> = {},
+  ) => ({
+    organization: "example",
+    root: where,
+    path: ".",
+    kind: "root" as const,
+    branch: "main",
+    result,
+    at: "2026-11-15T08:00:00.000Z",
+    ...extra,
+  });
+  const run = (content: UpdateParts["content"]) =>
+    updateEverything(
+      {
+        content,
+        organizationTools: (onStep, published) =>
+          provisionDeclaredTools(folder, tools, onStep, published),
+        builds: async () => [],
+        product: async () => product,
       },
-    ]) {
-      const items = await run(content);
-      expect(
-        items.filter((item) => item.part === "organization-tools"),
-      ).toEqual([notPublished]);
-    }
-    // Current on the published commit: its declaration (none) applies,
-    // whatever the local main holds.
-    expect(
-      (await run(sync(rootEntry("current", { to: version })))).filter(
-        (item) => item.part === "organization-tools",
-      ),
-    ).toEqual([]);
-    expect(calls.filter((call) => call.startsWith("installer"))).toEqual([]);
-    // Once that commit is what the Organization published (fast-forwarded
-    // to it), it applies.
-    const applied = await run(
-      sync(rootEntry("fast-forwarded", { from: version, to: local })),
+      () => {},
+      { busyWaitMs: 0, busyPollMs: 0, sleep: async () => {} },
     );
-    expect(calls.filter((call) => call.startsWith("installer"))).toEqual([
-      "installer cargo",
+  const sync = (entry: ReturnType<typeof rootEntry>) => async () => ({
+    kind: "content-sync" as const,
+    at: "2026-11-15T08:00:00.000Z",
+    organizations: ["example"],
+    entries: [entry],
+  });
+  const notPublished: UpdateItem = {
+    part: "organization-tools",
+    result: "not-run",
+    reason: "not-published",
+  };
+  for (const content of [
+    sync(rootEntry("blocked", { reason: "ahead" })),
+    sync(rootEntry("blocked", { reason: "diverged" })),
+    sync(rootEntry("blocked", { reason: "dirty" })),
+    sync(rootEntry("failed", { reason: "operation-failed" })),
+    async () => ({ kind: "busy" as const }),
+    async () => {
+      throw new Error("content failed");
+    },
+  ]) {
+    const items = await run(content);
+    expect(items.filter((item) => item.part === "organization-tools")).toEqual([
+      notPublished,
     ]);
-    expect(
-      applied.find((item) => item.part === "organization-tools"),
-    ).toMatchObject({ tool: "cargo", result: "failed", stage: "install" });
-    expect(everythingText([notPublished])).toEqual([
-      "The Organization's tools were not checked: its root is not on the main it published (not-published); only a published declaration is installed.",
-    ]);
-  },
-);
+  }
+  // Current on the published commit: its declaration (none) applies,
+  // whatever the local main holds.
+  expect(
+    (await run(sync(rootEntry("current", { to: version })))).filter(
+      (item) => item.part === "organization-tools",
+    ),
+  ).toEqual([]);
+  expect(calls.filter((call) => call.startsWith("installer"))).toEqual([]);
+  // Once that commit is what the Organization published (fast-forwarded
+  // to it), it applies.
+  const applied = await run(
+    sync(rootEntry("fast-forwarded", { from: version, to: local })),
+  );
+  expect(calls.filter((call) => call.startsWith("installer"))).toEqual([
+    "installer cargo",
+  ]);
+  expect(
+    applied.find((item) => item.part === "organization-tools"),
+  ).toMatchObject({ tool: "cargo", result: "failed", stage: "install" });
+  expect(everythingText([notPublished])).toEqual([
+    "The Organization's tools were not checked: its root is not on the main it published (not-published); only a published declaration is installed.",
+  ]);
+});

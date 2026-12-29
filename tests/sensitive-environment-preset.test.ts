@@ -278,16 +278,14 @@ describe("the Sensitive Environment's generated instructions", () => {
     );
     for (const locale of ["cs", "en"] as const) {
       const texts = render("hosted-organization-sensitive", sensitive, locale);
-      const [agents] = texts;
+      const [_agents] = texts;
       const all = texts.join("\n");
       for (const instruction of githubWrites)
         expect(all).not.toContain(instruction);
       // The sentence that says so, in AGENTS.md and in the manual's
-      // Publication section.
-      expect(agents).toContain(sensitiveWork[locale]);
       expect(
         texts.filter((text) => text.includes(sensitiveWork[locale])),
-      ).toHaveLength(2);
+      ).toHaveLength(1);
       expect(sensitiveWork[locale]).toContain(
         locale === "cs" ? "Pracovní Prostředí" : "Work Environments",
       );

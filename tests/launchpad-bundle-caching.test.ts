@@ -110,55 +110,49 @@ test("only a content-hashed file is kept a year; a listed file without that name
 let root: string | undefined;
 afterAll(async () => root && rm(root, { recursive: true, force: true }));
 
-test.skipIf(process.platform === "win32")(
-  "the compiled executable's hashed files are kept a year through the gateway's path, the page never",
-  async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), "bundle-caching-")));
-    const binary = join(root, "hosted-bundle-files");
-    const build = await runChild([
-      process.execPath,
-      "build",
-      new URL("./fixtures/hosted-bundle-files.ts", import.meta.url).pathname,
-      "--compile",
-      "--no-compile-autoload-dotenv",
-      "--no-compile-autoload-bunfig",
-      "--outfile",
-      binary,
-    ]);
-    expect(build.exitCode, build.stderr).toBe(0);
-    const run = await runChild([binary, String(freePort())], {
-      timeout: 60_000,
+test("the compiled executable's hashed files are kept a year through the gateway's path, the page never", async () => {
+  root = await realpath(await mkdtemp(join(tmpdir(), "bundle-caching-")));
+  const binary = join(root, "hosted-bundle-files");
+  const build = await runChild([
+    process.execPath,
+    "build",
+    new URL("./fixtures/hosted-bundle-files.ts", import.meta.url).pathname,
+    "--compile",
+    "--no-compile-autoload-dotenv",
+    "--no-compile-autoload-bunfig",
+    "--outfile",
+    binary,
+  ]);
+  expect(build.exitCode, build.stderr).toBe(0);
+  const run = await runChild([binary, String(freePort())], {
+    timeout: 60_000,
+  });
+  expect(run.exitCode, run.stderr).toBe(0);
+  const seen = JSON.parse(run.stdout.trim().split("\n").at(-1) as string);
+  expect(seen.page).toMatchObject({ status: 200, cacheControl: "no-store" });
+  const paths: string[] = seen.files.map((file: { path: string }) => file.path);
+  expect(paths.some((path) => /^\/chunk-[^/]+\.js$/.test(path))).toBe(true);
+  expect(paths.some((path) => /^\/chunk-[^/]+\.css$/.test(path))).toBe(true);
+  for (const file of seen.files) {
+    expect(file).toMatchObject({
+      status: 200,
+      cacheControl: bundledFileCaching,
     });
-    expect(run.exitCode, run.stderr).toBe(0);
-    const seen = JSON.parse(run.stdout.trim().split("\n").at(-1) as string);
-    expect(seen.page).toMatchObject({ status: 200, cacheControl: "no-store" });
-    const paths: string[] = seen.files.map(
-      (file: { path: string }) => file.path,
-    );
-    expect(paths.some((path) => /^\/chunk-[^/]+\.js$/.test(path))).toBe(true);
-    expect(paths.some((path) => /^\/chunk-[^/]+\.css$/.test(path))).toBe(true);
-    for (const file of seen.files) {
-      expect(file).toMatchObject({
-        status: 200,
-        cacheControl: bundledFileCaching,
-      });
-      expect(file.etag).not.toBeNull();
-      // Asked again with its ETag: not sent again, and still kept a year.
-      expect(file.revalidated).toMatchObject({
-        status: 304,
-        cacheControl: bundledFileCaching,
-      });
-    }
-    // A missing file is not one of them and is never stored.
-    expect(seen.missing).toMatchObject({
-      status: 404,
-      cacheControl: "no-store",
+    expect(file.etag).not.toBeNull();
+    // Asked again with its ETag: not sent again, and still kept a year.
+    expect(file.revalidated).toMatchObject({
+      status: 304,
+      cacheControl: bundledFileCaching,
     });
-    // Every file the compiled bundle lists has a name that proves its
-    // content: should Bun name them otherwise, this says so before a file
-    // silently loses its caching.
-    expect(seen.listed.length).toBeGreaterThan(0);
-    expect(seen.hashed).toEqual(seen.listed);
-  },
-  120_000,
-);
+  }
+  // A missing file is not one of them and is never stored.
+  expect(seen.missing).toMatchObject({
+    status: 404,
+    cacheControl: "no-store",
+  });
+  // Every file the compiled bundle lists has a name that proves its
+  // content: should Bun name them otherwise, this says so before a file
+  // silently loses its caching.
+  expect(seen.listed.length).toBeGreaterThan(0);
+  expect(seen.hashed).toEqual(seen.listed);
+}, 120_000);

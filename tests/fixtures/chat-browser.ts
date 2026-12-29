@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -41,8 +40,6 @@ import { freePort } from "./ports";
 export const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -55,10 +52,7 @@ export const chrome: string | null = (() => {
   return null;
 })();
 /** Whether these tests can run here: a Chrome and `openssl`. */
-export const chatBrowserRuns =
-  chrome !== null &&
-  Bun.which("openssl") !== null &&
-  process.platform !== "win32";
+export const chatBrowserRuns = chrome !== null && Bun.which("openssl") !== null;
 
 const host = "workspace.example.lazurio.io";
 export const chat = `https://t3code.${host}`;
@@ -126,6 +120,9 @@ export async function chatBrowser(
     /** What the person's Lazurio account says they may use. */
     applications?: readonly Readonly<{ module: string }>[];
     seams?: Partial<IntegrationsSeams>;
+    /** The control server of the tailnet, where the page keeps the offline
+     * guide's worker. */
+    tailnet?: string;
     /** The Environment's vault, a stand-in. */
     vault?: VaultHost;
     /** Whether ChatGPT and Claude can be signed in here, stood in for. */
@@ -165,6 +162,8 @@ export async function chatBrowser(
     signedIn: true,
     /** Whether the Launchpad answers behind the gateway. */
     down: false,
+    /** Whether Chat says to the Launchpad that it runs. */
+    chat: false,
     /** Whether this account's Executor runs. */
     executor: true,
     /** How far the Launchpad's clock is ahead, in ms. */
@@ -209,6 +208,10 @@ export async function chatBrowser(
       fetcher: async (url, init) => {
         if (new Headers(init.headers).get("cookie") !== cookie)
           return new Response(null, { status: 401 });
+        if (String(url) === `${chat}/.well-known/t3/environment`)
+          return state.chat
+            ? Response.json({ environmentId: "example" })
+            : new Response(null, { status: 502 });
         return String(url).endsWith(accountDocumentPath)
           ? Response.json(
               accountDocument({ applications: options.applications ?? [] }),
@@ -216,6 +219,7 @@ export async function chatBrowser(
           : new Response(null);
       },
       ownerKey: async () => "example",
+      offlineTailnet: async () => options.tailnet ?? null,
       liveContext: async () =>
         parseMachineContext(
           Buffer.from(
@@ -402,7 +406,7 @@ export async function chatBrowser(
       // One DevTools session of a tab sees its frame too.
       "--disable-site-isolation-trials",
       "--disable-features=IsolateOrigins,site-per-process",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },

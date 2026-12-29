@@ -51,8 +51,6 @@ import { freePort } from "./fixtures/ports";
 // to one operator, no tailnet, not public) and a Team Environment (team-01,
 // on the tailnet, not public); nothing changes on them.
 
-const posixTest = test.skipIf(process.platform === "win32");
-
 const organization = "lazurioexampleorganization";
 const zone = `${organization}.lazurio.io`;
 const host = (vm: string) => `${vm}.${zone}`;
@@ -411,61 +409,57 @@ async function tryLaunchpad(preset: PresetName) {
 }
 
 for (const [preset, kindCs, kindEn, recordedAs] of recorded)
-  posixTest(
-    `hosted try-01 recorded as ${recordedAs}: its shell document draws the notice, and Začínáme and the tour follow GET /api/ai as Codex answers it`,
-    async () => {
-      const app = await tryLaunchpad(preset);
-      try {
-        const shell = parseShell(await app.get("/.lazurio/shell.json"));
-        if (shell === null) throw new Error("The shell document parses");
-        expect(noticeOf(shell, "cs", "chat")).toEqual(czech(kindCs));
-        expect(noticeOf(shell, "en", "chat")).toEqual(english(kindEn));
-        const entry = parseEntryAnswer(await app.get("/api/entry"));
-        expect(isPublicEnvironment(entry)).toBe(true);
-        const chatHere = chatHref(entry);
-        expect(chatHere).toBe(chat);
-        const moduleHere = demoModule(await readFolderCatalog(app.folder));
-        expect(moduleHere).toEqual(module);
-        // What the page draws once GET /api/ai answers.
-        const drawn = async () => {
-          const reading = parseAiAnswer(await app.get("/api/ai?fresh=1"));
-          if (reading === null) throw new Error("The AI answers");
-          const row = demoStartView(
-            { chat: chatHere, module: moduleHere, ai: reading.state },
-            cs,
-          ).rows.find((each) => each.id === "chat");
-          return {
-            ai: reading.state,
-            row: row?.status,
-            tour: tourStop("chat", facts(preset, reading.state), apps, en).text,
-          };
+  test(`hosted try-01 recorded as ${recordedAs}: its shell document draws the notice, and Začínáme and the tour follow GET /api/ai as Codex answers it`, async () => {
+    const app = await tryLaunchpad(preset);
+    try {
+      const shell = parseShell(await app.get("/.lazurio/shell.json"));
+      if (shell === null) throw new Error("The shell document parses");
+      expect(noticeOf(shell, "cs", "chat")).toEqual(czech(kindCs));
+      expect(noticeOf(shell, "en", "chat")).toEqual(english(kindEn));
+      const entry = parseEntryAnswer(await app.get("/api/entry"));
+      expect(isPublicEnvironment(entry)).toBe(true);
+      const chatHere = chatHref(entry);
+      expect(chatHere).toBe(chat);
+      const moduleHere = demoModule(await readFolderCatalog(app.folder));
+      expect(moduleHere).toEqual(module);
+      // What the page draws once GET /api/ai answers.
+      const drawn = async () => {
+        const reading = parseAiAnswer(await app.get("/api/ai?fresh=1"));
+        if (reading === null) throw new Error("The AI answers");
+        const row = demoStartView(
+          { chat: chatHere, module: moduleHere, ai: reading.state },
+          cs,
+        ).rows.find((each) => each.id === "chat");
+        return {
+          ai: reading.state,
+          row: row?.status,
+          tour: tourStop("chat", facts(preset, reading.state), apps, en).text,
         };
-        // The Organization's AI pool: a Codex provider that needs no OpenAI
-        // sign-in.
-        await writeFile(join(app.home, "codex.provided"), "");
-        expect(await drawn()).toEqual({
-          ai: "organization",
-          row: said.organization.cs,
-          tour: `Work with agents. ${said.organization.en}`,
-        });
-        // Without it, Codex signed out and no Claude Code: missing.
-        await rm(join(app.home, "codex.provided"));
-        expect(await drawn()).toEqual({
-          ai: "missing",
-          row: said.none.cs,
-          tour: `Work with agents. ${said.none.en}`,
-        });
-        // Someone signed Codex in to a ChatGPT account here.
-        await mkdir(join(app.home, ".codex"), { recursive: true });
-        await writeFile(join(app.home, ".codex", "auth.json"), "{}");
-        expect(await drawn()).toEqual({
-          ai: "connected",
-          row: said.connected.cs,
-          tour: `Work with agents. ${said.connected.en}`,
-        });
-      } finally {
-        await app.close();
-      }
-    },
-    30_000,
-  );
+      };
+      // The Organization's AI pool: a Codex provider that needs no OpenAI
+      // sign-in.
+      await writeFile(join(app.home, "codex.provided"), "");
+      expect(await drawn()).toEqual({
+        ai: "organization",
+        row: said.organization.cs,
+        tour: `Work with agents. ${said.organization.en}`,
+      });
+      // Without it, Codex signed out and no Claude Code: missing.
+      await rm(join(app.home, "codex.provided"));
+      expect(await drawn()).toEqual({
+        ai: "missing",
+        row: said.none.cs,
+        tour: `Work with agents. ${said.none.en}`,
+      });
+      // Someone signed Codex in to a ChatGPT account here.
+      await mkdir(join(app.home, ".codex"), { recursive: true });
+      await writeFile(join(app.home, ".codex", "auth.json"), "{}");
+      expect(await drawn()).toEqual({
+        ai: "connected",
+        row: said.connected.cs,
+        tour: `Work with agents. ${said.connected.en}`,
+      });
+    } finally {
+      await app.close();
+    }
+  }, 30_000);
