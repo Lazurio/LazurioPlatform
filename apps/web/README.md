@@ -29,7 +29,7 @@ They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind
 - **Nothing acts on a place it does not show.** While the place Chat already names is read, what still stands goes into `Stale`: dimmed and out of reach.
 - **A screen has no clipboard.** The frame does not allow it, and Lazurio App gives writing to Chat's own page only. Show the text so that a person can select it, or hand it over with `compose`.
 - **The frame stays on its screen.** A download is a link with `download`, so that a refusal never shows in the frame or adds a step to Chat's history.
-- **A sensitive step gets a tab of its own**, never the frame: a sign-in, a consent, a key or a password, a payment, a removal that cannot be undone. `OwnTab` is the only way to one and leads to the step page of the screen (`stepUrl`), never to an old page of the Launchpad. What is not sensitive stays in the frame.
+- **A sensitive step gets a tab of its own**, never the frame: a sign-in, a consent, a key or a password, a payment, a removal that cannot be undone. `OwnTab` is the only way to one and leads to the step page of the screen (`stepUrl`), never to an old page of the Launchpad. Where only an old page can do it yet, `OwnTab` says that it is meant (`ownPage`), or its address would lead back to Chat. What is not sensitive stays in the frame.
 - **A step page does one thing.** It shows only that step, goes on by itself where there is nothing to fill in or decide, says every end in words with the next thing to do, and ends with `StepDone`. Neither its address, the history, a message to Chat nor a log ever has a secret or the result; the screen reads the result itself when the person comes back.
 - **After a change in a step, `sayChanged()`.** Every reading of the Launchpad in the other tabs of this browser then reads again at once, so the person comes back to what is true now. It says that something changed, never what.
 - **Settings lead to no old page of the Launchpad**, with one exception: Recovery. `src/screens/settings/oldPages.test.ts` holds that.
@@ -45,7 +45,7 @@ They stand on the same stack as T3 Code, which Chat is built on: React, Tailwind
 ## Add a screen
 
 1. Its name in `screenNames` (`src/shell/screen-protocol.ts`) and its title in both languages in `src/shell/screen-element.ts`.
-2. Its component as the default export of `src/screens/<name>/<Name>Screen.tsx`, and its line in `src/screens/screens.ts` with the Launchpad's own page of the same thing.
+2. Its component as the default export of `src/screens/<name>/<Name>Screen.tsx`, and its line in `src/screens/screens.ts` with the Launchpad's own page of the same thing. An address of that page leads to the screen in Chat: add it to `src/launchpad/chat-pages.ts`.
 3. Where a tool of `<lazurio-tools>` leads to it, its `screen` in `panelTools` (`src/shell/view.ts`).
 
 A new section of Settings has its name in `settingsSections` (`src/shell/screen-protocol.ts`), from which Chat knows whether to list it.
@@ -65,6 +65,7 @@ bun run --cwd apps/web typecheck          # TypeScript 7 for the web package onl
 bun test apps/web
 bun test tests/shell-screen-browser.test.ts   # the frame in a real browser (LAZURIO_TEST_CHROME)
 bun test tests/connections-step-browser.test.ts   # a step in a tab of its own, with stand-ins for the services
+bun test tests/chat-pages-browser.test.ts   # an old address of the Launchpad leads to Chat
 bun test tests/vault-step-browser.test.ts         # the vault's steps, with a stand-in for Bitwarden
 bun test tests/connections-manage-browser.test.ts   # tools, own servers, Applications and disconnecting there
 bun test tests/settings-step-browser.test.ts   # the first steps in Settings and the steps they lead to

@@ -126,6 +126,9 @@ export async function chatBrowser(
     /** What the person's Lazurio account says they may use. */
     applications?: readonly Readonly<{ module: string }>[];
     seams?: Partial<IntegrationsSeams>;
+    /** The control server of the tailnet, where the page keeps the offline
+     * guide's worker. */
+    tailnet?: string;
     /** The Environment's vault, a stand-in. */
     vault?: VaultHost;
     /** Whether ChatGPT and Claude can be signed in here, stood in for. */
@@ -165,6 +168,8 @@ export async function chatBrowser(
     signedIn: true,
     /** Whether the Launchpad answers behind the gateway. */
     down: false,
+    /** Whether Chat says to the Launchpad that it runs. */
+    chat: false,
     /** Whether this account's Executor runs. */
     executor: true,
     /** How far the Launchpad's clock is ahead, in ms. */
@@ -209,6 +214,10 @@ export async function chatBrowser(
       fetcher: async (url, init) => {
         if (new Headers(init.headers).get("cookie") !== cookie)
           return new Response(null, { status: 401 });
+        if (String(url) === `${chat}/.well-known/t3/environment`)
+          return state.chat
+            ? Response.json({ environmentId: "example" })
+            : new Response(null, { status: 502 });
         return String(url).endsWith(accountDocumentPath)
           ? Response.json(
               accountDocument({ applications: options.applications ?? [] }),
@@ -216,6 +225,7 @@ export async function chatBrowser(
           : new Response(null);
       },
       ownerKey: async () => "example",
+      offlineTailnet: async () => options.tailnet ?? null,
       liveContext: async () =>
         parseMachineContext(
           Buffer.from(

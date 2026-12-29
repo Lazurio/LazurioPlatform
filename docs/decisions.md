@@ -10223,6 +10223,46 @@ with a stand-in for Bitwarden, and by `tests/launchpad-web.test.ts` and
 `tests/integrations-routes.test.ts`. Not verified: real accounts of the services and of
 Bitwarden, Safari and Lazurio App.
 
+### F36 addendum of 2026-12-29: an old address of the Launchpad leads to its place in Chat
+
+By the same approval. Bookmarks, messages, agents and the apps around Chat hold addresses of
+the Launchpad's own pages. Where Chat has the same thing, such an address now opens it there.
+
+1. **The Launchpad's server redirects** (302, never stored) after its admission, only where the
+   handover permits Chat's left panel, as for the screens, and never on a public Environment.
+   Elsewhere nothing changes.
+2. **Only while Chat answers this person.** The server asks Chat for its description
+   (`/.well-known/t3/environment`) through the gateway, with the person's own session and for
+   1.5 s at most. Anything else than that description leaves the Launchpad's own page, so
+   nobody ends at a dead address. Nothing is remembered.
+3. **One pure rule says where** (`src/launchpad/chat-pages.ts`), and only for what Chat has:
+   Apps and an application's page, templates, Files, Connections and one app of them, the vault
+   and the sections of Settings. The form of an own MCP server and an agent's request for a
+   secret lead to their step pages. The address of a file (F35) stays its download, which an
+   agent hands over as a result; a folder's leads to Files. What has no place as exact stays:
+   Recovery, being there for when Chat does not run, Tools with their updates, one offer of the
+   Marketplace, the memory map, Downloads, a service's page and any address the Launchpad does
+   not know.
+4. **Only a page of a whole tab with nothing asked of it.** A frame, the API and an address with
+   a query stay. A query is also how Chat says that it means the Launchpad's own
+   page (`ownPage`): its links to what only that page can do, and a screen that did not load.
+   Where the navigation came from cannot decide. The worker of the offline guide (F41) passes
+   on every navigation as the Launchpad's own, also a typed one.
+5. **Lazurio App stays with the old pages.** It recognizes an Environment, and offers its
+   computer to it, by the Launchpad's page it shows. Once it knows Chat's, the exception goes.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Change every link where it is written | Saved and sent addresses stay, and so do those of agents, Lazurio Bots and other Environments; rejected as the only way |
+| The page redirects itself by a script | The old page shows first, and each of its frames and modules would have to know when not to; rejected |
+| Keep in the Launchpad whether Chat runs | A state that is wrong just when it matters; rejected |
+
+A fragment reaches no server, so "Meet Buddy" of his bubble opens the start of Settings, where
+that step is, and not the dialog itself. The old page drops the query from its address, so a
+reload of it leads to Chat. Verified by `tests/launchpad-chat-pages.test.ts` and in a real
+browser, with the offline guide's worker and without it, by `tests/chat-pages-browser.test.ts`.
+Not verified: Safari, Firefox and an Environment's real gateway.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction
