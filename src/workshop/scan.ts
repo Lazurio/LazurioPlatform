@@ -8,7 +8,6 @@ import {
   stat,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
-import { linkedWorktrees } from "../content/access-ended";
 import type { Chat, ChatTask } from "./chat";
 import { ask, git, line, type WorkshopRun } from "./git";
 import {
@@ -24,8 +23,20 @@ import {
 // Reading a task's folder: never writes, never follows a symbolic link and
 // never enters another file system (a company drive mounted inside).
 
+const isAbsent = (error: unknown) =>
+  (error as NodeJS.ErrnoException).code === "ENOENT";
+
+/** What cannot be asked about counts as there. */
+const isPresent = (path: string) =>
+  lstat(path).then(
+    () => true,
+    (error: unknown) => !isAbsent(error),
+  );
+
 type Walked = {
   lastChange: number;
+  /** The newest change of a file; deleting others beside it is none. */
+  lastFile: number;
   bytes: number;
   documents: number;
   looseFiles: number;
@@ -37,6 +48,7 @@ type Walked = {
 async function walk(root: string): Promise<Walked> {
   const found: Walked = {
     lastChange: 0,
+    lastFile: 0,
     bytes: 0,
     documents: 0,
     looseFiles: 0,
@@ -90,6 +102,7 @@ async function walk(root: string): Promise<Walked> {
         pending.push({ directory: path, inCheckout });
         continue;
       }
+      found.lastFile = Math.max(found.lastFile, stat.mtimeMs);
       const size = stat.blocks * 512;
       if (stat.nlink > 1) {
         const known = linked.get(stat.ino);
@@ -150,6 +163,32 @@ export function githubMergedHeads(host: WorkshopRun): MergedHeads {
   };
 }
 
+/** The worktrees made from a clone, by its own registrations: those that are
+ * there, and the locked ones, whose drive may only be away. Null when a
+ * registration cannot be read: then nobody knows what needs the clone. */
+async function linkedWorktrees(
+  commonDir: string,
+): Promise<readonly string[] | null> {
+  const metadata = join(commonDir, "worktrees");
+  const found: string[] = [];
+  try {
+    for (const name of await readdir(metadata)) {
+      const at = join(metadata, name);
+      const text = (await readFile(join(at, "gitdir"), "utf8")).trim();
+      if (text === "") return null;
+      // Relative where `worktree.useRelativePaths` is set.
+      const path = dirname(resolve(at, text));
+      if ((await isPresent(path)) || (await isPresent(join(at, "locked"))))
+        found.push(path);
+    }
+    return found;
+  } catch (error) {
+    // Only a clone without the folder has none; a registration without its
+    // path is one nobody can follow.
+    return isAbsent(error) && !(await isPresent(metadata)) ? [] : null;
+  }
+}
+
 async function checkoutFacts(
   host: WorkshopRun,
   path: string,
@@ -159,7 +198,7 @@ async function checkoutFacts(
     facts: CheckoutFacts;
     lastChange: number;
     /** The worktrees of a clone, which stop working without it. */
-    linked: readonly string[];
+    linked: readonly string[] | null;
   }>
 > {
   const [head, branch, url, gitDir, commonDir, status, ahead] =
@@ -323,9 +362,6 @@ export type Starts = Readonly<{
   unread: readonly string[];
 }>;
 
-const isAbsent = (error: unknown) =>
-  (error as NodeJS.ErrnoException).code === "ENOENT";
-
 export async function startTexts(
   host: WorkshopRun,
   home: string,
@@ -485,17 +521,9 @@ export async function taskFacts(
     walked.checkouts.map((path) => checkoutFacts(host, path, mergedHeads)),
   );
   // A worktree elsewhere needs the clone it was made from.
-  const outside: string[] = [];
-  for (const path of new Set(checkouts.flatMap((one) => one.linked)))
-    if (
-      !isIn(path, real) &&
-      !isIn(path, directory) &&
-      (await lstat(path).then(
-        () => true,
-        (error: unknown) => !isAbsent(error),
-      ))
-    )
-      outside.push(path);
+  const outside = [
+    ...new Set(checkouts.flatMap((one) => one.linked ?? [])),
+  ].filter((path) => !isIn(path, real) && !isIn(path, directory));
   return {
     lastChange: Math.max(
       walked.lastChange,
@@ -529,7 +557,10 @@ export async function taskFacts(
         .map((one) => `chat task ${one.id}`),
       ...outside.map((path) => `worktree ${path}`),
     ].sort(),
-    referencesUnread: starts.unread.length > 0 || chatTasks === null,
+    referencesUnread:
+      starts.unread.length > 0 ||
+      chatTasks === null ||
+      checkouts.some((one) => one.linked === null),
     chat: kinds.has("running")
       ? "running"
       : kinds.has("unknown")
@@ -542,25 +573,49 @@ export async function taskFacts(
   };
 }
 
-/** Whether a task just renamed from `from` to `path` is as `facts` said: no
- * process went in, nothing is mounted in it and nothing changed since. */
-export async function isUndisturbed(
+/** A task just renamed from `from` to `path` is as `facts` said: no process
+ * went in, nothing is mounted in it and nothing changed since. Then the time
+ * of its newest file, else null. */
+export async function undisturbed(
   path: string,
   from: string,
   facts: TaskFacts,
   proc?: string,
+): Promise<number | null> {
+  const walked = await freeToDelete([path, from], proc);
+  return walked !== null && walked.lastChange <= facts.lastChange
+    ? walked.lastFile
+    : null;
+}
+
+/** Whether what is left of a decided task still belongs to nobody: a process
+ * may have gone in, a drive may be mounted, a file newer than `newestFile`
+ * written. */
+export async function isAbandoned(
+  path: string,
+  newestFile: number,
+  proc?: string,
 ): Promise<boolean> {
+  const walked = await freeToDelete([path], proc);
+  return walked !== null && walked.lastFile <= newestFile;
+}
+
+/** The first of `paths` as it is on the disk, or null when anybody uses it,
+ * by any of its paths, or when it could not be read whole. */
+async function freeToDelete(
+  paths: readonly [string, ...string[]],
+  proc?: string,
+): Promise<Walked | null> {
   const [walked, { held }, mounts] = await Promise.all([
-    walk(path),
+    walk(paths[0]),
     heldPaths(proc),
     mountPoints(proc),
   ]);
-  const inside = (one: string) => isIn(one, path) || isIn(one, from);
-  return (
-    !walked.mounted &&
-    !walked.unread &&
-    walked.lastChange <= facts.lastChange &&
-    !held.some((one) => inside(one.path)) &&
-    !mounts.some(inside)
-  );
+  const inside = (one: string) => paths.some((path) => isIn(one, path));
+  return walked.mounted ||
+    walked.unread ||
+    held.some((one) => inside(one.path)) ||
+    mounts.some(inside)
+    ? null
+    : walked;
 }

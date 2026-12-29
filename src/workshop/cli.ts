@@ -151,7 +151,7 @@ const words = {
     deleted: (count: number, size: string) =>
       `Deleted ${count}, freed ${size}.`,
     spared: "Stays, something changed at the last look",
-    unfinished: "Could not be wholly deleted, the next clean-up goes on",
+    unfinished: "Not wholly deleted yet, the next clean-up goes on",
     lose: "lost",
   },
   cs: {
@@ -189,7 +189,7 @@ const words = {
     deleted: (count: number, size: string) =>
       `Smazáno ${count}, uvolněno ${size}.`,
     spared: "Zůstává, při poslední kontrole se něco změnilo",
-    unfinished: "Nešlo smazat celé, příští úklid pokračuje",
+    unfinished: "Ještě není smazáno celé, příští úklid pokračuje",
     lose: "ztratilo by se",
   },
 } as const satisfies Record<
@@ -302,7 +302,7 @@ function statusText({
   locale: Locale;
   existing: boolean;
   cleanUp: WorkshopCleanUp;
-  last: readonly Cleaned[];
+  last: Awaited<ReturnType<typeof cleaned>>;
 }>): string {
   const text = words[locale];
   const rows = tasks.map(({ name, facts, verdict }) => {
@@ -345,12 +345,17 @@ function statusText({
         : cleanUp.organization.includes("idleDays")
           ? [text.set(cleanUp.idleDays)]
           : []),
-    ...(existing || last.length === 0
+    ...(existing || last.unfinished.length === 0
+      ? []
+      : [`${text.unfinished}: ${last.unfinished.join(", ")}.`]),
+    ...(existing || last.deleted.length === 0
       ? []
       : [
           "",
           text.last,
-          ...columns(last.slice(0, 10).map((one) => cleanedRow(one, locale))),
+          ...columns(
+            last.deleted.slice(0, 10).map((one) => cleanedRow(one, locale)),
+          ),
         ]),
     text.footer,
   ].join("\n");
@@ -507,7 +512,10 @@ export async function runWorkshopCommand(
               .map((name) => ({ name, path: join(workshop, name) }));
     const around = await look();
     const tasks = await measureAll(places, around, now(), days);
-    const last = workshop === null ? [] : await cleaned(workshop);
+    const last =
+      workshop === null
+        ? { deleted: [], unfinished: [] }
+        : await cleaned(workshop);
     return {
       code: exitOk,
       stdout: json
@@ -524,7 +532,8 @@ export async function runWorkshopCommand(
             ],
             notChecked: values.existing === true ? ["running-chats"] : [],
             tasks,
-            cleaned: last,
+            cleaned: last.deleted,
+            unfinished: last.unfinished,
           })
         : statusText({
             tasks,

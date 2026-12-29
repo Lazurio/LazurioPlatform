@@ -7,11 +7,12 @@ import {
   readFile,
   rename,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
-import { cleaned } from "../src/workshop/clean";
+import { type CleanStep, cleaned } from "../src/workshop/clean";
 import { lockClean, lockWorkshop } from "../src/workshop/lock";
 import { mountPoints } from "../src/workshop/scan";
 import { later, removeWorlds, soon, world } from "./fixtures/workshop-world";
@@ -30,6 +31,17 @@ const tasksOf = async (workshop: string) =>
   (await readdir(workshop)).filter((name) => !name.startsWith(".")).sort();
 const asideOf = async (workshop: string) =>
   (await readdir(workshop)).filter((name) => /^\.(check|remov)ing-/.test(name));
+const readdirAll = async (workshop: string) => [
+  ...(await tasksOf(workshop)),
+  ...(await asideOf(workshop)),
+];
+async function stopChildren() {
+  for (const child of children.splice(0)) {
+    const ended = new Promise((done) => child.once("exit", done));
+    child.kill("SIGKILL");
+    await ended;
+  }
+}
 async function standIn(cwd: string) {
   const child = spawn("sleep", ["60"], { cwd, stdio: "ignore" });
   children.push(child);
@@ -59,7 +71,7 @@ test("idle and merged work goes, is recorded, and a new copy continues the branc
   ]);
   expect(await tasksOf(w.workshop)).toEqual([]);
   expect(await asideOf(w.workshop)).toEqual([]);
-  expect((await cleaned(w.workshop)).map((one) => one.task)).toEqual([
+  expect((await cleaned(w.workshop)).deleted.map((one) => one.task)).toEqual([
     "b",
     "a",
   ]);
@@ -116,16 +128,12 @@ test("what happens between the first look and the deletion keeps the task", asyn
     expect(await asideOf(w.workshop)).toEqual([]);
     // The copy works as before.
     await w.git(path, "status");
-    for (const child of children.splice(0)) {
-      const ended = new Promise((done) => child.once("exit", done));
-      child.kill("SIGKILL");
-      await ended;
-    }
+    await stopChildren();
     w.threads.clear();
     w.setChatTasks([]);
     await rm(file, { force: true });
   }
-  expect(await cleaned(w.workshop)).toEqual([]);
+  expect((await cleaned(w.workshop)).deleted).toEqual([]);
   // The file above changed the folder just now; from here on it is idle.
   expect((await w.clean(later())).deleted).toHaveLength(1);
 });
@@ -159,29 +167,134 @@ test("without its record nothing is deleted", async () => {
   expect(await asideOf(w.workshop)).toEqual([]);
 });
 
-test("a clean-up that was cut off is finished or taken back", async () => {
+/** The clean-up is stopped at a step, as when its process ends there. */
+const stopAt = (stop: CleanStep) => async (step: CleanStep) => {
+  if (step === stop) throw new Error("stopped");
+};
+
+test("a clean-up stopped before it was decided is taken back", async () => {
   const w = await world();
-  const id = "0123456789ab";
+  const { path } = await w.create("a");
+  await expect(w.clean(later(), stopAt("aside"))).rejects.toThrow();
+  const [left] = await asideOf(w.workshop);
+  expect(left).toStartWith(".checking-a.");
+  // Somebody made the task anew: the old one waits and is named.
+  await mkdir(join(w.workshop, "a"));
+  expect(await w.clean(soon())).toMatchObject({
+    deleted: [],
+    unfinished: ["a"],
+  });
+  await rm(join(w.workshop, "a"), { recursive: true });
+  expect(await w.clean(soon())).toMatchObject({ deleted: [], unfinished: [] });
+  expect(await tasksOf(w.workshop)).toEqual(["a"]);
+  await w.git(path, "status");
+});
+
+test("a clean-up stopped after it was decided is finished, its branch free again", async () => {
+  for (const step of ["decided", "unlisted"] as const) {
+    const w = await world();
+    await w.create("a");
+    await expect(w.clean(later(), stopAt(step))).rejects.toThrow();
+    expect(await cleaned(w.workshop)).toEqual({
+      deleted: [],
+      unfinished: ["a"],
+    });
+    const again = await w.clean(soon());
+    expect(again).toMatchObject({ deleted: [{ task: "a" }], unfinished: [] });
+    expect(await readdirAll(w.workshop)).toEqual([]);
+    // The branch can be used elsewhere.
+    await w.git(w.checkout, "switch", "--quiet", "agent/a");
+  }
+});
+
+test("what is left is looked at again: a process, a mount or a new file keeps it", async () => {
+  const w = await world();
   await w.create("a");
-  await w.create("b");
-  await w.create("c");
-  // Cut off before it was decided: back at its place, and judged anew.
-  await rename(join(w.workshop, "a"), join(w.workshop, `.checking-a.${id}`));
-  // Cut off while it was being deleted.
-  await rename(join(w.workshop, "b"), join(w.workshop, `.removing-b.${id}`));
-  // A new copy lies at its place: neither is touched.
-  await rename(join(w.workshop, "c"), join(w.workshop, `.checking-c.${id}`));
-  await mkdir(join(w.workshop, "c"));
-  // Only what the clean-up names this way is its own.
+  await expect(w.clean(later(), stopAt("unlisted"))).rejects.toThrow();
+  const [name] = await asideOf(w.workshop);
+  const left = join(w.workshop, name as string);
+  const kept = async (proc?: string) => {
+    expect(await w.clean(soon(), undefined, proc)).toMatchObject({
+      deleted: [],
+      unfinished: ["a"],
+    });
+    expect(await asideOf(w.workshop)).toEqual([name as string]);
+  };
+
+  await standIn(left);
+  await kept();
+  await stopChildren();
+
+  const proc = join(w.home, "proc");
+  await mkdir(join(proc, "self"), { recursive: true });
+  await writeFile(
+    join(proc, "self", "mountinfo"),
+    `36 22 8:1 /home/x ${join(left, "forecast")} rw - ext4 /dev/sda1 rw\n`,
+  );
+  await kept(proc);
+
+  await writeFile(join(left, "written-later.txt"), "x");
+  await kept();
+  await rm(join(left, "written-later.txt"));
+
+  // Without its record nobody knows what it was.
+  const record = join(w.workshop, ".lazurio-cleaned.jsonl");
+  const text = await readFile(record, "utf8");
+  await writeFile(record, "");
+  await kept();
+  await writeFile(record, text);
+
+  expect((await w.clean(soon())).unfinished).toEqual([]);
+  expect(await readdirAll(w.workshop)).toEqual([]);
+});
+
+test("a task whose worktree Git does not take off its list is not finished", async () => {
+  const w = await world();
+  await w.create("a");
+  const [registration] = await readdir(join(w.checkout, ".git", "worktrees"));
+  const lock = join(
+    w.checkout,
+    ".git",
+    "worktrees",
+    registration as string,
+    "locked",
+  );
+  // Git refuses to remove a locked worktree.
+  const first = await w.clean(later(), async (step) => {
+    if (step === "decided") await writeFile(lock, "");
+  });
+  expect(first).toMatchObject({ deleted: [], unfinished: ["a"] });
+  expect(await w.clean(soon())).toMatchObject({
+    deleted: [],
+    unfinished: ["a"],
+  });
+  await rm(lock);
+  expect(await w.clean(soon())).toMatchObject({
+    deleted: [{ task: "a" }],
+    unfinished: [],
+  });
+  await w.git(w.checkout, "switch", "--quiet", "agent/a");
+});
+
+test("finishing an old task leaves a new copy at the same path alone", async () => {
+  const w = await world();
+  await w.create("a");
+  await expect(w.clean(later(), stopAt("decided"))).rejects.toThrow();
+  const { path } = await w.create("a");
+  expect(await w.clean(soon())).toMatchObject({
+    deleted: [{ task: "a" }],
+    unfinished: [],
+  });
+  expect(await w.git(path, "symbolic-ref", "--short", "HEAD")).toBe("agent/a");
+  expect(await w.git(w.checkout, "worktree", "list")).toContain(path);
+});
+
+test("a folder that only looks like the clean-up's is left alone", async () => {
+  const w = await world();
+  await w.create("a");
   await mkdir(join(w.workshop, ".removing-mine"));
-  const result = await w.clean(soon());
-  expect(result).toMatchObject({ deleted: [], unfinished: ["c"] });
-  expect(await tasksOf(w.workshop)).toEqual(["a", "c"]);
-  expect((await asideOf(w.workshop)).sort()).toEqual([
-    `.checking-c.${id}`,
-    ".removing-mine",
-  ]);
-  await w.git(join(w.workshop, "a", "forecast"), "status");
+  await w.clean(soon());
+  expect(await asideOf(w.workshop)).toEqual([".removing-mine"]);
 });
 
 test("what cannot be deleted is said, and the next clean-up goes on", async () => {
@@ -211,6 +324,27 @@ test("a worktree elsewhere keeps the clone it was made from", async () => {
     kind: "keep",
     reasons: ["reference"],
   });
+  // Nor may a list that cannot be read hide one.
+  const list = join(clone, ".git", "worktrees");
+  for (const closed of [list, join(list, "elsewhere", "gitdir")]) {
+    const { mode } = await stat(closed);
+    await chmod(closed, 0o000);
+    const verdict = (await w.status(later())).get("a")?.verdict;
+    await chmod(closed, mode);
+    expect(verdict).toMatchObject({
+      kind: "keep",
+      reasons: expect.arrayContaining(["reference-unknown"]),
+    });
+  }
+  // One on a drive that is away is locked, as Git asks for.
+  await w.git(clone, "worktree", "lock", elsewhere);
+  await rename(elsewhere, `${elsewhere}-away`);
+  expect((await w.status(later())).get("a")?.verdict).toEqual({
+    kind: "keep",
+    reasons: ["reference"],
+  });
+  await rename(`${elsewhere}-away`, elsewhere);
+  await w.git(clone, "worktree", "unlock", elsewhere);
   await w.git(clone, "worktree", "remove", elsewhere);
   expect((await w.clean(later())).deleted).toHaveLength(1);
 });

@@ -11,7 +11,7 @@ import { presetProfile } from "../../src/folder/presets";
 import { recordOrganizationSettings } from "../../src/folder/update-profile";
 import { runTool, type ToolRunner } from "../../src/tools/status";
 import type { Chat, ChatTask, ThreadState } from "../../src/workshop/chat";
-import { cleanWorkshop } from "../../src/workshop/clean";
+import { type CleanStep, cleanWorkshop } from "../../src/workshop/clean";
 import {
   runWorkshopCommand,
   type WorkshopContext,
@@ -161,7 +161,7 @@ export async function world(settings?: Readonly<Record<string, unknown>>) {
   /** The clean-up itself, with something happening between its steps. */
   const clean = (
     now: number,
-    between?: (step: "second-look" | "aside", path: string) => Promise<void>,
+    between?: (step: CleanStep, path: string) => Promise<void>,
     proc?: string,
   ) => {
     const host = { run, env: gitEnv(home) };

@@ -26334,18 +26334,20 @@ at a time. For each task the status would delete, it
    units, the Chat and its tasks (merged pull requests are asked once in a run; a merge stays true);
 2. renames the task aside, so that nobody enters it by its path, and looks again at what could have
    slipped in: a process inside, a mount, a file changed since step 1. Any of them brings it back;
-3. writes the record (`workshop/.lazurio-cleaned.jsonl`: time, task, size, why, how much was lost;
-   not a copy). Without the record nothing is deleted;
-4. renames it once more to say that it was decided, takes away the registrations of exactly its
-   worktrees, never a branch, and deletes it. Links are removed, not followed.
+3. writes the record (`workshop/.lazurio-cleaned.jsonl`: time, task, size, why, how much was lost and
+   which worktrees they were; not a copy). Without the record nothing is deleted;
+4. renames it once more to say that it was decided, takes exactly its worktrees off their
+   repositories' lists, never a branch, and asks Git whether they are off; then it looks a last time
+   for a process, a mount or a newer file and deletes it. Links are removed, not followed.
 
 A clean-up cut off before step 4 leaves `.checking-<task>.<id>`, which the next one puts back and
-judges anew; one cut off in step 4 leaves `.removing-<task>.<id>`, which it finishes. What the
-account may not delete is said and tried again. A process that opens a file by another way in the
+judges anew. Whatever stops step 4, also Git that does not answer or somebody who went in, leaves
+`.removing-<task>.<id>`; the next one goes through the whole step again by the record, and without
+its record leaves it. Until then the task is named as not finished, never as deleted. A process that opens a file by another way in the
 moment between the last look and the deletion loses it; the lock, the rename and the rest of a Chat
 make that moment short, not impossible. A folder of the same disk mounted inside a task looks like
 any other folder, so mounts are read from the kernel's list. A clone in a task stays while a worktree
-made from it lies elsewhere. The status ends with what was deleted lately.
+made from it lies elsewhere, and while its list of them cannot be read. The status ends with what was deleted lately.
 
 **Before it starts on its own:** measuring at other Organizations and a trial in which a tester tries
 to make it delete live work or leave the workshop. Processes that do not let the account read them

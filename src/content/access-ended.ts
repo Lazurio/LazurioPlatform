@@ -195,9 +195,7 @@ async function resumeRemovals(
 
 /** The linked worktrees of a repository, by the paths its own metadata
  * records: those below its directory go with it, the others are counted. */
-export async function linkedWorktrees(
-  commonDir: string,
-): Promise<readonly string[]> {
+async function linkedWorktrees(commonDir: string): Promise<readonly string[]> {
   const metadata = join(commonDir, "worktrees");
   const names = await readdir(metadata).catch(() => [] as string[]);
   const paths = await Promise.all(

@@ -12,7 +12,7 @@ import { git, line, type WorkshopRun } from "./git";
 import { lockClean, lockWorkshop } from "./lock";
 import { type Look, type Measured, measure, measureAll } from "./measure";
 import { isTaskName, type Verdict } from "./model";
-import { isUndisturbed } from "./scan";
+import { isAbandoned, undisturbed } from "./scan";
 
 // The clean-up of the workshop (root decision 0242, F77), the only code that
 // deletes in it. A task goes in these steps, and a doubt at any of them
@@ -25,10 +25,12 @@ import { isUndisturbed } from "./scan";
 //    looked at once more: somebody inside, something mounted or changed since
 //    step 2 brings it back.
 // 4. The record is written; without it nothing is deleted.
-// 5. It is renamed to say that it was decided, and deleted.
+// 5. It is renamed to say that it was decided, its worktrees are taken off
+//    their repositories' lists, it is looked at a last time and deleted.
 //
 // A clean-up cut off in step 3 or 4 leaves `.checking-…`, which the next one
-// puts back; one cut off in step 5 leaves `.removing-…`, which it finishes.
+// puts back. Whatever stops step 5 leaves `.removing-…`, and the next one goes
+// through the whole step again by the record: it says which worktrees they are.
 
 /** What was deleted. Not a copy: nothing can be restored from it. */
 export type Cleaned = Readonly<{
@@ -38,12 +40,17 @@ export type Cleaned = Readonly<{
   bytes: number;
   why: "merged" | "idle";
   lost: Extract<Verdict, { kind: "would-delete" }>["lost"];
+  /** Its worktrees and the repositories that list them. */
+  worktrees: readonly Readonly<{ path: string; commonDir: string }>[];
+  /** The time of its newest file; a newer one found later is somebody's. */
+  newestFile: number;
 }>;
 
 export type CleanResult = Readonly<{
   kind: "workshop-clean";
   /** `busy`: another clean-up runs. `off`: the Organization turned it off. */
   state: "done" | "busy" | "off";
+  /** Wholly, also what an earlier clean-up had begun. */
   deleted: readonly Cleaned[];
   /** Would have gone, and the second look found a reason to keep it. */
   spared: readonly string[];
@@ -62,27 +69,47 @@ const exists = (path: string) =>
     () => false,
   );
 
-/** What the clean-up deleted here, the newest first. A line that cannot be
- * read is left out. */
-export async function cleaned(
-  workshop: string,
-  limit = 50,
-): Promise<readonly Cleaned[]> {
+/** The record, the newest first, without what was put back. A line that
+ * cannot be read is left out. */
+async function recorded(workshop: string): Promise<readonly Cleaned[]> {
   const text = await readFile(join(workshop, recordFile), "utf8").catch(
     () => "",
   );
   const found: Cleaned[] = [];
   const restored = new Set<string>();
   for (const one of text.split("\n").reverse()) {
-    if (found.length >= limit) break;
     try {
       const entry = JSON.parse(one) as Cleaned & { restored?: true };
       if (entry.restored === true) restored.add(entry.id);
-      else if (!restored.has(entry.id) && typeof entry.task === "string")
+      else if (
+        !restored.has(entry.id) &&
+        typeof entry.task === "string" &&
+        typeof entry.newestFile === "number" &&
+        Array.isArray(entry.worktrees)
+      )
         found.push(entry);
     } catch {}
   }
   return found;
+}
+
+/** What the clean-up deleted here lately, and the tasks it did not finish. */
+export async function cleaned(
+  workshop: string,
+  limit = 50,
+): Promise<
+  Readonly<{ deleted: readonly Cleaned[]; unfinished: readonly string[] }>
+> {
+  const left = (await readdir(workshop))
+    .map((name) => asideName.exec(name))
+    .filter((match) => match !== null);
+  const ids = new Set(left.map((match) => match[3]));
+  return {
+    deleted: (await recorded(workshop))
+      .filter((one) => !ids.has(one.id))
+      .slice(0, limit),
+    unfinished: left.map((match) => match[2] as string).sort(),
+  };
 }
 
 const record = (workshop: string, entry: object) =>
@@ -91,38 +118,88 @@ const record = (workshop: string, entry: object) =>
     flush: true,
   });
 
-/** What an earlier clean-up left when it was cut off. */
-async function resume(workshop: string): Promise<readonly string[]> {
+/** Takes the task's worktrees off their repositories' lists, where they hold
+ * their branches, and asks whether they are off. A path where a new copy
+ * lies belongs to that copy. Under the workshop's lock. */
+async function unregister(
+  host: WorkshopRun,
+  { worktrees }: Cleaned,
+): Promise<boolean> {
+  let done = true;
+  for (const { path, commonDir } of worktrees) {
+    // Without the repository there is no list.
+    if ((await exists(path)) || !(await exists(commonDir))) continue;
+    const listed = async () => {
+      const list = await git(host, commonDir, [
+        "worktree",
+        "list",
+        "--porcelain",
+      ]);
+      return !list.ok || list.stdout.split("\n").includes(`worktree ${path}`);
+    };
+    if (!(await listed())) continue;
+    await git(host, commonDir, ["worktree", "remove", path]);
+    if (await listed()) done = false;
+  }
+  return done;
+}
+
+/** The last step, the same for a task decided now and for one an earlier
+ * clean-up left. False leaves everything for the next one. */
+async function finish(
+  path: string,
+  entry: Cleaned,
+  proc: string | undefined,
+): Promise<boolean> {
+  try {
+    if (!(await isAbandoned(path, entry.newestFile, proc))) return false;
+    await rm(path, { recursive: true, force: true });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** What an earlier clean-up left when it was stopped. */
+async function resume(
+  host: WorkshopRun,
+  workshop: string,
+  proc: string | undefined,
+): Promise<
+  Readonly<{ deleted: readonly Cleaned[]; unfinished: readonly string[] }>
+> {
+  const deleted: Cleaned[] = [];
   const unfinished: string[] = [];
+  const known = await recorded(workshop);
   for (const name of await readdir(workshop)) {
     const [, phase, task, id] = asideName.exec(name) ?? [];
     if (task === undefined || id === undefined || !isTaskName(task)) continue;
     const path = join(workshop, name);
     if (!(await lstat(path)).isDirectory()) continue;
-    if (phase === "removing") {
-      await rm(path, { recursive: true, force: true }).catch(() =>
-        unfinished.push(task),
-      );
-      continue;
-    }
+    const entry = known.find((one) => one.id === id && one.task === task);
     const lock = await lockWorkshop(workshop);
     if (lock === null) {
       unfinished.push(task);
       continue;
     }
+    let ready = false;
     try {
+      if (phase === "removing")
+        ready = entry !== undefined && (await unregister(host, entry));
       // Another copy may have been made in its place; then it waits here.
-      if (await exists(join(workshop, task))) {
-        unfinished.push(task);
+      else if (!(await exists(join(workshop, task)))) {
+        await record(workshop, { id, restored: true });
+        await rename(path, join(workshop, task));
         continue;
       }
-      await record(workshop, { id, restored: true });
-      await rename(path, join(workshop, task));
     } finally {
       await lock.release();
     }
+    if (ready && entry !== undefined && (await finish(path, entry, proc)))
+      deleted.push(entry);
+    else unfinished.push(task);
   }
-  return unfinished;
+  return { deleted, unfinished };
 }
 
 /** The worktrees of a task as their repositories register them. Deleting the
@@ -148,6 +225,8 @@ async function registrations(host: WorkshopRun, one: Measured) {
   return found;
 }
 
+export type CleanStep = "second-look" | "aside" | "decided" | "unlisted";
+
 export async function cleanWorkshop(
   input: Readonly<{
     host: WorkshopRun;
@@ -158,7 +237,7 @@ export async function cleanWorkshop(
     idleDays: number;
     now: () => number;
     /** For the tests: something happens between the steps. */
-    between?: (step: "second-look" | "aside", path: string) => Promise<void>;
+    between?: (step: CleanStep, path: string) => Promise<void>;
   }>,
 ): Promise<CleanResult> {
   const { host, workshop, look, proc, idleDays, now, between } = input;
@@ -175,7 +254,9 @@ export async function cleanWorkshop(
   const only = await lockClean(workshop);
   if (only === null) return result("busy");
   try {
-    unfinished.push(...(await resume(workshop)));
+    const left = await resume(host, workshop, proc);
+    deleted.push(...left.deleted);
+    unfinished.push(...left.unfinished);
     const places = (await readdir(workshop, { withFileTypes: true }))
       .filter((entry) => entry.isDirectory() && isTaskName(entry.name))
       .map(({ name }) => ({ name, path: join(workshop, name) }));
@@ -188,7 +269,7 @@ export async function cleanWorkshop(
         spared.push(name);
         continue;
       }
-      let decided: string | undefined;
+      let decided: Readonly<{ at: string; entry: Cleaned }> | undefined;
       try {
         await between?.("second-look", path);
         const one = await measure(
@@ -202,12 +283,13 @@ export async function cleanWorkshop(
           spared.push(name);
           continue;
         }
-        const registered = await registrations(host, one);
+        const worktrees = await registrations(host, one);
         const id = randomBytes(6).toString("hex");
         const checking = join(workshop, aside("checking", name, id));
         await rename(path, checking);
         await between?.("aside", checking);
-        if (!(await isUndisturbed(checking, path, one.facts, proc))) {
+        const newestFile = await undisturbed(checking, path, one.facts, proc);
+        if (newestFile === null) {
           await rename(checking, path);
           spared.push(name);
           continue;
@@ -219,6 +301,8 @@ export async function cleanWorkshop(
           bytes: one.facts.bytes,
           why: one.verdict.why,
           lost: one.verdict.lost,
+          worktrees,
+          newestFile,
         };
         try {
           await record(workshop, entry);
@@ -226,17 +310,19 @@ export async function cleanWorkshop(
           await rename(checking, path);
           throw error;
         }
-        decided = join(workshop, aside("removing", name, id));
-        await rename(checking, decided);
-        for (const { path: at, commonDir } of registered)
-          await git(host, commonDir, ["worktree", "remove", at]);
-        deleted.push(entry);
+        const at = join(workshop, aside("removing", name, id));
+        await rename(checking, at);
+        await between?.("decided", at);
+        if (await unregister(host, entry)) decided = { at, entry };
+        else unfinished.push(name);
       } finally {
         await lock.release();
       }
-      await rm(decided, { recursive: true, force: true }).catch(() =>
-        unfinished.push(name),
-      );
+      if (decided === undefined) continue;
+      await between?.("unlisted", decided.at);
+      if (await finish(decided.at, decided.entry, proc))
+        deleted.push(decided.entry);
+      else unfinished.push(name);
     }
     return result("done");
   } finally {
