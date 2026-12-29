@@ -1,5 +1,6 @@
 {
   "06e36a26723411c9": "(otevře se v nové kartě)",
+  "7f1f942c9a45ebe1": "Vaše přihlášení do Lazuria skončilo",
   "ced45cf9cd0b2fef": "Zatím není hotové",
   "b4cd67823218f0db": "Prohlížeč si rozepsaný text nepamatuje. Když odejdete, ztratí se.",
   "d1e37949be64f38d": "Zavřít",
@@ -103,7 +104,7 @@
   "2169c8a2b26b10cc": "Šablony aplikací",
   "079f5d1ed2fd5c3b": "Žádnou šablonu sem zatím nejde přidat.",
   "fb382bd45a325761": "Zpráva se otevře v nové konverzaci, zatím neodeslaná. Ještě ji tam můžete upravit.",
-  "a9b2bb02292d9db0": "Teď se nepodařilo ověřit, že tu smíte založit aplikaci. Co jste napsali, zůstane.",
+  "a9b2bb02292d9db0": "Teď se nepodařilo ověřit, že tu smíte založit aplikaci. Napsaný text zůstane.",
   "f0b940a62418d3f6": "Co má nová aplikace umět?",
   "6dda38f13f76eb8d": "Stačí pár vět vlastními slovy. Na zbytek se agent doptá.",
   "4e893a79e5f1f74a": "Zpět na výběr",
@@ -331,6 +332,14 @@
   "9298ad020fe55228": "V tomto Prostředí ji nemá co připojit.",
   "739bc53e56694bf4": "Pouští k sobě jen vybrané programy. O připojení požádejte agenta v Claude Code nebo Codexu; tady vidět nebude.",
   "23fff7018c58fda9": "Zápis funguje, jen když ji připojí agent v Claude Code nebo Codexu. To tady vidět nebude.",
+  "ae4746669cb824b9": [
+    "Přihlášení k aplikaci ",
+    [
+      "name"
+    ],
+    " není dokončené. Dokončete ho v jeho kartě, nebo začněte znovu."
+  ],
+  "aadab1f6c517e860": "Začít znovu",
   "54696ff0d5fe1b8e": "Připojit",
   "99d47886a56b92c6": "Přihlásíte se do něj jednou a další aplikace pak připojujete odsud.",
   "01027413e2544f0c": "Provozuje ho jiná firma. Drží přihlášení k aplikacím, které přes něj připojíte.",
@@ -349,6 +358,7 @@
   "10da7d087cc8511f": "Zavřít",
   "0f44c2e0617bd9c2": "Účet bez názvu",
   "efe494823426a7f9": "Přihlásit znovu",
+  "4268aa944754417e": "Tuto kartu můžete zavřít a vrátit se do Chatu.",
   "f7fb3d2fbe739eec": "Dokončit",
   "c692c133fd042255": "Odpojit",
   "86a99c2fdac34df7": "Spravovat",
@@ -913,6 +923,7 @@
   "706541a61980a051": "Pak můžete hesla přidávat a měnit.",
   "958b3266afb45674": "Dokončit",
   "f55575b069d7aeb8": "Toto Prostředí",
+  "d366b67ce1eecc28": "Přihlaste se znovu a krok začne od začátku.",
   "9886fa6481ba3509": "Toto Týmové Prostředí má jedno téma pro všechny.",
   "8333a2ce446bbca1": "Barvy Chatu, Aplikací a Automatizace v tomto Prostředí.",
   "db9dd409a7c177ee": "Tady uvidíte, co v Trezoru je. Nejdřív se musí rozhodnout, které názvy hesel a účtů se smějí ukázat mimo Trezor a komu. Do té doby je uvidíte po otevření Trezoru.",
@@ -983,5 +994,213 @@
   "17683ab865ee0ae3": "Přístup byl v Trezoru odebrán.",
   "0b93c73aac251111": "Nastavení Trezoru se nedokončilo.",
   "4c3c01c9145d0852": "Čeká na váš Bitwarden.",
-  "1333ba792440870c": "Trezor není v tomto Prostředí k dispozici."
+  "1333ba792440870c": "Trezor není v tomto Prostředí k dispozici.",
+  "419b83e306013aec": "Zjišťuji stav Composia…",
+  "a4dd7b07b8d1c817": "Připravuji Composio v tomto Prostředí. Může to trvat několik minut.",
+  "a0d51db595c3f9d5": "Zjišťuji vaši organizaci v Composiu…",
+  "db48b08898560576": "Composio je připojené, ale agenti ho nepoužívají: v nástrojích tohoto Prostředí je vypnuté.",
+  "3797f8c7199281ae": "Composio je služba jiné firmy, která propojuje Lazurio s dalšími aplikacemi. Přihlaste se do ní v nové kartě, tato stránka pak bude pokračovat sama.",
+  "756a54a138510cd1": [
+    "Aplikace ",
+    [
+      "name"
+    ],
+    " se připojuje přes Composio, službu jiné firmy. Nejdřív se do něj přihlaste v nové kartě, potom povolíte aplikaci ",
+    [
+      "name"
+    ],
+    ". Tato stránka vás tam převede sama."
+  ],
+  "7833f102bb4c19be": "Použijte týmový účet Composia, ne svůj vlastní: budou s ním pracovat všichni agenti tohoto Prostředí.",
+  "623ecaf81467b114": "Připravuji přihlášení…",
+  "eae19d2a052c342c": "Přihlásit se do Composia",
+  "52752dcbae0f95cd": "Čekám, až se přihlásíte v Composiu…",
+  "2419267fdda30b02": "Teď se nepodařilo zjistit, jestli je Composio přihlášené. Zkuste to za chvíli znovu.",
+  "c39e35e88fe4e252": "Composio se tu připojuje do organizace, která patří vaší Organizaci, a ta v tomto Prostředí ještě není. Nejdřív ji stáhněte v Nastavení, nebo požádejte Admina Organizace, ať vás přidá do jejího Teamu na GitHubu.",
+  "2d9a287f77d308f6": "Jméno Organizace tohoto Prostředí nejde přečíst, takže se přes Composio teď nic nepřipojí. Požádejte o kontrolu agenta v Chatu.",
+  "f0b6280c20a80586": "Composio je tu vypnuté. V Organizaci ho povoluje její Admin.",
+  "5795812bf3b06d2e": "Composio se v tomto Prostředí nepodařilo připravit. Nic, co fungovalo, se nezměnilo. Zkuste to znovu, a když to selže i podruhé, napište agentovi v Chatu.",
+  "e8604d61b7557410": "Composio se v tomto Prostředí už připravuje. Zkuste to za chvíli znovu.",
+  "1b204c878ba80f2e": "Přihlášení do Composia vypršelo dřív, než bylo dokončené.",
+  "45b037e013dd8125": "Toto přihlášení do Composia už neběží. Možná ho nahradilo novější.",
+  "ad2ce42b0f1c372d": "Přihlášení do Composia se nedokončilo. Zkuste to znovu, a když to selže i podruhé, napište agentovi v Chatu.",
+  "f9f0d40e887803c2": "Přihlášení se povedlo. V Composiu zbývá jeden krok: založte organizaci s tímto jménem, aby připojení tohoto Prostředí zůstala pohromadě.",
+  "0f5b4dc261836517": "Přihlášení se povedlo, ale v Composiu je víc organizací s tímto jménem. Ty, které jsou navíc, přejmenujte.",
+  "70f56c1c8c31d3e8": "Otevřít Composio",
+  "fe7f38803554e276": "Pokračovat bez toho",
+  "c73245bc05b27ef8": "Až bude založená, tato stránka bude pokračovat sama.",
+  "dbd0d29e42a0c7e0": "Až zůstane jen jedna, tato stránka bude pokračovat sama.",
+  "9c95c066b27c76d0": [
+    "Composio se nepodařilo přepnout do vaší organizace ",
+    [
+      "name"
+    ],
+    ", takže se přes něj teď nic nepřipojí."
+  ],
+  "a8688eb189f68bc8": "Vaše organizace v Composiu se teď nepodařilo načíst.",
+  "7ad2504c745dd897": "Ve které organizaci v Composiu se mají aplikace připojovat?",
+  "9ba8690931694898": "Tady není co udělat",
+  "94de35f78f494c9c": "Tato adresa nevede k žádnému kroku. Vraťte se do Chatu a začněte v Napojení.",
+  "f0a12af61e1eec61": "Composio je připojené",
+  "0bef5cc13b500084": "Připojit Composio",
+  "958b8069a5c9f5ee": "Teď přes něj můžete připojovat aplikace.",
+  "a1007ed057af41b6": "Nic dalšího se nezměnilo. Kartu můžete také zavřít a vrátit se do Chatu.",
+  "547bc46f82a2583e": [
+    "Připojeno: ",
+    [
+      "name"
+    ]
+  ],
+  "91aadf4c2140f0ff": [
+    "Nepřipojeno: ",
+    [
+      "name"
+    ]
+  ],
+  "05f54a2081ace28e": [
+    "Přihlášení k aplikaci ",
+    [
+      "name"
+    ]
+  ],
+  "a75c2bf88271afe0": "Přihlášení se neotevřelo",
+  "5e73775469fc7ac0": [
+    "Nové přihlášení k aplikaci ",
+    [
+      "name"
+    ]
+  ],
+  "4f99b69e683110a3": [
+    "Další účet aplikace ",
+    [
+      "name"
+    ]
+  ],
+  "49bb58233e438d56": [
+    "Připojení aplikace ",
+    [
+      "name"
+    ]
+  ],
+  "84c7047b4fe5f12e": [
+    "Otevírám přihlášení aplikace ",
+    [
+      "name"
+    ],
+    "…"
+  ],
+  "2f69907af37ad989": "Pokračovat k přihlášení",
+  "56ad989160df3ac0": "Přihlaste se tady, v prohlížeči Prostředí. Tato stránka pak řekne, jak to dopadlo.",
+  "e4c02a88bef8c6bc": "Přihlášení v prohlížeči Prostředí",
+  "6760dd78f934ff14": [
+    "Dokončuji přihlášení k aplikaci ",
+    [
+      "name"
+    ],
+    "…"
+  ],
+  "ad3446ef8597de96": "Můžou s ní teď pracovat všichni agenti tohoto Prostředí.",
+  "aa5ef2118b01b3f9": "Toto přihlášení tu už nečeká. Jak dopadlo, uvidíte v Chatu v Napojení.",
+  "7dfed0960b46468b": "Lazurio neodpovědělo, takže se přihlášení neotevřelo. Zkontrolujte připojení k internetu a zkuste to znovu.",
+  "07eff1578ef15763": "Přihlásit se v prohlížeči Prostředí",
+  "4ad304a9e74d20cc": "Pojmenujte účet, ať ho poznáte od ostatních, třeba jeho e-mailem. Název později změnit nejde.",
+  "534037259d248f60": "Název účtu",
+  "0cc697d804f2cf0b": "Tento název už má jiný účet aplikace.",
+  "3cdc82d6554f7846": "Pokračovat",
+  "67690972acca3dc3": [
+    "Aplikace ",
+    [
+      "name"
+    ],
+    " není připojená: přístup jste nepovolili."
+  ],
+  "cc22fc94de4bf753": [
+    "Aplikace ",
+    [
+      "name"
+    ],
+    " není připojená: přihlášení se nedokončilo."
+  ],
+  "9dcaee2a6600c9c1": [
+    "Aplikace ",
+    [
+      "name"
+    ],
+    " není připojená: přihlášení vypršelo dřív, než bylo dokončené."
+  ],
+  "cc98b242ddf4d8a3": [
+    "Toto přihlášení už neběží. Bylo zrušené, nebo ho nahradilo novější přihlášení k aplikaci ",
+    [
+      "name"
+    ],
+    "."
+  ],
+  "6e1422bed99c6562": [
+    "Microsoft chce u aplikace ",
+    [
+      "name"
+    ],
+    " další ověření. Přihlaste se znovu v prohlížeči Prostředí: Microsoft vás tam ověřením provede, případně nejdřív jeho nastavením."
+  ],
+  "920daa164ffb505b": [
+    "Microsoft chce u aplikace ",
+    [
+      "name"
+    ],
+    " další ověření, které přihlášení nedokončilo. Přihlaste se znovu."
+  ],
+  "6f8797e8d251d415": [
+    "Aplikaci ",
+    [
+      "name"
+    ],
+    " teď připojit nejde: v tomto Prostředí neběží Executor, který dělá přímá připojení. Zkuste to za chvíli znovu."
+  ],
+  "646436354806c9bb": [
+    "Přihlašovací služba aplikace ",
+    [
+      "name"
+    ],
+    " Lazurio odmítla. Přímo ji proto připojit nejde a opakování nepomůže. Požádejte agenta v Chatu, ať najde jinou cestu."
+  ],
+  "9fdcd715f41e35d7": [
+    "Přihlašovací služba aplikace ",
+    [
+      "name"
+    ],
+    " tentokrát Lazurio nepřijala. Zkuste to za chvíli znovu, a když to selže i podruhé, napište agentovi v Chatu."
+  ],
+  "fb4162098d10b283": [
+    "Služba odpověděla: ",
+    [
+      "answer"
+    ],
+    "."
+  ],
+  "44476670ed34d0dc": "Composio teď nepracuje v organizaci tohoto Prostředí, takže se přes něj nic nepřipojí.",
+  "7ea6353f74a667b0": "Composio v tomto Prostředí není přihlášené.",
+  "a31975d688ec7221": "Toto přihlášení potřebuje prohlížeč Prostředí a ten teď neodpovídá. Zkuste to za chvíli znovu.",
+  "111ba98ea355cece": [
+    "V Executoru je pod jménem aplikace ",
+    [
+      "name"
+    ],
+    " jiný server. Odeberte ho v Chatu mezi vlastními MCP servery a aplikaci připojte znovu."
+  ],
+  "196090a066d8238d": [
+    "Pořád to nefunguje: aplikace ",
+    [
+      "name"
+    ],
+    " tento účet nepřijímá. Zkuste to později, nebo účet v Chatu odpojte."
+  ],
+  "09f0554028c3114b": "Tento účet už mezi připojeními tohoto Prostředí není.",
+  "7e8c46218606260e": [
+    "Aplikaci ",
+    [
+      "name"
+    ],
+    " tu teď připojit nejde."
+  ],
+  "1bcb2e50258cc136": "Připojení se nepodařilo spustit."
 }

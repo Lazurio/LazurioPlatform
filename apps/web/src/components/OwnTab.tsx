@@ -4,10 +4,10 @@ import { Button } from "~/components/ui/button";
 import { Icon } from "~/icons/Icon";
 
 /** A step a screen never takes itself, for it stands in a frame: a sign-in,
- * a consent, a key or a password, a payment, a removal. The Launchpad's own
- * page (`href`) takes it in a tab of its own, where the browser shows whose
- * it is; the screen reads its data again when the person comes back
- * (`launchpadAtom`). */
+ * a consent, a key or a password, a payment, a removal. Its step page
+ * (`stepUrl`, `StepPage`) takes it in a tab of its own, where the browser
+ * shows whose it is; the screen reads its data again when the person comes
+ * back (`launchpadAtom`). */
 export function OwnTab({
   href,
   children,

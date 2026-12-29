@@ -7,6 +7,7 @@ import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
 import { AccountActions, EntryActions, State } from "./ConnectionRow";
 import type { AppEntry, ApplicationEntry } from "./connectionsView";
+import { chatPlace } from "./places";
 import { ServiceMark } from "./ServiceMark";
 import { useAccountWords, useEntryWords, useFieldNames } from "./words";
 
@@ -19,7 +20,7 @@ export function BackToList() {
       size="sm"
       className="-ms-2.5 self-start"
       render={
-        <PlaceLink at="" page="/integrations">
+        <PlaceLink at="" page={chatPlace("")}>
           <Icon name="back" />
           {gt`Integrations`}
         </PlaceLink>
@@ -62,7 +63,7 @@ export function AppView({
         </div>
       }
     >
-      {trouble === null ? null : <div className="mt-4">{trouble}</div>}
+      <div className="mt-4 empty:hidden">{trouble}</div>
       <Stale stale={entry.checking}>
         <div className="mt-4 rounded-xl border bg-card">
           <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">

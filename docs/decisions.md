@@ -10147,6 +10147,49 @@ sign-in card for AI also leads to the Launchpad's Začínáme. None of them chan
 Verified in a real browser on two origins by `tests/shell-product-browser.test.ts`, by unit
 tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the consumer.
 
+### F36 addendum of 2026-12-29: a step of a screen has a page of its own, not the Launchpad's old one
+
+Approved by an owner on 2026-12-29: a person who works in the new Chat never has to come to
+the old Launchpad, as they did when connecting an app. Point 6 of the addendum of 2026-12-26
+holds: a sign-in, a consent, a key or a password and a removal get a tab of their own, never
+the frame. This changes only what is in that tab.
+
+1. **A step page shows one step and nothing else.** The Launchpad serves it at
+   `/step/<screen>?at=<step>` from the same package, components and API as the screens, only
+   where it serves them (elsewhere 404), and behind the same admission. At the top it says
+   which Environment it is and what is done there.
+2. **Nobody frames it** (`frame-ancestors 'none'`), and the page itself does nothing in a
+   frame. Its other headers are a screen's; it may itself show one other origin, the
+   Environment browser's, for a sign-in that has to run there.
+3. **Nothing about the step leaves it.** The address says which step it is, never a secret
+   and never how it went. A sign-in started by the page (`return: "step"`) comes back from the
+   service through the Launchpad's callback and a redirect to the page, so that neither a code
+   nor a refusal stays in the address or the history. The page asks the Launchpad how it went.
+4. **It wears what Chat wears.** The frame and the step page share an origin, so the frame
+   keeps the last language, darkness and colours Chat said in the browser's storage, and the
+   page checks them as a message of Chat is checked. Without them it takes the Environment's
+   language and the device's darkness.
+5. **Both ends say the result.** The page says it and closes itself where the browser allows
+   that. The screen in Chat follows the sign-ins this browser began and says what became of
+   them also when the page was closed or the service leads nowhere back, as Composio's does.
+   For that the shared storage keeps the app and the sign-in's handle, which only an admitted
+   person can use, and never a result.
+6. **A person's press goes straight to the service** where there is nothing to fill in or to
+   decide. The tab is opened by that press and moves on by itself, so no browser blocks it. A
+   newer sign-in of the same app ends the one before it.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The steps inside the frame | The person cannot see whose page takes their key, and a service refuses to be framed; rejected with point 6 of 2026-12-26 |
+| Restyling the old pages | They show the whole Launchpad around one step, and leaving it leads further into it; rejected |
+| A window opened by a script | Browsers block it, and Lazurio App has no such window; rejected |
+
+The old pages stay as they are for every Environment without the new Chat. Verified in a real
+browser by `tests/connections-step-browser.test.ts` over a hosted Launchpad on two origins with
+stand-ins for the services, and by `tests/launchpad-web.test.ts` and
+`tests/integrations-routes.test.ts`. Not verified: real accounts of the services, Safari and
+Lazurio App.
+
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
 **Proposal of 2026-10-04 (plan DEV-6639, with DEV-6638 and DEV-6552); its direction

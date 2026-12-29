@@ -10,6 +10,7 @@ import {
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { composing } from "./keys";
+import { type Look, rememberLook } from "./look";
 
 // A screen's side of `<lazurio-screen>` (decision F36's addendum of
 // 2026-12-26), the same for every screen: it answers the element, takes
@@ -95,7 +96,11 @@ export const chatAddress = (path: string): string | null =>
 
 /** Chat's look: the same names mean the same in both stylesheets. The
  * attributes are what `styles.css` asks about Chat. */
-function wear({ dark, phone, theme }: ScreenHostMessage) {
+export function wear({
+  dark,
+  phone,
+  theme,
+}: Omit<Look, "lang"> & Pick<ScreenHostMessage, "phone">) {
   const root = document.documentElement;
   root.toggleAttribute("data-dressed", true);
   root.toggleAttribute("data-phone", phone === true);
@@ -137,6 +142,7 @@ export function connectHost(
       return;
     }
     wear(message);
+    rememberLook(message);
     appAtomRegistry.set(composeAtom, message.compose === true);
     appAtomRegistry.set(fitAtom, message.fit === true);
     document.documentElement.lang = message.lang;

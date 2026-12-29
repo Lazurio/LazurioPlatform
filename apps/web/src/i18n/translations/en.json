@@ -1,5 +1,6 @@
 {
   "06e36a26723411c9": "(opens in a new tab)",
+  "7f1f942c9a45ebe1": "Your sign-in to Lazurio ended",
   "ced45cf9cd0b2fef": "Not finished yet",
   "b4cd67823218f0db": "The browser does not keep what you write here. When you leave, it is lost.",
   "d1e37949be64f38d": "Close",
@@ -307,6 +308,14 @@
   "9298ad020fe55228": "Nothing in this Environment connects it.",
   "739bc53e56694bf4": "It lets in only selected programs. Ask an agent in Claude Code or Codex to connect it; it is not shown here.",
   "23fff7018c58fda9": "Writing works only when an agent connects it in Claude Code or Codex. That is not shown here.",
+  "ae4746669cb824b9": [
+    "The sign-in to ",
+    [
+      "name"
+    ],
+    " is not finished. Finish it in its tab, or start it again."
+  ],
+  "aadab1f6c517e860": "Start again",
   "54696ff0d5fe1b8e": "Connect",
   "99d47886a56b92c6": "You sign in to it once and then connect further apps from here.",
   "01027413e2544f0c": "Another company runs it. It holds the sign-ins of the apps you connect through it.",
@@ -325,6 +334,7 @@
   "10da7d087cc8511f": "Close",
   "0f44c2e0617bd9c2": "Account without a name",
   "efe494823426a7f9": "Sign in again",
+  "4268aa944754417e": "You can close this tab and go back to Chat.",
   "f7fb3d2fbe739eec": "Finish",
   "c692c133fd042255": "Disconnect",
   "86a99c2fdac34df7": "Manage",
@@ -865,6 +875,7 @@
   "706541a61980a051": "Then you can add passwords and change them.",
   "958b3266afb45674": "Complete",
   "f55575b069d7aeb8": "This Environment",
+  "d366b67ce1eecc28": "Sign in again and the step starts from the beginning.",
   "9886fa6481ba3509": "This Team Environment has one theme for everybody.",
   "8333a2ce446bbca1": "The colours of Chat, Apps and Automation in this Environment.",
   "db9dd409a7c177ee": "Here you will see what is in the vault. First it has to be decided which names of passwords and accounts may be shown outside the vault, and to whom. Until then you see them once you open the vault.",
@@ -923,5 +934,207 @@
   "17683ab865ee0ae3": "Access was removed in the vault.",
   "0b93c73aac251111": "Setting up the vault did not finish.",
   "4c3c01c9145d0852": "It waits for your Bitwarden.",
-  "1333ba792440870c": "The vault is not available in this Environment."
+  "1333ba792440870c": "The vault is not available in this Environment.",
+  "419b83e306013aec": "Checking Composio…",
+  "a4dd7b07b8d1c817": "Preparing Composio in this Environment. It may take a few minutes.",
+  "a0d51db595c3f9d5": "Checking your organization in Composio…",
+  "db48b08898560576": "Composio is connected, but agents do not use it: it is off in the tools of this Environment.",
+  "3797f8c7199281ae": "Composio is a service of another company that joins Lazurio with further apps. Sign in to it in a new tab; this page then goes on by itself.",
+  "756a54a138510cd1": [
+    [
+      "name"
+    ],
+    " connects through Composio, a service of another company. First sign in to it in a new tab, then allow ",
+    [
+      "name"
+    ],
+    "; this page leads you there by itself."
+  ],
+  "7833f102bb4c19be": "Use the Team's Composio account, not your own: all agents of this Environment will work with it.",
+  "623ecaf81467b114": "Preparing the sign-in…",
+  "eae19d2a052c342c": "Sign in to Composio",
+  "52752dcbae0f95cd": "Waiting for your sign-in in Composio…",
+  "2419267fdda30b02": "Whether Composio is signed in could not be told now. Try again in a moment.",
+  "c39e35e88fe4e252": "Composio connects here in the organization that belongs to your Organization, and that one is not in this Environment yet. Download it first in Settings, or ask an Admin of the Organization to add you to its Team on GitHub.",
+  "2d9a287f77d308f6": "The name of the Organization of this Environment cannot be read, so nothing connects through Composio now. Ask an agent in Chat to check it.",
+  "f0b6280c20a80586": "Composio is off here. In an Organization its Admin allows it.",
+  "5795812bf3b06d2e": "Composio could not be prepared in this Environment. Nothing that worked before has changed. Try again; if it fails again, tell an agent in Chat.",
+  "e8604d61b7557410": "Composio is being prepared in this Environment already. Try again in a moment.",
+  "1b204c878ba80f2e": "The sign-in to Composio expired before it was finished.",
+  "45b037e013dd8125": "This sign-in to Composio no longer runs. A newer one may have replaced it.",
+  "ad2ce42b0f1c372d": "The sign-in to Composio was not finished. Try again; if it fails again, tell an agent in Chat.",
+  "f9f0d40e887803c2": "You are signed in. One more step in Composio: create an organization with the name below, so that the connections of this Environment stay together.",
+  "0f5b4dc261836517": "You are signed in, but Composio has more organizations with the name below. Rename the ones that are extra.",
+  "70f56c1c8c31d3e8": "Open Composio",
+  "fe7f38803554e276": "Continue without it",
+  "c73245bc05b27ef8": "Once it exists, this page goes on by itself.",
+  "dbd0d29e42a0c7e0": "Once only one is left, this page goes on by itself.",
+  "9c95c066b27c76d0": [
+    "Composio could not be switched to your organization ",
+    [
+      "name"
+    ],
+    ", so nothing connects through it now."
+  ],
+  "a8688eb189f68bc8": "Your organizations in Composio could not be read now.",
+  "7ad2504c745dd897": "In which organization of Composio should the apps connect?",
+  "9ba8690931694898": "There is nothing to do here",
+  "94de35f78f494c9c": "This address leads to no step. Go back to Chat and start from Integrations.",
+  "f0a12af61e1eec61": "Composio is connected",
+  "0bef5cc13b500084": "Connect Composio",
+  "958b8069a5c9f5ee": "Now you can connect apps through it.",
+  "a1007ed057af41b6": "Nothing else changed. You can also close this tab and go back to Chat.",
+  "547bc46f82a2583e": [
+    [
+      "name"
+    ],
+    " is connected"
+  ],
+  "91aadf4c2140f0ff": [
+    [
+      "name"
+    ],
+    " did not connect"
+  ],
+  "05f54a2081ace28e": [
+    "Sign-in to ",
+    [
+      "name"
+    ]
+  ],
+  "a75c2bf88271afe0": "The sign-in did not open",
+  "5e73775469fc7ac0": [
+    "Sign in again to ",
+    [
+      "name"
+    ]
+  ],
+  "4f99b69e683110a3": [
+    "Add an account of ",
+    [
+      "name"
+    ]
+  ],
+  "49bb58233e438d56": [
+    "Connect ",
+    [
+      "name"
+    ]
+  ],
+  "84c7047b4fe5f12e": [
+    "Opening the sign-in of ",
+    [
+      "name"
+    ],
+    "…"
+  ],
+  "2f69907af37ad989": "Continue to the sign-in",
+  "56ad989160df3ac0": "Sign in here, in the Environment browser. This page then says how it went.",
+  "e4c02a88bef8c6bc": "Sign-in in the Environment browser",
+  "6760dd78f934ff14": [
+    "Finishing the sign-in to ",
+    [
+      "name"
+    ],
+    "…"
+  ],
+  "ad3446ef8597de96": "All agents of this Environment can use it now.",
+  "aa5ef2118b01b3f9": "This sign-in no longer waits here. How it went is shown in Chat, in Integrations.",
+  "7dfed0960b46468b": "Lazurio did not answer, so the sign-in did not open. Check your connection and try again.",
+  "07eff1578ef15763": "Sign in in the Environment browser",
+  "4ad304a9e74d20cc": "Name the account so that you can tell it from the others, by its e-mail for example. The name cannot be changed later.",
+  "534037259d248f60": "Name of the account",
+  "0cc697d804f2cf0b": "Another account of the app has this name.",
+  "3cdc82d6554f7846": "Continue",
+  "67690972acca3dc3": [
+    [
+      "name"
+    ],
+    " is not connected: you did not allow the access."
+  ],
+  "cc22fc94de4bf753": [
+    [
+      "name"
+    ],
+    " is not connected: the sign-in was not finished."
+  ],
+  "9dcaee2a6600c9c1": [
+    [
+      "name"
+    ],
+    " is not connected: the sign-in expired before it was finished."
+  ],
+  "cc98b242ddf4d8a3": [
+    "This sign-in no longer runs. It was cancelled, or a newer one of ",
+    [
+      "name"
+    ],
+    " replaced it."
+  ],
+  "6e1422bed99c6562": [
+    "Microsoft wants a further verification for ",
+    [
+      "name"
+    ],
+    ". Sign in again in the Environment browser: Microsoft leads you through it there, or through setting it up first."
+  ],
+  "920daa164ffb505b": [
+    "Microsoft wants a further verification for ",
+    [
+      "name"
+    ],
+    ", which the sign-in did not finish. Sign in again."
+  ],
+  "6f8797e8d251d415": [
+    [
+      "name"
+    ],
+    " cannot be connected now: Executor, which makes direct connections in this Environment, does not run. Try again in a moment."
+  ],
+  "646436354806c9bb": [
+    "The sign-in service of ",
+    [
+      "name"
+    ],
+    " refused Lazurio, so it cannot be connected directly and trying again will not help. Ask an agent in Chat to find another way."
+  ],
+  "9fdcd715f41e35d7": [
+    "The sign-in service of ",
+    [
+      "name"
+    ],
+    " did not accept Lazurio this time. Try again in a moment; if it fails again, tell an agent in Chat."
+  ],
+  "fb4162098d10b283": [
+    "The service answered: ",
+    [
+      "answer"
+    ],
+    "."
+  ],
+  "44476670ed34d0dc": "Composio does not work in the organization of this Environment now, so nothing connects through it.",
+  "7ea6353f74a667b0": "Composio is not signed in in this Environment.",
+  "a31975d688ec7221": "This sign-in needs the Environment browser, which does not answer now. Try again in a moment.",
+  "111ba98ea355cece": [
+    "Executor has another server under the name of ",
+    [
+      "name"
+    ],
+    ". Remove it from your own MCP servers in Chat and connect the app again."
+  ],
+  "196090a066d8238d": [
+    "It still does not work: ",
+    [
+      "name"
+    ],
+    " does not accept this account. Try again later, or disconnect the account in Chat."
+  ],
+  "09f0554028c3114b": "This account is no longer among the connections of this Environment.",
+  "7e8c46218606260e": [
+    [
+      "name"
+    ],
+    " cannot be connected here now."
+  ],
+  "1bcb2e50258cc136": "The connection could not be started."
 }
