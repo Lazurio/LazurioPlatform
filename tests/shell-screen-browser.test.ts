@@ -613,23 +613,25 @@ test.skipIf(!runs)(
       [inner, "příloha.bin"].sort(),
     );
 
-    const saved = async (name: string) => {
-      const path = join(it.downloads, name);
-      await settles(async () => existsSync(path), true);
-      return readFile(path);
-    };
+    // Chrome can create the destination before it finishes writing the bytes.
     await it.frame(
       'document.querySelector(\'a[href*="zip"], a[href*="ZIP"]\').click()',
     );
-    const { entries } = readZip(await saved(`${folder}.zip`));
-    const zipped = entries.find(({ name }) =>
-      name.endsWith(`${inner}/${report}`),
-    );
-    expect(Buffer.compare(zipped?.data ?? Buffer.of(), it.content)).toBe(0);
+    await settles(async () => {
+      const zip = await readFile(join(it.downloads, `${folder}.zip`));
+      const zipped = readZip(zip).entries.find(({ name }) =>
+        name.endsWith(`${inner}/${report}`),
+      );
+      return zipped && Buffer.compare(zipped.data, it.content);
+    }, 0);
     await click(inner);
     await settles(place, inner);
     await press(`document.querySelector('a[aria-label*="${report}"]')`);
-    expect(Buffer.compare(await saved(report), it.content)).toBe(0);
+    await settles(
+      async () =>
+        Buffer.compare(await readFile(join(it.downloads, report)), it.content),
+      0,
+    );
   },
   120_000,
 );
