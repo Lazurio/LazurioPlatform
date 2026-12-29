@@ -60,6 +60,36 @@ export const panelEnvironmentCss = `
 }
 `;
 
+// `<lazurio-product>` (F36's addendum of 2026-12-29). The name is Chat's own
+// to the pixel, in its rem and its font, so a Chat that takes the switch over
+// moves nothing but the arrow. In a narrow column the name gives way first.
+export const productCss = `${panelCss}
+:host { font-family: inherit; -webkit-font-smoothing: inherit; }
+.product { display: flex; width: fit-content; max-width: 100%; height: var(--product-height, 1.75rem); align-items: center; gap: 0.5rem; padding: 0; border: 0; border-radius: 0.375rem; background: transparent; color: var(--shell-ink); text-decoration: none; cursor: pointer; }
+.product > img { width: 1.375rem; height: 1.375rem; flex: none; }
+.product-name { min-width: 0; overflow: hidden; font-size: 0.9375rem; font-weight: 450; line-height: calc(1.25 / 0.9375); letter-spacing: -0.03em; text-overflow: ellipsis; white-space: nowrap; }
+@supports (text-box: trim-both cap alphabetic) { .product-name { padding-block: 0.25rem; text-box: trim-both cap alphabetic; } }
+.product > svg { flex: none; margin-inline-start: -0.125rem; color: var(--shell-ink-muted); transition: transform 0.15s; }
+button.product[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.product:focus-visible { outline-offset: -2px; }
+
+.product-menu { --shell-overlay: var(--lazurio-overlay, var(--lazurio-raised, var(--lz-white))); --shell-overlay-ink: var(--lazurio-overlay-ink, var(--lazurio-ink, var(--lz-ink))); --shell-ink: var(--shell-overlay-ink); --shell-ink-muted: color-mix(in oklab, var(--shell-overlay-ink) 70%, var(--shell-overlay)); --shell-line: color-mix(in oklab, var(--shell-overlay-ink) 14%, var(--shell-overlay)); --shell-hover: color-mix(in oklab, var(--shell-overlay-ink) 7%, var(--shell-overlay));
+  position: fixed; inset: auto; width: min(232px, 100vw - 16px); margin: 0; padding: 6px; border: 0; border-radius: 14px; background: var(--shell-overlay); color: var(--shell-ink); box-shadow: 0 0 0 .5px var(--shell-line), 0 12px 32px -8px #0003, 0 2px 6px -2px #0001; }
+.product-row { display: flex; min-height: 36px; align-items: center; gap: 12px; padding: 0 10px; border-radius: 8px; font-size: 14px; text-decoration: none; }
+.product-row svg { flex: none; color: var(--shell-ink-muted); }
+.product-row > :last-child { margin-inline-start: auto; }
+.product-row .switcher-check { display: inline-flex; }
+.product-row .switcher-check svg { color: inherit; }
+.product-row:is(:active, :focus-visible) { background: var(--shell-hover); }
+.product-row:focus-visible { outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { button.product:hover > svg { color: inherit; } .product-row:hover { background: var(--shell-hover); } }
+@media (pointer: coarse) { .product-row { min-height: 44px; } }
+/* In an icon-only column (the column head is the container): the mark and
+   the arrow, the name for assistive technology alone (the button's label). */
+@container (max-width: 160px) { .product-name { display: none; } }
+@media (prefers-reduced-motion: reduce) { .product > svg { transition: none; } }
+`;
+
 export const profileCss = `${panelCss}
 ${switcherCss}
 :host { --panel-overlay: var(--lazurio-overlay, var(--lazurio-raised, var(--lz-white))); --panel-overlay-ink: var(--lazurio-overlay-ink, var(--lazurio-ink, var(--lz-ink))); }

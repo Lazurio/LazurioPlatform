@@ -188,6 +188,10 @@ ${identityCss}
 .gear { display: grid; width: var(--lz-space-48); height: var(--lz-space-48); flex: none; place-items: center; border-radius: var(--lz-radius-sm); color: var(--shell-ink); text-decoration: none; }
 .gear:hover { background: var(--shell-hover); }
 .gear[aria-current="page"] { background: var(--shell-selected); }
+/* Lazurio Bots beside the new Chat: the product's name in place of the
+   switch, its mark level with the picker's glyph below. */
+.head > lazurio-product { margin-inline: var(--lz-space-8); }
+@media (pointer: coarse) { .head > lazurio-product { --product-height: 2.75rem; } }
 nav.switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: var(--lz-radius-md); background: var(--shell-control); }
 .tab { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; border-radius: calc(var(--lz-radius-md) - 2px); color: var(--shell-ink-muted); font-size: 11px; font-weight: 550; line-height: normal; text-decoration: none; }
 /* A label wider than its third of the column ends in "…" instead of
@@ -235,6 +239,7 @@ a.tab:hover { color: var(--shell-ink); }
   .pick { flex: none; justify-content: center; }
   .pick .identity-text, .pick > svg { display: none; }
   nav.switch { grid-template-columns: 1fr; }
+  .head > lazurio-product { align-self: center; margin-inline: 0; }
   .tab span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .setup-prompt-text, .setup-prompt > svg:last-child { display: none; }
   .setup-prompt { justify-content: center; }

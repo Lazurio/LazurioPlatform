@@ -1,0 +1,426 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { existsSync } from "node:fs";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type CdpConnection, connectCdp } from "../src/browser/people/cdp";
+import { accountDocument } from "./fixtures/account-document";
+import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+
+// The switch Lazurio Chat · Lazurio Bots in a real browser, on both of its
+// origins (F36's addendum of 2026-12-29): one page places it as Chat does,
+// the other places `<lazurio-column-head active="automate">` exactly as
+// MausBot does. Chrome's own requests are answered here, so the addresses are
+// the real shape of an Environment's and nothing leaves the test. Skipped
+// where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
+
+const chrome: string | null = (() => {
+  const named = process.env.LAZURIO_TEST_CHROME;
+  if (named !== undefined && named !== "") return named;
+  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  if (process.platform === "darwin" && existsSync(mac)) return mac;
+  for (const name of [
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+  ]) {
+    const found = Bun.which(name);
+    if (found !== null) return found;
+  }
+  return null;
+})();
+
+const account = accountDocument();
+const own = account.environments[2];
+if (own === undefined || own.apps.chat === null)
+  throw new Error("Missing work fixture");
+const chat = own.apps.chat;
+const launchpad = own.apps.apps;
+const bots = chat.replace("t3code.", "mausbot.");
+const on = {
+  schema: "lazurio.shell.v1",
+  locale: "en",
+  current: own.id,
+  setup: { ai: "missing", github: "connected", content: "ready" },
+  operator: account.operator,
+  environments: [{ ...own, apps: { ...own.apps, automate: bots } }],
+  organizations: account.organizations,
+  dashboard: "https://dashboard.lazurio.ai/",
+  account: "https://dashboard.lazurio.ai/settings",
+  addOrganization: null,
+  chatPanel: true,
+};
+const { chatPanel: _, ...off } = on;
+const withoutBots = {
+  ...on,
+  environments: [{ ...own, apps: { ...own.apps, automate: null } }],
+};
+
+const page = (body: string) => `<!doctype html><html><meta charset="utf-8">
+<style>body { margin: 0; font: 14px sans-serif } aside { width: 256px; padding: 12px; overflow: hidden }</style>
+<script type="module" src="/.lazurio/shell.js"></script>
+<body><button id="before">before</button><aside>${body}</aside><button id="after">after</button></body></html>`;
+const pages: Readonly<Record<string, string>> = {
+  [new URL(chat).host]: page(
+    `<lazurio-product active="chat"></lazurio-product><lazurio-tools product></lazurio-tools>`,
+  ),
+  [new URL(bots).host]: page(
+    `<lazurio-column-head active="automate"></lazurio-column-head>`,
+  ),
+};
+
+let cdp: CdpConnection;
+let session = "";
+let close = async () => {};
+let shell: object = on;
+/** The hosts whose pages were opened. */
+let opened: string[] = [];
+
+beforeAll(async () => {
+  if (chrome === null) return;
+  const built = await Bun.build({
+    entrypoints: [join(import.meta.dir, "..", "src", "shell", "index.ts")],
+    target: "browser",
+    format: "esm",
+  });
+  const script = await built.outputs[0]?.text();
+  if (!built.success || script === undefined)
+    throw new Error("the shell did not build");
+  const profile = await realpath(await mkdtemp(join(tmpdir(), "product-")));
+  const child = Bun.spawn(
+    [
+      chrome,
+      "--headless=new",
+      "--remote-debugging-port=0",
+      `--user-data-dir=${profile}`,
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-gpu",
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "about:blank",
+    ],
+    { stdout: "ignore", stderr: "ignore" },
+  );
+  cdp = await connectCdp(await chromeDevToolsSocket(profile));
+  close = async () => {
+    cdp.close();
+    child.kill();
+    await child.exited;
+    await rm(profile, { recursive: true, force: true });
+  };
+  const { targetId } = (await cdp.send("Target.createTarget", {
+    url: "about:blank",
+  })) as { targetId: string };
+  ({ sessionId: session } = (await cdp.send("Target.attachToTarget", {
+    targetId,
+    flatten: true,
+  })) as { sessionId: string });
+  cdp.onEvent((event) => {
+    if (event.method !== "Fetch.requestPaused") return;
+    const { requestId, request, resourceType } = event.params as {
+      requestId: string;
+      request: { url: string };
+      resourceType: string;
+    };
+    const url = new URL(request.url);
+    if (resourceType === "Document") opened.push(url.host);
+    const [body, type] =
+      resourceType === "Document"
+        ? [pages[url.host], "text/html"]
+        : url.pathname === "/.lazurio/shell.js"
+          ? [script, "text/javascript"]
+          : url.pathname === "/.lazurio/shell.json"
+            ? [JSON.stringify(shell), "application/json"]
+            : [undefined, "text/plain"];
+    void cdp.send(
+      "Fetch.fulfillRequest",
+      {
+        requestId,
+        responseCode: body === undefined ? 404 : 200,
+        responseHeaders: [{ name: "content-type", value: type }],
+        body: Buffer.from(body ?? "").toString("base64"),
+      },
+      event.sessionId,
+    );
+  });
+  await cdp.send(
+    "Fetch.enable",
+    { patterns: [{ urlPattern: "http*" }] },
+    session,
+  );
+  await cdp.send("Page.enable", {}, session);
+}, 90_000);
+afterAll(() => close());
+
+async function evaluate(expression: string): Promise<unknown> {
+  const { result, exceptionDetails } = (await cdp.send(
+    "Runtime.evaluate",
+    {
+      // The product's root, in Chat's page or in the column head's.
+      expression: `(() => {
+        const head = document.querySelector("lazurio-column-head")?.shadowRoot;
+        const product = (head ?? document).querySelector("lazurio-product")?.shadowRoot;
+        const control = product?.querySelector(".product");
+        const menu = product?.querySelector("[role=menu]");
+        const focused = () => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return at?.id || at?.textContent; };
+        return (${expression});
+      })()`,
+      awaitPromise: true,
+      returnByValue: true,
+    },
+    session,
+  )) as { result: { value: unknown }; exceptionDetails?: unknown };
+  if (exceptionDetails) throw new Error(JSON.stringify(exceptionDetails));
+  return result.value;
+}
+/** Waits until `expression` is true; a page on its way has no context. */
+async function until(expression: string) {
+  const deadline = Date.now() + 10_000;
+  while (!(await evaluate(expression).catch(() => false))) {
+    if (Date.now() > deadline) throw new Error(`never: ${expression}`);
+    await Bun.sleep(20);
+  }
+}
+async function visit(url: string, document: object = on) {
+  shell = document;
+  opened = [];
+  await cdp.send("Page.navigate", { url }, session);
+  await until(
+    `location.href === ${JSON.stringify(url)} && document.readyState === "complete" && customElements.get("lazurio-product") !== undefined`,
+  );
+}
+async function press(key: string, code = key, text?: string) {
+  const windowsVirtualKeyCode = (
+    {
+      Tab: 9,
+      Enter: 13,
+      Escape: 27,
+      ArrowUp: 38,
+      ArrowDown: 40,
+      " ": 32,
+    } as Record<string, number>
+  )[key];
+  for (const type of ["keyDown", "keyUp"])
+    await cdp.send(
+      "Input.dispatchKeyEvent",
+      {
+        type,
+        key,
+        code,
+        windowsVirtualKeyCode,
+        ...(text !== undefined && type === "keyDown" ? { text } : {}),
+      },
+      session,
+    );
+}
+async function click(target: string, modifiers = 0) {
+  const at = (await evaluate(
+    `(() => { const box = ${target}.getBoundingClientRect(); return { x: box.x + box.width / 2, y: box.y + box.height / 2 }; })()`,
+  )) as { x: number; y: number };
+  for (const type of ["mousePressed", "mouseReleased"])
+    await cdp.send(
+      "Input.dispatchMouseEvent",
+      { type, ...at, button: "left", clickCount: 1, modifiers },
+      session,
+    );
+}
+const isOpen = `menu.matches(":popover-open") && control.getAttribute("aria-expanded") === "true"`;
+const isClosed = `!menu.matches(":popover-open") && control.getAttribute("aria-expanded") === "false"`;
+const rows = `[...menu.children].map(row => [row.getAttribute("role"), row.querySelector("span").textContent, row.href, row.getAttribute("aria-current")])`;
+
+test.skipIf(chrome === null)(
+  "a person goes from Chat to Bots and back, and never meets the Launchpad",
+  async () => {
+    await visit(chat);
+    await until("control");
+    expect(
+      await evaluate(
+        `[...document.querySelector("lazurio-tools").shadowRoot.querySelectorAll("a")].map(a => a.textContent)`,
+      ),
+    ).toEqual(["Apps", "Files", "Integrations"]);
+    await click("control");
+    await until(isOpen);
+    expect(await evaluate(rows)).toEqual([
+      ["menuitem", "Lazurio Chat", chat, "page"],
+      ["menuitem", "Lazurio Bots", bots, null],
+    ]);
+    await click("menu.children[1]");
+
+    await until(`location.href === ${JSON.stringify(bots)} && control`);
+    expect(
+      await evaluate(
+        `[control.textContent, head.querySelector("nav.switch"), head.querySelector(".pick") !== null, head.querySelector(".gear").href, head.querySelector(".setup-prompt").href]`,
+      ),
+    ).toEqual([
+      "Lazurio Bots",
+      null,
+      true,
+      `${chat}settings/lazurio/environment`,
+      `${chat}settings/lazurio/start`,
+    ]);
+    expect(
+      await evaluate(
+        `[...head.querySelectorAll("a")].some(a => a.href.startsWith(${JSON.stringify(launchpad)}))`,
+      ),
+    ).toBe(false);
+    await click("control");
+    await until(isOpen);
+    expect(await evaluate(rows)).toEqual([
+      ["menuitem", "Lazurio Chat", chat, null],
+      ["menuitem", "Lazurio Bots", bots, "page"],
+    ]);
+    await click("menu.children[0]");
+    await until(`location.href === ${JSON.stringify(chat)} && control`);
+    expect(opened).toEqual([chat, bots, chat].map((url) => new URL(url).host));
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "the keyboard opens, walks and leaves the menu, and the page never hears its keys",
+  async () => {
+    await visit(chat);
+    await until("control");
+    await evaluate(
+      `(window.heard = [], document.addEventListener("keydown", event => heard.push(event.key)), document.querySelector("#before").focus())`,
+    );
+    await press("Tab");
+    expect(await evaluate("focused()")).toBe("Lazurio Chat");
+    expect(await evaluate(`control.getAttribute("aria-label")`)).toBe(
+      "Lazurio Chat, switch",
+    );
+    await press("Enter", "Enter", "\r");
+    await until(isOpen);
+    await evaluate("(heard.length = 0, null)");
+    await until(`focused().startsWith("Lazurio Chat")`);
+    await press("ArrowDown");
+    expect(await evaluate("focused()")).toBe("Lazurio Bots");
+    await press("ArrowDown");
+    expect(await evaluate("focused()")).toBe("Lazurio Chatyou are here");
+    await press("ArrowUp");
+    expect(await evaluate("focused()")).toBe("Lazurio Bots");
+    await press("Escape");
+    await until(isClosed);
+    expect(await evaluate("[focused(), heard]")).toEqual(["Lazurio Chat", []]);
+
+    // Tab goes on from the button.
+    await press("ArrowDown");
+    await until(`${isOpen} && focused().startsWith("Lazurio Chat")`);
+    await press("Tab");
+    await until(isClosed);
+    expect(await evaluate("focused()")).toBe("Apps");
+
+    // The product the page is leads to its start, which a host takes over.
+    await evaluate(
+      `(window.gone = [], document.addEventListener("lazurio-navigate", event => { gone.push(event.detail.href); event.preventDefault(); }), control.focus())`,
+    );
+    await press(" ", "Space", " ");
+    await until(`${isOpen} && focused().startsWith("Lazurio Chat")`);
+    await press("Enter", "Enter", "\r");
+    await until(isClosed);
+    expect(await evaluate("[gone, focused(), location.href]")).toEqual([
+      ["/"],
+      "Lazurio Chat",
+      chat,
+    ]);
+    await press("ArrowDown");
+    await until(isOpen);
+    await press("ArrowDown");
+    await press("Enter", "Enter", "\r");
+    await until(`location.href === ${JSON.stringify(bots)}`);
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "a click with Ctrl opens the other product in a tab of its own",
+  async () => {
+    await visit(chat);
+    await until("control");
+    await click("control");
+    await until(isOpen);
+    const mac = process.platform === "darwin";
+    await click("menu.children[1]", mac ? 4 : 2);
+    const deadline = Date.now() + 10_000;
+    let others: { url: string; type: string }[] = [];
+    while (others.length === 0 && Date.now() < deadline) {
+      const { targetInfos } = (await cdp.send("Target.getTargets")) as {
+        targetInfos: { url: string; type: string; targetId: string }[];
+      };
+      others = targetInfos.filter(
+        ({ type, url }) => type === "page" && url === bots,
+      );
+      await Bun.sleep(50);
+    }
+    expect(others).toHaveLength(1);
+    expect(await evaluate("location.href")).toBe(chat);
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "in a narrow column the name gives way before the arrow, and the menu stays in the window",
+  async () => {
+    await visit(chat);
+    await until("control");
+    const measure = `(() => { const box = document.querySelector("aside").getBoundingClientRect(); const name = control.querySelector(".product-name"), arrow = control.querySelector("svg").getBoundingClientRect(); return [name.scrollWidth > name.clientWidth, arrow.width, arrow.right <= box.right - 12]; })()`;
+    expect(await evaluate(measure)).toEqual([false, 14, true]);
+    await evaluate(`document.querySelector("aside").style.width = "90px"`);
+    expect(await evaluate(measure)).toEqual([true, 14, true]);
+    await evaluate(
+      `document.querySelector("aside").style.cssText = "width: 90px; margin-left: auto"`,
+    );
+    await click("control");
+    await until(isOpen);
+    expect(
+      await evaluate("menu.getBoundingClientRect().right <= innerWidth"),
+    ).toBe(true);
+    // MausBot's column of icons keeps the mark and the arrow.
+    await visit(bots);
+    await until("control");
+    await evaluate(`document.querySelector("aside").style.width = "56px"`);
+    expect(
+      await evaluate(
+        `[getComputedStyle(control.querySelector(".product-name")).display, control.querySelector("svg").getBoundingClientRect().right <= document.querySelector("aside").getBoundingClientRect().right]`,
+      ),
+    ).toEqual(["none", true]);
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "without Bots the name is the link home, and without the new Chat nothing of the switch is drawn",
+  async () => {
+    await visit(chat, { ...withoutBots, locale: "cs" });
+    await until("control");
+    expect(
+      await evaluate(
+        `[control.localName, control.href, control.getAttribute("aria-label"), control.querySelector("svg"), menu ?? null]`,
+      ),
+    ).toEqual(["a", chat, "Lazurio Chat · Domů", null, null]);
+
+    await visit(bots, { ...off, locale: "cs" });
+    await until(`head?.querySelector(".pick")`);
+    expect(
+      await evaluate(
+        `[product ?? null, [...head.querySelectorAll("nav.switch a")].map(a => [a.textContent, a.href]), head.querySelector(".gear").href, head.querySelector(".setup-prompt").href]`,
+      ),
+    ).toEqual([
+      null,
+      [
+        ["Chat", chat],
+        ["Aplikace", launchpad],
+        ["Automatizace", bots],
+      ],
+      `${launchpad}settings`,
+      `${launchpad}settings/start`,
+    ]);
+    await visit(chat, off);
+    await until(`document.querySelector("lazurio-product").shadowRoot`);
+    // The document is read by now: its theme's mark is on the root.
+    await Bun.sleep(200);
+    expect(await evaluate("product.childElementCount")).toBe(0);
+  },
+  60_000,
+);

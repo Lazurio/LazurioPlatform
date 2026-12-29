@@ -319,8 +319,10 @@ export type Shell = Readonly<{
   /** True where the current Environment lets its Chat draw Lazurio's tools
    * and the profile in its own left panel instead of the rail (F36's addendum
    * of 2026-12-23, additive in v1): `subscribePanel` says so to the page and
-   * `<lazurio-tools>` and `<lazurio-profile>` draw. Absent, the panel is off
-   * and the elements draw nothing. A Launchpad sends it only while its Machine
+   * `<lazurio-tools>` and `<lazurio-profile>` draw. `<lazurio-product>` draws
+   * then too, and in the column head of MausBot stands for the switch (F36's
+   * addendum of 2026-12-29). Absent, the panel is off and these elements draw
+   * nothing. A Launchpad sends it only while its Machine
    * handover permits it (`entry.chat_panel`). */
   chatPanel?: true;
   operator: ShellOperator;
