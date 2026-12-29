@@ -10115,6 +10115,35 @@ with a stand-in for Bitwarden, and by `tests/launchpad-web.test.ts` and
 `tests/integrations-routes.test.ts`. Not verified: real accounts of the services and of
 Bitwarden, Safari and Lazurio App.
 
+### F36 addendum of 2026-12-29: Chat's panel announces a newer Lazurio
+
+The new Chat has no card of the update that Apps has at the foot of its column, so a person who
+never leaves Chat did not learn of a newer version. `<lazurio-profile>` now says so.
+
+1. **One optional member.** `updateTo` of `lazurio.shell.v1` is the version the current
+   Environment can be updated to now, and nothing else. A Launchpad sends it only with
+   `chatPanel`, never on a public Environment, and only while its pill has an update to start:
+   not while one runs, where the state cannot be read or where a new installation is needed. A
+   version longer than the document takes (64 characters) is left out, so it costs only the
+   notice. It comes from the disk and the update's unit as the pill does, never the network, and
+   the shell reads its document no more often than before: at load and when the page is shown
+   again.
+2. **A card above the profile**, in its `row` layout, says "See the update" and the version. It
+   leads to the Environment's Settings, where the update is, and starts nothing: Chat's origin
+   passes only reads to the Launchpad. Once in 9 seconds it lights up briefly, never under the
+   pointer or the focus, with reduced motion or in a narrow window.
+3. **Later** leaves a dot at the profile, which names the version. The menu of the profile leads
+   to the same place either way, also from a phone's header, where there is no card. The browser
+   remembers the version on Chat's origin, so a later one announces itself again. Later in
+   Settings is remembered apart, on the Launchpad's origin.
+4. **Only the elements draw it**, so no Chat has to change. What Chat draws itself, such as the
+   phone's own button to the menu, has no dot.
+
+Verified in a real browser by `tests/shell-product-browser.test.ts`, on a running Launchpad by
+`tests/shell-panel-permission.test.ts` and by `tests/shell-panel.test.ts` and
+`tests/update-pill.test.ts`. Not verified: a real update, the real gateway, Safari and Lazurio
+App.
+
 ### F36 addendum of 2026-12-29: an old address of the Launchpad leads to its place in Chat
 
 By the same approval. Bookmarks, messages, agents and the apps around Chat hold addresses of

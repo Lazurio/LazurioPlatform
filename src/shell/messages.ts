@@ -29,6 +29,12 @@ export type ShellCopy = Readonly<{
   integrations: string;
   profile: string;
   environments: string;
+  /** A newer Lazurio of the Environment (F36's addendum of 2026-12-29): what
+   * a press on the notice does, what puts it away, and what its dot at the
+   * profile says. */
+  updateOpen: string;
+  updateLater: string;
+  updateWaits: string;
   /** The name of an Environment without its own name, by kind: an
    * automated one is Pracovní, your own computer Váš počítač. */
   names: Readonly<Record<ShellEnvironmentKind, string>>;
@@ -169,6 +175,9 @@ const en: ShellCopy = {
   integrations: "Integrations",
   profile: "Profile",
   environments: "Organizations and Environments",
+  updateOpen: "See the update",
+  updateLater: "Later",
+  updateWaits: "A new version is waiting: Lazurio {version}",
   names: byKind((kind) => kindShort(kind, "en")),
   kinds: byKind((kind) => kindShort(kind, "en")),
   kindLabels: byKind((kind) => kindLabel(kind, "en")),
@@ -250,6 +259,9 @@ const cs: ShellCopy = {
   integrations: "Napojení",
   profile: "Profil",
   environments: "Organizace a Prostředí",
+  updateOpen: "Zobrazit aktualizaci",
+  updateLater: "Později",
+  updateWaits: "Čeká nová verze: Lazurio {version}",
   // The personal Environment is Buddy in the rail and the picker (root
   // decision 0207 point 1); in a sentence its kind stays Osobní.
   names: byKind((kind) =>

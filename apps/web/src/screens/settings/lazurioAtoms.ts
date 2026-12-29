@@ -11,6 +11,7 @@ import {
   parsePillStatus,
 } from "@lazurio/platform/launchpad/update-view";
 import { Atom } from "effect/reactivity";
+import { environmentChanged } from "~/host/host";
 import { launchpadAtom } from "~/host/launchpad";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { ask, readAgain, taken } from "./readings";
@@ -83,6 +84,8 @@ export async function updateLazurio(from: string, version: string) {
     () => ({ code: "internal" }),
   );
   if (refusal !== null) forgetStarted(storage, Date.now());
+  // The notice of it in Chat's panel goes with it.
+  else environmentChanged();
   remembered();
   await readAgain(lazurioAtom);
   appAtomRegistry.set(clickAtom, {

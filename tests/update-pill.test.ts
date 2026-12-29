@@ -848,6 +848,7 @@ test("the pill runs the one check use case and applies only what it showed", asy
     checkedAt: null,
     action: null,
   });
+  expect(await pill.offered()).toBeNull();
   expect(world.origin.requests).toEqual([]);
   // A click for a version no check verified is refused and triggers a check.
   expect(await pill.apply("1.1.0")).toEqual({
@@ -866,10 +867,14 @@ test("the pill runs the one check use case and applies only what it showed", asy
     notesUrl: "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
   });
   const requests = world.origin.requests.length;
-  // Status never touches the network.
+  // Status never touches the network, nor does what the shell announces.
   await pill.status();
+  expect(await pill.offered()).toBe("1.1.0");
   expect(world.origin.requests).toHaveLength(requests);
   expect(await pill.apply("1.0.0")).toMatchObject({ kind: "stale" });
+  // That click started a check, which hides nothing.
+  expect((await pill.status()).state).toBe("checking");
+  expect(await pill.offered()).toBe("1.1.0");
   await settled();
   expect(await pill.apply("not a version")).toMatchObject({
     kind: "error",
@@ -881,6 +886,7 @@ test("the pill runs the one check use case and applies only what it showed", asy
   });
   expect(activator.starts).toEqual(["1.1.0"]);
   expect((await pill.status()).state).toBe("downloading");
+  expect(await pill.offered()).toBeNull();
   // One at a time.
   expect(await pill.apply("1.1.0")).toMatchObject({
     kind: "error",
@@ -896,6 +902,7 @@ test("the pill runs the one check use case and applies only what it showed", asy
     action: "retry",
     error: { code: "self-check-failed" },
   });
+  expect(await pill.offered()).toBe("1.1.0");
   // The retry is the same click.
   expect(await pill.apply("1.1.0")).toEqual({
     kind: "started",
@@ -910,6 +917,7 @@ test("the pill runs the one check use case and applies only what it showed", asy
     action: null,
     stateInvalid: "update/pending.json",
   });
+  expect(await pill.offered()).toBeNull();
   expect(await pill.apply("1.1.0")).toMatchObject({
     kind: "error",
     code: "state-invalid",

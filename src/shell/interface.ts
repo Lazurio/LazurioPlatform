@@ -73,7 +73,9 @@
 // `settingsSections`. F36's addendum of 2026-12-29 added, in version 1, the
 // switch between Lazurio Chat and Lazurio Bots: the element
 // `<lazurio-product>` with its attributes and, on `<lazurio-tools>`, the
-// attribute `product`. F60's addendum of 2026-12-27 added, in version 1, the
+// attribute `product`. Another of that day lets `<lazurio-profile>` announce a
+// newer Lazurio (`updateTo` of the document), which asks nothing of the host.
+// F60's addendum of 2026-12-27 added, in version 1, the
 // property `open` of `<lazurio-buddy>` and its event `lazurio-buddy`: a page
 // with another window of its own beside Buddy's keeps at most one of them
 // open, and until then could only look for the launcher's button in the
