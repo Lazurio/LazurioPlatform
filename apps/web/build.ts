@@ -6,7 +6,7 @@ import { readdir } from "node:fs/promises";
 import { resolve } from "node:path";
 import { compile, optimize } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
-import type { BuildMetafile } from "bun";
+import type { BuildMetafile, BunPlugin } from "bun";
 import { webFilesPath } from "../../src/launchpad/web-build";
 
 const root = import.meta.dir;
@@ -74,6 +74,20 @@ async function licenses({ inputs }: BuildMetafile): Promise<string> {
   return `${parts.map((part) => part.trim()).join(`\n\n${"-".repeat(72)}\n\n`)}\n`;
 }
 
+/** A picture is part of the script that shows it: every file here is a text. */
+const pictures: BunPlugin = {
+  name: "pictures",
+  setup: (build) => {
+    build.onLoad({ filter: /\.webp$/ }, async ({ path }) => {
+      const picture = Buffer.from(await Bun.file(path).arrayBuffer());
+      return {
+        loader: "js",
+        contents: `export default "data:image/webp;base64,${picture.toString("base64")}";`,
+      };
+    });
+  },
+};
+
 export async function buildWeb(): Promise<WebBuild> {
   const result = await Bun.build({
     entrypoints: [resolve(root, "index.html")],
@@ -87,6 +101,7 @@ export async function buildWeb(): Promise<WebBuild> {
       chunk: "chunk-[hash].[ext]",
       asset: "[name]-[hash].[ext]",
     },
+    plugins: [pictures],
     define: { "process.env.NODE_ENV": '"production"' },
     metafile: true,
   });

@@ -1281,6 +1281,7 @@ test.skipIf(!runs)(
         "templates",
         "skills",
         "preferences",
+        "vault",
         "app/example/deals",
         "app/example/prices",
         "app/example/guest/Home/handbook",

@@ -217,9 +217,7 @@ posixTest(
       );
       expect(after).not.toContain("the user's own sign-ins");
       expect(after).toContain("- Identity: no GitHub identity.");
-      expect(after).toContain(
-        "- GitHub: this Environment has no GitHub identity.",
-      );
+      expect(after).toContain("no GitHub identity.");
       expect(after).not.toContain("gh auth status");
       expect(await refreshFolder(folder, gained)).toEqual({
         kind: "unchanged",

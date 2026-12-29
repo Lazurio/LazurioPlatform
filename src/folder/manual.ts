@@ -69,6 +69,7 @@ import {
   sourceChatgptApps,
   type Text,
   type ToolEnvironment,
+  threadContact,
   toolLines,
   visitorsHeading,
   visitorsOf,
@@ -1324,21 +1325,10 @@ function workingHere(
             "- Remove a worktree, with its sidecar, only when it is clean including untracked files, has no local-only commit, its HEAD is on the remote, its PR is merged or explicitly abandoned and no runtime uses it. Its pull request decides, not the plan: clean up the worktree of a merged PR right away, even while the plan goes on in other worktrees.",
           ),
         ]),
-    // Threads do not coordinate with each other (root decision 0218, addendum
-    // of 2026-10-31); in AGENTS.md in short (`threadsRule`). Not on a public
-    // or Sensitive Environment, which has nothing on GitHub.
+    ...(!isPublic ? [blank, threadContact] : []),
     ...(!writes
       ? []
       : [
-          blank,
-          t(
-            "## Vlákna se mezi sebou nekoordinují (rozhodnutí 0218, dodatky 2026-10-31)",
-            "## Threads do not coordinate with each other (decision 0218, addenda 2026-10-31)",
-          ),
-          t(
-            "Každé vlákno jde svůj požadavek samo: má vlastní worktree, pull request, ověření a assignee. Jiným vláknům zprávy neposíláš, pokud si přímou koordinaci výslovně nepřeje uživatel. Co potřebuje pořadí nebo návaznost, zapíšeš do hlavní roadmapy v Mission Controlu Organizace. Vede ji ten, kdo v Organizaci drží frontu (pořadí review, merge, vydání, nasazení a migrací): kdo to je, říká `AGENTS.md` Organizace, obvykle Henry Organizace v Autonomním Prostředí; Organizace bez Henryho drží frontu sama. Na GitHubu u konkrétní práce zůstává závislost issue nebo pull requestu a komentář s @zmínkou toho, kdo má další krok; tím jde pull request i podržet. Štítek pozdržení se nepoužívá. Pořadí tak drží roadmapa a GitHub, ne konverzace mezi agenty. Delegace tvé vlastní práce na tvé subagenty koordinací není.",
-            "Each thread takes its own request through by itself: its own worktree, pull request, verification and assignee. Send other threads no messages unless the user explicitly asks for direct coordination. Whatever needs an order or depends on other work goes into the main roadmap in the Organization's Mission Control. Whoever holds the Organization's queue (the order of reviews, merges, releases, deployments and migrations) keeps it: the Organization's `AGENTS.md` says who, usually the Organization's Henry in the Autonomous Environment; an Organization without a Henry holds its queue itself. On GitHub, the concrete work keeps a dependency of an issue or pull request and a comment with an @mention of whoever has the next step, which can also hold a pull request back. There is no hold label. The roadmap and GitHub hold the order, not a conversation between agents. Delegating your own work to your subagents is not coordination.",
-          ),
           blank,
           t(
             "## Podpis agenta na GitHubu (rozhodnutí 0218)",

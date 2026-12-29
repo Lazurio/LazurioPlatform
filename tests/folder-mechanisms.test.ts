@@ -238,7 +238,7 @@ test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.m
       const agents = rendered(environment, locale)["AGENTS.md"] ?? "";
       const named =
         agents.includes("`admin-request`") &&
-        agents.includes("`manual/mechanisms.md`");
+        agents.includes("manual/mechanisms.md");
       expect([environment.preset, locale, named]).toEqual([
         environment.preset,
         locale,

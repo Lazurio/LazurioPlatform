@@ -116,3 +116,19 @@ test("a person without an account is led to finish it, a member to the vault", (
   // Who the person is there did not come: nothing to open is claimed.
   expect(vaultView(model, null, words).actions).toEqual([]);
 });
+
+test("the steps of the Bitwarden extension go with a vault that works", () => {
+  const words = Object.fromEntries(
+    vaultWordKeys.map((key) => [key, key]),
+  ) as VaultWords;
+  const member = parseVaultMembership({
+    kind: "vault-member",
+    state: "member",
+    signIn: true,
+  });
+  const guide = (status: object) =>
+    vaultView(page(status), member, words).guide;
+  const steps = guide({ ...facts, origin: "own", ...connected, items: 1 });
+  expect(steps?.steps.map(({ value }) => value)).toContain(facts.vault);
+  expect(guide({ state: "unsupported", reason: "no-vault" })).toBeNull();
+});

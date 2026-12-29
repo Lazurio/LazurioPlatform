@@ -1,5 +1,7 @@
 import { useGT } from "gt-react";
 import { StepPage } from "~/components/StepPage";
+import { vaultStepPlace } from "../../vault/step/stepView";
+import { VaultStep } from "../../vault/step/VaultStep";
 import { AiStep } from "./AiStep";
 import { ComputerStep, KeyStep } from "./ComputerStep";
 import { MessagesStep } from "./MessagesStep";
@@ -10,7 +12,10 @@ import { stepPlace } from "./stepView";
 /** The step page of Settings: `at` says which step. */
 export default function SettingsStep() {
   const gt = useGT();
-  const place = stepPlace(new URLSearchParams(location.search).get("at"));
+  const at = new URLSearchParams(location.search).get("at");
+  const vault = vaultStepPlace(at);
+  if (vault !== null) return <VaultStep place={vault} />;
+  const place = stepPlace(at);
   switch (place?.kind) {
     case "ai":
       return <AiStep />;
