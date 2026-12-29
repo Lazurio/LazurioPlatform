@@ -1,3 +1,4 @@
+import { element } from "./elements";
 import type { MessageKey } from "./messages";
 import { fill } from "./update-view";
 
@@ -46,17 +47,6 @@ export const composioScreen = {
   back: "← Back",
   organizations: ["Acme", "Northwind", "jana_workspace"],
 } as const;
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  name: K,
-  className: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(name);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 const svgNamespace = "http://www.w3.org/2000/svg";
 /** A small drawn glyph: `paths` in a 24-unit box, stroked. */
