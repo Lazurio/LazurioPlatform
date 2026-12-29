@@ -11,6 +11,8 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { checkAgain } from "./connectionsAtoms";
 import { ask } from "./step/attempts";
 import { toolSwitch } from "./step/toolView";
+import { noteChange, recordedNote } from "./toolNote";
+import { changeNote, heldNote } from "./toolNotes";
 import { readTools } from "./toolsAtoms";
 
 // What the screen does right where it stands, for it is no secret and gives
@@ -19,7 +21,7 @@ import { readTools } from "./toolsAtoms";
 
 export type Doing =
   | "chatgpt-apps"
-  | `${"update" | "install" | "setup" | "agents"} ${string}`;
+  | `${"update" | "install" | "setup" | "agents" | "note"} ${string}`;
 /** What came of it; `name` is what it was done with. */
 export type Outcome = Readonly<{
   kind: "updated" | "update-failed" | "setup-failed" | "change-failed";
@@ -41,6 +43,15 @@ const updateMs = 660_000;
 
 const kindOf = (value: unknown): unknown =>
   (value as Readonly<{ kind?: unknown }> | null)?.kind;
+
+/** The revision an update of the tools made; null where it made none. */
+function updatedTo(answer: unknown): number | null {
+  const { kind, revision } = (answer ?? {}) as Readonly<{
+    kind?: unknown;
+    revision?: unknown;
+  }>;
+  return kind === "updated" && typeof revision === "number" ? revision : null;
+}
 
 async function run(
   doing: Doing,
@@ -98,14 +109,64 @@ export const setUpExecutor = (name: string) =>
       : "setup-failed";
   });
 
-/** Lets the agents use a tool, or not. */
+/** Lets the agents use a tool, or not. The Launchpad forgets the note on a
+ * tool that is switched off; switched on again here, it has it back. */
 export const letAgentsUse = (tool: string, name: string, on: boolean) =>
   run(`agents ${tool}`, name, "change-failed", async () => {
-    const next = toolSwitch(await ask("/api/tools/status", {}), tool, on);
+    const reading = await ask("/api/tools/status", {});
+    const next = toolSwitch(reading, tool, on, heldNote(tool));
     if (next === null) return "change-failed";
     if (next === "kept") return null;
+    if (!on) changeNote(tool, { held: recordedNote(reading, tool) });
     const kind = kindOf(await ask("/api/tools/update", next));
     return kind === "updated" || kind === "unchanged" ? null : "change-failed";
+  });
+
+/** As the Launchpad refuses what was asked over an older reading. */
+const stale = { kind: "blocked", reason: "stale-revision" };
+
+/** Saves the note on a tool over the one the person saw (`before`), an empty
+ * one removes it. What they wrote stays until it is saved. */
+export const saveNote = (
+  tool: string,
+  name: string,
+  before: string,
+  note: string,
+  undo = false,
+) =>
+  run(`note ${tool}`, name, "change-failed", async () => {
+    changeNote(tool, { said: undefined });
+    const said = { note, before, undo };
+    const change = noteChange(
+      await ask("/api/tools/status", {}).catch(() => null),
+      tool,
+      before,
+      note,
+    );
+    if (change.kind === "unread") {
+      changeNote(tool, { said: { ...said, answer: "unsent" } });
+      return null;
+    }
+    if (change.kind !== "send") {
+      changeNote(tool, {
+        known: change.known,
+        ...(change.kind === "same"
+          ? { draft: undefined }
+          : { said: { ...said, answer: stale } }),
+      });
+      return null;
+    }
+    const answer = await ask("/api/tools/update", change.request).catch(
+      () => null,
+    );
+    const revision = updatedTo(answer);
+    changeNote(tool, {
+      said: { ...said, answer },
+      ...(revision === null
+        ? {}
+        : { known: { note, revision }, draft: undefined }),
+    });
+    return null;
   });
 
 export const allowChatgptApps = (allowed: boolean) =>

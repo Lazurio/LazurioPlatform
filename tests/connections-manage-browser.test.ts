@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { updateTools } from "../src/folder/update-profile";
+import { toolsOverview } from "../src/tools/overview";
 import {
   answer,
   type ChatBrowser,
@@ -342,4 +344,163 @@ test.skipIf(!chatBrowserRuns)(
     neverAnOldPage();
   },
   60_000,
+);
+
+test.skipIf(!chatBrowserRuns)(
+  "Tools: the details of each and the person's note on it, which no other change loses",
+  async () => {
+    const { frame } = it.chat;
+    const dialog = `document.querySelector('[data-slot="dialog-popup"][data-open]')`;
+    const details = async (tool: string) => {
+      await press(
+        frame,
+        "Podrobnosti",
+        `document.querySelector('[data-tool="${tool}"]')`,
+      );
+      await settles(
+        () => frame(`${dialog}?.querySelector("h2")?.innerText`),
+        (title) => title !== undefined,
+      );
+    };
+    const shut = async () => {
+      await press(frame, "Zavřít", dialog);
+      await settles(
+        () => frame(`${dialog} === null`),
+        (gone) => gone === true,
+      );
+    };
+    const writes = (text: string) =>
+      frame(`(() => {
+        const field = ${dialog}.querySelector("textarea");
+        field.focus();
+        field.select();
+        return document.execCommand(${text === "" ? '"delete"' : `"insertText", false, ${JSON.stringify(text)}`});
+      })()`);
+    const field = () => frame(`${dialog}?.querySelector("textarea")?.value`);
+    const shows = (text: string) => settles(field, (now) => now === text);
+    const unable = (name: string) =>
+      frame(
+        `[...${dialog}.querySelectorAll("button")].find((each) => each.innerText === ${JSON.stringify(name)})?.disabled`,
+      );
+    /** What the Folder says, past the screen. */
+    const read = async () => {
+      const overview = await toolsOverview(it.base, {
+        path: "",
+        home: it.world.home,
+        platform: process.platform,
+        run: async () => "timeout",
+      });
+      if (overview.kind !== "tools-status") throw new Error("not read");
+      return overview;
+    };
+    const notes = async () =>
+      Object.fromEntries(
+        (await read()).tools.flatMap(({ name, note }) =>
+          note === undefined ? [] : [[name, note]],
+        ),
+      );
+    const elsewhere = async (note: Readonly<Record<string, string>>) => {
+      const { revision, tools } = await read();
+      const saved = await updateTools(
+        it.base,
+        revision,
+        tools
+          .filter((tool) => tool.tier !== "required" && tool.enabled)
+          .map(({ name }) => name)
+          .sort(),
+        note,
+      );
+      expect(saved.kind).toBe("updated");
+    };
+    const manual = () =>
+      readFile(join(it.base, "manual", "this-machine.md"), "utf8");
+    const toggles = async (to: "true" | "false") => {
+      const toggle = `document.querySelector('[data-tool="composio"] [role="switch"]')`;
+      await frame(`${toggle}.click()`);
+      await settles(
+        () =>
+          frame(
+            `${toggle}.ariaChecked + ${toggle}.hasAttribute("data-disabled")`,
+          ),
+        (now) => now === `${to}false`,
+      );
+    };
+
+    await open("tools");
+    await details("gh");
+    await says(frame, "Co se dozvědí agenti");
+    expect(
+      await frame(
+        `[...${dialog}.querySelectorAll("a")].map((each) => [new URL(each.href).protocol, each.target, each.rel].join())`,
+      ),
+    ).toEqual(["https:,_blank,noopener noreferrer"]);
+
+    // Too long, then right; saved it is told to the agents.
+    await writes("x".repeat(601));
+    await says(frame, "601 / 600");
+    await says(frame, "Poznámka je delší než 600 znaků.");
+    expect(await unable("Uložit poznámku")).toBe(true);
+    await writes("Only the repositories of Example.");
+    await press(frame, "Uložit poznámku", dialog);
+    await says(frame, "Vaše poznámka k GitHub je uložená.");
+    expect(await notes()).toEqual({ gh: "Only the repositories of Example." });
+    expect(await manual()).toContain("> Only the repositories of Example.");
+
+    // Removed, and taken back.
+    await press(frame, "Smazat poznámku", dialog);
+    await says(frame, "Vaše poznámka k GitHub je odebraná.");
+    expect(await notes()).toEqual({});
+    await press(frame, "Vrátit zpět", dialog);
+    await says(frame, "Změna u GitHub je vrácená.");
+    expect(await notes()).toEqual({ gh: "Only the repositories of Example." });
+
+    // What is being written outlives the dialog and the page.
+    await writes("Mine");
+    await shut();
+    await says(frame, "Vaše poznámka ještě není uložená.");
+    await open("tools");
+    await says(frame, "Vaše poznámka ještě není uložená.");
+
+    // Another note saved elsewhere meanwhile: the person chooses.
+    await elsewhere({ gh: "Theirs" });
+    await details("gh");
+    await shows("Mine");
+    // The choice comes with the save at the latest.
+    await frame(
+      `[...${dialog}.querySelectorAll("button")].find((each) => each.type === "submit").click()`,
+    );
+    await says(frame, "Uložený text se mezitím změnil jinde");
+    expect(await notes()).toEqual({ gh: "Theirs" });
+    await press(frame, "Ponechat můj text", dialog);
+
+    // Nobody answers: nothing is lost, and it can be saved later.
+    it.state.answers.set("/api/tools/update", async () =>
+      Response.json({ error: "operation-failed" }, { status: 400 }),
+    );
+    await press(frame, "Uložit poznámku", dialog);
+    await says(frame, "Nepodařilo se ověřit, jestli se změna uložila.");
+    await shows("Mine");
+    expect(await notes()).toEqual({ gh: "Theirs" });
+    it.state.answers.delete("/api/tools/update");
+    await press(frame, "Uložit poznámku", dialog);
+    await says(frame, "Vaše poznámka k GitHub je uložená.");
+    expect(await notes()).toEqual({ gh: "Mine" });
+    await shut();
+
+    // A switch leaves the notes on the others, and its own one comes back.
+    await details("composio");
+    await writes("Mail of Example");
+    await press(frame, "Uložit poznámku", dialog);
+    await says(frame, "Vaše poznámka k Composio je uložená.");
+    await shut();
+    await toggles("false");
+    expect(await notes()).toEqual({ gh: "Mine" });
+    await details("composio");
+    await says(frame, "Napsaná poznámka se sem vrátí");
+    await shut();
+    await toggles("true");
+    expect(await notes()).toEqual({ composio: "Mail of Example", gh: "Mine" });
+    neverAnOldPage();
+  },
+  90_000,
 );

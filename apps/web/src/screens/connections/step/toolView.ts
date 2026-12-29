@@ -3,6 +3,7 @@ import {
   type CuratedActions,
   curatedActions,
   type LoginView,
+  nextNotes,
   nextSelection,
   parseToolsOverview,
 } from "@lazurio/platform/launchpad/tools-view";
@@ -41,14 +42,20 @@ export function toolStart(value: unknown, name: string, copy: Copy): ToolStart {
 }
 
 /** What switches a tool on or off for the agents: the whole next selection
- * at the revision it was read at. "kept": it stands so already, or nobody
- * switches it; null where the reading says nothing. */
+ * at the revision it was read at. The Launchpad then keeps the notes of the
+ * tools that stay on; `note` is one that comes back with the tool. "kept": it
+ * stands so already, or nobody switches it; null: the reading says nothing. */
 export function toolSwitch(
   value: unknown,
   name: string,
   on: boolean,
+  note?: string,
 ):
-  | Readonly<{ expectedRevision: number; tools: readonly string[] }>
+  | Readonly<{
+      expectedRevision: number;
+      tools: readonly string[];
+      notes?: Readonly<Record<string, string>>;
+    }>
   | "kept"
   | null {
   const overview = parseToolsOverview(value);
@@ -59,6 +66,9 @@ export function toolSwitch(
     : {
         expectedRevision: overview.revision,
         tools: nextSelection(overview.tools, name, on),
+        ...(on && note !== undefined
+          ? { notes: nextNotes(overview.tools, name, note) }
+          : {}),
       };
 }
 
