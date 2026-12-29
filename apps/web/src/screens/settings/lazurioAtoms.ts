@@ -62,7 +62,7 @@ export const clickAtom = Atom.make<
   Atom.withLabel("settings:lazurio:click"),
 );
 
-/** Whether the Launchpad restarts for an update now: what could not be read
+/** Whether an update may be restarting the Launchpad now: what cannot be read
  * meanwhile is read again, and not said to be a failure. */
 export const restartingAtom = Atom.make(false).pipe(
   Atom.keepAlive,

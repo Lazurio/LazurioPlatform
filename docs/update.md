@@ -1109,7 +1109,8 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   (`apps/web/src/screens/settings/LazurioVersion.tsx`), by the same rules, words and
   memory. There it also says what the card keeps silent: the running version, whether it is
   the newest and when that was last checked. While the update restarts the Launchpad, its
-  silence is not said to be a failure for two minutes, neither there nor in the rows around.
+  silence is not said to be a failure for two minutes, neither there nor in the rows around,
+  whichever of them meets it first. Once the update is over, all of them are read again.
   A run in flight is "downloading" only while
   the version it fetches is newer than the Launchpad. That version is read from the
   run's unit, which systemd-run describes by its command line

@@ -63,8 +63,10 @@ test("where the card has nothing to say, the version says how well that is known
 });
 
 test("a silent Launchpad is no failure while its update restarts it, and not for ever", () => {
-  const updating = card(status({ state: "activating", active: "0.1.142" }));
-  expect(restarts(updating, null, now)).toBe(false);
+  const activating = status({ state: "activating", active: "0.1.142" });
+  const updating = card(activating);
+  // Whatever else it is asked may meet the restart before this question does.
+  expect(restarts(updating, null, now)).toBe(true);
   expect(restarts(updating, now, now)).toBe(true);
   expect(restarts(updating, now - silentForMs + 1, now)).toBe(true);
   expect(restarts(updating, now - silentForMs, now)).toBe(false);
@@ -78,4 +80,7 @@ test("a silent Launchpad is no failure while its update restarts it, and not for
   expect(restarts(card(offer, { ...noMemory, started }), now, now)).toBe(true);
   expect(restarts(card(offer), now, now)).toBe(false);
   expect(restarts(null, now, now)).toBe(false);
+  // A restart that is left to a person may never come.
+  const left = card({ ...activating, restartRequired: true });
+  expect(restarts(left, null, now)).toBe(false);
 });

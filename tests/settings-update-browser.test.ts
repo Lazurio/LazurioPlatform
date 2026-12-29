@@ -5,6 +5,7 @@ import {
   chat,
   chatBrowser,
   chatBrowserRuns,
+  launchpad,
   oldPages,
   press,
   says,
@@ -56,6 +57,7 @@ beforeEach(async () => {
   status = offer;
   clicks = [];
   it.state.down = false;
+  it.state.late = 0;
   const { answers } = it.state;
   answers.clear();
   answers.set("/api/update/status", async () => status);
@@ -73,6 +75,18 @@ const reads = (part: string) =>
   settles(text, (shown) => String(shown).includes(part), 15_000);
 const alerts = () =>
   it.chat.frame("document.querySelectorAll('[role=\"alert\"]').length");
+/** What else the page asks the Launchpad for, beside the version. */
+const others = [
+  "/.lazurio/shell.json",
+  "/api/buddy",
+  "/api/content",
+  "/api/profile",
+].map((path) => `${new URL(launchpad).hostname}${path}`);
+/** The person comes back to the window: everything shown is asked again. */
+const comesBack = () =>
+  it.chat.frame(
+    "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+  );
 /** The Settings of a person who has done nothing with an update yet. */
 const open = async () => {
   await it.chat.open(`${chat}/lazurio/settings?at=environment`);
@@ -97,8 +111,7 @@ test.skipIf(!chatBrowserRuns)(
     status = { ...status, state: "activating", active: latest, target: null };
     await reads("Přepíná se na novou verzi");
     it.state.down = true;
-    // The person comes back to the window: everything is asked again.
-    await it.chat.frame("window.dispatchEvent(new Event('focus'))");
+    await comesBack();
     const until = Date.now() + 5_000;
     while (Date.now() < until) {
       expect(await alerts()).toBe(before);
@@ -110,14 +123,67 @@ test.skipIf(!chatBrowserRuns)(
     it.state.down = false;
     await Bun.sleep(3_500);
     expect(await text()).not.toContain("Aktualizováno");
+    // Another Lazurio answers now, and all that is shown is read from it.
+    const then = it.asked.length;
     status = { ...quiet, running: latest, active: latest, latest };
     await reads(`Aktualizováno na Lazurio ${latest}`);
+    await settles(
+      async () => others.filter((path) => !it.asked.includes(path, then)),
+      (missing) => (missing as string[]).length === 0,
+      5_000,
+    );
     expect(await alerts()).toBe(before);
     await press(it.chat.frame, "Zavřít", section);
     await reads(`Lazurio ${latest}`);
     await reads("Je to nejnovější verze.");
     await reads("Naposledy zkontrolováno 29. 12. 2026");
     expect(oldPages(it.asked)).toEqual([]);
+  },
+  90_000,
+);
+
+test.skipIf(!chatBrowserRuns)(
+  "whichever question meets the restart first, no row says a failure, and all is read again after it",
+  async () => {
+    await open();
+    await press(it.chat.frame, "Aktualizovat", section);
+    await reads("Stahuje se a ověřuje");
+    const before = await alerts();
+    // Every alert that comes is kept in the page, however short it is.
+    await it.chat.frame(`new MutationObserver((changes) => {
+      for (const node of changes.flatMap((change) => [...change.addedNodes]))
+        if (node instanceof Element && (node.matches("[role=alert]") || node.querySelector("[role=alert]")))
+          document.body.dataset.said = (document.body.dataset.said ?? "") + node.innerText;
+    }).observe(document.body, { childList: true, subtree: true })`);
+    const said = () => it.chat.frame("document.body.dataset.said ?? null");
+
+    // Everything fails at once, only the version's own question is left open:
+    // it takes eight seconds to give up.
+    it.state.answers.set("/api/update/status", () => new Promise(() => {}));
+    it.state.down = "but-answers";
+    await Bun.sleep(2_100);
+    await comesBack();
+    await Bun.sleep(10_000);
+    expect(await said()).toBeNull();
+    expect(await text()).toContain("Stahuje se a ověřuje");
+
+    // The other way round after it: the version answers first, the rest only
+    // later and slowly.
+    status = { ...quiet, running: latest, active: latest, latest };
+    it.state.answers.set("/api/update/status", async () => status);
+    await reads(`Aktualizováno na Lazurio ${latest}`);
+    await Bun.sleep(1_000);
+    const then = it.asked.length;
+    it.state.late = 4_000;
+    it.state.down = false;
+    await Bun.sleep(9_000);
+    expect(await said()).toBeNull();
+    expect(await alerts()).toBe(before);
+    // Asked once, for a slow answer is not cut off by the next question.
+    for (const path of others)
+      expect(it.asked.slice(then).filter((each) => each === path)).toHaveLength(
+        1,
+      );
   },
   90_000,
 );

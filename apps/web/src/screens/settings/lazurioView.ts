@@ -31,13 +31,14 @@ export function standing(
  * takes seconds and has half a minute to succeed. */
 export const silentForMs = 2 * 60_000;
 
-/** Whether the Launchpad's silence belongs to an update: the last it said is
- * that one was under way, and it has not been silent for long. */
+/** Whether an update may be restarting the Launchpad now: the last it said is
+ * that one is under way, and it has not been silent for long since. True
+ * before the first question fails, for any of them may meet the restart
+ * first. */
 export const restarts = (
   card: CardView | null,
   silentSince: number | null,
   now: number,
 ): boolean =>
-  card?.state === "updating" &&
-  silentSince !== null &&
-  now - silentSince < silentForMs;
+  card?.progress === true &&
+  (silentSince === null || now - silentSince < silentForMs);

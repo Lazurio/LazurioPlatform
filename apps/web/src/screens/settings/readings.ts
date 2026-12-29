@@ -40,11 +40,18 @@ export function taken<A>(value: A | null): A {
 
 /** What a section shows of one reading: it waits for the first answer and
  * keeps the last one while it reads again. `stale` says that reading again
- * failed: the value is the last one known, not what holds now. */
+ * failed: the value is the last one known, not what holds now. `asking` says
+ * that it is being read again. */
 export type Reading<A> = Readonly<
   | { state: "loading" }
   | { state: "failed"; retry: () => void }
-  | { state: "read"; value: A; stale: boolean; retry: () => void }
+  | {
+      state: "read";
+      value: A;
+      stale: boolean;
+      asking: boolean;
+      retry: () => void;
+    }
 >;
 
 export function readingOf<A>(
@@ -55,7 +62,13 @@ export function readingOf<A>(
   // A failure stays one while it is tried again.
   const failed = AsyncResult.isFailure(result);
   if (Option.isSome(value))
-    return { state: "read", value: value.value, stale: failed, retry };
+    return {
+      state: "read",
+      value: value.value,
+      stale: failed,
+      asking: result.waiting,
+      retry,
+    };
   return failed && !result.waiting
     ? { state: "failed", retry }
     : { state: "loading" };
@@ -85,6 +98,7 @@ export function together<A, B>(
     state: "read",
     value: [first.value, second.value],
     stale: first.stale || second.stale,
+    asking: first.asking || second.asking,
     retry: () => {
       first.retry();
       second.retry();

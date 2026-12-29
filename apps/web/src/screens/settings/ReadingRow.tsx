@@ -1,19 +1,19 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
-import { type ReactNode, useEffect, useEffectEvent } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { SettingsRow } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
 import { Skeleton } from "~/components/ui/skeleton";
 import { restartingAtom } from "./lazurioAtoms";
 import type { Reading } from "./readings";
 
-/** How often what could not be read is tried while Lazurio restarts. */
+/** How soon what could not be read is tried again while Lazurio restarts. */
 const againMs = 3_000;
 
 /** The rows of one reading, or the one row that says it is still being read
  * or could not be. Where reading it again failed, that row stands above what
  * was read before. While Lazurio restarts for its update it reads again by
- * itself instead. */
+ * itself instead, and what it asked last may answer after that. */
 export function ReadingRow<A>({
   title,
   reading,
@@ -28,9 +28,13 @@ export function ReadingRow<A>({
   const restarting = useAtomValue(restartingAtom);
   const failed =
     reading.state === "failed" || (reading.state === "read" && reading.stale);
-  const waits = failed && restarting;
+  const asking = reading.state === "read" && reading.asking;
+  const [waited, setWaited] = useState(false);
+  const waits = failed && (restarting || (waited && asking));
+  if (waits !== waited) setWaited(waits);
+  // A slow answer is waited for, not asked for anew.
   const again = useEffectEvent(() => {
-    if (reading.state !== "loading") reading.retry();
+    if (reading.state !== "loading" && !asking) reading.retry();
   });
   useEffect(() => {
     if (!waits) return;
