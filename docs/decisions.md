@@ -76,32 +76,23 @@ required; restoring a runnable legacy checkout does not. See the migration contr
 **Direction accepted in the request:** a public TypeScript Platform repository containing
 CLI, Launchpad, Lazurio Folder Factory and shared contracts. Folder Factory owns only the
 generation/reconciliation capability; it is not the whole product or a Machine-level
-authority. Local and hosted environments, Buddy and AI Colleagues consume installed
-Platform releases.
+authority. Environments run installed Platform releases on Linux (0266).
 **Confirmed stack and installation direction:** develop the CLI and shared core in
 strict TypeScript with pinned Bun tooling. Distribute a standalone executable containing
 its required runtime; users do not need a separately installed Bun, Node or npm. First
 installation starts with a terminal command and a thin bootstrap that verifies and
 installs Lazurio; environment setup belongs to the shared core. HTTPS delivery from
 the official source followed by verification of the release attestation is accepted
-(F13; this replaces the earlier selection of TUF). A controlled internal
-pilot may precede Apple Developer ID, notarization and Windows publisher signing;
-these remain mandatory before public release. Remaining technical details are delegated
-to the implementer to specify and verify, without disabling OS protections.
-React/Vite for the real Launchpad remains under consideration;
-the proof's tiny native HTML surface is not a final UI framework selection.
+(F13). Keep OS protections enabled during implementation and verification.
 
-Baseline incremental cleanup of the legacy source-working directory retains deployment coupling.
-It remains the maintenance path for existing users, but cannot be the final daily
-installation model. A wholesale source copy reproduces hidden assumptions and
+A wholesale source copy reproduces hidden assumptions and
 licenses without review. Reuse behavior, fixtures and proven contracts selectively.
 A new service per subsystem increases lifecycle and recovery complexity without
 an independent consumer; reject that split at foundation stage.
 
 An npm distribution could reuse current tooling but still requires correct runtime
 and asset resolution. Standalone packaging reduces end-user runtime setup, at the
-cost of larger OS/CPU artifacts and native signing/upgrade work. The bounded
-[stack proof](stack-evidence.md) qualifies the choice only for its tested behavior.
+cost of larger OS/CPU artifacts and native signing/upgrade work.
 Do not maintain npm and standalone as two independently implemented update paths.
 If a package-manager shim is later needed, it must select the same verified release.
 
@@ -867,15 +858,14 @@ and 7, HumanAndMachines/Lazurio#625; plan DEV-6656); implemented here for v0.1.1
 cores; it is no longer true of the commands. Root decision 0212 point 3: one `lazurio
 update`, with the same meaning on a computer and on an Environment, brings everything
 the user owns up to date, and agents run it before every task. Contract:
-[product update, One `lazurio update`](update.md#one-lazurio-update-content-tools-builds-and-lazurio-itself)
+[product update, One `lazurio update`](update.md#one-lazurio-update-content-builds-and-lazurio-itself)
 and [content synchronization, When it runs](content-sync.md#when-it-runs).
 
-1. **One composition, four parts.** `updateEverything` (`src/update/everything.ts`) runs
-   the content (`syncContent`, every Organization the Environment holds), the tools (the
-   Bun the apps of the module checkouts the content moved pin, point 7), the builds
+1. **One composition, three parts.** `updateEverything` (`src/update/everything.ts`) runs
+   the content (`syncContent`, every Organization the Environment holds), the builds
    (`refreshBuilt`: every built app with a build state whose checkout moved past its
    build, built in the foreground and swapped in, decision F58) and Lazurio itself
-   (`performUpdate`), and answers an item per repository, pinned Bun, built app and the
+   (`performUpdate`), and answers an item per repository, built app and the
    product. Plain `lazurio update` runs it; `--version` and `--check` stay Lazurio's only,
    and so does the pill.
 2. **Each core keeps its lock, outcome and failure isolation.** A part that fails or
@@ -891,8 +881,7 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
    to be confirmed in review.
 4. **Builds of what someone opened.** An app nobody opened gets no first build from an
    update (its first Open builds it), and a commit whose build failed is not built again
-   (an explicit `lazurio module build` is), unless its pinned Bun could not be fetched,
-   which may pass by itself (decision F62 point 7, as the builder does). Beside a
+   (an explicit `lazurio module build` is). Beside a
    session's apps (a computer's Launchpad on macOS), whose dependency trees their
    Launchpad owns until it ends, the CLI builds nothing: the Launchpad's watcher builds
    and swaps what the content brought.
@@ -907,51 +896,9 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
    checkout or root the last round left blocked, never before the answer. The build
    watcher builds and swaps. The background never updates Lazurio itself (point 4), and
    the pipeline keeps owning the minimum version (point 5).
-7. **The tools part: the Bun the moved modules pin (DEV-6682, decision F62 point 9).**
-   Agreed with the DEV-6682 thread, which approved this part and decided its two open
-   points (one answer about the network per run, and a cache lookup after the stop) on
-   2026-10-25. After the content, before any build:
-   - **The pins.** Those of every app the module checkouts the content fast-forwarded in
-     this run declare, as the commits it brought declare them (`runtimePins` of the
-     module core: the catalog, then `readPinnedBun` of each app's package), each once,
-     in order. A root, a data mount or a module that did not move adds none; when
-     nothing moved nothing is read.
-   - **The pre-warm.** `prewarmModuleRuntimes` with the module core's own resolver
-     (`resolveBun`, `createModuleBunResolver({ home, userBun, path, tmpdir })`), the one
-     its builds use, so they share its fetches under way and its cache. It is called
-     once per pin, so each pin's answer is a line as soon as it is known (a `fetching`
-     step, then the item).
-   - **Offline.** The first `runtime-unavailable` ends the fetches for the run: that pin
-     is `refused` with it. Each pin after it is only looked up without the network (the
-     resolver's `fetch: false`): `cached` when the user's Bun or the cache has it,
-     otherwise `not-fetched` with `runtime-unavailable`, never tried.
-   - **One run, one answer about the network.** That `runtime-unavailable`, and no other
-     reason, is held in memory for the rest of that `lazurio update` run only and handed
-     to its builds (`refreshBuilt`'s `registryUnavailable`). A build of that run whose pin
-     is neither the user's Bun nor in the cache refuses at once with `runtime-unavailable`,
-     after a local lookup only, and builds nothing; the next run builds it (point 4). A pin
-     that is there builds as always. A person's start, Open or build and the Launchpad's
-     sweep are never told: they still ask the registry themselves.
-   - **Other refusals** are `refused` items with their reason, and the pre-warm goes on;
-     `runtime-integrity-failed` (a download that did not verify, or a program that
-     reports another version) is `warning: true`.
-   - **The user's Bun.** A pin of exactly the user's Bun needs nothing: `cached`,
-     nothing fetched, as `prewarmModuleRuntimes` answers it.
-   - **Never a failed update.** Its items are findings; the exit status stays the
-     product's, and pins that cannot be read are one `failed` item of the part, after the
-     pins that were read are pre-warmed. Only a package that was read and pins nothing
-     adds nothing; a package.json missing, unreadable or pinning something other than an
-     exact Bun, and a moved module the catalog does not declare, count as unreadable
-     (the review of #622), so an update never looks clean while it skipped one.
-   - **Only what moved.** Apps with a build state whose checkout did not move are not
-     pre-warmed, even when their pin is not cached: a pin changes only with a commit,
-     and the builds' own preparation resolves each app's pin through the same resolver
-     before its build script runs (F62 point 6), so no build ever runs without its Bun.
-     An app whose build is current needs no Bun of its own until it starts its own
-     server.
-   - **On a computer's session Launchpad** the CLI builds nothing (point 4), but its
-     tools part fetches into the cache the Launchpad's watcher then reads; a build that
-     starts during the fetch waits for it under the version's exclusion (F62 point 3).
+7. **The tools part** fetched the Bun the moved modules pin before any build (DEV-6682).
+   *Withdrawn on 2026-12-29 by root decision 0267 (F62's addendum):* an Environment has one
+   Bun, which the product part moves after Lazurio itself.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -964,38 +911,16 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
 | Change the JSON to a new top-level shape | Every reader of `lazurio update --json` (the Launchpad's activators, scripts, agents) reads the product's answer; `items` beside it keeps them; rejected |
 | The Aktualizovat button starts the CLI in a transient unit and reads its progress from a file | Survives the restart, but adds a progress file and protocol; the Launchpad already runs both cores in its process, and the product's own unit already outlives the restart; rejected |
 | Synchronize at every Open, without a debounce | The gateway asks `ensure` at every navigation; a burst would be a fetch per request; rejected for once per 5 minutes per module |
-| Pre-warm the pin of every app with a build state, or of every app, at each update | Agents run the update before every task; about 70 MB per version nothing in the run needs, and the builds resolve their own pins anyway; rejected for the apps of what moved |
-| One `prewarmModuleRuntimes` call with every pin | Its answer comes when all pins are done, so a page would show the first pin under way while the last fetches, and stopping after the first `runtime-unavailable` would need a wrapper around the resolver; rejected for one call per pin |
-| Keep fetching the other pins when one is `runtime-unavailable` | Offline, every pin waits for the registry in turn, up to the 5-minute bound each; rejected with the DEV-6682 thread for the first one ending the pre-warm |
-| Let the run's builds ask the registry themselves after the pre-warm found it silent | Where the network drops packets, each build waits up to the fetch bound for an answer the run already has; rejected with the DEV-6682 thread for one answer per run |
-| Keep the offline answer across runs (a file, or the Launchpad's memory) | A network that is back would still be refused until something forgot the answer; rejected for memory of one run |
-| Report every pin after the stop `not-fetched` without looking | A pin the user's Bun or the cache already has would read as missing; rejected with the DEV-6682 thread for a lookup without the network |
-| A failed pre-warm fails the update | A Bun that cannot be had is a finding of the apps that pin it, which their start or build names as well; agents run the update before every task; rejected |
 
 Tests: `tests/update-everything.test.ts` (the order and each line's steps; a failing
 product keeping the content's answers and the reverse; the wait for a busy content lock;
-the tools part with the resolver a start uses and a fake installer: a pin not cached
-fetched before the build, only for the checkouts that moved, then from the cache; offline
-stopping at the first `runtime-unavailable`, the rest looked up without the network
-(`cached` or `not-fetched`); the builds of that run told so, by `runtime-unavailable`
-alone and never in the next run; each other refusal an item and integrity a warning; the
-user's own Bun not fetched; an update that never fails because of tools, pins that cannot
-be read making one failed item after the others are pre-warmed; the job that a second
-start joins; the CLI's words; the Open: exactly that module,
+the job that a second start joins; the CLI's words; the Open: exactly that module,
 debounced per module, never blocking, never for a blocked checkout or root; the module
 an answer names), `tests/module-built.test.ts` (on real git and real builds: `lazurio
 update --json` with no newer Lazurio and a module behind fast-forwards it, lists every
 item with Lazurio last, and the Launchpad swaps in the new build; the Launchpad's own run
 builds and swaps at once, does not build a failed commit again and gives an app nobody
-opened no first build; a failing Lazurio still answers the content; the tools part fetching
-the Bun a moved module's new commit pins before its build, which runs with it; offline,
-the run's build refusing at once with no second attempt at the registry, a person's build
-still asking it, a later run building it, and a pin in the cache building under the
-offline answer; `runtimePins` reading each pin once, a package without one adding nothing,
-and a pin that cannot be read or a moved module not declared counted),
-`tests/bun-runtime.test.ts` (the lookup without the network: the user's
-Bun or the cache, otherwise `runtime-unavailable` at once, never the installer, no wait
-for a fetch under way) and
+opened no first build; a failing Lazurio still answers the content),
 `tests/launchpad-update.test.ts` (the routes behind the admission, a joined second
 click, Lazurio last through the pill; the pill's part when nothing is newer or the check
 fails). Risks: the Launchpad's job goes with the restart Lazurio's activation causes, so
@@ -1984,8 +1909,7 @@ shipped at the time.
   Publication block's to say, the same for work he hands over. His own role and rules are his
   folder's `AGENTS.md` (`src/folder/buddy-gen4.ts`): he rests an irreversible step only on a
   consent that named it. It also tells him to begin every brief and message to a thread with
-  that mark, the user's name filled in from his persona. The `employee` profile, nobody's Buddy
-  (0220), is told never to use it.
+  that mark, the user's name filled in from his persona.
 
 ### F14: Git, GitHub, forks and safe habits
 
@@ -2123,8 +2047,8 @@ one Machine).
     asks in text with numbered options and says that it waits and what is on hold;
   - a subagent, a Lazurio MausBot bot or an automated reviewer has no person in its session: it
     does not use the tool and passes the question in its output to whoever gave it the work.
-- **Wording shared across channels (0211, 2026-12-24).** The working agent, Buddy, AI Employee
-  and connected computer share `questionWording` outside the customizable voice. A decision
+- **Wording shared across channels (0211, 2026-12-24).** The working agent, Buddy and
+  connected computer share `questionWording` outside the customizable voice. A decision
   must make sense without earlier messages, even when relayed. Give the situation, the reason
   for asking, the choice and its practical effects in plain language. Explain any recommendation.
   Omit pull request and issue links and numbers from the introduction, question and options.
@@ -2632,9 +2556,9 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
     `hosted-organization-steward` a bot sends a message without an approved wording only within a
     mandate a person explicitly recorded for messages; mandates recorded before stay valid and a
     general permission in advance is not enough. Everything else waits for the approval of the
-    wording. A bot never records, widens or renews a mandate itself. `AGENTS.md` and the AI
-    Employee's Buddy file say it (`messagesMandate`), the manual with what a mandate is and is
-    not. Where a mandate may be recorded, turning on replies without approval in a channel's
+    wording. A bot never records, widens or renews a mandate itself. `AGENTS.md`
+    says it (`messagesMandate`), the manual with what a mandate is and is not. Where a mandate
+    may be recorded, turning on replies without approval in a channel's
     settings included, is this implementation's reading of the decision (0233, the addendum of
     2026-12-26).
   - **The consent given in advance leaves messages out (2026-12-26, #1715).** `AGENTS.md` said
@@ -5407,6 +5331,9 @@ and the operator saw only `operation-failed`. Both are fixed with the decision.
    is exactly that version, otherwise Lazurio's runtime cache, otherwise a verified fetch
    with Bun's own installer, never another version.
    `preparation-toolchain-mismatch` stays as the final check of the selected executable.
+   *Amended again on 2026-12-29 by root decision 0267 (F62's addendum):* every package is
+   installed and run with the Environment's Bun, whatever it pins, and
+   `preparation-toolchain-mismatch` is gone.
 4. **The catalog tells the truth.** `executable` means that a start of the default app
    can proceed as far as is known without running anything: after the declarations and
    the Organization's admission, the preparation in effect is inspected read-only
@@ -5453,7 +5380,8 @@ and the operator saw only `operation-failed`. Both are fixed with the decision.
    *Amended by [F62](#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch):* a start, a preparation or a build also
    answers the refusals of the pinned Bun (`runtime-unavailable`,
    `runtime-integrity-failed`, `runtime-version-unknown`, `runtime-disk-full`,
-   `runtime-unsupported-platform`), named by the package that pins it.
+   `runtime-unsupported-platform`), named by the package that pins it. *Gone with
+   F62's addendum of 2026-12-29.*
 
 6. **Application packages of one module do not overlap under the default.** The
    default install writes the application directory's `node_modules`, beneath any other
@@ -5786,8 +5714,8 @@ only to the operator's own processes.
    module creation, the Personalspace bootstrap, `repository-db init`); gh and every
    sign-in probe (`ToolsEnvironment.network`); an Organization tool's official
    installer; a module's preparation (the install, the check and the prepare script)
-   and the `bun install` of `lazurio module create`; and Bun's installer fetching an
-   App's pinned Bun (F62).
+   and the `bun install` of `lazurio module create`; and Bun's official installer moving
+   the Environment's Bun (F62's addendum of 2026-12-29).
 9. **Where they do not.** The started application keeps exactly point 1's
    environment: Bun's `fetch` sends even a request to `127.0.0.1` through
    `HTTP_PROXY` unless `no_proxy` names loopback (observed with Bun 1.4.4), so an
@@ -16790,16 +16718,9 @@ browser.
    - or a finding in plain words: unfinished work or another branch in the main version,
      GitHub refusing or silent, a build that failed while the previous one keeps running.
 
-   A Bun a moved module pins (decision F62, the tools part of F9's second amendment) is a
-   row of its own named "Bun", after the modules and before Lazurio: "Stahuje se verze
-   1.4.3" while it is made available, "Stažena verze 1.4.3" once it is fetched, or a finding
-   in plain words: it could not be fetched now (offline, or not tried after that), the
-   download failed its check and is not used, the disk has no room, or it could not be
-   prepared. A Bun that was there already (the user's own, or the cache's) needed nothing
-   and has no row. When the pins of the moved modules could not all be read (the tools
-   part's one `failed` item), one more "Bun" row says so, after the pins' rows: "U některých
-   aplikací se nepodařilo zjistit, jakou verzi potřebují", naming no pin or path, so a run
-   whose moved app nobody opened never looks clean (the review of #624). An Organization
+   The Environment's Bun (F62's addendum of 2026-12-29) is a row of its own named "Bun",
+   just before Lazurio's, only when it moved or could not be moved, with the version the apps run
+   on. An Organization
    root shows only when it is a finding, under the Organization's name; an absent
    repository shows nothing. Another update holding the content is one sentence for
    the run. No code, path or reason id is ever shown.
@@ -16832,16 +16753,11 @@ Tests: `tests/new-tab-view.test.ts` (the answer read field by field; a module th
 checking, a newer version found and fetched, building and done, named from the catalog;
 up to date, a data mount folded into its module, an unknown module by its id, an absent one
 left out; the findings in Czech and English; Lazurio started, then updated once the
-restarted Launchpad runs that version; joining a run under way; a pinned Bun fetching and
-fetched between the modules and Lazurio, one there already without a row, and each Bun
-that could not be had in words without a code; the real job answer of a run whose moved
-module's pin cannot be read, through `parseUpdateJob` and `updateView`, showing that
-finding) and, for the routes,
+restarted Launchpad runs that version; joining a run under way; the Environment's Bun
+moved, failed with one there, missing, and no row when nothing moved) and, for the routes,
 `tests/launchpad-update.test.ts` (F9's second amendment). The page itself is checked in a
 browser (root decision 0178): the button in Spuštěné Moduly, the rows, a second click
-joining, and in the preview (`scripts/preview-new-tab.ts`) the Bun row fetching while
-Deals waits, then fetched before Deals builds, and the finding for a pin that could not be
-read.
+joining, and in the preview (`scripts/preview-new-tab.ts`) the Bun row.
 
 **Addendum 2026-11-12: the disk and the processor in Přehled (Matěj, point 7).** Matěj
 2026-11-12: "it makes sense for the disk to be there too, and possibly CPU use". An Environment
@@ -22251,7 +22167,9 @@ build` / `vite build` writes. Measured on the reference Environment: an Astro mo
    health path) and no runtime `secrets`/`optional_secrets`: nothing of a static app
    runs on the server, and a secret built into public files would be published. An app
    without `build_output` runs its development script, as before.
-2. **The build key** is the module checkout's `HEAD` commit, read with git. **Changed
+2. **The build key** is the module checkout's `HEAD` commit, read with git (*since
+   2026-12-29 together with the version of the Environment's Bun, here and for an own
+   server, F62's addendum*). **Changed
    from the brief:** a static build reads more than its module: the repository database
    the Organization declares below the module (`workspace/<module>/db`, its own Git
    checkout, pulled on its own) and the sibling slots it requires
@@ -23795,10 +23713,11 @@ origins), and `tests/shell-buddy.test.ts`.
 
 ## F62 — The Bun an App pins is its runtime: the user's Bun when it is that version, else the runtime cache, else a verified fetch
 
-> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with), decided, not yet deployed.** In an
-> Environment every App is to run on the Environment's one Bun, and `packageManager` is to name the
-> Bun of a release. The cache, the fetch and their refusals end with that change. The text below
-> describes what runs until then.
+> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with).** In an
+> Environment every App runs on the Environment's one Bun, and `packageManager` names the Bun of a
+> release. The cache, the fetch and their refusals are gone. What runs is in the
+> [addendum](#addendum-of-2026-12-29-the-environments-one-bun-moved-by-lazurio-update); the text
+> below describes what ran until then.
 
 **Decided on 2026-10-24 (root decision 0171, addendum of 2026-10-24,
 HumanAndMachines/Lazurio#624, in review; root decision 0161, addendum of the same day;
@@ -23977,6 +23896,51 @@ package). Template revision `base-instructions-73` (the generated manual's modul
 and "Where the tools live"). The opt-in case (`LAZURIO_TEST_NETWORK=1`) fetched Bun 1.4.3
 from npm on macOS ARM64 with a user's Bun 1.4.2 in 18.4 s, and the fetched program, a
 nested `bun` and `bunx` all ran as 1.4.3; the second resolution came from the cache.
+
+### Addendum of 2026-12-29: the Environment's one Bun, moved by `lazurio update`
+
+**Root decision 0267 (the product owner, 2026-12-29). It replaces points 1 to 10 above in an
+Environment; they describe what ran until this release.**
+
+1. **One Bun.** An App's preparation, start, build and own server run with
+   `~/.local/bin/bun`, whatever its `packageManager` names. Resolving a pin, the cache under
+   `~/.local/share/lazurio/runtimes/bun`, its locks, the fetch, the pre-warm and the
+   refusals `runtime-*` and `preparation-toolchain-mismatch` are deleted, with nothing in
+   their place. Without a Bun that runs, a start is `toolchain-missing`.
+2. **`lazurio update` moves it** to the Bun the active release carries, with Bun's official
+   installer for that version, never down and never at the price of the update
+   ([product update](update.md#the-environments-bun)). This amends root decision 0161: Bun
+   no longer waits for the user's consent, the other tools do.
+3. **Running Apps follow as after a pulled commit (F58).** The version of Bun is part of a
+   build's key: the Launchpad's sweep builds each opened app with the new Bun and swaps it,
+   and a failure keeps the previous build running and is shown at the app. An own server
+   whose process is on a replaced Bun is restarted with its new build. A development script,
+   which no swap replaces, is restarted on its own once its process is on a replaced Bun
+   (`/proc/<pid>/exe`), and never when the Environment's Bun does not run. Every built app is
+   built once more by the first release with this key.
+4. **The pin** stays exact and names the Bun of the production version. `lazurio module
+   readiness` warns in an Environment when it differs from the Bun there. `lazurio module
+   setup` is to say the same once it exists (#423).
+5. **The former cache** is removed by `lazurio update` once no process runs from it.
+6. **A release with an old or affected Bun is refused** unless its pull request says why it
+   may go out ([the Bun it carries](release-cycle.md#qualification-and-the-canary)).
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Keep the cache for Apps that pin another version | Two rules for which Bun runs, and the versions keep aging in every repository; rejected by 0267 |
+| Restart every app from the update itself | The CLI would stop apps before knowing whether they build, and would repeat F58's swap; rejected for the build key and the sweep |
+| Compare the running process's version instead of its program file | A process does not say its version, and asking the file answers for the new one; rejected for the kernel's own answer |
+| Install Bun from npm, as the cache did | Not Bun's documented way for the standard place, and it needs a Bun to run; rejected |
+
+Honest limits: the update *to* the first release with this step is run by the one before it,
+so Bun moves at the next `lazurio update`. A restarted own server or development script has a
+gap of a few seconds, and what it held only in memory is lost. An app whose server does not
+start on the new Bun ends and says so at its tile. An update killed during the download can
+leave a directory `~/.local/bin/.lazurio-bun-*`.
+
+Tests: `tests/environment-bun.test.ts`, `tests/module-built.test.ts` (every app on the one
+Bun, and its move), `tests/built-builds.test.ts` (the key), `tests/module-readiness.test.ts`
+(the warning), `tests/release-bun.test.ts`.
 
 ## F63 — Buddy's state: read fresh from the shared T3 Code's unit
 
@@ -24584,9 +24548,10 @@ Open questions for the decision:
 
 ## F69 — Stack profiles: the exact tools a Module is built with, changed only by a generation transition or a profile release
 
-> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with), decided, not yet deployed.** Bun is to
-> leave the stack profiles. A new Module is to start with the Bun Lazurio carries. The other tools
-> keep their exact versions and the two kinds of change below.
+> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with).** Bun is no
+> part of a stack profile, and a new Module starts with the Bun Lazurio carries (the
+> [addendum](#addendum-of-2026-12-29-bun-is-no-part-of-a-profile)). The other tools keep their
+> exact versions and the two kinds of change below.
 
 **Decided by Matěj (Operator) on 2026-11-03 (plan DEV-6593, task-2026-11-03-941;
 the Marketplace template contract of the same day, point 7). Implemented for
@@ -24616,7 +24581,7 @@ templates and generated Modules refer to.
 3. **Zod is the one source of the shape of a Module's data** from `app/v3` up. The
    types come from it and the JSON Schema for repository-db and CI is generated from
    it; no hand-written data types. The Platform's own contracts keep JSON Schema with
-   Ajv ([stack evidence](stack-evidence.md)).
+   Ajv.
 4. **TypeScript 7 for applications, TypeScript 6 for Astro.** `astro check` needs
    TypeScript's API, which 7.0 does not have; `content` moves to 7 by a release once
    Astro supports it.
@@ -24635,7 +24600,7 @@ templates and generated Modules refer to.
    it by its own pull request (merging the template's tag, or changing its pins),
    never by an overwrite.
 7. **`lazurio module create` follows the current release** in the same pull request:
-   `stackProfilesRelease`, `scaffoldBunVersion` and the templates. This amends F52
+   `stackProfilesRelease` and the templates. This amends F52
    and its addendum of 2026-10-14:
    - A new Module pins the profiles' Bun, no longer this repository's own
      `packageManager` (this repository stays on its pins).
@@ -24812,6 +24777,15 @@ in production nothing changes. No template changes besides its pin.
 `defaultScaffoldVersions.moduleKit` `0.10.0`. `2027.05` is taken, so this
 release is `2027.06`. The table of `2027.05` stays in
 [stack-profiles.md](stack-profiles.md#202705).
+
+### Addendum of 2026-12-29: Bun is no part of a profile
+
+Root decision 0267. The profiles no longer name a Bun: `lazurio module create` writes the
+one the Lazurio that runs it carries into `packageManager` and `@types/bun`, and the Module
+moves it with its own changes. The other tools keep their exact versions and the two kinds
+of change; the current release stays `2027.06`, and an existing Module changes nothing for
+this.
+
 ## F70 — A source Environment's routes come from its home access service: its own key, registered; targets pinned and with their deadline
 
 **Proposed 2026-11-03 (root decision 0224, plan DEV-6687 M7 step 4; Lazurio/LazurioPlatform#766).

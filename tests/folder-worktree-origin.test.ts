@@ -4,7 +4,7 @@ import { renderOutputs } from "../src/folder/preview";
 import { threadContact } from "../src/folder/render";
 import { compositions } from "./fixtures/folder-compositions";
 
-test("the signed Draft identifies the author and originating thread alongside the local worktree record", () => {
+test("the signed Draft identifies work, with local records only for the two exceptions", () => {
   for (const composition of compositions()) {
     const {
       preset,
@@ -24,15 +24,11 @@ test("the signed Draft identifies the author and originating thread alongside th
       );
     }
     const writes = writesToGithub(preset, machine);
-    for (const field of [
-      "<PLAN>-<slug>.worktree.json",
-      "companiesascode.worktree.v1",
-      "conversation_origin",
-      "CODEX_THREAD_ID",
-      "CLAUDE_CODE_SESSION_ID",
-    ]) {
-      expect(guide.includes(field)).toBe(writes);
-    }
+    for (const text of Object.values(output))
+      expect(text).not.toMatch(
+        /\.worktree\.json|companiesascode\.worktree|conversation_origin|CODEX_THREAD_ID|CLAUDE_CODE_SESSION_ID/,
+      );
+    expect(guide.match(/_GEN3/g) ?? []).toHaveLength(writes ? 1 : 0);
     if (!writes) continue;
     expect(entry).toMatch(
       cs
@@ -42,23 +38,28 @@ test("the signed Draft identifies the author and originating thread alongside th
     const section = guide.split("## Worktree\n")[1]?.split("\n## ")[0];
     expect(section).toMatch(
       cs
-        ? /ignorovaný.*repozitář.*větev.*plánu.*URL PR.*conversation_origin/i
-        : /Git-ignored.*repository.*branch.*plan code.*PR URL.*conversation_origin/i,
+        ? /jen ve dvou.*_GEN3.*do převodu.*dokud.*vlastní kontrola/i
+        : /only for.*_GEN3.*until conversion.*any repository while.*own check/i,
     );
     expect(section).toMatch(
       cs
-        ? /Až pak samostatně smaž evidenční soubor/
-        : /Only after both checks remove the sidecar separately/,
+        ? /po prvním pushi.*Draft.*popisu.*vlastníka.*vlákno.*podpis.*0218/i
+        : /Draft.*first push.*owner.*description.*signature.*thread.*0218/i,
     );
     expect(section).toMatch(
       cs
-        ? /po prvním pushi.*Draft.*popisu.*vlastníka.*vlákno/i
-        : /Draft.*first push.*owner.*thread.*description/i,
+        ? /MausBotu.*zadání.*issue.*úkol v plánu.*ID rozhovoru, pokud/i
+        : /MausBot.*assignment.*issue.*plan task.*conversation ID if available/i,
     );
     expect(section).toMatch(
       cs
-        ? /obnově.*popisu.*podpisu.*vlastníka.*vlákno/i
-        : /recovery.*description.*signature.*owner.*thread/i,
+        ? /obnově.*popisu.*podpisu.*vlastníka.*vlákno.*zadání bota/i
+        : /recovery.*description.*signature.*owner.*thread.*bot assignment/i,
+    );
+    expect(section).toMatch(
+      cs
+        ? /neplatný odkaz.*seznamu worktrees.*Až pak.*případnou povinnou evidenci/
+        : /dangling link.*worktree listing.*Only after both checks.*any required local record/,
     );
     for (const text of [entry, guide])
       expect(text).toContain("Agent: environment <UUID> · T3 thread <UUID>");

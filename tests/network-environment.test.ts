@@ -1,18 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import {
-  chmod,
-  mkdir,
-  mkdtemp,
-  readFile,
-  rm,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gitEnvironmentOf } from "../src/content/git";
 import { ghContentGitHub } from "../src/content/github";
 import { processGitHubHost } from "../src/content/host";
-import { bunInstaller } from "../src/modules/bun-runtime";
 import { processModuleHost } from "../src/modules/module-operations";
 import { findTool } from "../src/tools/catalog";
 import { networkEnvironmentOf } from "../src/tools/network-environment";
@@ -24,7 +16,7 @@ import { toolsSignIn } from "../src/tools/status";
 // Child processes reach the network the way the Lazurio process does (#479):
 // on an Environment whose only way out is an HTTP(S) proxy named in the
 // process environment, with its own certificate authority, git, gh, a
-// module's preparation, an official installer and the fetch of a pinned Bun
+// module's preparation and an official installer
 // get the standard proxy and certificate variables, exactly as this process
 // has them. Without them, nothing of a child's environment changes. The
 // anonymous clone takes none of them (#478 left as it is). Synthetic values
@@ -222,46 +214,6 @@ test("an Organization tool's official installer downloads through the proxy", as
   });
   expect(installers).toHaveLength(1);
   expect(networkOf(installers[0] ?? {})).toEqual(network);
-});
-
-test("the fetch of a pinned Bun runs Bun's installer through the proxy, and without it with only its home, PATH and TMPDIR", async () => {
-  const seen = join(root, "installer-environment.json");
-  const installer = join(root, "fake-bun");
-  // Records the environment it was started with, then fails as a registry
-  // that does not answer: nothing is installed.
-  await writeFile(installer, `#!/bin/sh\n/usr/bin/env > '${seen}'\nexit 1\n`);
-  await chmod(installer, 0o755);
-  for (const given of [network, undefined]) {
-    const directory = await mkdtemp(join(root, "bun-fetch-"));
-    await bunInstaller("http://127.0.0.1:9/")({
-      installer,
-      directory,
-      packageName: "@oven/bun-linux-x64",
-      version: "1.4.99",
-      home: join(directory, "home"),
-      cache: join(directory, "cache"),
-      path: "/usr/bin:/bin",
-      network: given,
-      timeoutMs: 10_000,
-    });
-    const recorded = Object.fromEntries(
-      (await readFile(seen, "utf8"))
-        .trim()
-        .split("\n")
-        .map((line) => [
-          line.slice(0, line.indexOf("=")),
-          line.slice(line.indexOf("=") + 1),
-        ]),
-    );
-    delete recorded.PWD;
-    delete recorded.SHLVL;
-    delete recorded._;
-    expect(recorded).toEqual({
-      ...(given ?? {}),
-      HOME: join(directory, "home"),
-      PATH: "/usr/bin:/bin",
-    });
-  }
 });
 
 test("the module host of a process carries its proxy and certificates, and nothing without them", () => {

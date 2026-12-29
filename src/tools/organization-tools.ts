@@ -8,10 +8,9 @@ import {
   symlink,
 } from "node:fs/promises";
 import { delimiter, join, resolve, sep } from "node:path";
-import {
-  type OrganizationTool,
-  type OrganizationToolId,
-  organizationToolIds,
+import type {
+  OrganizationTool,
+  OrganizationToolId,
 } from "../organizations/organization-settings";
 import { safeTail } from "./redact";
 import { resolveOnPath, type ToolRunner, versionOf } from "./status";
@@ -200,10 +199,6 @@ export const organizationToolRecipes: Readonly<
       step.run(["/bin/sh", "-c", pnpmInstaller], { PNPM_NO_MODIFY_PATH: "1" }),
   }),
 });
-
-/** Which catalog recipes exist is the reader's list: one tool, one recipe. */
-export const organizationToolRecipeIds: readonly OrganizationToolId[] =
-  organizationToolIds;
 
 /** `a` compared with `b`, both `major.minor.patch` (a prerelease or build
  * suffix of `a` is dropped): negative, zero or positive. */

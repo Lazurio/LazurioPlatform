@@ -22,13 +22,11 @@ import { readPersona } from "./persona";
  * regular file) is outdated. */
 export async function buddyFolderInPlace(folder: string): Promise<boolean> {
   const { preferences } = await readFolderState(join(folder, ".lazurio"));
-  const profile = preferences.machine?.entry?.buddyProfile;
-  if (profile === undefined) return false;
+  if (preferences.machine?.entry?.buddyFolder === undefined) return false;
   const home = dirname(folder);
   const persona = await readPersona(home);
   const files = renderBuddyFolder(
     instructionSource(preferences),
-    profile,
     persona.state === "valid" ? persona.persona : undefined,
   );
   for (const [path, content] of Object.entries(files) as [

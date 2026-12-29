@@ -164,7 +164,7 @@ An App keeps one connection pool per branch and names the branch in the pool's d
 - **On your computer or without a grant**, `dev:demo` starts the App against a local `dolt sql-server` filled by `synthetic_script`.
 - **Tests** start a `dolt sql-server` at `tested_version` on a free loopback port, apply the migrations, run `synthetic_script` and the store contract (`tests/store-contract.ts`). `bun run check` stays the one gate.
 - **CI** downloads that Dolt release, checks its published digest and runs `bun run check`, with no secret.
-- **The Dolt binary on an Environment** comes from the Platform's runtime cache, as the pinned Bun does (F62).
+- **The Dolt binary on an Environment** comes from a runtime cache of the Platform's own, to be built with it (the one F62 had for Bun is gone, 0267).
 
 ## 7. History, audit and personal data
 

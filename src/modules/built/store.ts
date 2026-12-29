@@ -35,8 +35,8 @@ import staticServerText from "./static-server.ts" with { type: "text" };
 const stateSchema = "lazurio.build-state.v1";
 const servedSchema = "lazurio.build-served.v1";
 
-/** A build key: the module's commit (40 or 64 hex), or the digest of all the
- * checkouts a build reads (`buildKeyOf`). */
+/** A build key: the digest of the checkouts a build reads and the Bun it runs
+ * with (`buildKeyOf`); a bare commit in records of earlier releases. */
 const keyPattern = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const segment = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -82,15 +82,18 @@ export function buildLockFile(
  * root (`.` the module itself), and its commit; null when it is absent. */
 export type BuildInput = Readonly<{ path: string; commit: string | null }>;
 
-/** The key of a build: the module's commit when the build reads nothing but
- * the module; otherwise the digest of every checkout it reads and its
- * commit, so that a change of the module's data repository (a repository
- * database below it) or of a sibling slot it requires builds again too. */
-export function buildKeyOf(commit: string, inputs: readonly BuildInput[]) {
-  if (inputs.length === 0) return commit;
+/** The key of a build: the digest of the version of the Environment's Bun and
+ * of every checkout the build reads with its commit, so that a newer Bun, a
+ * change of the module's data repository (a repository database below it) or
+ * of a sibling slot it requires builds again too. */
+export function buildKeyOf(
+  commit: string,
+  inputs: readonly BuildInput[],
+  bun: string,
+) {
   return createHash("sha256")
     .update(
-      `lazurio.build-key.v1\n. ${commit}\n${inputs
+      `lazurio.build-key.v2\nbun ${bun}\n. ${commit}\n${inputs
         .map((input) => `${input.path} ${input.commit ?? "absent"}`)
         .sort()
         .join("\n")}\n`,

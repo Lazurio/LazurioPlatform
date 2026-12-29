@@ -66,6 +66,7 @@ export function createSessionRunner(
         cwd: run.cwd,
         declarationDigest: run.declarationDigest,
         service: null,
+        executable: null,
       });
     },
     async start(request) {

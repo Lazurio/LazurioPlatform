@@ -17,7 +17,6 @@ import { startLaunchpad } from "../src/launchpad/server";
 import { MachineUsageError, parseMachineArguments } from "../src/machine/cli";
 import type { AccessServiceFetch } from "../src/ssh-access/access-service";
 import {
-  createT3LinkLeaseTickerState,
   emptyT3LinksState,
   enforceT3LinkLeases,
   enforceT3LinkLeasesBounded,
@@ -38,6 +37,7 @@ import {
   runT3Links,
   settleLinkPairing,
   syncT3Links,
+  type T3LinkLeaseTickerState,
   type T3LinkSeams,
   type T3LinksState,
   t3LinkAuthorityTimeoutMs,
@@ -49,13 +49,13 @@ import {
   t3LinkRole,
   t3LinkSourceHealthEveryMs,
   t3LinksStatePath,
-  tickT3LinkLeases,
   transientRetryBackoffMs,
   withT3LinksLock,
   withT3LinksSourceLock,
   withT3LinksTargetOperationLock,
   writeT3LinksState,
 } from "../src/t3-links/links";
+import { tickLiveT3LinkLeases } from "../src/t3-links/live";
 import type { RpcAnswer, T3Rpc } from "../src/t3-links/rpc";
 import type { ToolRunner } from "../src/tools/status";
 import { binding, bindings } from "./fixtures/machine-bindings";
@@ -4678,6 +4678,24 @@ test("multi-source and multi-session revocations run concurrently with strictly 
   expect(hangElapsed).toBeLessThan(t3LinkAuthorityTimeoutMs + 1_500);
 });
 
+// Use the live lease tick, locks and state files. Only the handover, clock,
+// external processes, authority and Chat RPC come from the synthetic world.
+function leaseTick(seams: T3LinkSeams, machine: MachineBinding) {
+  const runtime = {
+    machine: async () => machine,
+    seams: async () => seams,
+    tickers: new Map<string, T3LinkLeaseTickerState>(),
+  };
+  return {
+    pending: () => runtime.tickers.get(seams.home)?.backgroundSourceRecovery,
+    tick: (backgroundSourceRecovery = false) =>
+      tickLiveT3LinkLeases(seams.home, seams.uid, undefined, seams.now, {
+        runtime,
+        backgroundSourceRecovery,
+      }),
+  };
+}
+
 test("15s fast-path tick detects silently target-revoked link via 60s loopback health probe even when source discovery stays 200 OK, and auto-recovers with ZERO manual sync", async () => {
   // Pure unit checks for `hasUnhealthyRecordedT3Link`.
   const baseRecordedLink = {
@@ -4828,25 +4846,27 @@ test("15s fast-path tick detects silently target-revoked link via 60s loopback h
     // Source discovery remains healthy; 5-minute full sync NEVER fires!
     targetAuthorityDown = true;
 
+    const targetTick = leaseTick(lw.targetSeams(), lw.state.targetBinding);
     let sourceRpcOpenCount = 0;
-    let sourceSyncTriggerCount = 0;
-    const baseSrcSeams = lw.sourceSeams();
-    const countedSourceSeams = (): T3LinkSeams => ({
-      ...baseSrcSeams,
-      rpc: async () => {
-        sourceRpcOpenCount += 1;
-        return baseSrcSeams.rpc();
+    const source = lw.sourceSeams();
+    const sourceTick = leaseTick(
+      {
+        ...source,
+        rpc: async () => {
+          sourceRpcOpenCount++;
+          return source.rpc();
+        },
       },
-    });
-
-    const sourceTickerState = createT3LinkLeaseTickerState();
-    const targetTickerState = createT3LinkLeaseTickerState();
+      lw.state.sourceBinding,
+    );
+    const discoveries = () =>
+      lw.state.accessCalls.filter((path) => path === "/v1/targets").length;
+    const initialDiscoveries = discoveries();
     let revokedAtMs: number | null = null;
     let detectedByProbeAtMs: number | null = null;
     let healedAtMs: number | null = null;
-    let sawHealthyNonProbeTick = false;
 
-    // Drive ONLY the real 15-second `tickT3LinkLeases` loop on target & source!
+    // Only the lease ticks drive recovery. No five-minute sync or manual retry.
     for (
       let elapsed = t3LinkLeaseEveryMs;
       elapsed <= recoverAtMs + 120_000;
@@ -4857,16 +4877,10 @@ test("15s fast-path tick detects silently target-revoked link via 60s loopback h
         targetAuthorityDown = false;
       }
 
-      const targetTick = await tickT3LinkLeases(
-        lw.targetSeams(),
-        lw.state.targetBinding,
-        { tickerState: targetTickerState },
-      );
+      await targetTick.tick();
       if (
         revokedAtMs === null &&
-        targetTick.enforced !== null &&
-        "revoked" in targetTick.enforced &&
-        targetTick.enforced.revoked === 1
+        linkSessions(lw.state.targetSessions).length === 0
       ) {
         revokedAtMs = elapsed;
         // Source's T3 Code observes revoked target session, while source's
@@ -4877,26 +4891,16 @@ test("15s fast-path tick detects silently target-revoked link via 60s loopback h
         expect(srcBeforeProbe.targetsRetry).toBeUndefined();
       }
 
-      const sourceTick = await tickT3LinkLeases(
-        countedSourceSeams(),
-        lw.state.sourceBinding,
-        { tickerState: sourceTickerState },
-      );
-      if (
-        revokedAtMs === null &&
-        !sourceTick.healthProbed &&
-        sourceTick.synced === null
-      ) {
-        sawHealthyNonProbeTick = true;
-      }
+      await sourceTick.tick();
       if (revokedAtMs === null) {
-        // While link is healthy, 60s probe MUST NEVER trigger unnecessary sync!
-        expect(sourceTick.synced).toBeNull();
-      }
-      if (sourceTick.synced !== null) {
-        sourceSyncTriggerCount += 1;
-      }
-      if (sourceTick.syncReason === "unhealthy-link") {
+        expect(discoveries()).toBe(initialDiscoveries);
+        expect(sourceRpcOpenCount).toBe(
+          Math.ceil(elapsed / t3LinkSourceHealthEveryMs),
+        );
+      } else if (
+        detectedByProbeAtMs === null &&
+        discoveries() > initialDiscoveries
+      ) {
         detectedByProbeAtMs = elapsed;
       }
       if (
@@ -4909,7 +4913,6 @@ test("15s fast-path tick detects silently target-revoked link via 60s loopback h
       }
     }
 
-    expect(sawHealthyNonProbeTick).toBe(true);
     expect(revokedAtMs).toBe(t3LinkLeaseMaxTtlMs);
     expect(detectedByProbeAtMs).not.toBeNull();
     expect(
@@ -4917,12 +4920,10 @@ test("15s fast-path tick detects silently target-revoked link via 60s loopback h
     ).toBeLessThanOrEqual(t3LinkSourceHealthEveryMs);
     expect(healedAtMs).not.toBeNull();
     expect((healedAtMs as number) - recoverAtMs).toBeLessThanOrEqual(120_000);
-    expect(sourceSyncTriggerCount).toBeGreaterThanOrEqual(1);
-    if (recoverAtMs === 270_000) {
-      // Probe fired while target was still down -> transient backoff -> recovered on due tick!
-      expect(sourceSyncTriggerCount).toBe(2);
-    }
-    expect(sourceRpcOpenCount).toBeGreaterThan(0);
+    // A probe before the target recovers needs one additional transient retry.
+    expect(discoveries() - initialDiscoveries).toBe(
+      recoverAtMs === 270_000 ? 2 : 1,
+    );
     expect((await stateOf(lw.sourceHome)).attempts).toEqual({});
     expect((await stateOf(lw.sourceHome)).targetsRetry).toBeUndefined();
   }
@@ -4931,28 +4932,92 @@ test("15s fast-path tick detects silently target-revoked link via 60s loopback h
   const lwEmpty = await leaseWorld({ targetKind: "work" });
   await writeT3LinksState(lwEmpty.sourceHome, emptyT3LinksState);
   let emptyRpcOpens = 0;
-  const emptyTickerState = createT3LinkLeaseTickerState();
+  const emptyTick = leaseTick(
+    {
+      ...lwEmpty.sourceSeams(),
+      rpc: async () => {
+        emptyRpcOpens++;
+        return lwEmpty.sourceSeams().rpc();
+      },
+    },
+    lwEmpty.state.sourceBinding,
+  );
   for (let i = 0; i < 6; i += 1) {
     lwEmpty.state.now = start + i * t3LinkLeaseEveryMs;
-    const tick = await tickT3LinkLeases(
-      {
-        ...lwEmpty.sourceSeams(),
-        rpc: async () => {
-          emptyRpcOpens += 1;
-          return lwEmpty.sourceSeams().rpc();
+    await emptyTick.tick();
+  }
+  expect(lwEmpty.state.accessCalls).toEqual([]);
+  expect(emptyRpcOpens).toBe(0);
+});
+
+test("a stalled background probe never duplicates or delays inbound revocation", async () => {
+  const lw = await leaseWorld();
+  const { targetHome, state } = lw;
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let probes = 0;
+  const { tick, pending } = leaseTick(
+    {
+      ...lw.targetSeams(),
+      rpc: async () => {
+        probes++;
+        started.resolve();
+        await release.promise;
+        throw new Error("Chat stopped");
+      },
+    },
+    state.targetBinding,
+  );
+  const links = {
+    "team-01.example": {
+      peerEnvironmentId: targetPeerId,
+      linkedAt: iso(start),
+      expiresAt: iso(start + day),
+    },
+  };
+  await writeT3LinksState(targetHome, { ...emptyT3LinksState, links });
+  await tick(true);
+  const first = pending();
+  try {
+    expect(first).toBeDefined();
+    await started.promise;
+    // The Work Environment also receives a link. Its lease has now expired.
+    const sessionId = randomUUID();
+    state.targetSessions.push({
+      sessionId,
+      subject: "mcp-client",
+      client: { label: linkClientPrefix + lw.sourceNode },
+    });
+    await writeT3LinksState(targetHome, {
+      ...emptyT3LinksState,
+      links,
+      inbound: {
+        [lw.sourceNode]: {
+          sessions: [sessionId],
+          pairing: null,
+          leaseManaged: true,
+          sourceNodeId: "node-p-alice",
+          sourceEnvironment: "personal.alice",
+          assignmentGeneration: 1,
+          targetAssignmentGeneration: null,
+          validUntil: utcSec(start + t3LinkSourceHealthEveryMs),
         },
       },
-      lwEmpty.state.sourceBinding,
-      { tickerState: emptyTickerState },
-    );
-    expect(tick).toEqual({
-      enforced: null,
-      healthProbed: false,
-      syncReason: null,
-      synced: null,
     });
+    state.now += t3LinkSourceHealthEveryMs;
+    await tick(true);
+    expect(linkSessions(state.targetSessions)).toHaveLength(0);
+    expect((await stateOf(targetHome)).inbound).toEqual({});
+    expect(pending()).toBe(first);
+  } finally {
+    release.resolve();
+    await first;
   }
-  expect(emptyRpcOpens).toBe(0);
+  expect(probes).toBe(1);
+  // A failed probe frees the slot for the next eligible tick.
+  await tick(true);
+  await pending();
+  expect(probes).toBe(2);
 });
 
 test("actual runT3Links timer and real flock enforce expiring independent source under sustained target pairing/settlement contention without starvation", async () => {

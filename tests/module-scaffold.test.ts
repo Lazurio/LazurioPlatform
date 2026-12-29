@@ -27,7 +27,6 @@ import {
   planModuleScaffold,
   replaceModuleSlotText,
   reservedModuleSlugs,
-  scaffoldBunVersion,
   scaffoldZodVersion,
   stackProfilesRelease,
   stackProfileUrl,
@@ -54,7 +53,8 @@ import {
 // the module manifest, each app's runtime and preparation, and the catalog.
 // Synthetic names only.
 
-const versions = { bun: scaffoldBunVersion, ...defaultScaffoldVersions };
+// A fixed Bun, so the plans below stay the same when Lazurio carries another.
+const versions = { bun: "1.4.4", ...defaultScaffoldVersions };
 const pool = { start: 24_000, end: 24_099 };
 const organization = {
   kind: "organization",
@@ -392,7 +392,7 @@ describe("planModuleScaffold, every stack", () => {
           ]),
         );
         const packageJson = JSON.parse(file(result, "app/v1/package.json"));
-        expect(packageJson.packageManager).toBe(`bun@${scaffoldBunVersion}`);
+        expect(packageJson.packageManager).toBe(`bun@${versions.bun}`);
         const runtime = parseAppRuntime(packageJson.lazurio.runtime);
         expect(runtime.id, label).toBe(
           `${owner === "organization" ? "acme" : "personalspace"}-x-${stack}-v1`,
@@ -998,8 +998,8 @@ describe("a new module and its stack profile", () => {
             /^github:Lazurio\/[a-z-]+#v\d+\.\d+\.\d+$/.test(version),
           `${stack}: ${name} ${version}`,
         ).toBe(true);
-      expect(pkg.packageManager).toBe(`bun@${scaffoldBunVersion}`);
-      expect(pins["@types/bun"], stack).toBe(scaffoldBunVersion);
+      expect(pkg.packageManager).toBe(`bun@${versions.bun}`);
+      expect(pins["@types/bun"], stack).toBe(versions.bun);
       expect(pins["@biomejs/biome"], stack).toBe("2.6.4");
       expect(pins, stack).toMatchObject({
         ...profileTools[profile ?? ""],

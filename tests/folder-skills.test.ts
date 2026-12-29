@@ -218,38 +218,33 @@ test("every Environment renders the skill new-module in its locale, the same byt
       expect(description.length).toBeLessThan(1024);
       expect(text).toContain(cs ? "\n# Nový modul\n" : "\n# A new module\n");
       expect(text).toContain(`<!-- ${instructionTemplateRevision}; `);
-      // What a module is and why, before the interview.
-      const what = text.indexOf(
-        cs ? "## Co je modul a proč" : "## What a module is and why",
+      const interview = text.indexOf("## 1.");
+      expect(text.indexOf("## 1.")).toBeGreaterThan(
+        text.indexOf("lazurio module list"),
       );
-      const interview = text.indexOf(
-        cs ? "## 1. Rozhovor o účelu" : "## 1. The interview about the purpose",
-      );
-      expect(what).toBeGreaterThan(0);
-      expect(interview).toBeGreaterThan(what);
-      for (const phrase of cs
-        ? [
-            "**Rozhraní pro uživatele.**",
-            "**Místo pro data a pro agenty.**",
-            "**Vlastní procesy a skilly.**",
-            "`.agents/skills/`",
-            "**samostatný Git repozitář**",
-            "Nikdy ho nezakládej ručně",
-          ]
-        : [
-            "**A UI for users.**",
-            "**A place for data and for agents.**",
-            "**Processes and skills of its own.**",
-            "`.agents/skills/`",
-            "**a Git repository of its own**",
-            "Never create it by hand",
-          ]) {
-        expect([phrase, text.indexOf(phrase) > what]).toEqual([phrase, true]);
-        expect([phrase, text.indexOf(phrase) < interview]).toEqual([
-          phrase,
-          true,
-        ]);
+      expect(text.includes(".agents/skills/<")).toBe(organizations);
+      if (organizations) {
+        expect(text).toContain(
+          cs ? "v kořeni Organizace" : "in the Organization root",
+        );
+        for (const step of text
+          .split("\n")
+          .filter((line) => line.includes(".agents/skills/<"))) {
+          expect(step).toContain(
+            cs ? "v kořeni Organizace" : "in the Organization root",
+          );
+        }
+        expect(outputs["manual/glossary.md"]).toContain(
+          cs
+            ? "Sdílené skilly patří do kořene Organizace"
+            : "Shared skills belong in the Organization root",
+        );
+        expect(text).toContain("README.md");
+        expect(text).toContain("AGENTS.md");
       }
+      expect(text).not.toMatch(
+        /_GEN3|macOS|Windows|Processes and skills of its own|Vlastní procesy a skilly/,
+      );
       // The interview: one non-technical question at a time, a summary and
       // a "yes".
       for (const phrase of cs
@@ -292,29 +287,12 @@ test("every Environment renders the skill new-module in its locale, the same byt
       // module (root decision 0196 point 8), Dolt in the Organization's Server
       // services as a decided target (root decision 0209), nothing outside it.
       for (const phrase of [
-        "github:Lazurio/repository-db#v3.x.y",
-        "`<slug>-data`",
-        "`db/`",
-        "`app/v1`",
-        "`app/v2`",
-        "`data/v2/`",
         "`app/v3`",
         "`app/v4`",
         "Dolt",
         "`default_app`",
         "`app/v<N+1>/`",
-        "Lazurio/LazurioPlatform#818",
-        "0196",
-        "0209",
-        cs
-          ? "**Výchozí volba pro nový modul s daty**"
-          : "**The default for a new module with data**",
-        cs
-          ? "**U nového modulu databázi nikdy nezakládej.**"
-          : "**Never create a database for a new module.**",
-        cs
-          ? "Neon ani jinou databázi mimo Organizaci nedoporučuj."
-          : "Do not recommend Neon or any other database outside the Organization.",
+        "`manual/mechanisms.md`",
       ])
         expect([phrase, text.includes(phrase)]).toEqual([phrase, true]);
       expect(text).not.toContain("**Neon**");
@@ -382,10 +360,6 @@ test("the skill new-module explains a module in the shared words on every preset
       for (const phrase of [
         moduleSentence[locale],
         moduleWebsiteExample[locale],
-        cs
-          ? "co je v historii modulu, jde vrátit"
-          : "what is in the module's history can be undone",
-        cs ? "**Soubory, nebo modul.**" : "**Files or a module.**",
       ]) {
         expect([phrase, text.indexOf(phrase) > 0]).toEqual([phrase, true]);
         expect([phrase, text.indexOf(phrase) < interview]).toEqual([
@@ -439,7 +413,6 @@ test("the skill new-module explains a module in the shared words on every preset
             "Přehledu Organizace → Moduly → Přístup",
             "decisions 0186, 0232",
             "`admin-request`",
-            "`manual/mechanisms.md`",
             "Vlastnictví nedokládá jmenování Adminem",
             "Pokud jmenování nelze ověřit nebo některá podmínka chybí, modul nezakládej",
             "obvykle do hodiny po merge slotu",
@@ -450,7 +423,6 @@ test("the skill new-module explains a module in the shared words on every preset
             "the Organization's Dashboard → Modules → Access",
             "decisions 0186, 0232",
             "`admin-request`",
-            "`manual/mechanisms.md`",
             "Ownership does not prove an Admin appointment",
             "If the appointment cannot be verified or any condition is unmet, do not create the module",
             "within an hour of the slot's merge",

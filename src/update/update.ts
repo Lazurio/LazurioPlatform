@@ -15,6 +15,7 @@ import {
   folderRefreshNeeded,
 } from "../folder/refresh-needed";
 import { instructionTemplateRevision } from "../folder/render";
+import { type BunMove, carriedBun } from "../tools/environment-bun";
 import { type ActivationStep, activate, withUpdateLock } from "./activation";
 import type { AttestationVerifier } from "./attestation";
 import { type CodexAppServer, codexAppServerFailed } from "./codex-app-server";
@@ -50,7 +51,7 @@ import {
   legacyRollbackState,
   removeRollbackLeftovers,
 } from "./migrations/remove-rollback";
-import type { ProcessRunner } from "./self-check";
+import type { ProcessRunner, ProductCarries } from "./self-check";
 import type { ServiceControl, ServiceUnits } from "./service-control";
 import { placeVersion, selfCheckStaged, stagedMatches } from "./stage";
 import {
@@ -92,6 +93,10 @@ export type UpdateEnvironment = Readonly<{
         product: string,
       ) => Promise<FolderRefreshOutcome | null>)
     | undefined;
+  /** After a successful run, under the update lock: move the Environment's Bun
+   * to the version the active release carries, never down
+   * (`moveEnvironmentBun`, root decision 0267). Absent: Bun stays. */
+  moveBun?: ((wanted: string) => Promise<BunMove>) | undefined;
   /** Before a newer release is staged, under the update lock: the active
    * version finishes a prepared transaction an interrupted change left in the
    * supervised unit's Folder (the one the candidate's Launchpad probe reads,
@@ -311,6 +316,8 @@ export type UpdateResult =
       /** The Folder's refresh this run performed; null when none was
        * needed (decision F17's addendum of 2026-10-30). */
       folderRefresh: FolderRefreshOutcome | null;
+      /** What became of the Environment's Bun (root decision 0267). */
+      environmentBun?: BunMove;
       folderForeignEntries?: FolderForeignEntries;
       /** Supervised base only: the Codex app-server unit (decision F29). */
       codexAppServer?: CodexAppServer;
@@ -332,6 +339,7 @@ export type UpdateResult =
       /** The Folder's refresh by `to` after the switch; null when none was
        * needed or `to` does not say which template revision it renders. */
       folderRefresh: FolderRefreshOutcome | null;
+      environmentBun?: BunMove;
       folderForeignEntries?: FolderForeignEntries;
       codexAppServer?: CodexAppServer;
       environmentBrowser?: EnvironmentBrowser;
@@ -351,13 +359,33 @@ const folderRefresh = (
     ? Promise.resolve(null)
     : folderRefreshNeeded(environment.folder, productRevision);
 
-/** What this executable renders counts only when it is the active one. */
-const runningRevision = async (
+/** What this executable carries counts only when it is the active one. */
+const runningCarries = async (
   environment: Pick<UpdateEnvironment, "base" | "identity">,
-) =>
+): Promise<ProductCarries> =>
   (await readSelector(environment.base)) === environment.identity.version
-    ? instructionTemplateRevision
-    : null;
+    ? { templateRevision: instructionTemplateRevision, bun: carriedBun }
+    : { templateRevision: null, bun: null };
+
+/** The Environment brought to what the active version carries: the Folder's
+ * generated files, then Bun. Reports, never a reason to undo the update. */
+async function converge(
+  environment: UpdateEnvironment,
+  carries: ProductCarries,
+): Promise<
+  Readonly<{
+    folderRefresh: FolderRefreshOutcome | null;
+    environmentBun?: BunMove;
+  }>
+> {
+  const folderRefresh = await refreshAfter(
+    environment,
+    carries.templateRevision,
+  );
+  return carries.bun === null || environment.moveBun === undefined
+    ? { folderRefresh }
+    : { folderRefresh, environmentBun: await environment.moveBun(carries.bun) };
+}
 
 /** The report of a hosted Folder's foreign top-level entries, spread into a
  * result: nothing when no Folder is known or it holds none. */
@@ -407,16 +435,14 @@ async function refreshAfter(
   }
 }
 
-/** The refresh `lazurio update` performs when it finds nothing newer, for the
+/** What `lazurio update` does when it finds nothing newer, for the
  * Launchpad's update of everything that found the same (root decision 0212
- * point 3): under the update lock, so a run that holds it refreshes instead
- * and this answers `busy`. Only the active executable knows its revision. */
-export const refreshCurrentFolder = (
-  environment: UpdateEnvironment,
-): Promise<FolderRefreshOutcome | null | ErrorResult> =>
+ * point 3): under the update lock, so a run that holds it does it instead and
+ * this answers `busy`. */
+export const convergeCurrent = (environment: UpdateEnvironment) =>
   settle(() =>
     withUpdateLock(environment.base, 0, async () =>
-      refreshAfter(environment, await runningRevision(environment)),
+      converge(environment, await runningCarries(environment)),
     ),
   );
 
@@ -508,10 +534,7 @@ const updateOnce = (
           kind: "up-to-date" as const,
           running: identity.version,
           latest: manifest.version,
-          folderRefresh: await refreshAfter(
-            environment,
-            await runningRevision(environment),
-          ),
+          ...(await converge(environment, await runningCarries(environment))),
           ...(await foreignEntriesReport(environment)),
         });
       // A prepared transaction an interrupted change left would make the
@@ -533,7 +556,7 @@ const updateOnce = (
       // whatever is in it belongs to an attempt that is over.
       const { scratch } = layout(base);
       await rm(scratch, { recursive: true, force: true });
-      let productRevision: string | null;
+      let carries: ProductCarries;
       try {
         let placed = false;
         if (!(await stagedMatches(base, manifest.version, artifact.sha256))) {
@@ -557,7 +580,7 @@ const updateOnce = (
           });
           placed = true;
         }
-        productRevision = await selfCheckStaged({
+        carries = await selfCheckStaged({
           base,
           expected: {
             version: manifest.version,
@@ -586,7 +609,7 @@ const updateOnce = (
         restartRequired: environment.service === null,
         // After the switch, by the version it activated: never a reason to
         // undo it.
-        folderRefresh: await refreshAfter(environment, productRevision),
+        ...(await converge(environment, carries)),
         ...(await foreignEntriesReport(environment)),
       });
     });

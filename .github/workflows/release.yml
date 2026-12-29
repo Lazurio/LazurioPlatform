@@ -51,6 +51,10 @@ jobs:
           bun-version-file: package.json
       - id: resolve
         run: bun run scripts/release-plan.ts "$GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
+      - name: Its Bun is current and has no open advisory (docs/release-cycle.md)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun run scripts/release-bun.ts
 
   check:
     name: Check the tagged source

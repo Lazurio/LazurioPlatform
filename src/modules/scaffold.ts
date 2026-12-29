@@ -42,12 +42,9 @@ const templateAppDirectory = "app/v1";
  * bump. */
 export const stackProfilesRelease = "2027.06";
 
-/** The Bun version a new module pins: the common base of the stack profiles
- * (`docs/stack-profiles.md`), not this repository's own toolchain. The
- * module's `@types/bun` follows it. */
-export const scaffoldBunVersion = "1.4.4";
-
-/** The versions a new module pins besides Bun: the module kit, uv, and the
+/** The versions a new module pins besides Bun, which is the one this Lazurio
+ * carries (`carriedBun`, root decision 0267; `@types/bun` follows it): the
+ * module kit, uv, and the
  * one released repository-db a module with data depends on (`--data`; the
  * Module Standard: one released tag, `MS-10`), all from the stack profiles. */
 export const defaultScaffoldVersions = Object.freeze({

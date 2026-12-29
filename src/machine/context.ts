@@ -142,7 +142,7 @@ export type MachineEntry = Readonly<{
   buddy?: Readonly<{
     generation: 4;
     folder: string;
-    profile: "buddy" | "employee";
+    profile: "buddy";
     external_origin?: string;
   }>;
 }>;

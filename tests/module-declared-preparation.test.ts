@@ -440,15 +440,13 @@ test("lazurio module prepare prepares without starting, whatever the check says,
       await readFile(join(app("stubborn"), "package.json"), "utf8"),
     );
     const pinned = stubborn.packageManager;
-    stubborn.packageManager = "bun@0.0.1";
+    stubborn.packageManager = "npm@10.0.0";
     await writeFile(
       join(app("stubborn"), "package.json"),
       JSON.stringify(stubborn),
     );
-    // An unpublished pinned Bun (decision F62): the registry's refusal,
-    // never another Bun.
     expect((await run("prepare", "stubborn")).result).toMatchObject({
-      reason: "runtime-version-unknown",
+      reason: "preparation-package-manager-unsupported",
       file: "app/package.json",
     });
     expect(await exists(join(app("stubborn"), ".operation-lock"))).toBe(false);

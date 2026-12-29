@@ -15,9 +15,9 @@ import {
   defaultScaffoldVersions,
   type ModuleStack,
   planModuleScaffold,
-  scaffoldBunVersion,
 } from "../src/modules/scaffold";
 import { moduleTemplates } from "../src/modules/scaffold-templates";
+import { carriedBun } from "../src/tools/environment-bun";
 import { runChild } from "./fixtures/run-child";
 
 // The application host's own refusals of an app's `lazurio.runtime`
@@ -50,7 +50,7 @@ async function generated(
     existingSlots: [],
     takenPorts: [],
     templates: moduleTemplates,
-    versions: { bun: scaffoldBunVersion, ...defaultScaffoldVersions },
+    versions: { bun: carriedBun, ...defaultScaffoldVersions },
   });
   // The real path: readiness reads a Module only at its real path, and the
   // temporary directory of macOS is behind a symlink (/var -> /private/var,

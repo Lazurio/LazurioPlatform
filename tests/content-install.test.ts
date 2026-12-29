@@ -864,7 +864,7 @@ test("a pinned recovery never falls back to a readable archive or accepts it in 
   expect(await readdir(join(folder, "organizations"))).toEqual(["alpha_GEN3"]);
 }, 30_000);
 
-test("a copied declaration cannot hide a change of live ID during the clone", async () => {
+test("a copied declaration cannot hide a change of repository identity or access during the clone", async () => {
   world = await createWorld();
   await verifiedAlpha();
   const first = stubGitHub(world, {
@@ -872,6 +872,18 @@ test("a copied declaration cannot hide a change of live ID during the clone", as
   }).github;
   for (const [answer, code] of [
     [{ databaseId: 43 }, "root-declaration-mismatch"],
+    [{}, "root-declaration-mismatch"],
+    [
+      { databaseId: 42, fullName: "Alpha/renamed" },
+      "root-declaration-mismatch",
+    ],
+    [
+      {
+        databaseId: 42,
+        owner: { kind: "User", login: "Alpha", databaseId: 1 },
+      },
+      "root-declaration-mismatch",
+    ],
     ["unavailable", "github-unavailable"],
     [{ readable: false }, "root-denied"],
   ] as const) {
