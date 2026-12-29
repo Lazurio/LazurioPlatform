@@ -78,6 +78,13 @@ const open = async (place: string) => {
   );
 };
 
+/** Linear is not connected, and a minute later the Launchpad reads it so:
+ * the scenarios share one, which keeps its last reading for that long. */
+const disconnected = () => {
+  it.world.executor.connections.length = 0;
+  it.state.ahead += 61_000;
+};
+
 /** No step ever led to a page of the Launchpad's own. */
 function neverAnOldPage() {
   const { hostname } = new URL(launchpad);
@@ -134,7 +141,8 @@ test.skipIf(!chatBrowserRuns)(
 test.skipIf(!chatBrowserRuns)(
   "a sign-in left alone waits in Chat, a newer one replaces it, and one that expired says so",
   async () => {
-    it.world.executor.connections.length = 0;
+    disconnected();
+    const before = it.world.executor.calls.length;
     await open("app/linear");
     await press(it.chat.frame, "Připojit");
     const older = await it.opened();
@@ -167,7 +175,9 @@ test.skipIf(!chatBrowserRuns)(
     expect(it.world.executor.connections).toEqual([]);
     // Each press began one sign-in and no more.
     expect(
-      it.world.executor.calls.filter(({ path }) => path === "/api/oauth/start"),
+      it.world.executor.calls
+        .slice(before)
+        .filter(({ path }) => path === "/api/oauth/start"),
     ).toHaveLength(3);
     await newer.close();
     neverAnOldPage();
@@ -178,7 +188,7 @@ test.skipIf(!chatBrowserRuns)(
 test.skipIf(!chatBrowserRuns)(
   "without Executor or an answer the step says what is wrong and goes on once it can",
   async () => {
-    it.world.executor.connections.length = 0;
+    disconnected();
     await open("app/linear");
     await settles(
       () => it.chat.frame("document.body.innerText"),
