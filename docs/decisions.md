@@ -11492,7 +11492,8 @@ takes it.
    - **Refused, with nothing changed**, when the browser has no such tab, when the calling
      session is bound to another open window it would leave (`session-busy`: take it into
      another `--session`, or let go of that window first), or when a holder's daemon does not
-     shut down (`holder-busy`).
+     shut down (`holder-busy`). Since 2026-12-29 also when the running Lazurio Chat (Beta) has
+     the tab (`tab-of-chat`, without `--confirm` too; F39's addendum of that day).
    - **A binding an earlier `window` left unverified (C19) is never the session's window**,
      even when it names the tab: it may name another agent's tab. Without `--confirm`, `take`
      refuses as `window` does (`binding-unverified`); with it, the binding is settled first
@@ -12224,6 +12225,15 @@ end.
      alone, a page that changes five times a second lagged 0.3 s more at 1 Mbit/s). A screencast
      Chrome refuses to start is retried at the next 2 s check while the tab is still watched.
      Closing the tab cancels retries and discards any first screenshot still on the way.
+   - **Refresh a page that took another size** *(added 2026-12-29)*. After a page's size changed,
+     Chrome sometimes draws no frame, and a page at rest sends no other. The person then aims at a
+     picture of the old size, and a click misses or lands on something else. Chrome reports each
+     change (`Page.frameResized`), whoever made it: the view's own window, an agent, or a Lazurio
+     Chat (Beta) that ended, whose tabs go back to their window's size. Once the size has stayed
+     for 200 ms, the hub restarts the screencast, also when a frame came meanwhile, because it can
+     still show the size before. A picture the viewers have already is not sent. Measured on
+     2026-12-29 with Chrome for Testing 156 and a page at rest: 3 of 16 changes brought no frame,
+     and the restart brought it within 15 ms each time.
    - **The numbers, measured** on 2026-10-13 with the harness of #370: the real view service
      and Chrome for Testing 155, the person's Chrome reaching the view through a TCP proxy
      that carries the service-to-person direction at 125 000 B/s (1 Mbit/s) through a 64 KiB
@@ -13079,7 +13089,9 @@ Czech dates and `Accept-Language: cs-CZ,cs;q=0.9`; English gives `en-US`, `UTC` 
 LZD-0025 step B14). Lazurio Chat (Beta) keeps upstream's panel, where one controls a tab at a time: a
 person takes control of an agent's tab and hands it back. Point 5 let both type at once. The two
 rules met in one tab whenever a person opened a tab of the Chat in the view. This addendum changes
-point 5 for these tabs and point 3 with it. It is decided, not yet built.
+point 5 for these tabs and point 3 with it. The Platform's part is built. It takes effect in an
+Environment once the Chat there names its server in its holder file; until then the view works as
+before.
 
 1. **The Chat's tabs are those in its holder file** (`t3-chat.json`, C5). The hub reads it already.
 2. **While the Chat's server runs, the view only shows them.** The hub takes no pointer, key, touch,
@@ -13089,11 +13101,36 @@ point 5 for these tabs and point 3 with it. It is decided, not yet built.
    controlled in the Chat. `lazurio browser take` refuses such a tab as well.
 3. **While it does not run, the view works as before.** A person can then finish a form there or
    answer a dialog that waits in the tab. The hub therefore needs to know whether the server runs.
-   The holder file alone does not tell it, because the file outlives the server (F47's addendum of
-   the same day).
+   A list of tabs in the holder file does not tell it, because the file outlives the server (F47's
+   addendum of the same day).
 4. **Every other tab stays as it is.** Agents outside the Chat, MausBot and ChatGPT Desktop work
    through the view and agent-browser. The agent stops and waits while a person works in its tab,
    as its manual says. The view gets no lock and no control to take.
+
+**How the hub knows whether the server runs.** The Chat writes two more members into its holder file
+(C5): `server`, the process id of its server and when that process started, and `free`, the tabs that
+a server which was started again has not taken over yet. The Chat controls a tab while its file lists
+it, `free` does not, and the process with that id is the one that started then.
+
+- The hub asks this before every step that acts in a tab, not once per message. A message that waits
+  for its turn or for an answer of the browser is refused too, and no timer decides who may type.
+- While someone watches such a tab, the hub also asks once a second. A server that was killed changes
+  no file, and its person gets the tab without reloading the page.
+- A tab the Chat let go returns to its window's size and then takes the person's. The hub asks for its
+  picture again after both (the addendum of 2026-10-13), so the first click lands where they see it.
+- `lazurio browser take` asks the same, and refuses a tab in `free` too, because the server is about
+  to take it over.
+- A file without `server` controls nothing, so the Platform and the Chat can be released in either
+  order.
+
+**Known limits.**
+
+- A server that hangs still runs. The view only shows its tabs until it ends or is restarted; Přehled
+  can still close them for everyone.
+- The hub reads a changed file after 0.1 s (C14). Until then the view still takes input for a tab the
+  Chat has just taken over.
+- What a person had begun in the page by then stays as it is: a key they hold is not let go there, and
+  a file they were dragging over it is not taken back.
 
 **Considered and set aside:**
 
@@ -13103,6 +13140,15 @@ point 5 for these tabs and point 3 with it. It is decided, not yet built.
 | Build taking control into the view too | A second mechanism beside upstream's, for tabs where the agent's rule is enough |
 | Hide the view's controls and take the input anyway | A stale page or another client would still type into a tab someone else controls |
 | Remove the view | Nothing would be left to reach the browser with when the Chat does not run, and MausBot and ChatGPT Desktop have no other way. Its service also keeps downloads, watches memory and removes Lazurio's sign-ins |
+| Ask systemd whether the Chat runs | Lazurio Chat (Alpha) and (Beta) are both `t3code.service`, and a unit that runs does not say which tabs its server has taken over |
+| Only the server's process id | After a restart another process can have it |
+| A time that the server keeps renewing in its file | A busy server would lose its tabs, and a killed one would keep them until the time ran out |
+| A socket or a lock file of the Chat | One more thing for both sides to keep in step, when the file they share can say it |
+
+Tests: `tests/environment-browser-view.test.ts` and `tests/environment-browser-view-pickers.test.ts`
+(the hub, also with messages of a page from before), `tests/environment-browser-view-chat.test.ts`
+(the page in a real browser), `tests/environment-browser.test.ts` (`take`, the agents' manual) and
+the contract's vectors (`strips.json`, `holder-files.json`).
 
 ## F40 — Lazurio-account entry, approved devices and internal Environment sharing
 
