@@ -2,6 +2,7 @@ import { array, text } from "../modules/manifest";
 import { parseCanonicalOrganization } from "./canonical-manifest";
 import { snapshotOrganizationDocument } from "./document-hash";
 import { inspectRepositorySlots } from "./repository-slots";
+import { rootGeneration } from "./root-generation";
 
 function record(input: unknown): Readonly<Record<string, unknown>> {
   if (!input || typeof input !== "object" || Array.isArray(input))
@@ -42,7 +43,11 @@ export function inspectCanonicalInventory(
   )
     throw new Error("Organization inventory identity conflict");
   const declarations = array(modules.module_slots);
-  const inventory = inspectRepositorySlots(declarations, owner);
+  const inventory = inspectRepositorySlots(
+    declarations,
+    owner,
+    rootGeneration(canonical),
+  );
   const warnings: string[] = [];
   if (company !== expectedCompany) warnings.push("company-case-drift");
   if (owner !== expectedOwner) warnings.push("forge-locator-case-drift");
