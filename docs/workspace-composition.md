@@ -539,7 +539,7 @@ Semantics:
 
 ## 7. Technology: a typed interface between the Launchpad and the Dashboard
 
-Both sides are TypeScript on Bun: this repository (Bun 1.4.2, few dependencies —
+Both sides are TypeScript on Bun: this repository (few dependencies —
 `ajv`, the Sigstore verifier, `minimatch`, `uqr` — one compiled, attested executable,
 F13/F20) and the Dashboard (Bun, its own routing over `Bun.serve`, Better Auth, `jose`,
 `openid-client`, `pg`, `ajv`; `D:src/app.ts`, `D:src/server.ts`). The interface must be

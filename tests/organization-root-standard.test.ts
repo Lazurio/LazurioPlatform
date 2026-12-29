@@ -717,11 +717,11 @@ test("the check writes nothing, runs none of the root's scripts and refuses --wr
   };
   const before = await state();
   expect((await check(directory)).code).toBe(0);
-  expect(check(directory, {}, "--write")).rejects.toBeInstanceOf(
+  await expect(check(directory, {}, "--write")).rejects.toBeInstanceOf(
     CheckUsageError,
   );
   const templateDirectory = await written(template());
-  expect(check(templateDirectory, {}, "--write")).rejects.toBeInstanceOf(
+  await expect(check(templateDirectory, {}, "--write")).rejects.toBeInstanceOf(
     CheckUsageError,
   );
   expect(await state()).toEqual(before);

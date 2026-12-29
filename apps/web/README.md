@@ -68,6 +68,7 @@ bun test tests/connections-step-browser.test.ts   # a step in a tab of its own, 
 bun test tests/vault-step-browser.test.ts         # the vault's steps, with a stand-in for Bitwarden
 bun test tests/connections-manage-browser.test.ts   # tools, own servers, Applications and disconnecting there
 bun test tests/settings-step-browser.test.ts   # the first steps in Settings and the steps they lead to
+bun test tests/settings-devices-browser.test.ts   # phone, computer and keys, each in its step
 cd apps/web && bunx gt generate            # new texts into the catalogs; `--check` in the checks
 ```
 

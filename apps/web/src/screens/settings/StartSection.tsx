@@ -212,8 +212,10 @@ function Required() {
         );
       }
       case "content":
+        // One answer lost while it runs does not end the progress, which asks
+        // for the next one.
         return content.state === "read" &&
-          !content.stale &&
+          (!content.stale || content.value.job?.state === "running") &&
           state !== "done" ? (
           <ContentRows key={basic} reading={content} facts={facts} />
         ) : (

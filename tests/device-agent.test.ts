@@ -263,7 +263,7 @@ async function kitWorld(): Promise<
     run: (
       line: string,
       cli: CliCase,
-    ) => Readonly<{ code: number; stdout: string; stderr: string }>;
+    ) => Readonly<{ code: number | null; stdout: string; stderr: string }>;
     close: () => Promise<void>;
   }>
 > {

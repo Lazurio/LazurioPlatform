@@ -661,12 +661,16 @@
   "3cfee85e688a0cfd": "Nejdřív se tu přihlaste svým účtem ChatGPT.",
   "f9add88ad5adbbf3": "Pro Prostředí s AI Organizace telefon připravujeme.",
   "5b9fe25418fab05e": "Týmové Prostředí párování telefonu nemá.",
-  "4678a6d44da998fb": "Codex v tomto Prostředí zatím párovat telefon neumí. Aktualizujte Codex v Nástrojích.",
+  "5cf1bad9fb7c788b": "Codex v tomto Prostředí zatím neumí spárovat telefon. Aktualizuje ho agent v Chatu.",
+  "74b6d2e78b8b662d": "Párování nejde, dokud se Codex nerestartuje.",
   "fb5deeadd360d0e0": "Párování teď není dostupné.",
   "7ba91ea251618dfa": "Spárovat telefon",
   "d2c60c72dce56502": "Přihlásit se",
+  "347e35f72a7a611f": "Restartovat Codex",
   "48a3323cb06e57cf": "Ovládat toto Prostředí",
   "37594e7aadec2c39": "Telefon",
+  "8fee11058ae31ff1": "Codex v tomto Prostředí zatím neumí spárovat můj telefon. Zjisti, jestli je k dispozici novější verze, řekni mi, co se v ní mění, a po mém souhlasu ho aktualizuj.",
+  "c4b637ac4a08f777": "Požádat agenta",
   "35c604b125b7c371": "Spárovaný telefon",
   "54afb92db717e8c4": [
     "naposledy ",
@@ -1364,6 +1368,9 @@
   "0bd62d7e69660054": "Připojte AI",
   "b8c56ce79b5df2ac": "Agenti tohoto Prostředí s ní pracují. Přihlášením jiného účtu nahradíte ten, který tu je.",
   "1f5ebd71310b3242": "Agenti pracují s účtem, ke kterému se přihlásíte. Stačí jeden.",
+  "a3487fc8260e1901": "Zkopírujte prompt a dejte ho agentovi v ChatGPT Desktopu na svém počítači. Zbytek zařídí a řekne vám, jak to dopadlo.",
+  "ad149099c7e411ba": "Nastavení → Telefon a počítač → Připojit počítač",
+  "1a46dbd62f27fca3": "Až je počítač bude mít, můžete tuto kartu zavřít a vrátit se do Chatu.",
   "df412c7f54daf1b4": "Agenti čekají na vaše schválení",
   "ae31b48fcb27df10": "Schvalování je vypnuté",
   "12d748efcd1e44a3": "Zjišťuji, co je nastavené…",
@@ -1483,5 +1490,28 @@
   "1880cc9bd4c1426d": "Trezor tohoto Prostředí zatím není připravený.",
   "cf3dae69e787b8f8": "Toto Prostředí Trezor nemá.",
   "cc92bcf4e463de05": "Toto Prostředí zatím Trezor nemá.",
-  "6af1e2cec141e5a1": "Uložení se nepodařilo. Zkuste to znovu."
+  "6af1e2cec141e5a1": "Uložení se nepodařilo. Zkuste to znovu.",
+  "4bb1b6f01f3cc748": "Restartovat Codex?",
+  "cf35240df6ddbda6": "Lazurio neodpovědělo, takže není jasné, jak to dopadlo. Než to zkusíte znovu, podívejte se do Nastavení v Chatu.",
+  "0d67ab41b82723a9": "Před spárováním telefonu se musí Codex restartovat. Tím se ukončí chaty, které v něm právě běží.",
+  "8e8441e3e3da5fe0": "Vytvářím kód…",
+  "f2c751af35c5bd06": "Platnost kódu vypršela",
+  "3eee98e466495b04": "Žádný telefon se nespároval. Vytvořte nový kód a naskenujte ho.",
+  "956adcc722552806": "Odebráno",
+  "3f0d5accc4220d41": "Odebrání zařízení",
+  "4651f7780393294e": "Není co odebrat",
+  "361ec7e765b7c24c": "Toto zařízení už tu není. Tuto kartu můžete zavřít a vrátit se do Chatu.",
+  "3d82e47755a19e14": [
+    "Odebrat ",
+    [
+      "name"
+    ],
+    "?"
+  ],
+  "a8b2c58c3a43cbfb": "Tento telefon už nebude ovládat chaty tohoto Prostředí. Kdyby je měl ovládat znovu, bude potřeba ho znovu spárovat.",
+  "f74ee9ca8df8b350": "Odebrat zařízení",
+  "06a68ddfab353507": "Jeho klíčem už se do tohoto Prostředí nepůjde přihlásit přes SSH.",
+  "f94e1264eb9a295d": "Agenti tohoto Prostředí už počítač nemají.",
+  "ba0bdcea7af477b4": "Agenti tohoto Prostředí už nebudou moct pracovat v jeho aplikacích. Otevřené spojení skončí asi do 15 sekund.",
+  "897940b8cadceffa": "Počítač se může znovu připojit, dokud je schváleným zařízením v síti vaší Organizace a má v Lazurio App zapnuté ovládání. Natrvalo to zastaví jen odebrání zařízení z této sítě."
 }
