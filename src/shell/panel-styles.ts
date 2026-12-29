@@ -113,7 +113,7 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 
 /* A newer Lazurio: a quiet card in line with the profile under it. Now and
    then it calls: the card lights up, a ring leaves its mark, the arrow nods. */
-.update { position: relative; isolation: isolate; display: flex; align-items: center; margin: 5px 0 8px; border-radius: 12px; background: color-mix(in oklab, var(--shell-ink) 5%, transparent); font-size: 13px; }
+.update { position: relative; isolation: isolate; display: flex; align-items: center; margin-block: 5px 8px; margin-inline-end: calc(-1 * var(--lazurio-profile-aside, 0px)); border-radius: 12px; background: color-mix(in oklab, var(--shell-ink) 5%, transparent); font-size: 13px; }
 :host(:is([layout="icon"], [layout="none"])) .update { display: none; }
 .update::before, .update-mark::after { content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none; }
 .update::before { z-index: -1; background: color-mix(in srgb, var(--shell-focus) 22%, transparent); }

@@ -527,6 +527,26 @@ const width = (value: number) =>
   );
 
 test.skipIf(chrome === null)(
+  "the card also takes the room that a host keeps beside the profile",
+  async () => {
+    await visit(foot, newer);
+    await until("card");
+    const beyond =
+      "card.getBoundingClientRect().right - profile.host.getBoundingClientRect().right";
+    expect(await evaluate(beyond)).toBe(0);
+    await evaluate(
+      `document.body.style.setProperty("--lazurio-profile-aside", "30px")`,
+    );
+    expect(
+      await evaluate(
+        `[${beyond}, card.getBoundingClientRect().left - profile.host.getBoundingClientRect().left]`,
+      ),
+    ).toEqual([30, 0]);
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
   "the longest version a document takes wraps under its words, on the card and in the menu, and squeezes neither",
   async () => {
     const longest = `1.2.3-rc.${"1234567890".repeat(6)}`.slice(0, 64);

@@ -10138,6 +10138,9 @@ never leaves Chat did not learn of a newer version. `<lazurio-profile>` now says
    Settings is remembered apart, on the Launchpad's origin.
 4. **Only the elements draw it**, so no Chat has to change. What Chat draws itself, such as the
    phone's own button to the menu, has no dot.
+5. **Its whole width.** Chat keeps a control of its own beside the profile, and the card was
+   narrower by it. A host may say how much room that is in the property
+   `--lazurio-profile-aside`, and the card takes it too. Unset, nothing changes.
 
 Verified in a real browser by `tests/shell-product-browser.test.ts`, on a running Launchpad by
 `tests/shell-panel-permission.test.ts` and by `tests/shell-panel.test.ts` and
