@@ -85,18 +85,19 @@ export function ContentRows({
         ) : undefined
       }
     >
-      <Progress row={row} />
+      {hasProgress(row) ? <Progress row={row} /> : null}
     </SettingsRow>
   ));
 }
+
+const hasProgress = ({ steps, failure, reason, prompt }: PreparedRow) =>
+  steps !== null || failure !== null || reason !== null || prompt !== null;
 
 function Progress({ row }: Readonly<{ row: PreparedRow }>) {
   const copy = useCopy();
   const composes = useAtomValue(composeAtom);
   const { steps, failure, reason, prompt } = row;
   const details = failure?.details ?? reason;
-  if (steps === null && failure === null && details === null && prompt === null)
-    return null;
   return (
     <div className="grid justify-items-start gap-3 pt-2 pb-2.5 text-xs leading-4.5">
       {steps === null ? null : <Steps steps={steps} />}
