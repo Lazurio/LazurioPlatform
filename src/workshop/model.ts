@@ -1,5 +1,5 @@
 // The workshop of decision 0242 (F77): what lies in it, and what its
-// clean-up WOULD do. Pure rules; nothing here or in this folder deletes.
+// clean-up would do. Pure rules; what deletes is `clean.ts` alone.
 
 /** The workshop's folder in the Lazurio Folder. */
 export const workshopName = "workshop";

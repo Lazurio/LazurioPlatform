@@ -507,8 +507,8 @@ async function runOtherCommand(args: string[]): Promise<number> {
         cwd: process.cwd(),
       }),
     );
-  // The workshop (decision 0242): a working copy for a task, and what its
-  // clean-up would do. It only measures.
+  // The workshop (decision 0242): a working copy for a task, what its clean-up
+  // would do, and the clean-up, which nothing starts on its own yet.
   if (args[0] === "workshop")
     return emit(
       await runWorkshopCommand(args.slice(1), {

@@ -13,6 +13,7 @@ import {
 import { basename, join } from "node:path";
 import { isBranchName } from "../content/git";
 import { git, line, type WorkshopRun } from "./git";
+import { lockWorkshop } from "./lock";
 import {
   isTaskName,
   taskRecord,
@@ -30,6 +31,7 @@ export type CreateRefusal =
   | "workshop-not-ours"
   | "place-taken"
   | "remote-unavailable"
+  | "workshop-busy"
   | "git-failed";
 
 export type CreateResult =
@@ -187,100 +189,113 @@ export async function createCopy(
   if (workshop === null) return blocked("workshop-not-ours");
   const directory = join(workshop, task);
   const path = join(directory, basename(checkout));
-  if (await exists(path)) {
-    const [common, current] = await Promise.all([
-      line(host, path, [
-        "rev-parse",
-        "--path-format=absolute",
-        "--git-common-dir",
-      ]),
-      line(host, path, ["symbolic-ref", "--short", "-q", "HEAD"]),
-    ]);
-    if (common !== commonDir || current !== branch)
-      return blocked("place-taken");
-    await recordTask(directory, request.thread);
-    return { kind: "workshop-copy", path, branch, from: "present" };
+  const fetch = () =>
+    git(host, checkout, ["fetch", "--quiet", "origin"], 180_000);
+  // GitHub is asked before the lock, so that nobody waits for it.
+  let fetched = (await exists(path)) ? null : await fetch();
+  if (fetched !== null && !fetched.ok)
+    return blocked("remote-unavailable", fetched.detail);
+  // The clean-up holds the lock while it decides about one task.
+  const lock = await lockWorkshop(workshop, 240_000);
+  if (lock === null) return blocked("workshop-busy");
+  try {
+    return await place();
+  } finally {
+    await lock.release();
   }
 
-  const fetched = await git(
-    host,
-    checkout,
-    ["fetch", "--quiet", "origin"],
-    180_000,
-  );
-  if (!fetched.ok) return blocked("remote-unavailable", fetched.detail);
-  const refAt = (ref: string) =>
-    line(host, checkout, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]);
-  const [local, remote] = await Promise.all([
-    refAt(`refs/heads/${branch}`),
-    refAt(`refs/remotes/origin/${branch}`),
-  ]);
-
-  // A copy deleted by hand leaves its registration behind, which holds the
-  // branch. Only the registration of this very path is taken away.
-  const list = await git(host, checkout, ["worktree", "list", "--porcelain"]);
-  if (list.ok && list.stdout.split("\n").includes(`worktree ${path}`))
-    await git(host, checkout, ["worktree", "remove", path]);
-
-  let from: "new" | "github" | "local";
-  let args: string[];
-  if (local === null && remote !== null) {
-    from = "github";
-    args = ["--track", "-b", branch, path, `origin/${branch}`];
-  } else if (local !== null) {
-    from = local === remote ? "github" : "local";
-    args = [path, branch];
-  } else {
-    from = "new";
-    const symref = await git(host, checkout, [
-      "ls-remote",
-      "--symref",
-      "origin",
-      "HEAD",
-    ]);
-    const base = symref.ok
-      ? /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(symref.stdout)?.[1]
-      : undefined;
-    if (base === undefined) return blocked("remote-unavailable");
-    args = ["--no-track", "-b", branch, path, `origin/${base}`];
-  }
-  const made = await mkdir(directory, { mode: 0o700 }).then(
-    () => true,
-    () => false,
-  );
-  if (!(await ownDirectory(directory))) return blocked("place-taken");
-  await recordTask(directory, request.thread);
-  const added = await git(
-    host,
-    checkout,
-    ["worktree", "add", "--quiet", ...args],
-    180_000,
-  );
-  if (!added.ok) {
-    // Only what this call made. A record that was here may name a Chat of an
-    // interrupted create, and a folder with work in it stays.
-    if (
-      made &&
-      (await readdir(directory)).every((name) => name === taskRecord)
-    ) {
-      await rm(join(directory, taskRecord), { force: true });
-      await rmdir(directory).catch(() => undefined);
+  async function place(): Promise<CreateResult> {
+    if (await exists(path)) {
+      const [common, current] = await Promise.all([
+        line(host, path, [
+          "rev-parse",
+          "--path-format=absolute",
+          "--git-common-dir",
+        ]),
+        line(host, path, ["symbolic-ref", "--short", "-q", "HEAD"]),
+      ]);
+      if (common !== commonDir || current !== branch)
+        return blocked("place-taken");
+      await recordTask(directory, request.thread);
+      return { kind: "workshop-copy", path, branch, from: "present" };
     }
-    return blocked("git-failed", added.detail);
-  }
-  // A branch left behind GitHub catches up; one with own commits stays.
-  if (local !== null && remote !== null && local !== remote) {
-    const forward = await git(host, path, [
-      "merge",
-      "--quiet",
-      "--ff-only",
-      `origin/${branch}`,
+
+    // It was here before the lock and is gone now.
+    fetched ??= await fetch();
+    if (!fetched.ok) return blocked("remote-unavailable", fetched.detail);
+    const refAt = (ref: string) =>
+      line(host, checkout, ["rev-parse", "--verify", "-q", `${ref}^{commit}`]);
+    const [local, remote] = await Promise.all([
+      refAt(`refs/heads/${branch}`),
+      refAt(`refs/remotes/origin/${branch}`),
     ]);
-    if (
-      forward.ok &&
-      (await line(host, path, ["rev-parse", "HEAD"])) === remote
-    )
+
+    // A copy deleted by hand leaves its registration behind, which holds the
+    // branch. Only the registration of this very path is taken away.
+    const list = await git(host, checkout, ["worktree", "list", "--porcelain"]);
+    if (list.ok && list.stdout.split("\n").includes(`worktree ${path}`))
+      await git(host, checkout, ["worktree", "remove", path]);
+
+    let from: "new" | "github" | "local";
+    let args: string[];
+    if (local === null && remote !== null) {
       from = "github";
+      args = ["--track", "-b", branch, path, `origin/${branch}`];
+    } else if (local !== null) {
+      from = local === remote ? "github" : "local";
+      args = [path, branch];
+    } else {
+      from = "new";
+      const symref = await git(host, checkout, [
+        "ls-remote",
+        "--symref",
+        "origin",
+        "HEAD",
+      ]);
+      const base = symref.ok
+        ? /^ref: refs\/heads\/(\S+)\tHEAD$/m.exec(symref.stdout)?.[1]
+        : undefined;
+      if (base === undefined) return blocked("remote-unavailable");
+      args = ["--no-track", "-b", branch, path, `origin/${base}`];
+    }
+    const made = await mkdir(directory, { mode: 0o700 }).then(
+      () => true,
+      () => false,
+    );
+    if (!(await ownDirectory(directory))) return blocked("place-taken");
+    await recordTask(directory, request.thread);
+    const added = await git(
+      host,
+      checkout,
+      ["worktree", "add", "--quiet", ...args],
+      180_000,
+    );
+    if (!added.ok) {
+      // Only what this call made. A record that was here may name a Chat of an
+      // interrupted create, and a folder with work in it stays.
+      if (
+        made &&
+        (await readdir(directory)).every((name) => name === taskRecord)
+      ) {
+        await rm(join(directory, taskRecord), { force: true });
+        await rmdir(directory).catch(() => undefined);
+      }
+      return blocked("git-failed", added.detail);
+    }
+    // A branch left behind GitHub catches up; one with own commits stays.
+    if (local !== null && remote !== null && local !== remote) {
+      const forward = await git(host, path, [
+        "merge",
+        "--quiet",
+        "--ff-only",
+        `origin/${branch}`,
+      ]);
+      if (
+        forward.ok &&
+        (await line(host, path, ["rev-parse", "HEAD"])) === remote
+      )
+        from = "github";
+    }
+    return { kind: "workshop-copy", path, branch, from };
   }
-  return { kind: "workshop-copy", path, branch, from };
 }

@@ -69,12 +69,12 @@ export function effectiveNotes(
 }
 
 /** The clean-up of the workshop on this Environment (root decision 0242,
- * F77): whether it may run, after how many days without a change, and whether
- * the Organization said either. Absent values are Lazurio's own. */
+ * F77): whether it may run, after how many days without a change, and which
+ * of the two the Organization said. Absent values are Lazurio's own. */
 export type WorkshopCleanUp = Readonly<{
   on: boolean;
   idleDays: number;
-  source: "organization" | "lazurio";
+  organization: readonly ("on" | "idleDays")[];
 }>;
 export function workshopCleanUpOf(
   preset: PresetName,
@@ -84,10 +84,10 @@ export function workshopCleanUpOf(
   return Object.freeze({
     on: set?.clean_up ?? true,
     idleDays: set?.idle_days ?? defaultIdleDays,
-    source:
-      set?.clean_up === undefined && set?.idle_days === undefined
-        ? ("lazurio" as const)
-        : ("organization" as const),
+    organization: Object.freeze([
+      ...(set?.clean_up === undefined ? [] : (["on"] as const)),
+      ...(set?.idle_days === undefined ? [] : (["idleDays"] as const)),
+    ]),
   });
 }
 

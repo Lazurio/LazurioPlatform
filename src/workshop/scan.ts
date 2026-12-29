@@ -8,6 +8,7 @@ import {
   stat,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import { linkedWorktrees } from "../content/access-ended";
 import type { Chat, ChatTask } from "./chat";
 import { ask, git, line, type WorkshopRun } from "./git";
 import {
@@ -153,7 +154,14 @@ async function checkoutFacts(
   host: WorkshopRun,
   path: string,
   mergedHeads: MergedHeads,
-): Promise<Readonly<{ facts: CheckoutFacts; lastChange: number }>> {
+): Promise<
+  Readonly<{
+    facts: CheckoutFacts;
+    lastChange: number;
+    /** The worktrees of a clone, which stop working without it. */
+    linked: readonly string[];
+  }>
+> {
   const [head, branch, url, gitDir, commonDir, status, ahead] =
     await Promise.all([
       line(host, path, ["rev-parse", "--verify", "HEAD^{commit}"]),
@@ -176,6 +184,10 @@ async function checkoutFacts(
     ]);
   let unpushed = ahead === null ? null : Number(ahead);
   let besideHead: number | null = 0;
+  const linked =
+    gitDir !== null && gitDir === commonDir
+      ? await linkedWorktrees(commonDir)
+      : [];
   // A clone goes with all its branches and stashes, a worktree only with the
   // commit it stands on: the branches stay in the primary checkout.
   if (unpushed !== null && gitDir !== null && gitDir === commonDir) {
@@ -219,6 +231,7 @@ async function checkoutFacts(
     repository === null || head === null ? null : await mergedHeads(repository);
   return {
     lastChange: Math.max(0, ...times),
+    linked,
     facts: {
       path,
       repository,
@@ -283,6 +296,21 @@ export async function heldPaths(
     }),
   );
   return { held, unread: [...new Set(unread)].sort() };
+}
+
+/** Where something is mounted. A folder of the same disk mounted inside a
+ * task looks like any other of its folders, so the kernel is asked. */
+export async function mountPoints(proc = "/proc"): Promise<readonly string[]> {
+  const text = await readFile(join(proc, "self", "mountinfo"), "utf8");
+  return text
+    .split("\n")
+    .map((entry) => entry.split(" ")[4])
+    .filter((path) => path !== undefined)
+    .map((path) =>
+      path.replaceAll(/\\([0-7]{3})/g, (_, code: string) =>
+        String.fromCharCode(Number.parseInt(code, 8)),
+      ),
+    );
 }
 
 /** A text that starts something: a user unit, a timer, the crontab. */
@@ -393,6 +421,7 @@ export type Surroundings = Readonly<{
   held: readonly HeldPath[];
   starts: Starts;
   chat: Chat;
+  mounts: readonly string[];
   /** The Chat's enabled scheduled tasks; null when it did not answer. */
   chatTasks: readonly ChatTask[] | null;
   mergedHeads: MergedHeads;
@@ -426,7 +455,16 @@ async function recordedThreads(
 
 export async function taskFacts(
   directory: string,
-  { host, held, starts, mergedHeads, chat, chatTasks, existing }: Surroundings,
+  {
+    host,
+    held,
+    starts,
+    mergedHeads,
+    chat,
+    chatTasks,
+    mounts,
+    existing,
+  }: Surroundings,
 ): Promise<TaskFacts> {
   const recorded = await recordedThreads(directory, existing);
   const threads = recorded ?? [];
@@ -446,6 +484,18 @@ export async function taskFacts(
   const checkouts = await Promise.all(
     walked.checkouts.map((path) => checkoutFacts(host, path, mergedHeads)),
   );
+  // A worktree elsewhere needs the clone it was made from.
+  const outside: string[] = [];
+  for (const path of new Set(checkouts.flatMap((one) => one.linked)))
+    if (
+      !isIn(path, real) &&
+      !isIn(path, directory) &&
+      (await lstat(path).then(
+        () => true,
+        (error: unknown) => !isAbsent(error),
+      ))
+    )
+      outside.push(path);
   return {
     lastChange: Math.max(
       walked.lastChange,
@@ -477,6 +527,7 @@ export async function taskFacts(
             (thread !== null && threads.includes(thread)),
         )
         .map((one) => `chat task ${one.id}`),
+      ...outside.map((path) => `worktree ${path}`),
     ].sort(),
     referencesUnread: starts.unread.length > 0 || chatTasks === null,
     chat: kinds.has("running")
@@ -486,7 +537,30 @@ export async function taskFacts(
         : kinds.has("resting")
           ? "resting"
           : "none",
-    mounted: walked.mounted,
+    mounted: walked.mounted || mounts.some((path) => isIn(path, real)),
     unread: walked.unread,
   };
+}
+
+/** Whether a task just renamed from `from` to `path` is as `facts` said: no
+ * process went in, nothing is mounted in it and nothing changed since. */
+export async function isUndisturbed(
+  path: string,
+  from: string,
+  facts: TaskFacts,
+  proc?: string,
+): Promise<boolean> {
+  const [walked, { held }, mounts] = await Promise.all([
+    walk(path),
+    heldPaths(proc),
+    mountPoints(proc),
+  ]);
+  const inside = (one: string) => isIn(one, path) || isIn(one, from);
+  return (
+    !walked.mounted &&
+    !walked.unread &&
+    walked.lastChange <= facts.lastChange &&
+    !held.some((one) => inside(one.path)) &&
+    !mounts.some(inside)
+  );
 }
