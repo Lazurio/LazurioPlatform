@@ -56,6 +56,19 @@ test("the account neither turns the panel on nor off", () => {
   );
 });
 
+test("`updateTo` in lazurio.shell.v1: optional and additive, a version or null, refused in another shape or without a current Environment, and the account keeps it", () => {
+  expect(parsed()).not.toHaveProperty("updateTo");
+  expect(parsed({ updateTo: null })).toEqual(parsed());
+  for (const updateTo of ["1.0.0", "0.1.44", "1.2.3-rc.1"]) {
+    expect(parsed({ updateTo })).toEqual({ ...parsed(), updateTo });
+    expect(mergeAccount(parsed({ updateTo }), account).updateTo).toBe(updateTo);
+  }
+  for (const wrong of ["", "v1.0.0", "1.0", `1.0.0-${"a".repeat(64)}`, 1, {}])
+    expect(parseShell({ ...input, updateTo: wrong })).toBeNull();
+  for (const updateTo of [null, "1.0.0"])
+    expect(parseShell({ ...input, current: null, updateTo })).toBeNull();
+});
+
 test("a Launchpad permits the panel only when told so (tests/shell-panel-permission.test.ts)", () => {
   const machine = organizationWithEntry(20000, "work.example.lazurio.io");
   const boot = {

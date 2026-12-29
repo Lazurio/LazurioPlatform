@@ -1399,6 +1399,27 @@ function installPanelShortcut() {
   );
 }
 
+// The version whose notice this browser put off (Later), on the page's own
+// origin: the Launchpad's origin keeps its own for Settings. A later version
+// announces itself again. Without storage it holds until the page is left.
+const updateLaterKey = "lazurio.shell.update-later";
+let updateLater: string | null = null;
+function updatePutOff(): string | null {
+  try {
+    return localStorage.getItem(updateLaterKey) ?? updateLater;
+  } catch {
+    return updateLater;
+  }
+}
+function putUpdateOff(version: string): void {
+  updateLater = version;
+  try {
+    localStorage.setItem(updateLaterKey, version);
+  } catch {
+    // Kept above.
+  }
+}
+
 /** The person and what is theirs: the Environment's Settings, the list of
  * Environments, the account and the sign-out the gateway supplies. The menu
  * and the list are modal dialogs, in the top layer above whatever drawer the
@@ -1408,6 +1429,7 @@ export class LazurioProfile extends PanelElement {
   private readonly button = element("button", "profile");
   private readonly menu = element("dialog", "profile-menu");
   private readonly picker = switcherDialog();
+  private readonly notice = element("div", "update");
   private switcher: Switcher | null = null;
   private drawn = "";
   constructor() {
@@ -1516,7 +1538,16 @@ export class LazurioProfile extends PanelElement {
       return;
     }
     const screens = parseHostScreens(this.getAttribute("screens"));
-    const next = JSON.stringify([shell, this.getAttribute("lang"), screens]);
+    const version = shell.updateTo ?? null;
+    const putOff = version !== null && updatePutOff() === version;
+    const layout = this.getAttribute("layout");
+    const next = JSON.stringify([
+      shell,
+      this.getAttribute("lang"),
+      screens,
+      putOff,
+      layout,
+    ]);
     if (next === this.drawn) return;
     this.drawn = next;
     const copy = this.copy(shell);
@@ -1531,12 +1562,41 @@ export class LazurioProfile extends PanelElement {
         );
       return text;
     };
-    this.button.setAttribute("aria-label", `${copy.profile}: ${person}`);
+    // A newer Lazurio stands on its card; where there is none, or it was put
+    // off, a dot here says so. The menu leads to it either way.
+    const carded = version !== null && !putOff && layout !== "icon";
+    const dot =
+      version === null || carded
+        ? null
+        : copy.updateWaits.replace("{version}", version);
+    this.button.setAttribute(
+      "aria-label",
+      `${copy.profile}: ${person}${dot === null ? "" : `. ${dot}`}`,
+    );
+    this.button.title = dot ?? "";
     this.button.replaceChildren(accountPhoto(shell), words());
+    if (dot !== null) this.button.append(element("span", "update-dot"));
+    this.announce(
+      carded && environment !== null ? version : null,
+      environment === null ? "" : environmentSettingsHref(environment, screens),
+      copy,
+    );
 
     const close = () => this.menu.close();
     const account = railAccount(shell, copy);
     const rows: HTMLElement[] = [];
+    if (environment !== null && version !== null) {
+      const update = this.link(
+        environmentSettingsHref(environment, screens),
+        "switcher-row",
+      );
+      update.append(
+        ...rowWords("download", copy.updateOpen),
+        element("span", "update-row-version", `Lazurio ${version}`),
+      );
+      update.addEventListener("click", close);
+      rows.push(update);
+    }
     if (environment !== null) {
       const settings = this.link(
         environmentSettingsHref(environment, screens),
@@ -1587,7 +1647,42 @@ export class LazurioProfile extends PanelElement {
     if (at >= 0) [...rows, ...own][at]?.focus();
     if (this.picker.open) this.switcher?.update(shell);
     if (this.button.parentNode === null)
-      this.root.replaceChildren(this.button, this.menu, this.picker);
+      this.root.replaceChildren(
+        this.notice,
+        this.button,
+        this.menu,
+        this.picker,
+      );
+  }
+
+  /** The card of a newer Lazurio above the profile; none without one. It
+   * leads to the Settings the update is in and starts nothing. */
+  private announce(version: string | null, href: string, copy: ShellCopy) {
+    this.notice.hidden = version === null;
+    if (version === null) {
+      this.notice.replaceChildren();
+      return;
+    }
+    const open = this.link(href, "update-open");
+    const mark = element("span", "update-mark");
+    mark.append(icon("download", 16));
+    const text = element("span", "update-words");
+    text.append(
+      element("span", undefined, copy.updateOpen),
+      element("span", undefined, `Lazurio ${version}`),
+    );
+    open.append(mark, text);
+    const later = element("button", "update-later");
+    later.type = "button";
+    later.title = copy.updateLater;
+    later.setAttribute("aria-label", copy.updateLater);
+    later.append(icon("xmark", 16));
+    later.addEventListener("click", () => {
+      putUpdateOff(version);
+      this.render();
+      this.button.focus({ preventScroll: true });
+    });
+    this.notice.replaceChildren(open, later);
   }
 }
 

@@ -1107,6 +1107,8 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   memory. There it also says what the card keeps silent: the running version, whether it is
   the newest and when that was last checked. While the update restarts the Launchpad, its
   silence is not said to be a failure for two minutes, neither there nor in the rows around.
+  Chat's left panel announces the version and leads there (`updateTo` of the shell's document,
+  [F36](decisions.md#f36-addendum-of-2026-12-29-chats-panel-announces-a-newer-lazurio)).
   A run in flight is "downloading" only while
   the version it fetches is newer than the Launchpad. That version is read from the
   run's unit, which systemd-run describes by its command line

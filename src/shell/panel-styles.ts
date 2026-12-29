@@ -111,6 +111,36 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 .profile-where { color: color-mix(in oklab, var(--shell-ink) 80%, var(--lazurio-surface, var(--shell-raised))); font-size: 11px; }
 .switcher-list { overscroll-behavior: contain; }
 
+/* A newer Lazurio: a quiet card in line with the profile under it. Now and
+   then it calls: the card lights up, a ring leaves its mark, the arrow nods. */
+.update { position: relative; isolation: isolate; display: flex; align-items: center; margin: 5px 0 8px; border-radius: 12px; background: color-mix(in oklab, var(--shell-ink) 5%, transparent); font-size: 13px; }
+:host(:is([layout="icon"], [layout="none"])) .update { display: none; }
+.update::before, .update-mark::after { content: ""; position: absolute; inset: 0; border-radius: inherit; opacity: 0; pointer-events: none; }
+.update::before { z-index: -1; background: color-mix(in srgb, var(--shell-focus) 22%, transparent); }
+.update-open { display: flex; flex: 1; min-width: 0; min-height: 48px; align-items: center; gap: 12px; padding: 5px 0 5px 10px; border-radius: inherit; text-decoration: none; }
+.update-mark { position: relative; display: grid; width: 28px; height: 28px; flex: none; place-items: center; border-radius: 50%; background: color-mix(in srgb, var(--shell-focus) 14%, transparent); color: var(--shell-focus); }
+.update-mark::after { border: 2px solid var(--shell-focus); }
+.update-words { display: grid; min-width: 0; line-height: 1.35; }
+.update-words > * { overflow-wrap: anywhere; }
+.update-words > :first-child { font-weight: 560; }
+.update-words > :last-child { color: var(--shell-ink-muted); font-size: 12px; }
+.update-later { display: grid; width: 32px; min-height: 36px; flex: none; place-items: center; padding: 0; border: 0; border-radius: 9px; background: transparent; color: var(--shell-ink-muted); cursor: pointer; }
+.update :is(a, button):focus-visible { outline-offset: -2px; }
+.update:has(.update-open:active)::before { opacity: 0.45; }
+/* Put off, it keeps a dot at the way to it. */
+.profile { position: relative; }
+.update-dot { position: absolute; top: calc(50% - 17px); left: 33px; width: 9px; height: 9px; border-radius: 50%; background: var(--shell-focus); }
+:host([layout="icon"]) .update-dot { left: 31px; }
+.update-row-version { margin-inline-start: auto; color: var(--shell-ink-muted); font-size: 12px; white-space: nowrap; }
+@media (min-width: 768px) and (prefers-reduced-motion: no-preference) {
+  .update:not(:hover, :focus-within)::before { animation: update-flash 9s ease-out 1.5s infinite; }
+  .update:not(:hover, :focus-within) .update-mark::after { animation: update-ring 9s ease-out 1.5s infinite; }
+  .update:not(:hover, :focus-within) .update-mark svg { animation: update-nod 9s ease-in-out 1.5s infinite; }
+}
+@keyframes update-flash { 4% { opacity: 1; } 16% { opacity: 0; } }
+@keyframes update-ring { 0% { opacity: 0.7; transform: none; } 13%, 100% { opacity: 0; transform: scale(1.8); } }
+@keyframes update-nod { 3%, 9% { transform: translateY(3px); } 6%, 12% { transform: none; } }
+
 .profile-menu { --shell-line: color-mix(in oklab, var(--shell-overlay-ink) 14%, var(--shell-overlay)); --shell-entry-hover: color-mix(in oklab, var(--shell-overlay-ink) 7%, var(--shell-overlay)); --shell-ink: var(--shell-overlay-ink); --shell-mark: var(--shell-overlay); --shell-mark-ink: var(--shell-overlay-ink); --shell-mark-line: var(--shell-line);
   position: fixed; inset: var(--menu-inset, 0); width: min(288px, 100% - 24px); max-width: none; max-height: var(--menu-room, calc(100dvh - 24px)); margin: auto; padding: 0; overflow: auto; overscroll-behavior: contain; border: 0; border-radius: 14px; background: var(--shell-overlay); color: var(--shell-ink); box-shadow: 0 0 0 .5px var(--shell-line), 0 12px 32px -8px #0003, 0 2px 6px -2px #0001; transition: opacity 120ms ease-out, transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }
 .profile-menu::backdrop { background: transparent; }
@@ -134,12 +164,15 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 
 @media (hover: hover) and (pointer: fine) {
   .profile:hover { background: var(--shell-hover); }
+  .update:has(.update-open:hover)::before { opacity: 0.45; }
+  .update-later:hover { color: inherit; }
   .profile-menu .switcher-row:hover { background: var(--shell-entry-hover); }
 }
 /* Without a precise pointer: rows for a finger, a field that does not make
    the phone zoom, and no key hints. */
 @media (pointer: coarse) {
   .switcher-row, .switcher-head, .profile-menu .switcher-row { min-height: 44px; }
+  .update-later { width: 44px; min-height: 44px; }
   .switcher-search input { font-size: 16px; }
   .switcher-search .kbd, .switcher-foot { display: none; }
 }

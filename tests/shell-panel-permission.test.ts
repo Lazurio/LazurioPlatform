@@ -20,7 +20,11 @@ import { presetProfile } from "../src/folder/presets";
 import { refreshFolder } from "../src/folder/update-profile";
 import { parseBoot } from "../src/launchpad/boot";
 import { startLaunchpad } from "../src/launchpad/server";
-import { permitsChatPanel } from "../src/launchpad/shell-document";
+import {
+  permitsChatPanel,
+  shellDocument,
+} from "../src/launchpad/shell-document";
+import type { UpdatePill } from "../src/launchpad/update-pill";
 import {
   machineContextPath,
   parseMachineContext,
@@ -32,6 +36,7 @@ import {
   binding,
   entries,
   handoverEntry,
+  withAudience,
   withChatPanel,
   withSignOut,
 } from "./fixtures/machine-bindings";
@@ -125,6 +130,28 @@ test("only the handover of the Launchpad and Chat the Folder records permits the
     );
 });
 
+test("a newer Lazurio is announced only with the panel, and never to the visitors of a public Environment", () => {
+  const input = {
+    preset: "hosted-organization-personal",
+    machine: binding(work(entries.organization)),
+    locale: "en",
+    catalog: { kind: "catalog", organizations: [] },
+    updateTo: "1.1.0",
+  } as const;
+  expect(shellDocument(input)).not.toHaveProperty("updateTo");
+  expect(shellDocument({ ...input, chatPanel: true }).updateTo).toBe("1.1.0");
+  expect(
+    shellDocument({ ...input, chatPanel: true, updateTo: null }),
+  ).not.toHaveProperty("updateTo");
+  const visited = shellDocument({
+    ...input,
+    chatPanel: true,
+    machine: binding(work(withAudience(entries.organization))),
+  });
+  expect(visited.audience).toBe("public");
+  expect(visited).not.toHaveProperty("updateTo");
+});
+
 test("a running Launchpad permits the panel exactly while its handover does, on the document and on the page, and changes nothing else", async () => {
   const parent = await realpath(
     await mkdtemp(join(tmpdir(), "panel-permission-")),
@@ -141,10 +168,25 @@ test("a running Launchpad permits the panel exactly while its handover does, on 
     await rm(file, { force: true });
     await writeFile(file, bytes(value), { mode: 0o644 });
   };
+  // What the update's pill says can be updated to, and how often it was asked.
+  let offer = async (): Promise<string | null> => null;
+  let offered = 0;
+  const pill = {
+    start: () => {},
+    stop: () => {},
+    offered: () => {
+      offered += 1;
+      return offer();
+    },
+  } as unknown as UpdatePill;
   try {
     await mkdir(dirname(file), { recursive: true, mode: 0o755 });
     await mkdir(folder, { mode: 0o700 });
     await mkdir(join(folder, "organizations"), { mode: 0o755 });
+    await mkdir(join(parent, "base", "update"), {
+      recursive: true,
+      mode: 0o700,
+    });
     await write(permitted);
     // The Folder is recorded while the permission is given.
     const preset = "hosted-organization-personal";
@@ -157,7 +199,7 @@ test("a running Launchpad permits the panel exactly while its handover does, on 
       folder,
       undefined,
       undefined,
-      undefined,
+      { base: join(parent, "base"), version: "1.0.0", pill },
       {
         fetcher: async () => new Response("ok"),
         ownerKey: async () => null,
@@ -226,6 +268,25 @@ test("a running Launchpad permits the panel exactly while its handover does, on 
         await write(permitted);
         expect((await documents()).document).toEqual(on.document);
       };
+
+      // A newer Lazurio joins the document alone and only while there is one;
+      // what cannot be read is not announced and costs nothing.
+      offer = async () => "1.1.0";
+      expect(await documents()).toEqual({
+        ...on,
+        document: { ...on.document, updateTo: "1.1.0" },
+      });
+      offer = async () => {
+        throw new Error("unreadable");
+      };
+      expect((await documents()).document).toEqual(on.document);
+      offer = async () => "1.1.0";
+      await write(work(entry));
+      const asked = offered;
+      await isOff();
+      expect(offered).toBe(asked);
+      offer = async () => null;
+      await isOn();
 
       // Withdrawn: off at the next read, before and after the Folder
       // records the new handover.

@@ -9,7 +9,8 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // The switch Lazurio Chat · Lazurio Bots in a real browser, on both of its
 // origins (F36's addendum of 2026-12-29): one page places it as Chat does,
 // the other places `<lazurio-column-head active="automate">` exactly as
-// MausBot does. Chrome's own requests are answered here, so the addresses are
+// MausBot does. A third has the profile at the foot of Chat's panel, which
+// announces a newer Lazurio. Chrome's own requests are answered here, so the addresses are
 // the real shape of an Environment's and nothing leaves the test. Skipped
 // where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
 
@@ -66,6 +67,13 @@ const pages: Readonly<Record<string, string>> = {
     `<lazurio-column-head active="automate"></lazurio-column-head>`,
   ),
 };
+
+/** Chat's page with the profile at the foot of its panel, whose Settings Chat
+ * draws itself. */
+const foot = `${chat}foot`;
+const footPage = page(
+  `<lazurio-profile layout="row" screens='{"settings":"/settings/lazurio/environment"}'></lazurio-profile>`,
+);
 
 let cdp: CdpConnection;
 let session = "";
@@ -124,7 +132,7 @@ beforeAll(async () => {
     if (resourceType === "Document") opened.push(url.host);
     const [body, type] =
       resourceType === "Document"
-        ? [pages[url.host], "text/html"]
+        ? [url.href === foot ? footPage : pages[url.host], "text/html"]
         : url.pathname === "/.lazurio/shell.js"
           ? [script, "text/javascript"]
           : url.pathname === "/.lazurio/shell.json"
@@ -164,6 +172,8 @@ async function evaluate(expression: string): Promise<unknown> {
         const product = (head ?? document).querySelector("lazurio-product")?.shadowRoot;
         const control = product?.querySelector(".product");
         const menu = product?.querySelector("[role=menu]");
+        const profile = document.querySelector("lazurio-profile")?.shadowRoot;
+        const card = profile?.querySelector(".update:not([hidden])");
         const focused = () => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return at?.id || at?.textContent; };
         return (${expression});
       })()`,
@@ -423,6 +433,159 @@ test.skipIf(chrome === null)(
     // The document is read by now: its theme's mark is on the root.
     await Bun.sleep(200);
     expect(await evaluate("product.childElementCount")).toBe(0);
+  },
+  60_000,
+);
+
+// A newer Lazurio of the Environment (F36's second addendum of 2026-12-29).
+const newer = { ...on, locale: "cs", updateTo: "1.1.0" };
+const dot = `profile.querySelector(".profile .update-dot")`;
+const described = `profile.querySelector(".profile").getAttribute("aria-label")`;
+const calling = `[card, card.querySelector(".update-mark svg")].map((of, i) => getComputedStyle(of, i === 0 ? "::before" : null).animationName)`;
+const settings = `${chat}settings/lazurio/environment`;
+/** The page is shown again, so the shell reads its document again. */
+const again = async (document: object) => {
+  shell = document;
+  await evaluate(
+    `(document.dispatchEvent(new Event("visibilitychange")), new Promise(done => setTimeout(done, 1100)).then(() => window.dispatchEvent(new Event("focus"))))`,
+  );
+};
+
+test.skipIf(chrome === null)(
+  "a newer Lazurio stands above the profile and leads to Settings; put off it is a dot, until a later one comes",
+  async () => {
+    await visit(foot, newer);
+    await until("card");
+    expect(
+      await evaluate(
+        `[[...card.children].map(part => [part.localName, part.href ?? part.getAttribute("aria-label"), [...part.querySelectorAll(".update-words > span")].map(line => line.textContent)]), ${dot}, card.getBoundingClientRect().bottom <= profile.querySelector(".profile").getBoundingClientRect().top]`,
+      ),
+    ).toEqual([
+      [
+        ["a", settings, ["Zobrazit aktualizaci", "Lazurio 1.1.0"]],
+        ["button", "Později", []],
+      ],
+      null,
+      true,
+    ]);
+    // A press only leads there, and Chat may take it over.
+    await evaluate(
+      `(window.gone = [], document.addEventListener("lazurio-navigate", event => { gone.push(event.detail.href); event.preventDefault(); }))`,
+    );
+    await click(`card.querySelector("a")`);
+    expect(await evaluate("[gone, location.href]")).toEqual([
+      ["/settings/lazurio/environment"],
+      foot,
+    ]);
+
+    // Later, by the keyboard: a dot, whose words the profile says.
+    await evaluate(`card.querySelector("button").focus()`);
+    await press("Enter", "Enter", "\r");
+    await until("!card");
+    expect(
+      await evaluate(
+        `[${dot} !== null, ${described}, profile.activeElement.className]`,
+      ),
+    ).toEqual([
+      true,
+      `Profil: ${account.operator.login}. Čeká nová verze: Lazurio 1.1.0`,
+      "profile",
+    ]);
+    // The menu leads to the same place.
+    await click(`profile.querySelector(".profile")`);
+    await until(`profile.querySelector(".profile-menu").open`);
+    expect(
+      await evaluate(
+        `[...profile.querySelectorAll(".profile-menu a")].slice(0, 2).map(row => [row.textContent, row.href])`,
+      ),
+    ).toEqual([
+      ["Zobrazit aktualizaciLazurio 1.1.0", settings],
+      ["Nastavení", settings],
+    ]);
+
+    // Kept over a reload; a later version announces itself again, and with
+    // none left nothing stays.
+    await visit(foot, newer);
+    await until(dot);
+    expect(await evaluate("card ?? null")).toBeNull();
+    await again({ ...newer, updateTo: "1.2.0" });
+    await until(`card?.textContent.includes("1.2.0") && !${dot}`);
+    await again({ ...on, locale: "cs" });
+    await until(`!card && !${dot}`);
+    expect(await evaluate(described)).toBe(`Profil: ${account.operator.login}`);
+    await evaluate("localStorage.clear()");
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "the notice calls once in 9 seconds, and stands still under the pointer, with less motion and on a phone; as an icon the profile has the dot alone",
+  async () => {
+    const media = (value: string) =>
+      cdp.send(
+        "Emulation.setEmulatedMedia",
+        { features: [{ name: "prefers-reduced-motion", value }] },
+        session,
+      );
+    const width = (value: number) =>
+      cdp.send(
+        "Emulation.setDeviceMetricsOverride",
+        { width: value, height: 800, deviceScaleFactor: 1, mobile: false },
+        session,
+      );
+    const point = (x: number, y: number) =>
+      cdp.send(
+        "Input.dispatchMouseEvent",
+        { type: "mouseMoved", x, y },
+        session,
+      );
+    try {
+      await width(1440);
+      await point(1000, 700);
+      await visit(foot, newer);
+      await until("card");
+      expect(
+        await evaluate(
+          `[${calling}, getComputedStyle(card, "::before").animationDuration]`,
+        ),
+      ).toEqual([["update-flash", "update-nod"], "9s"]);
+      const still = ["none", "none"];
+      const { x, y } = (await evaluate(
+        "card.getBoundingClientRect().toJSON()",
+      )) as { x: number; y: number };
+      await point(x + 20, y + 20);
+      await until(`${calling}.join() === "none,none"`);
+      await point(1000, 700);
+      await until(`${calling}[0] === "update-flash"`);
+      await media("reduce");
+      expect(await evaluate(calling)).toEqual(still);
+      await media("");
+      await width(390);
+      expect(await evaluate(calling)).toEqual(still);
+      await evaluate(
+        `document.querySelector("lazurio-profile").setAttribute("layout", "icon")`,
+      );
+      await until(`${dot} && !card`);
+    } finally {
+      await media("");
+      await cdp.send("Emulation.clearDeviceMetricsOverride", {}, session);
+    }
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "without the new Chat no version is announced, whatever the document says",
+  async () => {
+    const { chatPanel: _panel, ...old } = newer;
+    await visit(foot, old);
+    await until(
+      `performance.getEntriesByName(location.origin + "/.lazurio/shell.json")[0]?.responseEnd > 0`,
+    );
+    await Bun.sleep(200);
+    expect(await evaluate("[profile.childElementCount, card ?? null]")).toEqual(
+      [0, null],
+    );
   },
   60_000,
 );

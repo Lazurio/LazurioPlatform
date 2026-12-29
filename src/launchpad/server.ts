@@ -2451,6 +2451,12 @@ export async function startLaunchpad(
           // GitHub and the content only where the Environment has the
           // onboarding (setup-state.ts).
           const known = hasOnboarding(inputs.preset) ? setup.peek() : undefined;
+          // From the disk and the update's unit, never the network; only for
+          // Chat's own panel, which alone announces it. What cannot be read
+          // is not announced and never costs the document.
+          const updateTo = inputs.chatPanel
+            ? await pill?.offered().catch(() => null)
+            : null;
           // Whether the elements register the offline guide's worker
           // (decision F41): only where the worker's address serves it. The
           // Environment's theme always (root decision 0208). Buddy's bubble
@@ -2465,6 +2471,7 @@ export async function startLaunchpad(
                 ...(buddySignal === null
                   ? {}
                   : { buddySignal: buddySignal.current() }),
+                updateTo: updateTo ?? null,
               }),
               tailnet,
             ),

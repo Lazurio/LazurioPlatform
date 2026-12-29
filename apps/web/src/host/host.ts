@@ -56,7 +56,7 @@ export function compose(text: string): void {
 }
 
 /** Says that the Environment's document tells every app something else since
- * this save: its theme or its language. Chat then takes it at once, not only
+ * this save: its theme, its language or that it is being updated. Chat then takes it at once, not only
  * when it is shown again. */
 export function environmentChanged(): void {
   post({ type: screenMessage.changed });

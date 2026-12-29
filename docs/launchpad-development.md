@@ -697,6 +697,8 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   const stop = shell.subscribePanel?.((ready) => showPanel(ready));
   ```
 
+  `<lazurio-profile>` also announces a newer Lazurio of the Environment (`updateTo`, the
+  [addendum of 2026-12-29](decisions.md#f36-addendum-of-2026-12-29-chats-panel-announces-a-newer-lazurio)).
   The elements draw nothing while it is `false`, so a host that keeps them placed offers
   nothing either. A button of the host opens the list of Environments with
   `profile.showEnvironments()` and the profile's menu with `profile.show()`. The host

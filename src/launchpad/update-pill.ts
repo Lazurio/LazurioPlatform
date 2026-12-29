@@ -255,6 +255,9 @@ export type UpdatePill = Readonly<{
   start(): void;
   stop(): void;
   status(): Promise<PillStatus>;
+  /** The version an update can be started to now, for the shell's document;
+   * null while there is none. A check under way does not hide it. */
+  offered(): Promise<string | null>;
   apply(version: string): Promise<ApplyResult>;
   /** The product part of one `lazurio update` from the Launchpad (root
    * decision 0212 point 3): a check now, and when it verifies a newer
@@ -306,17 +309,21 @@ export function createUpdatePill(input: {
     }
     return Object.freeze({ kind: "started" as const, version });
   };
+  const derived = async (checking: boolean) =>
+    derivePillStatus({
+      status: await readStatus(environment),
+      checking,
+      checkError: poller.error,
+      activation: await activator.observe(),
+      now: now(),
+    });
   return Object.freeze({
     start: poller.start,
     stop: poller.stop,
-    async status() {
-      return derivePillStatus({
-        status: await readStatus(environment),
-        checking: poller.checking,
-        checkError: poller.error,
-        activation: await activator.observe(),
-        now: now(),
-      });
+    status: () => derived(poller.checking),
+    async offered() {
+      const { action, latest } = await derived(false);
+      return action === "update" || action === "retry" ? latest : null;
     },
     apply,
     async updateNow() {

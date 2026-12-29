@@ -325,6 +325,13 @@ export type Shell = Readonly<{
    * nothing. A Launchpad sends it only while its Machine
    * handover permits it (`entry.chat_panel`). */
   chatPanel?: true;
+  /** The version of Lazurio the current Environment can be updated to now
+   * (F36's addendum of 2026-12-29, additive in v1): `<lazurio-profile>`
+   * announces it and leads to the Environment's Settings, where the update
+   * is. A Launchpad sends it only with `chatPanel`; absent while there is
+   * none, while an update runs and where none can be started, and always
+   * absent on a page that belongs to no Environment. */
+  updateTo?: string;
   operator: ShellOperator;
   environments: readonly ShellEnvironment[];
   organizations: readonly ShellOrganization[];
@@ -395,6 +402,10 @@ export function isShellUrl(value: unknown): value is string {
     return false;
   }
 }
+
+/** A version as a release of Lazurio is named, bounded: it is only shown. */
+const isVersion = (value: unknown): value is string =>
+  text(value, 64) && /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(value);
 
 /** An address of `lazurio.shell.v1`, which is always the page's own document
  * (its host provides it, or the elements read it on the page's own origin):
@@ -778,7 +789,9 @@ export function parseShellTheme(
  * even null) on a page that belongs to no Environment. So is the optional
  * `offlineGuide` (decision F41): absent, false or true beside a current
  * Environment, kept only when true. So is the optional `chatPanel` (F36's
- * addendum of 2026-12-23). The optional `signOut` (F36's addendum
+ * addendum of 2026-12-23). The optional `updateTo` (F36's addendum of
+ * 2026-12-29) is absent, null or a version beside a current Environment,
+ * kept only when it is one. The optional `signOut` (F36's addendum
  * of 2026-10-16) is absent, null or an address as the Dashboard's; kept only
  * when it is one. The optional `audience` (decision F55) is absent, null or
  * `public` beside a current Environment, kept only when `public`. The
@@ -821,6 +834,12 @@ export function parseShell(input: unknown): Shell | null {
     (current === null && chatPanel !== undefined)
   )
     return null;
+  const updateTo = input.updateTo;
+  if (
+    !(updateTo === undefined || updateTo === null || isVersion(updateTo)) ||
+    (current === null && updateTo !== undefined)
+  )
+    return null;
   // A public Environment's audience describes the current Environment too.
   const audience = input.audience;
   if (
@@ -854,6 +873,7 @@ export function parseShell(input: unknown): Shell | null {
     ...(setup === undefined ? {} : { setup }),
     ...(offlineGuide === true ? { offlineGuide } : {}),
     ...(chatPanel === true ? { chatPanel } : {}),
+    ...(typeof updateTo === "string" ? { updateTo } : {}),
     operator: shared.operator,
     environments: shared.environments,
     organizations: shared.organizations,
