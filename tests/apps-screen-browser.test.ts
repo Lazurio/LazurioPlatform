@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
 import { skillBytesMax } from "../src/folder/read-skills";
-import { bootElementId, bootJson } from "../src/launchpad/boot";
+import { withBoot } from "../src/launchpad/boot-document";
 import {
   builtInMarketplace,
   screenshotsFor,
@@ -336,27 +336,26 @@ async function world() {
     fetch(request) {
       const { pathname } = new URL(request.url);
       if (pathname === "/") return html(host);
+      // Chat's own address of the screen: without a page there Chrome shows
+      // an error on an address of its own.
+      if (pathname === "/lazurio/apps") return html("<title>Chat</title>");
       if (pathname === "/composing") return html(composingHost("apps"));
       if (pathname === "/settings") return html(composingHost("settings"));
       if (screenPagePaths.includes(pathname))
-        return new Response(
-          // As a hosted Launchpad serves it, where a tab is on it alone.
-          request.headers.get("sec-fetch-dest") === "document"
-            ? `${web.page}<script type="application/json" id="${bootElementId}">${bootJson(
-                {
-                  locale: "en",
-                  shell: parseShell(shellDocument()),
-                  catalog: null,
-                  entry: null,
-                  vaultInApps: null,
-                },
-              )}</script>`
-            : web.page,
-          {
+        // As a hosted Launchpad serves it: with what the page asks first.
+        return withBoot(
+          new Response(web.page, {
             headers: {
               "content-type": "text/html",
               ...screenPageHeaders({ t3codeOrigin: origin }, pathname),
             },
+          }),
+          {
+            locale: "en",
+            shell: parseShell(shellDocument()),
+            catalog: null,
+            entry: null,
+            vaultInApps: null,
           },
         );
       if (
@@ -1447,7 +1446,7 @@ test.skipIf(!runs)(
   "the Launchpad's page of the screen, to which the Dashboard comes back, leads on to Chat",
   async () => {
     const tab = await person.tab("/screen/apps");
-    await settles(() => tab.page("location.pathname"), "/lazurio/apps");
+    await settles(() => tab.page("location.href"), `${origin}/lazurio/apps`);
   },
   30_000,
 );
