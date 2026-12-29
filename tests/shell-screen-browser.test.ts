@@ -341,6 +341,14 @@ async function world() {
           autoRepeat: type === "rawKeyDown" && index > 0,
         });
     },
+    wheel: (x: number, y: number, down: number) =>
+      send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x,
+        y,
+        deltaX: 0,
+        deltaY: down,
+      }),
     size: (width: number) =>
       send("Emulation.setDeviceMetricsOverride", {
         width,
@@ -477,6 +485,37 @@ test.skipIf(!runs)(
           "document.documentElement.scrollWidth <= document.documentElement.clientWidth",
         ),
       ).toBe(true);
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "what a screen has no room for is reached with the wheel",
+  async () => {
+    /** Whether the last thing on the screen lies under its edge. */
+    const more = () =>
+      it.frame(
+        "[...document.querySelectorAll('main *')].at(-1).getBoundingClientRect().bottom > innerHeight",
+      );
+    for (const path of ["apps", "connections", "files", "settings?at=agents"]) {
+      await it.open(`${chat}/${path}`);
+      await settles(
+        () => it.frame("document.querySelector('main') !== null"),
+        true,
+      );
+      await it.page(
+        "void (document.querySelector('lazurio-screen').style.height = '150px')",
+      );
+      await settles(more, true);
+      const middle = (await it.page(`(() => {
+        const { left, top, width } = document.querySelector("lazurio-screen").getBoundingClientRect();
+        return [left + width / 2, top + 75];
+      })()`)) as [number, number];
+      await settles(async () => {
+        await it.wheel(...middle, 5_000);
+        return more();
+      }, false);
     }
   },
   60_000,
