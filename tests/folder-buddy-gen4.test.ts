@@ -813,6 +813,33 @@ test("working habits have one home, even when Buddy catches up from old facts", 
   }
 });
 
+// A person who talks only to Buddy gets new versions and the catch-up by
+// talking to him (plan LZD-0090, task 846): nothing else updates Lazurio
+// there, and a loaded conversation holds the earlier text of both files.
+test("Buddy keeps Lazurio up to date and catches up by the text of the installed version", () => {
+  for (const locale of locales) {
+    const cs = locale === "cs";
+    const update = cs
+      ? "na začátku dne spusť na pozadí `lazurio update`. Když přešel na novou verzi, přečti si znovu tento soubor"
+      : "at the start of the day run `lazurio update` in the background. When it moved to a new version, read this file again";
+    const agents = renderBuddyFolder(source(locale), "buddy")["AGENTS.md"];
+    expect(agents).toContain(update);
+    // An Autonomous Environment is updated by those who run it.
+    expect(
+      renderBuddyFolder(source(locale), "employee")["AGENTS.md"],
+    ).not.toContain(update);
+    // The reread belongs to the rule that starts the catch-up.
+    const rule = agents
+      .split("\n")
+      .find((line) => line.includes("`buddy/dorovnani`"));
+    expect(rule).toContain(
+      cs
+        ? "Skill si k tomu přečti znovu ze souboru, i když ho v rozhovoru už máš"
+        : "Read the skill from its file again for this, even when the conversation already holds it",
+    );
+  }
+});
+
 test("Buddy's Brain is the truth and the tool's memory a notebook: the rule, the places and the catch-up (LZD-0033 R11d)", () => {
   for (const locale of locales)
     for (const profile of ["buddy", "employee"] as const) {
