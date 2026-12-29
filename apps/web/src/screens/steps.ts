@@ -6,4 +6,5 @@ export const steps: Readonly<
   Record<StepName, () => Promise<{ default: ComponentType }>>
 > = {
   connections: () => import("./connections/step/ConnectionsStep"),
+  settings: () => import("./settings/step/SettingsStep"),
 };
