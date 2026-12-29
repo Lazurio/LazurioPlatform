@@ -481,18 +481,22 @@ const worktrees: readonly Text[] = [
     "- Primární checkout nech na předepsané větvi nebo pinu. Vlastní kopii založ z čerstvého cíle v `.worktrees/` vlastníka repozitáře. Jeden autor, větev a PR na kopii. Nikam nevkládej další klon mimo deklarované cesty.",
     "- Keep the primary checkout on its prescribed branch or pin. Start your own copy from the fresh target in the owning repository’s `.worktrees/`. One author, branch and PR per copy. Never nest another clone outside declared paths.",
   ),
-  // Decisions 0049 and 0131. The local pointer does not grant authority.
+  // Decisions 0049 and 0131. Existing local requirements expire independently.
   t(
-    "- Vedle worktree veď místní, Gitem ignorovaný `<PLAN>-<slug>.worktree.json` (`companiesascode.worktree.v1`, skill `worktree-stewardship` Organizace). Zapiš repozitář, větev, kód plánu, URL PR hned po založení a do `conversation_origin` ID původní relace (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` nebo ID z nástroje). Slouží k dohledání práce, nedokládá identitu ani oprávnění.",
-    "- Keep a local, Git-ignored `<PLAN>-<slug>.worktree.json` beside the worktree (`companiesascode.worktree.v1`, Organization skill `worktree-stewardship`). Record repository, branch, plan code, PR URL as soon as available and the originating session ID (`CODEX_THREAD_ID`, `CLAUDE_CODE_SESSION_ID` or harness ID) in `conversation_origin`. This pointer helps locate work and proves neither identity nor permission.",
+    "- Vedle worktree nic neeviduj. Výjimky platí nezávisle. Organizace s kořenem `…_GEN3` vede místní evidenci do převodu kořene. V repozitáři ji veď, dokud ji vyžaduje jeho vlastní kontrola. Dodrž místní pravidla.",
+    "- Keep no record beside the worktree. Two independent exceptions apply. An Organization with a `…_GEN3` root keeps its local record until conversion. Keep it in any repository for as long as its own check requires it. Follow local rules.",
   ),
   t(
-    "- Před každým pushem ověř čistý commit nad čerstvým cílem a kontroly repozitáře. Po přepsání vlastní větve použij jen přesný `--force-with-lease`. Hned po prvním pushi, před další prací, otevři Draft (kde nejde, označ běžný PR jako rozpracovaný). Do popisu napiš vlastníka, vlákno, účel a ověření. Průběžně pushuj.",
-    "- Before each push verify a clean commit on the fresh target and run repository checks. After rewriting your own branch use only an exact `--force-with-lease`. Open a Draft immediately after the first push, before continuing work (where unavailable mark a regular PR in progress). Record owner, thread, purpose and checks in the description. Keep pushing.",
+    "- Před každým pushem ověř čistý commit nad čerstvým cílem a kontroly repozitáře. Po přepsání vlastní větve použij jen přesný `--force-with-lease`. Hned po prvním pushi, před další prací, otevři Draft (kde nejde, označ běžný PR jako rozpracovaný). Do popisu napiš vlastníka, účel a ověření. Vlákno určuje podpis podle 0218. Průběžně pushuj.",
+    "- Before each push verify a clean commit on the fresh target and run repository checks. After rewriting your own branch use only an exact `--force-with-lease`. Open a Draft immediately after the first push, before continuing work (where unavailable mark a regular PR in progress). Record the owner, purpose and checks in the description. The signature identifies the thread under 0218. Keep pushing.",
   ),
   t(
-    "- Při obnově porovnej evidenci s PR. Ověř v popisu a podpisu PR vlastníka a vlákno, v Gitu cestu, větev, diff a HEAD. Porovnej vzdálenou větev, stav PR, kontroly a plán. Prověř živé vazby jako při úklidu. Nedostupné vlákno neznamená opuštěnou práci. Převezmi ji po dohodě bez souběhu a aktualizuj vlastníka a vlákno.",
-    "- For recovery compare the sidecar with the PR. Check the PR description and signature for owner and thread. Match Git path, branch, diff and HEAD against the remote, PR, checks and plan. Check live use as for cleanup. An unreachable thread proves no abandonment. Agree on exclusive takeover and update owner and thread.",
+    "- Podpis bota Lazurio MausBotu označuje jen bota. Do popisu Draftu přidej zadání (issue nebo úkol v plánu) a ID rozhovoru, pokud ho máš. Bez něj pokračuj podle zadání, větve a PR. Tyto údaje neudělují oprávnění.",
+    "- A Lazurio MausBot signature identifies only the bot. Include the assignment (issue or plan task) in the Draft description and the conversation ID if available. Without it, resume from the assignment, branch and PR. These references grant no permissions.",
+  ),
+  t(
+    "- Při obnově ověř v popisu a podpisu PR vlastníka a vlákno nebo zadání bota. Porovnej případnou povinnou evidenci s PR. V Gitu ověř cestu, větev, diff a HEAD. Porovnej vzdálenou větev, stav PR, kontroly a plán. Prověř živé vazby jako při úklidu. Nedostupné vlákno neznamená opuštěnou práci. Převezmi ji po dohodě bez souběhu a doplň na PR nového vlastníka a původ práce.",
+    "- For recovery check the PR description and signature for the owner and thread or bot assignment. Compare any required local record with the PR. Match Git path, branch, diff and HEAD against the remote, PR, checks and plan. Check live use as for cleanup. An unreachable thread proves no abandonment. Agree on exclusive takeover and add the new owner and origin to the PR.",
   ),
   t(
     "- Pro posudek použij vlastní dočasnou odpojenou kopii přesného headu (`git fetch origin pull/<n>/head`, ověř SHA, `git worktree add --detach .worktrees/review/<repo>-<n> <sha>`). Jakmile opravuješ, jsi autor.",
@@ -512,8 +516,8 @@ const worktrees: readonly Text[] = [
     "2. Exclude outward links and use by people, processes, services, scheduled jobs and backups, even inactive ones. Require no extra local commits, changes, untracked or ignored files (`git status --porcelain --ignored -uall`). Remove only individual ignored dependencies proven yours, unshared, unused and reproducible with no outward links. Repeat every check.",
   ),
   t(
-    "3. Z primární kopie spusť jen `git worktree remove <cesta>`, bez vynucení a plošných zásahů. Ověř, že cesta nezůstala ani jako neplatný odkaz a chybí v úplném, úspěšně načteném seznamu worktrees. Až pak samostatně smaž evidenční soubor. Při chybě, změně, neshodě či pochybnosti okamžitě zastav celý řetězec. Ověř stav primární kopie, uveď odebrané položky a uvolněné místo. Uveď ponechané cesty, vlastníka, velikost, důvod a kdy je prověřit znovu.",
-    "3. From the primary checkout use only `git worktree remove <path>`, without force or bulk actions. Verify absence both on disk, even as a dangling link, and in a complete successful worktree listing. Only after both checks remove the sidecar separately. Stop the entire sequence on error, change, mismatch or doubt. Check the primary checkout. Report removed items and freed space. Report retained paths, owner, size, reason and when to recheck.",
+    "3. Z primární kopie spusť jen `git worktree remove <cesta>`, bez vynucení a plošných zásahů. Ověř, že cesta nezůstala ani jako neplatný odkaz a chybí v úplném, úspěšně načteném seznamu worktrees. Až pak samostatně smaž případnou povinnou evidenci. Při chybě, změně, neshodě či pochybnosti okamžitě zastav celý řetězec. Ověř stav primární kopie, uveď odebrané položky a uvolněné místo. Uveď ponechané cesty, vlastníka, velikost, důvod a kdy je prověřit znovu.",
+    "3. From the primary checkout use only `git worktree remove <path>`, without force or bulk actions. Verify absence both on disk, even as a dangling link, and in a complete successful worktree listing. Only after both checks remove any required local record separately. Stop the entire sequence on error, change, mismatch or doubt. Check the primary checkout. Report removed items and freed space. Report retained paths, owner, size, reason and when to recheck.",
   ),
 ];
 
