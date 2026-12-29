@@ -1,7 +1,6 @@
 import { lstat, readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { gitEnvironmentOf } from "../content/git";
 import { accountHome } from "../files/documents";
 import { folderOrganizationSettings } from "../folder/state";
 import { readStartState } from "../launchpad/start-check";
@@ -25,7 +24,7 @@ import {
   cleanWorkshop,
 } from "./clean";
 import { type CreateRefusal, createCopy, openWorkshop } from "./create";
-import type { WorkshopRun } from "./git";
+import { programEnvironmentOf, type WorkshopRun } from "./git";
 import { lookAround, type Measured, measureAll } from "./measure";
 import { defaultIdleDays, isTaskName, type KeepReason } from "./model";
 import { githubMergedHeads } from "./scan";
@@ -65,17 +64,6 @@ const synopsis = `lazurio workshop create <checkout> --task <name> [--branch <br
 export type WorkshopContext = CliContext & Readonly<{ cwd: string }>;
 
 type Locale = "cs" | "en";
-
-/** Where the person's own git and gh find themselves and their sign-in;
- * never a token. */
-const passedOn = [
-  "PATH",
-  "HOME",
-  "USER",
-  "XDG_CONFIG_HOME",
-  "XDG_RUNTIME_DIR",
-  "GH_CONFIG_DIR",
-] as const;
 
 const refusals: Readonly<Record<Locale, Record<CreateRefusal, string>>> = {
   en: {
@@ -430,12 +418,10 @@ export async function runWorkshopCommand(
     const folder = await realpath(found);
     const home = accountHome(context.env);
     if (home === undefined) throw new Error("No home");
-    const env = gitEnvironmentOf(context.env);
-    for (const name of passedOn) {
-      const value = context.env[name];
-      if (value !== undefined) env[name] = value;
-    }
-    const host: WorkshopRun = { run: seams.run ?? runTool, env };
+    const host: WorkshopRun = {
+      run: seams.run ?? runTool,
+      env: programEnvironmentOf(context.env),
+    };
     if (creates) {
       const result = await createCopy(host, {
         folder,

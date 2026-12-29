@@ -1,4 +1,27 @@
+import { gitEnvironmentOf } from "../content/git";
 import type { ToolRunner } from "../tools/status";
+
+/** Where the person's own git and gh find themselves and their sign-in;
+ * never a token. */
+const passedOn = [
+  "PATH",
+  "HOME",
+  "USER",
+  "XDG_CONFIG_HOME",
+  "XDG_RUNTIME_DIR",
+  "GH_CONFIG_DIR",
+] as const;
+
+export function programEnvironmentOf(
+  from: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
+  const env = gitEnvironmentOf(from);
+  for (const name of passedOn) {
+    const value = from[name];
+    if (value !== undefined) env[name] = value;
+  }
+  return env;
+}
 
 /** Git and gh as the person runs them. Reads take no optional lock, so
  * looking at a checkout never counts as work in it. */
