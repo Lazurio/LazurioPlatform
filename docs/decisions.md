@@ -11718,10 +11718,11 @@ trial Environment. Everywhere else the browser stays Chrome for Testing and its 
    nothing, and nothing relies on it: whoever can write into that folder runs as the Environment's
    operator and drives the whole browser over DevTools. A website that offered a package with the
    same id and a higher version got it saved as a download, never installed. The version is the time
-   of packing, because Chrome takes only a higher one, also when a release goes back to earlier
-   content. The extension asks for a new version at every start of the browser; new content ran 1.3 s
-   after a restart. Doctor's check of payment cards says when Chrome runs another version than the
-   packed one (`browser-extension-outdated`).
+   of packing and always above that of the package before, whatever the clock says: Chrome takes only
+   a higher one, also when a release goes back to earlier content. The extension asks for a new
+   version at every start of the browser; new content ran 1.3 s after a restart. Doctor's check of
+   payment cards says when Chrome runs another version than the packed one
+   (`browser-extension-outdated`).
 5. **Machines writes two files into `/etc/opt/chrome/policies/managed/`:**
    `lazurio-environment-browser.json` with the blocked pages, as for Chrome for Testing, and
    `lazurio-environment-browser-extension.json` (`packagedExtensionPolicy`) with these policies:

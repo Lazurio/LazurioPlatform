@@ -226,7 +226,7 @@ test("the ordinary Chrome's extension is a signed package next to the profile, n
   const packed = new Date("2026-12-29T15:21:10Z");
   expect(await writePackagedExtension(home, packed)).toBe(true);
   const version = "1.20816.27635";
-  expect(packagedExtensionVersion(packed)).toBe(version);
+  expect(packagedExtensionVersion(packed, null)).toBe(version);
   expect(await writtenPackageVersion(home)).toBe(version);
   expect((await readdir(directory)).sort()).toEqual([
     `lazurio-${version}.crx`,
@@ -287,33 +287,45 @@ test("the extension is packed again only when what it holds changed, under a hig
     await writePackagedExtension(home, new Date("2027-02-01T00:00:00Z")),
   ).toBe(false);
   expect((await stat(file)).mtimeMs).toBe(before.mtimeMs);
-  // Another content, as after a release that changed it or went back.
-  const updates = await readFile(file, "utf8");
-  await writeFile(
-    file,
-    updates.replace(packagedExtensionDigest, "0123456789abcdef"),
-  );
-  expect(
-    await writePackagedExtension(home, new Date("2026-12-29T15:21:12Z")),
-  ).toBe(true);
-  expect(await writtenPackageVersion(home)).toBe("1.20816.27636");
-  expect((await readdir(directory)).sort()).toEqual([
-    "lazurio-1.20816.27636.crx",
-    "update.xml",
-  ]);
-  // A package that is gone is packed again.
-  await rm(join(directory, "lazurio-1.20816.27636.crx"));
-  expect(
-    await writePackagedExtension(home, new Date("2026-12-29T15:21:14Z")),
-  ).toBe(true);
-  // Chrome takes numbers up to 65535, also in the last seconds of a day and
-  // for the next 125 years.
+  // Another content, as after a release that changed it or went back: later,
+  // again within the same two seconds, and after the clock went back.
   for (const [moment, version] of [
-    ["2026-12-29T00:00:00Z", "1.20816.0"],
-    ["2026-12-29T23:59:59Z", "1.20816.43199"],
-    ["2149-06-06T23:59:59Z", "1.65535.43199"],
-  ] as const)
-    expect(packagedExtensionVersion(new Date(moment))).toBe(version);
+    ["2026-12-29T15:21:12Z", "1.20816.27636"],
+    ["2026-12-29T15:21:13Z", "1.20816.27637"],
+    ["2026-12-01T08:00:00Z", "1.20816.27638"],
+  ] as const) {
+    const updates = await readFile(file, "utf8");
+    await writeFile(
+      file,
+      updates.replace(packagedExtensionDigest, "0123456789abcdef"),
+    );
+    expect(await writePackagedExtension(home, new Date(moment))).toBe(true);
+    expect(await writtenPackageVersion(home)).toBe(version);
+    expect((await readdir(directory)).sort()).toEqual([
+      `lazurio-${version}.crx`,
+      "update.xml",
+    ]);
+  }
+  // A package that is gone is packed again, under a higher version too.
+  await rm(join(directory, "lazurio-1.20816.27638.crx"));
+  expect(
+    await writePackagedExtension(home, new Date("2026-12-29T15:21:10Z")),
+  ).toBe(true);
+  expect(await writtenPackageVersion(home)).toBe("1.20816.27639");
+});
+
+test("the version of the extension's package always rises, within the numbers Chrome takes", () => {
+  const at = (moment: string, before: string | null = null) =>
+    packagedExtensionVersion(new Date(moment), before);
+  // Up to 65535, also in the last seconds of a day and for the next 125 years.
+  expect(at("2026-12-29T00:00:00Z")).toBe("1.20816.0");
+  expect(at("2026-12-29T23:59:59Z")).toBe("1.20816.43199");
+  expect(at("2149-06-06T23:59:59Z")).toBe("1.65535.43199");
+  // The time where it is higher, otherwise the next number.
+  expect(at("2026-12-30T00:00:00Z", "1.20816.43199")).toBe("1.20817.0");
+  expect(at("2026-12-29T00:00:00Z", "1.20816.0")).toBe("1.20816.1");
+  expect(at("2026-12-29T00:00:00Z", "1.20820.7")).toBe("1.20820.8");
+  expect(at("2026-12-29T00:00:00Z", "1.20820.65535")).toBe("1.20821.0");
 });
 
 test("the policy that installs the extension is what Lazurio Machines writes, word for word", () => {

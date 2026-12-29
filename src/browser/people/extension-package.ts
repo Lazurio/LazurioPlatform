@@ -211,11 +211,22 @@ export const packagedExtensionDigest = createHash("sha256")
 
 /** Chrome takes only a higher version, also when a release goes back to an
  * earlier extension, so the version is the time it was packed: the day since
- * 1970 and the two-second step of that day, each within Chrome's 65535. */
-export const packagedExtensionVersion = (now: Date) => {
+ * 1970 and the two-second step of that day, each within Chrome's 65535. When
+ * that is not above the package before, in the same step or after the clock
+ * went back, it is the next number after that one. */
+export function packagedExtensionVersion(
+  now: Date,
+  before: string | null,
+): string {
   const seconds = Math.floor(now.getTime() / 1000);
-  return `1.${Math.floor(seconds / 86_400)}.${Math.floor((seconds % 86_400) / 2)}`;
-};
+  const number = (day: number, step: number) => day * 65_536 + step;
+  const [, day, step] = /^1\.(\d+)\.(\d+)$/.exec(before ?? "") ?? [];
+  const version = Math.max(
+    number(Math.floor(seconds / 86_400), Math.floor((seconds % 86_400) / 2)),
+    day === undefined ? 0 : number(Number(day), Number(step)) + 1,
+  );
+  return `1.${Math.floor(version / 65_536)}.${version % 65_536}`;
+}
 
 export const packagedExtensionDirectory = (home: string) =>
   join(home, ".local", "share", "lazurio-browser", "extension-package");
@@ -280,7 +291,10 @@ export async function writePackagedExtension(
     (await packages()).some((name) => updates.includes(`/${name}'`))
   )
     return false;
-  const version = packagedExtensionVersion(now);
+  const version = packagedExtensionVersion(
+    now,
+    await writtenPackageVersion(home),
+  );
   const name = `lazurio-${version}.crx`;
   await writeDurableFile(directory, name, crx3(zip(packagedFiles(version))));
   await writeDurableFile(
