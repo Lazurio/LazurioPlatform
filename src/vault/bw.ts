@@ -55,6 +55,9 @@ export type BwStatus = Readonly<{
   status: "unauthenticated" | "locked" | "unlocked";
   serverUrl: string | null;
   userEmail: string | null;
+  /** When bw's local copy was last synced, in epoch milliseconds; null when
+   * it never was or bw's answer is not a date. */
+  lastSync: number | null;
 }>;
 
 /** Membership status as the vault reports it: -1 revoked, 0 invited, 1
@@ -146,10 +149,13 @@ export function parseBwStatus(stdout: string): BwStatus | null {
     return null;
   const text = (field: unknown) =>
     typeof field === "string" && field.length <= 512 ? field : null;
+  const synced = text(value.lastSync);
+  const lastSync = synced === null ? Number.NaN : Date.parse(synced);
   return Object.freeze({
     status: value.status,
     serverUrl: text(value.serverUrl),
     userEmail: text(value.userEmail),
+    lastSync: Number.isFinite(lastSync) ? lastSync : null,
   });
 }
 

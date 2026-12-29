@@ -263,7 +263,20 @@ test("bw's answers are read in their shapes and its failures by its fixed messag
     status: "locked",
     serverUrl: "https://vaultwarden.example.lazurio.io",
     userEmail: "vaultwarden@example.lazurio.io",
+    lastSync: null,
   });
+  // When bw's local copy was last synced, as bw prints it; anything that is
+  // not a date is unknown, never guessed.
+  expect(
+    parseBwStatus('{"lastSync":"2026-12-06T10:15:30.000Z","status":"unlocked"}')
+      ?.lastSync,
+  ).toBe(Date.UTC(2026, 11, 6, 10, 15, 30));
+  expect(
+    parseBwStatus('{"lastSync":"yesterday","status":"unlocked"}')?.lastSync,
+  ).toBeNull();
+  expect(
+    parseBwStatus('{"lastSync":5,"status":"locked"}')?.lastSync,
+  ).toBeNull();
   expect(parseBwStatus('{"status":"sleeping"}')).toBeNull();
   expect(
     parseOrganizations(

@@ -344,7 +344,9 @@ only, never values:
 ```
 
 Before every start the value of each is read from the Environment's own vault (F43,
-F53): a sync, then the login password of the one item named exactly so anywhere in
+F53; bw's local copy, synced first when it is older than two minutes or would refuse
+the start, as F46's proposed addendum of 2026-12-06 describes): the login password of
+the one item named exactly so anywhere in
 that vault, or the one hidden field of a Secure note of that name (F54: what an
 agent's secret request becomes; a note with two hidden fields is ambiguous). When a
 value is missing, the agent asks for it with `lazurio vault request --item <NAME>`
