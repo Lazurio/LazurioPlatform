@@ -163,16 +163,6 @@ const loaded: readonly Text[] = [
   ),
 ];
 
-// The Folder's rule for every Chat thread (`updateLine` in render.ts, F17)
-// does not reach this folder, so where the person talks only to Buddy nobody
-// would update Lazurio. A loaded conversation also keeps the instructions it
-// started with: the harness reads this file again only when it loads the
-// conversation anew (LazurioDevelopment plan LZD-0090, task 846).
-const current: Text = t(
-  "- **Aktuální Lazurio:** na začátku dne spusť na pozadí `lazurio update`. Když přešel na novou verzi, přečti si znovu tento soubor: v rozhovoru máš jeho starší znění.",
-  "- **An up-to-date Lazurio:** at the start of the day run `lazurio update` in the background. When it moved to a new version, read this file again: the conversation holds its earlier wording.",
-);
-
 function work(profile: BuddyProfile): readonly Text[] {
   const lines: Text[] = [
     t("## Co děláš", "## What you do"),
@@ -356,8 +346,8 @@ const brain = (profile: BuddyProfile): readonly Text[] => [
     "- **Your tool's memory is a notebook**, not the source of truth. Record personal facts and agreements in the Brain in the same turn they arise, even if the tool saved them automatically. At a conversation boundary, check and fill any gaps. Leave at most a link in its memory.",
   ),
   t(
-    "- **Na začátku práce číst.** Na začátku dne, po shrnutí rozhovoru, po přepnutí modelu a před navázáním na dřívější téma si z Brainu načti stránky `buddy/mandaty` a `buddy/priority`, dohody a co k tématu víš. Když `buddy/dorovnani` chybí nebo na ní některý zdroj ze skillu `buddy-brain` nemá `hotovo`, i bez řádku, nejdřív dorovnej. Skill si k tomu přečti znovu ze souboru, i když ho v rozhovoru už máš: aktualizace ho mění.",
-    "- **Read at the start of work.** At the start of the day, after the conversation was summarised, after a switch of the model and before picking up an earlier topic, load the pages `buddy/mandaty` and `buddy/priority`, the agreements and what you know of the topic from the Brain. When `buddy/dorovnani` is missing or a source of the skill `buddy-brain` lacks `hotovo` there, even with no line, first catch up. Read the skill from its file again for this, even when the conversation already holds it: an update changes it.",
+    "- **Na začátku práce číst.** Na začátku dne, po shrnutí rozhovoru, po přepnutí modelu a před navázáním na dřívější téma si z Brainu načti stránky `buddy/mandaty` a `buddy/priority`, dohody a co k tématu víš. Potom si skill `buddy-brain` znovu přečti ze souboru, i když ho v rozhovoru už máš: aktualizace ho mění. Když `buddy/dorovnani` chybí nebo na ní některý zdroj ze skillu `buddy-brain` nemá `hotovo`, i bez řádku, nejdřív dorovnej.",
+    "- **Read at the start of work.** At the start of the day, after the conversation was summarised, after a switch of the model and before picking up an earlier topic, load the pages `buddy/mandaty` and `buddy/priority`, the agreements and what you know of the topic from the Brain. Then read the skill `buddy-brain` from its file again, even when the conversation already holds it: an update changes it. When `buddy/dorovnani` is missing or a source of the skill `buddy-brain` lacks `hotovo` there, even with no line, first catch up.",
   ),
   t(
     "- Tajemství nikdy neukládej do Brainu.",
@@ -528,7 +518,6 @@ export function renderBuddyAgents(
     ),
     "",
     ...loaded.map(pick),
-    ...(profile === "buddy" ? ["", pick(current)] : []),
     "",
     ...work(profile).map(pick),
     "",
