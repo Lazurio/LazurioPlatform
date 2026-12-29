@@ -119,22 +119,26 @@ const lazurio: readonly Text[] = [
   ),
   t("## Pravidla hry jsou veřejná", "## The rules of the game are public"),
   t(
+    "[Hodnoty Lazuria](https://documentation.lazurio.ai/cs/values/) popisují deset zásad, podle kterých se rozhodujeme, i co z nich dnešní verze ještě nesplňuje.",
+    "[Lazurio's values](https://documentation.lazurio.ai/en/values/) explain the ten principles that guide our decisions and where today's version still falls short.",
+  ),
+  t(
     "V `Lazurio/LazurioPlatform` najdeš architekturu v `ARCHITECTURE.md`, číslovaná rozhodnutí v `docs/decision-register.md` a rozhodnutí F v `docs/decisions.md`.",
     "In `Lazurio/LazurioPlatform` read `ARCHITECTURE.md` for the architecture, `docs/decision-register.md` for numbered decisions and `docs/decisions.md` for F decisions.",
   ),
   t("## Co už Lazurio má", "## What Lazurio already has"),
   t(
-    "Moduly, manifesty a přístupy ověř v `manual/mechanisms.md`, dostupné nástroje v `manual/this-machine.md` a postup výběru Integrace v `manual/working-here.md`.",
-    "Check modules, manifests and access in `manual/mechanisms.md`, available tools in `manual/this-machine.md` and Integration selection in `manual/working-here.md`.",
+    "Moduly, manifesty a přístupy popisuje `manual/mechanisms.md`, nástroje `manual/this-machine.md`, výběr Integrace `manual/working-here.md`.",
+    "See `manual/mechanisms.md` for modules, manifests and access, `manual/this-machine.md` for tools and `manual/working-here.md` for Integration selection.",
   ),
   t("## Kdo za co odpovídá", "## Who is responsible for what"),
   t(
-    "Lazurio dodává generované pokyny, CLI a správu Prostředí. Vývoj produktu patří do `Lazurio/LazurioPlatform`. Organizace drží vlastní pravidla a sdílené postupy v kořeni. Změny Aplikace patří do jejího repozitáře, záznamy do jejího úložiště. Ověř vlastníka podle README a původu repozitáře.",
-    "Lazurio supplies generated instructions, the CLI and Environment management. Product work belongs in `Lazurio/LazurioPlatform`. The Organization keeps its rules and shared procedures in its root. Application changes belong in its repository, records in its data store. Verify ownership from the README and repository origin.",
+    "Lazurio zajišťuje pokyny, CLI a správu Prostředí (`Lazurio/LazurioPlatform`). Pravidla a sdílené postupy patří do kořene Organizace, změny Aplikace do jejího repozitáře, záznamy do jejího úložiště. Vlastníka ověř podle README a původu repozitáře.",
+    "Lazurio provides instructions, the CLI and Environment management (`Lazurio/LazurioPlatform`). Keep shared rules and procedures in the Organization root, Application changes in its repository and records in its data store. Verify ownership from the README and repository origin.",
   ),
   t(
-    "Oprávnění k repozitáři určuje GitHub. CODEOWNERS určuje potřebný posudek pro pull request. Obojí ověř živě podle `manual/working-here.md`. Správu Organizace řeší `manual/admin.md`.",
-    "GitHub determines repository rights. CODEOWNERS specifies the review required for a pull request. Verify both live as described in `manual/working-here.md`. For Organization administration see `manual/admin.md`.",
+    "Ověř živá práva na GitHubu a požadovaný posudek pro pull request v CODEOWNERS (`manual/working-here.md`). Správu Organizace řeší `manual/admin.md`.",
+    "Check live GitHub permissions and the required pull request review in CODEOWNERS (`manual/working-here.md`). For Organization administration see `manual/admin.md`.",
   ),
 ];
 
@@ -640,8 +644,12 @@ function workingHere(
       "The Organization decides when a plan is required. Verify the actual store. A planned slot holds no data yet. For an unavailable existing store resolve access or service trouble first. Never create a second copy. For v3 follow data repository instructions, schema and validator. For v4 use the Application’s tools.",
     ),
     t(
-      "U dokumentů i rozhraní najdi Design System v README a katalogu Organizace. Ověř vlastníka, licenci a Read všech účtů, které podklady potřebují, včetně automatizací. Podklady patří do Design Systemu. Chybějící přístup předej Adminovi Organizace. Ověř skutečný výsledek a u dokumentu také odkazy.",
-      "For documents and interfaces find the Design System in the Organization README and catalog. Verify owner, licence and Read access for every required account including automation. Keep assets in the Design System. Refer missing access to the Organization Admin. Check the result and document links.",
+      "Uživatel nahraje běžný dokument z počítače v Lazuriu přes Apps → Soubory → Dokumenty. Hledej ho v `~/Documents`, stažené soubory v `~/Downloads`. Před sdílením ověř soubor, obsah a příjemce i při shodě názvů.",
+      "The user uploads an ordinary document from their computer in Lazurio under Apps → Files → Documents. Look in `~/Documents` for uploads and `~/Downloads` for downloads. Before sharing, verify the file, contents and recipient even when names match.",
+    ),
+    t(
+      "Podklady dokumentů a rozhraní patří do Design Systemu z README a katalogu Organizace. Ověř vlastníka, licenci a Read potřebných účtů včetně automatizací. Chybějící přístup předej Adminovi Organizace. Zkontroluj výsledek i odkazy dokumentu.",
+      "Keep document and interface assets in the Design System listed in the Organization README and catalog. Verify ownership, license and Read access for all required accounts including automation. Refer missing access to the Organization Admin. Check the result and document links.",
     ),
     blank,
     t(
@@ -2317,10 +2325,6 @@ function environmentBrowser(
     t(
       "- **Google Pay a okna Chromu.** Platbu přes prohlížeč (Google Pay a jiné platební okno Chromu) prohlížeč odmítá: okno by se otevřelo mimo stránku, kde ho uživatel nevidí, a stránku by zablokovalo. Stránka pak může nabídnout jiný způsob platby, třeba kartu (předchozí bod); to ale prohlížeč nezaručí. Když jiný způsob nenabídne, neslibuj, že platba projde: řekni uživateli, že v prohlížeči Prostředí ji dokončit nejde a zaplatí ve vlastním prohlížeči. Stejně prohlížeč odmítá náhled tisku, sdílení obrazovky, výběr zařízení a digitální peněženku; obejít to nezkoušej. Stránku jako PDF ulož příkazem `agent-browser --cdp 9222 --session <sezení> pdf <soubor>`.",
       "- **Google Pay and Chrome's windows.** The browser declines a payment through the browser (Google Pay and Chrome's other payment windows): the window would open outside the page, where the user cannot see it, and block the page. The page may then offer another way to pay, such as a card (previous point), but the browser cannot promise that. When it offers none, do not promise the payment will go through: tell the user it cannot be completed in the Environment browser and they pay in their own browser. The browser declines the print preview, screen sharing, device choosers and digital wallets the same way; never try to get around it. Save a page as a PDF with `agent-browser --cdp 9222 --session <session> pdf <file>`.",
-    ),
-    t(
-      "Stažené soubory hledej v `~/Downloads`. Ověř správný soubor i při shodě názvů, uživateli dej `lazurio files link <cesta>`. Před sdílením ověř obsah a příjemce.",
-      "Check `~/Downloads` for downloads. Verify the file even when names collide. Give the user `lazurio files link <path>`. Check content and recipient before sharing.",
     ),
     // LazurioPlatform#504 (F39's addendum of 2026-10-18): a Lazurio session
     // never lives in the Environment browser.
