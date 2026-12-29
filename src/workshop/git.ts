@@ -1,0 +1,63 @@
+import type { ToolRunner } from "../tools/status";
+
+/** Git and gh as the person runs them. Reads take no optional lock, so
+ * looking at a checkout never counts as work in it. */
+export type WorkshopRun = Readonly<{
+  run: ToolRunner;
+  env: Readonly<Record<string, string>>;
+}>;
+
+export type Answer =
+  | Readonly<{ ok: true; stdout: string }>
+  | Readonly<{ ok: false; code: number | null; detail: string }>;
+
+const maxBytes = 16 * 1024 * 1024;
+
+export async function ask(
+  { run, env }: WorkshopRun,
+  command: readonly string[],
+  timeoutMs = 60_000,
+): Promise<Answer> {
+  try {
+    const result = await run(
+      command,
+      timeoutMs,
+      {
+        ...env,
+        GIT_TERMINAL_PROMPT: "0",
+        GIT_OPTIONAL_LOCKS: "0",
+        LC_ALL: "C",
+      },
+      { maxBytes },
+    );
+    if (result === "timeout")
+      return { ok: false, code: null, detail: "timeout" };
+    if (result.exitCode === 0) return { ok: true, stdout: result.stdout };
+    return {
+      ok: false,
+      code: result.exitCode,
+      detail: result.stderr.trim().split("\n").at(-1) ?? "",
+    };
+  } catch {
+    return { ok: false, code: null, detail: "not started" };
+  }
+}
+
+export const git = (
+  host: WorkshopRun,
+  directory: string,
+  args: readonly string[],
+  timeoutMs?: number,
+) => ask(host, ["git", "-C", directory, ...args], timeoutMs);
+
+/** The one line Git answered, or null. */
+export async function line(
+  host: WorkshopRun,
+  directory: string,
+  args: readonly string[],
+): Promise<string | null> {
+  const answer = await git(host, directory, args);
+  if (!answer.ok) return null;
+  const text = answer.stdout.trim();
+  return text === "" ? null : text;
+}
