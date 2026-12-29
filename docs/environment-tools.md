@@ -29,7 +29,8 @@ one installation (the exact scope is in "The standard path" below); the Machines
 starts no agent and returns the `lazurio doctor` and `lazurio tools status` readback,
 and the rolling-out Task Agent starts the repair of the rest with the user's
 mandate per the Folder manuals. Agents update user tools only on the user's
-explicit instruction. The Platform's part is the generated manual rule and section
+explicit instruction; Bun is the exception, which `lazurio update` keeps current by itself
+([below](#bun-belongs-to-lazurio-not-to-the-users-tools)). The Platform's part is the generated manual rule and section
 "Where the tools live" (template revision `base-instructions-7`) and
 `lazurio tools status|update`, a thin orchestration of the official installers that
 reports and, on instruction, runs them; it pins nothing but Lazurio's build of
