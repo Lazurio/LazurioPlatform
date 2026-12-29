@@ -14,6 +14,14 @@ html:not([data-dressed]) body {
   background: none;
 }
 
+/* A page is as tall as its frame, and what is taller scrolls inside it. T3's
+   own pages take the height of the window themselves; its stylesheet gives the
+   root only a least height, so a screen would grow with what it holds, and the
+   body lets nothing scroll. */
+html {
+  height: 100%;
+}
+
 /* The Environment's faces (`/.lazurio/fonts`): Inter for text, Inter Tight for
    the names of pages. */
 @font-face {
