@@ -90,6 +90,13 @@ test("the GitHub answers are read strictly", () => {
     permission: "read",
   });
   expect(
+    parseRepository(JSON.stringify({ ...repository, id: 42 }))?.databaseId,
+  ).toBe(42);
+  for (const id of [null, "42", 0, -1, Number.MAX_SAFE_INTEGER + 1])
+    expect(
+      parseRepository(JSON.stringify({ ...repository, id }))?.databaseId,
+    ).toBeUndefined();
+  expect(
     parseRepository(
       JSON.stringify({
         ...repository,
@@ -454,10 +461,20 @@ test("git gets the operator's SSH and Git configuration, never a token", () => {
 });
 
 test("declaration snapshots cover every requested repository and reject partial GraphQL results", async () => {
+  const data = (nameWithOwner: string) =>
+    JSON.stringify({
+      r0: {
+        id: "id",
+        nameWithOwner,
+        isArchived: false,
+        defaultBranchRef: { name: "main", target: { oid: "a".repeat(40) } },
+      },
+    });
   const { github, calls } = await fakeGh(`
 case "$*" in
-  "api graphql "*"beta"*) echo '{"data":{"r0":{"id":"id","nameWithOwner":"Acorn/beta","isArchived":false,"defaultBranchRef":{"name":"main","target":{"oid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}}}}' ;;
-  *) echo '{"data":{},"errors":[{"message":"hidden"}]}' ;;
+  "api graphql "*"partial"*) echo '{"data":${data("Acorn/partial")},"errors":[{"message":"hidden"}]}' ;;
+  "api graphql "*) echo '{"data":${data("Acorn/beta")}}' ;;
+  *) exit 1 ;;
 esac`);
   const fingerprint = await github.declarationSnapshot?.(["Acorn/beta"]);
   // Preserve the SHA-256 of the UTF-8 repository tuple across runtimes.
@@ -467,9 +484,11 @@ esac`);
   expect(
     await github.declarationSnapshot?.(["Acorn/beta", "Acorn/other"]),
   ).toBeNull();
+  // A complete answer for a different repository, or one with errors.
   expect(await github.declarationSnapshot?.(["Acorn/other"])).toBeNull();
+  expect(await github.declarationSnapshot?.(["Acorn/partial"])).toBeNull();
   expect(await github.declarationSnapshot?.(["other/../bad"])).toBeNull();
-  expect(await calls()).toHaveLength(3);
+  expect(await calls()).toHaveLength(4);
 });
 
 test("a thousand-repository scan checks 999 other tips in twenty bounded queries", async () => {

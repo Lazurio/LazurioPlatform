@@ -59,12 +59,12 @@ import personal from "./fixtures/machine-context-personal.json";
 // every change of the Folder writes his folder `~/Buddy`.
 
 const FOLDER = "/home/operator/Buddy";
-const gen4 = (profile: "buddy" | "employee" = "buddy", origin = false) => ({
+const gen4 = (origin = false) => ({
   ...entries.personal,
   buddy: {
     generation: 4,
     folder: FOLDER,
-    profile,
+    profile: "buddy",
     ...(origin
       ? {
           external_origin: "https://buddy.example.lazurio.io",
@@ -72,16 +72,16 @@ const gen4 = (profile: "buddy" | "employee" = "buddy", origin = false) => ({
       : {}),
   },
 });
-const converted = (profile: "buddy" | "employee" = "buddy", origin = false) =>
-  binding({ ...personal, entry: gen4(profile, origin) });
+const converted = (origin = false) =>
+  binding({ ...personal, entry: gen4(origin) });
 
 test("the binding records Buddy GEN4's folder and profile, and his origin only where the handover keeps it", () => {
-  expect(converted("employee").entry).toMatchObject({
+  expect(converted().entry).toMatchObject({
     buddyFolder: FOLDER,
-    buddyProfile: "employee",
+    buddyProfile: "buddy",
   });
   expect(converted().entry?.buddyOrigin).toBeUndefined();
-  expect(converted("buddy", true).entry).toMatchObject({
+  expect(converted(true).entry).toMatchObject({
     buddyFolder: FOLDER,
     buddyProfile: "buddy",
     buddyOrigin: "https://buddy.example.lazurio.io",
@@ -93,7 +93,7 @@ test("the binding records Buddy GEN4's folder and profile, and his origin only w
   ).toThrow();
   // One rule for every reader.
   expect(buddyGeneration(converted().entry)).toBe(4);
-  expect(buddyGeneration(converted("buddy", true).entry)).toBe(4);
+  expect(buddyGeneration(converted(true).entry)).toBe(4);
   expect(
     buddyGeneration(binding({ ...personal, entry: entries.personal }).entry),
   ).toBeUndefined();
@@ -252,7 +252,7 @@ test("the folder is exactly Buddy of a canonical home of this account: another h
     await expect(
       writeBuddyFolderLocked(
         join(link, "Buddy"),
-        renderBuddyFolder(source(), "buddy"),
+        renderBuddyFolder(source()),
         allowAll,
       ),
     ).rejects.toThrow("Unsafe Buddy folder parent");
@@ -265,11 +265,8 @@ test("the folder is exactly Buddy of a canonical home of this account: another h
 // The converted binding of a Folder in `parent`: the handover names the
 // operator's home, which on a hosted Environment is the Folder's own; here
 // the Folder's temporary home stands for it.
-const convertedAt = (
-  parent: string,
-  profile: "buddy" | "employee" = "buddy",
-): ReturnType<typeof binding> => {
-  const machine = converted(profile);
+const convertedAt = (parent: string): ReturnType<typeof binding> => {
+  const machine = converted();
   return {
     ...machine,
     entry: {
@@ -377,7 +374,7 @@ test("saving own instructions or a voice rewrites ~/Buddy/AGENTS.md in the same 
   }
 });
 
-test("a conversion by refresh writes ~/Buddy for the profile and removes what an older Lazurio wrote into .agents/buddy, nothing beside it", async () => {
+test("a conversion by refresh writes ~/Buddy and removes what an older Lazurio wrote into .agents/buddy, nothing beside it", async () => {
   const { parent, folder } = await home();
   try {
     const plain = binding({ ...personal, entry: entries.personal });
@@ -394,16 +391,14 @@ test("a conversion by refresh writes ~/Buddy for the profile and removes what an
     }
     const own = join(folder, ".agents", "buddy", "notes.md");
     await writeFile(own, "The person's own file\n");
-    expect(
-      (await refreshMachineFolder(folder, convertedAt(parent, "employee")))
-        .code,
-    ).toBe(0);
+    expect((await refreshMachineFolder(folder, convertedAt(parent))).code).toBe(
+      0,
+    );
     for (const path of buddyLayerPaths)
       expect(await exists(join(folder, path))).toBe(false);
     expect(await readFile(own, "utf8")).toBe("The person's own file\n");
     const agents = await readFile(join(parent, "Buddy", "AGENTS.md"), "utf8");
-    expect(agents).toContain("0220");
-    expect(agents).not.toMatch(/## (Převzetí|Taking over)/);
+    expect(agents).toMatch(/## (Převzetí|Taking over)/);
     expect(await recordedBuddy(folder)).toBe(join(parent, "Buddy"));
   } finally {
     await rm(parent, { recursive: true, force: true });
@@ -498,7 +493,7 @@ test("Buddy GEN4's folder of a home is written with the persona once it is set",
   try {
     const buddy = join(parent, "Buddy");
     expect(
-      await writeBuddyGen4Locked(parent, buddy, source(), "buddy", allowAll),
+      await writeBuddyGen4Locked(parent, buddy, source(), allowAll),
     ).toEqual([...buddyFolderPaths]);
     expect((await lstat(buddy)).mode & 0o777).toBe(0o700);
     expect(await readFile(join(buddy, "AGENTS.md"), "utf8")).toContain(
@@ -514,11 +509,10 @@ test("Buddy GEN4's folder of a home is written with the persona once it is set",
       null,
     );
     expect(persona.kind).toBe("written");
-    await writeBuddyGen4Locked(parent, buddy, source(), "employee", allowAll);
+    await writeBuddyGen4Locked(parent, buddy, source(), allowAll);
     const named = await readFile(join(buddy, "AGENTS.md"), "utf8");
     expect(named).toContain("Jsi Bertík");
     expect(named).toContain("Aleně tykáš");
-    expect(named).toContain("0220");
   } finally {
     await rm(parent, { recursive: true, force: true });
   }
@@ -532,7 +526,7 @@ test("a CLAUDE.md in Buddy's folder is reported and kept, and nothing is written
       await mkdir(join(buddy, ".claude"), { recursive: true, mode: 0o700 });
       await writeFile(join(buddy, claude), "moje pokyny\n");
       await expect(
-        writeBuddyGen4Locked(parent, buddy, source(), "buddy", allowAll),
+        writeBuddyGen4Locked(parent, buddy, source(), allowAll),
       ).rejects.toThrow(`Buddy folder has ${claude}`);
       expect(await readFile(join(buddy, claude), "utf8")).toBe("moje pokyny\n");
       expect(await exists(join(buddy, "AGENTS.md"))).toBe(false);

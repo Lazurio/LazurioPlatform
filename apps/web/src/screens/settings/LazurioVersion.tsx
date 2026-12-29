@@ -15,6 +15,7 @@ import {
 } from "~/components/settings/settingsLayout";
 import { Button } from "~/components/ui/button";
 import { Spinner } from "~/components/ui/spinner";
+import { readAnew } from "~/host/launchpad";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useCopy } from "../connections/step/copy";
 import { useLanguage } from "./environmentAtoms";
@@ -33,7 +34,7 @@ import { readAgain, useReading } from "./readings";
 const pollMs = 10_000;
 /** While an update runs it is asked sooner: its restart takes seconds. */
 const updatingMs = 3_000;
-/** How long after a restart the rest of the page has to be read again. */
+/** How long after an update what fails is still tried again first. */
 const settledMs = 5_000;
 
 /** The Lazurio of this Environment: its version, a newer one, and its update
@@ -49,7 +50,7 @@ export function LazurioVersion() {
     status === null
       ? null
       : updateCard({ status, memory, refused, copy, now: Date.now() });
-  const updating = card?.state === "updating";
+  const updating = card?.progress === true;
   useEffect(
     () =>
       pollWhileVisible(
@@ -61,20 +62,23 @@ export function LazurioVersion() {
     [updating],
   );
 
-  // The restart of an update is silence, not a failure.
+  // The restart of an update is silence, not a failure, for every row of the
+  // page (`ReadingRow`).
   const silent = reading.state === "read" && reading.stale;
   const silentSince = useRef<number | null>(null);
+  const updated = useRef(false);
   useLayoutEffect(() => {
-    if (silent) {
-      silentSince.current ??= Date.now();
+    silentSince.current = silent ? (silentSince.current ?? Date.now()) : null;
+    if (updating) {
+      updated.current = true;
       appAtomRegistry.set(
         restartingAtom,
         restarts(card, silentSince.current, Date.now()),
       );
       return;
     }
-    silentSince.current = null;
-    // What else was asked meanwhile reads again first (`ReadingRow`).
+    if (updated.current) readAnew();
+    updated.current = false;
     const over = setTimeout(
       () => appAtomRegistry.set(restartingAtom, false),
       settledMs,

@@ -731,8 +731,8 @@ is off.
 `buddy` is optional and present only on a personal VM that declares Buddy (root
 decision 0210, Machines #811), as its last member. Buddy is a thread of the shared
 T3 Code (plan LZD-0033, Machines#1398): `{"generation": 4, "folder": …, "profile":
-"buddy" | "employee", "external_origin": "https://buddy.<login>.lazurio.io"}`, his
-folder, which the Platform writes for that profile, and the origin of his window where
+"buddy", "external_origin": "https://buddy.<login>.lazurio.io"}`, his
+folder, which the Platform writes, and the origin of his window where
 the lane keeps it; the gateway sends that origin to the shared T3 Code, so he has no
 port of his own. The Organization branch of the schema forbids it. The binding records
 the folder and profile (`buddyFolder`, `buddyProfile`) and the origin (`buddyOrigin`,

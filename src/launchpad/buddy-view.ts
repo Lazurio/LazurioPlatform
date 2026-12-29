@@ -200,7 +200,6 @@ export function buddyStep(facts: BuddyStepFacts, copy: Copy): BuddyStepView {
 // ---- The dialog "Seznamte se s Buddym" --------------------------------------
 
 export type MeetScreen = "introduce";
-export const meetScreens: readonly MeetScreen[] = ["introduce"];
 
 /** What the person fills in on the second screen: his name, their own name
  * in its three forms, and ty or vy, null until they choose. */

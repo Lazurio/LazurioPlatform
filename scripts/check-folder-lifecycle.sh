@@ -26,11 +26,11 @@ profile() {
   command=$2
   language=$3
   shift 3
-  run "$status" "$command" --folder "$fixture" --access remote --purpose human \
+  run "$status" "$command" --folder "$fixture" --access local --purpose human \
     --locale "$language" --detail concise "$@"
 }
 profile 0 folder-init en
-grep -Fx '{"kind":"initialized","revision":1}' "$temporary/out" >/dev/null
+grep -Fx '{"kind":"initialized","revision":1,"preset":{"name":"local","version":1,"selection":"derived"}}' "$temporary/out" >/dev/null
 test -d "$fixture/organizations"
 test -d "$fixture/personalspace"
 printf '%s\n' 'Synthetic organization work' > "$fixture/organizations/keep"

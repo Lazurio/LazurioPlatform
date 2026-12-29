@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import {
-  chmod,
   lstat,
   mkdtemp,
   readFile,
@@ -11,7 +10,7 @@ import {
 } from "node:fs/promises";
 import { createConnection } from "node:net";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { processContentGit } from "../src/content/git";
 import type { ContentGitHub } from "../src/content/github";
 import { syncContent } from "../src/content/sync";
@@ -24,11 +23,7 @@ import type {
   RunnerKind,
 } from "../src/modules/application-runner";
 import { gitCheckoutReader } from "../src/modules/built/checkout";
-import {
-  type BunInstaller,
-  createModuleBunResolver,
-  type ModuleBunResolver,
-} from "../src/modules/bun-runtime";
+import { buildKeyOf } from "../src/modules/built/store";
 import type { DataMountHost } from "../src/modules/data-mounts";
 import { observeConnected } from "../src/modules/listener-ownership";
 import {
@@ -61,6 +56,9 @@ import {
 // home, cache or user manager.
 let root = "";
 let binary = "";
+/** An own server's key: its build reads no other checkout. */
+const serverKey = (commit: string) => buildKeyOf(commit, [], Bun.version);
+
 beforeAll(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "module-built-")));
   binary = join(root, "platform");
@@ -162,6 +160,9 @@ async function staticModule(
     readCatalog?: (folder: string) => Promise<Catalog>;
     /** `workspace/site/db`: a data mount of its own Git repository. */
     dataMount?: boolean;
+    /** The Environment's Bun of this host; otherwise the one running these
+     * tests. */
+    bun?: string;
     /** One runner for every owner of this host's apps, as the service
      * manager outlives a Launchpad; otherwise one per lifecycle. */
     runner?: ApplicationRunner;
@@ -176,9 +177,6 @@ async function staticModule(
     /** This host's gh, git and content locks (data mounts, and the record
      * of the synchronization). */
     dataMounts?: DataMountHost;
-    /** The resolver of the Bun each app pins (decision F62): the module
-     * operations' test seam. */
-    resolveBun?: ModuleBunResolver;
   }> = {},
 ) {
   const parent = join(root, name);
@@ -235,16 +233,13 @@ async function staticModule(
     path: "/usr/bin:/bin",
     runtimeDirectory: undefined,
     platformExecutable: binary,
-    bunExecutable: process.execPath,
+    bunExecutable: options.bun ?? process.execPath,
     runnerKind: async () => "session",
     createRunner: () => options.runner ?? createSessionRunner(binary),
     readJournal: async () => ({ kind: "unavailable" }) as const,
     ...(options.dataMounts === undefined
       ? {}
       : { dataMounts: options.dataMounts }),
-    ...(options.resolveBun === undefined
-      ? {}
-      : { resolveBun: options.resolveBun }),
     builds: {
       cacheRoot: join(parent, "cache"),
       lockFile: join(parent, "state/lazurio/builds.lock"),
@@ -582,7 +577,7 @@ test("a static app starts as its build, --dev as its development script; after a
       },
     });
     const log = failed.kind === "blocked" ? failed.build?.failure?.log : "";
-    expect(log?.endsWith(`/logs/${third}.log`)).toBe(true);
+    expect(log).toMatch(/\/logs\/[0-9a-f]{64}\.log$/);
     expect(await readFile(log as string, "utf8")).toContain(
       "exited with code 1",
     );
@@ -944,13 +939,8 @@ test("the sweep synchronizes content at its first round and then once its own in
 /** `staticModule` whose Organization root and site are primary checkouts of
  * their published repositories (bare repositories reached as github.com
  * through git's own `insteadOf`), with the content host that reaches them;
- * `publish` puts a new page on site's published main from elsewhere, and
- * with `pin` the Bun its app pins (`packageManager`). */
-async function publishedSite(
-  name: string,
-  home: string,
-  resolveBun?: ModuleBunResolver,
-) {
+ * `publish` puts a new page on site's published main from elsewhere. */
+async function publishedSite(name: string, home: string) {
   const remotes = join(root, `${name}-remotes`);
   await mkdir(join(remotes, "alpha"), { recursive: true });
   const gitEnv = {
@@ -977,7 +967,6 @@ async function publishedSite(
   const fixture = await staticModule(name, home, {
     published: true,
     dataMounts: content,
-    ...(resolveBun === undefined ? {} : { resolveBun }),
   });
   const git = (cwd: string, ...args: string[]) =>
     execFileSync(
@@ -1019,14 +1008,8 @@ async function publishedSite(
   return {
     ...fixture,
     content,
-    publish: async (page: string, pin?: string) => {
+    publish: async (page: string) => {
       await writeFile(join(scratch, "app/page.txt"), `${page}\n`);
-      if (pin !== undefined) {
-        const file = join(scratch, "app/package.json");
-        const pkg = JSON.parse(await readFile(file, "utf8"));
-        pkg.packageManager = pin;
-        await writeFile(file, JSON.stringify(pkg));
-      }
       git(scratch, "commit", "-qam", page);
       git(scratch, "push", "-q", "origin", "main");
       return git(scratch, "rev-parse", "HEAD");
@@ -1068,20 +1051,16 @@ test("lazurio update with no newer Lazurio and a module behind: its checkout fas
     expect(ran.code).toBe(0);
     const result = JSON.parse(ran.stdout ?? "");
     expect(result).toMatchObject({ kind: "up-to-date", running: "1.0.0" });
-    // One item per repository, pinned Bun and the product, in the order
-    // the parts ran, Lazurio last. site pins the user's own Bun, which is
-    // there already. A session's apps are built by their Launchpad, which
+    // One item per repository and the product, in the order the parts ran,
+    // Lazurio last. A session's apps are built by their Launchpad, which
     // owns their dependency trees: no build item from the CLI.
     expect(
       result.items.map((item: Record<string, string>) =>
-        [item.part, item.path ?? item.packageManager ?? "", item.result].join(
-          " ",
-        ),
+        [item.part, item.path ?? "", item.result].join(" "),
       ),
     ).toEqual([
       "content . current",
       "content workspace/site fast-forwarded",
-      `tools bun@${Bun.version} cached`,
       "product  current",
     ]);
     expect(result.items[1]).toMatchObject({
@@ -1193,244 +1172,168 @@ test("the Launchpad's own run builds what changed and swaps it at once; a commit
   }
 }, 120_000);
 
-test("runtimePins reads the Bun each app of the moved modules pins, each once: a package that pins none adds nothing, and a pin that cannot be read, or a module whose declaration is not there, is counted, never silently left out", async () => {
-  const home = join(root, "home-pins");
+test("every app runs on the Environment's one Bun whatever its package pins; when that Bun moves, a static app and one with its own server are built again and swapped, a development run is restarted, and one that does not build keeps running as it was (root decision 0267)", async () => {
+  const home = join(root, "home-one-bun");
   await mkdir(home);
-  const fixture = await staticModule("pins", home);
-  const { operations, folder } = fixture;
-  const workspace = join(folder, "organizations", "alpha", "workspace");
-  const repin = async (module: string, pin: string | undefined) => {
-    const file = join(workspace, module, "app", "package.json");
-    const pkg = JSON.parse(await readFile(file, "utf8"));
-    if (pin === undefined) delete pkg.packageManager;
-    else pkg.packageManager = pin;
-    await writeFile(file, JSON.stringify(pkg));
-  };
-  const at = (path: string) => ({
-    organization: "Alpha",
-    root: "organizations/alpha",
-    path,
-  });
-  try {
-    // site pins the user's own Bun; next pins none.
-    await repin("next", undefined);
-    expect(
-      await operations.runtimePins([
-        at("workspace/site"),
-        at("workspace/next"),
-      ]),
-    ).toEqual({ pins: [`bun@${Bun.version}`], unreadable: 0 });
-    // plain pins something that is not an exact Bun, and a moved path the
-    // catalog does not declare cannot give its pins either.
-    await repin("plain", "npm@10.0.0");
-    expect(
-      await operations.runtimePins([
-        at("workspace/site"),
-        at("workspace/plain"),
-        at("workspace/next"),
-        at("workspace/gone"),
-      ]),
-    ).toEqual({ pins: [`bun@${Bun.version}`], unreadable: 2 });
-    // An app whose package.json is gone is counted too.
-    await rm(join(workspace, "next", "app", "package.json"));
-    expect(await operations.runtimePins([at("workspace/next")])).toEqual({
-      pins: [],
-      unreadable: 1,
-    });
-  } finally {
-    await operations.close();
-  }
-});
-
-/** Bun's npm distribution as a fake for the resolver (decision F62): for
- * each version a program named bun that logs every call, reports the version
- * and runs the real Bun otherwise; a version in `offline` is refused as a
- * registry that does not answer. No network. */
-function bunDistribution(directory: string) {
-  const offline = new Set<string>();
-  const asked: string[] = [];
-  const install: BunInstaller = async (input) => {
-    asked.push(input.version);
-    if (offline.has(input.version))
-      return { kind: "refused", reason: "runtime-unavailable" };
-    const program = join(
-      input.directory,
-      "node_modules",
-      input.packageName,
-      "bin",
-      "bun",
-    );
-    await mkdir(dirname(program), { recursive: true });
+  // The Environment's Bun: the real one under a version of its own, which
+  // logs what it runs and, once broken, fails every build.
+  const bun = join(home, "bun");
+  const log = join(home, "bun.log");
+  let moves = 0;
+  const place = async (version: string, broken = false) => {
+    moves++;
     await writeFile(
-      program,
+      bun,
       [
         "#!/bin/sh",
-        `printf '%s\\n' "$*" >> '${join(directory, `bun-${input.version}.log`)}'`,
-        `if [ "$1" = "--version" ]; then echo '${input.version}'; exit 0; fi`,
+        `if [ "$1" = "--version" ]; then echo '${version}'; exit 0; fi`,
+        `printf '%s\\n' "${version} $(basename "$(dirname "$PWD")") $*" >> '${log}'`,
+        ...(broken ? ['case "$*" in *"run build"*) exit 1;; esac'] : []),
         `exec '${process.execPath}' "$@"`,
         "",
       ].join("\n"),
+      { mode: 0o755 },
     );
-    await chmod(program, 0o755);
-    return { kind: "installed" };
   };
-  return {
-    install,
-    offline,
-    asked,
-    /** What that version's program ran, its version probes left out. */
-    calls: async (version: string) =>
-      (
-        await readFile(join(directory, `bun-${version}.log`), "utf8").catch(
-          () => "",
-        )
-      )
-        .split("\n")
-        .filter((line) => line !== "" && line !== "--version"),
+  await place("1.5.90");
+  // What the kernel says of a process whose program was replaced since.
+  const session = createSessionRunner(binary);
+  const startedAt = new Map<string, number>();
+  const starts: string[] = [];
+  const runner: ApplicationRunner = {
+    ...session,
+    start: (request) => {
+      startedAt.set(request.application.module, moves);
+      starts.push(request.application.module);
+      return session.start(request);
+    },
+    inspect: async (application) => {
+      const state = await session.inspect(application);
+      return state.kind === "running"
+        ? {
+            ...state,
+            executable:
+              startedAt.get(application.module) === moves
+                ? bun
+                : `${bun} (deleted)`,
+          }
+        : state;
+    },
   };
-}
-
-test("the tools part fetches the Bun a fast-forwarded module's new commit pins before its build, which runs with it; offline, the run's build refuses at once without asking the registry again, a person's build still asks it, a later run builds it, and a cached pin builds under the offline answer (decision F62, root decision 0212 point 3)", async () => {
-  const home = join(root, "home-tools");
-  await mkdir(home);
-  const distribution = bunDistribution(join(root, "tools-distribution"));
-  await mkdir(join(root, "tools-distribution"));
-  const resolveBun = createModuleBunResolver({
-    home,
-    userBun: process.execPath,
-    path: "/usr/bin:/bin",
-    install: distribution.install,
-    system: async () => ({
-      platform: "linux",
-      arch: "arm64",
-      libc: "glibc",
-      avx2: null,
-    }),
-    freeBytes: async () => 10 * 1024 ** 3,
-    fetches: new Map(),
+  const journal: Readonly<Record<string, unknown>>[] = [];
+  const fixture = await staticModule("one-bun", home, {
+    server: true,
+    bun,
+    runner,
+    journal: (line) => journal.push(line),
   });
-  const fixture = await publishedSite("tools", home, resolveBun);
-  const { operations, folder, content } = fixture;
-  // What the installer had been asked for when each build began.
-  const atBuild: string[][] = [];
-  const run = () =>
-    updateEverything(
-      {
-        content: (onProgress) => syncContent(folder, content, { onProgress }),
-        tools: {
-          pins: (moved) => operations.runtimePins(moved),
-          resolve: operations.resolveBun,
-        },
-        builds: (onProgress, network) =>
-          operations.refreshBuilt((progress) => {
-            atBuild.push([...distribution.asked]);
-            onProgress(progress);
-          }, network),
-        product: async () => ({
-          part: "product",
-          result: "current",
-          version: "1.0.0",
-        }),
-      },
-      () => {},
+  const { operations, folder } = fixture;
+  // Another Bun, and one newer than the Environment's.
+  for (const [module, pin] of [
+    ["site", "bun@1.3.0"],
+    ["next", "bun@99.0.0"],
+    ["plain", "bun@99.0.0"],
+  ] as const) {
+    const file = join(
+      folder,
+      "organizations/alpha/workspace",
+      module,
+      "app/package.json",
     );
-  const parts = (items: Awaited<ReturnType<typeof run>>) =>
-    items.map((item) =>
-      [
-        item.part,
-        "path" in item
-          ? item.path
-          : "packageManager" in item
-            ? item.packageManager
-            : "module" in item
-              ? item.module
-              : "",
-        item.result,
-        "reason" in item ? (item.reason ?? "") : "",
-      ]
-        .filter((word) => word !== "")
-        .join(" "),
+    const pkg = JSON.parse(await readFile(file, "utf8"));
+    await writeFile(file, JSON.stringify({ ...pkg, packageManager: pin }));
+  }
+  fixture.git("commit", "-qam", "Pin another Bun");
+  execFileSync("git", [
+    ...["-C", fixture.next, "-c", "user.name=fixture"],
+    ...["-c", "user.email=fixture@example.invalid"],
+    ...["-c", "commit.gpgsign=false", "commit", "-qam", "Pin another Bun"],
+  ]);
+  const modules = ["site", "next", "plain"] as const;
+  const status = async (module: string) =>
+    answer(await operations.status(`alpha/${module}`));
+  const healthy = (module: string) =>
+    until(
+      () => status(module),
+      (read) => read.healthy === true,
     );
+  const ran = async () => (await readFile(log, "utf8")).split("\n");
   try {
-    answer(await operations.start("alpha/site"));
-    await until(fixture.page, (page) => page.text === "<p>one</p>");
-    // A new commit that pins a Bun the cache does not hold.
-    const two = await fixture.publish("two", "bun@1.4.99");
-    const first = await run();
-    expect(parts(first)).toEqual([
-      "content . current",
-      "content workspace/site fast-forwarded",
-      "tools bun@1.4.99 fetched",
-      "build site built",
-      "product current",
-    ]);
-    // Fetched once, by the tools part, before the build began.
-    expect(distribution.asked).toEqual(["1.4.99"]);
-    expect(atBuild).toEqual([["1.4.99"]]);
-    // The build ran with exactly that Bun, and its page is served.
-    expect(await distribution.calls("1.4.99")).toContain(
-      "--no-env-file run build",
-    );
-    expect(first.find((item) => item.part === "build")).toMatchObject({
-      result: "built",
-      commit: two,
+    for (const module of modules) {
+      answer(await operations.start(`alpha/${module}`));
+      expect((await healthy(module)).healthy).toBe(true);
+    }
+    expect(await ran()).toContain("1.5.90 site --no-env-file run build");
+    expect(await ran()).toContain("1.5.90 next --no-env-file run build");
+    expect(await ran()).toContain("1.5.90 plain --no-env-file run dev");
+    const keys = async () => [
+      (await status("site")).build?.served?.key,
+      (await status("next")).build?.served?.key,
+    ];
+    const before = await keys();
+    const keeper = operations.keepBuilt({
+      quietMs: 100,
+      sweepMs: 60_000,
+      running: async () =>
+        modules.map((module) => ({
+          org: "alpha",
+          module,
+          app: "app/package.json",
+        })) as unknown as RunningApp[],
     });
-    expect((await fixture.page()).text).toBe("<p>two</p>");
-    // Offline: a commit that pins another Bun. The pre-warm stops at the
-    // registry that does not answer, and the run's build, told so, refuses
-    // at once: no second attempt at the registry in this run. What runs
-    // stays as it was.
-    distribution.offline.add("1.4.98");
-    await fixture.publish("three", "bun@1.4.98");
-    atBuild.length = 0;
-    const offline = await run();
-    expect(parts(offline)).toEqual([
-      "content . current",
-      "content workspace/site fast-forwarded",
-      "tools bun@1.4.98 refused runtime-unavailable",
-      "build site failed runtime-unavailable",
-      "product current",
-    ]);
-    expect(distribution.asked).toEqual(["1.4.99", "1.4.98"]);
-    expect(atBuild).toEqual([]);
-    expect((await fixture.page()).text).toBe("<p>two</p>");
-    // A person's build outside the update run still asks the registry
-    // itself, and its failure is recorded.
-    expect(await operations.build("alpha/site")).toMatchObject({
-      kind: "blocked",
-      reason: "runtime-unavailable",
-    });
-    expect(distribution.asked).toEqual(["1.4.99", "1.4.98", "1.4.98"]);
-    // Online again: nothing new to fast-forward, so no pins; the build
-    // whose runtime could not be had is built again (decision F62 point
-    // 7) and fetches its Bun itself.
-    distribution.offline.delete("1.4.98");
-    const later = await run();
-    expect(parts(later)).toEqual([
-      "content . current",
-      "content workspace/site current",
-      "build site built",
-      "product current",
-    ]);
-    expect(await distribution.calls("1.4.98")).toContain(
-      "--no-env-file run build",
-    );
-    expect((await fixture.page()).text).toBe("<p>three</p>");
-    // Under the offline answer a pin the cache holds builds as always: a
-    // local lookup, no fetch.
-    const asked = [...distribution.asked];
-    await fixture.publish("four", "bun@1.4.99");
-    await syncContent(folder, content);
+    const sweep = async () => {
+      starts.length = 0;
+      await keeper?.sweep();
+      await keeper?.settled();
+      for (const module of modules) await healthy(module);
+      return [...starts].sort();
+    };
+    // Nothing moved: nothing starts again.
+    expect(await sweep()).toEqual([]);
+    await place("1.5.91");
+    expect(await sweep()).toEqual(["next", "plain", "site"]);
+    const moved = await keys();
+    expect(moved[0]).not.toBe(before[0]);
+    expect(moved[1]).not.toBe(before[1]);
+    expect(await ran()).toContain("1.5.91 site --no-env-file run build");
+    expect(await ran()).toContain("1.5.91 plain --no-env-file run dev");
     expect(
-      await operations.refreshBuilt(undefined, { registryUnavailable: true }),
-    ).toMatchObject([{ module: "site", result: "built" }]);
-    expect(distribution.asked).toEqual(asked);
-    expect((await fixture.page()).text).toBe("<p>four</p>");
+      journal.find((line) => line.scope === "module-restart"),
+    ).toMatchObject({
+      module: "plain",
+      reason: "bun-moved",
+      result: "started",
+    });
+    expect(await sweep()).toEqual([]);
+    // A Bun the apps do not build with: each says so and keeps serving
+    // what it was built as before; the third one moves all the same.
+    await place("1.5.92", true);
+    expect(await sweep()).toEqual(["plain"]);
+    expect(await keys()).toEqual(moved);
+    for (const module of ["site", "next"]) {
+      const read = await status(module);
+      expect(read.healthy).toBe(true);
+      expect(read.build?.failure?.reason).toBe("build-script-failed");
+    }
+    // After the Environment restarts, an Open starts the last build that
+    // succeeded; the server of an app is its checkout's, on the new Bun.
+    for (const module of ["site", "next"]) {
+      await operations.stop(`alpha/${module}`);
+      answer(await operations.start(`alpha/${module}`));
+      expect((await healthy(module)).healthy).toBe(true);
+    }
+    expect(await keys()).toEqual(moved);
+    expect(await ran()).toContain("1.5.92 site --no-env-file run start");
+    // No Bun at all: nothing is stopped for it.
+    moves++;
+    await rm(bun);
+    expect(await sweep()).toEqual([]);
+    expect((await status("plain")).healthy).toBe(true);
   } finally {
-    await operations.stop("alpha/site");
+    for (const module of modules) await operations.stop(`alpha/${module}`);
     await operations.close();
   }
-}, 120_000);
+}, 180_000);
 
 test("a data-only pull rebuilds: the Launchpad watches the data repository its build reads, and the new build of the same module commit is swapped in", async () => {
   const home = join(root, "home-data");
@@ -2120,11 +2023,12 @@ test("an app with its own server starts from main as its start_script in product
     const first = fixture.head();
     const started = answer(await operations.start("alpha/site"));
     expect(started.outcome).toBe("started");
-    // The key is the module's commit alone, data mount or not.
+    // The key is the Environment's Bun and the module's commit, data mount or not.
+    const key = serverKey(first);
     expect(started.build).toMatchObject({
       mode: "built",
-      served: { key: first, commit: first },
-      current: { key: first, commit: first, dirty: false },
+      served: { key, commit: first },
+      current: { key, commit: first, dirty: false },
       failure: null,
     });
     const served = await until(fixture.server, (page) => page !== null);
@@ -2136,7 +2040,7 @@ test("an app with its own server starts from main as its start_script in product
     // The installed output of that key, outside the checkout.
     const cache = fixture.host.builds?.cacheRoot as string;
     expect(served?.output?.startsWith(`${cache}/alpha/site/`)).toBe(true);
-    expect(served?.output?.endsWith(`/${first}`)).toBe(true);
+    expect(served?.output?.endsWith(`/${key}`)).toBe(true);
     const healthy = answer(
       await until(
         () => operations.status("alpha/site"),
@@ -2196,8 +2100,8 @@ test("after a pull an app's own server restarts onto its new build: a data-only 
       data: "d2",
     });
     expect(answer(await operations.status("alpha/site")).build).toMatchObject({
-      served: { key: first },
-      current: { key: first },
+      served: { key: serverKey(first) },
+      current: { key: serverKey(first) },
       building: null,
     });
     // A pull that adds a dependency and changes nothing else; its build
@@ -2252,7 +2156,7 @@ test("after a pull an app's own server restarts onto its new build: a data-only 
       mode: "production",
       page: "<p>one+d2</p>",
     });
-    expect(restarted?.output?.endsWith(`/${second}`)).toBe(true);
+    expect(restarted?.output?.endsWith(`/${serverKey(second)}`)).toBe(true);
     await keeper?.settled();
     expect(
       answer(

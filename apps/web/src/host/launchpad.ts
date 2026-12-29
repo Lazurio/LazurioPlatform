@@ -1,6 +1,7 @@
 import { sessionRefused } from "@lazurio/platform/shell/account";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
+import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { leaveToHost } from "./host";
 
 // How every screen talks to the Launchpad, which serves it on its own origin.
@@ -69,6 +70,16 @@ const changedAtom = Atom.make((get) => {
   return changes;
 }).pipe(Atom.withLabel("launchpad:changed"));
 
+const anewAtom = Atom.make(0).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("launchpad:anew"),
+);
+
+/** Reads again all that is shown here, also what is still being asked: the
+ * Launchpad that was asked is gone, and another one answers now. */
+export const readAnew = (): void =>
+  appAtomRegistry.update(anewAtom, (times) => times + 1);
+
 /** What the Launchpad says, as it was last read. Whoever shows it again sees
  * that at once while it is read anew; so does the person who comes back to
  * the window, from another tab where they signed in or from work an agent
@@ -79,6 +90,7 @@ export const launchpadAtom = <A>(
 ) =>
   Atom.make((get) => {
     get(changedAtom);
+    get(anewAtom);
     return reading(read);
   }).pipe(
     Atom.setIdleTTL("5 minutes"),

@@ -54,21 +54,19 @@ with data stays in `content` with that data layer. Its manifest declares
 
 `python-uv` and `none` are outside the profiles: the first has no TypeScript,
 the second no App. This repository's own toolchain is not a profile either; it
-keeps its pins (`package.json`) and its contracts keep JSON Schema with Ajv
-([stack evidence](stack-evidence.md)).
+keeps its pins (`package.json`) and its contracts keep JSON Schema with Ajv.
 
 ## Common base
 
-Every profile builds on this base.
-
-Bun is to leave this table with
-[0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with)
-(decided, not yet deployed): a new Module is to start with the Bun Lazurio carries.
+Every profile builds on this base. Bun, the runtime, package manager and test
+runner of every App, is no part of a profile since 2026-12-29 (decision 0267): a
+new Module names the Bun that the Lazurio creating it carries, with `@types/bun`
+at the same version, and moves it with its own changes ([Bun is the App's
+runtime](module-standard.md#bun-is-the-apps-runtime)). The Bun in the
+descriptions of releases up to 2027.06 is what they were tried on.
 
 | Tool | Exact pin | Why |
 | --- | --- | --- |
-| Bun: runtime, package manager, tests | `packageManager: "bun@1.4.4"` | The App's runtime ([Bun is the App's runtime](module-standard.md#bun-is-the-apps-runtime), F62). 1.4 brought `bun test --parallel`, `--changed` and `--isolate`. |
-| `@types/bun` | `1.4.4` | Always the pinned Bun's own version. |
 | `@biomejs/biome` | `2.6.4` | Lint and format with one tool and one configuration. |
 | `@lazurio/module-kit` | `github:Lazurio/module-kit#v0.10.0` | The one runtime library Modules share (`MS-10`): where the App listens (`serveOptions`: the unix socket an Application host names, else host and port), `appAccess`, who came and with which application role (0231) and the view preview of a Module version (`lazurio-view`), the writer rule (`dataWriter`), and the tools for agents with their test helpers (`/tools`, `/webmcp`, `/tools/testing`), which offer a publication as a tool of its own with `destructiveHint`, in production too ([Effects and publication](module-standard.md#effects-and-publication)). |
 | Tests | `bun test`, built in | The tests run on the same runtime as the App and add no dependency. |
@@ -201,7 +199,7 @@ tests/
 Left out deliberately:
 
 - **JSON Schema with Ajv as the source.** It is the right choice for the
-  Platform's own contracts ([stack evidence](stack-evidence.md)), but in a
+  Platform's own contracts, but in a
   Module it gives two truths (a schema and hand-written types) or another type
   generator, and repository-db expects a Zod-style `parse()`.
 - **Valibot, ArkType.** Smaller or faster, but they fit the engine's
@@ -275,8 +273,8 @@ Vite+ (`vp`, 1.0 since 2026-09-28, MIT) bundles Vite, Rolldown, Oxlint, Oxfmt,
 Vitest and tsdown with one configuration. It is not part of any profile now:
 
 1. **Runtime.** Vite+ supports Node.js only; Bun works with it only as a
-   package manager. Lazurio runs every App with its pinned Bun, without `node`
-   or `npx` on the start path (`MS-05`, F62). Tests through `vp test` would run
+   package manager. Lazurio runs every App with Bun, without `node`
+   or `npx` on the start path (`MS-05`). Tests through `vp test` would run
    on Node while the App and repository-db run on Bun.
 2. **Formatter 0.x.** Oxfmt is not at 1.0, so every release of a profile could
    reformat every Module: exactly the unplanned migration the profiles exist to

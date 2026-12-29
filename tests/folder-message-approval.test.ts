@@ -386,10 +386,7 @@ test("in every composition the consent renders only where a person has own instr
     if (composition.preset === "hosted-personal")
       expect(
         Buffer.byteLength(
-          renderBuddyAgents(
-            { ...source, ownInstructions: "x".repeat(4096) },
-            "buddy",
-          ),
+          renderBuddyAgents({ ...source, ownInstructions: "x".repeat(4096) }),
         ),
       ).toBeLessThanOrEqual(32 * 1024);
   }
@@ -430,7 +427,7 @@ test("only an explicit user request can authorize creating or changing a messagi
       const outputs = renderOutputs(input);
       const texts = [outputs["AGENTS.md"], outputs["manual/working-here.md"]];
       if (input.preset === "hosted-personal")
-        texts.push(renderBuddyAgents(input, "buddy"));
+        texts.push(renderBuddyAgents(input));
       for (const text of texts) {
         expect(text.split(guard)).toHaveLength(2);
         expect(text).toContain(outside);
@@ -457,7 +454,7 @@ test("Chat, Buddy and the manual agree on when a scheduled task may send", () =>
       const outputs = renderOutputs(input);
       const manual = outputs["manual/working-here.md"];
       const chat = outputs["AGENTS.md"];
-      const buddy = renderBuddyAgents(input, "buddy");
+      const buddy = renderBuddyAgents(input);
       for (const text of [chat, buddy]) {
         expect(text.includes(brief)).toBe(off);
         if (!off)

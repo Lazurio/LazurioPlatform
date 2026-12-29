@@ -7,6 +7,7 @@ import {
 } from "../folder/state";
 import { parseFolderStateRefusal } from "../folder/state-error";
 import { isStartRefusal } from "../launchpad/start-check";
+import { carriedBun } from "../tools/environment-bun";
 import { type UpdateErrorReason, UpdateFailure } from "./errors";
 import {
   embeddedFixture,
@@ -29,6 +30,10 @@ export type SelfCheckReport = Readonly<{
   /** The template revision this executable renders into a Folder. Absent
    * from executables older than the F17 addendum 2026-09-28. */
   templateRevision: string;
+  /** The Bun this executable carries (`carriedBun`), which the update moves
+   * the Environment to. Absent from executables older than root decision
+   * 0267. */
+  bun: string;
   /** What this executable reads in the install base it was shown. */
   base: Readonly<{
     active: string | null;
@@ -100,6 +105,7 @@ export async function selfCheckReport(
     identity,
     fixture: embeddedFixture() !== undefined,
     templateRevision: instructionTemplateRevision,
+    bun: carriedBun,
     base,
     folder,
     launchpad,
@@ -218,13 +224,20 @@ export const runProcess: ProcessRunner = async (
   }
 };
 
+/** What a version brings to the Environment once it is active. */
+export type ProductCarries = Readonly<{
+  templateRevision: string | null;
+  bun: string | null;
+}>;
+
 export const defaultSelfCheckTimeoutMs = 30_000;
 
 /** Run `executable self-check --json` and require that it is the version the
  * verified manifest describes and that it could read what it was shown. With
  * a Folder it also runs the candidate's Launchpad probe (`--launchpad`): the
  * point of no return is after this, never after the switch.
- * Returns the template revision it renders, or null when it does not say.
+ * Returns the template revision it renders and the Bun it carries, each null
+ * when it does not say.
  */
 export async function requireSelfCheck(input: {
   executable: string;
@@ -234,7 +247,7 @@ export async function requireSelfCheck(input: {
   folder?: string | undefined;
   timeoutMs?: number | undefined;
   run?: ProcessRunner | undefined;
-}): Promise<string | null> {
+}): Promise<ProductCarries> {
   const failed = (
     reason: UpdateErrorReason,
     extra: Readonly<Record<string, string | number | boolean>> = {},
@@ -300,7 +313,14 @@ export async function requireSelfCheck(input: {
   if (input.folder !== undefined && !report.folder) throw failed("folder");
   if (input.folder !== undefined && report.launchpad?.probe !== "ok")
     throw failed("launchpad");
-  return typeof report.templateRevision === "string"
-    ? report.templateRevision
-    : null;
+  return Object.freeze({
+    templateRevision:
+      typeof report.templateRevision === "string"
+        ? report.templateRevision
+        : null,
+    bun:
+      typeof report.bun === "string" && /^\d+\.\d+\.\d+$/.test(report.bun)
+        ? report.bun
+        : null,
+  });
 }

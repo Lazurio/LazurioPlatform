@@ -140,10 +140,9 @@ preparing is **the frozen install (`bun --no-env-file install --frozen-lockfile`
 beside that package**, under the same install authority, custody and guarded process
 as a declared preparation. There is **no prepare script and no check script**. No owner
 is searched among the ancestors: a lockfile of the module or Organization above the
-package is never the application's. A package that names no `packageManager` installs
-and runs with the user's Bun (`~/.local/bin/bun`), whichever version it is; one
-that pins `bun@x.y.z` still requires exactly that Bun, and any other `packageManager`
-is refused. **A package that declares nothing to install** (F25 addendum of 2026-10-07,
+package is never the application's. A package installs and runs with the Environment's
+Bun (`~/.local/bin/bun`), whichever version it pins (0267); a `packageManager` that is
+not an exact Bun is refused. **A package that declares nothing to install** (F25 addendum of 2026-10-07,
 issue #253: no dependency of any kind and no setting for one, no `workspaces`, no
 script `bun install` runs for the package itself) has no lockfile and no install, under
 either preparation: Bun keeps no lockfile for it, so none is required, nothing runs and
@@ -259,10 +258,7 @@ This intermediate boundary is not completion of either candidate's full module j
 The development `launchpad` command can now opt into local application execution with
 both `--organization-directory` and `--bun-executable`. Without the explicit executable,
 discovery remains read-only. It does not download a toolchain or select one from PATH.
-A package that pins another exact Bun version (`packageManager`) runs that version,
-resolved as the App's runtime from the runtime cache of the account's HOME or fetched
-there with the executable as Bun's installer (decision F62); a package that pins none
-uses the executable as it is (F25). Only HOME, PATH and optional
+A package runs with that executable, whichever Bun it pins (0267). Only HOME, PATH and optional
 TMPDIR enter the selected process environment; module scripts still run as the local
 account and can access its files, so this is not a sandbox or provider permission check.
 
@@ -956,81 +952,6 @@ changed script/hook, failed executable, changed scope and owned shutdown. Author
 is deliberately an invented test adapter, not live provider evidence. Real discovery,
 server locator/transport integration, toolchain policy, Linux/Windows lifecycle
 qualification and installed CLI/Launchpad acceptance remain incomplete.
-
-## GitHub repository observation for the authorization adapter
-
-`src/providers/github-repository.ts` performs a fixed read-only GraphQL query through
-an explicitly selected GitHub CLI executable and the caller's existing credential
-context. Viewer node ID and exact repository facts come from the same response.
-The expected viewer ID must come from the selected user context, not a profile
-or repository name. Wrong viewer/repository, partial GraphQL errors, malformed
-fields, warnings, timeout and oversized output never produce positive evidence.
-Successful observations carry request start/completion times; they are not cached.
-
-The adapter returns the repository's node ID, canonical name, reported permission
-(including null), archived and disabled state. These facts do not grant app execution,
-publication or local filesystem custody. The caller must bind them to the existing
-Organization/module contract and actual operation, and recheck at the operation
-boundary. Missing or inaccessible repository is not proof of nonexistence. No new
-roster, IAM, credential store or provider binding model is introduced.
-
-The observation additionally reads repository `databaseId` and the owner's type,
-node ID, login and Organization `databaseId`. `compareGitHubBindings` compares these
-with the existing verified `organizationForgeBinding` / `repositoryForgeBinding`
-wire fields of the Organization manifest's schema, first inspected in the Root's
-`lazurio/lazurio.organization.v1.schema.json` at the same clean legacy commit cited
-below. The adapter copies no schema source. Since 2026-11-01 this repository is the
-contract's authority: the [organization contract](organization-contract.md), its
-readers and its JSON Schema `src/organizations/lazurio.organization.v1.schema.json`,
-whose `organizationForgeBinding` and `repositoryForgeBinding` definitions state these
-wire fields. Both stable decimal IDs and current locators must agree; unverified
-bindings, user-owned repositories, replacement IDs, renamed/transferred locators and
-missing identities do not match.
-Case-only locator differences are accepted. This reads no local manifest and grants
-no permission: filesystem custody, manifest integrity and operation policy remain
-separate. It neither upgrades unverified records nor rewrites a manifest after rename.
-
-GraphQL `databaseId` values are accepted only as positive safe-integer numbers and
-converted exactly to decimal strings. Null means unavailable, not a guessed ID;
-unsafe numbers are refused rather than rounded. This cannot qualify every possible
-20-digit manifest ID. The inspected API does not offer Repository `fullDatabaseId`;
-no unsupported field or lossy numeric fallback is used. A future broader ID transport
-must preserve exact values and be separately verified. Node IDs remain separate
-from database IDs and are never decoded to fabricate the latter.
-
-Credential values remain inside the selected `gh` process context and are never
-returned or logged by this adapter. Supply an explicit data-only environment
-snapshot; Bun's accessor-backed `process.env` is deliberately not accepted directly.
-Only existing credential/configuration and essential OS location variables are
-forwarded. Proxy/debug/host overrides are omitted, prompting and update notifications
-disabled, output limited to 64 KiB and execution bounded. Errors are reason-only;
-raw stderr and provider payloads are not emitted. The trusted caller still verifies
-the executable and credential custody. This is an optional connected-operation
-dependency, not a Bun/Node/gh requirement for offline Folder generation.
-
-References: [GitHub CLI API](https://cli.github.com/manual/gh_api) and
-[credential/environment behavior](https://cli.github.com/manual/gh_help_environment).
-Existing provider behavior was inspected in `lazurio/core/github-provider-lib.mjs`
-at legacy commit `afa1c19fab473be6ee38094e5db769b6b0722e51` (clean); no legacy source
-was copied or relicensed. The new adapter intentionally exposes a fixed observation,
-not arbitrary provider commands.
-
-Native Mac-host evidence: `gh` 2.97.0 and the new source adapter successfully queried
-the public Platform repository with the existing configured identity and rejected
-an intentionally different expected viewer ID. No identity switch or remote mutation
-was performed. Synthetic compiled transport tests cover fixed argv, filtered host/
-debug/proxy environment, warnings, oversized output and timeout; parser tests cover
-partial/malformed data and identity mismatch. This is not live revocation, private
-Organization authorization, app permission, token-custody qualification, or installed
-Linux/Windows evidence. The lifecycle's production authorization adapter still needs
-the Organization manifest/local-repository binding and operation policy.
-
-The extended query and comparison were also exercised read-only against the public
-Platform repository on the Mac host: observed Organization/repository decimal IDs
-matched the selected expected values, while a deliberately wrong expected repository
-ID failed. This is not a real transfer/recreation or local-manifest custody test.
-Synthetic tests cover both ID mismatches, locator changes, unverified bindings,
-user-owned repositories and missing/unsafe numeric IDs.
 
 ## App runtime declaration
 

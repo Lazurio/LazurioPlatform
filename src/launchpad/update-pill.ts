@@ -5,8 +5,8 @@ import type { Activation, Activator } from "../update/launchpad-activation";
 import {
   type CheckResult,
   checkForUpdate,
+  convergeCurrent,
   readStatus,
-  refreshCurrentFolder,
   type UpdateEnvironment,
   type UpdateStatus,
 } from "../update/update";
@@ -334,12 +334,16 @@ export function createUpdatePill(input: {
       if (checked.kind === "up-to-date") {
         // As `lazurio update` that finds nothing newer: a Folder an older
         // template revision rendered is refreshed, and its outcome stays
-        // with agents (`lazurio update status`, `lazurio doctor`).
-        await refreshCurrentFolder(environment);
+        // with agents (`lazurio update status`, `lazurio doctor`); a Bun
+        // older than the release's is moved.
+        const converged = await convergeCurrent(environment);
         return Object.freeze({
           part: "product",
           result: "current",
           version: checked.running,
+          ...("environmentBun" in converged && converged.environmentBun
+            ? { bun: converged.environmentBun }
+            : {}),
         });
       }
       let applied = await apply(checked.latest);

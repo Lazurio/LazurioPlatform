@@ -80,7 +80,7 @@ release that publishes every platform at once.
   There is no second updater, no worker entrypoint and no installer logic
   outside the product. Since root decision 0212 point 3 the plain command also
   brings the content and the builds up to date before it updates Lazurio itself
-  ([One `lazurio update`](#one-lazurio-update-content-tools-builds-and-lazurio-itself)); each
+  ([One `lazurio update`](#one-lazurio-update-content-builds-and-lazurio-itself)); each
   part keeps its own core, lock and outcome.
 - **The user owns the version.** The user of the Environment runs
   `lazurio update`, on a hosted Machine as on their own computer. A provider's pin
@@ -910,7 +910,7 @@ if the new release is unhealthy, which its Recovery mode (`503` on the health
 socket) makes the correct decision. From the first mutating command the new
 release runs, the migration removes all of it.
 
-## One `lazurio update`: content, tools, builds and Lazurio itself
+## One `lazurio update`: content, builds and Lazurio itself
 
 Root decision 0212 point 3 (Matěj, 2026-10-24; [F9's second amendment of
 2026-10-24](decisions.md#second-amendment-of-2026-10-24-one-lazurio-update-composes-content-builds-and-lazurio-itself)).
@@ -925,60 +925,18 @@ Aktualizovat button runs it by hand. One composition (`updateEverything` in
    When another content operation holds the Folder's lock (the hourly round, an
    installation) it asks again every 2 seconds for up to 2 minutes, then answers
    `content-busy`.
-2. **Tools**: the Bun each app pins (`packageManager: bun@x.y.z`, decision F62, root
-   decision 0171 addendum of 2026-10-24; plan DEV-6682), before any build, so a build
-   never waits for it. The pins are those of every app the module checkouts the content
-   part fast-forwarded in this run declare, read from the commits it brought, each pin
-   once (`runtimePins` in the module core). Each is made available with the resolver a
-   start uses (`prewarmModuleRuntimes` with the module core's `resolveBun`): the user's
-   Bun when it is that version, the runtime cache, or a verified fetch into it. One pin
-   at a time:
-   - a pin there already, the user's own Bun included, is `cached`, and nothing is
-     fetched; a fetched one is `fetched`;
-   - **offline**: the first `runtime-unavailable` (the registry did not answer) ends the
-     fetches for the run. That pin is `refused` with that reason. Every pin after it is
-     only looked up without the network: `cached` when the user's Bun or the cache has it,
-     otherwise `not-fetched` with the same reason, never tried. That one answer about the
-     network, and no other refusal, holds for the builds of the same run (below), in
-     memory and never for the next run;
-   - every other refusal is `refused` with the reason a start would give
-     (`runtime-version-unknown`, `runtime-disk-full`, `runtime-unsupported-platform`,
-     `operation-failed`), and the pre-warm goes on. `runtime-integrity-failed`, a
-     download that did not verify or a program that reports another version, is also
-     `warning: true`: it was discarded, never used;
-   - the pre-warm never fails the update: its items are findings, and the exit status
-     stays the product's. A pin that cannot be read (a moved app's package.json missing,
-     unreadable or pinning something other than an exact Bun, or a moved module the
-     catalog does not declare) makes the part one `failed` item, after the pins that were
-     read are pre-warmed; only a package that pins nothing adds nothing.
-
-   When nothing moved, nothing is read. Apps whose checkout this run did not move are not
-   pre-warmed, even those with a build state whose pin is not cached: a pin changes only
-   with a commit, and this run's commits are those the content brought; the build of any
-   other app resolves its own pin first through the same resolver (F62 point 6), and an
-   app whose build is current needs no Bun of its own until it starts its own server.
-   Pre-warming every opened app's pin would fetch about 70 MB per version nothing in this
-   run asked for.
-3. **Builds.** Every built app with a build state (someone opened it once) whose checkout
+2. **Builds.** Every built app with a build state (someone opened it once) whose checkout
    moved past its build is built in the foreground and swapped in where it runs (decision
    F58's refresh, `refreshBuilt` in the module core). A commit whose last build failed is
-   not built again here (an explicit `lazurio module build` does that), unless what failed
-   may pass by itself: its pinned Bun could not be fetched (`runtime-unavailable`,
-   `runtime-disk-full`, F62 point 7). An app nobody opened gets no first build: its first
-   Open builds it. After the tools part found the registry not answering, a build whose
-   pinned Bun is neither the user's nor in the cache refuses at once with
-   `runtime-unavailable` (a local lookup, no second attempt at the registry) and the next
-   run builds it; a person's start, Open or build outside the run still asks the
-   registry. Where the Launchpad runs its apps in its own session
+   not built again here (an explicit `lazurio module build` does that). An app nobody
+   opened gets no first build: its first Open builds it. Where the Launchpad runs its apps in its own session
    (no user service manager), that Launchpad owns their dependency trees until it ends, so the CLI leaves
    their builds to it: its build watcher builds and swaps what the content brought within
-   seconds, or at its next start, and finds the Bun the CLI's tools part fetched in the
-   runtime cache they share (a build that starts while that fetch is under way waits for
-   it under the version's exclusion, F62 point 3).
-4. **Lazurio itself**, as the rest of this document describes, last.
+   seconds, or at its next start.
+3. **Lazurio itself**, as the rest of this document describes, last, then
+   [the Environment's Bun](#the-environments-bun).
 
-**Why this order.** Content, tools and builds change nothing that runs until a build swaps
-(a fetched Bun is a new directory of the runtime cache), and a swap refuses no connection
+**Why this order.** Content and builds change nothing that runs until a build swaps, and a swap refuses no connection
 (F58); the product's activation restarts the Launchpad. Run
 last, a restart never interrupts the other parts, and in the Launchpad the job has done
 everything else before it goes down with the restart. A new Lazurio that would build
@@ -991,7 +949,7 @@ is updated when GitHub refuses a repository.
 
 **The answer.** With `--json`, the product's own answer as before (`updated`,
 `up-to-date` or `error`, with every key this document names) gains `items`, one per
-repository, pinned Bun, built app and the product, in the order the parts gave them:
+repository, built app and the product, in the order the parts gave them:
 
 ```json
 {"kind":"up-to-date","running":"0.1.12","latest":"0.1.12","folderRefresh":null,
@@ -1000,7 +958,6 @@ repository, pinned Bun, built app and the product, in the order the parts gave t
   {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"workspace/site","kind":"module","branch":"main","repository":"Alpha/site","result":"fast-forwarded","from":"…","to":"…","at":"…"},
   {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"mission-control/db","kind":"data","branch":"v3","repository":"Alpha/mission-control-data","parent":"mission-control","result":"current","to":"…","at":"…"},
   {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"workspace/Beta_GEN3/notes","kind":"module","branch":"main","repository":"Beta/notes","home":"Beta","module":"notes","result":"current","to":"…","at":"…"},
-  {"part":"tools","packageManager":"bun@1.4.3","result":"fetched"},
   {"part":"build","organization":"alpha","module":"site","app":"app/package.json","result":"built","commit":"…"},
   {"part":"product","result":"current","version":"0.1.12"}]}
 ```
@@ -1025,19 +982,14 @@ item of the Organization's own Module has neither `home` nor `module`, and a rea
 does not know them reads the item as before. Nová karta's update view shows a row's
 repositories as its name's tooltip, never as its name. Each step of a repository under way carries
 the same fields. The part as a whole: `{"part":"content","result":"not-run","reason"}` with `folder-unreadable`,
-`not-for-this-environment`, `content-busy` or `not-installed`. A tools item is a pinned
-Bun by its pin (`packageManager`): `cached`, `fetched`, `refused` with its reason (and
-`warning: true` for `runtime-integrity-failed`) or `not-fetched` with
-`runtime-unavailable`. A
+`not-for-this-environment`, `content-busy` or `not-installed`. A
 build item is `built`, `current` or `failed` with the build's own reason; what runs stays
 as it was. The product item is `current`, `updated` (`from`, `to`), `started` (the
 Launchpad's run, below), `failed` with its code, or `not-run`. A part that threw is
 `{"part","result":"failed","reason":"operation-failed"}`. Without `--json` the lines of a
-repository that moved or is left as it is, a summary of the content, a line per pinned
-Bun fetched or not (a warning first for one that did not verify; nothing for one that was
-there already), a line per app built or not built, then the product's own lines as before. The exit status is the product's,
-as before: a blocked checkout, a pinned Bun that could not be had or a failed build is a
-finding in its item, never a failed command. Content, tools and builds need the Folder (`--folder`, the supervised unit's, or in a
+repository that moved or is left as it is, a summary of the content, a line per app built or not built, then the product's own lines as before. The exit status is the product's,
+as before: a blocked checkout, a Bun that could not be moved or a failed build is a
+finding in its item, never a failed command. Content and builds need the Folder (`--folder`, the supervised unit's, or in a
 Remote Environment the declared operator's); without one only Lazurio is updated and its
 answer is exactly as before, without `items`. `lazurio update --version <tag>` and `--check` name Lazurio only,
 as does the Launchpad's pill.
@@ -1049,10 +1001,9 @@ local token, or the gateway's session and the same origin for a write), and answ
 with `joined: true`, so a second click joins it. `GET /api/update/everything` answers the
 newest run, `{kind, job: {id, state: "running" | "succeeded", lines} | null}`, where each
 line is an item's step while under way (`checking`, `fetching` and `fast-forwarding` with
-the commit it moves to, a pin's `fetching` while its Bun is made available, `building`
+the commit it moves to, `building`
 with its commit, Lazurio's `checking`) and then its answer. Its content part is the
-Launchpad's own synchronization, its tools part pre-warms with the Launchpad's own
-resolver, whose fetches its builds share, its builds are swapped in by the Launchpad at
+Launchpad's own synchronization, its builds are swapped in by the Launchpad at
 once, and Lazurio is updated through the pill's own action, which
 starts `lazurio update --version` in the unit that outlives the restart it causes
 (`result: "started"`), and which refreshes the Folder after the switch. When the check
@@ -1071,6 +1022,36 @@ hour and at the Open of one module ([content synchronization](content-sync.md#wh
 never check, download or activate a product version: that stays this explicit command.
 The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 2026-09-28);
 `lazurio update` takes Lazurio above it (root decision 0212 point 5).
+
+### The Environment's Bun
+
+After a successful run, also one that found nothing newer, and still under the update
+lock, `lazurio update` brings the Environment's one Bun to the version the active release
+carries, without asking (root decision 0267; `src/tools/environment-bun.ts`). An executable
+carries the Bun it was compiled with; a new one says which in its self-check (`bun`), and
+the version that ran the update installs it. The Launchpad's update does the same. On Linux
+only, and never by a qualification build.
+
+- **How.** Bun's official installer (`https://bun.sh/install`) for exactly that version,
+  with a private directory beside the target as its home. The program must report the
+  version before it is renamed over `~/.local/bin/bun` in one step, or over
+  `~/.bun/bin/bun` when the standard path leads there.
+- **Never down.** The same or a newer Bun stays. A missing one and one that does not run are
+  installed; one that does not answer in 30 seconds is left alone.
+- **A failure is a finding.** The update stays successful, the Bun that was there stays and
+  the next run tries again. `--json` carries it in `environmentBun`: `current`, `updated`
+  (`from`), `installed`, or `failed` with `wanted`, the `version` that runs (or null) and
+  the reason `not-answering`, `install-failed` or `not-placed`. The product item carries
+  the same in `bun`; Nová karta shows a line only when it moved or failed.
+- **The Apps move by themselves**, at the Launchpad's next sweep (at its start and every
+  5 minutes) or their next start. The version is part of a build's key, so an app that runs
+  its build is built and swapped as after a new commit, and one that does not build keeps
+  the previous build and says so. An app that runs its development script is restarted once
+  its process is on a Bun that was replaced.
+- **The first time.** The update that brings the first release with this step is run by the
+  release before it, so Bun moves at the next `lazurio update`.
+- **The former cache.** `~/.local/share/lazurio/runtimes/bun` and `bun.locks`, where Lazurio
+  kept a version per App (F62), are removed once no process runs from them. Nothing else is.
 
 ## Surfaces
 
@@ -1109,7 +1090,8 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   (`apps/web/src/screens/settings/LazurioVersion.tsx`), by the same rules, words and
   memory. There it also says what the card keeps silent: the running version, whether it is
   the newest and when that was last checked. While the update restarts the Launchpad, its
-  silence is not said to be a failure for two minutes, neither there nor in the rows around.
+  silence is not said to be a failure for two minutes, neither there nor in the rows around,
+  whichever of them meets it first. Once the update is over, all of them are read again.
   Chat's left panel announces the version and leads there (`updateTo` of the shell's document,
   [F36](decisions.md#f36-addendum-of-2026-12-29-chats-panel-announces-a-newer-lazurio)).
   A run in flight is "downloading" only while
@@ -1122,7 +1104,7 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   when a newer release is already known. A run whose version is unknown counts as
   downloading while a newer release is known. Nothing about the Folder's refresh is ever shown
   ([below](#the-folders-refresh)).
-- **CLI.** `lazurio update` (everything, [above](#one-lazurio-update-content-tools-builds-and-lazurio-itself)), `--check`, `--version <tag>`, `update status
+- **CLI.** `lazurio update` (everything, [above](#one-lazurio-update-content-builds-and-lazurio-itself)), `--check`, `--version <tag>`, `update status
   [--json]`, `--folder <Folder>` on `update` and `update status`,
   `lazurio install [--verify-release <directory>] [--service
   systemd-user]` (from a newer executable over an existing installation: the offline
