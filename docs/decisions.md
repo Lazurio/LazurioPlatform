@@ -26243,7 +26243,9 @@ of worktrees").
    it open or names it in its command; a user unit, timer or crontab line that names it; a Git lock;
    a document or video outside a code checkout; another file system mounted inside; and anything
    that could not be read or that Git did not answer. A unit, their folder or a crontab that cannot
-   be read keeps every task, because nobody knows what it refers to; no crontab is an answer. A symbolic link is never followed. When GitHub
+   be read keeps every task, because nobody knows what it refers to; no crontab is an answer. A symbolic link in a task is never followed. Among the
+   units a linked unit or drop-in folder is read as systemd reads it, and where the link leads counts
+   as a reference. When GitHub
    does not answer, nothing counts as merged. Looking at a copy takes no optional Git lock, so it
    does not count as work.
 5. **`--existing`** measures the worktrees in the Organizations' `.worktrees/` by the same rules, to

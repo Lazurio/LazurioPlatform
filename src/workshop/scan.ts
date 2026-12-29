@@ -1,6 +1,13 @@
 import type { Dirent } from "node:fs";
-import { lstat, readdir, readFile, readlink, realpath } from "node:fs/promises";
-import { join } from "node:path";
+import {
+  lstat,
+  readdir,
+  readFile,
+  readlink,
+  realpath,
+  stat,
+} from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { ask, git, line, type WorkshopRun } from "./git";
 import {
   type CheckoutFacts,
@@ -296,10 +303,11 @@ export async function startTexts(
   const units = join(home, ".config", "systemd", "user");
   const texts: StartText[] = [];
   const unread: string[] = [];
-  const pending = [""];
+  const pending = [{ at: "", linked: false }];
   for (;;) {
-    const at = pending.pop();
-    if (at === undefined) break;
+    const next = pending.pop();
+    if (next === undefined) break;
+    const { at, linked } = next;
     let entries: Dirent[];
     try {
       entries = await readdir(join(units, at), { withFileTypes: true });
@@ -310,14 +318,36 @@ export async function startTexts(
     for (const entry of entries) {
       const name = join(at, entry.name);
       if (entry.isDirectory()) {
-        pending.push(name);
+        // systemd looks one level into such a folder, so a linked one never
+        // leads through the rest of the disk.
+        if (!linked) pending.push({ at: name, linked });
         continue;
+      }
+      if (entry.isSymbolicLink()) {
+        // Where a link leads is a reference too: a unit that is itself a file
+        // in a task (`systemctl --user link`) need not name its own place.
+        const path = join(units, name);
+        try {
+          const to = resolve(dirname(path), await readlink(path));
+          texts.push({ name, text: to });
+          texts.push({ name, text: await realpath(path) });
+          if ((await stat(path)).isDirectory()) {
+            // The folders systemd loads through a link; it ignores others.
+            if (!linked && /\.(d|wants|requires|upholds)$/.test(name))
+              pending.push({ at: name, linked: true });
+            continue;
+          }
+        } catch (error) {
+          // A link to what is gone starts nothing.
+          if (!isAbsent(error)) unread.push(name);
+          continue;
+        }
       }
       if (!/\.(service|timer|path|socket|mount|conf)$/.test(name)) continue;
       try {
         texts.push({ name, text: await readFile(join(units, name), "utf8") });
       } catch (error) {
-        // A link to a unit that is gone starts nothing.
+        // It went away while it was being read.
         if (!isAbsent(error)) unread.push(name);
       }
     }
@@ -382,10 +412,13 @@ export async function taskFacts(
           .map((one) => one.process),
       ),
     ].sort(),
-    references: starts.texts
-      .filter(({ text }) => names(text, directory) || names(text, real))
-      .map((one) => one.name)
-      .sort(),
+    references: [
+      ...new Set(
+        starts.texts
+          .filter(({ text }) => names(text, directory) || names(text, real))
+          .map((one) => one.name),
+      ),
+    ].sort(),
     referencesUnread: starts.unread.length > 0,
     mounted: walked.mounted,
     unread: walked.unread,

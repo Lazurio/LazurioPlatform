@@ -483,6 +483,45 @@ test("an ignored file counts as lost and is not merged; what an installation mak
   });
 });
 
+test("a linked drop-in folder and a unit linked from a task are references", async () => {
+  const w = await world();
+  for (const task of ["dropin", "unit", "free"]) await w.create(task);
+  const units = join(w.home, ".config", "systemd", "user");
+  const elsewhere = join(w.home, "dotfiles", "x.service.d");
+  await mkdir(units, { recursive: true });
+  await mkdir(elsewhere, { recursive: true });
+  await writeFile(
+    join(elsewhere, "local.conf"),
+    "[Service]\nWorkingDirectory=%h/Lazurio/workshop/dropin\n",
+  );
+  await symlink(elsewhere, join(units, "x.service.d"));
+  // Its text says nothing about where it lies.
+  await writeFile(join(w.workshop, "unit", "y.service"), "[Service]\n");
+  await symlink(
+    join(w.workshop, "unit", "y.service"),
+    join(units, "y.service"),
+  );
+  // Round in a circle, and a folder systemd does not load.
+  await symlink(units, join(units, "loop.service.d"));
+  await symlink(w.home, join(units, "home"));
+  const tasks = await w.status(later());
+  const reference = { kind: "keep", reasons: ["reference"] };
+  expect(tasks.get("dropin")?.verdict).toEqual(reference);
+  expect(tasks.get("dropin")?.facts.references).toContain(
+    "x.service.d/local.conf",
+  );
+  expect(tasks.get("unit")?.verdict).toEqual(reference);
+  expect(tasks.get("free")?.verdict).toMatchObject({ kind: "would-delete" });
+  if (process.getuid?.() === 0) return;
+  await chmod(elsewhere, 0o000);
+  const unread = await w.status(later());
+  await chmod(elsewhere, 0o700);
+  expect(unread.get("free")?.verdict).toEqual({
+    kind: "keep",
+    reasons: ["reference-unknown"],
+  });
+});
+
 test("units or a crontab that cannot be read keep every task; none at all is an answer", async () => {
   const w = await world();
   await w.create("a");
