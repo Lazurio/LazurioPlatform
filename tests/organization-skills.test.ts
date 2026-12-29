@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { rm } from "node:fs/promises";
+import { chmod, rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   runOrganizationSkillsCommand,
@@ -66,7 +66,7 @@ posixTest(
           "offers: Any offer or price",
           "  organizations/alpha_GEN3/.agents/skills/offers/SKILL.md",
           "",
-          "1 more skill in organizations/alpha_GEN3/.agents/skills could not be read.",
+          "1 more skill in organizations/alpha_GEN3/.agents/skills could not be read, so this list is incomplete. Look through that directory yourself.",
         ].join("\n"),
       );
       expect(JSON.parse((await run(["alpha", "--json"], folder)).text)).toEqual(
@@ -85,6 +85,50 @@ posixTest(
       );
       expect((await run(["beta"], folder)).text).toBe(
         "beta has no skills to read.",
+      );
+    });
+  },
+);
+
+posixTest.skipIf(process.getuid?.() === 0)(
+  "a skill or a skills directory that cannot be read is never an empty list",
+  async () => {
+    await folderFixture(async (folder) => {
+      const alpha = join(folder, "organizations/alpha_GEN3");
+      const root = join(alpha, ".agents/skills");
+      await skill(alpha, "closed", document("closed", "Any offer."));
+      // What the skills share is still no skill.
+      await mkdir(join(root, "shared"));
+      const within = async (path: string, mode: number, back: number) => {
+        await chmod(path, mode);
+        try {
+          return await run(["alpha"], folder);
+        } finally {
+          await chmod(path, back);
+        }
+      };
+      const one = await within(join(root, "closed"), 0o000, 0o755);
+      expect([one.code, one.result.skills, one.result.unread]).toEqual([
+        0,
+        [],
+        1,
+      ]);
+      expect(one.text).toBe(
+        "No skill of alpha could be read.\n1 skill in organizations/alpha_GEN3/.agents/skills could not be read, so this list is incomplete. Look through that directory yourself.",
+      );
+      // Its names cannot be read, with or without the right to enter it.
+      for (const mode of [0o000, 0o300]) {
+        const none = await within(root, mode, 0o755);
+        expect([none.code, none.result.reason]).toEqual([
+          1,
+          "skills-unreadable",
+        ]);
+        expect(none.text).toContain("Look through that directory yourself.");
+      }
+      const names = await within(root, 0o400, 0o755);
+      expect([names.code, names.result.unread]).toEqual([0, 2]);
+      expect((await run(["alpha"], folder)).text).toContain(
+        "closed: Any offer.",
       );
     });
   },

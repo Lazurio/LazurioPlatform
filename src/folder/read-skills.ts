@@ -87,9 +87,10 @@ async function present(home: string, inside: string): Promise<boolean> {
 }
 
 /** The names a home's skills may have, in order: the first ones within the
- * bound, which are all that is ever read, and how many are over it. */
+ * bound, which are all that is ever read, and how many are over it. `listed` is
+ * false where the directory is there and its names could not be read. */
 async function namesOf(home: string) {
-  const none = { names: [], over: 0 };
+  const none = { names: [], over: 0, listed: true };
   try {
     if (!(await present(home, directory))) return none;
     const names = (await readdir(join(home, directory)))
@@ -98,9 +99,10 @@ async function namesOf(home: string) {
     return {
       names: names.slice(0, skillsMax),
       over: Math.max(0, names.length - skillsMax),
+      listed: true,
     };
   } catch {
-    return none;
+    return { ...none, listed: false };
   }
 }
 
@@ -128,21 +130,32 @@ async function readSkill(home: string, id: string) {
 }
 
 /** The skills of a home by name, and how many more there are that cannot be
- * read or are over the bound. */
-export async function readSkills(
-  home: string,
-): Promise<Readonly<{ skills: readonly Skill[]; unread: number }>> {
-  const { names, over } = await namesOf(home);
+ * read or are over the bound. `listed: false` says that nothing is known: the
+ * directory is there, but its names could not be read. */
+export async function readSkills(home: string): Promise<
+  Readonly<{
+    skills: readonly Skill[];
+    unread: number;
+    listed: boolean;
+  }>
+> {
+  const { names, over, listed } = await namesOf(home);
   const skills: Skill[] = [];
   let unread = over;
   // One after another: a Folder has many homes, all read at once.
   for (const id of names) {
-    // What holds no document is no skill, such as files the skills share.
-    const document = await lstat(join(home, pathOf(id))).catch(() => null);
-    if (document === null) continue;
+    // What holds no document is no skill, such as files the skills share. One
+    // that cannot be looked at may be a skill, so it counts as unread.
+    try {
+      await lstat(join(home, pathOf(id)));
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      if (code !== "ENOENT" && code !== "ENOTDIR") unread += 1;
+      continue;
+    }
     const read = await readSkill(home, id);
     if (read === null) unread += 1;
     else skills.push(read.skill);
   }
-  return { skills, unread };
+  return { skills, unread, listed };
 }

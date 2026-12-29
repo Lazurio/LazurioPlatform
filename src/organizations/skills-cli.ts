@@ -24,11 +24,12 @@ export const skillsHelp = `organization skills [<Organization>] [--folder <absol
   harness loads none of them from there, and then reads in full every skill
   that fits the task or a part of it. The Organization is named by its slug or
   directory name; without a name it is the only one in the Folder. A skill
-  that cannot be read is counted. A checkout GitHub refused at its last read
+  that cannot be read is counted, and a skills directory that cannot be read
+  is an error, never an empty list. A checkout GitHub refused at its last read
   lists nothing. Reads only; nothing is written, fetched or started. Same
   Folder as organization list.
 Exit status: 0 listed, 2 usage, unknown or unnamed Organization or no Folder
-known, 1 the Folder could not be read or the Organization is not readable here.`;
+known, 1 the Folder, the Organization or its skills could not be read here.`;
 
 export class SkillsUsageError extends Error {}
 
@@ -50,12 +51,14 @@ function skillLines(
     unread === 0
       ? []
       : [
-          `${unread} more ${unread === 1 ? "skill" : "skills"} in ${shown(root)}/.agents/skills could not be read.`,
+          `${unread}${skills.length === 0 ? "" : " more"} ${unread === 1 ? "skill" : "skills"} in ${shown(root)}/.agents/skills could not be read, so this list is incomplete. Look through that directory yourself.`,
         ];
   if (skills.length === 0)
-    return [`${shown(organization)} has no skills to read.`, ...left].join(
-      "\n",
-    );
+    return left.length === 0
+      ? `${shown(organization)} has no skills to read.`
+      : [`No skill of ${shown(organization)} could be read.`, ...left].join(
+          "\n",
+        );
   return [
     `Skills of ${shown(organization)}. ${advice}`,
     ...skills.map(
@@ -187,7 +190,14 @@ export async function runOrganizationSkillsCommand(
       `GitHub refused ${shown(organization)} at its last read, so its copy here is not used.`,
       { organization },
     );
-  const { skills, unread } = await readSkills(join(folder, root));
+  const { skills, unread, listed } = await readSkills(join(folder, root));
+  if (!listed)
+    return blocked(
+      1,
+      "skills-unreadable",
+      `The skills of ${shown(organization)} could not be listed: ${shown(root)}/.agents/skills could not be read. Look through that directory yourself.`,
+      { organization },
+    );
   return done(
     0,
     {
