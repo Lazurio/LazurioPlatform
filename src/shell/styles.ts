@@ -189,9 +189,11 @@ ${identityCss}
 .gear:hover { background: var(--shell-hover); }
 .gear[aria-current="page"] { background: var(--shell-selected); }
 /* Lazurio Bots beside the new Chat: the product's name in place of the
-   switch, its mark level with the picker's glyph below. */
-.head > lazurio-product { margin-inline: var(--lz-space-8); }
-@media (pointer: coarse) { .head > lazurio-product { --product-height: 2.75rem; } }
+   switch, its mark in line with the picker's glyph below. The host sets the
+   column's head at the very top of the window, so the name brings its own
+   room and stands as high as Chat's does. */
+.head > lazurio-product { margin: var(--lz-space-12) var(--lz-space-8) 0; }
+@media (pointer: coarse) { .head > lazurio-product { --product-height: 2.75rem; margin-block-start: var(--lz-space-4); } }
 nav.switch { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; padding: 3px; border-radius: var(--lz-radius-md); background: var(--shell-control); }
 .tab { display: flex; min-width: 0; flex-direction: column; align-items: center; gap: 2px; padding: 6px 2px 5px; border-radius: calc(var(--lz-radius-md) - 2px); color: var(--shell-ink-muted); font-size: 11px; font-weight: 550; line-height: normal; text-decoration: none; }
 /* A label wider than its third of the column ends in "…" instead of
