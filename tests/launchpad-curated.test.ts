@@ -32,6 +32,7 @@ type Json = Record<string, unknown>;
 async function session(
   tools: Parameters<typeof fakeLoginTools>[1] = ["gh", "composio", "wacli"],
   fetcher?: InstallFetch,
+  architecture = () => "x64",
 ) {
   const parent = await realpath(
     await mkdtemp(join(tmpdir(), "launchpad-curated-")),
@@ -55,7 +56,9 @@ async function session(
     { path, home, xdg: {}, platform: process.platform, run: runTool },
     {
       ...(fetcher ? { fetch: fetcher } : {}),
-      arch: "x64",
+      get arch() {
+        return architecture();
+      },
       login: { firstChallengeMs: 5_000, probeIntervalMs: 50, machine: "vm-01" },
     },
   );
@@ -680,24 +683,24 @@ test("install: a working tool is already installed; a missing one comes from the
   }
 });
 
-// "Update" of Settings → Tools (decision F42, addendum (3)): composio's update
-// is its curated installer at Lazurio's build, the core of `lazurio tools
-// update`; a tool without a pinned build has none.
-test("upgrade: Update installs Lazurio's build of composio in place; a tool without a pinned build has none", async () => {
-  // Composio's installer as a stand-in: the requested build in place of
-  // the fake composio, which keeps its mode.
-  const installer = `#!/bin/sh
+const composioInstaller = `#!/bin/sh
 set -eu
 requested="\${COMPOSIO_INSTALL_VERSION:-}"
 [ "\${COMPOSIO_GITHUB_OWNER:-}" = "Lazurio" ] || exit 3
 printf '#!/bin/sh\\necho %s\\n' "\${requested#@composio/cli@}" > "$HOME/.local/bin/composio"
+/bin/chmod 755 "$HOME/.local/bin/composio"
 echo "Installing Composio CLI $requested"
 `;
+
+// "Update" of Settings → Tools (decision F42, addendum (3)): composio's update
+// is its curated installer at Lazurio's build, the core of `lazurio tools
+// update`; a tool without a pinned build has none.
+test("upgrade: Update installs Lazurio's build of composio in place; a tool without a pinned build has none", async () => {
   const requests: string[] = [];
   const fetcher: InstallFetch = async (url) => {
     requests.push(url);
     return url === composioBuild.installer
-      ? new Response(installer)
+      ? new Response(composioInstaller)
       : new Response("", { status: 404 });
   };
   const opened = await session(["gh", "composio"], fetcher);
@@ -771,49 +774,112 @@ echo "Installing Composio CLI $requested"
   }
 });
 
-// The Launchpad keeps its tools reading a minute (tools-reading.ts, plan
-// DEV-6656): a page that loads while an update runs reads the build before
-// it, and that reading must never be answered once the update has ended.
-test("a tools reading made while an update runs is not answered after it", async () => {
-  const installer = `#!/bin/sh
-set -eu
-requested="\${COMPOSIO_INSTALL_VERSION:-}"
-printf '#!/bin/sh\\necho %s\\n' "\${requested#@composio/cli@}" > "$HOME/.local/bin/composio"
-`;
-  let fetching = () => {};
-  const fetched = new Promise<void>((resolve) => {
-    fetching = resolve;
-  });
-  let release = () => {};
-  const released = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const fetcher: InstallFetch = async (url) => {
-    fetching();
-    await released;
-    return url === composioBuild.installer
-      ? new Response(installer)
-      : new Response("", { status: 404 });
-  };
-  const opened = await session(["gh", "composio"], fetcher);
-  try {
+for (const action of ["install", "upgrade"] as const) {
+  const tools =
+    action === "install" ? (["gh"] as const) : (["gh", "composio"] as const);
+  const route = `/api/tools/${action}`;
+  const success =
+    action === "install"
+      ? { kind: "installed", tool: "composio" }
+      : { kind: "tool-updated", tool: "composio", changed: true };
+
+  test(`${action}: only one installer per tool, and a reading made during the run expires when it ends`, async () => {
+    const fetching = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let downloads = 0;
+    const opened = await session(tools, async (url) => {
+      if (url !== composioBuild.installer)
+        return new Response("", { status: 404 });
+      if (++downloads === 1) {
+        fetching.resolve();
+        await release.promise;
+      }
+      return new Response(composioInstaller);
+    });
     // As a page loads: with the sign-ins, never fresh.
     const composio = async () =>
       (
         (await opened.json("/api/tools/status", { signIn: true })).body
           .tools as Json[]
       ).find((tool) => tool.name === "composio");
-    const updating = opened.json("/api/tools/upgrade", { tool: "composio" });
-    await fetched;
-    expect(await composio()).toMatchObject({ version: "0.3.1" });
-    release();
-    expect(await updating).toMatchObject({
-      status: 200,
-      body: { kind: "tool-updated", changed: true },
+    const running = opened.json(route, { tool: "composio" });
+    try {
+      await Promise.race([fetching.promise, running]);
+      expect(downloads).toBe(1);
+      for (const other of ["/api/tools/install", "/api/tools/upgrade"])
+        expect(await opened.json(other, { tool: "composio" })).toMatchObject({
+          status: 409,
+          body: { kind: "blocked", reason: "busy", tool: "composio" },
+        });
+      expect(
+        await opened.json("/api/tools/install", { tool: "gh" }),
+      ).toMatchObject({
+        status: 200,
+        body: { kind: "already-installed", tool: "gh" },
+      });
+      expect(downloads).toBe(1);
+      expect(await composio()).toMatchObject(
+        action === "install" ? { installed: false } : { version: "0.3.1" },
+      );
+      release.resolve();
+      expect(await running).toMatchObject({
+        status: 200,
+        body: success,
+      });
+      expect(await composio()).toMatchObject({ version: "0.4.3-lazurio.3" });
+      expect(
+        await opened.json("/api/tools/install", { tool: "composio" }),
+      ).toMatchObject({
+        status: 200,
+        body: { kind: "already-installed", tool: "composio" },
+      });
+    } finally {
+      release.resolve();
+      await opened.close();
+    }
+  });
+
+  for (const failure of ["exception", "exit"] as const) {
+    test(`${action}: retry after installer ${failure}`, async () => {
+      // The installer turns a nonzero exit into an ordinary result. Throw
+      // while selecting the build to exercise the HTTP exception path too.
+      let first = true;
+      const opened = await session(
+        tools,
+        async () => new Response(first ? "exit 1" : composioInstaller),
+        () => {
+          if (first && failure === "exception")
+            throw new Error("Cannot select the installer");
+          return "x64";
+        },
+      );
+      try {
+        const attempt = () => opened.json(route, { tool: "composio" });
+        expect(await attempt()).toMatchObject(
+          failure === "exception"
+            ? {
+                status: 400,
+                body: {
+                  error: "operation-failed",
+                  recoveryMayBeRequired: true,
+                },
+              }
+            : {
+                status: 200,
+                body: {
+                  kind:
+                    action === "install"
+                      ? "install-failed"
+                      : "tool-update-failed",
+                  tool: "composio",
+                },
+              },
+        );
+        first = false;
+        expect(await attempt()).toMatchObject({ status: 200, body: success });
+      } finally {
+        await opened.close();
+      }
     });
-    expect(await composio()).toMatchObject({ version: "0.4.3-lazurio.3" });
-  } finally {
-    release();
-    await opened.close();
   }
-});
+}
