@@ -3,7 +3,7 @@ import { type Reading, useReading, viewed } from "../settings/readings";
 import { vaultAtom } from "./vaultAtoms";
 import { type VaultWords, vaultView } from "./vaultView";
 
-/** The vault as its page and its section of Settings show it. */
+/** The vault as its section of Settings shows it. */
 export function useVault(): Reading<ReturnType<typeof vaultView>> {
   const reading = useReading(vaultAtom);
   const status = reading.state === "read" ? reading.value.model.status : null;
@@ -15,7 +15,7 @@ export function useVault(): Reading<ReturnType<typeof vaultView>> {
   );
 }
 
-function useVaultWords(items: number): VaultWords {
+export function useVaultWords(items: number): VaultWords {
   const gt = useGT();
   // The rules choose by the number; the translation has its forms already.
   const count = gt`${plural({ items }, { one: part`${{ items }} item`, other: part`${{ items }} items` })}`;
@@ -50,5 +50,20 @@ function useVaultWords(items: number): VaultWords {
     vaultRowFailed: gt`Setting up the vault did not finish.`,
     vaultRowNeedsConnection: gt`It waits for your Bitwarden.`,
     vaultRowUnavailable: gt`The vault is not available in this Environment.`,
+    vaultBitwardenAdd: gt`Open the Bitwarden extension in the Chrome Web Store and click “Add to Chrome”. In ChatGPT Desktop, do this in its browser; the extension then appears in Settings → Browser → Extensions.`,
+    vaultBitwardenStore: gt`Bitwarden in the Chrome Web Store`,
+    // The rule fills the service in itself.
+    vaultBitwardenCloud: gt`At the bottom, next to “Accessing”, choose “${{ service: "{service}" }}” and log in with your own Bitwarden account.`,
+    vaultBitwardenAddressLoading: gt`Your address is being read.`,
+    vaultBitwardenAddressSignIn: gt`You will see your address here once you sign in again.`,
+    vaultBitwardenAddressFailed: gt`Your address could not be read. Open this page again in a moment.`,
+    vaultBitwardenAccount: gt`You have no account in the vault yet. First create it above with “Complete the sign-in”.`,
+    vaultBitwardenServer: gt`At the bottom, next to “Accessing”, choose “self-hosted”. Paste this address into the “Server URL” field and click “Save”:`,
+    vaultBitwardenServerPicture: gt`Bitwarden: “Accessing” with “self-hosted” chosen, and the “Server URL” field`,
+    vaultBitwardenAddress: gt`Paste your address into the “Email address” field and click “Use single sign-on”:`,
+    vaultBitwardenEmailPicture: gt`Bitwarden: the “Email address” field and “Use single sign-on”`,
+    vaultBitwardenSignIn: gt`Sign in with Lazurio and unlock the vault with your master password.`,
+    vaultBitwardenNetwork: gt`The computer must be connected to the Organization's network.`,
+    toolsRefresh: gt`Try again`,
   };
 }

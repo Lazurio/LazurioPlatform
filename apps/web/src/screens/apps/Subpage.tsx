@@ -3,7 +3,7 @@ import { currentEnvironment } from "@lazurio/platform/shell/contract";
 import type { SettingsSectionName } from "@lazurio/platform/shell/screen-protocol";
 import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
-import { type ComponentProps, lazy, type ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { Notice } from "~/components/Notice";
 import { OwnTab } from "~/components/OwnTab";
 import { Page } from "~/components/Page";
@@ -12,8 +12,6 @@ import { AppsLink } from "./AppsLink";
 import type { AppsPage } from "./AppsScreen";
 import { shellAtom } from "./appsAtoms";
 import { focusRing } from "./look";
-
-const VaultPage = lazy(() => import("../vault/VaultPage"));
 
 /** The way up from a page inside Apps. */
 export function BackLink({
@@ -102,6 +100,11 @@ export const Preferences: AppsPage = ({ titleRef }) => {
   );
 };
 
-export const Vault: AppsPage = ({ titleRef }) => (
-  <VaultPage titleRef={titleRef} above={<Back />} />
-);
+export const Vault: AppsPage = ({ titleRef }) => {
+  const gt = useGT();
+  return (
+    <InSettings section="vault" title={gt`Vault`} titleRef={titleRef}>
+      {gt`The vault is in Settings now, under Vault.`}
+    </InSettings>
+  );
+};

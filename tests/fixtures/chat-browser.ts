@@ -13,6 +13,7 @@ import { startLaunchpad } from "../../src/launchpad/server";
 import { parseMachineContext } from "../../src/machine/context";
 import { accountDocumentPath } from "../../src/shell/account";
 import { toolsEnvironmentOf } from "../../src/tools/overview";
+import type { VaultHost } from "../../src/vault/flow";
 import { accountDocument } from "./account-document";
 import { writeOrganization } from "./catalog-folder";
 import { chromeDevToolsSocket } from "./chrome-devtools";
@@ -125,6 +126,8 @@ export async function chatBrowser(
     /** What the person's Lazurio account says they may use. */
     applications?: readonly Readonly<{ module: string }>[];
     seams?: Partial<IntegrationsSeams>;
+    /** The Environment's vault, a stand-in. */
+    vault?: VaultHost;
     /** Whether ChatGPT and Claude can be signed in here, stood in for. */
     ai?: boolean;
   }> = {},
@@ -242,7 +245,7 @@ export async function chatBrowser(
     undefined,
     undefined,
     undefined,
-    undefined,
+    options.vault,
     undefined,
     {
       executor: {
