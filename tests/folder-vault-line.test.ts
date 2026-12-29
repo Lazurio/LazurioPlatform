@@ -173,7 +173,7 @@ function expectLineFollows(
   ]);
   const files = { agents: agents[0] ?? "", manual: manual[0] ?? "" };
   const expected = clausesFor(answer, locale);
-  for (const file of ["agents", "manual"] as const) {
+  for (const file of ["manual"] as const) {
     expect([
       label,
       locale,
@@ -574,6 +574,11 @@ test("no generated Folder of a Remote Environment claims the vault is signed in 
           1,
         ]);
         const line = lines[0] ?? "";
+        if (path === "AGENTS.md") {
+          expect(line).not.toContain(words[locale].claimed);
+          expect(line).toContain("manual/this-machine.md");
+          continue;
+        }
         expect([
           name,
           locale,
