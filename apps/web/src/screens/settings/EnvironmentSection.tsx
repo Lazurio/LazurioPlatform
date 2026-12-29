@@ -241,11 +241,6 @@ function Elsewhere() {
       description: gt`Whether a newer version of Lazurio waits for this Environment.`,
       href: settingsPath("machine"),
     },
-    {
-      title: gt`Tour of Lazurio`,
-      description: gt`A walk through Lazurio, which you can start again.`,
-      href: settingsPath("start"),
-    },
     ...(here.state === "read" && here.value.environment.kind === "personal"
       ? [
           {
