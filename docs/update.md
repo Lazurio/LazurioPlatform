@@ -430,7 +430,7 @@ Lazurio 1.4.0 is installed.
 The command is /home/ana/.local/bin/lazurio.
 /home/ana/.local/bin is on your PATH.
 Next, create your Lazurio Folder and start the Launchpad:
-  lazurio folder-init --folder /home/ana/Lazurio --access local --purpose human --locale en --detail concise
+  lazurio folder-init --folder /home/ana/Lazurio --access local --locale en --detail concise
   lazurio launchpad --folder /home/ana/Lazurio
 The Folder's language and style are your choice: --locale cs and --detail technical are the alternatives.
 ```
@@ -686,7 +686,7 @@ Codex unit:
   Chrome has written everything. The extension is packed into
   `~/.local/share/lazurio-browser/extension-package` instead, where a policy that Machines
   writes finds it, and the second drop-in, `app-com.google.Chrome-.scope.d/50-lazurio.conf`,
-  is the one for that build's scope.
+  is the one for that build's scope. Only `lazurio browser build` changes the build.
 - `lazurio-browser-view.service`: the users' view (F39), this base's `<selector>
   browser serve --port <entry.browser.listen_port> --origin
   <entry.browser.external_origin>`, a long-running service with `Restart=always`.
@@ -705,7 +705,10 @@ still runs another installation ([F47](decisions.md#f47--nová-karta-one-shell-e
 `environmentBrowser`: `{"state":"enabled"}`, `{"state":"skipped-not-hosted"}`,
 `{"state":"skipped-not-declared"}` (no `entry.browser`; nothing is written or stopped),
 `{"state":"foreign-unit","unit","next"}` or `{"state":"failed","step","next"}`; never a
-reason to fail. The hosted context is asked once for both convergences. `lazurio
+reason to fail. The step `lock` means that `lazurio browser build` is changing the
+browser's build: after 30 s of waiting, nothing is written or started, because that
+command does both itself. The same run removes a copy of the profile that such a change
+left more than 7 days ago. The hosted context is asked once for both convergences. `lazurio
 doctor` reports it as `environment-browser`.
 
 **Computer Use ([F59](decisions.md#f59--computer-use-on-a-remote-environment-the-cua-drivers-daemon-on-the-screen-one-mcp-server-computer-for-every-agent)).** On the same supervised hosted base, with the same

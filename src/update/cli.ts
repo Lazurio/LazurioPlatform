@@ -340,14 +340,14 @@ const firstInstallVerifier =
 /** Whether this process is the declared operator of a Machine handover: the
  * signal the Codex app-server unit is converged on (decision F29). An
  * unreadable hosted context is not one; `lazurio doctor` names it. */
-const hostedOperator = (context: CliContext) => async () =>
+export const hostedOperator = (context: CliContext) => async () =>
   context.hostedFolder !== undefined &&
   (await context.hostedFolder().catch(() => undefined)) !== undefined;
 
 /** The hosted operator Folder's language, which the Environment browser
  * speaks (F39's addendum of 2026-12-04); null without such a Folder or when
  * it cannot be read, and the browser then speaks English. */
-const hostedFolderLocale =
+export const hostedFolderLocale =
   (context: CliContext) => async (): Promise<BrowserLocale | null> => {
     const folder = await context.hostedFolder?.().catch(() => undefined);
     if (folder === undefined) return null;
@@ -686,7 +686,7 @@ function installedCommand(entry: PathEntry | null, base: string): string {
 async function firstStep(home: string, command: string): Promise<string[]> {
   const folder = join(home, "Lazurio");
   const init = (path: string) =>
-    `  ${command} folder-init --folder ${path} --access local --purpose human --locale en --detail concise`;
+    `  ${command} folder-init --folder ${path} --access local --locale en --detail concise`;
   const choices =
     "The Folder's language and style are your choice: --locale cs and --detail technical are the alternatives.";
   const launchpad = `  ${command} launchpad --folder ${shellWord(folder)}`;

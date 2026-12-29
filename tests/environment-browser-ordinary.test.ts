@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { crc32 } from "node:zlib";
 import {
   browserExtensionDirectory,
@@ -20,6 +20,7 @@ import {
   browserExtensionIdOf,
 } from "../src/browser/people/extension";
 import {
+  holdsPackagedExtension,
   packagedExtensionDigest,
   packagedExtensionDirectory,
   packagedExtensionId,
@@ -29,6 +30,16 @@ import {
   writePackagedExtension,
   writtenPackageVersion,
 } from "../src/browser/people/extension-package";
+import {
+  browserProfileDirectory,
+  failedProfileDirectory,
+  lockBrowser,
+  profileCopies,
+  profileCopyDays,
+  profileCopyDirectory,
+  removeOldProfileCopies,
+  unfinishedCopyDirectory,
+} from "../src/browser/profile";
 import {
   browserBuildOf,
   browserFlags,
@@ -48,8 +59,9 @@ import { unitMarker } from "../src/update/service-control";
 
 // The Environment browser as the ordinary Chrome of Google's Ubuntu package
 // (F38's addendum of 2026-12-29): its unit, the packaged extension, what
-// install and update leave as it is, and what doctor says about its age. No
-// real systemd or browser here.
+// install and update leave as it is, and what doctor says about its age. The
+// change itself is in environment-browser-build.test.ts. No real systemd or
+// browser here.
 
 const origin = "https://browser.workspace.example.lazurio.io";
 const entry = Object.freeze({ origin, listenPort: 4848 });
@@ -328,8 +340,11 @@ test("the version of the extension's package always rises, within the numbers Ch
   expect(at("2026-12-29T00:00:00Z", "1.20820.65535")).toBe("1.20821.0");
 });
 
-test("the policy that installs the extension is what Lazurio Machines writes, word for word", () => {
-  expect(packagedExtensionPolicy("/home/operator")).toEqual({
+test("the policy that installs the extension: every member of it is needed, others may be there", () => {
+  const home = "/home/operator";
+  const policy = packagedExtensionPolicy(home);
+  // What Lazurio Machines writes, word for word.
+  expect(policy).toEqual({
     ExtensionSettings: {
       cdijjkfjmkbcidieaadpfhjbhanejlhn: {
         installation_mode: "force_installed",
@@ -344,6 +359,43 @@ test("the policy that installs the extension is what Lazurio Machines writes, wo
   });
   expect(packagedExtensionPolicyPath).toBe(
     "/etc/opt/chrome/policies/managed/lazurio-environment-browser-extension.json",
+  );
+  const holds = (value: unknown) =>
+    holdsPackagedExtension(JSON.stringify(value), home);
+  expect(holds(policy)).toBe(true);
+  expect(
+    holds({
+      ...policy,
+      ExtensionSettings: {
+        ...policy.ExtensionSettings,
+        abcdefghijklmnopabcdefghijklmnop: { installation_mode: "allowed" },
+      },
+      PasswordManagerEnabled: false,
+    }),
+  ).toBe(true);
+  for (const member of Object.keys(policy))
+    expect(holds({ ...policy, [member]: undefined })).toBe(false);
+  for (const change of [
+    { installation_mode: "allowed" },
+    { update_url: "https://clients2.google.com/service/update2/crx" },
+    { override_update_url: undefined },
+  ])
+    expect(
+      holds({
+        ...policy,
+        ExtensionSettings: {
+          [packagedExtensionId]: {
+            ...policy.ExtensionSettings[packagedExtensionId],
+            ...change,
+          },
+        },
+      }),
+    ).toBe(false);
+  for (const text of ["", "{", "null", "[]", "5"])
+    expect(holdsPackagedExtension(text, home)).toBe(false);
+  // Another person's home is another package.
+  expect(holdsPackagedExtension(JSON.stringify(policy), "/home/other")).toBe(
+    false,
   );
 });
 
@@ -417,6 +469,91 @@ test("install and update keep the build the unit says, and write its extension",
     version: JSON.parse(browserExtensionFiles["manifest.json"] as string)
       .version,
   });
+});
+
+test("while a change of the build holds the browser, install and update leave it alone", async () => {
+  const { home, env, directory } = await temporaryHome();
+  const { commands, run } = recorder();
+  const install = (lockTimeoutMs?: number) =>
+    installEnvironmentBrowser({
+      directory,
+      hosted: true,
+      entry,
+      selector,
+      run,
+      env,
+      ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }),
+    });
+  const lock = await lockBrowser(home, 0);
+  const busy = await install(0);
+  expect(busy).toMatchObject({ state: "failed", step: "lock" });
+  expect(busy).toHaveProperty(
+    "next",
+    expect.stringContaining("Another command"),
+  );
+  expect(commands).toEqual([]);
+  expect(await readdir(directory)).toEqual([]);
+  // It waits for a holder that ends.
+  const waiting = install();
+  await Bun.sleep(150);
+  expect(commands).toEqual([]);
+  await lock.release();
+  expect(await waiting).toEqual({ state: "enabled" });
+});
+
+test("a copy of the profile goes after its days, and what a cut-off change left goes at once", async () => {
+  const { home, env, directory } = await temporaryHome();
+  const paths = {
+    profile: browserProfileDirectory(home),
+    chrome: profileCopyDirectory(home, "chrome"),
+    testing: profileCopyDirectory(home, "testing"),
+    partial: unfinishedCopyDirectory(home, "chrome"),
+    failed: failedProfileDirectory(home),
+  };
+  const fill = async () => {
+    for (const path of Object.values(paths)) {
+      await mkdir(join(path, "Default"), { recursive: true });
+      await writeFile(join(path, "Default", "Cookies"), "x");
+    }
+  };
+  const left = async () =>
+    (await readdir(dirname(paths.profile)))
+      .filter((name) => name.startsWith("profile"))
+      .sort();
+  // Beside the profile, so with its readers, and wiped with its folder.
+  expect(new Set(Object.values(paths).map((path) => dirname(path))).size).toBe(
+    1,
+  );
+  await fill();
+  const now = Date.now();
+  expect(await profileCopies(home, now + 3 * day)).toEqual([
+    { path: paths.testing, days: 3 },
+    { path: paths.chrome, days: 3 },
+  ]);
+  await removeOldProfileCopies(home, now + (profileCopyDays - 1) * day);
+  expect(await left()).toEqual([
+    "profile",
+    "profile-before-chrome",
+    "profile-before-testing",
+  ]);
+  await fill();
+  await removeOldProfileCopies(home, now + (profileCopyDays + 1) * day);
+  expect(await left()).toEqual(["profile"]);
+  // Every install and update does it, today's copies stay.
+  await fill();
+  await installEnvironmentBrowser({
+    directory,
+    hosted: true,
+    entry,
+    selector,
+    run: recorder().run,
+    env,
+  });
+  expect(await left()).toEqual([
+    "profile",
+    "profile-before-chrome",
+    "profile-before-testing",
+  ]);
 });
 
 /** Doctor's look at an Environment whose browser is `chrome`. */
@@ -542,4 +679,16 @@ test("doctor: the policy of the blocked pages is read where the build reads it",
   expect(ordinaryChromePolicyPath).toBe(
     "/etc/opt/chrome/policies/managed/lazurio-environment-browser.json",
   );
+});
+
+test("doctor: a copy of the profile nobody removed is a warning", async () => {
+  const now = Date.now() + 14 * day + 60_000;
+  const { home, observe } = await observing({ now });
+  expect(await observe()).toEqual({ outcome: "ok" });
+  await mkdir(profileCopyDirectory(home, "chrome"), { recursive: true });
+  expect(await observe()).toEqual({
+    outcome: "warn",
+    reason: "browser-profile-copy-left",
+    context: { days: 14 },
+  });
 });

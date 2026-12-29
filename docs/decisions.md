@@ -1955,8 +1955,12 @@ shipped at the time.
   the plan goes on in others (2026-10-31, decision 0218). The sidecar
   `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`, decision 0049) records
   the plan, the pull request and the agent session, so accumulated worktrees can be traced and
-  cleaned up (2026-10-02). Someone else's pull request is reviewed in a detached checkout of its
-  exact head (2026-11-02).
+  cleaned up (2026-10-02). By 0049 as amended on 2026-12-29 it ends without a replacement in the
+  Folder and in an Organization with a `_GEN4` root, where the Draft pull request says whose work
+  it is and where it came from. It stays in an Organization with a `_GEN3` root until the
+  conversion, and in a repository whose own check still reads it, today Lazurio Dashboard. The
+  generated texts follow separately. Someone else's pull request is reviewed in a detached
+  checkout of its exact head (2026-11-02).
 - **Threads do not coordinate with each other (Matěj, 2026-10-31; decision 0218;
   `threadsRule`).** No thread sends another a message unless the user explicitly asks for direct
   coordination, and what needs an order or a dependency goes on GitHub as a dependency, a hold
@@ -7450,9 +7454,9 @@ each of its origins.
    box-sizing: border-box; padding-left: var(--lazurio-rail-width, 0px); }`. Without
    the script the elements stay undefined and the width is 0. A host can take a click
    over: the elements send the cancelable, composed events `lazurio-navigate` (a link on
-   the document's own origin) and `lazurio-app` (a switch tab). The Launchpad uses them
-   to move without a reload and to pair the browser with T3 Code and MausBot on the way,
-   as its Chat and MausBot entries did.
+   the document's own origin) and `lazurio-app` (a switch tab). The Launchpad handles links
+   on its own origin without a reload. Links to Chat and Automate follow their
+   [recorded origins](#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs).
 6. **Vendoring.** The design system's `tokens.css` and the logo symbol are byte-for-byte
    copies at a pinned commit of `HumanAndMachine-ai/design-system-lazurio`. The brand
    fonts (Inter Tight, Geist Mono; Latin and Latin Extended; SIL OFL 1.1) are copies
@@ -7499,7 +7503,7 @@ each of its origins.
    open in the target shell.
 
 **Functional now:** the rail of this Environment, the Dashboard and account links, the
-gear into Settings, the jump list, the switch with pairing, the Apps home and column,
+gear into Settings, the jump list, the app switch, the Apps home and column,
 tiles that open apps, the module overview with its lifecycle, Settings and Files in the
 frame, both routes and their admission. **Facade until its source exists:** other
 Environments in the rail and their folders (the Dashboard fills them through the
@@ -8535,9 +8539,8 @@ builds that section, which the root addendum lets ship before the tile.
    never a copy of that app's interface.
    - **Chat and Automate** come from the switch in the column head: `switchTabs` over
      this Environment's shell document. The person's account never changes this
-     Environment's own apps (F37 point 4). A start has its tab's address and name, and a
-     plain click sends the same `lazurio-app` event as the tab, so the page pairs the
-     browser with T3 Code or MausBot on the way, exactly as for the tab.
+     Environment's own apps (F37 point 4). A start has its tab's address and name.
+     A plain click sends the same `lazurio-app` event and follows the same link.
    - **Integrace and Soubory** are the column's items: the routes `/integrations` and
      `/files` (`integrationsPath`, `filesUrlPath`), opened within the page, named by the
      same message keys as the items (`integrationsTitle`, `filesTitle`). So a later
@@ -8575,9 +8578,9 @@ items in `index.html`; and the Apps home's parts in order, the starts after the 
 sentence and after the whole grid, also with a favourite. No starts appear for a
 personal space blocked for any reason, while the first run's line shows, or in an
 Organization. In Chrome (1440 and 900 px, Czech and English) against fixture Folders: a
-personal Remote Environment with and without modules, with MausBot (both apps opened
-through their pairing, `/pair#token=…` and `/pair#code=…`) and without it (Automate
-muted, a click goes nowhere); a workstation with Chat and Automate muted; another
+personal Remote Environment with and without modules, with MausBot (both apps opened)
+and without it (Automate muted, a click goes nowhere), a workstation with Chat
+and Automate muted, another
 account's Personalspace and the first paint before GitHub answered, both without the
 section; Integrace and Soubory opened their pages. These are no rendered-page CI gates
 (root decision 0178).
@@ -8658,7 +8661,7 @@ a workstation with and without its token; a work Environment never serves it);
 `tests/launchpad-chat.test.ts` (the link). In Chrome (1440 and 900 px, Czech and English)
 against fixture Folders with a stub GitHub: a personal Remote Environment held with no
 module (Workspace "zatím žádné moduly", the tile its only tile, the starts after it) and
-with modules (the tile last), the tile opening Chat in a new tab through the pairing with
+with modules (the tile last), the tile opening Chat in a new tab with
 `lazurio-prompt=new-personal-module&lazurio-org=<login>` and nothing copied; another
 account's Personalspace, with and without modules, with its status line and no tile; a
 workstation held, with and without a module, the tile copying the prompt and opening no
@@ -9490,57 +9493,30 @@ Environment (Ring 0, point 12) or with the forks' parts.
 
 ### F36 addendum of 2026-10-22: Automate pairs itself as Chat does
 
-**Decided by Matěj (Organization Admin) on 2026-10-22 (plan DEV-6632).** Every click on
-Automate landed on MausBot's `/pair` page, "This browser is already connected. Open the
-app", and a browser that opened MausBot's origin directly (a bookmark, the switch from
-T3 Code, the Environment browser) without a session got the empty pairing form, a dead
-end. Point 5 kept pairing on the way through the switch; Chat stopped depending on it
-when T3 Code began to pair itself (the decision of 2026-10-17,
-[Chat entry](launchpad-development.md#chat-entry)). Automate now follows the same model.
+**Decided by Matěj (Organization Admin) on 2026-10-22 (plan DEV-6632).** MausBot
+pairs the browser on its own origin so a bookmark, the Environment browser and a
+switch from Chat all work alike. A browser with a session opens the app directly.
 
-1. **The route.** `GET /.lazurio/mausbot/pairing` answers `200` with exactly
-   `{"kind":"mausbot-pairing","code":"XXXX-XXXX-XXXX"}` and `Cache-Control: no-store`.
-   The code is minted as the click's is: MausBot's own `POST /api/auth/pairing` on its
-   recorded loopback port, by one function for both (`mintMausbotPairing`). It is never
-   logged, never in an error and never in a URL.
-2. **The guards are the chat self-pairing's.** Only a page's own script fetch
-   (`isOwnScriptFetch`, the rule of `GET /.lazurio/chat/pairing`), behind the same
-   admission; anything else is `403` with nothing minted. A query is `400`; any method
-   but `GET`, `HEAD` included, is `405`; `409` names `mausbot-unreachable` or
-   `mausbot-pairing-failed` as the click does; `404` without a recorded MausBot; Recovery
-   mode answers with its plain page.
-3. **MausBot redeems the code itself.** Its web client (Lazurio/OpenMausBot, branch
-   `lazurio/pair-straight-in`) asks the route on its own origin whenever it has no
-   session. The gateway already forwards every `GET` and `HEAD` of `/.lazurio/*` on
-   MausBot's origin to the Launchpad after its admission, with the Launchpad's Host and
-   only the session cookie, so Machines does not change.
-4. **The click stays.** Automate's click still pairs on the way: older MausBot builds
-   need it, and with the fork's change a paired browser passes straight through it. It
-   can go once every Environment's MausBot pairs itself, as Chat's can. *(Ended by the
-   [addendum of 2026-10-31](#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs):
-   the click no longer pairs.)*
+1. Without a session, MausBot requests `GET /.lazurio/mausbot/pairing` on its own
+   origin and redeems the code itself. The gateway forwards the request to the
+   Launchpad after [admission](hosted-entry.md#the-t3-code-link-chat).
+2. As for [Chat](launchpad-development.md#chat-entry), the Launchpad only
+   accepts a same-origin script fetch (`isOwnScriptFetch`).
+   `mintMausbotPairing` calls MausBot's `POST /api/auth/pairing` on its recorded
+   loopback port. The code travels only in the uncached response body. Keep it
+   out of logs, errors and URLs. The [route contract](launchpad-development.md#lazurio-mausbot-entry)
+   specifies the response, refusals and Recovery mode.
 
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Auto-submit the prefilled `/pair` form in the fork | Pairs only the browsers that came through the click; every other way in still ends on the form |
-| A gateway-side pairing in Machines | A second minting place outside the Launchpad and a Machines release for something the forwarded namespace already carries |
-| The T3 Code model: the app asks the Launchpad on its own origin (selected) | One model for both apps; the fork change is MausBot's client only; the route is harmless before the fork's release, because nobody calls it |
-
-**Honest limits.** Before the MausBot release with the fork's change, nothing calls the
-route and Automate behaves as before. Verified by `tests/launchpad-mausbot.test.ts` and
-`tests/launchpad-recovery-page.test.ts`; a real gateway and a real Lazurio MausBot were
-not exercised in this change.
+This keeps one place for issuing codes. A second issuer in the gateway would
+duplicate it, and filling a form from a link would miss direct visits.
+`tests/launchpad-mausbot.test.ts` and `tests/launchpad-recovery-page.test.ts`
+cover the Platform side. They do not exercise a live gateway or MausBot.
 
 ### F36 addendum of 2026-10-31: the click into Chat and Automate no longer pairs
 
-**Decided by Matěj (Organization Admin) on 2026-10-31.** A click from the Launchpad into
-T3 Code took long: the page asked the Launchpad for a pairing, followed the link with
-the token, T3 Code paired the browser, and the whole page flashed three times. Once
-every Environment runs a T3 Code and a MausBot that pair themselves, the click stops
-pairing, for the speed of loading and switching. This ends point 4 of the addendum of
-2026-10-22 ("the click stays") and the click's pairing on the way that the decision of
-2026-10-17 ([Chat entry](launchpad-development.md#chat-entry)) kept for older T3 Code
-builds; the self-pairings themselves stay as they are.
+**Decided by Matěj (Organization Admin) on 2026-10-31.** Let each app check
+its session on arrival. This avoids an extra round trip and a flash of the
+pairing page on every switch.
 
 1. **The click follows the plain origin.** Chat's and Automate's links (the switch's
    tabs, the personal space's starts, Začínáme) are `t3codeOrigin` and `mausbotOrigin`
@@ -9552,32 +9528,20 @@ builds; the self-pairings themselves stay as they are.
    `#lazurio-prompt=<id>&lazurio-org=<login>` in the fragment, no token. The T3 Code
    fork keeps the link in the tab across its own pairing and reload
    (`captureLazurioPromptLink`).
-3. **The routes go.** `POST /api/chat/pair` and `POST /api/mausbot/pair` are removed and
-   answer as every unknown route does (`404`). The self-pairing routes, their minting
-   (`mintChatPairing`, `mintMausbotPairing`), Buddy's origin and the operator or
-   standard pairing are unchanged. `lazurio chat link` prints the plain T3 Code origin
-   and mints nothing (`pairing: false`, reason `t3-pairs-itself`; `--plain` is accepted
-   and changes nothing; the exit codes and the `--json` keys stay).
-4. **The version floor.** T3 Code pairs itself from `0.1.0-lazurio.3` (Lazurio/t3code#84)
-   and MausBot from `0.1.115-lazurio.7` (DEV-6673 M2). Below that, a click lands on the
-   app's own pairing page (T3 Code's, or MausBot's empty form) and the user has to pair
-   by hand. A Platform release with this change must therefore not reach an Environment
-   whose T3 Code or MausBot is below its floor: the release's rollout rules carry both
-   versions, and lanes still on older pins move T3 Code, MausBot and the Platform
-   together.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Keep the click's pairing (until now) | Harmless for a paired browser in function, but a round trip and the app's pairing page on every switch, the slowness the Admin reported |
-| Pair only when the app says it has no session | Needs a question to the other origin before the navigation, a second mechanism for what the app already does itself |
-| Follow the plain origin, the app pairs itself (selected) | One way of pairing for every way in; nothing on the way; needs the version floor in the rollout |
+3. **The CLI.** [`lazurio chat link`](launchpad-development.md#chat-entry)
+   returns the same plain Chat origin without issuing a credential.
+4. **The version floor.** The minimum versions for browser self-pairing are
+   `0.1.0-lazurio.3` for Lazurio Chat (Alpha) (Lazurio/t3code#84) and
+   `0.1.115-lazurio.7` for MausBot (DEV-6673 M2). Earlier builds can leave
+   the browser on the pairing form. Enforce both floors in the rollout rules
+   and upgrade older pins together with the Platform. Compare Chat versions
+   only within the [selected distribution](update.md#chat-distributions).
 
 **Honest limits.** Verified by `tests/launchpad-app-click.test.ts` (a real page in
 headless Chrome: a plain click on Chat and on Automate lands on the plain origin and no
 pairing route is asked), `tests/launchpad-chat.test.ts`, `tests/launchpad-mausbot.test.ts`
 and `tests/chat-link-cli.test.ts`. A real gateway, a real T3 Code and a real MausBot were
-not exercised in this change. Machines' qualification item for `lazurio chat link`
-still expects a pairing link and follows in Machines.
+not exercised in this change.
 
 ### F36 addendum of 2026-11-05: a new module explains itself, a member asks the Organization Admin, access is checked at once
 
@@ -11808,7 +11772,7 @@ trial Environment. Everywhere else the browser stays Chrome for Testing and its 
    same id and a higher version got it saved as a download, never installed. The version is the time
    of packing and always above that of the package before, whatever the clock says: Chrome takes only
    a higher one, also when a release goes back to earlier content. The extension asks for a new
-   version at every start of the browser; new content ran 1.3 s after a restart. Doctor's check of
+   version at every start of the browser; new content ran 1 to 3 s after a restart. Doctor's check of
    payment cards says when Chrome runs another version than the packed one
    (`browser-extension-outdated`).
 5. **Machines writes two files into `/etc/opt/chrome/policies/managed/`:**
@@ -11840,6 +11804,74 @@ Measured on 2026-12-29 in a virtual machine of its own (Ubuntu 24.04, systemd 25
 `google-chrome-stable` 159.0.8154.112, synthetic sign-ins and a stand-in for Google's sign-in
 service). Verified by `tests/environment-browser-ordinary.test.ts` and
 `tests/browser-payment-cards.test.ts`.
+
+**Addendum 2026-12-29: the change of the browser's build and the way back.** `lazurio browser build`
+says which Chrome the Environment browser is and what a change needs, and with `--confirm` it makes
+the change (`src/browser/build.ts`). Nothing else does, neither a release nor the package's
+installation nor `lazurio update`, because the change closes the windows of all people and agents.
+Machines runs it in a maintenance window, at the end of an apply.
+
+1. **The order keeps the sign-ins.** The browser closes on `Browser.close`: Chrome for Testing 156 to
+   158 ended by a signal loses about the last 30 s of cookies and storage. The whole profile is copied
+   next to itself and the copy compared byte by byte. The other build then starts over the profile,
+   and the copy stays untouched. `install` and `update` wait meanwhile (`lockBrowser`), since an
+   agent's `lazurio update` would start the browser in the middle of the copy.
+2. **The checks come before the change counts.** The browser answers and runs in its unit, has this
+   release's extension, does not open a page of a Lazurio account and still has every lasting cookie.
+   Cookies are compared by name, domain and path, and only 15 s after the other checks, because
+   Chrome looks at its Google accounts after its start. The report never names one. A browser that does
+   not pass gets one more start: a profile that comes back from Chrome for Testing has lost the
+   packaged extension there, and the ordinary Chrome then puts its installation off to the next start.
+3. **When a check does not hold, the copy goes back first and the earlier unit second.** An older
+   Chrome must never open a profile that a newer one changed. The trial in the first addendum of this
+   day found the cookies, `localStorage` and IndexedDB of 159 again in 156. That is right, and not the
+   whole of it. 156 cannot read the file `Web Data` of 157 and later and starts a new, empty one. The
+   saved addresses, cards and search engines are gone, and so is the browser's own record of its
+   Google accounts. Chrome then signs those accounts out at Google, where a copy of the profile does
+   not bring them back. So before every start the command compares the whole version on disk with the
+   one that last opened the profile and refuses an older one (`older-than-profile`), also when it
+   would only start the same build again. Chrome for Testing of the ordinary Chrome's version may take
+   the profile over. The way to an older one is the copy, by hand
+   ([steps](environment-browser.md#back-to-the-earlier-chrome)).
+4. **The copy holds every sign-in of the Environment.** It lies next to the profile, so it has the
+   same readers and is wiped with the browser's folder at a hand-over (0191 point 10). `install` and
+   `update` remove it after 7 days, and doctor says when one is still there after 14
+   (`browser-profile-copy-left`).
+5. **A change that was cut off leaves nothing to repair.** At every moment the profile is whole and
+   the unit names a Chrome that may open it. `lazurio update` starts it, and the same command again
+   ends the change.
+6. **The same command starts a newer version of the same Chrome** (`updated`). The system replaces the
+   program on disk, and the running browser stays on the old one until it starts again. The command
+   closes the browser, starts the new version and checks it. It makes no copy: Chrome takes every new
+   version this way, and the package's earlier program is gone by then, so a copy would have no
+   Chrome to go back to. One command is thus the whole step of a maintenance window, whether it finds
+   a change to make, a newer version, a change that was cut off or nothing to do.
+
+Measured in the virtual machine of the addendum above, with real browsers:
+
+| What was tried | What happened |
+| --- | --- |
+| The change from 156 with a profile of 610 MB, 4 times | About 20 s, 15 of them the wait before the last check. Every lasting cookie, `localStorage`, IndexedDB, cached files, a service worker and a saved password stayed |
+| Something written right before the browser closed, on 156, 157 and 158, 3 times each | The cookie, the `localStorage` and the IndexedDB were in the ordinary Chrome every time |
+| A page that asks before it is left, and one with an open dialog | Neither held the change up |
+| An account of a stand-in for Google's sign-in service, through a change, a return and a second change | It stayed signed in, and no sign-out reached the service |
+| The process killed at 10 places of a change and 7 of a return | The browser started again with every sign-in, and the same command ended the change |
+| The machine reset without a warning at 9 of those places | The same |
+| Four checks that do not hold: cookies missing, Chrome that cannot start, either policy gone | The earlier browser came back with every sign-in, after 7 s with the cookies missing and after 83 to 88 s otherwise |
+| `lazurio update` in the middle of the copy | It waits, or ends with `lock` after 30 s; the browser stays closed until the change starts it |
+| The package updated from 158 to 159 under the running browser, then this command | 159 ran after about 3 s, with every sign-in and with what was written right before the browser closed |
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| The change as a part of `lazurio update` | Agents run it when they start their work, and it would close everyone's windows then |
+| A file that records how far a change got | The unit and the profile already say it, and a second record could say something else |
+| Going back over the live profile, then restoring the sign-ins from the copy | Google has already ended those sessions |
+
+Verified by `tests/environment-browser-build.test.ts`, `tests/environment-browser-ordinary.test.ts`
+and `tests/path-exchange.test.ts`, and in that virtual machine with these commands. Not tried yet: a
+real Google account and an extension that a person added from the Web Store.
 
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 

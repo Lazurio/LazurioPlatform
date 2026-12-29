@@ -401,10 +401,8 @@ replaces these.
 
 **Open.** The narrow display (how the rail and a fork's sidebar collapse; upstream T3
 Code uses an off-canvas sheet); how the context reaches Buddy's iframe (an attribute or a
-`postMessage` per navigation); where the update pill goes. (Whether the switch pairs the
-browser on the way was settled by F36's addendum of 2026-10-31: it does not, T3 Code and
-MausBot pair themselves, [Chat entry](#chat-entry) and
-[MausBot entry](#lazurio-mausbot-entry).) (How the catalog reads the productionspace repositories
+`postMessage` per navigation); where the update pill goes.
+(How the catalog reads the productionspace repositories
 was settled by F32's addenda: the read-only `repositories`; `infra` is not listed.)
 
 ## The shell as built (decision F36)
@@ -491,8 +489,8 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   its addendum); the Launchpad does not answer it.
 - **Page.** `index.html` is rail | column | main. The Apps column (all modules, Files,
   Integrace, Trezor, favourites, Marketplace) and home are `catalog-panel.ts` over `apps-view.ts` and
-  `favorites.ts`, the frame is `shell.ts`, and the switch's pairing and the new
-  module's hand-over to Chat are in `ui.ts`. A module's name, line and stone come from
+  `favorites.ts`, the frame is `shell.ts`, and `ui.ts` handles same-origin navigation
+  and the new module's hand-over to Chat. A module's name, line and stone come from
   its default app's declaration (title, description, `icon`, tags), carried by the
   catalog as display-only `display`; the stone falls back by the root Launchpad's
   org-agnostic semantic key, and the Module's own manifest stays the authority.
@@ -1657,8 +1655,8 @@ the first run's line shows. An Organization never has it.
 - `appsHomeParts` in `apps-view.ts` gives the order of the home: the empty sentence,
   the sections, then the starts.
 - `personalStarts` gives the starts. Chat and Automate come from `switchTabs` over this
-  Environment's shell document, with their tab's address and name; a plain click sends
-  the tab's `lazurio-app`, so `ui.ts` pairs the browser on the way. Where the app does
+  Environment's shell document, with their tab's address and name. A plain click
+  sends the tab's `lazurio-app` event and follows the link. Where the app does
   not run (a workstation, or a personal Remote Environment without MausBot), the start
   is muted with the tab's words. Integrace and Soubory are the column's routes
   (`integrationsPath`, `filesUrlPath`) under the column's message keys.
@@ -2106,7 +2104,7 @@ characters escaped), Czech or English by the Folder's locale.
 | launchpad | `launchpad-health` | `collectRecovery` health socket, `answer` normal/recovery/none/unexpected | `fail launchpad-recovery-mode`, `launchpad-not-answering`, `launchpad-version-mismatch` |
 | machine | `machine-entry` | the recorded binding's `entry` on a hosted preset | `warn entry-not-recorded`; `skipped not-hosted` |
 | machine | `codex-app-server` | `observeCodexAppServer` ([F29](decisions.md#f29--entry-units-of-a-remote-environment-the-launchpad-t3-code-and-the-operators-codex-app-server)): `systemctl --user show` of `lazurio-codex-app-server.service`, then, when it is active, `codex app-server daemon version` from `~/.local/bin/codex` (10 s, PATH and HOME only); never `fail`, never in `recover` | `ok` when active and Codex answers `running`; `warn app-server-outdated` with `appServerVersion` and `cliVersion` when Codex answers `running` with two different versions (an app-server a client started over SSH outside the unit; replacing it is the user's call, `manual/troubleshooting.md`, issue #173), `warn daemon-not-running`, `warn daemon-state-unknown`, `warn unit-failed`, `unit-inactive`, `unit-not-loaded` (the next step is `systemctl --user start lazurio-codex-app-server.service`, or `lazurio install --service systemd-user --folder <Folder>` when the unit is missing); `skipped no-user-manager`, `not-supervised`, `not-hosted`, `codex-missing`, `user-manager-unreachable`, `unit-state-unknown` |
-| machine | `environment-browser` | `observeEnvironmentBrowser` ([F38](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway)): `systemctl --user show` of `lazurio-display.service`, `lazurio-browser.service` and `lazurio-browser-view.service`, then the browser's DevTools (`127.0.0.1:9222/json/version`) and the view (`127.0.0.1:<entry.browser.listen_port>/`), 3 s each, then every holder file in `$XDG_RUNTIME_DIR/lazurio-browser/holders` (`unreadableHolderFiles`, root decision 0191 point 32), and where the browser's main process maps the local entry its managed policy (`browserPolicyPath`, F39's addendum of 2026-11-25); never `fail`, never in `recover`, never `agent-browser doctor` (it cleans files) | `ok` when all three are active, both answer and every holder file can be read; `warn browser-unit-not-loaded`, `browser-unit-failed`, `browser-unit-inactive` with the `unit`, `warn browser-not-answering`, `browser-view-not-answering`, `warn browser-holder-unreadable` with the `files` (or the directory) it could not read: a file the hub read before keeps the tabs of its last reading until it can be read again, a file the hub has not read since the view started holds no tab, and doctor cannot tell the two apart; `warn browser-policy-missing`, `browser-policy-unreadable` with the `path`, `browser-policy-incomplete` with the `path` and the `missing` filters, for a browser that maps the local entry without a complete policy (Machines#1589); `warn browser-outside-unit` for a browser whose main process is not in its unit's control group, where its memory limit does not hold it (F38's addendum of 2026-12-29); `warn browser-restart-due` with the `days` since the running ordinary Chrome was built, more than 35, and its `toolVersion`, when a newer one is on disk and waits for the browser's next start, and `browser-updates-missing` when none is, so the system does not update it (F38's addendum of 2026-12-29); `skipped no-user-manager`, `not-supervised`, `not-hosted`, `browser-not-declared`, `user-manager-unreachable` |
+| machine | `environment-browser` | `observeEnvironmentBrowser` ([F38](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway)): `systemctl --user show` of `lazurio-display.service`, `lazurio-browser.service` and `lazurio-browser-view.service`, then the browser's DevTools (`127.0.0.1:9222/json/version`) and the view (`127.0.0.1:<entry.browser.listen_port>/`), 3 s each, then every holder file in `$XDG_RUNTIME_DIR/lazurio-browser/holders` (`unreadableHolderFiles`, root decision 0191 point 32), and where the browser's main process maps the local entry its managed policy (`browserPolicyPath`, F39's addendum of 2026-11-25); never `fail`, never in `recover`, never `agent-browser doctor` (it cleans files) | `ok` when all three are active, both answer and every holder file can be read; `warn browser-unit-not-loaded`, `browser-unit-failed`, `browser-unit-inactive` with the `unit`, `warn browser-not-answering`, `browser-view-not-answering`, `warn browser-holder-unreadable` with the `files` (or the directory) it could not read: a file the hub read before keeps the tabs of its last reading until it can be read again, a file the hub has not read since the view started holds no tab, and doctor cannot tell the two apart; `warn browser-policy-missing`, `browser-policy-unreadable` with the `path`, `browser-policy-incomplete` with the `path` and the `missing` filters, for a browser that maps the local entry without a complete policy (Machines#1589); `warn browser-outside-unit` for a browser whose main process is not in its unit's control group, where its memory limit does not hold it (F38's addendum of 2026-12-29); `warn browser-restart-due` with the `days` since the running ordinary Chrome was built, more than 35, and its `toolVersion`, when a newer one is on disk and waits for the browser's next start (the next step is `lazurio browser build chrome --confirm` in a maintenance window), and `browser-updates-missing` when none is, so the system does not update it (Machines sets that up); `warn browser-profile-copy-left` with the `days` of a copy of the profile that `install` and `update` should have removed after 7 (F38's addenda of 2026-12-29); `skipped no-user-manager`, `not-supervised`, `not-hosted`, `browser-not-declared`, `user-manager-unreachable` |
 | machine | `computer-use` | `observeComputerUse` ([F59](decisions.md#f59--computer-use-on-a-remote-environment-the-cua-drivers-daemon-on-the-screen-one-mcp-server-computer-for-every-agent)): `~/.local/bin/cua-driver` a regular executable, `systemctl --user show` of `lazurio-computer.service`, then the driver's own `cua-driver doctor --json` (15 s, on `DISPLAY=:1` with `XDG_SESSION_TYPE=x11`, the user manager's session bus, telemetry and update check off; on Linux it only reads), then `codex mcp get computer --json` and `~/.claude.json`; never `fail`, never in `recover` | `ok` when the unit is active, the driver's doctor reports an X11 display and a reachable AT-SPI bus and every installed harness has Lazurio's entry (context `toolVersion`, the driver's version, `codexMcp`, `claudeMcp`); `warn computer-driver-missing` (the next step is Machines' install of the pinned driver), `warn computer-unit-not-loaded`, `computer-unit-failed`, `computer-unit-inactive` (`systemctl --user status lazurio-computer.service`, or the same install again), `warn computer-doctor-unreadable` (no JSON answer in time), `warn computer-display-unavailable` (the display probe is not X11, or the X11 connection is an error; no windows yet is still X11), `warn computer-accessibility-unavailable` (no AT-SPI bus: `at-spi2-core`, `dbus-user-session` and `gdbus` are Machines' packages), `warn computer-agents-missing` with `codexMcp`/`claudeMcp` (an entry of that name that is not Lazurio's is `conflict` and stays); `skipped no-user-manager`, `not-supervised`, `not-hosted`, `browser-not-declared` (no screen), `user-manager-unreachable` |
 | machine | `chatgpt-apps` | `chatgptAppsCheck` ([F42's addendum of 2026-10-27](decisions.md#f42--integrace-one-catalog-for-the-environment-one-path-per-app-executors-api-behind-the-launchpad)): the Folder's policy (`chatgptAppsPolicyOf`) and the operator's `$CODEX_HOME/config.toml` (`observeCodexApps`, read only); never `fail`, never in `recover` | `ok` where ChatGPT's apps are allowed or Codex has them off (context `chatgptApps`, `decidedBy`, `codexApps`, `codexSuggestions`, `exceptions`); `warn chatgpt-apps-on` (not allowed and still on: `lazurio integrations chatgpt-apps apply`, or the Launchpad's next start), `warn chatgpt-suggestions-on` (apps off, but Codex still suggests plugins: the same repair), `warn chatgpt-apps-exception` (apps the person turned on by name stay on; Lazurio never changes them), `warn codex-config-unreadable`; `skipped not-hosted` (the person's own computer), `codex-absent` |
 
@@ -2210,183 +2208,85 @@ whose check still fails after it answers `prerequisites-not-ready`.
 
 ## Chat entry
 
-The [parity report](launchpad-parity.md) records the original sidebar button.
-Today's switch follows the recorded `t3codeOrigin`. Changing the [client or distribution](#chat-and-shared-views) does not change the recorded address.
+The switch opens the recorded `t3codeOrigin` directly
+([F36](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs)).
+Changing the [client or distribution](#chat-and-shared-views) keeps this address.
+`src/launchpad/chat-view.ts` validates the entry. Without one there is no link.
+The Recovery page offers the same link in a new tab when it has a prompt
+and an entry. Recovery mode cannot issue a pairing.
 
-**The Environment pairs its own browser (decision of the Organization Admin,
-2026-10-17).** This replaces the rule of 2026-09-21 from root DEV-6616: T3 Code opened
-directly shows T3's own pairing page, and the T3 Code fork stays untouched for it. Until
-now only the Launchpad's Chat click paired. Every other way into Chat ended on that page:
-a bookmark, the shell's switch on another app, the Dashboard, another Environment's Chat
-in the picker. Now the Environment pairs every browser the gateway admitted, whichever
-way it enters:
+**Browser pairing (decision of the Organization Admin, 2026-10-17).** The
+[gateway](hosted-entry.md#the-t3-code-link-chat) must admit the browser even
+if it has a Chat session. The web client handles pairing without manual input.
+Lazurio Chat (Alpha) requests `GET /.lazurio/chat/pairing` on its own HTTPS
+origin when it needs a session (Lazurio/t3code#84). It allows five seconds for
+a JSON answer without a redirect. If it cannot pair, it shows its pairing page.
+See [native client pairing](native-chat-pairing.md) and [links between servers](t3-links.md)
+for their separate access requirements. Network reachability and a code alone
+do not authorize a native session.
 
-- T3 Code's web client (Lazurio/t3code#84) asks for `GET /.lazurio/chat/pairing` on
-  its own origin whenever it has no session, or only a legacy one. The gateway forwards
-  the request to this Launchpad behind the unchanged admission. The client takes only
-  the exact answer (200 without a redirect, JSON, the three keys of the table below and
-  no other) within five seconds, and anything else leaves T3's own pairing page (how the
-  request arrives: [hosted entry](hosted-entry.md#the-t3-code-link-chat)).
-- Such a browser gets T3's operator pairing wherever the installed T3 Code offers it,
-  Team Environments included: `t3 lazurio pairing`, which T3 Code announces as
-  `operatorPairing` in `t3 lazurio capabilities`. Elsewhere it gets the standard pairing,
-  `t3 auth pairing create`. T3 defines the operator pairing's scopes. The standard one
-  names its own: T3 Code v0.1.0's standard client scopes (`standardPairingScopes`), never
-  `access:*` or `relay:write`, which T3 Code v0.1.1 added to its default grant
-  (Lazurio/t3code#97). A visitor on a public Environment thus never manages the
-  Environment's access or its T3 Connect.
-- A public Environment's visitors (root decision 0204,
-  [F55](decisions.md#f55--a-public-environment-a-demo-onboarding-a-quiet-notice-that-it-is-public-nothing-to-sign-in-to))
-  always get the standard pairing.
-- Buddy's window on his own origin is a thread of the shared T3 Code, so a
-  pairing asked there is the Chat's, by the same rules: the operator pairing
-  where the installed T3 Code offers it, the standard one elsewhere and on a
-  public Environment.
-- Each pairing is labelled with the admitted user's Lazurio username, `Lazurio ·
-  <username>`, so T3 Code's Settings → Connections shows whose browser each session is.
-- Direct web access needs no manual pairing. The old device-token procedure
-  from Settings → Connections is historical. Network reachability and a code
-  alone do not authorize a native session. See [native client pairing](native-chat-pairing.md)
-  and, separately, [links between servers](t3-links.md).
+**Issuing a credential.** `mintChatPairing` in `src/launchpad/chat.ts` serves
+both Chat and Buddy's thread on its own origin. It finds `t3` on PATH and
+passes only `HOME` and `PATH` to the process. The installed `t3code.service`
+user unit supplies the [Chat directory](../src/chat/service-home.ts).
+Its `T3CODE_HOME` and the runtime in `ExecStart` must agree on one directory
+directly under the user's home or pairing stops before the CLI runs.
+Without this unit the default is `~/.t3`.
 
-**The click no longer pairs (addendum of 2026-10-31,
-[F36](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs)).**
-The Launchpad's click used to mint a pairing on the way, `POST /api/chat/pair`, and
-follow `<t3codeOrigin>/pair#token=…`: a round trip to the Launchpad and T3 Code's own
-pairing page before the app, so the switch took long and the page flashed three times
-(the Organization Admin's report). T3 Code pairs itself (Lazurio/t3code#84), so the
-click follows the plain `t3codeOrigin`: an unpaired browser is paired by T3 Code through
-`GET /.lazurio/chat/pairing`. A paired browser still needs valid gateway admission. The
-route `POST /api/chat/pair` is gone.
+- When `t3 lazurio capabilities` advertises `operatorPairing: true`, the
+  Launchpad uses `t3 lazurio pairing`, including on Team Environments.
+  T3 defines the scopes and returns JSON without a `--json` flag.
+- Otherwise it uses `t3 auth pairing create --json` with one `--scope` per
+  `standardPairingScopes` entry. A [public Environment](decisions.md#f55--a-public-environment-a-demo-onboarding-a-quiet-notice-that-it-is-public-nothing-to-sign-in-to)
+  always uses this standard pairing and skips the capability check (0204).
+  Explicit scopes exclude `access:*` and `relay:write` even when the defaults
+  include them (Lazurio/t3code#97). A launcher that rejects `--scope` cannot pair.
+- Both calls take `--base-dir <chat-directory> --ttl 60s --label "Lazurio · <username>"`.
+  The label uses the admitted person's validated Lazurio username, or just
+  `Lazurio` when no valid username is available. Only `credential` and
+  `expiresAt` from the output enter the response. Keep credentials out of
+  URLs, logs and errors.
 
-**What the resident did, and what is left.** The resident's button is hidden until
-`GET /api/chat` says Chat is configured (only behind a gateway); a click posts
-`/api/chat/pair`, the server runs T3's own `auth pairing create --base-dir ~/.t3 --ttl
-60s --label launchpad-chat --json`, reads `credential` from its output and answers
-`<T3 origin>/pair#token=<credential>`, and the page follows it in the same tab. No thread
-is created and no Organization, module or worktree is passed: T3 Code opens at its home.
-The Platform kept that click until the addendum of 2026-10-31; what is left of it is the
-minting, now only for T3 Code's own request, with two changes of source: T3 Code's
-origin is the recorded entry's `t3codeOrigin` (never the resident unit's
-`LAZURIO_T3CODE_URL`, never composed), and the program is the T3 launcher `t3` on this
-Launchpad's PATH (Machines DEV-6624's `~/.local/bin/t3`, the parity design) instead of
-the unit's `LAZURIO_T3CODE_PAIRING_COMMAND`. Its environment is exactly `HOME` and
-`PATH`; the output is never passed on, logged or put in an error, and nothing is
-recorded.
-
-Since the decision of 2026-10-17 the call is chosen and labelled as described above. The
-launcher is first asked `t3 lazurio capabilities`, through the reader the provider
-refresh uses (`t3Offers` in `src/tools/ai-services.ts`); on a public Environment it is
-not asked. Only `operatorPairing: true` selects `t3 lazurio pairing`; anything else, a
-T3 Code without the command included, selects `t3 auth pairing create`. Both take
-`--base-dir <home> --ttl 60s --label "Lazurio · <username>"`, with only `Lazurio` where
-the admission names no Lazurio username. On Linux the installed `t3code.service`
-user unit supplies the Chat home. Its `T3CODE_HOME` and the runtime in `ExecStart`
-must name the same directory under the user's home or pairing stops before running
-the CLI. Without this unit and on other platforms the default stays `~/.t3`.
-The standard call
-adds `--json`; `t3 lazurio pairing` always prints the same JSON and takes no `--json`,
-which T3's CLI would refuse as a flag it does not know (Lazurio/t3code#84). The
-standard call adds one `--scope` for each of `standardPairingScopes`, which replaces
-T3's default set; a T3 Code that refuses the flag pairs nobody (`t3-pairing-failed`). The
-username counts only by its own rule, so the label stays short plain text. The answer
-(`id`, `credential`, `label`, `scopes`, `expiresAt`) is read for `credential` and
-`expiresAt`, and nothing else of it is passed on. One function mints, for the
-self-pairing only: `mintChatPairing` in `src/launchpad/chat.ts`.
-
-**Routes.** Behind the admission every other route has (the gateway's session cookie
-hosted, the fragment token locally):
+**Routes.** These require the gateway session cookie on a hosted Machine or
+the fragment token locally.
 
 | Route | Answer |
 |---|---|
 | `GET /api/entry` | `{kind: "entry", entry: {launchpadOrigin, t3codeOrigin, moduleOriginTemplate, mausbotOrigin?, browserOrigin?, audience?, buddyOrigin?} \| null}`: the recorded entry's public parts, read-only (`browserOrigin` offers [the right panel](#the-right-panel-the-environment-browser)); the auth endpoint, cookie name and port stay on the server. `null` on a workstation. Any other method: 405. Recovery mode answers it too. |
-| `POST /api/chat/pair` | Removed by the addendum of 2026-10-31: answered as every unknown route is, `404 {error: "not-found"}` behind the same-origin rule of every state-changing request (`401` without it, Recovery mode's typed refusal in Recovery mode). Nothing runs. |
-| `GET /.lazurio/chat/pairing` | T3 Code's self-pairing (decision of 2026-10-17): `200` with exactly `{"kind":"chat-pairing","credential":"…","expiresAt":"…"}` and `Cache-Control: no-store`, minted for the admitted user as described above. Only a page's own script fetch: `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode` `cors` or `same-origin`, and neither `Sec-Purpose` nor `Purpose` naming a prefetch or prerender. Anything else, `403 {error: "not-allowed"}` with nothing run: a navigation (a bookmark, a link, a typed address), a subresource, a speculative load, another site, a request without Fetch Metadata. `409 {kind: "blocked", reason}` with `t3-launcher-missing` (no `t3` on PATH, nothing run) or `t3-pairing-failed` (a non-zero exit, a timeout of 15 s, output that is not JSON, a credential of another shape or no readable `expiresAt`); on Buddy's origin the same answers, for the shared T3 Code his window is a thread of; a query: 400; any method but GET, HEAD included (it mints nothing): 405; `404` on a workstation. Recovery mode answers it with its plain page and mints nothing. |
+| `GET /.lazurio/chat/pairing` | Chat self-pairing. `200` with exactly `{"kind":"chat-pairing","credential":"…","expiresAt":"…"}` and `Cache-Control: no-store`, minted for the admitted user as described above. Only a page's own script fetch: `Sec-Fetch-Site: same-origin`, `Sec-Fetch-Mode` `cors` or `same-origin`, and neither `Sec-Purpose` nor `Purpose` naming a prefetch or prerender. Anything else, `403 {error: "not-allowed"}` with nothing run: a navigation (a bookmark, a link, a typed address), a subresource, a speculative load, another site, a request without Fetch Metadata. `409 {kind: "blocked", reason}` with `t3-launcher-missing` (no `t3` on PATH, nothing run) or `t3-pairing-failed` (a non-zero exit, a timeout of 15 s, output that is not JSON, a credential of another shape or no readable `expiresAt`); on Buddy's origin the same answers, for the shared T3 Code his window is a thread of; a query: 400; any method but GET, HEAD included (it mints nothing): 405; `404` on a workstation. Recovery mode answers it with its plain page and mints nothing. |
 | `GET /api/chat/prompt-handoff` | `{kind: "chat-prompt-handoff", accepted}`: whether Chat on this Environment takes a prepared prompt by link ([prompt hand-off](#prompt-hand-off-to-chat)); `accepted: false` on a workstation without running anything. Any other method: 405. |
 
 **CLI.** `lazurio chat link [--folder <absolute Folder>] [--plain] [--json]`
-(`src/launchpad/chat-cli.ts`) is the same entry for an agent in a terminal: it reads the
-Folder's recorded entry as the Launchpad start does (`readStartState`, without the lock,
-so it writes nothing), found as for `lazurio doctor` (`--folder`, the supervised unit's,
-or on a hosted Machine the declared operator's), and answers through `chatLinkAnswer` in
-`src/launchpad/chat.ts`. Since the addendum of 2026-10-31 it prints the plain
-`t3codeOrigin`, the link the Chat entry follows, and mints nothing: T3 Code pairs the
-user's browser itself, and a browser with a session opens it at once. stdout carries the
-link alone and stderr one sentence (`t3-pairs-itself`), in the Folder's language.
-`--plain` is accepted for compatibility and changes nothing. Without a recorded entry
-(`not-hosted`) there is no link: exit 10 and the sentence on stderr. `--json` prints
-`{kind: "chat-link", url, pairing: false, reason}` (`url: null` when not hosted); the
-keys are those of the minting answer, `pairing` is now always `false`. The reasons
-`plain-requested`, `t3-launcher-missing` and `t3-pairing-failed` are retired and never
-reused. Exit status: 0 a link, 10 not hosted, 2 usage, 1 the Folder could not be read
-(its enumerated start refusal, never a path). The generated manual tells agents on a
-hosted Machine to hand this link to the user, never a localhost one
-(base-instructions-13).
+(`src/launchpad/chat-cli.ts`) finds the Folder as `lazurio doctor` does and
+reads the entry without a lock or write. It prints the origin on stdout and
+a localized explanation on stderr. `--plain` is accepted for compatibility
+and changes nothing. `--json` returns `{kind: "chat-link", url, pairing: false, reason}`.
 
-**Page.** `src/launchpad/chat-view.ts` (pure, tested) accepts the entry only in the
-recorded shapes. The Chat link's `href` is `t3codeOrigin` itself, and a click, plain or
-modified, follows it as a link does: the page asks the server for nothing on the way
-(the addendum of 2026-10-31). T3 Code pairs an unpaired browser itself; where it cannot
-(no launcher, a refused call) it shows its own pairing page. The click's pairing on the
-way went with that addendum; until then it paired for T3 Code builds older than the
-self-pairing. Without an entry (a workstation) the entry is absent, as the resident's button:
-T3 Code runs wherever the user runs it (launchpad-parity D). The **Recovery page**
-(Settings → Recovery, and Recovery mode) shows **Open T3 Code** next to **Copy the
-prompt** when there is a prompt and an entry: the same origin, a plain link in a new tab
-(`docs/recovery-mode.md` C.3, first slice), never a pairing call, because Recovery mode
-changes nothing. The module page has no link of its own: the resident had none, T3 Code
-cannot start a thread about a module from outside yet (C.3), and the sidebar's Chat
-stands on the module page as on every route.
+| Exit | Result |
+| --- | --- |
+| 0 | Recorded `t3codeOrigin`, reason `t3-pairs-itself` |
+| 10 | No recorded entry, `url: null`, reason `not-hosted` |
+| 2 | Invalid usage |
+| 1 | Unreadable Folder, failure without a private path |
 
-**Deviations from the resident.** The launcher comes from PATH, not from the unit's
-environment; without it Chat stays visible and opens the plain origin instead of hiding
-(the resident's button was either configured or hidden; here the entry decides whether
-there is a T3 Code, the launcher only whether T3 Code can pair the browser). A
-refused pairing answers 409 with a reason instead of 502 with the resident's
-`t3_pairing_*` codes, as every blocked Platform answer. `lazurio chat link` came in a
-follow-up of the slice (above). Since the addendum of 2026-10-31 the click itself no
-longer pairs, as the resident's did.
+The CLI issues no credential. Keep the JSON keys stable and reserve
+`plain-requested`, `t3-launcher-missing` and `t3-pairing-failed` from reuse as
+link reasons. Give the user the recorded link, never a localhost address.
 
 ## Lazurio MausBot entry
 
-DEV-6632 (decision 0169). On a Machine that runs Lazurio MausBot, the Environment's
-bot-team app (Lazurio's fork of OpenMausBot), the sidebar shows **Lazurio MausBot** next
-to Chat and enters it the same way: a click follows `mausbotOrigin`, and MausBot pairs
-an unpaired browser itself (below), so the user never types or copies a code. Until the
-addendum of 2026-10-31 the click minted a one-time code and opened MausBot's `/pair`
-form with it filled in, where a paired browser saw "This browser is already connected"
-on every click. The old resident Launchpad has no such entry; this one replaces it
-there.
+The [handover](machine-handover.md#the-hosted-entry-decision-f16) supplies
+`mausbotOrigin` and `mausbotListenPort` through the optional `entry.mausbot`
+(0169, DEV-6632). Without these values the Launchpad offers no MausBot link
+or pairing route, regardless of preset. `mausbotHref` in `src/launchpad/chat-view.ts`
+uses the recorded origin directly. Respect the [F36 version floors](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs).
 
-**MausBot pairs itself (addendum of 2026-10-22,
-[F36](decisions.md#f36-addendum-of-2026-10-22-automate-pairs-itself-as-chat-does)).**
-Only the Launchpad's click paired, so every other way into MausBot ended on its empty
-pairing form, and each click landed on "This browser is already connected": a bookmark,
-the switch from T3 Code, the Environment browser. Now MausBot does what T3 Code does since
-2026-10-17 ([Chat entry](#chat-entry)). Its web client (the fork's branch
-`lazurio/pair-straight-in` in Lazurio/OpenMausBot) asks for
-`GET /.lazurio/mausbot/pairing` on its own origin whenever it has no session, and redeems
-the code itself. A paired browser goes straight into the app. The gateway forwards the
-request as it forwards every `/.lazurio/*` read of MausBot's origin, behind the same
-admission ([hosted entry](hosted-entry.md#the-t3-code-link-chat)); Machines does not
-change. The route has the chat self-pairing's guards and mints through the same function
-as the click did, `mintMausbotPairing` in `src/launchpad/mausbot.ts`.
-
-**The click no longer pairs (addendum of 2026-10-31,
-[F36](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs)).**
-A MausBot from `v0.1.115-lazurio.7` on pairs itself, so
-Automate's click follows the plain `mausbotOrigin` and `POST /api/mausbot/pair` is gone.
-A MausBot older than `0.1.115-lazurio.7` would show its own empty pairing form instead,
-so this Platform must not reach an Environment below that floor.
-In the [target shell](#target-shell) it is **Automate** in the switch, and we call the
-app MausBot: the fork keeps OpenMausBot's upstream look and branding until upstream's
-stable releases.
-
-**Source.** Only the recorded entry: `mausbotOrigin` and `mausbotListenPort`, projected
-from the handover's optional `entry.mausbot`
-([projection](machine-handover.md#the-hosted-entry-decision-f16)). Without them there is
-no MausBot on this Machine: no link and no route. The preset's `mausbot` surface does
-not decide it; the handover does.
+[Like Chat](#chat-entry), MausBot opens directly with a valid session.
+Without one its web client requests `GET /.lazurio/mausbot/pairing` on its
+own origin and redeems the code itself
+([F36](decisions.md#f36-addendum-of-2026-10-22-automate-pairs-itself-as-chat-does)).
+The [gateway](hosted-entry.md#the-t3-code-link-chat) forwards the request
+after admission. The Launchpad runs `mintMausbotPairing` in `src/launchpad/mausbot.ts`.
 
 **Pairing.** OpenMausBot's own API, unchanged: `POST
 http://127.0.0.1:<mausbotListenPort>/api/auth/pairing` with `{"label": "launchpad"}`.
@@ -2402,12 +2302,7 @@ or passed on, and nothing is recorded. A server that treats loopback as a servic
 | Route | Answer |
 |---|---|
 | `GET /api/entry` | as for Chat, plus `mausbotOrigin` only when recorded; the loopback port stays on the server |
-| `POST /api/mausbot/pair` | Removed by the addendum of 2026-10-31: answered as every unknown route is, `404 {error: "not-found"}` behind the same-origin rule of every state-changing request. MausBot is not asked. |
-| `GET /.lazurio/mausbot/pairing` | MausBot's self-pairing (addendum of 2026-10-22): `200` with exactly `{"kind":"mausbot-pairing","code":"XXXX-XXXX-XXXX"}` and `Cache-Control: no-store`, minted as described above. Only a page's own script fetch, the rule of `GET /.lazurio/chat/pairing` (`isOwnScriptFetch`); anything else, `403 {error: "not-allowed"}` with nothing minted. `409 {kind: "blocked", reason}` with `mausbot-unreachable` (no answer on the loopback port within 10 s) or `mausbot-pairing-failed` (any status but 200, a redirect, an answer that is not JSON or a code of another shape); a query: 400; any method but GET, HEAD included (it mints nothing): 405; `404` without a recorded MausBot. Recovery mode answers it with its plain page and mints nothing. |
-
-**Page.** `mausbotHref` in `src/launchpad/chat-view.ts` accepts the origin only in the
-recorded shape. The link's `href` is `mausbotOrigin` itself, and a click follows it as a
-link does, with nothing asked on the way, as Chat does. There is no CLI of its own yet.
+| `GET /.lazurio/mausbot/pairing` | MausBot self-pairing. `200` with exactly `{"kind":"mausbot-pairing","code":"XXXX-XXXX-XXXX"}` and `Cache-Control: no-store`, minted as described above. Only a page's own script fetch, the rule of `GET /.lazurio/chat/pairing` (`isOwnScriptFetch`); anything else, `403 {error: "not-allowed"}` with nothing minted. `409 {kind: "blocked", reason}` with `mausbot-unreachable` (no answer on the loopback port within 10 s) or `mausbot-pairing-failed` (any status but 200, a redirect, an answer that is not JSON or a code of another shape); a query: 400; any method but GET, HEAD included (it mints nothing): 405; `404` without a recorded MausBot. Recovery mode answers it with its plain page and mints nothing. |
 
 ## Tools section
 
