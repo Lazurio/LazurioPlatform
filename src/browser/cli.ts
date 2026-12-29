@@ -192,7 +192,7 @@ browser serve --port <loopback port> --origin <https://browser.…>
   until it is stopped. Not for agents.`;
 
 const synopsis =
-  "browser window|link|done|tabs [--session <name>] [--url <url>] [--all] [--folder <absolute Folder>] [--json] | browser take <tab id> [--session <name>] [--confirm] [--folder <absolute Folder>] [--json] | browser open <http(s) address> [--folder <absolute Folder>] [--json]";
+  "browser window|link|done|tabs [--session <name>] [--url <url>] [--all] [--folder <absolute Folder>] [--json] | browser take <tab id> [--session <name>] [--confirm] [--folder <absolute Folder>] [--json] | browser open <http(s) address> [--folder <absolute Folder>] [--json] | browser build [chrome|testing] [--confirm] [--json]";
 
 /** The commands that run inside other programs, the view service the unit
  * runs and the default browser a CLI's BROWSER or xdg-open runs: they end

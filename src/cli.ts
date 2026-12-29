@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { appsHelp, runAppsCommand } from "./agent-entry/cli";
 import { runBrainSetup } from "./brain/at-start";
 import { brainHelp, runBrainCommand } from "./brain/cli";
+import { browserBuildHelp, runBrowserBuildCommand } from "./browser/build-cli";
 import {
   browserCommandWithoutNotice,
   browserHelp,
@@ -423,6 +424,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // view unit runs until it is stopped.
   if (args[0] === "browser" && args[1] === "serve")
     return runViewService(args.slice(2), process.env);
+  // Which Chrome the Environment browser is, and its change (decision F38's
+  // addendum of 2026-12-29): the steps go to stderr.
+  if (args[0] === "browser" && args[1] === "build")
+    return emit(
+      await runBrowserBuildCommand(args.slice(2), {
+        ...processContext(),
+        progress: (line) => console.error(line),
+      }),
+    );
   // The Environment browser (decision F38): a thread's window and the link to
   // its view.
   if (args[0] === "browser")
@@ -815,6 +825,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(buddyHelp);
     console.log(themeHelp);
     console.log(browserHelp);
+    console.log(browserBuildHelp);
     console.log(appsHelp);
     console.log(filesHelp);
     console.log(folderInstructionsHelp);

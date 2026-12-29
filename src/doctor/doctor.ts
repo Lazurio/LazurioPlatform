@@ -538,7 +538,8 @@ export const doctorContextRules: Readonly<
     value.length <= 512 &&
     /^[A-Z][A-Z0-9_]*(,[A-Z][A-Z0-9_]*)*$/.test(value),
   secretReason: oneOf(runtimeSecretReasons),
-  // How old the browser's running build is (F38's addendum of 2026-12-29).
+  // How old the browser's running build is, or a forgotten copy of its
+  // profile (F38's addendum of 2026-12-29).
   days: count,
   // The Environment browser's card setting (F39's addendum of 2026-11-15):
   // who holds it, or why it could not be read.
