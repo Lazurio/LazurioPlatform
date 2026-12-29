@@ -6,7 +6,7 @@ standard for every Organization root of GEN4 and for the template it is created
 from (`OrganizationTemplate_GEN4`). This repository is its authority, as for the
 [Module Standard](module-standard.md) and the
 [organization contract](organization-contract.md) (decision
-[0225](decision-register.md#0225--gen3-and-gen4-are-official-designations-gen3-stays-maintained-and-transitional)).
+[0225](decision-register.md#0225--gen3-and-gen4-are-official-designations-gen3-has-ended)).
 It applies the move of Organization roots to new `<Organization>_GEN4`
 repositories of decision
 [0251](decision-register.md#0251--organization-roots-move-to-new-organization_gen4-repositories-without-backward-compatibility).

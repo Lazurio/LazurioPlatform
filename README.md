@@ -2,7 +2,11 @@
 
 > **Approved target update, 2026-10-06 (root 0192, since 2026-11-14 decisions 0245, 0246 and 0247):** [Account and Environment access](docs/environment-access.md) refines organizational admission: Lazurio membership and full/app grants, optional GitHub for visitors, Organization Admin approval of the exact Headscale device, and delegated same-Organization sharing. Conflicting older target statements below are superseded; implemented behavior and evidence remain baseline only until a qualified migration. No runtime changes in this documentation update.
 
-**Install Lazurio with one command** (Linux x64 and arm64, macOS on Apple silicon):
+Lazurio runs in an **Environment**, a Linux virtual machine on a server. A person's
+computer runs [Lazurio App](https://github.com/Lazurio/lazurio-app), never Lazurio itself
+([decision 0266](docs/decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio)).
+
+**Install Lazurio with one command** in a Linux virtual machine (x64 or arm64):
 
 ```sh
 curl --proto '=https' --tlsv1.2 -fsSL https://lazurio.ai/install | sh
@@ -24,7 +28,7 @@ code every later update uses, and refuses to install otherwise; with a signed-in
 CLI the attestation is also checked independently first. The executable's own check
 catches a wrong or damaged release but is not proof of the publisher, so the first
 installation still rests on HTTPS to lazurio.ai and GitHub, which the script holds on
-every redirect; it therefore needs curl (a computer with only wget is told how to
+every redirect; it therefore needs curl (a machine with only wget is told how to
 install curl). Details:
 [First installation](docs/update.md#first-installation).
 
@@ -75,8 +79,8 @@ and content synchronization land.
 - [Stack profiles of Modules](docs/stack-profiles.md)
 - [Agent contribution contract](AGENTS.md)
 
-The target includes local and hosted human work and the Personal Environment with Buddy.
-A hosted workspace is either private, dedicated to one user, or an
+The target is people's and agents' work in Environments on servers, including the
+Personal Environment with Buddy. A hosted workspace is either private, dedicated to one user, or an
 Organization-owned team workspace that several users connect to without personal
 credentials; a personal environment is never shared ad hoc. OS/CPU, purpose and
 collaboration preferences are separate axes; they do not create product forks.
