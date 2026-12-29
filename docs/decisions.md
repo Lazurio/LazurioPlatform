@@ -26235,7 +26235,9 @@ of worktrees").
 1. **The place is `<Folder>/workshop/<task>/<repository>`**, private to the account. A marker,
    `.lazurio-workshop.json`, says that Lazurio created it; a folder of that name without the
    marker is somebody else's and is neither used nor read. `.lazurio-task.json` keeps the T3 Code
-   threads a task was created from, for the later question whether its Chat is running.
+   threads a task was created from, for the later question whether its Chat is running. It is
+   written before the first copy is made. A task whose record is missing or damaged stays, and a
+   later create does not replace the record: nobody would know that an earlier Chat is missing.
 2. **`lazurio workshop create <checkout> --task <name>`** makes a Git worktree of a primary
    checkout. A branch that is on GitHub is continued from there, so a cleaned task goes on; a new
    one starts from the default branch GitHub names. A branch with commits GitHub lacks is taken as

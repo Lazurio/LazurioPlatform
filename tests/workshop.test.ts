@@ -598,6 +598,53 @@ test("a running Chat keeps its task, a turn counts as activity, and silence is n
   });
 });
 
+test("a task without its record keeps, also after an interrupted create or a later one", async () => {
+  const w = await world();
+  const { path } = await w.create("a");
+  const head = await w.commit(path, "work.txt");
+  await w.onGitHub();
+  w.merged.set(head, 12);
+  const record = join(w.workshop, "a", ".lazurio-task.json");
+  const verdict = async () => (await w.status(later())).get("a")?.verdict;
+  const unknown = { kind: "keep", reasons: ["chat-unknown"] };
+  w.threads.set("", { kind: "unknown", lastChange: 0 });
+  expect(await verdict()).toMatchObject({ kind: "would-delete" });
+  for (const damage of [
+    () => rm(record),
+    () => writeFile(record, "{"),
+    () => writeFile(record, '{"threads":[7]}'),
+  ]) {
+    await damage();
+    expect(await verdict()).toEqual(unknown);
+    // Another Chat that asks for the copy does not know the first one.
+    expect((await w.create("a")).from).toBe("present");
+    expect(await verdict()).toEqual(unknown);
+  }
+});
+
+test("the record is there before the copy, and a refused copy leaves no task behind", async () => {
+  const w = await world();
+  // Git runs this while it makes the copy, before create goes on.
+  const hook = join(w.checkout, ".git", "hooks", "post-checkout");
+  await mkdir(join(w.checkout, ".git", "hooks"), { recursive: true });
+  const seen = join(w.home, "seen");
+  await writeFile(
+    hook,
+    `#!/bin/sh\ncat ../.lazurio-task.json > "${seen}"\nexit 0\n`,
+    { mode: 0o755 },
+  );
+  expect((await w.create("a")).kind).toBe("workshop-copy");
+  expect(JSON.parse(await readFile(seen, "utf8")).threads).toEqual([
+    "thread-1",
+  ]);
+  await rm(hook);
+  // The branch is checked out in `a`, so Git refuses it a second time.
+  expect((await w.create("b", "--branch", "agent/a")).reason).toBe(
+    "git-failed",
+  );
+  expect((await w.status(soon())).has("b")).toBe(false);
+});
+
 test("a scheduled task of the Chat that names a task or goes on in its thread keeps it", async () => {
   const w = await world();
   for (const task of ["a", "a-2", "b"]) await w.create(task);
@@ -644,7 +691,18 @@ test("what the Chat says is read narrowly: anything unfamiliar is running or unk
     { blockedOnThreadWait: true },
   ])
     expect(thread(more)).toBe("running");
-  expect(thread({ updatedAt: "x" })).toBe("unknown");
+  for (const more of [
+    { updatedAt: "x" },
+    { status: 1 },
+    { blockedOnThreadWait: undefined },
+    { blockedOnThreadWait: null },
+    { blockedOnThreadWait: "true" },
+    { pendingBackgroundTasks: undefined },
+    { pendingBackgroundTasks: null },
+    { pendingBackgroundTasks: {} },
+    { pendingBackgroundTasks: 1 },
+  ])
+    expect(thread(more)).toBe("unknown");
   expect(threadState('{"error":{"code":"thread_not_found"}}').kind).toBe(
     "gone",
   );
@@ -652,7 +710,13 @@ test("what the Chat says is read narrowly: anything unfamiliar is running or unk
     "unknown",
   );
   expect(threadState("").kind).toBe("unknown");
-  const task = { id: "1", title: "T", prompt: "P", enabled: true };
+  const task = {
+    id: "1",
+    title: "T",
+    prompt: "P",
+    enabled: true,
+    threadId: null,
+  };
   expect(
     parseChatTasks({
       tasks: [
@@ -661,7 +725,17 @@ test("what the Chat says is read narrowly: anything unfamiliar is running or unk
       ],
     }),
   ).toEqual([{ id: "1", text: "T\nP", thread: "x" }]);
-  expect(parseChatTasks({ tasks: [task, { id: "2" }] })).toBeNull();
+  expect(parseChatTasks({ tasks: [task] })?.[0]?.thread).toBeNull();
+  for (const more of [
+    { threadId: undefined },
+    { threadId: 7 },
+    { threadId: "" },
+    { threadId: {} },
+    { title: null },
+    { prompt: undefined },
+    { enabled: "yes" },
+  ])
+    expect(parseChatTasks({ tasks: [task, { ...task, ...more }] })).toBeNull();
   expect(parseChatTasks({})).toBeNull();
 });
 

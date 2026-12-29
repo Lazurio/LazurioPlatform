@@ -396,20 +396,29 @@ export type Surroundings = Readonly<{
   /** The Chat's enabled scheduled tasks; null when it did not answer. */
   chatTasks: readonly ChatTask[] | null;
   mergedHeads: MergedHeads;
+  /** Worktrees made before the workshop, which record no Chat. */
+  existing: boolean;
 }>;
 
-/** The Chats a task's record names. A record that cannot be read names one
- * nobody can ask about, so the task stays. */
-async function recordedThreads(directory: string): Promise<readonly string[]> {
+/** The Chats a task's record names. A record that is missing, as after an
+ * interrupted create, or cannot be read names one nobody can ask about, so
+ * the task stays. Only worktrees older than the workshop never had one. */
+async function recordedThreads(
+  directory: string,
+  existing: boolean,
+): Promise<readonly string[]> {
   let text: string;
   try {
     text = await readFile(join(directory, taskRecord), "utf8");
   } catch (error) {
-    return isAbsent(error) ? [] : [""];
+    return existing && isAbsent(error) ? [] : [""];
   }
   try {
     const { threads } = JSON.parse(text) as { threads?: unknown };
-    return Array.isArray(threads) ? threads.map(String) : [""];
+    return Array.isArray(threads) &&
+      threads.every((one) => typeof one === "string")
+      ? threads
+      : [""];
   } catch {
     return [""];
   }
@@ -417,9 +426,9 @@ async function recordedThreads(directory: string): Promise<readonly string[]> {
 
 export async function taskFacts(
   directory: string,
-  { host, held, starts, mergedHeads, chat, chatTasks }: Surroundings,
+  { host, held, starts, mergedHeads, chat, chatTasks, existing }: Surroundings,
 ): Promise<TaskFacts> {
-  const threads = await recordedThreads(directory);
+  const threads = await recordedThreads(directory, existing);
   const states = await Promise.all(threads.map((id) => chat.thread(id)));
   const kinds = new Set(states.map((one) => one.kind));
   // A prompt may name the task from the Folder down: `workshop/<task>`.

@@ -2,6 +2,7 @@ import {
   lstat,
   mkdir,
   mkdtemp,
+  readdir,
   readFile,
   realpath,
   rename,
@@ -109,20 +110,31 @@ async function ensureWorkshop(folder: string): Promise<string | null> {
 }
 
 /** Adds the Chat to the task's record, so that a later clean-up can ask
- * whether it is running. */
+ * whether it is running. Written before the first copy is made, so that an
+ * interrupted create never leaves a copy without it. A task whose record is
+ * damaged or gone stays that way: a new one would hide that an earlier Chat
+ * is not known, and without it the clean-up keeps the task. */
 async function recordTask(
   directory: string,
   thread: string | undefined,
 ): Promise<void> {
   const file = join(directory, taskRecord);
   let threads: string[] = [];
-  try {
-    const known = JSON.parse(await readFile(file, "utf8")) as {
-      threads?: unknown;
-    };
-    if (Array.isArray(known.threads))
-      threads = known.threads.filter((one) => typeof one === "string");
-  } catch {}
+  if ((await readdir(directory)).length > 0) {
+    try {
+      const known = JSON.parse(await readFile(file, "utf8")) as {
+        threads?: unknown;
+      };
+      if (
+        !Array.isArray(known.threads) ||
+        !known.threads.every((one) => typeof one === "string")
+      )
+        return;
+      threads = known.threads;
+    } catch {
+      return;
+    }
+  }
   if (thread !== undefined && !threads.includes(thread)) threads.push(thread);
   await writeFile(
     file,
@@ -204,8 +216,6 @@ export async function createCopy(
     refAt(`refs/remotes/origin/${branch}`),
   ]);
 
-  if (!(await exists(directory))) await mkdir(directory, { mode: 0o700 });
-  if (!(await ownDirectory(directory))) return blocked("place-taken");
   // A copy deleted by hand leaves its registration behind, which holds the
   // branch. Only the registration of this very path is taken away.
   const list = await git(host, checkout, ["worktree", "list", "--porcelain"]);
@@ -234,6 +244,9 @@ export async function createCopy(
     if (base === undefined) return blocked("remote-unavailable");
     args = ["--no-track", "-b", branch, path, `origin/${base}`];
   }
+  if (!(await exists(directory))) await mkdir(directory, { mode: 0o700 });
+  if (!(await ownDirectory(directory))) return blocked("place-taken");
+  await recordTask(directory, request.thread);
   const added = await git(
     host,
     checkout,
@@ -241,8 +254,11 @@ export async function createCopy(
     180_000,
   );
   if (!added.ok) {
-    // Only the empty folder just made; one with work in it stays.
-    await rmdir(directory).catch(() => undefined);
+    // Only a folder that holds nothing but its record; one with work stays.
+    if ((await readdir(directory)).every((name) => name === taskRecord)) {
+      await rm(join(directory, taskRecord), { force: true });
+      await rmdir(directory).catch(() => undefined);
+    }
     return blocked("git-failed", added.detail);
   }
   // A branch left behind GitHub catches up; one with own commits stays.
@@ -259,6 +275,5 @@ export async function createCopy(
     )
       from = "github";
   }
-  await recordTask(directory, request.thread);
   return { kind: "workshop-copy", path, branch, from };
 }

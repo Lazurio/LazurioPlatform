@@ -388,6 +388,7 @@ export async function runWorkshopCommand(
       chat,
       chatTasks,
       mergedHeads: githubMergedHeads(host),
+      existing: values.existing === true,
     };
     const tasks: Measured[] = [];
     const queue = [...places];

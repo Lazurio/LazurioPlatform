@@ -63,13 +63,18 @@ export function threadState(stdout: string): ThreadState {
   const thread = object(answer?.thread);
   if (thread === null || typeof thread.status !== "string") return unknown;
   const lastChange = Date.parse(String(thread.updatedAt));
-  if (Number.isNaN(lastChange)) return unknown;
-  const background = thread.pendingBackgroundTasks;
+  const { blockedOnThreadWait: waits, pendingBackgroundTasks: background } =
+    thread;
+  // T3 Code always says both. An answer without them is not one about rest.
+  if (
+    Number.isNaN(lastChange) ||
+    typeof waits !== "boolean" ||
+    !Array.isArray(background)
+  )
+    return unknown;
   return {
     kind:
-      resting.has(thread.status) &&
-      thread.blockedOnThreadWait !== true &&
-      !(Array.isArray(background) && background.length > 0)
+      resting.has(thread.status) && !waits && background.length === 0
         ? "resting"
         : "running",
     lastChange,
@@ -87,15 +92,19 @@ export function chatTasks(value: unknown): readonly ChatTask[] | null {
     if (
       task === null ||
       typeof task.id !== "string" ||
+      typeof task.title !== "string" ||
       typeof task.prompt !== "string" ||
-      typeof task.enabled !== "boolean"
+      typeof task.enabled !== "boolean" ||
+      // Null is a task without a thread; a missing one is not an answer.
+      (task.threadId !== null &&
+        (typeof task.threadId !== "string" || !isThreadId(task.threadId)))
     )
       return null;
     if (task.enabled)
       found.push({
         id: task.id,
-        text: `${String(task.title ?? "")}\n${task.prompt}`,
-        thread: typeof task.threadId === "string" ? task.threadId : null,
+        text: `${task.title}\n${task.prompt}`,
+        thread: task.threadId as string | null,
       });
   }
   return found;
