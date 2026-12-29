@@ -28,7 +28,7 @@ for (const stop of [
             "-e",
             `import { initializeFolder } from ${JSON.stringify(resolve("src/folder/initialize-folder.ts"))};
          await initializeFolder(${JSON.stringify(folder)}, {
-           os: process.platform === "darwin" ? "macos" : "linux",
+           os: "linux",
            access: "local", purpose: "human", locale: "en", detail: "concise"
          }, async (step) => { if (step === ${JSON.stringify(stop)}) process.exit(23); });`,
           ],

@@ -204,14 +204,13 @@ async function pathFacts(
   directory: string,
   target: string,
   pathVariable: string | undefined,
-  platform: string,
 ): Promise<Readonly<{ directoryOnPath: boolean; shadowedBy: string | null }>> {
   const directoryOnPath = (pathVariable ?? "")
     .split(":")
     .some((entry) => isAbsolute(entry) && resolve(entry) === directory);
   // The same program under another name (the selector itself, an alias of
   // the directory) is not another program.
-  const first = await resolveOnPath(executableName, pathVariable, platform);
+  const first = await resolveOnPath(executableName, pathVariable);
   const shadowedBy =
     first !== undefined && !(await sameFile(first, target)) ? first : null;
   return { directoryOnPath, shadowedBy };
@@ -224,12 +223,10 @@ type EntryInput = Readonly<{
   platform: string;
 }>;
 
-/** Null where there is no home to put the entry in or the platform has no
- * install base design (only macOS and Linux have one). */
+/** Null where there is no home to put the entry in or the platform is not
+ * Linux, the only one with an install base. */
 const entryHome = (input: EntryInput) =>
-  input.home &&
-  isAbsolute(input.home) &&
-  (input.platform === "darwin" || input.platform === "linux")
+  input.home && isAbsolute(input.home) && input.platform === "linux"
     ? input.home
     : null;
 
@@ -263,7 +260,7 @@ export async function inspectPathEntry(
     target,
     state: observed?.kind ?? "unreadable",
     occupant: observed?.kind === "conflict" ? observed.occupant : null,
-    ...(await pathFacts(directory, target, input.pathVariable, input.platform)),
+    ...(await pathFacts(directory, target, input.pathVariable)),
   });
 }
 
@@ -298,7 +295,6 @@ export async function ensurePathEntry(
     directory,
     target,
     input.pathVariable,
-    input.platform,
   );
   const linked = entryLinked({ state });
 

@@ -7,8 +7,7 @@ import type { ObservedFile } from "./reconcile";
 
 // Caller supplies an already validated, owned, stable Folder. This read-only
 // snapshot of one generated output is not a lock, authorization check or
-// protection against parent swaps. POSIX only until native Windows no-follow
-// semantics have been qualified.
+// protection against parent swaps.
 export async function inspectOutput(
   folder: string,
   output: FolderFilePath,
@@ -16,8 +15,6 @@ export async function inspectOutput(
   // a test that stands for a file of another account.
   uid: number | undefined = process.getuid?.(),
 ): Promise<ObservedFile> {
-  if (process.platform === "win32")
-    throw new Error("Unqualified inventory platform");
   if (!isAbsolute(folder))
     throw new Error("Explicit absolute directory required");
   const root = await lstat(folder);

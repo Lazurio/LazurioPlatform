@@ -228,7 +228,6 @@ test.skipIf(process.platform === "win32")(
           providers: ["codex"],
           path: without.path,
           home: without.directory,
-          platform: process.platform,
           run: nothing.run,
         }),
       ).toEqual({ state: "not-installed" });

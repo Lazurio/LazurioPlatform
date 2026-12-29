@@ -23,7 +23,7 @@ implemented by the document that records it.
    a Launchpad restart. Implemented 2026-09-19 as transient systemd user services and
    natively qualified on `linux-arm64` for survival, rediscovery, dependency exclusion
    and stop; two concurrent owners, `linux-x64` and survival across a product
-   activation remain ([module adoption](module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos)).
+   activation remain ([module adoption](module-adoption.md#application-lifetime)).
 3. **Verified update check.** Attestation verification, the version floor and the
    availability cache ([product update contract](update.md)).
 4. **Release workflow.** A real GitHub Release produced and attested by the real workflow.

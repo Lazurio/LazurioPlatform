@@ -58,7 +58,6 @@ async function local() {
   );
   const host: DocumentsHost = {
     home,
-    platform: process.platform,
     folder,
   };
   const app = await startLaunchpad(
@@ -121,7 +120,7 @@ async function hosted() {
     undefined,
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
   );
   cleanups.push(() => app.close());
   const base = `http://127.0.0.1:${entry.listenPort}`;

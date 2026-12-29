@@ -39,7 +39,7 @@ export async function userT3(
   home: string,
   path: string | undefined,
 ): Promise<string | undefined> {
-  const found = await resolveOnPath("t3", path, process.platform);
+  const found = await resolveOnPath("t3", path);
   if (found !== undefined) return found;
   const linked = join(home, ".local", "bin", "t3");
   try {

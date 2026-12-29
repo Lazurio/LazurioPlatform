@@ -364,9 +364,8 @@ therefore carries `--no-env-file` before its entry (between `bun` and the file,
 or between `bun run` and the script name) and never `--env-file`. A framework
 command without another `bun` (`astro dev`) needs nothing.
 
-The script works with only Bun on `PATH`. On Linux the App's `PATH` is
-`~/.local/bin:/usr/local/bin:/usr/bin:/bin`; on macOS it is `~/.local/bin`
-followed by the Launchpad session's `PATH`. The pinned Bun's directory comes first
+The script works with only Bun on `PATH`. The App's `PATH` is
+`~/.local/bin:/usr/local/bin:/usr/bin:/bin`. The pinned Bun's directory comes first
 when that Bun comes from the runtime cache (`src/modules/module-operations.ts`,
 `src/modules/bun-runtime.ts`). `node`, `npx`, `bunx`, `nvm` and global tools are
 not used on the start path; a local binary runs as `bun <path>` or as a package
@@ -449,15 +448,15 @@ manages.
   importing, migrating or generating data, which is Preparation's. How long a
   start may take is the application host's limit, not the Module's.
 - **Stop.** On `SIGTERM` the App ends cleanly with exit code 0. The Platform
-  stops the App's whole process group: on Linux the service manager kills what
+  stops the App's whole process group: the service manager kills what
   still runs after 5 seconds (`TimeoutStopSec=5s`,
-  `src/modules/systemd-user-runner.ts`), on macOS the session runner after
+  `src/modules/systemd-user-runner.ts`), without one the session runner after
   1 second (`src/modules/guarded-process.ts`). A fatal state is a non-zero exit;
   the App never restarts itself, and the Platform does not restart it either:
   its state becomes `ended` and the next Open or start starts it again.
-- **Logs.** The App logs to stdout and stderr only. On Linux each App is a
+- **Logs.** The App logs to stdout and stderr only. Each App is a
   transient systemd user service (`UMask=0077`) whose output goes to the user
-  journal, read by `lazurio module logs`; on macOS an App is a child of the
+  journal, read by `lazurio module logs`; without a user service manager an App is a child of the
   Launchpad session and its output is not kept ([F8](decisions.md#f8--the-os-service-manager-owns-long-running-applications)).
 - **Writes.** The App writes nothing outside its Module, `XDG_STATE_HOME` and
   `XDG_CACHE_HOME`.

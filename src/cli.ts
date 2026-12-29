@@ -212,7 +212,6 @@ async function installedLaunchpad(explicitBase: string, folder: string) {
     buddySignalAtStart: buddySignalProcess({
       path: process.env.PATH,
       home: process.env.HOME,
-      platform: process.platform,
     }),
     // ChatGPT's apps in the operator's Codex (decision F42's addendum of
     // 2026-10-27): exactly where it sets Executor up.
@@ -720,7 +719,7 @@ folder-preview --folder <absolute Folder directory>
   --access <local|remote> --purpose <human|buddy|ai_colleague>
   --locale <cs|en> --detail <concise|technical>
 
-All four choices are required. OS is detected in the Environment that runs the command.
+All four choices are required.
 Alternatively supply --profile <JSON> instead of the four profile choices.
 Optional --previous-digest <sha256> is inventory input, not proof of ownership.
 The directory must already exist and be caller-owned, non-shared and stable.
@@ -795,8 +794,7 @@ Without a Launchpad: {organizationDirectory, operation, selection} with operatio
 status or stop addresses an application owned by the systemd user manager directly,
 through the same core, runner and coordination lock. Where applications are
 session-scoped it answers launchpad-required; it never starts or prepares anything.
-open returns the local URL in the Environment that runs it; it does not launch a browser or tunnel.
-Native Windows filesystem inspection is not yet qualified.`);
+open returns the local URL in the Environment that runs it; it does not launch a browser or tunnel.`);
     console.log(`organization-inspect --directory <canonical Organization directory>
 Read declared workspace applications without executing scripts or querying GitHub.
 Requires canonical Organization and module inventory documents; no GEN3 fallback.
@@ -1114,8 +1112,6 @@ Per-module conflicts remain explicit even when other modules are observed.`);
       ? JSON.parse(values.profile)
       : { os: executionOs(process.platform), ...axes },
   );
-  if (profile.os !== executionOs(process.platform))
-    throw new Error("Profile OS does not match this Environment's OS");
   if (initializing) {
     console.log(JSON.stringify(await initializeFolder(folder, profile)));
     return 0;

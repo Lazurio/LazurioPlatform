@@ -85,7 +85,7 @@ test("localized profile output deterministically feeds reconciliation", () => {
 
 // The generated document per preset and language, on the OS each preset is
 // offered for. Review the snapshot when the wording changes deliberately.
-for (const journey of journeys.filter((entry) => entry.os !== "windows"))
+for (const journey of journeys)
   for (const locale of ["cs", "en"] as const)
     test(`rendered AGENTS.md snapshot: ${journey.preset} / ${locale}`, () => {
       expect(

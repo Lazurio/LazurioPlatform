@@ -179,11 +179,7 @@ export async function mintChatPairing(
   environment: ToolsEnvironment,
   person: AdmittedPerson = nobody,
 ): Promise<ChatPairing | ChatPairingBlocked> {
-  const launcher = await resolveOnPath(
-    chatPairing.command,
-    environment.path,
-    environment.platform,
-  );
+  const launcher = await resolveOnPath(chatPairing.command, environment.path);
   if (launcher === undefined)
     return Object.freeze({ kind: "blocked", reason: "t3-launcher-missing" });
   const failed = Object.freeze({
@@ -294,11 +290,7 @@ export function createChatPromptCheck(
   let known: Readonly<{ accepted: boolean; until: number }> | null = null;
   let asking: Promise<boolean> | null = null;
   async function ask(): Promise<boolean> {
-    const launcher = await resolveOnPath(
-      chatPairing.command,
-      environment.path,
-      environment.platform,
-    );
+    const launcher = await resolveOnPath(chatPairing.command, environment.path);
     if (launcher === undefined || !environment.home) return false;
     const env: Record<string, string> = { HOME: environment.home };
     if (environment.path) env.PATH = environment.path;

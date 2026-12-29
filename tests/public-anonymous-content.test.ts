@@ -135,7 +135,6 @@ async function anonymousHost(
   const git = processContentGit({
     path: Bun.env.PATH,
     home: target.home,
-    platform: process.platform,
     run: runTool,
     env: target.gitEnv,
     anonymousOrigin: await githubStandIn(target),
@@ -797,7 +796,6 @@ test("an anonymous clone runs git from an empty home with PATH and a locale only
   const git = processContentGit({
     path: "/usr/bin:/bin",
     home: "/home/operator",
-    platform: process.platform,
     run,
     env: operator,
   });
@@ -883,7 +881,6 @@ test("an anonymous clone of anything but exactly https://github.com/<owner>/<rep
     processContentGit({
       path: "/usr/bin:/bin",
       home: "/home/operator",
-      platform: process.platform,
       run,
       env: {},
       ...(anonymousOrigin === undefined ? {} : { anonymousOrigin }),
@@ -992,7 +989,6 @@ posixTest(
     const git = processContentGit({
       path: Bun.env.PATH,
       home: world.home,
-      platform: process.platform,
       run: runTool,
       env: {
         XDG_CONFIG_HOME: xdg,

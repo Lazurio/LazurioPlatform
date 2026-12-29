@@ -238,7 +238,7 @@ export async function chatBrowser(
       : {},
     undefined,
     undefined,
-    { home: world.home, platform: process.platform, folder: base },
+    { home: world.home, folder: base },
     undefined,
     undefined,
     undefined,

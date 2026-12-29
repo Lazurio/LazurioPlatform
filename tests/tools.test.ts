@@ -141,7 +141,6 @@ test.skipIf(!posix)(
     const result = await toolsStatus({
       path: [first, second].join(delimiter),
       home: root,
-      platform: process.platform,
       run: runTool,
       catalog: catalog([
         { name: "node" },
@@ -149,7 +148,7 @@ test.skipIf(!posix)(
         { name: "bun", updater: { kind: "self", argv: ["upgrade"] } },
         {
           name: "codex",
-          updater: { kind: "installer", posix: "true", windows: "true" },
+          updater: { kind: "installer", posix: "true" },
         },
         { name: "claude" },
       ]),
@@ -181,7 +180,6 @@ test.skipIf(!posix)(
     const inHome = await toolsStatus({
       path: [standard, shadow, first].join(delimiter),
       home: root,
-      platform: process.platform,
       run: runTool,
       catalog: catalog([{ name: "claude" }, { name: "gh" }]),
     });
@@ -202,9 +200,7 @@ test.skipIf(!posix)(
       source: "https://example.invalid/tool",
     });
     expect(byName.claude).toMatchObject({ installed: false });
-    expect(
-      await resolveOnPath("node", undefined, process.platform),
-    ).toBeUndefined();
+    expect(await resolveOnPath("node", undefined)).toBeUndefined();
   },
 );
 
@@ -232,7 +228,6 @@ test.skipIf(!posix)(
           updater: {
             kind: "installer",
             posix: `echo "0.100.0" > "${join(bin, "codex.version")}"; echo installed`,
-            windows: "exit 1",
           },
         },
       ]),
@@ -287,7 +282,6 @@ test.skipIf(!posix)(
             kind: "installer",
             posix:
               'set -eu; f="$(mktemp)"; trap \'rm -f "$f"\' EXIT; /usr/bin/false -o "$f" || { echo "download failed" >&2; exit 22; }; sh "$f"',
-            windows: "exit 1",
           },
         },
       ]),
@@ -343,7 +337,7 @@ test.skipIf(!posix)(
         catalog: catalog([
           {
             name: "codex",
-            updater: { kind: "installer", posix, windows: "exit 1" },
+            updater: { kind: "installer", posix },
           },
         ]),
       });
@@ -550,9 +544,7 @@ test.skipIf(!posix)(
       code: 0,
       result: { kind: "updated", revision: 2, tool: "composio" },
     });
-    expect(await resolveOnPath("composio", bin, process.platform)).toBe(
-      undefined,
-    );
+    expect(await resolveOnPath("composio", bin)).toBe(undefined);
     expect(await enable("composio", 2)).toEqual({
       code: 0,
       result: { kind: "unchanged", tool: "composio" },

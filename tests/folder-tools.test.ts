@@ -68,7 +68,7 @@ import personal from "./fixtures/machine-context-personal.json";
 // Every preset, as in the render tests; declared here because importing a
 // test file would run its tests again under this one.
 const journeys = [
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   {
     preset: "hosted-organization-personal",
@@ -478,13 +478,13 @@ test("the planner enables, disables and reports an unchanged selection", async (
 });
 
 // Where Lazurio offers a tool (decision F44): Executor and the vault only in
-// a Remote Environment on Linux, gogcli only in a person's own Environment
+// a Remote Environment, gogcli only in a person's own Environment
 // (root decision 0162 addendum 2026-10-09 point 5), the rest everywhere.
 test("where Lazurio offers a tool", () => {
-  const offered = (name: string, preset: PresetName, linux: boolean) => {
+  const offered = (name: string, preset: PresetName) => {
     const entry = activatableTools().find((tool) => tool.name === name);
     if (!entry) throw new Error("Expected an activatable tool");
-    return toolOffered(entry, { preset, linux });
+    return toolOffered(entry, { preset });
   };
   const presets: readonly PresetName[] = [
     "local",
@@ -494,15 +494,13 @@ test("where Lazurio offers a tool", () => {
     "hosted-organization-steward",
   ];
   for (const preset of presets) {
-    for (const name of ["executor", "bitwarden"]) {
-      expect(offered(name, preset, true)).toBe(preset !== "local");
-      expect(offered(name, preset, false)).toBe(false);
-    }
-    expect(offered("gogcli", preset, true)).toBe(
+    for (const name of ["executor", "bitwarden"])
+      expect(offered(name, preset)).toBe(preset !== "local");
+    expect(offered("gogcli", preset)).toBe(
       preset === "local" || preset === "hosted-personal",
     );
     for (const name of ["gh", "composio", "wacli", "neon"])
-      expect(offered(name, preset, preset !== "local")).toBe(true);
+      expect(offered(name, preset)).toBe(true);
   }
 });
 
@@ -893,10 +891,7 @@ test("AGENTS.md and this-machine.md name the required and the enabled tools in b
           // the vault on a computer, gogcli on a work Environment.
           const listed =
             tools.includes(name) &&
-            toolOffered(
-              { activation: entry },
-              { preset: journey.preset, linux: journey.os === "linux" },
-            );
+            toolOffered({ activation: entry }, { preset: journey.preset });
           expect(output.instructions.includes(`- \`${name}\` (`)).toBe(listed);
           expect(output.instructions.includes(entry.purpose[locale])).toBe(
             listed,

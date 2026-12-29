@@ -16,7 +16,7 @@ import { toolNoteProblem } from "./note";
 // whatever version runs now.
 export type ToolUpdater =
   | Readonly<{ kind: "self"; argv: readonly string[] }>
-  | Readonly<{ kind: "installer"; posix: string; windows: string }>
+  | Readonly<{ kind: "installer"; posix: string }>
   | Readonly<{ kind: "curated" }>
   | Readonly<{ kind: "none" }>;
 
@@ -95,8 +95,8 @@ export type ToolActivation = Readonly<{
    * an installation and a person's sign-in (the Environment vault, decision
    * F43): it replaces the two generic paragraphs. */
   task?: ToolText;
-  /** Where Lazurio offers the tool (`toolOffered`): `hosted-linux` only in a
-   * Remote Environment on Linux (the Environment vault, decision F43, and
+  /** Where Lazurio offers the tool (`toolOffered`): `hosted` only in a
+   * Remote Environment (the Environment vault, decision F43, and
    * Executor, F44; this computer is their second wave); `personal` only in
    * a person's own Environment, their computer or personal Remote
    * Environment, never a work one of an Organization (gogcli, root decision
@@ -107,7 +107,7 @@ export type ToolActivation = Readonly<{
   offered?: ToolOffer;
 }>;
 
-export type ToolOffer = "hosted-linux" | "personal";
+export type ToolOffer = "hosted" | "personal";
 
 export type ToolEntry = Readonly<{
   name: string;
@@ -178,8 +178,6 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
       // as an update: fetch to a private file, then run it.
       posix:
         'set -eu; f="$(mktemp)"; trap \'rm -f "$f"\' EXIT; curl -fsSL https://chatgpt.com/codex/install.sh -o "$f"; sh "$f"',
-      windows:
-        "$ErrorActionPreference = 'Stop'; $s = irm https://chatgpt.com/codex/install.ps1; iex $s",
     },
     // What confirms `lazurio tools login codex` (F19's addendum of
     // 2026-10-15): "Logged in using ChatGPT" (or "… an API key") exits 0,
@@ -269,7 +267,7 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
     activation: {
       tier: "required",
       setup: "launchpad",
-      offered: "hosted-linux",
+      offered: "hosted",
       task: {
         cs: "Úkol: zprovozni Executor tohoto Prostředí, nástroj `executor`: verzi, kterou připíná Lazurio, jeho službu jen na localhostu a MCP server `executor` v Codexu a Claude Code. Nejdřív zjisti skutečný stav příkazem `lazurio executor status --json`; co už funguje, neměň.",
         en: "Task: get this Environment's Executor working, the tool `executor`: the version Lazurio pins, its service on localhost only and the MCP server `executor` in Codex and Claude Code. First read the actual state with `lazurio executor status --json`; change nothing that already works.",
@@ -397,7 +395,7 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
     activation: {
       tier: "recommended",
       setup: "launchpad",
-      offered: "hosted-linux",
+      offered: "hosted",
       task: {
         cs: "Úkol: dokonči trezor tohoto Prostředí, nástroj `bitwarden` (příkaz `bw`): vlastní trezor Prostředí v Lazurio Vaultwardenu jeho sítě, na osobním Prostředí ve vlastním Bitwardenu jeho uživatele, s účtem Prostředí přihlášeným a odemčeným pro agenty. Nejdřív zjisti skutečný stav příkazem `lazurio vault status --json`; co už funguje, neměň.",
         en: "Task: finish this Environment's vault, the tool `bitwarden` (command `bw`): the Environment's own vault in its network's Lazurio Vaultwarden, or on a personal Environment in its user's own Bitwarden, with the Environment's account signed in and unlocked for agents. First read the actual state with `lazurio vault status --json`; change nothing that already works.",
@@ -553,9 +551,8 @@ export const vaultToolName = "bitwarden";
  * → executor), not by the curated install and sign-in of F19. */
 export const executorToolName = "executor";
 
-/** Whether Lazurio offers a tool in an Environment of this preset, on Linux
- * or elsewhere (`ToolActivation.offered`). A Remote Environment is always
- * Linux; `local` is the person's own computer. */
+/** Whether Lazurio offers a tool in an Environment of this preset
+ * (`ToolActivation.offered`); `local` has no handover. */
 /** The only catalog tool a Sensitive Environment offers: the Environment's
  * own vault. It writes nothing to GitHub (its instructions' `sensitiveWork`;
  * its network does not let it there either), so `gh` is not offered;
@@ -565,7 +562,7 @@ export const sensitiveTools: readonly string[] = Object.freeze(["bitwarden"]);
 
 export function toolOffered(
   entry: Pick<ActivatableTool, "activation"> & { name?: string },
-  environment: Readonly<{ preset: PresetName; linux: boolean }>,
+  environment: Readonly<{ preset: PresetName }>,
 ): boolean {
   // A Sensitive Environment (Machines plan LZD-0059) has no Integrations and
   // no external service: of the catalog only the tools it allows are
@@ -576,8 +573,7 @@ export function toolOffered(
   )
     return false;
   const offered = entry.activation.offered;
-  if (offered === "hosted-linux")
-    return environment.preset !== "local" && environment.linux;
+  if (offered === "hosted") return environment.preset !== "local";
   if (offered === "personal")
     return (
       environment.preset === "local" || environment.preset === "hosted-personal"

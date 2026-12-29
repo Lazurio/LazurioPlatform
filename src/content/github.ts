@@ -465,7 +465,7 @@ export function ghContentGitHub(
   // Requests GitHub refused for a rate limit (`rateLimitRefusals`).
   let refusals = 0;
   const gh = () => {
-    located ??= resolveOnPath("gh", environment.path, environment.platform);
+    located ??= resolveOnPath("gh", environment.path);
     return located;
   };
   const env = () => {

@@ -49,7 +49,6 @@ import {
   hostedEnvironment,
   isOlderTemplateRevision,
   isTemplateRevision,
-  toolEnvironmentOf,
 } from "../folder/render";
 import {
   enabledTools,
@@ -867,10 +866,7 @@ async function toolRows(
   const offered = (entry: ActivatableTool) =>
     preferences === null
       ? entry.activation.offered === undefined
-      : toolOffered(
-          entry,
-          toolEnvironmentOf(preferences.preset.name, preferences.profile),
-        );
+      : toolOffered(entry, { preset: preferences.preset.name });
   const catalog = activatableTools();
   const status = await toolsStatus({ ...tools, catalog });
   const signIns = signIn

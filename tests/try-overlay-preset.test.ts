@@ -493,7 +493,7 @@ async function hostedTry(preset: PresetName, withVault: boolean) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
   );
   const host = new URL(entry.externalOrigin).host;
   const base = `http://127.0.0.1:${entry.listenPort}`;

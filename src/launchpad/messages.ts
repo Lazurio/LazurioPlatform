@@ -2471,7 +2471,7 @@ const en = {
   startPhoneAction: "Pair a phone",
   sshTitle: "SSH from your devices",
   sshUnsupported:
-    "SSH from your devices is available in Environments on Linux and macOS.",
+    "SSH from your devices is available in Environments on Linux.",
   sshRefresh: "Refresh",
   sshLoading: "Reading SSH access…",
   sshLoadFailed: "SSH access could not be read. Try Refresh.",
@@ -4881,8 +4881,7 @@ const cs: Record<MessageKey, string> = {
   startPhoneText: "Ovládejte chaty z aplikace ChatGPT v telefonu.",
   startPhoneAction: "Spárovat telefon",
   sshTitle: "SSH ze zařízení",
-  sshUnsupported:
-    "SSH ze zařízení je dostupné v Prostředích s Linuxem a macOS.",
+  sshUnsupported: "SSH ze zařízení je dostupné v Prostředích s Linuxem.",
   sshRefresh: "Obnovit",
   sshLoading: "Načítá se přístup přes SSH…",
   sshLoadFailed: "Přístup přes SSH se nepodařilo načíst. Zkuste Obnovit.",

@@ -111,18 +111,12 @@ export function parseListenerBindings(
 }
 
 // lsof of the TCP sockets of one declared port, the one tool of both
-// runners' evidence (macOS and Linux).
+// runners' evidence.
 function lsof(port: number, args: readonly string[]) {
   if (!Number.isInteger(port) || port < 1024 || port > 65535)
     throw new Error("Declared port required");
-  const executable =
-    process.platform === "darwin"
-      ? "/usr/sbin/lsof"
-      : process.platform === "linux"
-        ? "/usr/bin/lsof"
-        : null;
-  if (!executable) return null;
-  return run(executable, ["-nP", `-iTCP:${port}`, ...args], {
+  if (process.platform !== "linux") return null;
+  return run("/usr/bin/lsof", ["-nP", `-iTCP:${port}`, ...args], {
     env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin", LC_ALL: "C" },
     timeout: 5000,
     killSignal: "SIGKILL",

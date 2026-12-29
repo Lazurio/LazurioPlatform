@@ -130,7 +130,6 @@ function shareable(
 export function sharedConnection(
   input: Readonly<{
     path: string | undefined;
-    platform: string;
     run: ToolRunner;
     /** The environment the run's network commands get. */
     env: Readonly<Record<string, string>>;
@@ -171,12 +170,12 @@ export function sharedConnection(
       (input.env.SSH_AUTH_SOCK && !isAbsolute(input.env.SSH_AUTH_SOCK))
     )
       return own;
-    const ssh = await resolveOnPath("ssh", input.path, input.platform);
+    const ssh = await resolveOnPath("ssh", input.path);
     if (ssh === undefined) return own;
     const settings = await configuration(ssh, checkout, timeoutMs);
     if (settings === undefined || !shareable(settings, input.env)) return own;
-    // `/tmp`, not the temporary directory: a socket's path has at most 104
-    // bytes on macOS, whose TMPDIR alone takes about half. mkdtemp makes it
+    // `/tmp`, not the temporary directory: a socket's path has at most 108
+    // bytes, and TMPDIR can be long. mkdtemp makes it
     // new and for this account only (0700).
     const directory = await mkdtemp(
       join(input.parent ?? "/tmp", "lazurio-ssh-"),

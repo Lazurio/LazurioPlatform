@@ -237,11 +237,7 @@ export function createIntegrationsRoutes(
     return {
       executor: seams.executor,
       composio: async () => {
-        const command = await resolveOnPath(
-          "composio",
-          input.tools.path,
-          input.tools.platform,
-        );
+        const command = await resolveOnPath("composio", input.tools.path);
         return command === undefined ? null : { env: input.tools, command };
       },
       environmentBrowser: seams.environmentBrowser,

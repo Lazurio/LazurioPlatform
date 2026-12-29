@@ -55,7 +55,6 @@ export type AgentsFacts = Readonly<{
 export type AgentMcpInput = Readonly<{
   home: string;
   path: string | undefined;
-  platform: string;
   /** Where each harness keeps its configuration, when the process names
    * one (`CODEX_HOME`, `CLAUDE_CONFIG_DIR`); nothing else of it is passed
    * on. */
@@ -267,8 +266,8 @@ async function removeClaude(
 // ---- Both -------------------------------------------------------------------
 
 const harnesses = async (input: AgentMcpInput) => ({
-  codex: await resolveOnPath("codex", input.path, input.platform),
-  claude: await resolveOnPath("claude", input.path, input.platform),
+  codex: await resolveOnPath("codex", input.path),
+  claude: await resolveOnPath("claude", input.path),
 });
 
 export async function observeAgentMcp(

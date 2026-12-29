@@ -1634,7 +1634,7 @@ const app = await startLaunchpad(
   {},
   undefined,
   undefined,
-  { home, platform: process.platform, folder },
+  { home, folder },
   undefined,
   undefined,
   // The Environment browser's people's view (decision F39): a thread's tab

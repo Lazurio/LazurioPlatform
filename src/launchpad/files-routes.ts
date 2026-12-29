@@ -232,11 +232,11 @@ export function createFilesRoutes(
     const place = filesPlaceOf(values?.place);
     if (values === null || values.name === undefined || place === null)
       return refusal("query-invalid");
-    const parsed = parseRelativePath(values.path ?? "", host.platform);
+    const parsed = parseRelativePath(values.path ?? "");
     if ("refusal" in parsed) return refusal(parsed.refusal);
     // The name is checked before a byte is read.
     const name = values.name.normalize("NFC");
-    const nameRefusal = segmentRefusal(name, host.platform);
+    const nameRefusal = segmentRefusal(name);
     if (nameRefusal !== null) return refusal(nameRefusal);
     // The declared length is what proves the file arrived whole.
     const declared = request.headers.get("content-length");
@@ -253,7 +253,6 @@ export function createFilesRoutes(
     server.timeout(request, transferIdleSeconds);
     const result = await uploadDocument(
       host,
-      found.documents,
       found.entry,
       name,
       request.body,
@@ -282,7 +281,7 @@ export function createFilesRoutes(
     ): Promise<Response | Readonly<{ status: 200 | 404 }>> {
       const at = placeOfPath(url.pathname);
       if (at === null) return { status: 404 };
-      const parsed = parseUrlPath(at.rest, host.platform);
+      const parsed = parseUrlPath(at.rest);
       if ("refusal" in parsed) return { status: 404 };
       if (parsed.segments.length === 0) return { status: 200 };
       const found = await locate(parsed.segments, false, at.place);
@@ -331,7 +330,7 @@ export function createFilesRoutes(
         (contents !== undefined && contents !== "1")
       )
         return refusal("query-invalid");
-      const parsed = parseRelativePath(values.path ?? "", host.platform);
+      const parsed = parseRelativePath(values.path ?? "");
       if ("refusal" in parsed) return refusal(parsed.refusal);
       // Listing creates the place's folder when it is missing; nothing
       // else does.

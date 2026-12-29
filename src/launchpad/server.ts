@@ -1100,7 +1100,7 @@ export async function startLaunchpad(
   });
   // The module lifecycle of the catalog: the same core as `lazurio module`.
   // This Launchpad holds one lifecycle per Organization, so a session app
-  // (macOS) is its child and ends with it; a service app outlives it.
+  // is its child and ends with it; a service app outlives it.
   const modules = createModuleOperations({
     folder,
     owner: "launchpad",
@@ -3728,7 +3728,6 @@ export async function startLaunchpad(
             const command = await resolveOnPath(
               "composio",
               toolsEnvironment.path,
-              toolsEnvironment.platform,
             );
             const journal = (entry: Readonly<Record<string, string>>) => {
               console.log(JSON.stringify(entry));

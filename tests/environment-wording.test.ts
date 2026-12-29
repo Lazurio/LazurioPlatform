@@ -176,7 +176,7 @@ test("the generated Folder instructions and manual say Environment towards peopl
       const source = {
         preset,
         machine,
-        profile: presetProfile(preset, preset === "local" ? "macos" : "linux", {
+        profile: presetProfile(preset, "linux", {
           locale,
         }),
         tools,

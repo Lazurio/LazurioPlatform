@@ -161,7 +161,7 @@ function Keys() {
             return (
               <SettingsRow
                 title={gt`Not available here`}
-                description={gt`SSH from your devices is available in Environments with Linux and macOS.`}
+                description={gt`SSH from your devices is available in Environments with Linux.`}
               />
             );
           if (keys === null)

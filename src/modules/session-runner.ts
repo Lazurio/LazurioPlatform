@@ -9,7 +9,7 @@ import { refuseOccupiedPorts } from "./listener-observation";
 type Handle = Awaited<ReturnType<typeof startGuardedProcess>>;
 
 // Session-scoped owner: every application is a guarded process group that is a
-// child of this process and dies with it. This is the macOS contract and the
+// child of this process and dies with it. This is the
 // fallback wherever no user service manager is reachable. State is in memory by
 // design: there is no locator, durable PID adoption or rediscovery after exit.
 export function createSessionRunner(

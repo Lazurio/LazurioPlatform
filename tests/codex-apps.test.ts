@@ -60,7 +60,6 @@ async function withCodex(
       {
         home: join(root, "home"),
         path: bin,
-        platform: process.platform,
         env: { CODEX_HOME: home },
       },
       home,

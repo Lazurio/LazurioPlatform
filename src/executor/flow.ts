@@ -68,7 +68,7 @@ export type ExecutorHost = Readonly<{
   healthDeadlineMs?: number | undefined;
 }>;
 
-/** A workstation (macOS, or no Machine handover: the second wave), a
+/** A workstation (no Machine handover), a
  * handover that cannot be read, or a process that is not the handover's
  * declared operator. */
 export type ExecutorUnsupportedReason =
@@ -257,7 +257,6 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
   const agents = await observeAgents({
     home: host.home,
     path: host.path,
-    platform: host.platform,
     env: host.env,
     run: host.run,
     entry: join(host.bin, "executor"),
@@ -398,7 +397,6 @@ export async function executorSetup(
     const agents = await ensureAgents({
       home: host.home,
       path: host.path,
-      platform: host.platform,
       env: host.env,
       run: host.run,
       entry: join(host.bin, "executor"),

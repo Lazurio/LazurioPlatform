@@ -101,7 +101,7 @@ export type ContentGit = Readonly<{
   ): Promise<Readonly<{ dirty: boolean; operation: boolean }> | null>;
   /** One SSH connection to GitHub for the `account` remotes of one
    * synchronization, which gives it in `SyncRemote` and closes it; null
-   * where git is given its own SSH command or on Windows. Nothing connects
+   * where git is given its own SSH command. Nothing connects
    * before the first command. */
   shareConnection?(): SharedConnection | null;
   /** The commit `branch` has on the remote, by one `ls-remote` of that ref. */
@@ -187,7 +187,6 @@ export type RemoteAnswer =
 export type GitEnvironment = Readonly<{
   path: string | undefined;
   home: string | undefined;
-  platform: string;
   run: ToolRunner;
   env: Readonly<Record<string, string>>;
   /** Test seam: the origin, exactly `http://127.0.0.1:<port>`, of a local
@@ -311,7 +310,7 @@ const commitTimeoutMs = 60_000;
 export function processContentGit(environment: GitEnvironment): ContentGit {
   let located: Promise<string | undefined> | undefined;
   const git = () => {
-    located ??= resolveOnPath("git", environment.path, environment.platform);
+    located ??= resolveOnPath("git", environment.path);
     return located;
   };
   const env = () => ({
@@ -728,14 +727,12 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
       return Object.freeze({ dirty: status.stdout !== "", operation });
     },
     shareConnection() {
-      return environment.platform === "win32" ||
-        !environment.home ||
+      return !environment.home ||
         environment.env.GIT_SSH !== undefined ||
         environment.env.GIT_SSH_COMMAND !== undefined
         ? null
         : sharedConnection({
             path: environment.path,
-            platform: environment.platform,
             run: environment.run,
             env: { ...env(), GIT_ASKPASS: "", SSH_ASKPASS: "" },
           });

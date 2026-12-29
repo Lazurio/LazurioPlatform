@@ -127,7 +127,7 @@ export async function readListedSkill(home: string, id: string) {
 
 /** A skill's document; null where there is none to read. */
 async function readDocument(home: string, id: string): Promise<string | null> {
-  if (segmentRefusal(id, process.platform) !== null) return null;
+  if (segmentRefusal(id) !== null) return null;
   try {
     if (!(await present(home, `${directory}/${id}`))) return null;
     const bytes = await readCheckoutFileBytes(join(home, pathOf(id)), {

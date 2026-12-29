@@ -300,7 +300,7 @@ contract ([module adoption](module-adoption.md)); it is the module's declared
 preparation, invoked explicitly, not a hidden step of synchronization. Changing
 dependencies beneath a running application is unsafe: synchronization and preparation
 share the dependency owner's coordination boundary with
-[OS-owned applications](module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos),
+[OS-owned applications](module-adoption.md#application-lifetime),
 and a running application blocks preparation of its own tree rather than being
 stopped implicitly.
 
@@ -391,7 +391,7 @@ The comparison stays in memory. An unreadable or different configuration sends t
 command over its own connection and leaves the master available to other checkouts.
 
 The socket is in a directory of this run alone
-(`/tmp/lazurio-ssh-*`, mode 0700; a socket's path is limited to 104 bytes on macOS). The
+(`/tmp/lazurio-ssh-*`, mode 0700). The
 master stays in the foreground below a small shell that holds a pipe from the run's
 process: when that process ends, also when it is killed, the shell removes the directory
 and ends its own process group.
@@ -404,7 +404,7 @@ answer about a repository. Only the checkout that opened it takes a failure from
 `Repository not found`, and the loss of the connection (`remote-unavailable`). So a key that asks for a touch or a confirmation
 is asked for at most as often as with a connection per repository, normally once.
 
-Nothing is shared on Windows, with an explicit `GIT_SSH_COMMAND`, `GIT_SSH` or
+Nothing is shared with an explicit `GIT_SSH_COMMAND`, `GIT_SSH` or
 `core.sshCommand` (even `git config --global core.sshCommand ssh` turns it off), for an
 origin that does not lead exactly to `git@github.com`, or when the master cannot be made.
 The person's own `ControlPath`, `ControlMaster` and `ForkAfterAuthentication` take precedence.
@@ -704,7 +704,7 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    lookup below; a commit that does not declare itself the root is never published,
    `root-declaration-mismatch`), then published
    to the absent `organizations/<repository name>` with a no-replace rename
-   (`renamex_np(RENAME_EXCL)` on macOS, `renameat2(RENAME_NOREPLACE)` on Linux). An
+   (`renameat2(RENAME_NOREPLACE)`). An
    occupied destination is never touched (`destination-occupied`).
 3. **modules** — the children are re-read from the root as it now is: the workspace
    modules, the root-level applications (`mission-control`, `design-system`) and the

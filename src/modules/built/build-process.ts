@@ -13,7 +13,7 @@ import { isAbsolute } from "node:path";
 // the kernel bounds it (CPUWeight and IOWeight low, nice 10, MemoryMax, its
 // own control group, which the manager kills at RuntimeMaxSec), and a build
 // that grows is the first thing the kernel's OOM killer takes, before any
-// module or the browser. Elsewhere (macOS): a child in its own process group
+// module or the browser. Without one: a child in its own process group
 // at nice 10, whose group is ended at the deadline.
 
 export type BuildProcessOutcome = Readonly<

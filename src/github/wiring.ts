@@ -108,7 +108,7 @@ async function git(
   host: WiringHost,
   args: readonly string[],
 ): Promise<Readonly<{ exitCode: number; stdout: string }> | null> {
-  const found = await resolveOnPath("git", host.env.PATH, host.platform);
+  const found = await resolveOnPath("git", host.env.PATH);
   if (found === undefined) return null;
   const result = await host.run([found, ...args], 15_000, gitEnv(host.env));
   return result === "timeout"
@@ -308,7 +308,7 @@ export async function wire(
     !(await isExecutableFile(input.executable))
   )
     return blocked("executable-unsupported");
-  if ((await resolveOnPath("git", host.env.PATH, host.platform)) === undefined)
+  if ((await resolveOnPath("git", host.env.PATH)) === undefined)
     return blocked("git-missing");
 
   const entry = await inspectEntry(paths.ghEntry);
@@ -346,7 +346,7 @@ export async function wire(
       break;
     }
     case "absent": {
-      const real = await resolveOnPath("gh", host.env.PATH, host.platform);
+      const real = await resolveOnPath("gh", host.env.PATH);
       if (real === undefined) return blocked("gh-missing");
       if (!isPlainAbsolutePath(real) || isLauncherText(await readText(real)))
         return blocked("gh-entry-unsupported");
@@ -382,7 +382,7 @@ export async function wire(
       return blocked("git-config-failed");
     }
     await placeAtomically(paths.ghEntry, launcherScript(input.executable));
-    const first = await resolveOnPath("gh", host.env.PATH, host.platform);
+    const first = await resolveOnPath("gh", host.env.PATH);
     if (first !== paths.ghEntry) {
       await rollBack();
       return blocked("gh-not-first");

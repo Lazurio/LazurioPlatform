@@ -234,7 +234,6 @@ async function environment(
   const gitHost = processContentGit({
     path: Bun.env.PATH,
     home: current.home,
-    platform: process.platform,
     run: runTool,
     env: current.gitEnv,
   });
