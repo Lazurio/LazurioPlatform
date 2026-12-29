@@ -125,6 +125,11 @@ import {
   runOrganizationRoleCommand,
 } from "./organizations/role-cli";
 import { routeHelp, runOrganizationRoute } from "./organizations/route";
+import {
+  runOrganizationSkillsCommand,
+  SkillsUsageError,
+  skillsHelp,
+} from "./organizations/skills-cli";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
 import { runThemeCommand, themeHelp } from "./theme/cli";
 import { runToolsCommand, ToolsUsageError, toolsHelp } from "./tools/cli";
@@ -650,6 +655,20 @@ async function runOtherCommand(args: string[]): Promise<number> {
       return 2;
     }
   }
+  if (args[0] === "organization" && args[1] === "skills") {
+    try {
+      const { code, text } = await runOrganizationSkillsCommand(
+        args,
+        processContext(),
+      );
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof SkillsUsageError)) throw error;
+      console.error(`${error.message}\n${skillsHelp}`);
+      return 2;
+    }
+  }
   if (args[0] === "organization" || args[0] === "module") {
     try {
       const { code, text } = await runCatalogCommand(args, processContext());
@@ -820,6 +839,7 @@ private Organization metadata: keep it in the owning scope, not public logs.
 This is not a migration writer or authority to apply the draft. Exit 0 draft, 2 blocked.`);
     console.log(catalogHelp);
     console.log(roleHelp);
+    console.log(skillsHelp);
     console.log(routeHelp);
     console.log(checkHelp);
     console.log(contentHelp);
