@@ -6,6 +6,11 @@ import { tryContentLock } from "../content/lock";
 import { dataMountOf, provideRepository } from "../content/provide";
 import { readOrganizationDocuments } from "../organizations/read-documents";
 import { RequiredSlotRefused } from "./sibling-origins";
+import {
+  type StagingDataHost,
+  type StagingDataRepository,
+  verifiedStagingRepository,
+} from "./staging-data";
 
 // A module provides its own data (launchpad-parity B7): before its app is
 // prepared or started, every repository database the Organization manifest
@@ -34,6 +39,17 @@ import { RequiredSlotRefused } from "./sibling-origins";
 // the holder's own, private one; any other is refused before anything is
 // cloned (`data-mount-foreign`). A checkout already there is used as it is,
 // as in an Organization.
+//
+// A module whose data were switched to the Environment's own branch for
+// STAGING by the explicit step `lazurio module staging-data prepare` has a
+// record of that step (`staging-data.ts`). Its `db/` is then verified against
+// the record first, at every preparation and start: the checkout's real
+// path, its `origin` (exactly the local copy), its branch (`env/…`) and the
+// `data_repo` its `repository-db.yaml` names at HEAD. A verified one is used
+// as it is and is never handed to the clone or to GitHub; one that fails
+// refuses the start (`staging-data-unverified`, with the failed check) and
+// nothing is changed: never a fallback to the production target. A module
+// without a record is provided exactly as before.
 
 const present = (path: string) =>
   lstat(path).then(
@@ -47,6 +63,9 @@ export type DataMountHost = Readonly<{
   github: ContentGitHub;
   git: ContentGit;
   lockDirectory: string;
+  /** Where the modules prepared for STAGING over the Environment's own
+   * branch are recorded (`stagingDataDirectory`). None: no module is. */
+  staging?: StagingDataHost | undefined;
 }>;
 
 /** The data mounts the manifest of the module's space declares directly
@@ -102,6 +121,19 @@ export async function provideDataMounts(input: {
   let anonymous: boolean | undefined;
   for (const mount of mounts) {
     if (mount === null) continue;
+    // A module prepared for STAGING: its separated target, verified, or a
+    // refusal; never the clone below.
+    if (
+      input.host.staging !== undefined &&
+      input.owner === undefined &&
+      (await verifiedStagingRepository({
+        host: input.host.staging,
+        folder: input.folder,
+        mount,
+        organizationDirectory: input.organizationDirectory,
+      })) !== null
+    )
+      continue;
     // A checkout there, of any repository on any branch, starts as before.
     if (
       (
@@ -158,6 +190,38 @@ export async function provideDataMounts(input: {
         throw new RequiredSlotRefused("data-mount-clone-failed", mount.path);
     }
   }
+}
+
+/** The data repository a started app of the module is told about
+ * (`LAZURIO_RUNTIME_DATA_REPOSITORY`): the Environment's branch in its local
+ * copy, only when the module was prepared for STAGING and its `db/` passes
+ * the check now; null for a module nobody prepared. A failed check throws
+ * `RequiredSlotRefused` (`staging-data-unverified`). */
+export async function stagingDataRepository(input: {
+  folder: string;
+  organizationDirectory: string;
+  moduleDirectory: string;
+  staging: StagingDataHost;
+  personalspace?: boolean;
+}): Promise<StagingDataRepository | null> {
+  // Only an Organization's module is ever prepared for it.
+  if (input.personalspace === true) return null;
+  const mounts = await moduleDataMounts(
+    input.organizationDirectory,
+    input.moduleDirectory,
+  );
+  let verified: StagingDataRepository | null = null;
+  for (const mount of mounts) {
+    if (mount === null) continue;
+    verified =
+      (await verifiedStagingRepository({
+        host: input.staging,
+        folder: input.folder,
+        mount,
+        organizationDirectory: input.organizationDirectory,
+      })) ?? verified;
+  }
+  return verified;
 }
 
 /** A Personalspace's data repository is cloned only when GitHub says it is

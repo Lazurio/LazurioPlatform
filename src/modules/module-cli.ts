@@ -152,6 +152,9 @@ module status <Organization>/<module> [--app <package>] [--folder <F>] [--json]
 module logs <Organization>/<module> [--app <package>] [--lines N] [--folder <F>] [--json]
   The newest N (default ${moduleLogLinesDefault}, at most 1000) lines the app's
   service wrote to the journal, also after it stopped (Linux).
+A module prepared with module staging-data runs STAGING over this
+Environment's own branch of its data: every start checks its db/ first
+(staging-data-unverified, with the failed check).
 Nothing is recorded in the Folder: the running state is the OS service
 manager's. The Folder is found as for module list.
 Exit status: 0 done, 2 refused (the reason is printed; --json prints the
@@ -213,6 +216,8 @@ const explanations: Readonly<Record<string, string>> = {
     "The app's data repository (this slot) is not checked out, and GitHub did not answer or another content operation (an install, a module being created) holds this Folder's content lock; nothing was started. Start again; the clone is tried at every start.",
   "data-mount-clone-failed":
     "The app's data repository (this slot) could not be cloned on its declared branch: the repository may be empty or lack that branch, it may declare no GitHub remote, or git could not reach it. Lazurio never creates or initializes it, and nothing was started. Ask the Organization's Admin to check the data repository.",
+  "staging-data-unverified":
+    "This module's data were switched to this Environment's own branch for STAGING (lazurio module staging-data), and its db/ is no longer that separated target (the check named after the slot failed). Nothing was changed and nothing was started; Lazurio never falls back to the production data. See lazurio module staging-data status.",
   "data-mount-foreign":
     "The personal module's data repository (this slot) is not a private repository of the GitHub account that holds this Personalspace, so it was not cloned and nothing was started. Point the slot in the Personalspace's modules.manifest.json at your own private data repository, then start again.",
   "runtime-secret-unavailable":
@@ -311,7 +316,10 @@ function describe(name: string, result: ModuleResult): string {
         ? ""
         : ` (${result.candidates.map(shown).join(", ")})`;
     const explanation = explanations[result.reason];
-    const file = result.file === undefined ? "" : ` (${shown(result.file)})`;
+    const file =
+      result.file === undefined
+        ? ""
+        : ` (${shown(result.file)}${result.detail === undefined ? "" : `: ${shown(result.detail)}`})`;
     const secrets =
       result.secrets === undefined ? "" : ` (${secretList(result.secrets)})`;
     return `${shown(name)}: ${result.reason}${file}${secrets}${candidates}${explanation === undefined ? "" : `\n${explanation}`}`;
