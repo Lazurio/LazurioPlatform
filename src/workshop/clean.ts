@@ -12,7 +12,7 @@ import { git, line, type WorkshopRun } from "./git";
 import { lockClean, lockWorkshop } from "./lock";
 import { type Look, type Measured, measure, measureAll } from "./measure";
 import { isTaskName, type Verdict } from "./model";
-import { isAbandoned, undisturbed } from "./scan";
+import { isAbandoned, isThere, linkedWorktrees, undisturbed } from "./scan";
 
 // The clean-up of the workshop (root decision 0242, F77), the only code that
 // deletes in it. A task goes in these steps, and a doubt at any of them
@@ -25,8 +25,9 @@ import { isAbandoned, undisturbed } from "./scan";
 //    looked at once more: somebody inside, something mounted or changed since
 //    step 2 brings it back.
 // 4. The record is written; without it nothing is deleted.
-// 5. It is renamed to say that it was decided, its worktrees are taken off
-//    their repositories' lists, it is looked at a last time and deleted.
+// 5. It is renamed to say that it was decided and looked at again; its
+//    worktrees are taken off their repositories' lists, and after a last look
+//    it is deleted.
 //
 // A clean-up cut off in step 3 or 4 leaves `.checking-…`, which the next one
 // puts back. Whatever stops step 5 leaves `.removing-…`, and the next one goes
@@ -62,12 +63,6 @@ const recordFile = ".lazurio-cleaned.jsonl";
 const aside = (phase: "checking" | "removing", task: string, id: string) =>
   `.${phase}-${task}.${id}`;
 const asideName = /^\.(checking|removing)-(.+)\.([0-9a-f]{12})$/;
-
-const exists = (path: string) =>
-  lstat(path).then(
-    () => true,
-    () => false,
-  );
 
 /** The record, the newest first, without what was put back. A line that
  * cannot be read is left out. */
@@ -118,18 +113,36 @@ const record = (workshop: string, entry: object) =>
     flush: true,
   });
 
+/** Nobody uses what is left at `path`; a doubt is somebody. */
+const isFree = (path: string, entry: Cleaned, proc: string | undefined) =>
+  isAbandoned(path, entry.newestFile, proc).catch(() => false);
+
 /** Takes the task's worktrees off their repositories' lists, where they hold
- * their branches, and asks whether they are off. A path where a new copy
- * lies belongs to that copy. Under the workshop's lock. */
+ * their branches, and asks whether they are off. A worktree somebody is in
+ * stays on the list: without it Git no longer works there. A path where a new
+ * copy lies belongs to that copy. Under the workshop's lock. */
 async function unregister(
   host: WorkshopRun,
-  { worktrees }: Cleaned,
+  at: string,
+  entry: Cleaned,
+  proc: string | undefined,
 ): Promise<boolean> {
+  if (!(await isFree(at, entry, proc))) return false;
   let done = true;
-  for (const { path, commonDir } of worktrees) {
+  for (const { path, commonDir } of entry.worktrees) {
+    const [copy, repository] = await Promise.all([
+      isThere(path),
+      isThere(commonDir),
+    ]);
     // Without the repository there is no list.
-    if ((await exists(path)) || !(await exists(commonDir))) continue;
+    if (copy === true || repository === false) continue;
+    if (copy === null || repository === null) {
+      done = false;
+      continue;
+    }
     const listed = async () => {
+      // Git leaves out what it cannot read and still answers.
+      if ((await linkedWorktrees(commonDir)) === null) return true;
       const list = await git(host, commonDir, [
         "worktree",
         "list",
@@ -152,7 +165,7 @@ async function finish(
   proc: string | undefined,
 ): Promise<boolean> {
   try {
-    if (!(await isAbandoned(path, entry.newestFile, proc))) return false;
+    if (!(await isFree(path, entry, proc))) return false;
     await rm(path, { recursive: true, force: true });
     return true;
   } catch {
@@ -185,9 +198,10 @@ async function resume(
     let ready = false;
     try {
       if (phase === "removing")
-        ready = entry !== undefined && (await unregister(host, entry));
+        ready =
+          entry !== undefined && (await unregister(host, path, entry, proc));
       // Another copy may have been made in its place; then it waits here.
-      else if (!(await exists(join(workshop, task)))) {
+      else if ((await isThere(join(workshop, task))) === false) {
         await record(workshop, { id, restored: true });
         await rename(path, join(workshop, task));
         continue;
@@ -313,7 +327,7 @@ export async function cleanWorkshop(
         const at = join(workshop, aside("removing", name, id));
         await rename(checking, at);
         await between?.("decided", at);
-        if (await unregister(host, entry)) decided = { at, entry };
+        if (await unregister(host, at, entry, proc)) decided = { at, entry };
         else unfinished.push(name);
       } finally {
         await lock.release();

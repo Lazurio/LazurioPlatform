@@ -26,12 +26,15 @@ import {
 const isAbsent = (error: unknown) =>
   (error as NodeJS.ErrnoException).code === "ENOENT";
 
-/** What cannot be asked about counts as there. */
-const isPresent = (path: string) =>
+/** Null when it cannot be told: closed to this account, a failing disk. */
+export const isThere = (path: string): Promise<boolean | null> =>
   lstat(path).then(
     () => true,
-    (error: unknown) => !isAbsent(error),
+    (error: unknown) => (isAbsent(error) ? false : null),
   );
+
+/** What cannot be asked about counts as there. */
+const isPresent = async (path: string) => (await isThere(path)) !== false;
 
 type Walked = {
   lastChange: number;
@@ -166,7 +169,7 @@ export function githubMergedHeads(host: WorkshopRun): MergedHeads {
 /** The worktrees made from a clone, by its own registrations: those that are
  * there, and the locked ones, whose drive may only be away. Null when a
  * registration cannot be read: then nobody knows what needs the clone. */
-async function linkedWorktrees(
+export async function linkedWorktrees(
   commonDir: string,
 ): Promise<readonly string[] | null> {
   const metadata = join(commonDir, "worktrees");
