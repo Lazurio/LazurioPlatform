@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { logLines, redact } from "../scripts/qualify/redact";
+import { logLines, redact, streamRedacted } from "../scripts/qualify/redact";
 
 // A synthetic unit journal as the diagnostics would print it: the
 // Launchpad's startup line carries its session URL with a bearer token in the
@@ -74,4 +74,19 @@ test("redaction happens before truncation", () => {
   const [line] = logLines(long);
   expect(line).not.toContain(fragment.slice(0, 5));
   expect(line?.length).toBeLessThanOrEqual(300);
+});
+
+test("streamed output is redacted line by line, the last line flushed", async () => {
+  const written: string[] = [];
+  await streamRedacted(
+    new Response(
+      `ok line\nhttp://127.0.0.1:1/#${fragment}\nAuthorization: Bearer b34r3r5ecr3t`,
+    ).body as ReadableStream<Uint8Array>,
+    (line) => written.push(line),
+  );
+  expect(written).toEqual([
+    "ok line",
+    "http://127.0.0.1:1/#<redacted>",
+    "Authorization: <redacted>",
+  ]);
 });

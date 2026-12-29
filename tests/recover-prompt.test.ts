@@ -259,7 +259,7 @@ test("the largest tier-1 body stays within its bound, untrimmed", () => {
   const executable = {
     version,
     commit: "a".repeat(40),
-    target: "darwin-arm64",
+    target: "linux-arm64",
     fixture: false,
   };
   const widest: RecoveryEvidence = {
