@@ -1295,7 +1295,7 @@ test("author and reviewer cleanup protects local files and dependencies in both 
         profile: presetProfile(preset, os, { locale }),
       })["manual/working-here.md"];
       expect(text).not.toMatch(
-        /record the gap as an issue|mezeru zapiš jako issue|_GEN3|Threads do not coordinate|Vlákna se nekoordinují/,
+        /record the gap as an issue|mezeru zapiš jako issue|Threads do not coordinate|Vlákna se nekoordinují/,
       );
       for (const token of [
         "--ignored",

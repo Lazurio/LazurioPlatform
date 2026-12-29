@@ -483,20 +483,20 @@ const worktrees: readonly Text[] = [
   ),
   // Decisions 0049 and 0131. Existing local requirements expire independently.
   t(
-    "- Vedle worktree nic neeviduj. Výjimky platí nezávisle. Organizace s kořenem `…_GEN3` vede místní evidenci do převodu kořene. V repozitáři ji veď, dokud ji vyžaduje jeho vlastní kontrola. Dodrž místní pravidla.",
-    "- Keep no record beside the worktree. Two independent exceptions apply. An Organization with a `…_GEN3` root keeps its local record until conversion. Keep it in any repository for as long as its own check requires it. Follow local rules.",
+    "- Evidenci vedle worktree veď jen ve dvou případech. U kořene Organizace `…_GEN3` do převodu a v každém repozitáři, dokud ji vyžaduje jeho vlastní kontrola.",
+    "- Keep a record beside the worktree only for an Organization with a `…_GEN3` root until conversion or for any repository while its own check requires it.",
   ),
   t(
-    "- Před každým pushem ověř čistý commit nad čerstvým cílem a kontroly repozitáře. Po přepsání vlastní větve použij jen přesný `--force-with-lease`. Hned po prvním pushi, před další prací, otevři Draft (kde nejde, označ běžný PR jako rozpracovaný). Do popisu napiš vlastníka, účel a ověření. Vlákno určuje podpis podle 0218. Průběžně pushuj.",
-    "- Before each push verify a clean commit on the fresh target and run repository checks. After rewriting your own branch use only an exact `--force-with-lease`. Open a Draft immediately after the first push, before continuing work (where unavailable mark a regular PR in progress). Record the owner, purpose and checks in the description. The signature identifies the thread under 0218. Keep pushing.",
+    "- Před každým pushem ověř čistý commit nad čerstvým cílem a kontroly repozitáře. Po přepsání vlastní větve použij jen přesný `--force-with-lease`. Hned po prvním pushi otevři Draft (kde nejde, označ běžný PR jako rozpracovaný). V popisu uveď vlastníka, účel a ověření. Vlákno určuje podpis (0218). Průběžně pushuj.",
+    "- Before each push verify a clean commit on the fresh target and run repository checks. After rewriting your own branch use only an exact `--force-with-lease`. Open a Draft immediately after the first push (where unavailable mark a regular PR in progress). Give the owner, purpose and checks in the description. The signature identifies the thread (0218). Keep pushing.",
   ),
   t(
-    "- Podpis bota Lazurio MausBotu označuje jen bota. Do popisu Draftu přidej zadání (issue nebo úkol v plánu) a ID rozhovoru, pokud ho máš. Bez něj pokračuj podle zadání, větve a PR. Tyto údaje neudělují oprávnění.",
-    "- A Lazurio MausBot signature identifies only the bot. Include the assignment (issue or plan task) in the Draft description and the conversation ID if available. Without it, resume from the assignment, branch and PR. These references grant no permissions.",
+    "- Podpis bota Lazurio MausBotu určuje jen bota. V popisu Draftu uveď zadání (issue nebo úkol v plánu) a ID rozhovoru, pokud existuje. Původ práce nedokládá identitu ani oprávnění.",
+    "- A Lazurio MausBot signature identifies only the bot. The Draft description must name the assignment (issue or plan task). Add the conversation ID if available. These details prove neither identity nor permission.",
   ),
   t(
-    "- Při obnově ověř v popisu a podpisu PR vlastníka a vlákno nebo zadání bota. Porovnej případnou povinnou evidenci s PR. V Gitu ověř cestu, větev, diff a HEAD. Porovnej vzdálenou větev, stav PR, kontroly a plán. Prověř živé vazby jako při úklidu. Nedostupné vlákno neznamená opuštěnou práci. Převezmi ji po dohodě bez souběhu a doplň na PR nového vlastníka a původ práce.",
-    "- For recovery check the PR description and signature for the owner and thread or bot assignment. Compare any required local record with the PR. Match Git path, branch, diff and HEAD against the remote, PR, checks and plan. Check live use as for cleanup. An unreachable thread proves no abandonment. Agree on exclusive takeover and add the new owner and origin to the PR.",
+    "- Při obnově ověř v popisu a podpisu PR vlastníka a vlákno nebo zadání bota. Porovnej cestu, větev, diff a HEAD se vzdálenou větví, stavem PR, kontrolami, plánem a případnou evidencí. Prověř živé vazby jako při úklidu. Nedostupné vlákno neznamená opuštěnou práci. Převezmi ji po dohodě bez souběhu a doplň na PR vlastníka a vlákno.",
+    "- For recovery check the PR description and signature for the owner and thread or bot assignment. Match Git path, branch, diff and HEAD against the remote, PR, checks, plan and any required record. Check live use as for cleanup. An unreachable thread proves no abandonment. Agree on exclusive takeover and add the new owner and thread to the PR.",
   ),
   t(
     "- Pro posudek použij vlastní dočasnou odpojenou kopii přesného headu (`git fetch origin pull/<n>/head`, ověř SHA, `git worktree add --detach .worktrees/review/<repo>-<n> <sha>`). Jakmile opravuješ, jsi autor.",
