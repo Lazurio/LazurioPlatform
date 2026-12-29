@@ -14,6 +14,7 @@ import {
   withForm,
   withYourName,
 } from "./buddy-view";
+import { element } from "./elements";
 import type { MessageKey } from "./messages";
 
 type Copy = Readonly<Record<MessageKey, string>>;
@@ -32,17 +33,6 @@ type Copy = Readonly<Record<MessageKey, string>>;
 //
 // No model, no reason code. Every value is drawn with textContent; the form
 // is built again only for another persona, so a field keeps its caret.
-
-const element = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-};
 
 export function createBuddyPanel(
   options: Readonly<{

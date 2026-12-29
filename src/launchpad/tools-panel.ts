@@ -10,6 +10,7 @@ import {
   composioStepMarker,
 } from "./composio-scene";
 import { codeBox, deviceCodeBlock, pageButton } from "./device-code-block";
+import { element } from "./elements";
 import { createExecutorPanel } from "./executor-panel";
 import type { MessageKey } from "./messages";
 import { integrationsPath } from "./routes";
@@ -207,16 +208,6 @@ export function createToolsPanel(
   let revealing: string | null = null;
   let revealed: Readonly<{ name: string; until: number }> | null = null;
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className: string,
-    text?: string,
-  ) => {
-    const created = document.createElement(tag);
-    if (className) created.className = className;
-    if (text !== undefined) created.textContent = text;
-    return created;
-  };
   const button = (
     label: string,
     name: string,

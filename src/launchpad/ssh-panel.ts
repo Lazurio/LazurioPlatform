@@ -1,6 +1,7 @@
 import type { SshAccessOverview } from "../ssh-access/access";
 import type { ComputerAnswer } from "../ssh-access/host";
 import type { ListedKey } from "../ssh-access/keys";
+import { element } from "./elements";
 import type { MessageKey } from "./messages";
 import {
   addRefusal,
@@ -81,16 +82,6 @@ export function createSshPanel(
   let removedNote: string | null = null;
   let reading = 0;
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    content?: string,
-  ) => {
-    const created = document.createElement(tag);
-    if (className) created.className = className;
-    if (content !== undefined) created.textContent = content;
-    return created;
-  };
   const button = (label: string, className: string, action: () => void) => {
     const node = element("button", className, label);
     node.type = "button";

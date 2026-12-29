@@ -131,6 +131,21 @@ const inBrowser = (name: string, body: () => Promise<void>) =>
   );
 
 inBrowser(
+  "a file name is literal text even when it contains markup",
+  async () => {
+    expect(
+      await run(`
+      await page.go("/files");
+      const [file] = page.entries(1);
+      file.name = "Notes <br> &amp; plans.txt";
+      await page.next().answer([file]);
+      const link = page.rows()[0].querySelector("a.files-name");
+      return [link.textContent, link.childElementCount];`),
+    ).toEqual(["Notes <br> &amp; plans.txt", 0]);
+  },
+);
+
+inBrowser(
   "an unchanged folder keeps its rows through Refresh, other pages and back",
   async () => {
     expect(

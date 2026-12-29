@@ -10,6 +10,7 @@ import {
   remaining,
   stateMessage,
 } from "./connections-view";
+import { element } from "./elements";
 import type { MessageKey } from "./messages";
 import { pollWhileVisible } from "./visible-poll";
 
@@ -86,16 +87,6 @@ export function createConnectionsPanel(
     show: (view) => showPairing(view),
   });
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    content?: string,
-  ) => {
-    const created = document.createElement(tag);
-    if (className) created.className = className;
-    if (content !== undefined) created.textContent = content;
-    return created;
-  };
   const button = (label: string, className: string, action: () => void) => {
     const node = element("button", className, label);
     node.type = "button";
