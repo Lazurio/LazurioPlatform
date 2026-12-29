@@ -25912,3 +25912,38 @@ Verified by `tests/launchpad-skills.test.ts`, `tests/module-maintainer.test.ts`,
 `tests/launchpad-web.test.ts`, `tests/shell-screen.test.ts`,
 `apps/web/src/screens/settings/skillsView.test.ts` and in Chromium by
 `tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: an application has its page in Apps
+
+An owner decided the same day that a person who works in the new Chat need not come to the old
+Launchpad at all. The menu of an application still led to the Launchpad's page of a module, and
+so did a link opened in a new tab.
+
+1. **A place of the screen is the Launchpad's own path**: `app/<organization>/<module>`, and
+   likewise a shared application and a repository with services. What is there is decided by the
+   rule the old page uses (`catalogSelection`), so nothing is named twice.
+2. **The page has what the old one has**: what the app does, its version, how it is and why, what
+   starts and stops it, its development version where a build failed (F58), its repository and
+   its log. All of it comes from the same API and the same pure rules (`module-view.ts`,
+   `catalog-view.ts`). Where something is wrong, "Fix it with an agent" prepares a message with
+   the reason; nothing is sent.
+3. **Apps say Application and the app's repository**, never module. The words are an overlay of
+   the Launchpad's catalog (`src/launchpad/app-words.ts`) under the same keys, so a rule that
+   gives a reason gives it to both. Commands, files and identifiers keep their names, and so
+   does a brief to an agent, whose skill is named so.
+4. **A link that another tab may open leads to Chat** (`/lazurio/apps?at=…`). A test asks every
+   card, row, menu and page of the screen that none leads to a page of the Launchpad.
+5. **The Dashboard comes back to `/screen/apps`.** It accepts only the Launchpad's origin, and
+   that page, opened on its own, goes on to Chat.
+
+A page of a service opens in the Environment's browser through an agent. Opening it there
+directly, as the old page does, is a next step.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Restyle the old module page | One page. It stays what people without the new Chat have, and they see no change; rejected |
+| Change the words of the catalog | No overlay. The old pages would speak of applications between menus that speak of modules; rejected |
+| A dialog over the cards | No new place. A person could not return to it or send its address; rejected |
+
+Verified by `apps/web/src/screens/apps/appPage.test.ts`, `tests/app-words.test.ts` and in
+Chromium by `tests/apps-screen-browser.test.ts`.

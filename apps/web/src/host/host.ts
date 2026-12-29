@@ -88,6 +88,11 @@ export function leaveToHost(): void {
   post({ type: screenMessage.unavailable });
 }
 
+/** The address of Chat's own page, which a new tab opens; null while no Chat
+ * is known. */
+export const chatAddress = (path: string): string | null =>
+  origins[0] === undefined ? null : origins[0] + path;
+
 /** Chat's look: the same names mean the same in both stylesheets. The
  * attributes are what `styles.css` asks about Chat. */
 function wear({ dark, phone, theme }: ScreenHostMessage) {

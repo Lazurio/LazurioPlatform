@@ -25,8 +25,7 @@
   "e4c2c55f50e86723": "Otevřít Soubory",
   "54aa046892677e0e": "Zkusit znovu",
   "91a722809443c87f": "Novou aplikaci tu založit nemůžete, nebo se to teď nepodařilo ověřit.",
-  "29726f12e05ee5bd": "Otevřít Lazurio",
-  "e1a7c86b8558e6db": "Tento Chat zadání nové aplikace zatím nepřevezme. Založte ji v Lazuriu.",
+  "03af9a052f1f77a0": "Tento Chat odsud zadání nové aplikace zatím nepřevezme. Popište ji agentovi v nové konverzaci.",
   "e04f13145dc71ca0": "Kroky",
   "551bae95700d6200": "Způsob",
   "e2db01cec7ce378d": "Zadání",
@@ -41,6 +40,62 @@
   "62d108a1c0910cf0": "Aplikace",
   "9a84a86c93b7ce21": "Hledat aplikaci",
   "a47b0908c3d827ed": "Aplikace se nepodařilo načíst.",
+  "3353e1e20a32da7a": "Tato aplikace tu není, nebo k ní nemáte přístup.",
+  "6522807e51cb29f1": "Stav",
+  "14b50cd34333b3fc": [
+    "Přečti log aplikace ",
+    [
+      "app"
+    ],
+    " (",
+    [
+      "command"
+    ],
+    ") a běžnými slovy mi řekni, co se v ní děje."
+  ],
+  "d32f06da5f9f8137": "Přečíst s agentem",
+  "3032b8847b49bc11": [
+    "Aplikace ",
+    [
+      "app"
+    ],
+    " (",
+    [
+      "name"
+    ],
+    ") má v tomto Prostředí problém. Lazurio hlásí:"
+  ],
+  "e4d2412c166eb0a7": [
+    "Zjisti proč a oprav to. Log přečteš příkazem ",
+    [
+      "command"
+    ],
+    ". Změna zdrojového kódu projde běžnou kontrolou."
+  ],
+  "473c0c81037bed65": "Opravit s agentem",
+  "28a8f47caaab673b": "Než se to opraví, můžete aplikaci spustit ve vývojové verzi.",
+  "a336f43ea51822d7": "Agent zjistí proč a opraví to s vámi.",
+  "c9ebe6391d2641eb": [
+    "sestaveno ",
+    [
+      "time"
+    ]
+  ],
+  "32f50e2de26da758": "Verze",
+  "f2e6b91ecc851f35": "Repozitář Aplikace",
+  "7640060e4256836b": "Místo, kde se aplikace upravuje.",
+  "29a6a7a8cccf54d5": "Otevírá se v prohlížeči Prostředí.",
+  "d35d2196b39336d8": [
+    "Otevři stránku služby ",
+    [
+      "service"
+    ],
+    " v prohlížeči tohoto Prostředí a ukaž mi ji: ",
+    [
+      "page"
+    ]
+  ],
+  "2f29aa7421059c9e": "Otevřít s agentem",
   "9d7d067cc6f98991": "Aplikace se nepodařilo znovu načíst, takže přehled nemusí být aktuální.",
   "7262226b77844e6a": "Zrušit hledání",
   "9dc38be6e76ac2d9": "Hledání neodpovídá žádná aplikace.",

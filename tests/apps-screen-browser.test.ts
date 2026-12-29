@@ -12,6 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
 import { skillBytesMax } from "../src/folder/read-skills";
+import { bootElementId, bootJson } from "../src/launchpad/boot";
 import {
   builtInMarketplace,
   screenshotsFor,
@@ -22,6 +23,7 @@ import type { SkillAnswer, SkillGroup } from "../src/launchpad/skills-view";
 import { screenPageHeaders } from "../src/launchpad/web";
 import { builtWeb, webFilesPath } from "../src/launchpad/web-build";
 import type { CatalogOrganization } from "../src/organizations/catalog";
+import { parseShell } from "../src/shell/contract";
 import { screenPagePaths } from "../src/shell/screen-protocol";
 import { accountDocument } from "./fixtures/account-document";
 import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
@@ -123,6 +125,15 @@ type Answers = {
   held: Promise<void> | null;
   /** What reading the account waits for. */
   reading: Promise<void> | null;
+  /** What the Folder has. */
+  organization: CatalogOrganization;
+  /** Whether apps have an address of their own here. */
+  hosted: boolean;
+  /** How the app of a module is, and what it answers a start. */
+  app: Record<string, unknown>;
+  start: Record<string, unknown>;
+  /** What was asked of it: the last part of the address and the body. */
+  acts: string[];
   /** GitHub's answers; null where it does not answer. */
   roles: { owner: boolean; member: boolean } | null;
   maintain: boolean | null;
@@ -134,6 +145,22 @@ type Answers = {
   /** What every skill says, in Markdown. */
   skillText: string;
 };
+/** What the Launchpad says of an app (src/modules/module-operations.ts). */
+const appAnswer = (state: string, extra: Record<string, unknown> = {}) => ({
+  kind: "module",
+  operation: "status",
+  organization: "example",
+  module: "stock",
+  app: "app/package.json",
+  runner: "session",
+  survivesLaunchpadRestart: false,
+  outcome: "status",
+  state,
+  healthy: false,
+  service: null,
+  runtime: null,
+  ...extra,
+});
 let skillReads = 0;
 let answers: Answers;
 let person: Person;
@@ -144,6 +171,11 @@ beforeEach(async () => {
     writes: [],
     held: null,
     reading: null,
+    organization: example,
+    hosted: true,
+    app: appAnswer("stopped"),
+    start: appAnswer("starting", { outcome: "started" }),
+    acts: [],
     roles: { owner: false, member: false },
     maintain: false,
     picture: null,
@@ -156,6 +188,26 @@ beforeEach(async () => {
 afterEach(async () => {
   if (runs) await person.leave();
 });
+
+const shellDocument = () => {
+  const { operator, environments, organizations } = accountDocument();
+  return {
+    schema: "lazurio.shell.v1",
+    locale: "en",
+    operator,
+    dashboard: "https://dashboard.lazurio.ai/",
+    account: "https://dashboard.lazurio.ai/account",
+    addOrganization: null,
+    current: "vm-03.example",
+    organizations,
+    environments: environments
+      .filter((each) => each.id === "vm-03.example")
+      .map((each) => ({
+        ...each,
+        apps: { ...each.apps, chat: `${origin}/` },
+      })),
+  };
+};
 
 async function answer(request: Request): Promise<Response> {
   const { pathname } = new URL(request.url);
@@ -174,37 +226,40 @@ async function answer(request: Request): Promise<Response> {
       request.method === "PUT" ? [...others, starred] : others;
     return Response.json({});
   }
+  const operation = /^\/api\/modules\/example\/stock\/(\w+)$/.exec(
+    pathname,
+  )?.[1];
+  if (operation === "status") return Response.json(answers.app);
+  if (operation !== undefined) {
+    answers.acts.push(`${operation} ${await request.text()}`);
+    if (operation === "stop") {
+      answers.app = appAnswer("stopped");
+      return Response.json(appAnswer("stopped", { outcome: "group-stopped" }));
+    }
+    if (answers.start.kind === "module") answers.app = answers.start;
+    return Response.json(answers.start, {
+      status: answers.start.kind === "module" ? 200 : 409,
+    });
+  }
   switch (pathname) {
     case "/api/catalog":
-      return Response.json({ kind: "catalog", organizations: [example] });
+      return Response.json({
+        kind: "catalog",
+        organizations: [answers.organization],
+      });
     case "/api/entry":
       return Response.json({
         kind: "entry",
-        entry: {
-          launchpadOrigin: origin,
-          t3codeOrigin: origin,
-          moduleOriginTemplate: `https://{module}.${base}`,
-        },
+        entry: answers.hosted
+          ? {
+              launchpadOrigin: origin,
+              t3codeOrigin: origin,
+              moduleOriginTemplate: `https://{module}.${base}`,
+            }
+          : null,
       });
-    case "/.lazurio/shell.json": {
-      const { operator, environments, organizations } = accountDocument();
-      return Response.json({
-        schema: "lazurio.shell.v1",
-        locale: "en",
-        operator,
-        dashboard: "https://dashboard.lazurio.ai/",
-        account: "https://dashboard.lazurio.ai/account",
-        addOrganization: null,
-        current: "vm-03.example",
-        organizations,
-        environments: environments
-          .filter((each) => each.id === "vm-03.example")
-          .map((each) => ({
-            ...each,
-            apps: { ...each.apps, chat: `${origin}/` },
-          })),
-      });
-    }
+    case "/.lazurio/shell.json":
+      return Response.json(shellDocument());
     case "/.lazurio/account/environments": {
       await answers.reading;
       const { login } = answers;
@@ -284,12 +339,26 @@ async function world() {
       if (pathname === "/composing") return html(composingHost("apps"));
       if (pathname === "/settings") return html(composingHost("settings"));
       if (screenPagePaths.includes(pathname))
-        return new Response(web.page, {
-          headers: {
-            "content-type": "text/html",
-            ...screenPageHeaders({ t3codeOrigin: origin }, pathname),
+        return new Response(
+          // As a hosted Launchpad serves it, where a tab is on it alone.
+          request.headers.get("sec-fetch-dest") === "document"
+            ? `${web.page}<script type="application/json" id="${bootElementId}">${bootJson(
+                {
+                  locale: "en",
+                  shell: parseShell(shellDocument()),
+                  catalog: null,
+                  entry: null,
+                  vaultInApps: null,
+                },
+              )}</script>`
+            : web.page,
+          {
+            headers: {
+              "content-type": "text/html",
+              ...screenPageHeaders({ t3codeOrigin: origin }, pathname),
+            },
           },
-        });
+        );
       if (
         pathname.startsWith("/.lazurio/stones/") ||
         (request.url === answers.picture && !request.headers.has("referer"))
@@ -596,7 +665,7 @@ test.skipIf(!runs)(
       // The maintainer's answer joins the open menu.
       await Bun.sleep(400);
       const listed = await tab.frame(
-        "[...document.querySelectorAll('[role=menuitem]')].map((each) => each.textContent.replace('(opens in a new tab)', '')).filter((text) => ['Module access', 'Move to a tab'].includes(text))",
+        "[...document.querySelectorAll('[role=menuitem]')].map((each) => each.textContent.replace('(opens in a new tab)', '')).filter((text) => ['Access to the app\\'s repository', 'Move to a tab'].includes(text))",
       );
       await tab.key("Escape", 27);
       await settles(
@@ -607,14 +676,14 @@ test.skipIf(!runs)(
     };
     answers.roles = { owner: true, member: true };
     await drawn(tab);
-    await settles(access, ["Module access", "Move to a tab"]);
+    await settles(access, ["Access to the app's repository", "Move to a tab"]);
     answers.roles = null;
     await comeBack(tab);
     await settles(access, []);
     answers.roles = { owner: false, member: true };
     answers.maintain = true;
     await comeBack(tab);
-    await settles(access, ["Module access"]);
+    await settles(access, ["Access to the app's repository"]);
     answers.maintain = null;
     await comeBack(tab);
     await settles(access, []);
@@ -700,7 +769,7 @@ test.skipIf(!runs)(
     answers.roles = { owner: true, member: true };
     const tab = await person.tab("/composing?at=templates");
     const card = (id: string) =>
-      `document.querySelector('a[href="/marketplace/${id}"]')`;
+      `document.querySelector('a[data-template][href$="${id}"]')`;
     await settles(
       () =>
         tab.frame(
@@ -849,17 +918,12 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
-  "a Chat that takes no message keeps New app in a tab of its own",
+  "a Chat that takes no message says where a new app begins",
   async () => {
     answers.roles = { owner: true, member: true };
-    const tab = await person.tab();
-    await settles(
-      () =>
-        tab.frame(
-          "[...document.querySelectorAll('a')].find((each) => each.textContent.includes('New app'))?.target",
-        ),
-      "_blank",
-    );
+    const tab = await person.tab("/?at=new");
+    await settles(title(tab), "New app");
+    await says(tab, "Describe the app to an agent in a new conversation");
   },
   30_000,
 );
@@ -1145,4 +1209,245 @@ test.skipIf(!runs)(
     expect(await buttonsOf(failed)()).toEqual([]);
   },
   60_000,
+);
+
+const whole: CatalogOrganization = {
+  ...example,
+  modules: [
+    { ...module("deals"), url: "https://github.com/example/deals" },
+    { ...module("stock"), url: "https://github.com/example/stock" },
+    { ...module("prices"), executable: false, reason: "default-app-invalid" },
+  ],
+  repositories: [
+    {
+      slug: "relay",
+      path: "productionspace/relay",
+      checkedOut: true,
+      url: "https://github.com/example/relay",
+      services: [
+        { id: "relay", kind: "http", page: "http://127.0.0.1:8080/" },
+        {
+          id: "relay-log",
+          kind: "diagnostics",
+          page: "http://127.0.0.1:8081/",
+        },
+      ],
+    },
+  ],
+  guests: [
+    {
+      organization: "example",
+      module: "handbook",
+      path: "workspace/Home_GEN3/handbook",
+      homeOrganization: "Home",
+      guest: true,
+      checkedOut: true,
+      url: "https://github.com/Home/handbook",
+    },
+  ],
+};
+/** What the page says besides its name, on one line. */
+const said = (tab: Tab) =>
+  tab.frame(
+    "document.querySelector('main').textContent.replace(/\\s+/g, ' ')",
+  ) as Promise<string>;
+const says = (tab: Tab, text: string) =>
+  settles(async () => (await said(tab)).includes(text), true);
+/** The apps that do not open are listed once asked for. */
+const unfold = (tab: Tab) =>
+  settles(
+    () =>
+      tab.frame(
+        `(() => { const found = document.querySelector("button[aria-expanded]:not([aria-haspopup])"); if (found?.ariaExpanded === "false") found.click(); return found?.ariaExpanded; })()`,
+      ),
+    "true",
+  );
+const stateOf = (tab: Tab) => () =>
+  tab.frame(
+    "document.querySelector('[data-app-state]')?.getAttribute('data-app-state')",
+  );
+
+test.skipIf(!runs)(
+  "nothing in Apps leads to an old page of the Launchpad: not a card, a row, a menu or a page inside",
+  async () => {
+    answers.organization = whole;
+    answers.roles = { owner: true, member: true };
+    // A hosted Environment opens the apps themselves; a workstation starts
+    // them on their page.
+    for (const hosted of [true, false]) {
+      answers.hosted = hosted;
+      for (const at of [
+        "",
+        "new",
+        "templates",
+        "skills",
+        "preferences",
+        "app/example/deals",
+        "app/example/prices",
+        "app/example/guest/Home/handbook",
+        "app/example/productionspace/relay",
+        "app/example/missing",
+      ]) {
+        const tab = await person.tab(
+          `/composing?${new URLSearchParams({ at })}`,
+        );
+        await settles(
+          () =>
+            tab.frame(
+              "document.querySelector('h1') !== null && document.querySelector('[aria-busy=true], .animate-late') === null",
+            ),
+          true,
+        );
+        if (at === "") await unfold(tab);
+        const menus = Number(
+          await tab.frame(
+            "document.querySelectorAll('[aria-haspopup=menu]').length",
+          ),
+        );
+        const links = async () =>
+          (await tab.frame(
+            "[...document.querySelectorAll('a')].map((each) => each.href)",
+          )) as string[];
+        const all = await links();
+        for (let menu = 0; menu < menus; menu++) {
+          await tab.frame(
+            `void document.querySelectorAll('[aria-haspopup=menu]')[${menu}].click()`,
+          );
+          await settles(
+            () => tab.frame("document.querySelectorAll('[role=menu]').length"),
+            1,
+          );
+          all.push(...(await links()));
+          await tab.key("Escape", 27);
+          await settles(
+            () => tab.frame("document.querySelectorAll('[role=menu]').length"),
+            0,
+          );
+        }
+        expect(all.length).toBeGreaterThan(0);
+        // Chat is on this test's own origin, under paths the Launchpad has
+        // no page on.
+        expect(
+          all.filter((href) => {
+            const url = new URL(href);
+            return (
+              url.origin === origin &&
+              url.pathname !== "/lazurio/apps" &&
+              !url.pathname.startsWith("/settings/lazurio/")
+            );
+          }),
+        ).toEqual([]);
+      }
+    }
+  },
+  120_000,
+);
+
+test.skipIf(!runs)(
+  "a card on a workstation leads to the app's page, which starts it, waits for it, opens it and stops it",
+  async () => {
+    answers.organization = whole;
+    answers.hosted = false;
+    const tab = await person.tab("/composing");
+    await settles(
+      () =>
+        tab.frame(
+          "[...document.querySelectorAll('a[data-app]')].find((each) => each.textContent === 'stock')?.getAttribute('href')",
+        ),
+      `${origin}/lazurio/apps?at=app%2Fexample%2Fstock`,
+    );
+    await press(tab, "stock");
+    await settles(title(tab), "stock");
+    expect(await tab.frame("document.activeElement.tagName")).toBe("H1");
+    await settles(stateOf(tab), "stopped");
+    // Its source, and no word of a module.
+    expect(await said(tab)).toContain("example/stock");
+    expect(
+      ((await said(tab)) as string).replace("lazurio module logs", ""),
+    ).not.toMatch(/module/i);
+
+    await press(tab, "Start");
+    await settles(() => answers.acts, ["start {}"]);
+    await settles(stateOf(tab), "starting");
+    answers.app = appAnswer("running", {
+      healthy: true,
+      runtime: { url: "http://127.0.0.1:4000/" },
+    });
+    await settles(stateOf(tab), "running");
+    expect(
+      await tab.frame(
+        "[...document.querySelectorAll('a')].find((each) => each.href === 'http://127.0.0.1:4000/')?.target",
+      ),
+    ).toBe("_blank");
+    await press(tab, "Stop");
+    await settles(stateOf(tab), "stopped");
+    expect(answers.acts).toEqual(["start {}", "stop {}"]);
+    await press(tab, "Back to Apps");
+    await settles(title(tab), "Apps");
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "an app that does not start says why, offers its development version and hands the reason to an agent",
+  async () => {
+    answers.organization = whole;
+    answers.start = {
+      kind: "blocked",
+      operation: "start",
+      reason: "build-script-failed",
+    };
+    const tab = await person.tab("/composing?at=app/example/stock");
+    await settles(stateOf(tab), "stopped");
+    await press(tab, "Start");
+    await says(tab, "The app could not be built");
+    await press(tab, "Fix it with an agent");
+    await settles(async () => (await prepared(tab)).length, 1);
+    const [message] = (await prepared(tab)) as { text: string }[];
+    expect(message?.text).toContain("example/stock");
+    expect(message?.text).toContain("The app could not be built");
+    answers.start = appAnswer("starting", { outcome: "started" });
+    await press(tab, "Start the development version");
+    await settles(stateOf(tab), "starting");
+    expect(answers.acts).toEqual(["start {}", 'start {"dev":true}']);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "an app that cannot run, one of another Organization, a repository with services and a missing one say so",
+  async () => {
+    answers.organization = whole;
+    const tab = await person.tab("/composing");
+    await drawn(tab);
+    await unfold(tab);
+    await press(tab, "prices");
+    await settles(title(tab), "prices");
+    await says(tab, "default-app-invalid");
+    expect(await stateOf(tab)()).toBeUndefined();
+    await press(tab, "Fix it with an agent");
+    await settles(async () => (await prepared(tab)).length, 1);
+    await tab.page("history.back()");
+    await unfold(tab);
+    await press(tab, "handbook");
+    await settles(title(tab), "handbook");
+    await says(tab, "Open it in its home Organization");
+    await tab.page("history.back()");
+    await press(tab, "relay");
+    await settles(title(tab), "relay");
+    await says(tab, "http://127.0.0.1:8081/");
+    const gone = await person.tab("/composing?at=app/example/missing");
+    await says(gone, "This app is not here");
+    expect(answers.acts).toEqual([]);
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "the Launchpad's page of the screen, to which the Dashboard comes back, leads on to Chat",
+  async () => {
+    const tab = await person.tab("/screen/apps");
+    await settles(() => tab.page("location.pathname"), "/lazurio/apps");
+  },
+  30_000,
 );

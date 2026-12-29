@@ -1,6 +1,7 @@
 import "./i18n/initializeI18n";
 import { bootElementId, parseBoot } from "@lazurio/platform/launchpad/boot";
 import {
+  screenHostOrigins,
   screenNames,
   screenPagePath,
 } from "@lazurio/platform/shell/screen-protocol";
@@ -14,6 +15,15 @@ import { screens } from "~/screens/screens";
 const name = screenNames.find(
   (each) => screenPagePath(each) === location.pathname,
 );
+
+/** Where a tab opened on a screen alone goes: Apps to its page in Chat, for
+ * the Dashboard comes back to it; the others to the Launchpad's own page. */
+function pageOf(name: keyof typeof screens): string {
+  const { page, chat } = screens[name];
+  const boot = parseBoot(document.getElementById(bootElementId)?.textContent);
+  const [origin] = screenHostOrigins(boot?.shell ?? null, location.origin);
+  return chat === undefined || origin === undefined ? page : origin + chat;
+}
 
 async function start(screen: (typeof screens)[keyof typeof screens]) {
   const boot = parseBoot(document.getElementById(bootElementId)?.textContent);
@@ -46,7 +56,7 @@ async function start(screen: (typeof screens)[keyof typeof screens]) {
 }
 
 if (name !== undefined) {
-  if (window.parent === window) location.replace(screens[name].page);
+  if (window.parent === window) location.replace(pageOf(name));
   else
     start(screens[name]).catch((error) => {
       console.error(error);
