@@ -218,18 +218,36 @@ the view. That text is the agents' instruction; this list is what it follows.
    Environment's browser (0191).
 11. **Diagnosis.** `lazurio doctor`, fact `environment-browser` (`src/browser/units.ts`):
    the three units, DevTools and the view on loopback, holder files that cannot be
-   read (`browser-holder-unreadable`), and the GitHub login of the browser's kept
-   github.com sign-in. It warns and never fails, and it starts and restarts nothing.
+   read (`browser-holder-unreadable`), an ordinary Chrome that is old
+   (`browser-restart-due`, `browser-updates-missing`), and the GitHub login of the
+   browser's kept github.com sign-in. It warns and never fails, and it starts and
+   restarts nothing.
    Fact `browser-payment-cards` (`src/browser/payment-cards.ts`): whether Chrome's
    saving and filling of payment cards is really off, read from Chrome through the
    Lazurio extension's worker over DevTools; it starts a stopped worker as a new tab
    would and sets nothing (F39's addendum of 2026-11-15, point 5).
 
+## Which Chrome it is
+
+One of two builds is the Environment browser, over the same profile (F38's addenda of 2026-12-29):
+
+| | Chrome for Testing | The ordinary Chrome |
+| --- | --- | --- |
+| Where it comes from | `agent-browser install`; the newest version in `~/.agent-browser/browsers/` | Google's package for Ubuntu, `google-chrome-stable` |
+| Who updates it | Nobody | The system. A new version runs from the browser's next start |
+| How it gets the Lazurio extension | A flag names the folder `~/.local/share/lazurio-browser/extension` | A managed policy names the package in `~/.local/share/lazurio-browser/extension-package` |
+| Where it reads managed policies | `/etc/opt/chrome_for_testing/policies/managed` | `/etc/opt/chrome/policies/managed` |
+
+Every Environment runs Chrome for Testing today. The change to the ordinary Chrome gets a command of
+its own, which needs the package and both policies from Machines first. The first line of
+`lazurio-browser.service` says which build it is, and `install` and `update` keep it. A browser that
+an agent starts for itself without `--cdp` stays Chrome for Testing.
+
 ## The parts and who owns them
 
 | Part | Owner | What it does |
 | --- | --- | --- |
-| The screen and the browser: `lazurio-display.service`, `lazurio-browser.service` | The Platform writes the units (`src/browser/units.ts`); Machines delivers the packages, the gateway's routes and the managed Chrome policy | One Chromium with its memory budget, `--deny-permission-prompts`, the Lazurio extension and WebMCP; no old tabs after a restart |
+| The screen and the browser: `lazurio-display.service`, `lazurio-browser.service` | The Platform writes the units (`src/browser/units.ts`); Machines delivers the packages, the gateway's routes and the managed Chrome policies | One Chromium with its memory budget, `--deny-permission-prompts`, the Lazurio extension and WebMCP; no old tabs after a restart |
 | The view and its hub: `lazurio-browser-view.service` (`lazurio browser serve`) | Platform, `src/browser/people/` | The view of one tab behind the gateway. The hub watches every tab, alone decides when a tab ends or sleeps, and keeps one blank window of its own, because Chrome ends with its last window |
 | Holder files, `$XDG_RUNTIME_DIR/lazurio-browser/holders/<strip>.json` | The format is the Platform's (C5); each file belongs to the server of the app whose strip it is | Which tabs a strip holds |
 | The list of live tabs, `$XDG_RUNTIME_DIR/lazurio-browser/tabs.json` | The hub (C6) | A fresh snapshot of the browser's tabs on the boot clock, by which every app reconciles its holds |
@@ -627,7 +645,9 @@ refresh of a fork on a new upstream stable release, keeps these rules:
 ## Not yet deployed
 
 - **The amendment of 0191 of 2026-12-29:** the standard Chrome of Ubuntu (F38's addendum of
-  that day; until then the browser is Chrome for Testing, which does not update itself,
+  that day; the Platform [can run it](#which-chrome-it-is), and the command that changes the build
+  and Machines' package and policies are next. Until then the browser is Chrome for Testing, which
+  does not update itself,
   [#978](https://github.com/Lazurio/LazurioPlatform/issues/978)), the view that only shows a tab of
   Lazurio Chat (Beta) (F39's addendum of that day), Beta's own part ([above](#lazurio-chat-beta-lazuriolazurio-chat)),
   a trial of taking control on a real phone, and the agents' manual for Beta

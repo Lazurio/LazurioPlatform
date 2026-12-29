@@ -680,6 +680,14 @@ Codex unit:
   browser's next start.
   Before each start, `ExecStartPre=-/bin/rm -rf` removes the profile's
   `Default/Sessions`, so a restarted browser opens none of the old tabs.
+  Where the unit's first line names the ordinary Chrome of Google's Ubuntu package,
+  `install` and `update` keep that build
+  ([which Chrome it is](environment-browser.md#which-chrome-it-is)). That unit runs
+  `/opt/google/chrome/chrome` over the same profile and has an `ExecStop` that waits until
+  Chrome has written everything. The extension is packed into
+  `~/.local/share/lazurio-browser/extension-package` instead, where a policy that Machines
+  writes finds it, and the second drop-in, `app-com.google.Chrome-.scope.d/50-lazurio.conf`,
+  is the one for that build's scope.
 - `lazurio-browser-view.service`: the users' view (F39), this base's `<selector>
   browser serve --port <entry.browser.listen_port> --origin
   <entry.browser.external_origin>`, a long-running service with `Restart=always`.

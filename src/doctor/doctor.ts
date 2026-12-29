@@ -14,11 +14,12 @@ import {
 } from "../browser/payment-cards";
 import { browserSocketUrl, connectCdp } from "../browser/people/cdp";
 import { isGithubLogin } from "../browser/people/cookies";
-import { browserExtensionDirectory } from "../browser/people/extension";
 import {
   browserCdpPort,
   browserUnits,
+  environmentBrowserBuild,
   environmentBrowserReasons,
+  environmentExtension,
   observeEnvironmentBrowser,
 } from "../browser/units";
 import { chatDefaults } from "../chat/defaults";
@@ -538,6 +539,8 @@ export const doctorContextRules: Readonly<
     value.length <= 512 &&
     /^[A-Z][A-Z0-9_]*(,[A-Z][A-Z0-9_]*)*$/.test(value),
   secretReason: oneOf(runtimeSecretReasons),
+  // How old the browser's running build is (F38's addendum of 2026-12-29).
+  days: count,
   // The Environment browser's card setting (F39's addendum of 2026-11-15):
   // who holds it, or why it could not be read.
   cardControl: oneOf([
@@ -1693,7 +1696,10 @@ export async function collectDoctor(
   const fetcher = environment.fetch ?? ((url, init) => fetch(url, init));
   const paymentCards = await observePaymentCards({
     browser,
-    directory: browserExtensionDirectory(environment.tools.home ?? homedir()),
+    extension: await environmentExtension(
+      environment.tools.home ?? homedir(),
+      await environmentBrowserBuild(env),
+    ),
     connect: async () =>
       connectCdp(
         await browserSocketUrl(browserCdpPort, fetcher as typeof fetch),
