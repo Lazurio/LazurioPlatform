@@ -1,13 +1,18 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import {
+  answer,
+  at,
   type ChatBrowser,
   chat,
   chatBrowser,
   chatBrowserRuns,
   composioOrganization,
   launchpad,
+  oldPages,
+  press,
+  reaches,
+  says,
   settles,
-  type Tab,
 } from "./fixtures/chat-browser";
 
 // Connecting an app from Chat in a real browser (F36's addendum of
@@ -37,41 +42,6 @@ afterAll(async () => {
   await it?.close();
 });
 
-const says = (where: Tab["page"], text: string) =>
-  settles(
-    () => where("document.body.innerText"),
-    (shown) => typeof shown === "string" && shown.includes(text),
-  );
-/** Presses what has this name, in `inside` where that is given. */
-const press = (where: Tab["page"], name: string, inside = "document") =>
-  settles(
-    () =>
-      where(`(() => {
-        const found = [...(${inside})?.querySelectorAll("a, button") ?? []]
-          .find((each) => each.innerText.trim().startsWith(${JSON.stringify(name)}) && !each.disabled);
-        found?.click();
-        return found !== undefined;
-      })()`),
-    (pressed) => pressed === true,
-  );
-const at = (tab: Tab) => tab.page("location.href");
-const reaches = async (tab: Tab, start: string) => {
-  await settles(
-    () => at(tab),
-    (url) => typeof url === "string" && url.startsWith(start),
-  ).catch(async (error) => {
-    throw new Error(`${error} ${await tab.page("document.body.innerText")}`);
-  });
-};
-const answer = async (tab: Tab, id: "allow" | "deny") => {
-  await settles(
-    () =>
-      tab.page(
-        `document.getElementById("${id}")?.click() ?? document.getElementById("${id}") !== null`,
-      ),
-    (clicked) => clicked === true,
-  );
-};
 const open = async (place: string) => {
   await it.chat.open(
     `${chat}/lazurio/connections?at=${encodeURIComponent(place)}`,
@@ -85,18 +55,7 @@ const disconnected = () => {
   it.state.ahead += 61_000;
 };
 
-/** No step ever led to a page of the Launchpad's own. */
-function neverAnOldPage() {
-  const { hostname } = new URL(launchpad);
-  expect(
-    it.asked.filter(
-      (path) =>
-        path.startsWith(hostname) &&
-        !/^\/(api|step|screen|\.lazurio)\//.test(path.slice(hostname.length)) &&
-        path !== `${hostname}/favicon.ico`,
-    ),
-  ).toEqual([]);
-}
+const neverAnOldPage = () => expect(oldPages(it.asked)).toEqual([]);
 
 test.skipIf(!chatBrowserRuns)(
   "an app signed in at directly: one press leads to the service, and both the step and Chat say how it went",
@@ -110,11 +69,11 @@ test.skipIf(!chatBrowserRuns)(
     await answer(refused, "deny");
     await reaches(refused, `${launchpad}/step/connections`);
     await says(refused.page, "Nepřipojeno: Linear");
-    await says(refused.page, "přístup jste nepovolili");
+    await says(refused.page, "přístup nebyl povolený");
     expect(await at(refused)).toBe(
       `${launchpad}/step/connections?at=done%2Flinear`,
     );
-    await says(it.chat.frame, "přístup jste nepovolili");
+    await says(it.chat.frame, "přístup nebyl povolený");
     for (const url of await refused.history())
       expect(url).not.toContain("error=");
 

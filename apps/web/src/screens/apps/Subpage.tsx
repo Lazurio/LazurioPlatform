@@ -7,8 +7,8 @@ import type { ComponentProps, ReactNode } from "react";
 import { Notice } from "~/components/Notice";
 import { OwnTab } from "~/components/OwnTab";
 import { Page } from "~/components/Page";
-import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
+import { AppsLink } from "./AppsLink";
 import type { AppsPage } from "./AppsScreen";
 import { shellAtom } from "./appsAtoms";
 import { focusRing } from "./look";
@@ -17,22 +17,22 @@ import { focusRing } from "./look";
 export function BackLink({
   children,
   ...place
-}: Readonly<{ at: string; page: string; children: ReactNode }>) {
+}: Readonly<{ at: string; children: ReactNode }>) {
   return (
-    <PlaceLink
+    <AppsLink
       {...place}
       className={`-ms-1 flex w-max items-center gap-1 rounded-md px-1 py-1 text-muted-foreground text-sm hover:text-foreground ${focusRing}`}
     >
       <Icon name="back" size={16} />
       {children}
-    </PlaceLink>
+    </AppsLink>
   );
 }
 
 /** The way back from a page inside Apps, above its name. */
 export function Back() {
   const gt = useGT();
-  return <BackLink at="" page="/">{gt`Back to Apps`}</BackLink>;
+  return <BackLink at="">{gt`Back to Apps`}</BackLink>;
 }
 
 /** A page inside Apps. */

@@ -77,7 +77,7 @@ export function AppView({
               )}
             </div>
             <div className="flex gap-0.5 max-sm:w-full max-sm:*:flex-1">
-              <EntryActions entry={entry} />
+              <EntryActions entry={entry} whole />
             </div>
           </div>
           {said === null || said.text === about ? null : (
@@ -151,7 +151,8 @@ function How({ entry }: Readonly<{ entry: AppEntry | ApplicationEntry }>) {
       );
     else if (path.path === "tool")
       lines.push(
-        gt`The tool ${{ tool: path.tool }} of this Environment serves it. You change its sign-in in the tools.`,
+        gt`The tool ${{ tool: path.tool }} of this Environment serves it and holds the sign-in.`,
+        shared,
       );
     else if (path.missing === "tool")
       lines.push(

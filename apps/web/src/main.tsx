@@ -1,6 +1,7 @@
 import "./i18n/initializeI18n";
 import { bootElementId, parseBoot } from "@lazurio/platform/launchpad/boot";
 import {
+  screenHostOrigins,
   screenNames,
   screenPagePath,
   stepNames,
@@ -39,6 +40,17 @@ function render(Shown: ComponentType, failed: () => void) {
       </GTProvider>
     </StrictMode>,
   );
+}
+
+/** Where a tab opened on a screen alone goes: Apps to its page in Chat, for
+ * the Dashboard comes back to it; the others to the Launchpad's own page. */
+function pageOf(name: keyof typeof screens): string {
+  const { page, chat } = screens[name];
+  const [origin] = screenHostOrigins(
+    readBoot()?.shell ?? null,
+    location.origin,
+  );
+  return chat === undefined || origin === undefined ? page : origin + chat;
 }
 
 async function start(screen: (typeof screens)[keyof typeof screens]) {
@@ -82,7 +94,7 @@ async function take(name: (typeof stepNames)[number]) {
 if (step !== undefined) {
   if (window.parent === window) void take(step);
 } else if (name !== undefined) {
-  if (window.parent === window) location.replace(screens[name].page);
+  if (window.parent === window) location.replace(pageOf(name));
   else
     start(screens[name]).catch((error) => {
       console.error(error);

@@ -10184,6 +10184,13 @@ the frame. This changes only what is in that tab.
 | Restyling the old pages | They show the whole Launchpad around one step, and leaving it leads further into it; rejected |
 | A window opened by a script | Browsers block it, and Lazurio App has no such window; rejected |
 
+What Connections does so: signing in to an app, directly or through Composio, and to a tool,
+an Application or an own MCP server; adding, changing and removing such a server, whose keys
+are typed there and go to the Launchpad once; and disconnecting an account. An own server
+whose first sign-in was not finished can be signed in to again; before, it had to be removed.
+What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
+Admin makes available, open as a prepared text for a new conversation.
+
 **The vault** has four such steps, at `/step/settings?at=vault/…`: `connect` (the person's own
 Bitwarden), `invite`, `disconnect` and `request/<id>` (an agent's secret request, F54). They
 follow the rules and the API of the Launchpad's page of the vault, so root decisions 0198 and
@@ -10195,9 +10202,11 @@ its own address, as before, and the steps for the Bitwarden extension take no se
 in the frame.
 
 The old pages stay as they are for every Environment without the new Chat. Verified in a real
-browser by `tests/connections-step-browser.test.ts` over a hosted Launchpad on two origins with
-stand-ins for the services, by `tests/vault-step-browser.test.ts` with a stand-in for Bitwarden,
-and by `tests/launchpad-web.test.ts` and `tests/integrations-routes.test.ts`. Not verified: real accounts of the services, Safari and
+browser by `tests/connections-step-browser.test.ts` and
+`tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with
+stand-ins for the services, by `tests/vault-step-browser.test.ts` with a stand-in for
+Bitwarden, and by `tests/launchpad-web.test.ts` and `tests/integrations-routes.test.ts`. Not
+verified: real accounts of the services and of Bitwarden, Safari and
 Lazurio App.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
@@ -26049,3 +26058,38 @@ Verified by `tests/launchpad-skills.test.ts`, `tests/module-maintainer.test.ts`,
 `tests/launchpad-web.test.ts`, `tests/shell-screen.test.ts`,
 `apps/web/src/screens/settings/skillsView.test.ts` and in Chromium by
 `tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: an application has its page in Apps
+
+An owner decided the same day that a person who works in the new Chat need not come to the old
+Launchpad at all. The menu of an application still led to the Launchpad's page of a module, and
+so did a link opened in a new tab.
+
+1. **A place of the screen is the Launchpad's own path**: `app/<organization>/<module>`, and
+   likewise a shared application and a repository with services. What is there is decided by the
+   rule the old page uses (`catalogSelection`), so nothing is named twice.
+2. **The page has what the old one has**: what the app does, its version, how it is and why, what
+   starts and stops it, its development version where a build failed (F58), its repository and
+   its log. All of it comes from the same API and the same pure rules (`module-view.ts`,
+   `catalog-view.ts`). Where something is wrong, "Fix it with an agent" prepares a message with
+   the reason; nothing is sent.
+3. **Apps say Application and the app's repository**, never module. The words are an overlay of
+   the Launchpad's catalog (`src/launchpad/app-words.ts`) under the same keys, so a rule that
+   gives a reason gives it to both. Commands, files and identifiers keep their names, and so
+   does a brief to an agent, whose skill is named so.
+4. **A link that another tab may open leads to Chat** (`/lazurio/apps?at=…`). A test asks every
+   card, row, menu and page of the screen that none leads to a page of the Launchpad.
+5. **The Dashboard comes back to `/screen/apps`.** It accepts only the Launchpad's origin, and
+   that page, opened on its own, goes on to Chat.
+
+A page of a service opens in the Environment's browser through an agent. Opening it there
+directly, as the old page does, is a next step.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Restyle the old module page | One page. It stays what people without the new Chat have, and they see no change; rejected |
+| Change the words of the catalog | No overlay. The old pages would speak of applications between menus that speak of modules; rejected |
+| A dialog over the cards | No new place. A person could not return to it or send its address; rejected |
+
+Verified by `apps/web/src/screens/apps/appPage.test.ts`, `tests/app-words.test.ts` and in
+Chromium by `tests/apps-screen-browser.test.ts`.

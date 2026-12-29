@@ -7,13 +7,17 @@ import { initializeHandoverFolder } from "../../src/folder/initialize-folder";
 import { executionOs } from "../../src/folder/platform";
 import { presetProfile } from "../../src/folder/presets";
 import { updateTools } from "../../src/folder/update-profile";
+import { directTransport } from "../../src/integrations/executor-client";
 import type { IntegrationsSeams } from "../../src/launchpad/integrations-routes";
 import { startLaunchpad } from "../../src/launchpad/server";
 import { parseMachineContext } from "../../src/machine/context";
+import { accountDocumentPath } from "../../src/shell/account";
 import { toolsEnvironmentOf } from "../../src/tools/overview";
 import type { VaultHost } from "../../src/vault/flow";
+import { accountDocument } from "./account-document";
 import { writeOrganization } from "./catalog-folder";
 import { chromeDevToolsSocket } from "./chrome-devtools";
+import { fakeLoginTools } from "./fake-login-tools";
 import {
   integrationsWorld,
   readComposioState,
@@ -84,6 +88,31 @@ const chatPage = `<!doctype html><html lang="cs"><meta name="viewport" content="
   show();
 </script></html>`;
 
+const applicationAnswer = (
+  applications: readonly Readonly<{ module: string }>[] = [],
+) => ({
+  status: "completed",
+  isError: false,
+  structured: {
+    status: "completed",
+    result: {
+      ok: true,
+      data: {
+        structuredContent: {
+          module: applications[0]?.module,
+          deployment: "production",
+          channel: "mcp",
+          app_role: "user",
+          person: {
+            subject: "c65b8c2f-87fd-46a2-a476-211d4d395abc",
+            username: "ada",
+          },
+        },
+      },
+    },
+  },
+});
+
 const link = (id: string, href: string) =>
   `<p><a id="${id}" href="${href.replaceAll("&", "&amp;")}">${id}</a></p>`;
 
@@ -91,6 +120,10 @@ export async function chatBrowser(
   options: Readonly<{
     world?: Parameters<typeof integrationsWorld>[1];
     tools?: readonly string[];
+    /** Tools with a sign-in of their own, stood in for. */
+    login?: readonly ("gh" | "wacli")[];
+    /** What the person's Lazurio account says they may use. */
+    applications?: readonly Readonly<{ module: string }>[];
     seams?: Partial<IntegrationsSeams>;
     /** The Environment's vault, a stand-in. */
     vault?: VaultHost;
@@ -98,6 +131,10 @@ export async function chatBrowser(
 ) {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "chat-")));
   const world = await integrationsWorld(parent, options.world);
+  const path =
+    options.login === undefined
+      ? world.path
+      : await fakeLoginTools(world.home, options.login);
   const base = join(parent, "Lazurio");
   for (const path of ["", "organizations", "personalspace"])
     await mkdir(join(base, path), { recursive: true, mode: 0o700 });
@@ -131,6 +168,28 @@ export async function chatBrowser(
   };
   const clock = Date.now;
   Date.now = () => clock() + state.ahead;
+  // The host of an Application admits a sign-in; nothing asks the network.
+  const network = globalThis.fetch;
+  if (options.applications !== undefined)
+    globalThis.fetch = Object.assign(
+      async (...asks: Parameters<typeof fetch>) => {
+        const url = new URL(asks[0] instanceof Request ? asks[0].url : asks[0]);
+        if (!url.hostname.endsWith(".lazurio.app")) return network(...asks);
+        const metadata = `${url.origin}/.well-known/oauth-protected-resource`;
+        return url.pathname === "/mcp"
+          ? new Response(null, {
+              status: 401,
+              headers: {
+                "www-authenticate": `Bearer resource_metadata="${metadata}"`,
+              },
+            })
+          : Response.json({
+              resource: `${url.origin}/mcp`,
+              authorization_servers: ["https://auth.example.test"],
+            });
+      },
+      { preconnect: network.preconnect },
+    );
   const { team: _, ...owner } = organization.owner;
   const cookie = "__Secure-lazurio-workspace=valid";
   const executor = world.executorHost();
@@ -140,11 +199,16 @@ export async function chatBrowser(
     undefined,
     undefined,
     {
-      fetcher: async (_url, init) =>
-        new Response(null, {
-          status:
-            new Headers(init.headers).get("cookie") === cookie ? 200 : 401,
-        }),
+      fetcher: async (url, init) => {
+        if (new Headers(init.headers).get("cookie") !== cookie)
+          return new Response(null, { status: 401 });
+        return String(url).endsWith(accountDocumentPath)
+          ? Response.json(
+              accountDocument({ applications: options.applications ?? [] }),
+            )
+          : new Response(null);
+      },
+      ownerKey: async () => "example",
       liveContext: async () =>
         parseMachineContext(
           Buffer.from(
@@ -158,10 +222,7 @@ export async function chatBrowser(
           ),
         ),
     },
-    toolsEnvironmentOf(
-      { PATH: world.path, HOME: world.home },
-      process.platform,
-    ),
+    toolsEnvironmentOf({ PATH: path, HOME: world.home }, process.platform),
     {},
     undefined,
     undefined,
@@ -174,6 +235,16 @@ export async function chatBrowser(
     {
       executor: {
         ...executor,
+        // Which Application answers, as its own `get_app_context` says it.
+        transport: async (input) =>
+          input.path === "/api/executions"
+            ? {
+                kind: "answer",
+                status: 200,
+                type: "application/json",
+                text: JSON.stringify(applicationAnswer(options.applications)),
+              }
+            : directTransport(input),
         ownsListener: async (...proof) =>
           state.executor && executor.ownsListener(...proof),
       },
@@ -418,6 +489,7 @@ export async function chatBrowser(
     tabs: async () => (await targets()).length,
     async close() {
       Date.now = clock;
+      globalThis.fetch = network;
       cdp.close();
       child.kill();
       await child.exited;

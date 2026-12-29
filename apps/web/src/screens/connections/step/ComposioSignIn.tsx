@@ -2,8 +2,6 @@ import {
   type ComposioStanding,
   composioPollDelay,
   composioStanding,
-  loginPollGivenUp,
-  parseLoginState,
 } from "@lazurio/platform/launchpad/tools-view";
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useState } from "react";
@@ -17,6 +15,7 @@ import {
   composioInstalled,
   composioStart,
 } from "./composioView";
+import { followLogin, installMs, wait } from "./login";
 
 const composioDashboard = "https://dashboard.composio.dev";
 
@@ -26,10 +25,6 @@ type Shown =
   | Readonly<{ kind: "sign-in"; url: string | null; shared: boolean }>
   | Readonly<{ kind: "trouble"; why: ComposioTrouble }>
   | Readonly<{ kind: "standing"; standing: ComposioStanding }>;
-
-const pollMs = 2_000;
-const installMs = 660_000;
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Composio's sign-in and its organization (decision F42): the person signs
  * in in another tab, as Composio's page leads nowhere back, and this one goes
@@ -59,35 +54,16 @@ export function ComposioSignIn({
     /** Whether the person is signed in; what it is otherwise is shown. */
     const signIn = async (shared: boolean): Promise<boolean> => {
       show({ kind: "sign-in", url: null, shared });
-      let answer = await ask("/api/tools/login/start", { tool: "composio" });
-      let expiresAt: number | null = null;
-      let session: string | null = null;
-      while (!over) {
-        const state = parseLoginState(answer);
-        if (state?.tool === "composio") {
-          if (state.kind === "signed-in") return true;
-          if (state.kind !== "pending") {
-            trouble(composioEnd(state) ?? "failed");
-            return false;
-          }
-          session = state.session;
-          expiresAt = Date.parse(state.expiresAt) || null;
-          if (state.challenge?.kind === "url")
-            show({ kind: "sign-in", url: state.challenge.url, shared });
-        } else if (
-          session === null ||
-          loginPollGivenUp(expiresAt, Date.now())
-        ) {
-          trouble("unread");
-          return false;
-        }
-        await wait(pollMs);
-        if (over) return false;
-        answer = await ask("/api/tools/login/poll", {
-          tool: "composio",
-          session,
-        }).catch(() => null);
-      }
+      const end = await followLogin(
+        { tool: "composio" },
+        ({ challenge }) => {
+          if (challenge?.kind === "url")
+            show({ kind: "sign-in", url: challenge.url, shared });
+        },
+        () => over,
+      );
+      if (end?.kind === "signed-in") return true;
+      trouble(end === null ? "unread" : (composioEnd(end) ?? "failed"));
       return false;
     };
 
