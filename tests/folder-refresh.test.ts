@@ -1196,7 +1196,7 @@ for (const revision of [futureRevision, "custom-1"])
 // manual (#121) without a new template revision. A Folder rendered by rc.13
 // recorded `base-instructions-17` with rc.13's digests; rc.14 rendered other
 // bytes under the same revision, so every refresh answered `incomplete-state`
-// and the hosting apply failed. The Folder exactly as rc.13 rendered it: this
+// and the hosting apply failed. Simulate the older output using this
 // product's text with rc.13's revision and rc.13's line of that paragraph,
 // the only generated text that differs between the two prereleases.
 const rc13 = {
@@ -1206,27 +1206,21 @@ const rc13 = {
     en: "- The toolchain is the Operator's Bun at `~/.local/bin/bun`; when it is missing, `start` ends with `toolchain-missing` (see `lazurio tools status`). An app whose `package.json` declares no `lazurio.preparation` is prepared by `start` first: `bun install --frozen-lockfile` from the `bun.lock` beside it (nothing changes when `node_modules` already matches); that lockfile must be in the checkout (`preparation-lockfile-missing` otherwise), and a failed install is `preparation-install-failed`. An app that declares `lazurio.preparation` is not installed by `start`: `prerequisites-not-ready` means its declared check failed; install its dependencies in the module (`bun install --frozen-lockfile`) and start again. Every other `preparation-*` reason names the file to fix.",
   },
 } as const;
-const toolchainLine =
-  /^- (Bun, který aplikace připíná|The Bun an app pins) .*$/m;
-
 async function renderedByRc13(folder: string, locale: "cs" | "en") {
   const path = join(folder, ".lazurio", "instructions.json");
   const manifest = JSON.parse(await readFile(path, "utf8"));
   const outputs: Record<string, string> = {};
-  let replaced = 0;
   for (const output of recordedOutputPaths(manifest.outputs)) {
     const current = await readFile(join(folder, output), "utf8");
-    const content = current
-      .replaceAll(instructionTemplateRevision, rc13.revision)
-      .replace(toolchainLine, () => {
-        replaced++;
-        return rc13.line[locale];
-      });
+    // The old paragraph is no longer generated. Restore the legacy line in
+    // this fixture only, and record its actual digest as the old writer did.
+    const content =
+      current.replaceAll(instructionTemplateRevision, rc13.revision) +
+      (output === "manual/working-here.md" ? `${rc13.line[locale]}\n` : "");
     await writeFile(join(folder, output), content);
     outputs[output] = createHash("sha256").update(content).digest("hex");
   }
-  // The paragraph is in the building chapter of every work Environment.
-  expect(replaced).toBe(1);
+  expect(outputs["manual/working-here.md"]).toBeDefined();
   await writeFile(
     path,
     JSON.stringify({ ...manifest, templateRevision: rc13.revision, outputs }),

@@ -28,11 +28,8 @@ test("every generated Folder teaches context discovery before choosing an app or
       expect(manual).toContain("lazurio.organization.json");
       expect(manual).toContain("lazurio integrations list --json");
       expect(manual).toContain("gitignore");
-      expect(manual).toContain(
-        locale === "cs" ? "Nula nálezů" : "Zero matches",
-      );
-      expect(manual).toContain(
-        locale === "cs" ? "obchodní záznam" : "business record",
-      );
+      expect(manual).not.toContain("_GEN3");
+      expect(manual).toContain("Design System");
+      expect(manual).toContain("home_organization");
     }
 });

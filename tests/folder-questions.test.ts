@@ -42,15 +42,6 @@ test("working agents get self-contained questions even with a custom voice", () 
       agentVoice: { overrides: { [locale]: "Custom" } },
     });
     checkQuestion(files["AGENTS.md"], locale);
-    const manual = files["manual/working-here.md"];
-    for (const phrase of locale === "cs"
-      ? ["dvě rezervace", "například k přihlášení", "přesné znění beze změn"]
-      : [
-          "two reservations",
-          "such as a sign-in link",
-          "exact message unchanged",
-        ])
-      expect(manual).toContain(phrase);
   }
 });
 

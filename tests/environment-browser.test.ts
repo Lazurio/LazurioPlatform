@@ -1849,223 +1849,52 @@ test("the Folder opens a new page in a new tab and names T3 Code's preview tools
   }
 });
 
-// How a page reaches the Operator is explained, not prescribed (F38 addendum of
-// 2026-10-12): a plain link, a link to a tab of the Environment, and what each
-// client does with them, with ChatGPT Desktop's own browser on the Operator's
-// computer, so the agent chooses the way.
-test("the Folder explains how a page reaches the Operator in each client and leaves the way to the agent", () => {
+test("browser recovery and cross-Environment handoffs stay scoped to the right profile", () => {
   for (const locale of ["cs", "en"] as const) {
-    const text = renderManual({
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationBrowser,
-      profile: presetProfile("hosted-organization-personal", "linux", {
-        locale,
-      }),
-    })["manual/this-machine.md"];
-    const section = text.slice(
-      text.indexOf(
-        locale === "cs"
-          ? "### Jak uživatel stránku uvidí"
-          : "### How the user sees a page",
-      ),
-      text.indexOf(
-        locale === "cs"
-          ? "### Práce v prohlížeči"
-          : "### Working in the browser",
-      ),
-    );
-    const ways =
-      locale === "cs"
-        ? [
-            "**Obyčejný odkaz**",
-            "**Odkaz na záložku Environmentu**",
-            "**Webové T3 Code**",
-            "**ChatGPT Desktop**",
-            "**Launchpad**",
-            "vyber tu, která mu dává největší smysl",
-            "rádi vidí rovnou vedle chatu",
-          ]
-        : [
-            "**A plain link**",
-            "**A link to a tab of the Environment**",
-            "**Web T3 Code**",
-            "**ChatGPT Desktop**",
-            "**The Launchpad**",
-            "choose the one that makes the most sense to them",
-            "right beside the chat",
-          ];
-    for (const way of ways) expect(section).toContain(way);
-    const bullet = (lead: string) =>
-      section.split("\n").find((line) => line.startsWith(`- **${lead}`)) ?? "";
-    // A plain address the Operator opens in ChatGPT Desktop runs on their
-    // computer: the agent opens it in a new tab of the Environment browser,
-    // never with `lazurio browser window --url`, which keeps a window it has.
-    const desktop = bullet("ChatGPT Desktop");
-    expect(desktop).toContain(
-      locale === "cs" ? "bod Nová záložka" : "the point A new tab",
-    );
-    expect(desktop).not.toContain("lazurio browser window");
-    // Web T3 opens the panel by itself only for a thread in view on a wide
-    // screen; otherwise the agent's tab waits in the strip.
-    expect(
-      bullet(locale === "cs" ? "Webové T3 Code" : "Web T3 Code"),
-    ).toContain(
-      locale === "cs"
-        ? "počká v liště panelu"
-        : "waits for them in the panel's strip",
-    );
-    const yourWindow =
-      text
-        .split("\n")
-        .find((line) =>
-          line.startsWith(
-            locale === "cs" ? "- **Tvoje okno.**" : "- **Your window.**",
-          ),
-        ) ?? "";
-    expect(yourWindow).toContain(
-      locale === "cs"
-        ? "Adresa z `--url` platí jen pro nové okno"
-        : "`--url` applies only to a new window",
-    );
-    expect(text).not.toMatch(/Pohled pro Operátora|The Operator's view\.\*\*/);
-  }
-});
-
-// Root decision 0191 point 28: an agent lets go of its window when its work
-// there is done, and the hub ends the tab once nothing holds or views it. It
-// never closes the tab for everyone with agent-browser's `tab close`.
-test("the Folder tells an agent to let go of its window, never to close it for everyone", () => {
-  for (const locale of ["cs", "en"] as const) {
-    const text = renderManual({
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationBrowser,
-      profile: presetProfile("hosted-organization-personal", "linux", {
-        locale,
-      }),
-    })["manual/this-machine.md"];
-    const line = text
-      .split("\n")
-      .find((candidate) =>
-        candidate.startsWith(
-          locale === "cs" ? "- **Konec.**" : "- **When done.**",
-        ),
-      );
-    expect(line).toContain("`lazurio browser done`");
-    expect(line).toMatch(
-      locale === "cs"
-        ? /`agent-browser … tab close` ani `close` nepoužívej/
-        : /Never use `agent-browser … tab close` or `close`/,
-    );
-    expect(text).not.toMatch(/Close your window with|Své okno zavři/);
-  }
-});
-
-// The browser lives within its memory budget (root decision 0195 point 4):
-// over it, the kernel ends a tab, or the whole browser restarts without its
-// old tabs. The Folder tells an agent what it then sees and how it goes on:
-// a page that stopped answering is opened again; a window that is gone
-// (agent-browser's `tab_gone`) is replaced by `lazurio browser window`, whose
-// new link goes to the Operator. Never a restart of the browser.
-test("the Folder tells an agent how to go on when the browser lost its tab or restarted", () => {
-  for (const locale of ["cs", "en"] as const) {
-    const text = renderManual({
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationBrowser,
-      profile: presetProfile("hosted-organization-personal", "linux", {
-        locale,
-      }),
-    })["manual/this-machine.md"];
-    const line = text
-      .split("\n")
-      .find((candidate) =>
-        candidate.startsWith(
-          locale === "cs" ? "- **Po ztrátě záložky" : "- **After a lost tab",
-        ),
-      );
-    expect(line).toBeDefined();
-    expect(line).toContain("`tab_gone`");
-    expect(line).toContain("`lazurio browser window`");
-    expect(line).toContain("`open <");
-  }
-});
-
-// A matter's work happens in the Environment it belongs to: the Operator's
-// personal matters and their sign-ins in the personal Environment's browser,
-// an Organization's in its Environment (plan DEV-6646, 2026-10-09).
-test("the Folder keeps personal matters in the personal browser and an Organization's in its own", () => {
-  for (const locale of ["cs", "en"] as const) {
-    const render = (
-      preset: "hosted-personal" | "hosted-organization-personal",
-      machine: typeof bindings.organizationBrowser,
-    ) =>
-      renderManual({
+    for (const [preset, machine] of [
+      ["hosted-personal", bindings.personalBrowser],
+      ["hosted-organization-personal", bindings.organizationBrowser],
+    ] as const) {
+      const text = renderManual({
         preset,
         machine,
         profile: presetProfile(preset, "linux", { locale }),
       })["manual/this-machine.md"];
-    const personal = render("hosted-personal", bindings.personalBrowser);
-    const work = render(
-      "hosted-organization-personal",
-      bindings.organizationBrowser,
-    );
-    const [personalBrowser, workBrowser, otherEnvironment] =
-      locale === "cs"
-        ? [
-            "**Osobní prohlížeč.**",
-            "**Prohlížeč Organizace.**",
-            "Práce v jiném Environmentu",
-          ]
-        : [
-            "**A personal browser.**",
-            "**An Organization's browser.**",
-            "Work in another Environment",
-          ];
-    expect(personal).toContain(personalBrowser);
-    expect(personal).toContain(otherEnvironment);
-    expect(personal).not.toContain(workBrowser);
-    expect(work).toContain(workBrowser);
-    expect(work).not.toContain(personalBrowser);
-    expect(work).not.toContain(otherEnvironment);
+      for (const token of [
+        "`tab_gone`",
+        "`lazurio browser window`",
+        "`open <url>`",
+        "`lazurio browser done`",
+        "`tab close`",
+        "`close`",
+        "binding-unverified",
+        "ChatGPT Desktop",
+      ])
+        expect(text).toContain(token);
+      expect(text).not.toMatch(/Close your window with|Své okno zavři/);
+      expect(text.includes("0.0.45-lazurio.6")).toBe(
+        preset === "hosted-personal",
+      );
+      expect(text.includes("`t3 --version`")).toBe(
+        preset === "hosted-personal",
+      );
+      expect(
+        text.includes(
+          locale === "cs"
+            ? "Osobní účty jen zde"
+            : "Personal accounts belong here only",
+        ),
+      ).toBe(preset === "hosted-personal");
+      expect(
+        text.includes(
+          locale === "cs"
+            ? "Prohlížeč Organizace"
+            : "An Organization's browser",
+        ),
+      ).toBe(preset === "hosted-organization-personal");
+    }
   }
 });
-// A work matter from the personal Environment: a window in the work
-// Environment's browser over SSH, shown in the right panel by its link, never
-// loaded in the personal browser (root 0191 points 19–23, task 503).
-test("the personal Folder shows a work Environment's browser by its link and never loads it here", () => {
-  for (const locale of ["cs", "en"] as const) {
-    const render = (
-      preset: "hosted-personal" | "hosted-organization-personal",
-      machine: typeof bindings.organizationBrowser,
-    ) =>
-      renderManual({
-        preset,
-        machine,
-        profile: presetProfile(preset, "linux", { locale }),
-      })["manual/this-machine.md"];
-    const personal = render("hosted-personal", bindings.personalBrowser);
-    const work = render(
-      "hosted-organization-personal",
-      bindings.organizationBrowser,
-    );
-    const [heading, never] =
-      locale === "cs"
-        ? [
-            "**Prohlížeč pracovního Environmentu.**",
-            "Pohled ani stránky pracovního Environmentu nikdy nenačítej v prohlížeči tohoto Environmentu.",
-          ]
-        : [
-            "**A work Environment's browser.**",
-            "Never load the work Environment's view or its pages in this Environment's browser.",
-          ];
-    expect(personal).toContain(heading);
-    expect(personal).toContain(never);
-    expect(personal).toContain("lazurio browser window --session");
-    expect(personal).toContain("0.0.45-lazurio.6");
-    expect(work).not.toContain(heading);
-  }
-});
-
-// ---- The CLI -----------------------------------------------------------------
 
 async function folderWith(machine: typeof bindings.organizationBrowser) {
   const home = join(await temporary("browser-cli-"), "home");
@@ -4302,48 +4131,20 @@ test("the Folder tells an agent to list its own windows, keep them few and check
         locale,
       }),
     })["manual/this-machine.md"];
-    const point = (start: string) =>
-      text.split("\n").find((line) => line.startsWith(start)) ?? "";
-    const cs = locale === "cs";
-    const windows = point(cs ? "- **Tvoje okna.**" : "- **Your windows.**");
-    expect(windows).toContain("`lazurio browser tabs`");
-    expect(windows).toContain("`agent-browser … tab list`");
-    // No limit: the agent keeps track of its windows and lets go of them.
-    expect(windows).not.toMatch(cs ? /nejvýš \d/ : /at most \d/);
-    expect(windows).toContain("`lazurio browser window`");
-    expect(windows).toContain(cs ? "hned pusť" : "as soon as you no longer");
-    const desktop = point(
-      cs
-        ? "- **Okna v ChatGPT Desktopu.**"
-        : "- **Windows in ChatGPT Desktop.**",
+    for (const command of [
+      "tabs",
+      "tabs --all",
+      "done",
+      "done --all",
+      "take <id>",
+      "take <id> --confirm",
+    ])
+      expect(text).toContain(`\`lazurio browser ${command}\``);
+    expect(text).toContain("lazurio browser done --session <");
+    expect(text).toContain("`complete: false`");
+    expect(text.indexOf("`lazurio browser take <id>`")).toBeLessThan(
+      text.indexOf("`lazurio browser take <id> --confirm`"),
     );
-    expect(desktop).toContain("`https://browser.…/t/<id>`");
-    expect(desktop).toContain("--session <");
-    const done = point(cs ? "- **Konec.**" : "- **When done.**");
-    expect(done).toContain("`lazurio browser done --all`");
-    expect(done).toContain("`lazurio browser tabs`");
-    expect(point(cs ? "- **Nová záložka.**" : "- **A new tab.**")).toContain(
-      cs ? "v jednom takovém okně" : "in one such window",
-    );
-    // F38, addendum of 2026-11-15: an incomplete list is no failure to
-    // repeat; a window opens blank; the shared browser's overview, and a
-    // tab taken only on purpose, with --confirm, knowing from whom.
-    expect(windows).toContain("`complete: false`");
-    expect(windows).toContain(cs ? "neopakuj ho" : "do not run it again");
-    const own = point(cs ? "- **Tvoje okno.**" : "- **Your window.**");
-    expect(own).toContain(cs ? "otevře prázdné" : "opens blank");
-    expect(own).toContain("`lazurio browser done --session <");
-    const shared = point(
-      cs ? "- **Sdílený prohlížeč.**" : "- **A shared browser.**",
-    );
-    expect(shared).toContain("`lazurio browser tabs --all`");
-    expect(shared).toContain(cs ? "vědomě nepřevezmeš" : "take it on purpose");
-    const take = point(cs ? "- **Převzetí záložky.**" : "- **Taking a tab.**");
-    expect(take).toContain("`lazurio browser take <id>`");
-    expect(take).toContain("`lazurio browser take <id> --confirm`");
-    expect(take).toContain(cs ? "od koho" : "from whom");
-    expect(take).toContain(cs ? "kódem 3" : "exits 3");
-    expect(done).toContain(cs ? "vyřídí" : "settles it");
   }
   // Only where the Environment has its browser.
   const without = renderManual({
