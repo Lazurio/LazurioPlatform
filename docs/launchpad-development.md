@@ -32,9 +32,8 @@ should the profile not be read, the page is in English.
 
 **Current entry.** Use the [recorded Chat origin](hosted-entry.md#the-t3-code-link-chat)
 for this Environment. Lazurio Chat (Alpha) comes from `Lazurio/t3code`.
-[0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand) keeps it maintained until every Environment has moved to a separate distribution,
-Lazurio Chat (Beta), from `Lazurio/lazurio-chat`. The move is one-way and keeps
-the Environment's Chats. There is no repository rename.
+[0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand) keeps it maintained and names a separate future distribution,
+Lazurio Chat (Beta), from `Lazurio/lazurio-chat`. There is no repository rename.
 Use **Lazurio Chat** for both in user-facing text. Older references to T3 Code
 describe upstream, existing identifiers or the interface at the time.
 See [Chat entry](#chat-entry) for pairing and [updates](update.md#chat-distributions)
@@ -81,8 +80,8 @@ which answer only where the screens do ([F76's addendum of 2026-12-27](decisions
 
 **Client boundary.** Under [0241](decision-register.md#0241--lazurio-app-the-chat-with-agents-on-desktop-and-phone-built-on-t3-code-with-lazurio-and-mausbot-around-it) and [0248](decision-register.md#0248--lazurio-app-alpha-and-unified-lazurio-app-originally-framed-as-gen4-and-gen5-amended-2026-12-05-2026-12-06-2026-12-10-and-2026-12-20) the existing Lazurio App (Alpha)
 opens the same web Chat as the browser. The target keeps that app installed
-for both distributions. Both clients use the web Environment frame. Page
-permissions remain limited by the app's
+for both distributions and the return to Alpha. Both clients use the web
+Environment frame. Page permissions remain limited by the app's
 [ADR 0001](https://github.com/Lazurio/lazurio-app/blob/main/docs/adr/0001-technological-foundation.md)
 and [#340](https://github.com/Lazurio/lazurio-app/issues/340), which grants
 no permission on its own. The app's node carries only its traffic.
@@ -91,8 +90,7 @@ decision. A compact view in another client must withhold protected content
 from unverified hosts and route sensitive steps to a trusted page.
 
 The phone app is a later client of the same responsive web Chat, with its
-own connection and no browser extension: two small native apps, in Swift and
-Kotlin (0241, amendment of 2026-12-27). Verify
+own connection and no browser extension. Its technology is open. Verify
 wake, network changes and content-free notifications on iOS and Android
 devices before release.
 

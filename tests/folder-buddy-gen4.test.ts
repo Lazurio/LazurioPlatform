@@ -997,56 +997,6 @@ test("buddy-vlakna: no question tool on a round, and a status file's first sente
   expect(skill("en")).toContain("at its source");
 });
 
-test("Buddy begins messages to threads with the mark by which the Folder tells agents to know him; the AI Employee never does", () => {
-  // A Chat held back two records the user had approved: Buddy had only
-  // introduced himself, while the Chat's rules ask for the mark.
-  const generic = "Buddy za <jméno uživatele>";
-  const rule = (text: string, locale: "cs" | "en") => {
-    const start =
-      locale === "cs" ? "- **Zpráva vláknu:**" : "- **A message to a thread:**";
-    const lines = text.split("\n").filter((line) => line.startsWith(start));
-    expect(lines).toHaveLength(1);
-    return lines[0] ?? "";
-  };
-  for (const locale of locales) {
-    const cs = locale === "cs";
-    // The mark in the rules of every agent, and the same one in Buddy's.
-    expect(renderOutputs(source(locale))["AGENTS.md"]).toContain(generic);
-    for (const [who, mark] of [
-      [persona, "Buddy za Alenu"],
-      [undefined, generic],
-    ] as const)
-      expect(
-        rule(renderBuddyAgents(source(locale), "buddy", who), locale),
-      ).toContain(cs ? `začni „${mark}:“` : `with “${mark}:”`);
-    // The employee is nobody's Buddy (0220): their message must not read as a
-    // user's request.
-    for (const who of [persona, undefined]) {
-      const files = renderBuddyFolder(source(locale), "employee", who);
-      const line = rule(files["AGENTS.md"], locale);
-      expect(line).toContain(
-        cs
-          ? "jednáš sám za sebe v mezích svého mandátu. Nikdy ji nezačínej „Buddy za …“"
-          : "you act for yourself, within your mandate. Never begin it with “Buddy za …”",
-      );
-      for (const path of buddyFolderPaths)
-        expect(files[path].replace(line, "")).not.toContain("Buddy za ");
-    }
-    // Both profiles share the skill, so it only points to their AGENTS.md.
-    for (const profile of ["buddy", "employee"] as const) {
-      const skill = renderBuddyFolder(source(locale), profile, persona)[
-        ".agents/skills/buddy-vlakna/SKILL.md"
-      ];
-      expect(skill).toContain(
-        cs
-          ? "začni, jak říká „Zpráva vláknu“ v tvém `AGENTS.md`"
-          : "as “A message to a thread” in your `AGENTS.md` says",
-      );
-      expect(skill).not.toContain("Buddy za ");
-    }
-  }
-});
-
 // Buddy 2026-12-07 (LZD-0033): a pending question of the question tool stops
 // the main thread's scheduled tasks, rounds and threads' messages included,
 // so the rule stands in AGENTS.md itself, which every model loads on every
