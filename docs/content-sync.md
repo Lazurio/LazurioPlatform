@@ -33,9 +33,9 @@ their separation from product update. See
 
 *Amended on 2026-10-24 ([F9's second amendment](decisions.md#second-amendment-of-2026-10-24-one-lazurio-update-composes-content-builds-and-lazurio-itself), root decision 0212 point 3).*
 One `lazurio update` (and Nová karta's Aktualizovat, which runs the same composition)
-runs both: the content first, then the Bun the moved modules pin, the builds of what
+runs both: the content first, then the builds of what
 changed, then Lazurio itself
-([product update, One `lazurio update`](update.md#one-lazurio-update-content-tools-builds-and-lazurio-itself)).
+([product update, One `lazurio update`](update.md#one-lazurio-update-content-builds-and-lazurio-itself)).
 The two cores stay separate: each keeps its own lock and outcome, neither core starts the
 other, and a failure of one never blocks or implies the other; the command reports each
 part's items. Product update must never clone a repository, create a stash, switch a
@@ -443,7 +443,7 @@ remote, the root's `root_repository.locator`, which is read from its checkout be
 is synchronized) and where it belongs, from the slots: a data mount its Module (`parent`), a
 shared Module and its data mount their home Organization (`home`) and slot slug
 (`module`), as `lazurio update --json` carries them
-([update](update.md#one-lazurio-update-content-tools-builds-and-lazurio-itself), F67's
+([update](update.md#one-lazurio-update-content-builds-and-lazurio-itself), F67's
 addendum of 2026-11-21). A run for one Organization replaces
 only that Organization's entries. The doctor's `content-sync` check reads it: a warning
 per blocked checkout (`sync-dirty`, `sync-wrong-branch`, …) and per one denied,

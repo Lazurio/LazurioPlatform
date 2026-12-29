@@ -1817,12 +1817,9 @@ preparation (the transaction with the retained owner lock), whatever the check s
 and starts nothing: for a declared preparation the install, `prepare_script` and check,
 for the default its install. It never prepares beneath a running app: a service-owned
 app is `application-running`, another managed app of the Organization
-`other-app-managed`, and a session app is stopped for its own preparation, as before. The toolchain is the user's Bun at
-`<home>/.local/bin/bun` (B2); missing, start is refused as `toolchain-missing` before any
-effect (`--bun-executable` stays a development flag of the old panel only). An App that
-pins another exact Bun (`packageManager`) runs that version as its runtime, from
-Lazurio's runtime cache or fetched and verified with Bun's own installer, in its
-preparation, start and build alike, or is refused by name (`runtime-*`, decision F62). On Linux with
+`other-app-managed`, and a session app is stopped for its own preparation, as before. The toolchain is the Environment's Bun at
+`<home>/.local/bin/bun` (B2), whatever version an App's `packageManager` names (0267); missing, start is refused as `toolchain-missing` before any
+effect (`--bun-executable` stays a development flag of the old panel only). On Linux with
 a reachable user manager the app is a transient systemd user unit (`systemd-user`
 runner): it survives a Launchpad restart (same `InvocationID`), ends with a reboot, and
 writes to the journal (`StandardOutput/Error=journal`); `logs` is `journalctl --user

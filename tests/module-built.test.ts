@@ -23,6 +23,7 @@ import type {
   RunnerKind,
 } from "../src/modules/application-runner";
 import { gitCheckoutReader } from "../src/modules/built/checkout";
+import { buildKeyOf } from "../src/modules/built/store";
 import type { DataMountHost } from "../src/modules/data-mounts";
 import { observeConnected } from "../src/modules/listener-ownership";
 import {
@@ -55,6 +56,9 @@ import {
 // home, cache or user manager.
 let root = "";
 let binary = "";
+/** An own server's key: its build reads no other checkout. */
+const serverKey = (commit: string) => buildKeyOf(commit, [], Bun.version);
+
 beforeAll(async () => {
   root = await realpath(await mkdtemp(join(tmpdir(), "module-built-")));
   binary = join(root, "platform");
@@ -1311,6 +1315,15 @@ test("every app runs on the Environment's one Bun whatever its package pins; whe
       expect(read.healthy).toBe(true);
       expect(read.build?.failure?.reason).toBe("build-script-failed");
     }
+    // After the Environment restarts, an Open starts the last build that
+    // succeeded; the server of an app is its checkout's, on the new Bun.
+    for (const module of ["site", "next"]) {
+      await operations.stop(`alpha/${module}`);
+      answer(await operations.start(`alpha/${module}`));
+      expect((await healthy(module)).healthy).toBe(true);
+    }
+    expect(await keys()).toEqual(moved);
+    expect(await ran()).toContain("1.5.92 site --no-env-file run start");
     // No Bun at all: nothing is stopped for it.
     moves++;
     await rm(bun);
@@ -1320,7 +1333,7 @@ test("every app runs on the Environment's one Bun whatever its package pins; whe
     for (const module of modules) await operations.stop(`alpha/${module}`);
     await operations.close();
   }
-}, 120_000);
+}, 180_000);
 
 test("a data-only pull rebuilds: the Launchpad watches the data repository its build reads, and the new build of the same module commit is swapped in", async () => {
   const home = join(root, "home-data");
@@ -2010,11 +2023,12 @@ test("an app with its own server starts from main as its start_script in product
     const first = fixture.head();
     const started = answer(await operations.start("alpha/site"));
     expect(started.outcome).toBe("started");
-    // The key is the module's commit alone, data mount or not.
+    // The key is the Environment's Bun and the module's commit, data mount or not.
+    const key = serverKey(first);
     expect(started.build).toMatchObject({
       mode: "built",
-      served: { key: first, commit: first },
-      current: { key: first, commit: first, dirty: false },
+      served: { key, commit: first },
+      current: { key, commit: first, dirty: false },
       failure: null,
     });
     const served = await until(fixture.server, (page) => page !== null);
@@ -2026,7 +2040,7 @@ test("an app with its own server starts from main as its start_script in product
     // The installed output of that key, outside the checkout.
     const cache = fixture.host.builds?.cacheRoot as string;
     expect(served?.output?.startsWith(`${cache}/alpha/site/`)).toBe(true);
-    expect(served?.output?.endsWith(`/${first}`)).toBe(true);
+    expect(served?.output?.endsWith(`/${key}`)).toBe(true);
     const healthy = answer(
       await until(
         () => operations.status("alpha/site"),
@@ -2086,8 +2100,8 @@ test("after a pull an app's own server restarts onto its new build: a data-only 
       data: "d2",
     });
     expect(answer(await operations.status("alpha/site")).build).toMatchObject({
-      served: { key: first },
-      current: { key: first },
+      served: { key: serverKey(first) },
+      current: { key: serverKey(first) },
       building: null,
     });
     // A pull that adds a dependency and changes nothing else; its build
@@ -2142,7 +2156,7 @@ test("after a pull an app's own server restarts onto its new build: a data-only 
       mode: "production",
       page: "<p>one+d2</p>",
     });
-    expect(restarted?.output?.endsWith(`/${second}`)).toBe(true);
+    expect(restarted?.output?.endsWith(`/${serverKey(second)}`)).toBe(true);
     await keeper?.settled();
     expect(
       answer(

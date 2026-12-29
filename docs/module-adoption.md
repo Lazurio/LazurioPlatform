@@ -140,10 +140,9 @@ preparing is **the frozen install (`bun --no-env-file install --frozen-lockfile`
 beside that package**, under the same install authority, custody and guarded process
 as a declared preparation. There is **no prepare script and no check script**. No owner
 is searched among the ancestors: a lockfile of the module or Organization above the
-package is never the application's. A package that names no `packageManager` installs
-and runs with the user's Bun (`~/.local/bin/bun`), whichever version it is; one
-that pins `bun@x.y.z` still requires exactly that Bun, and any other `packageManager`
-is refused. **A package that declares nothing to install** (F25 addendum of 2026-10-07,
+package is never the application's. A package installs and runs with the Environment's
+Bun (`~/.local/bin/bun`), whichever version it pins (0267); a `packageManager` that is
+not an exact Bun is refused. **A package that declares nothing to install** (F25 addendum of 2026-10-07,
 issue #253: no dependency of any kind and no setting for one, no `workspaces`, no
 script `bun install` runs for the package itself) has no lockfile and no install, under
 either preparation: Bun keeps no lockfile for it, so none is required, nothing runs and
@@ -259,10 +258,7 @@ This intermediate boundary is not completion of either candidate's full module j
 The development `launchpad` command can now opt into local application execution with
 both `--organization-directory` and `--bun-executable`. Without the explicit executable,
 discovery remains read-only. It does not download a toolchain or select one from PATH.
-A package that pins another exact Bun version (`packageManager`) runs that version,
-resolved as the App's runtime from the runtime cache of the account's HOME or fetched
-there with the executable as Bun's installer (decision F62); a package that pins none
-uses the executable as it is (F25). Only HOME, PATH and optional
+A package runs with that executable, whichever Bun it pins (0267). Only HOME, PATH and optional
 TMPDIR enter the selected process environment; module scripts still run as the local
 account and can access its files, so this is not a sandbox or provider permission check.
 
