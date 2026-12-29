@@ -11596,6 +11596,45 @@ an update under a running browser, and the view, Lazurio Chat and agent-browser 
 | Ubuntu's `chromium-browser` | The package only installs a snap, which has a confinement and updates of its own |
 | T3 Code's own browser | It is hidden (`chrome-headless-shell`) and has to be made to look like an ordinary Chrome |
 
+**Addendum 2026-12-29: Chrome stays in its unit, so its memory limit holds.** Root decision 0195
+point 22 gives the browser a limit, set on `lazurio-browser.service` (the addendum of 2026-10-20). The
+measurement for it used a stand-in for Chrome. The real one asks the user manager at its start for a
+scope of its own, `app-org.chromium.Chromium-<pid>.scope`, and moves there, where nothing of the unit
+reaches it. Measured in a virtual machine of its own (Ubuntu 24.04, systemd 255, the unit as
+rendered):
+
+| | Chrome for Testing 156 | Chrome for Testing 159 |
+| --- | --- | --- |
+| Processes outside the unit before | The main process, 1 of 17 | 13 of 15, every tab among them |
+| Processes outside the unit with the drop-in below | None of 15 | None of 15 |
+
+With 156 the tabs stayed in the unit, so the limit still held most of the browser. With 159 it holds
+none of a tab's memory, the tab-sleep rule reads the pressure of an almost empty group (F57) and
+Přehled shows almost no memory for the browser. An Environment that installs Chrome for Testing now
+gets 159.
+
+1. **The user manager refuses that scope.** `install` and `update` write
+   `app-org.chromium.Chromium-.scope.d/50-lazurio.conf` beside the units: `[Unit]` and
+   `RefuseManualStart=yes`. Chrome logs the refusal and stays where it was started. A stop and a
+   restart of the unit then reach the whole browser too.
+2. **It holds from the browser's next start.** A changed drop-in brings a `daemon-reload`, never a
+   restart.
+3. **An isolated browser of an agent stays in the agent's group.** It asks for the same name. With
+   159 it left the agents' slice and the limit T3 Code sets there; now it stays. Either way it ends
+   with its agent.
+4. **Doctor says when the browser is outside its unit** (`warn browser-outside-unit`), should a later
+   Chrome find another way out.
+
+With the drop-in and a limit of 900 MiB, a page of 156 that filled the memory ended in 4 s; the
+browser's main process stayed and the unit did not restart. On 159 the same held at 1500 MiB.
+
+Not taken: a slice of its own for the browser. The limit held there as well, but the slice is one more
+unit and it moves the group whose pressure and memory the view and Přehled read. Cutting the browser
+off the session bus would stop much more than this one request.
+
+Verified by `tests/environment-browser.test.ts` (the drop-in, a reload without a restart, doctor's
+finding) and in that virtual machine with this installer.
+
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
 For the boundary between remote tabs and the person’s browser,
