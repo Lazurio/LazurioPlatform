@@ -10039,6 +10039,28 @@ sign-in card for AI also leads to the Launchpad's Začínáme. None of them chan
 Verified in a real browser on two origins by `tests/shell-product-browser.test.ts`, by unit
 tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the consumer.
 
+### F36 addendum of 2026-12-29: the Platform's screens in Lazurio Bots too
+
+Root decision [0268](decision-register.md#0268--lazurio-bots-follows-openmausbot-as-lazurio-chat-follows-t3-code)
+makes Lazurio Bots a second host of the same screens as Lazurio Chat (Beta). Direction decided,
+nothing of it is built yet.
+
+1. **One screen, two hosts.** Apps, Files, Integrations, Requests, the vault and the Environment's
+   settings are mounted in Bots from the same source and by the same contract as in Chat (the
+   addendum of 2026-12-26). A screen that needs something of the host asks for it through that
+   contract. It never asks which product it is in.
+2. **Bots draw what is a bot's.** The list of bots, their conversations, teams, routines and the
+   settings of one bot stay upstream's. They link to an Environment's setting and never repeat it.
+3. **The document decides the first screen.** `shell.json` says which product an Environment opens
+   in. An Autonomous one opens in Bots where it has them, every other in Chat. The switch in the
+   product's name (the addendum above) leads to the other one.
+4. **The Environment browser** is the one panel for both, with the tabs of the open bot or Chat.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Bots keep upstream's own screens for integrations and settings | Two places for one setting, and they would differ; rejected |
+| A frame of Chat's pages inside Bots | No other origin frames these pages (the addendum of 2026-12-27); rejected |
+
 ### F36 addendum of 2026-12-29: a step of a screen has a page of its own, not the Launchpad's old one
 
 Approved by an owner on 2026-12-29: a person who works in the new Chat never has to come to
