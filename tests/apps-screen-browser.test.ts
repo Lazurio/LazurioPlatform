@@ -762,7 +762,7 @@ test.skipIf(!runs)(
     // What it can do is said here, not on another page.
     expect(
       await tab.frame(
-        "[...document.querySelectorAll('section h2')].map((each) => each.textContent)",
+        "[...document.querySelectorAll('section h3')].map((each) => each.textContent)",
       ),
     ).toEqual(offer.features.map((feature) => feature.title.en));
     expect(

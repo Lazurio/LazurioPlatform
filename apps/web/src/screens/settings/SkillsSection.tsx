@@ -251,7 +251,7 @@ function Group({
           type="button"
           data-skill
           onClick={() => open(skill)}
-          className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-start outline-none transition-colors first:rounded-t-xl last:rounded-b-xl hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset phone:px-4.5"
+          className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-start outline-none transition-colors first:rounded-t-[inherit] last:rounded-b-[inherit] hover:bg-accent/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset phone:px-4.5"
         >
           <span className="min-w-0 flex-1">
             <span className="wrap-anywhere block font-medium text-foreground text-row phone:font-normal phone:text-base">

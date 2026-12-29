@@ -558,7 +558,6 @@ function TemplateForm({
   return (
     <>
       <ByAdmin to={to} copy={copy} />
-      <TemplateDetail offer={template} />
       <form onSubmit={submit} className={formLook}>
         {seeds.length > 1 ? (
           <div className="flex flex-col gap-3">
@@ -591,6 +590,7 @@ function TemplateForm({
         )}
         <HandOver to={to} copy={copy} verified={verified} />
       </form>
+      <TemplateDetail offer={template} />
     </>
   );
 }

@@ -8,7 +8,7 @@ import { stoneOf } from "@lazurio/platform/shell/stones";
 import * as Option from "effect/Option";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
-import { type ReactNode, type RefObject, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useId, useRef, useState } from "react";
 import { Notice } from "~/components/Notice";
 import { SearchField } from "~/components/SearchField";
 import { Button } from "~/components/ui/button";
@@ -178,12 +178,13 @@ export function TemplateCards({
   );
 }
 
-/** What a template is, before the person starts from it: its pictures, one
- * of them large, and what it can do. */
+/** What a template is: its pictures, one of them large, and what it can
+ * do. */
 export function TemplateDetail({
   offer,
 }: Readonly<{ offer: MarketplaceOffer }>) {
   const gt = useGT();
+  const id = useId();
   const locale = localeOf(useLocale());
   const [chosen, setChosen] = useState<string | null>(null);
   const [failed, setFailed] = useState<ReadonlySet<string>>(new Set<string>());
@@ -203,9 +204,12 @@ export function TemplateDetail({
   );
   return (
     <section
-      aria-label={gt`About the template`}
-      className="@container mt-5 flex flex-col gap-3"
+      aria-labelledby={id}
+      className="@container mt-8 flex flex-col gap-3"
     >
+      <h2 id={id} className="font-semibold text-muted-foreground text-sm">
+        {gt`About the template`}
+      </h2>
       {large === undefined ? null : (
         <div className="overflow-hidden rounded-2xl border bg-muted">
           {picture(large.path, large.alt[locale], "aspect-[16/10]")}
@@ -231,9 +235,9 @@ export function TemplateDetail({
         <ul className="mt-2 grid gap-x-6 gap-y-4 @min-[38rem]:grid-cols-2">
           {offer.features.map(({ title, text }) => (
             <li key={title.en} className="min-w-0">
-              <h2 className="wrap-anywhere font-medium text-sm">
+              <h3 className="wrap-anywhere font-medium text-sm">
                 {title[locale]}
-              </h2>
+              </h3>
               <p className="wrap-anywhere mt-0.5 text-pretty text-[0.8125rem] text-muted-foreground leading-4.5">
                 {text[locale]}
               </p>
