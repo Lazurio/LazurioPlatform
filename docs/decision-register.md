@@ -2251,7 +2251,7 @@ The conversion of customers' Organizations, step 6 and step 7 each wait for a se
 
 Bun releases often and its security fixes matter, so everyone who develops with Lazurio is to work on the current version. Until now each Application named its own exact Bun. The versions aged one repository at a time, and somebody would have had to move them by hand in every Organization.
 
-**The current version** is the one Lazurio carries. Every Lazurio release carries the newest stable Bun. A release whose Bun is more than seven days behind the newest stable one, or is affected by an advisory rated high or critical, is refused unless its pull request says why it may go out.
+**The current version** is the one Lazurio carries. The target is the newest stable Bun, with a tolerance of seven days, so that a release does not have to wait for a Bun that has just come out. A Lazurio release is refused when a newer stable Bun has been out for more than seven days, or when its own Bun is affected by an advisory rated high or critical. In either case it goes out only when its pull request says why it may.
 
 **A development version** (DEV and STAGING in 0249) runs on the Bun of its Environment. An Environment has one Bun, and `lazurio update` moves it together with Lazurio, without asking the user. `packageManager` in the repository does not choose it. What stops working is repaired by the agents who work on that Application.
 
