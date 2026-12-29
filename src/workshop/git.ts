@@ -11,6 +11,8 @@ export type Answer =
   | Readonly<{ ok: true; stdout: string }>
   | Readonly<{
       ok: false;
+      /** Some programs say why on their standard output. */
+      stdout: string;
       code: number | null;
       detail: string;
       /** The program is not on this machine at all. */
@@ -37,16 +39,18 @@ export async function ask(
       { maxBytes },
     );
     if (result === "timeout")
-      return { ok: false, code: null, detail: "timeout" };
+      return { ok: false, stdout: "", code: null, detail: "timeout" };
     if (result.exitCode === 0) return { ok: true, stdout: result.stdout };
     return {
       ok: false,
+      stdout: result.stdout,
       code: result.exitCode,
       detail: result.stderr.trim().split("\n").at(-1) ?? "",
     };
   } catch (error) {
     return {
       ok: false,
+      stdout: "",
       code: null,
       detail: "not started",
       ...((error as NodeJS.ErrnoException).code === "ENOENT"

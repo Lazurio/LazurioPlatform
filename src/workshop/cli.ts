@@ -12,6 +12,7 @@ import {
   operatorFolder,
 } from "../update/cli";
 import { exitFailure, exitOk, exitUsage } from "../update/errors";
+import { type Chat, openChat } from "./chat";
 import { type CreateRefusal, createCopy, openWorkshop } from "./create";
 import type { WorkshopRun } from "./git";
 import {
@@ -40,8 +41,9 @@ workshop status [--existing] [--days <n>] [--folder <absolute Folder>] [--json]
   and why the rest stays. Read only: nothing is deleted, and this version has
   no command that deletes. --existing measures the worktrees in the
   .worktrees/ folders of the Organizations instead; the clean-up will never
-  touch those. It asks GitHub for merged pull requests. Whether a Chat is
-  running and what a scheduled task of the Chat uses is not checked yet.
+  touch those. It asks GitHub for merged pull requests, and the Chat (T3
+  Code) whether a Chat that asked for a copy is running and what its
+  scheduled tasks name. The older worktrees do not record their Chat.
   Exit status: 0 done, 2 refused or usage, 1 failure.`;
 
 const synopsis = `lazurio workshop create <checkout> --task <name> [--branch <branch>] [--folder <absolute Folder>] [--json]
@@ -101,9 +103,12 @@ const words = {
       mounted: "another drive is mounted inside",
       unread: "something could not be read",
       "git-unknown": "Git did not answer",
+      chat: "its Chat is running",
+      "chat-unknown": "its Chat could not be asked",
       process: "a process uses it",
       reference: "a service or timer refers to it",
-      "reference-unknown": "services or the crontab could not be read",
+      "reference-unknown":
+        "services, the crontab or the Chat's tasks could not be read",
       locked: "locked in Git",
       documents: "documents that belong in the storage",
       recent: "changed recently",
@@ -117,8 +122,9 @@ const words = {
       `Would delete ${count} of ${all}, ${size}.`,
     lost: (tasks: number) =>
       `Work that is nowhere else would be lost in ${tasks}.`,
-    footer:
-      "Read only; nothing was deleted. Running Chats and their scheduled tasks are not checked yet.",
+    footer: "Read only; nothing was deleted.",
+    existing:
+      "These worktrees do not record their Chat, so a running one is not checked.",
     unread: "Processes that could not be read",
     lose: "lost",
   },
@@ -127,9 +133,11 @@ const words = {
       mounted: "je v něm připojený jiný disk",
       unread: "něco nešlo přečíst",
       "git-unknown": "Git neodpověděl",
+      chat: "jeho Chat běží",
+      "chat-unknown": "jeho Chatu se nešlo zeptat",
       process: "používá ho proces",
       reference: "odkazuje na něj služba nebo časovač",
-      "reference-unknown": "nešlo přečíst služby nebo crontab",
+      "reference-unknown": "nešlo přečíst služby, crontab nebo úlohy Chatu",
       locked: "zamčené v Gitu",
       documents: "dokumenty, které patří do úložiště",
       recent: "nedávná změna",
@@ -143,8 +151,9 @@ const words = {
       `Smazalo by se ${count} z ${all}, ${size}.`,
     lost: (tasks: number) =>
       `Práce, která jinde není, by zmizela v tolika úkolech: ${tasks}.`,
-    footer:
-      "Jen čtení; nic se nesmazalo. Běžící Chaty a jejich naplánované úlohy se zatím neověřují.",
+    footer: "Jen čtení; nic se nesmazalo.",
+    existing:
+      "Tyto worktrees nemají zapsaný svůj Chat, takže se neověřuje, jestli běží.",
     unread: "Procesy, které nešlo přečíst",
     lose: "ztratilo by se",
   },
@@ -176,26 +185,28 @@ const directoriesIn = async (path: string): Promise<string[]> => {
   }
 };
 
-/** Worktrees made before the workshop: `.worktrees/<repository>/<name>`, or
- * `.worktrees/<name>` where that is a checkout itself. */
+/** Worktrees made before the workshop. They lie at different depths:
+ * `.worktrees/<name>`, `.worktrees/<repository>/<name>` or one folder deeper,
+ * so each is found by its own `.git`. */
 async function existingWorktrees(folder: string) {
   const found: { name: string; path: string }[] = [];
   const organizations = join(folder, "organizations");
-  for (const organization of await directoriesIn(organizations)) {
-    const root = join(organizations, organization, ".worktrees");
-    for (const first of await directoriesIn(root)) {
-      const path = join(root, first);
-      const isCheckout = await lstat(join(path, ".git")).then(
-        () => true,
-        () => false,
-      );
-      for (const name of isCheckout ? [""] : await directoriesIn(path))
-        found.push({
-          name: join(organization, first, name),
-          path: join(path, name),
-        });
-    }
-  }
+  const look = async (path: string, name: string, depth: number) => {
+    const isCheckout = await lstat(join(path, ".git")).then(
+      () => true,
+      () => false,
+    );
+    if (isCheckout) found.push({ name, path });
+    else if (depth < 4)
+      for (const inside of await directoriesIn(path))
+        await look(join(path, inside), join(name, inside), depth + 1);
+  };
+  for (const organization of await directoriesIn(organizations))
+    await look(
+      join(organizations, organization, ".worktrees"),
+      organization,
+      0,
+    );
   return found;
 }
 
@@ -208,6 +219,7 @@ function statusText(
   unread: readonly string[],
   now: number,
   locale: Locale,
+  existing: boolean,
 ): string {
   const text = words[locale];
   const rows = tasks.map(({ name, facts, verdict }) => {
@@ -250,6 +262,7 @@ function statusText(
     ),
     ...(losing === 0 ? [] : [text.lost(losing)]),
     ...(unread.length === 0 ? [] : [`${text.unread}: ${unread.join(", ")}.`]),
+    ...(existing ? [text.existing] : []),
     text.footer,
   ].join("\n");
 }
@@ -257,7 +270,12 @@ function statusText(
 export async function runWorkshopCommand(
   args: readonly string[],
   context: WorkshopContext,
-  seams: Readonly<{ now?: number; proc?: string; run?: ToolRunner }> = {},
+  seams: Readonly<{
+    now?: number;
+    proc?: string;
+    run?: ToolRunner;
+    chat?: Chat;
+  }> = {},
 ): Promise<CommandOutput> {
   const usage = { code: exitUsage, stderr: `Usage: ${synopsis}` };
   let parsed: ReturnType<typeof parse>;
@@ -357,14 +375,18 @@ export async function runWorkshopCommand(
           : (await directoriesIn(workshop))
               .filter(isTaskName)
               .map((name) => ({ name, path: join(workshop, name) }));
-    const [{ held, unread }, starts] = await Promise.all([
+    const chat = seams.chat ?? (await openChat(host, home));
+    const [{ held, unread }, starts, chatTasks] = await Promise.all([
       heldPaths(seams.proc),
       startTexts(host, home),
+      chat.tasks(),
     ]);
     const surroundings = {
       host,
       held,
       starts,
+      chat,
+      chatTasks,
       mergedHeads: githubMergedHeads(host),
     };
     const tasks: Measured[] = [];
@@ -391,11 +413,14 @@ export async function runWorkshopCommand(
             existing: values.existing === true,
             idleDays: days,
             processesUnread: unread,
-            referencesUnread: starts.unread,
-            notChecked: ["running-chats", "scheduled-tasks"],
+            referencesUnread: [
+              ...starts.unread,
+              ...(chatTasks === null ? ["chat-tasks"] : []),
+            ],
+            notChecked: values.existing === true ? ["running-chats"] : [],
             tasks,
           })
-        : statusText(tasks, unread, now, locale),
+        : statusText(tasks, unread, now, locale, values.existing === true),
     };
   } catch {
     // Nothing else is printed: it could quote a private path.

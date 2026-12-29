@@ -20,6 +20,14 @@ import { initializeFolder } from "../src/folder/initialize-folder";
 import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import { runTool, type ToolRunner } from "../src/tools/status";
+import {
+  type Chat,
+  type ChatTask,
+  openChat,
+  chatTasks as parseChatTasks,
+  type ThreadState,
+  threadState,
+} from "../src/workshop/chat";
 import { runWorkshopCommand, type WorkshopContext } from "../src/workshop/cli";
 import {
   githubRepository,
@@ -112,6 +120,13 @@ async function world() {
       );
     return runTool(command, timeoutMs, env, options);
   };
+  // The Chat rests unless a test says otherwise.
+  const threads = new Map<string, ThreadState>();
+  let chatTasks: readonly ChatTask[] | null = [];
+  const chat: Chat = {
+    thread: async (id) => threads.get(id) ?? { kind: "resting", lastChange: 0 },
+    tasks: async () => chatTasks,
+  };
   const context: WorkshopContext = {
     identity: { version: "1.0.0", commit: commitOf("1.0.0"), target },
     platform: process.platform,
@@ -124,7 +139,7 @@ async function world() {
     runWorkshopCommand(
       [...args, "--folder", folder],
       context,
-      now === undefined ? { run } : { run, now },
+      now === undefined ? { run, chat } : { run, chat, now },
     );
   const create = async (task: string, ...more: string[]) => {
     const answer = await command([
@@ -173,6 +188,10 @@ async function world() {
     status,
     commit,
     onGitHub,
+    threads,
+    setChatTasks: (tasks: readonly ChatTask[] | null) => {
+      chatTasks = tasks;
+    },
     setCrontab: (stdout: string, exitCode = 0, stderr = "") => {
       crontab = { exitCode, stdout, stderr };
     },
@@ -550,6 +569,115 @@ test("units or a crontab that cannot be read keep every task; none at all is an 
   expect(await verdict()).toMatchObject({ kind: "would-delete" });
 });
 
+test("a running Chat keeps its task, a turn counts as activity, and silence is not rest", async () => {
+  const w = await world();
+  const { path } = await w.create("a");
+  const head = await w.commit(path, "work.txt");
+  await w.onGitHub();
+  w.merged.set(head, 12);
+  const at = async (now: number) => (await w.status(now)).get("a")?.verdict;
+  w.threads.set("thread-1", { kind: "running", lastChange: 0 });
+  // Even merged and idle.
+  expect(await at(later())).toEqual({ kind: "keep", reasons: ["chat"] });
+  w.threads.set("thread-1", { kind: "unknown", lastChange: 0 });
+  expect(await at(later())).toEqual({
+    kind: "keep",
+    reasons: ["chat-unknown"],
+  });
+  w.merged.clear();
+  w.threads.set("thread-1", { kind: "resting", lastChange: later() - day });
+  expect(await at(later())).toEqual({ kind: "keep", reasons: ["recent"] });
+  w.threads.set("thread-1", { kind: "gone", lastChange: 0 });
+  expect(await at(later())).toMatchObject({ kind: "would-delete" });
+  // A record nobody can read names nobody to ask.
+  await writeFile(join(w.workshop, "a", ".lazurio-task.json"), "{");
+  w.threads.set("", { kind: "unknown", lastChange: 0 });
+  expect(await at(later())).toEqual({
+    kind: "keep",
+    reasons: ["chat-unknown"],
+  });
+});
+
+test("a scheduled task of the Chat that names a task or goes on in its thread keeps it", async () => {
+  const w = await world();
+  for (const task of ["a", "a-2", "b"]) await w.create(task);
+  const kept = async () =>
+    [...(await w.status(later()))]
+      .filter(([, one]) => (one.verdict as { kind: string }).kind === "keep")
+      .map(([name]) => name)
+      .sort();
+  expect(await kept()).toEqual([]);
+  w.setChatTasks([
+    { id: "t1", text: "Run ~/Lazurio/workshop/a/run.sh", thread: null },
+  ]);
+  expect(await kept()).toEqual(["a"]);
+  w.setChatTasks([{ id: "t1", text: "Look into workshop/b.", thread: null }]);
+  expect(await kept()).toEqual(["b"]);
+  w.setChatTasks([{ id: "t1", text: "Go on", thread: "thread-1" }]);
+  expect(await kept()).toEqual(["a", "a-2", "b"]);
+  w.setChatTasks(null);
+  expect((await w.status(later())).get("a")?.verdict).toEqual({
+    kind: "keep",
+    reasons: ["reference-unknown"],
+  });
+});
+
+test("what the Chat says is read narrowly: anything unfamiliar is running or unknown", async () => {
+  const thread = (more: object) =>
+    threadState(
+      JSON.stringify({
+        thread: {
+          status: "completed",
+          updatedAt: "2026-12-29T20:31:10.365Z",
+          pendingBackgroundTasks: [],
+          blockedOnThreadWait: false,
+          ...more,
+        },
+      }),
+    ).kind;
+  expect(thread({})).toBe("resting");
+  for (const more of [
+    { status: "running" },
+    { status: "waiting" },
+    { status: "a-later-state" },
+    { pendingBackgroundTasks: [{}] },
+    { blockedOnThreadWait: true },
+  ])
+    expect(thread(more)).toBe("running");
+  expect(thread({ updatedAt: "x" })).toBe("unknown");
+  expect(threadState('{"error":{"code":"thread_not_found"}}').kind).toBe(
+    "gone",
+  );
+  expect(threadState('{"error":{"code":"server_not_running"}}').kind).toBe(
+    "unknown",
+  );
+  expect(threadState("").kind).toBe("unknown");
+  const task = { id: "1", title: "T", prompt: "P", enabled: true };
+  expect(
+    parseChatTasks({
+      tasks: [
+        { ...task, threadId: "x" },
+        { ...task, enabled: false },
+      ],
+    }),
+  ).toEqual([{ id: "1", text: "T\nP", thread: "x" }]);
+  expect(parseChatTasks({ tasks: [task, { id: "2" }] })).toBeNull();
+  expect(parseChatTasks({})).toBeNull();
+});
+
+test("without T3 Code there is no Chat; its data without its program is no answer", async () => {
+  const home = await realpath(await mkdtemp(join(tmpdir(), "workshop-chat-")));
+  roots.push(home);
+  const host = { run: runTool, env: { HOME: home, PATH: home } };
+  const none = await openChat(host, home);
+  expect((await none.thread("x")).kind).toBe("gone");
+  expect(await none.tasks()).toEqual([]);
+  await mkdir(join(home, ".t3"));
+  const silent = await openChat(host, home);
+  expect((await silent.thread("x")).kind).toBe("unknown");
+  expect(await silent.tasks()).toBeNull();
+});
+
 test("--existing measures worktrees made before the workshop", async () => {
   const w = await world();
   const old = join(
@@ -559,8 +687,25 @@ test("--existing measures worktrees made before the workshop", async () => {
   await w.git(w.checkout, "worktree", "add", "--quiet", "-b", "old", old);
   const past = new Date(Date.now() - 30 * day);
   await utimes(join(old, "README.md"), past, past);
+  // Two in one deeper folder are two, and an empty folder is none.
+  const deeper = join(old, "..", "..", "area", "forecast");
+  for (const name of ["OLD-2", "OLD-3"])
+    await w.git(
+      w.checkout,
+      "worktree",
+      "add",
+      "--quiet",
+      "-b",
+      name,
+      join(deeper, name),
+    );
+  await mkdir(join(deeper, "empty"));
   const tasks = await w.status(later(), "--existing");
-  expect([...tasks.keys()]).toEqual(["Contoso_GEN4/forecast/OLD-1"]);
+  expect([...tasks.keys()].sort()).toEqual([
+    "Contoso_GEN4/area/forecast/OLD-2",
+    "Contoso_GEN4/area/forecast/OLD-3",
+    "Contoso_GEN4/forecast/OLD-1",
+  ]);
   expect((await w.status(later())).size).toBe(0);
 });
 
@@ -574,6 +719,7 @@ test("the rules: every reason is named, a clock that moved keeps, names and docu
     processes: [],
     references: [],
     referencesUnread: false,
+    chat: "none",
     mounted: false,
     unread: false,
   };

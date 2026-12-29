@@ -8,6 +8,7 @@ import {
   stat,
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
+import type { Chat, ChatTask } from "./chat";
 import { ask, git, line, type WorkshopRun } from "./git";
 import {
   type CheckoutFacts,
@@ -16,6 +17,7 @@ import {
   isRemade,
   type TaskFacts,
   taskRecord,
+  workshopName,
 } from "./model";
 
 // Reading a task's folder: never writes, never follows a symbolic link and
@@ -373,10 +375,16 @@ export async function startTexts(
 const isIn = (path: string, directory: string) =>
   path === directory || path.startsWith(`${directory}/`);
 
-/** The path appears whole: `/a/task` is not named by `/a/task-2`. */
+/** The path appears whole: `/a/task` is not named by `/a/task-2`, and is by
+ * a sentence that ends with it. */
 function names(text: string, path: string): boolean {
   for (let at = text.indexOf(path); at !== -1; at = text.indexOf(path, at + 1))
-    if (!/[A-Za-z0-9._-]/.test(text[at + path.length] ?? "")) return true;
+    if (
+      !/^\.*[A-Za-z0-9_-]/.test(
+        text.slice(at + path.length, at + path.length + 100),
+      )
+    )
+      return true;
   return false;
 }
 
@@ -384,13 +392,44 @@ export type Surroundings = Readonly<{
   host: WorkshopRun;
   held: readonly HeldPath[];
   starts: Starts;
+  chat: Chat;
+  /** The Chat's enabled scheduled tasks; null when it did not answer. */
+  chatTasks: readonly ChatTask[] | null;
   mergedHeads: MergedHeads;
 }>;
 
+/** The Chats a task's record names. A record that cannot be read names one
+ * nobody can ask about, so the task stays. */
+async function recordedThreads(directory: string): Promise<readonly string[]> {
+  let text: string;
+  try {
+    text = await readFile(join(directory, taskRecord), "utf8");
+  } catch (error) {
+    return isAbsent(error) ? [] : [""];
+  }
+  try {
+    const { threads } = JSON.parse(text) as { threads?: unknown };
+    return Array.isArray(threads) ? threads.map(String) : [""];
+  } catch {
+    return [""];
+  }
+}
+
 export async function taskFacts(
   directory: string,
-  { host, held, starts, mergedHeads }: Surroundings,
+  { host, held, starts, mergedHeads, chat, chatTasks }: Surroundings,
 ): Promise<TaskFacts> {
+  const threads = await recordedThreads(directory);
+  const states = await Promise.all(threads.map((id) => chat.thread(id)));
+  const kinds = new Set(states.map((one) => one.kind));
+  // A prompt may name the task from the Folder down: `workshop/<task>`.
+  const short = directory.slice(
+    Math.max(
+      directory.lastIndexOf(`/${workshopName}/`),
+      directory.indexOf("/.worktrees/"),
+      0,
+    ) + 1,
+  );
   const real = await realpath(directory);
   const walked = await walk(directory);
   const checkouts = await Promise.all(
@@ -400,6 +439,7 @@ export async function taskFacts(
     lastChange: Math.max(
       walked.lastChange,
       ...checkouts.map((one) => one.lastChange),
+      ...states.map((one) => one.lastChange),
     ),
     bytes: walked.bytes,
     checkouts: checkouts.map((one) => one.facts),
@@ -418,8 +458,23 @@ export async function taskFacts(
           .filter(({ text }) => names(text, directory) || names(text, real))
           .map((one) => one.name),
       ),
+      ...(chatTasks ?? [])
+        .filter(
+          ({ text, thread }) =>
+            names(text, short) ||
+            names(text, real) ||
+            (thread !== null && threads.includes(thread)),
+        )
+        .map((one) => `chat task ${one.id}`),
     ].sort(),
-    referencesUnread: starts.unread.length > 0,
+    referencesUnread: starts.unread.length > 0 || chatTasks === null,
+    chat: kinds.has("running")
+      ? "running"
+      : kinds.has("unknown")
+        ? "unknown"
+        : kinds.has("resting")
+          ? "resting"
+          : "none",
     mounted: walked.mounted,
     unread: walked.unread,
   };
