@@ -16,6 +16,7 @@ import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { StepDone, StepPage, StepWaits } from "~/components/StepPage";
 import { Button } from "~/components/ui/button";
 import { Checkbox } from "~/components/ui/checkbox";
+import { sayChanged } from "~/host/launchpad";
 import { Icon } from "~/icons/Icon";
 import { ask } from "../../settings/readings";
 import { Picture } from "../Picture";
@@ -56,6 +57,7 @@ export function ConnectStep() {
   };
   /** How a setup ended, its own word before what the Launchpad recorded. */
   const ended = async (status: VaultStatus | null) => {
+    sayChanged();
     try {
       const model = await readVault();
       show(
@@ -92,7 +94,9 @@ export function ConnectStep() {
       }
       // The Launchpad knows no such setup, or did not answer: the vault says.
       const model = await readVault().catch(() => null);
-      if (!over() && model !== null && model.setup === null) show(model);
+      if (over() || model === null || model.setup !== null) return;
+      sayChanged();
+      show(model);
     },
   );
   useEffect(() => {
@@ -120,7 +124,9 @@ export function ConnectStep() {
     const answer = await ask("/api/vault/connect", {
       body: values,
       signal: AbortSignal.timeout(connectMs),
-    }).catch(() => null);
+    })
+      .catch(() => null)
+      .finally(sayChanged);
     if (answer?.ok === true) await follow(answer.value);
     else {
       setRefusal(
@@ -140,7 +146,9 @@ export function ConnectStep() {
   };
   const again = async () => {
     setShown({ kind: "creating", job: null });
-    const answer = await ask(setupPath, { body: {} }).catch(() => null);
+    const answer = await ask(setupPath, { body: {} })
+      .catch(() => null)
+      .finally(sayChanged);
     if (answer === null) setShown({ kind: "unread" });
     else await follow(answer.value);
   };

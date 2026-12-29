@@ -87,16 +87,8 @@ afterAll(async () => {
 });
 
 const open = () => it.chat.open(`${chat}/lazurio/settings?at=vault`);
-/** The step's tab closes by itself and the person is back in Chat, which
- * reads the vault again unless it did within these two seconds. The headless
- * browser hides no tab, so the return is said to it. */
-async function closes() {
-  await settles(it.tabs, (count) => count === 1);
-  await Bun.sleep(2_100);
-  await it.chat.frame(
-    "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
-  );
-}
+/** The step's tab closes by itself; it said to Chat before what changed. */
+const closes = () => settles(it.tabs, (count) => count === 1);
 const step = (place: string) =>
   `${launchpad}/step/settings?at=${encodeURIComponent(`vault/${place}`)}`;
 /** What is in the step's fields, by their names. */
@@ -272,7 +264,7 @@ test.skipIf(!chatBrowserRuns)(
   "an address that names no step says so",
   async () => {
     await it.chat.open(`${launchpad}/step/settings?at=vault%2Fopen`);
-    await says(it.chat.page, "Tato adresa k žádnému kroku nevede");
+    await says(it.chat.page, "Tato adresa nevede k žádnému kroku");
   },
   60_000,
 );

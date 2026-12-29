@@ -17,6 +17,7 @@ import type { VaultHost } from "../../src/vault/flow";
 import { accountDocument } from "./account-document";
 import { writeOrganization } from "./catalog-folder";
 import { chromeDevToolsSocket } from "./chrome-devtools";
+import { fakeAiClis } from "./fake-ai-clis";
 import { fakeLoginTools } from "./fake-login-tools";
 import {
   integrationsWorld,
@@ -127,14 +128,17 @@ export async function chatBrowser(
     seams?: Partial<IntegrationsSeams>;
     /** The Environment's vault, a stand-in. */
     vault?: VaultHost;
+    /** Whether ChatGPT and Claude can be signed in here, stood in for. */
+    ai?: boolean;
   }> = {},
 ) {
   const parent = await realpath(await mkdtemp(join(tmpdir(), "chat-")));
   const world = await integrationsWorld(parent, options.world);
-  const path =
+  const tools =
     options.login === undefined
       ? world.path
       : await fakeLoginTools(world.home, options.login);
+  const path = options.ai ? `${await fakeAiClis(world.home)}:${tools}` : tools;
   const base = join(parent, "Lazurio");
   for (const path of ["", "organizations", "personalspace"])
     await mkdir(join(base, path), { recursive: true, mode: 0o700 });
@@ -165,6 +169,8 @@ export async function chatBrowser(
     executor: true,
     /** How far the Launchpad's clock is ahead, in ms. */
     ahead: 0,
+    /** What is answered in the Launchpad's place, by the path. */
+    answers: new Map<string, (request: Request) => Promise<unknown>>(),
   };
   const clock = Date.now;
   Date.now = () => clock() + state.ahead;
@@ -223,7 +229,15 @@ export async function chatBrowser(
         ),
     },
     toolsEnvironmentOf({ PATH: path, HOME: world.home }, process.platform),
-    {},
+    options.ai
+      ? {
+          login: {
+            reload: async () => ({ t3: { state: "not-installed" } }),
+            firstChallengeMs: 5_000,
+            pageGraceMs: 200,
+          },
+        }
+      : {},
     undefined,
     undefined,
     { home: world.home, platform: process.platform, folder: base },
@@ -334,6 +348,8 @@ export async function chatBrowser(
         });
       if (state.down)
         return new Response("<h1>Bad gateway</h1>", { status: 502 });
+      const stub = state.answers.get(url.pathname);
+      if (stub !== undefined) return Response.json(await stub(request));
       const headers = new Headers(request.headers);
       headers.set("host", `launchpad.${host}`);
       headers.set("cookie", cookie);

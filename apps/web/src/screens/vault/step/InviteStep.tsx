@@ -9,6 +9,7 @@ import { StepDone, StepPage, StepWaits } from "~/components/StepPage";
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
+import { sayChanged } from "~/host/launchpad";
 import { ask } from "../../settings/readings";
 import { typed } from "./SecretField";
 import {
@@ -61,9 +62,9 @@ export function InviteStep() {
     if (sending || model === null) return;
     setSending(true);
     setRefusal(null);
-    const answer = await ask("/api/vault/invitee", { body: { email } }).catch(
-      () => null,
-    );
+    const answer = await ask("/api/vault/invitee", { body: { email } })
+      .catch(() => null)
+      .finally(sayChanged);
     setSending(false);
     const person = answer?.ok ? parseVaultMembership(answer.value) : null;
     if (person?.kind === "unknown") setShown({ kind: "kept" });

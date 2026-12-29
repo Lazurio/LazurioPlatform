@@ -819,7 +819,7 @@ test("the sign-in line and the curated action follow what the probe said", () =>
           signIn: {
             state: "signed-in",
             account: "a@b.c",
-            organization: "Spectoda",
+            organization: "Contoso",
           },
         },
         copy,
@@ -827,7 +827,7 @@ test("the sign-in line and the curated action follow what the probe said", () =>
     ).toBe(
       copy.toolsSignedInAsOrganization
         .replace("{account}", "a@b.c")
-        .replace("{organization}", "Spectoda"),
+        .replace("{organization}", "Contoso"),
     );
     expect(
       signInLine({ ...installed, signIn: { state: "signed-in" } }, copy),
@@ -1737,14 +1737,14 @@ test("a note request carries the full next set of notes, sorted; a draft is chec
       command: "gh",
       tier: "required",
       enabled: true,
-      note: "Only the Spectoda org.",
+      note: "Only the Contoso org.",
     }),
-    tool({ enabled: true, note: "Mail of Spectoda." }),
+    tool({ enabled: true, note: "Mail of Contoso." }),
     tool({ name: "wacli", command: "wacli", tier: "optional" }),
   ];
   expect(currentNotes(noted)).toEqual({
-    composio: "Mail of Spectoda.",
-    gh: "Only the Spectoda org.",
+    composio: "Mail of Contoso.",
+    gh: "Only the Contoso org.",
   });
   expect(Object.keys(nextNotes(noted, "composio", undefined))).toEqual(["gh"]);
   expect(Object.keys(nextNotes(noted, "wacli", "x"))).toEqual([
@@ -1753,7 +1753,7 @@ test("a note request carries the full next set of notes, sorted; a draft is chec
     "wacli",
   ]);
   expect(nextNotes(noted, "gh", "New.")).toEqual({
-    composio: "Mail of Spectoda.",
+    composio: "Mail of Contoso.",
     gh: "New.",
   });
   expect(noted.map(takesNote)).toEqual([true, true, false]);

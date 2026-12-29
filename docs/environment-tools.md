@@ -128,7 +128,7 @@ offers, which the Folder never records.
 
 **The user's note** ([F18 addendum](decisions.md#f18--enabled-tools-of-the-environment)).
 A required or enabled tool may carry a note from the user: the intent with which
-they use it ("use it for the ClickUp and Gmail of Spectoda; send nothing without my
+they use it ("use it for the ClickUp and Gmail of Northwind; send nothing without my
 instruction"). It is stored under the optional key `toolNotes` (absent without a note)
 and quoted for agents in `manual/this-machine.md` under the tool, as a blockquote that
 cannot forge a heading, section or marker; `AGENTS.md` only says that a note exists. A

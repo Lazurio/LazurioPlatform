@@ -1,28 +1,27 @@
 import { settingsPath } from "@lazurio/platform/launchpad/routes";
 import { kindDetail } from "@lazurio/platform/shell/kind-name";
 import { useGT } from "gt-react";
-import { useEffect } from "react";
+import { Fragment, useState } from "react";
 import { OwnTab } from "~/components/OwnTab";
 import {
   SettingsRow,
   SettingsSection,
 } from "~/components/settings/settingsLayout";
+import { Button } from "~/components/ui/button";
+import { useCopy } from "../connections/step/copy";
+import { BuddyNames } from "./BuddyNames";
+import { ContentRows } from "./ContentRows";
 import {
   agentEntryAtom,
   buddyAtom,
-  contentAtom,
   useHere,
   useLanguage,
 } from "./environmentAtoms";
-import {
-  type BuddyState,
-  buddyState,
-  type ContentState,
-  contentStates,
-} from "./environmentView";
+import { type BuddyState, buddyState, supportFacts } from "./environmentView";
 import { profileAtom } from "./profileAtoms";
 import { ReadingRow } from "./ReadingRow";
 import { useReading } from "./readings";
+import { useFirstSteps } from "./useFirstSteps";
 
 /** The Environment the person is in: what it is, what lives in it, and where
  * to go when something is wrong. */
@@ -42,6 +41,7 @@ function Current() {
   const locale = useLanguage();
   const here = useHere();
   const buddy = useReading(buddyAtom);
+  const [naming, setNaming] = useState(false);
   const states: Readonly<Record<BuddyState, string>> = {
     available: gt`Buddy is available.`,
     "not-running": gt`Buddy is not running now.`,
@@ -81,12 +81,21 @@ function Current() {
             }
             control={
               own === null ? undefined : (
-                <OwnTab size="sm" href={settingsPath("buddy")}>
-                  {gt`Name and form of address`}
-                </OwnTab>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  aria-expanded={naming}
+                  onClick={() => setNaming(!naming)}
+                >
+                  {naming ? gt`Close` : gt`Name and form of address`}
+                </Button>
               )
             }
-          />
+          >
+            {naming && own !== null && buddy.state === "read" ? (
+              <BuddyNames reading={buddy} />
+            ) : null}
+          </SettingsRow>
         )}
       </ReadingRow>
     </SettingsSection>
@@ -95,55 +104,21 @@ function Current() {
 
 function Content() {
   const gt = useGT();
-  const content = useReading(contentAtom);
-  const running =
-    content.state === "read" && content.value.job?.state === "running";
-  const retry = content.state === "read" ? content.retry : undefined;
-  useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => retry?.(), 3_000);
-    return () => clearInterval(timer);
-  }, [running, retry]);
+  const { facts, readings } = useFirstSteps();
+  const { content } = readings;
   // Nothing of it is this Environment's to prepare.
   if (
     content.state === "read" &&
     (!content.value.list.allowed || content.value.list.items.length === 0)
   )
     return null;
-  const states: Readonly<Record<ContentState, string>> = {
-    present: gt`Ready`,
-    conflict: gt`Its Applications cannot run now: the Organization's documents disagree. An agent in Chat can fix it.`,
-    running: gt`Downloading…`,
-    waiting: gt`Next in line`,
-    limit: gt`It waits until GitHub's limit is renewed, then it goes on by itself.`,
-    stopped: gt`The preparation stopped.`,
-    blocked: gt`It cannot be prepared now.`,
-    absent: gt`Not here yet`,
-  };
   return (
     <SettingsSection title={gt`Content of the Environment`}>
       <ReadingRow title={gt`Content of the Environment`} reading={content}>
-        {({ list, job, github }) =>
-          contentStates(list, job, github).map(({ item, state }) => (
-            <SettingsRow
-              key={`${item.kind}:${item.login}`}
-              title={
-                item.kind === "personalspace"
-                  ? gt`Personal space`
-                  : gt`Organization ${{ name: item.name ?? item.login }}`
-              }
-              description={states[state]}
-              control={
-                state === "stopped" ||
-                state === "blocked" ||
-                state === "absent" ? (
-                  <OwnTab size="sm" href={settingsPath("machine")}>
-                    {gt`Finish in Lazurio`}
-                  </OwnTab>
-                ) : undefined
-              }
-            />
-          ))
+        {() =>
+          content.state === "read" ? (
+            <ContentRows reading={content} facts={facts} />
+          ) : null
         }
       </ReadingRow>
     </SettingsSection>
@@ -196,23 +171,49 @@ function AgentEntry() {
 
 function Support() {
   const gt = useGT();
+  const copy = useCopy();
   const profile = useReading(profileAtom);
+  const [open, setOpen] = useState(false);
   return (
     <SettingsSection title={gt`Support and recovery`}>
       <ReadingRow title={gt`Environment's designation`} reading={profile}>
-        {({ machine }) =>
-          machine === null ? null : (
+        {(value) => {
+          const { machine } = value;
+          const facts = supportFacts(value, copy);
+          return machine === null ? null : (
             <SettingsRow
               title={gt`Environment's designation`}
               description={gt`${{ name: machine }} · name it when you report a problem`}
               control={
-                <OwnTab size="sm" href={settingsPath("machine")}>
-                  {gt`Details for support`}
-                </OwnTab>
+                facts.length === 0 ? undefined : (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-expanded={open}
+                    onClick={() => setOpen(!open)}
+                  >
+                    {open ? gt`Close` : gt`Details for support`}
+                  </Button>
+                )
               }
-            />
-          )
-        }
+            >
+              {open && facts.length > 0 ? (
+                <dl className="grid gap-x-6 gap-y-2 pt-2 pb-2.5 text-xs leading-4.5 @min-[32rem]/settings-row:grid-cols-[auto_minmax(0,1fr)]">
+                  {facts.map(([name, text]) => (
+                    <Fragment key={name}>
+                      <dt className="text-muted-foreground">{name}</dt>
+                      <dd className="wrap-anywhere select-text">
+                        {typeof text === "string"
+                          ? text
+                          : text.map((line) => <p key={line}>{line}</p>)}
+                      </dd>
+                    </Fragment>
+                  ))}
+                </dl>
+              ) : null}
+            </SettingsRow>
+          );
+        }}
       </ReadingRow>
       <SettingsRow
         title={gt`Recovery`}

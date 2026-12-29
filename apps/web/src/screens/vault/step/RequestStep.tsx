@@ -10,6 +10,7 @@ import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { StepDone, StepPage, StepWaits } from "~/components/StepPage";
 import { Button } from "~/components/ui/button";
+import { sayChanged } from "~/host/launchpad";
 import { ask } from "../../settings/readings";
 import { SecretField, typed } from "./SecretField";
 import { mark, Refusal, reasonOf, Unread } from "./shared";
@@ -61,7 +62,9 @@ export function RequestStep({ id }: Readonly<{ id: string }>) {
     const said = await ask(`${path}/${action}`, {
       body,
       signal: AbortSignal.timeout(saveMs),
-    }).catch(() => null);
+    })
+      .catch(() => null)
+      .finally(sayChanged);
     const request = said?.ok ? parseRequestView(said.value) : null;
     if (request !== null) setShown({ kind: "request", request });
     else if (said === null) {

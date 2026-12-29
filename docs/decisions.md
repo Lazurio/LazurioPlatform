@@ -3590,7 +3590,7 @@ returns the warning `shared-environment-sign-ins`.
 the Operator's note, sign-in state and one-click changes.**
 
 *The operator's note.* An operator who installs a tool with an intent ("use it for the
-ClickUp and Gmail of Spectoda; send nothing without my instruction") writes that intent
+ClickUp and Gmail of Northwind; send nothing without my instruction") writes that intent
 once, and agents read it in the Lazurio Folder. It is stored in
 `.lazurio/preferences.json` under a second optional top-level key, `toolNotes`: an
 object from a catalog tool name to the note. Only an activatable tool that is required
@@ -10191,6 +10191,15 @@ whose first sign-in was not finished can be signed in to again; before, it had t
 What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
 Admin makes available, open as a prepared text for a new conversation.
 
+What Settings do so: signing in to an AI provider, in the Environment browser or by a code, and
+allowing agents to send people messages without approval, which its page explains first and
+never offers as switched on. GitHub is the tool's step of Connections, not a second one. What is
+not sensitive is done right in the section: Buddy's name and how he speaks to the person, the
+content of the Environment with its automatic start, and the facts for support. Only Recovery
+still leads to the Launchpad's own page, because it is there for when Chat does not run. A step
+that changed something says so to the other tabs of the browser, and what they show from the
+Launchpad is read again at once.
+
 **The vault** has four such steps, at `/step/settings?at=vault/…`: `connect` (the person's own
 Bitwarden), `invite`, `disconnect` and `request/<id>` (an agent's secret request, F54). They
 follow the rules and the API of the Launchpad's page of the vault, so root decisions 0198 and
@@ -10206,8 +10215,7 @@ browser by `tests/connections-step-browser.test.ts` and
 `tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with
 stand-ins for the services, by `tests/vault-step-browser.test.ts` with a stand-in for
 Bitwarden, and by `tests/launchpad-web.test.ts` and `tests/integrations-routes.test.ts`. Not
-verified: real accounts of the services and of Bitwarden, Safari and
-Lazurio App.
+verified: real accounts of the services and of Bitwarden, Safari and Lazurio App.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
@@ -14020,8 +14028,8 @@ refuses a name written as the Organization's is ("Lazurio Example Organization")
   spaces, punctuation and underscores do not count, so every name Composio allows for
   the Organization matches it (`LazurioExampleOrganization`,
   `lazurio_example_organization` and `lazurioexampleorganization` all match "Lazurio
-  Example Organization"), and the existing `humanandmachine`, `spectoda` and `lumbio`
-  keep matching. No organization in Composio can hold punctuation. A name that had to
+  Example Organization"), and the existing names written as one lower-case word, such as
+  `humanandmachine`, keep matching. No organization in Composio can hold punctuation. A name that had to
   start with `Org` is also compared in that form, and the two forms together are two of
   the name. A display name with no letter or digit Composio could write is `unverified`,
   as an unreadable one is.

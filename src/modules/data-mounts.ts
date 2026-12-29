@@ -5,6 +5,7 @@ import type { ContentGitHub } from "../content/github";
 import { tryContentLock } from "../content/lock";
 import { dataMountOf, provideRepository } from "../content/provide";
 import { readOrganizationDocuments } from "../organizations/read-documents";
+import { rootGeneration } from "../organizations/root-generation";
 import { RequiredSlotRefused } from "./sibling-origins";
 
 // A module provides its own data (launchpad-parity B7): before its app is
@@ -75,8 +76,12 @@ export async function moduleDataMounts(
   )
     throw new Error("Organization manifest unavailable");
   const slots = documents.modules.value.module_slots;
+  // A Personalspace has no Organization manifest and stays GEN3 (0251).
+  const generation = rootGeneration(
+    documents.canonical.kind === "present" ? documents.canonical.value : null,
+  );
   return (Array.isArray(slots) ? slots : [])
-    .map(dataMountOf)
+    .map((slot) => dataMountOf(slot, generation))
     .filter((mount) => mount !== null && mount.parent === module);
 }
 

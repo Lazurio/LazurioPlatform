@@ -3,14 +3,19 @@ import { type ReactNode, useState } from "react";
 import { StepWaits } from "~/components/StepPage";
 import { Button } from "~/components/ui/button";
 
-/** What removes something: what it does, said before it is done. */
+/** What removes or allows something: what it does, said before it is done. */
 export function Confirm({
   children,
   action,
+  variant = "destructive",
+  unanswered,
   run,
 }: Readonly<{
   children: ReactNode;
   action: string;
+  variant?: "destructive" | "default";
+  /** What to say where no answer came; of the connections when left out. */
+  unanswered?: string;
   /** Does it; answers why it did not, and never where it did. */
   run: () => Promise<string | null>;
 }>) {
@@ -28,11 +33,12 @@ export function Confirm({
             {failure}
           </p>
           <Button
-            variant="destructive"
+            variant={variant}
             onClick={async () => {
               setRunning(true);
               const why = await run().catch(
                 () =>
+                  unanswered ??
                   gt`Lazurio did not answer, so what came of it is not known. Check the connections in Chat before you try again.`,
               );
               setFailure(why);

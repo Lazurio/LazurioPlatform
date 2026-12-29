@@ -199,6 +199,13 @@ export type StartFacts = TourFacts &
     buddyStep?: BuddyStepFacts;
   }>;
 
+/** What the AI step alone is drawn from: this page, and the step page of
+ * Settings in Chat. */
+export type AiStepFacts = Pick<
+  StartFacts,
+  "ai" | "aiReading" | "aiSignIn" | "aiPlace" | "chat" | "buddy"
+>;
+
 const providerNames: Record<AiReadingProvider, string> = {
   codex: "Codex (ChatGPT)",
   claude: "Claude",
@@ -207,7 +214,7 @@ const providerNames: Record<AiReadingProvider, string> = {
 
 function aiRow(
   reading: AiProviderReading,
-  facts: StartFacts,
+  facts: AiStepFacts,
   copy: Copy,
 ): AiRow {
   const { provider, state } = reading;
@@ -336,7 +343,7 @@ function aiServicesWarning(signIn: AiSignIn, copy: Copy): string | undefined {
   return copy.startAiServicesLater;
 }
 
-function aiStep(facts: StartFacts, copy: Copy): [StartStep, AiAction] {
+export function aiStep(facts: AiStepFacts, copy: Copy): [StartStep, AiAction] {
   const base = { basic: "ai" as const, title: copy.startAiTitle };
   // Held until Buddy's step is done only where the gate says so (Q4).
   if (aiHeldByBuddy(facts) && facts.ai !== "organization")
