@@ -2085,14 +2085,18 @@ This changes the target for 0179, 0185, 0186, F36 and F52. Today the command sti
 
 **What runs today.** The Owner's agent approves under the Owner's account, an Owner merges, and the server operator deploys from its station. A pull request that the server operator merges stays merged but is not deployed, because the Permit refuses it.
 
-### 0256 — The data of Environments is encrypted at rest, unlocked over the network, and servers move to it by one clean migration
+### 0256 — The data of Environments is encrypted at rest, unlocked over the network, and existing servers are converted in place
 
-- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-12-01
+- **Status:** decided, not yet deployed · **Applies to:** GEN4 · **Decided:** 2026-12-01 · **Amended:** 2026-12-30
 - **Related:** 0205, 0209, 0242, 0246, 0247, 0257
 
 The storage that holds the data of an Organization's Environments on its servers is encrypted at rest. After a restart a server unlocks it over the network from the Conglomerate Host. The decision covers the storage of the Environments' data, not the whole system disk of the server.
 
-Servers move to encryption by one clean, one-time manual migration that brings every server to the same starting line instead of converting servers in place one by one. Rebuilding each Organization's server from scratch and migrating only the data of its Environments into it is the likely way, not yet settled. How unlocking over the network is built, and what happens when it is unavailable, are left to the implementation, which follows 0257. The product owner decided this on 2026-12-01; the literal wording is recorded in the development Organization's Mission Control.
+**Existing servers (amended 2026-12-30).** A server that already runs Environments is converted in place, once, one Organization at a time: its Environments' disks are copied to encrypted storage on the same server, and the unencrypted copies are then removed and the free space overwritten. An Organization moves to a new server only where the server has no room for the copy, where the server is being replaced anyway, or where proof is required that the disks were erased. Conversion in place keeps the same physical disks, so remains of unencrypted data in areas a drive does not expose cannot be ruled out until the disks are replaced. This replaces the direction of 2026-12-01, one clean migration of every server.
+
+**When a server does not unlock itself (amended 2026-12-30).** A named holder of the recovery key opens it on the hosting provider's console. The sign-in for that is set up through the provider's rescue system only when it is needed, and removed right afterwards. This covers unlocking only; the emergency entry on a host (0205) keeps its own scope and order. How unlocking over the network is built is left to the implementation, which follows 0257.
+
+The product owner decided this on 2026-12-01 and the amendments on 2026-12-30; the literal wording is recorded in the development Organization's Mission Control.
 
 ### 0257 — Standard tools before our own: an existing open-source standard tool is used instead of building one
 
