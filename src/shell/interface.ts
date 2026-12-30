@@ -61,6 +61,27 @@
 // `<lazurio-tools>` and `<lazurio-profile>` with their attributes, their
 // `layouts`, the profile's `methods` and the export `subscribePanel`. They
 // are off until the Environment's document permits them (`chatPanel`).
+// F36's addendum of 2026-12-26 added, in version 1, a screen of the Platform
+// inside Chat: the element `<lazurio-screen>` with its attributes and its
+// event `lazurio-screen`, on `<lazurio-tools>` the attributes `screens` and
+// `current`, and on `<lazurio-profile>` the attribute `screens`. Which
+// screens there are only grows; what a place inside one means and the
+// messages with its page (screen-protocol.ts, versioned on its own) are not
+// promised. A later addition to that addendum gave the element the attribute
+// `compose` and its event the kind `compose`, and the next one the attributes
+// `phone` and `fit`; F76's addendum of 2026-12-29 gave its class the static
+// `settingsSections`. F36's addendum of 2026-12-29 added, in version 1, the
+// switch between Lazurio Chat and Lazurio Bots: the element
+// `<lazurio-product>` with its attributes and, on `<lazurio-tools>`, the
+// attribute `product`. Another of that day lets `<lazurio-profile>` announce a
+// newer Lazurio (`updateTo` of the document), which asks nothing of the host;
+// one with a control of its own beside the profile may name that room in the
+// property `--lazurio-profile-aside`.
+// F60's addendum of 2026-12-27 added, in version 1, the
+// property `open` of `<lazurio-buddy>` and its event `lazurio-buddy`: a page
+// with another window of its own beside Buddy's keeps at most one of them
+// open, and until then could only look for the launcher's button in the
+// shadow root, which is not promised.
 export const shellElementInterface = Object.freeze({
   version: 1,
   /** The script an app loads, on its own origin. */
@@ -98,8 +119,44 @@ export const shellElementInterface = Object.freeze({
     // 2026-10-12): its id (absent: the page's own) and the language.
     "lazurio-environment": Object.freeze(["environment", "lang", "space"]),
     // Chat's own panel (F36's addendum of 2026-12-23).
-    "lazurio-tools": Object.freeze(["layout", "lang"]),
-    "lazurio-profile": Object.freeze(["layout", "lang"]),
+    // `screens` names the screens the host draws itself and their addresses
+    // on its own origin, as JSON (`{"files": "/lazurio/files"}`): such a tool
+    // is a link there. `current` is the screen the host shows now.
+    // `product`, there or not, says the host has `<lazurio-product>`, so the
+    // rows leave out Automate and the tiles call it Lazurio Bots.
+    "lazurio-tools": Object.freeze([
+      "layout",
+      "lang",
+      "screens",
+      "current",
+      "product",
+    ]),
+    // The profile takes `screens` too, for the Settings of the Environment
+    // (`{"settings": "/settings/lazurio/environment"}`).
+    "lazurio-profile": Object.freeze(["layout", "lang", "screens"]),
+    // The name of the product the page is, which `active` says (`chat` or
+    // `automate`), with the switch to the other one where the Environment has
+    // it (F36's addendum of 2026-12-29). The name alone is a link to `/`, and
+    // so is the current product in the menu: both announce
+    // `lazurio-navigate`. Nothing while the document has no `chatPanel`.
+    "lazurio-product": Object.freeze(["active", "lang"]),
+    // One screen of the Platform in the host's main area (F36's addendum of
+    // 2026-12-26): its name (`files`), the place inside it, kept by the host
+    // in its own address (absent: where the screen starts), the language, and
+    // what the host says by an attribute that is there or not: `compose`, it
+    // opens a new conversation with a text it is given, unsent; `phone`, it
+    // shows itself as on a phone; `fit`, the screen is one part of a page of
+    // the host and the element is as tall as what it shows. Only `settings`
+    // can be one: any other screen fills the place the host gives it, with
+    // `fit` as without.
+    "lazurio-screen": Object.freeze([
+      "screen",
+      "at",
+      "lang",
+      "compose",
+      "phone",
+      "fit",
+    ]),
   }),
   /** Values of `layout`, the first where it is absent or another: the tools
    * as rows of a wide panel or tiles of a phone's page; the profile as a row
@@ -109,6 +166,11 @@ export const shellElementInterface = Object.freeze({
     "lazurio-tools": Object.freeze(["rows", "tiles"]),
     "lazurio-profile": Object.freeze(["row", "icon", "none"]),
   }),
+  /** On the registered constructor. When true, the unnamed slot in the
+   * tiles layout places host children after the links, in document order. */
+  staticProperties: Object.freeze({
+    "lazurio-tools": Object.freeze(["supportsTileSlot"]),
+  }),
   /** Methods a host calls from its own controls: `show` opens the profile's
    * menu, `showEnvironments` the list of Environments (the one ⌘⇧E opens).
    * Neither does anything while the panel is not ready (`subscribePanel`).
@@ -116,8 +178,21 @@ export const shellElementInterface = Object.freeze({
   methods: Object.freeze({
     "lazurio-profile": Object.freeze(["show", "showEnvironments"]),
   }),
+  /** Properties (of the element object, not of CSS) a host reads and sets.
+   * `open`, a boolean: whether Buddy's window is in view, the panel or full
+   * screen; false without Buddy and while the element is `hidden`. Set to
+   * false it closes the window and moves no focus, and what is written inside
+   * stays. Set to true it does what a click on the launcher does: his origin
+   * is asked first, so it reads true only once the window shows
+   * (`lazurio-buddy`), and without Buddy, or `hidden`, nothing happens.
+   * Setting the value it already has does nothing. An older v1 script does
+   * not have it: `"open" in element`. */
+  elementProperties: Object.freeze({
+    "lazurio-buddy": Object.freeze(["open"]),
+  }),
   /** Values of `active` on `<lazurio-column-head>`: the app the head sits
-   * in, or `settings` inside the Settings its gear opens. */
+   * in, or `settings` inside the Settings its gear opens. `automate` beside
+   * a Chat with its own panel draws `<lazurio-product>` for the switch. */
   active: Object.freeze(["chat", "apps", "automate", "settings"]),
   /** Composed events: the first two are cancelable and a host may take them
    * over; `lazurio-new-tab` says what Nová karta became (`detail`:
@@ -126,13 +201,23 @@ export const shellElementInterface = Object.freeze({
    * Environment theme the script declared (`detail`: `{id, revision, dark}`
    * of the theme now declared, or null for none). `lazurio-guide`, on
    * `<lazurio-buddy>`, says an explanation started, was done or was closed
-   * (`detail`: `{type: "started" | "done" | "closed", explainer}`). */
+   * (`detail`: `{type: "started" | "done" | "closed", explainer}`).
+   * `lazurio-screen`, on `<lazurio-screen>`, asks the host to go to another
+   * place of the screen, which it then sets as `at`, or to leave it, which
+   * Escape inside the screen asks (`detail`: `{kind: "navigate", at}` or
+   * `{kind: "close"}`), or, only with `compose`, to open a new conversation
+   * with `text` ready in its field, which the person sends themselves
+   * (`{kind: "compose", text}`). `lazurio-buddy`, on `<lazurio-buddy>`,
+   * follows every change of its `open`, whoever caused it (`detail`:
+   * `{open}`); the way between the panel and full screen is none. */
   events: Object.freeze([
     "lazurio-navigate",
     "lazurio-app",
     "lazurio-new-tab",
     "lazurio-theme",
     "lazurio-guide",
+    "lazurio-screen",
+    "lazurio-buddy",
   ]),
   /** Attributes a host sets on its document (`<html>`) and their values:
    * `host` says the page provides that document itself (`provideShell`,
@@ -231,7 +316,9 @@ export const shellElementInterface = Object.freeze({
   /** Custom properties: the rail sets the first on the document; a host may
    * set the second to override the detected tone, and the next two to move
    * Buddy's launcher (decision F60); the fifth is declared but no longer
-   * written (F60's addendum of 2026-12-09, #1016). The
+   * written (F60's addendum of 2026-12-09, #1016). The sixth is what a host
+   * keeps for its own control beside `<lazurio-profile>`; the card above the
+   * profile takes that room too (F36's addendum of 2026-12-29). The
    * rest are the colour roles (F36,
    * addendum of 2026-10-04, evening): a host fills them from its own theme on
    * its document (`:root`), each one optional; an unset role keeps the
@@ -242,6 +329,7 @@ export const shellElementInterface = Object.freeze({
     "--lazurio-buddy-right",
     "--lazurio-buddy-bottom",
     "--lazurio-buddy-clearance",
+    "--lazurio-profile-aside",
     "--lazurio-surface",
     "--lazurio-ink",
     "--lazurio-ink-muted",

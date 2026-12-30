@@ -61,7 +61,7 @@ async function readDocument(path: string): Promise<Readonly<Document>> {
 // root resolution can prove transition parity or fail closed on a malformed,
 // stale or conflicting legacy projection instead of ignoring it (see root-resolution).
 export async function readOrganizationDocuments(directory: string) {
-  if (!["darwin", "linux"].includes(process.platform))
+  if (process.platform !== "linux")
     return Object.freeze({ kind: "unavailable" as const });
   try {
     const before = await inspectCheckoutDirectory(directory);

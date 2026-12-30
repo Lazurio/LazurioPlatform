@@ -2,19 +2,17 @@ import { expect, test } from "bun:test";
 import { parseFolderProfile } from "../src/folder/profile";
 
 const base = {
-  os: "macos",
+  os: "linux",
   access: "local",
   purpose: "human",
   locale: "cs",
   detail: "concise",
-  coordination: "direct",
 } as const;
-test("four launch journey configurations share independent Czech and English choices", () => {
+test("three launch journey configurations share independent Czech and English choices", () => {
   const journeys = [
     base,
-    { ...base, os: "windows" },
-    { ...base, os: "linux", access: "remote" },
-    { ...base, os: "linux", access: "remote", purpose: "buddy" },
+    { ...base, access: "remote" },
+    { ...base, access: "remote", purpose: "buddy" },
   ] as const;
   for (const journey of journeys)
     for (const locale of ["cs", "en"] as const) {
@@ -29,7 +27,8 @@ test("profile parsing rejects unknown, missing, inherited and executable fields"
     [],
     {},
     { ...base, locale: "de" },
-    { ...base, os: "android" },
+    { ...base, os: "macos" },
+    { ...base, os: "windows" },
     { ...base, permission: "admin" },
     Object.create(base),
   ])

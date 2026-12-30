@@ -67,6 +67,7 @@ import {
 } from "../content/host";
 import { createOpenSync, openedModule } from "../content/open-sync";
 import { readSyncRecord, type SyncRequest, syncContent } from "../content/sync";
+import { refusedCheckouts } from "../content/sync-record";
 import type { ExecutorHost } from "../executor/flow";
 import { processExecutorHost } from "../executor/host";
 import { type DocumentsHost, processDocumentsHost } from "../files/documents";
@@ -250,6 +251,7 @@ import {
   mintChatPairing,
   publicEntry,
 } from "./chat";
+import { chatPageOf, opensPage } from "./chat-pages";
 import { createComputersRoutes } from "./computers-routes";
 import { createConnectionsRoutes } from "./connections-routes";
 import { createContentRoutes } from "./content-routes";
@@ -285,7 +287,7 @@ import {
 import { mausbotPairingPath, mintMausbotPairing } from "./mausbot";
 import { createMemoryRoutes } from "./memory-routes";
 import { messages } from "./messages";
-import { createMaintainerCheck } from "./module-maintainer";
+import { createRepositoryCheck } from "./module-maintainer";
 import { deliverModulePage, modulePageTarget } from "./module-page";
 import {
   createNativeChatPairingRoutes,
@@ -362,10 +364,12 @@ import {
   environmentKind,
   handoverOwnerKey,
   ownedOrganizationSlug,
+  permitsChatPanel,
   presetKinds,
   readShellInputs,
   shellDocument,
 } from "./shell-document";
+import { createSkillsRoutes } from "./skills-routes";
 import { createSshRoutes } from "./ssh-routes";
 import {
   checkBundledPage,
@@ -379,6 +383,8 @@ import { createVaultConnectionRoutes } from "./vault-connection-routes";
 import { createVaultPageRoutes } from "./vault-page-routes";
 import { createVaultRequestRoutes } from "./vault-request-routes";
 import { createVaultRoutes, isVaultJob, vaultRoutePaths } from "./vault-routes";
+import { screenPageHeaders, webPagePaths, webRoutes } from "./web";
+import { webFilesPath } from "./web-build";
 
 // One local owner. Optional application adapters are trusted composition, never
 // HTTP input; the browser cannot supply a filesystem root or executable.
@@ -786,16 +792,29 @@ const toolsChangePaths = new Set([
   "/api/tools/bitwarden/setup",
 ]);
 
-const curatedRoutes = new Set([
-  "/api/tools/install",
-  "/api/tools/upgrade",
-  "/api/tools/login/start",
-  "/api/tools/login/poll",
-  "/api/tools/login/cancel",
-  "/api/tools/login/code",
-  "/api/tools/logout",
-  "/api/tools/composio/organizations",
-  "/api/tools/composio/organization",
+// Each curated route names the exact fields stateFields must find. Only
+// login/start takes optional fields, checked for the chosen tool below.
+const curatedRoutes = new Map<
+  string,
+  readonly string[] | ((input: unknown) => readonly string[])
+>([
+  ["/api/tools/install", ["tool"]],
+  ["/api/tools/upgrade", ["tool"]],
+  [
+    "/api/tools/login/start",
+    (input) => [
+      "tool",
+      ...["phone", "sshKey", "deviceCode"].filter(
+        (key) => ownDataValue(input, key) !== undefined,
+      ),
+    ],
+  ],
+  ["/api/tools/login/poll", ["tool", "session"]],
+  ["/api/tools/login/cancel", ["tool", "session"]],
+  ["/api/tools/login/code", ["tool", "session", "code"]],
+  ["/api/tools/logout", ["tool"]],
+  ["/api/tools/composio/organizations", []],
+  ["/api/tools/composio/organization", ["id"]],
 ]);
 
 // A pending WhatsApp login carries its QR code drawn here as SVG, so the page
@@ -1071,7 +1090,7 @@ export async function startLaunchpad(
   // The bundled page is served by an inner listener and proxied only after
   // admission, so nothing of the Launchpad answers an unadmitted browser — not
   // even its shell.
-  const shell = trust === null ? null : await serveShell();
+  const shell = trust === null ? null : await serveShell(webRoutes);
   const token = trust === null ? randomBytes(32).toString("hex") : "";
   const mcpProbe = cachedMcpProbe();
   const applications = applicationAdapters
@@ -1095,20 +1114,22 @@ export async function startLaunchpad(
   });
   // The module lifecycle of the catalog: the same core as `lazurio module`.
   // This Launchpad holds one lifecycle per Organization, so a session app
-  // (macOS) is its child and ends with it; a service app outlives it.
+  // is its child and ends with it; a service app outlives it.
   const modules = createModuleOperations({
     folder,
     owner: "launchpad",
     host: moduleHost,
     personalspace: personalspace.decide,
   });
-  // What the service manager runs: Nová karta's running Modules, and the
-  // apps the Launchpad's sweep lets sleep when nobody uses them.
-  const running = () =>
+  // What the service manager runs: Nová karta's running Modules, named by
+  // the catalog the overview read, and the apps the Launchpad's sweep lets
+  // sleep when nobody uses them, by a reading of its own.
+  const running = (named?: Catalog) =>
     runningModules({
       folder,
       host: moduleHost,
       personalspace: personalspace.peek,
+      ...(named === undefined ? {} : { readCatalog: async () => named }),
     });
   // The Folder's primary checkouts follow their published branch (decision
   // F9's amendment of 2026-10-24, root decision 0212 points 2 and 4): the installed
@@ -1136,7 +1157,7 @@ export async function startLaunchpad(
   // A static app someone opened is built again after a pull (decision F58);
   // an app nobody uses falls asleep (root decision 0195 point 23).
   modules.keepBuilt({
-    running,
+    running: () => running(),
     ...(syncCheckouts === undefined ? {} : { sync: () => syncCheckouts() }),
   });
   // The Open of one module keeps its checkout on its published branch in the
@@ -1163,8 +1184,7 @@ export async function startLaunchpad(
   };
   // One `lazurio update` from Nová karta's Aktualizovat (root decision 0212
   // points 3 and 7): the CLI's composition, run here as a job: the content,
-  // the Bun the moved modules pin, with this Launchpad's own resolver
-  // (decision F62), the builds of what changed (swapped in by this
+  // the builds of what changed (swapped in by this
   // Launchpad), and Lazurio itself last through the pill, whose unit
   // outlives the restart it causes.
   // Only on an installed Launchpad, and never on a public Environment, whose
@@ -1189,12 +1209,7 @@ export async function startLaunchpad(
                     onStep,
                     published,
                   ),
-                tools: {
-                  pins: (moved) => modules.runtimePins(moved),
-                  resolve: modules.resolveBun,
-                },
-                builds: (onProgress, network) =>
-                  modules.refreshBuilt(onProgress, network),
+                builds: (onProgress) => modules.refreshBuilt(onProgress),
                 product: async () =>
                   pill === undefined
                     ? {
@@ -1209,7 +1224,8 @@ export async function startLaunchpad(
         });
   // The Folder's catalog, kept while nothing it depends on changed
   // (catalog-reading.ts): the page's boot document, the shell document, the
-  // catalog and Apps' questions about one Organization read it. In Služby
+  // catalog, Nová karta's overview and Apps' questions about one Organization
+  // read it; the module lifecycle never does, it reads anew. In Služby
   // serveru its Productionspace lists the handover's services (root decision
   // 0209 point 6), as `lazurio organization list` does.
   const catalog = createCatalogReading(folder, {
@@ -1379,7 +1395,7 @@ export async function startLaunchpad(
   };
   // What people wrote for "+ Nový modul", until Chat fetches it.
   const briefs = createPromptBriefs();
-  const maintainers = createMaintainerCheck(toolsEnvironment);
+  const repositories = createRepositoryCheck(toolsEnvironment);
   const chatPrompts = createChatPromptCheck(toolsEnvironment);
   // What this Environment still lacks (root decision 0188), for the shell
   // document's `setup` and the prompt `prepare-content`: GitHub's sign-in of
@@ -1393,6 +1409,10 @@ export async function startLaunchpad(
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
+    // No other origin frames what the Launchpad answers, so none can lead a
+    // click into it. The pages the Environment's other apps do frame name
+    // them instead (`newTabPageHeaders`, `screenPageHeaders`).
+    "Content-Security-Policy": "frame-ancestors 'self'",
   };
   // The Files page (decision F35): the Operator's Documents folder.
   const files = createFilesRoutes({ host: documentsHost, headers });
@@ -1865,9 +1885,10 @@ export async function startLaunchpad(
     browser,
     holder,
     host: newTabHost,
+    catalog: catalog.read,
     modules: running,
-    served: (module) =>
-      modules.served(`${module.org}/${module.module}`, module.app),
+    served: (module, named) =>
+      modules.served(`${module.org}/${module.module}`, module.app, named),
     headers,
   });
   // The Organization's settings (root decision 0194, decision F45), on an
@@ -1960,14 +1981,67 @@ export async function startLaunchpad(
   // hides it and every view names it by its slot's id (F67's addenda of
   // 2026-11-01 and 2026-11-22). The page's boot document and `/api/catalog`
   // both read it. Without a record nothing is marked.
+  const lastSync = async () =>
+    syncHost === undefined
+      ? null
+      : await readSyncRecord(syncHost.lockDirectory, folder);
   async function guardedCatalog(): Promise<Catalog> {
-    const read = await catalog.read();
-    return syncHost === undefined
-      ? read
-      : withGuestAccess(
-          read,
-          await readSyncRecord(syncHost.lockDirectory, folder),
-        );
+    return withGuestAccess(await catalog.read(), await lastSync());
+  }
+
+  const skills = createSkillsRoutes({
+    folder,
+    catalog: () => catalog.read(),
+    refused: async () => refusedCheckouts(await lastSync()),
+    // It answers what the space holds, so never from a decision grown old.
+    holder: personalspace.decide,
+    // The root repository is the one the last synchronization read of the
+    // Organization's own declaration.
+    writes: async (root) => {
+      const [{ organizations }, record, preset] = await Promise.all([
+        catalog.read(),
+        lastSync(),
+        folderPreset(folder),
+      ]);
+      const repository = record?.find(
+        (entry) => entry.kind === "root" && entry.root === root,
+      )?.repository;
+      return repositories.write({
+        organization: organizations.find(
+          (each) => `organizations/${each.directory}` === root,
+        )?.forgeLogin,
+        page: repository && `https://github.com/${repository}`,
+        preset,
+      });
+    },
+    headers,
+  });
+  /** Whether the screens answer here: only for the Chat whose left panel the
+   * handover, as read just now, permits. Everywhere else nothing of the new
+   * web is there. */
+  const screensHere = async () =>
+    permitsChatPanel(
+      startPreferences.machine,
+      await liveContext().catch(() => null),
+    );
+
+  /** The way to the same page in Chat, only while Chat answers this person;
+   * null leaves the Launchpad's own page. */
+  async function toChat(request: Request, url: URL): Promise<Response | null> {
+    if (entry === null || trust === null || publicEnvironment) return null;
+    const page = opensPage(request, url.search)
+      ? chatPageOf(url.pathname, entry.t3codeOrigin)
+      : null;
+    if (
+      page === null ||
+      !(await screensHere()) ||
+      !(await trust.chatAnswers(request, entry.t3codeOrigin))
+    )
+      return null;
+    return new Response(null, {
+      status: 302,
+      headers: { ...headers, Location: page },
+    });
   }
 
   async function pageBoot(): Promise<LaunchpadBoot | null> {
@@ -2017,7 +2091,8 @@ export async function startLaunchpad(
   // caching at all (#532); another asset the inner listener's (the fonts and
   // the stones immutable, the shell's script revalidated by its ETag); one
   // without its own is not stored, and neither is a missing asset. A page
-  // may add headers of its own: only Nová karta's does (`newTabPageHeaders`).
+  // may add headers of its own: only Nová karta's
+  // (`newTabPageHeaders`) and a screen's (`screenPageHeaders`) do.
   async function fromShell(
     request: Request,
     path: string,
@@ -2042,12 +2117,15 @@ export async function startLaunchpad(
       // settings are asked now too, never twice within a short while. The
       // Launchpad's own page reads the tools with their sign-ins on its load:
       // they are read now, while its files load (tools-reading.ts), but on a
-      // public Environment, which has none (Nová karta reads none either).
+      // public Environment, which has none (Nová karta and a screen of
+      // Files read none either).
       void setup.peek();
       void settings?.nudge();
+      const { pathname } = new URL(request.url);
       if (
         !publicEnvironment &&
-        new URL(request.url).pathname !== newTabPagePath
+        pathname !== newTabPagePath &&
+        !webPagePaths.includes(pathname)
       )
         toolsReading.warm();
       return boot === null ? answer : withBoot(answer, boot);
@@ -2256,7 +2334,7 @@ export async function startLaunchpad(
         ) {
           // A Files link: a regular file is its download, through the same
           // admission as the page; a folder, or anything not served, is
-          // the page, which says what is there.
+          // the page, which says what is there, or its place in Chat.
           if (closing) return response({ error: "closing" }, 503);
           let answer: Awaited<ReturnType<typeof files.page>>;
           try {
@@ -2265,6 +2343,8 @@ export async function startLaunchpad(
             return response({ error: "operation-failed" }, 500);
           }
           if (answer instanceof Response) return answer;
+          const inChat = await toChat(request, url);
+          if (inChat !== null) return inChat;
           return fromShell(request, url.pathname, (page) =>
             page.ok ? answer.status : page.status,
           );
@@ -2290,6 +2370,14 @@ export async function startLaunchpad(
           // What a public Environment does not have answers as absent: the
           // page itself, which shows Apps or Settings in its place. Its
           // vault is read only for Trezor's own routes.
+          if (
+            (webPagePaths.includes(url.pathname) ||
+              url.pathname.startsWith(webFilesPath)) &&
+            !(await screensHere())
+          )
+            return response({ error: "not-found" }, 404);
+          const inChat = await toChat(request, url);
+          if (inChat !== null) return inChat;
           const route = pageRoute(url.pathname);
           const absent =
             publicEnvironment &&
@@ -2301,10 +2389,18 @@ export async function startLaunchpad(
             `${url.pathname}${url.search}`,
             (page) => (page.ok && absent ? 404 : page.status),
             // Nová karta is framed only by the Environment's own apps (F47
-            // point 1).
-            url.pathname === newTabPagePath && entry !== null
-              ? newTabPageHeaders(entry)
-              : {},
+            // point 1), a screen only by its Chat.
+            entry === null
+              ? {}
+              : url.pathname === newTabPagePath
+                ? newTabPageHeaders(entry)
+                : webPagePaths.includes(url.pathname)
+                  ? screenPageHeaders(
+                      entry,
+                      url.pathname,
+                      browserEntryOf(entry)?.origin ?? null,
+                    )
+                  : {},
           );
         }
       } else if (!admitLocal(request, origin, token))
@@ -2362,6 +2458,12 @@ export async function startLaunchpad(
           // GitHub and the content only where the Environment has the
           // onboarding (setup-state.ts).
           const known = hasOnboarding(inputs.preset) ? setup.peek() : undefined;
+          // From the disk and the update's unit, never the network; only for
+          // Chat's own panel, which alone announces it. What cannot be read
+          // is not announced and never costs the document.
+          const updateTo = inputs.chatPanel
+            ? await pill?.offered().catch(() => null)
+            : null;
           // Whether the elements register the offline guide's worker
           // (decision F41): only where the worker's address serves it. The
           // Environment's theme always (root decision 0208). Buddy's bubble
@@ -2376,6 +2478,7 @@ export async function startLaunchpad(
                 ...(buddySignal === null
                   ? {}
                   : { buddySignal: buddySignal.current() }),
+                updateTo: updateTo ?? null,
               }),
               tailnet,
             ),
@@ -2881,11 +2984,11 @@ export async function startLaunchpad(
           const maintain =
             selection.kind === "found" &&
             module !== undefined &&
-            (await maintainers.maintain(
-              selection.organization.forgeLogin,
-              module.url,
-              await folderPreset(folder),
-            ));
+            (await repositories.maintain({
+              organization: selection.organization.forgeLogin,
+              page: module.url,
+              preset: await folderPreset(folder),
+            }));
           return response({ kind: "module-maintain", maintain });
         } catch {
           return response({ kind: "module-maintain", maintain: false });
@@ -3157,6 +3260,18 @@ export async function startLaunchpad(
         if (closing) return response({ error: "closing" }, 503);
         try {
           return await ssh.handle(request, url);
+        } catch {
+          return response({ error: "operation-failed" }, 500);
+        }
+      }
+      if (skills.handles(url.pathname)) {
+        if (closing) return response({ error: "closing" }, 503);
+        if (!(await screensHere()))
+          return response({ error: "not-found" }, 404);
+        try {
+          // One of its answers is GitHub's.
+          server.timeout(request, 30);
+          return await skills.handle(request, url);
         } catch {
           return response({ error: "operation-failed" }, 500);
         }
@@ -3571,43 +3686,15 @@ export async function startLaunchpad(
             forgetToolsAfter(executor.settled());
           return response(answer.body, answer.status);
         }
-        if (
-          url.pathname.startsWith("/api/tools/") &&
-          curatedRoutes.has(url.pathname)
-        ) {
+        const fields = curatedRoutes.get(url.pathname);
+        if (fields !== undefined) {
           // The curated install and login of a `launchpad` tool (decision
           // F19). A name the catalog does not know, or a tool an agent sets
           // up, is refused; nothing here takes a path, PATH or command.
-          const withPhone =
-            url.pathname === "/api/tools/login/start" &&
-            ownDataValue(input, "phone") !== undefined;
-          // "Link SSH key" of a signed-in gh (decision F19, addendum
-          // 2026-09-28) starts a login session of its own kind.
-          const withSshKey =
-            url.pathname === "/api/tools/login/start" &&
-            ownDataValue(input, "sshKey") !== undefined;
-          // ChatGPT's sign-in by code (root decision 0201 point 10), codex's
-          // fallback for its browser sign-in.
-          const withDeviceCode =
-            url.pathname === "/api/tools/login/start" &&
-            ownDataValue(input, "deviceCode") !== undefined;
-          const fields: Record<string, readonly string[]> = {
-            "/api/tools/install": ["tool"],
-            "/api/tools/upgrade": ["tool"],
-            "/api/tools/login/start": [
-              "tool",
-              ...(withPhone ? ["phone"] : []),
-              ...(withSshKey ? ["sshKey"] : []),
-              ...(withDeviceCode ? ["deviceCode"] : []),
-            ],
-            "/api/tools/login/poll": ["tool", "session"],
-            "/api/tools/login/cancel": ["tool", "session"],
-            "/api/tools/login/code": ["tool", "session", "code"],
-            "/api/tools/logout": ["tool"],
-            "/api/tools/composio/organizations": [],
-            "/api/tools/composio/organization": ["id"],
-          };
-          const value = stateFields(input, fields[url.pathname] ?? []);
+          const value = stateFields(
+            input,
+            typeof fields === "function" ? fields(input) : fields,
+          );
           if (url.pathname === "/api/tools/composio/organizations") {
             server.timeout(request, 60);
             // An Organization's Environment works in the Composio
@@ -3651,7 +3738,6 @@ export async function startLaunchpad(
             const command = await resolveOnPath(
               "composio",
               toolsEnvironment.path,
-              toolsEnvironment.platform,
             );
             const journal = (entry: Readonly<Record<string, string>>) => {
               console.log(JSON.stringify(entry));
@@ -3780,32 +3866,11 @@ export async function startLaunchpad(
                   taken === "invalid-code" ? 400 : 409,
                 );
           }
-          if (url.pathname === "/api/tools/install") {
-            if (installing.has(tool))
-              return response({ kind: "blocked", reason: "busy", tool }, 409);
-            installing.add(tool);
-            server.timeout(request, 660);
-            try {
-              return response(
-                await installTool(tool, {
-                  ...toolsEnvironment,
-                  ...(curatedOptions.fetch
-                    ? { fetch: curatedOptions.fetch }
-                    : {}),
-                  ...(curatedOptions.arch ? { arch: curatedOptions.arch } : {}),
-                }),
-              );
-            } finally {
-              installing.delete(tool);
-            }
-          }
-          // A tool's own update (`lazurio tools update`), only where it is
-          // its curated installer at the build Lazurio pins (composio,
-          // decision F42 addendum (3)): "Update" in Settings → Tools, the
-          // person's click being the consent. One run of a tool's installer
-          // at a time, an installation's or an update's.
-          if (url.pathname === "/api/tools/upgrade") {
-            if (findTool(tool)?.updater.kind !== "curated")
+          // An upgrade runs the same installer at Lazurio's pinned build
+          // (F42 addendum (3)). Only one installer may run per tool.
+          const upgrade = url.pathname === "/api/tools/upgrade";
+          if (upgrade || url.pathname === "/api/tools/install") {
+            if (upgrade && findTool(tool)?.updater.kind !== "curated")
               return response(
                 { kind: "blocked", reason: "update-unavailable", tool },
                 409,
@@ -3813,8 +3878,20 @@ export async function startLaunchpad(
             if (installing.has(tool))
               return response({ kind: "blocked", reason: "busy", tool }, 409);
             installing.add(tool);
-            server.timeout(request, 660);
             try {
+              server.timeout(request, 660);
+              if (!upgrade)
+                return response(
+                  await installTool(tool, {
+                    ...toolsEnvironment,
+                    ...(curatedOptions.fetch
+                      ? { fetch: curatedOptions.fetch }
+                      : {}),
+                    ...(curatedOptions.arch
+                      ? { arch: curatedOptions.arch }
+                      : {}),
+                  }),
+                );
               return response(
                 await toolsUpdate({
                   tool,

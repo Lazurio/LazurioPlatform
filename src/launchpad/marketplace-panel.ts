@@ -2,6 +2,7 @@ import type { Catalog, CatalogOrganization } from "../organizations/catalog";
 import { stoneOf } from "../shell/stones";
 import type { NewModuleOutcome, NewModulePrompt } from "./catalog-panel";
 import { organizationName } from "./catalog-view";
+import { element, svg } from "./elements";
 import {
   type AdoptionSeed,
   adoptionPrompt,
@@ -170,25 +171,6 @@ export function createMarketplacePanel(
     if (document.visibilityState === "visible") refresh.wake();
   });
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className?: string,
-    text?: string,
-  ): HTMLElementTagNameMap[K] => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  const svg = (name: string) => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    node.setAttribute("class", "icon");
-    node.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", `#i-${name}`);
-    node.append(use);
-    return node;
-  };
   const fill = (text: string, values: Readonly<Record<string, string>>) =>
     Object.entries(values).reduce(
       (result, [key, value]) => result.replaceAll(`{${key}}`, value),

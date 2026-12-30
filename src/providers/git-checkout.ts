@@ -24,7 +24,7 @@ export async function inspectGitCheckout(
   executable: string,
 ) {
   if (
-    !["darwin", "linux"].includes(process.platform) ||
+    process.platform !== "linux" ||
     !isAbsolute(executable) ||
     executable.includes("\0")
   )

@@ -263,7 +263,7 @@ async function kitWorld(): Promise<
     run: (
       line: string,
       cli: CliCase,
-    ) => Readonly<{ code: number; stdout: string; stderr: string }>;
+    ) => Readonly<{ code: number | null; stdout: string; stderr: string }>;
     close: () => Promise<void>;
   }>
 > {
@@ -376,7 +376,7 @@ test("every remote line of the kit reads ~/.profile first, since SSH runs no log
 
 // The computer copies the kit with scp instead of retyping it: Windows
 // PowerShell cannot hold the kit in a here-string, which a line of the kit
-// starting with '@ ends (AMDEN onboarding, 8. 12.).
+// starting with '@ ends (found while connecting a computer, 2026-12-08).
 test("lazurio device kit --alias fills the alias and the root, byte for byte as the rendered kit", async () => {
   const f = { ...folder(""), locale: "cs" as const };
   const out = await runDeviceCommand(

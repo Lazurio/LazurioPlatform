@@ -529,26 +529,21 @@ test("usage: one Organization by its GitHub login and an absolute Folder", async
     ).rejects.toBeInstanceOf(RoleUsageError);
 });
 
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
 let parent = "";
 afterEach(async () => {
   if (parent) await rm(parent, { recursive: true, force: true });
   parent = "";
 });
 
-posixTest(
-  "through gh, an Organization Owner whose membership answers 404 to this sign-in is no confirmed non-Owner of the Organization",
-  async () => {
-    parent = await realpath(
-      await mkdtemp(join(tmpdir(), "organization-role-")),
-    );
-    const bin = join(parent, "bin");
-    const home = join(parent, "home");
-    await mkdir(bin);
-    await mkdir(home);
-    await writeFile(
-      join(bin, "gh"),
-      `#!/bin/sh
+test("through gh, an Organization Owner whose membership answers 404 to this sign-in is no confirmed non-Owner of the Organization", async () => {
+  parent = await realpath(await mkdtemp(join(tmpdir(), "organization-role-")));
+  const bin = join(parent, "bin");
+  const home = join(parent, "home");
+  await mkdir(bin);
+  await mkdir(home);
+  await writeFile(
+    join(bin, "gh"),
+    `#!/bin/sh
 case "$*" in
   "api user") echo '{"login":"ada","id":1}' ;;
   "api user/memberships/orgs/Acme") echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
@@ -558,43 +553,38 @@ case "$*" in
   *) echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
 esac
 `,
-    );
-    await chmod(join(bin, "gh"), 0o755);
-    const github = ghContentGitHub(
-      { path: bin, home, platform: process.platform, run: runTool },
-      { sleep: async () => {} },
-    );
-    expect(await github.membership("Acme")).toEqual({ kind: "none" });
-    expect(await github.memberships?.()).toBe("unavailable");
-    const answer = await readOrganizationRole({
-      organization: "Acme",
-      github,
-      root: resolved,
-    });
-    expect(answer).toMatchObject({
-      login: "ada",
-      role: null,
-      verified: false,
-      rootRepository: "Acme/Acme_GEN3",
-      owners: ["ada"],
-    });
-    expect(answer.detail).toContain("this sign-in may not see it");
-  },
-);
+  );
+  await chmod(join(bin, "gh"), 0o755);
+  const github = ghContentGitHub(
+    { path: bin, home, platform: process.platform, run: runTool },
+    { sleep: async () => {} },
+  );
+  expect(await github.membership("Acme")).toEqual({ kind: "none" });
+  expect(await github.memberships?.()).toBe("unavailable");
+  const answer = await readOrganizationRole({
+    organization: "Acme",
+    github,
+    root: resolved,
+  });
+  expect(answer).toMatchObject({
+    login: "ada",
+    role: null,
+    verified: false,
+    rootRepository: "Acme/Acme_GEN3",
+    owners: ["ada"],
+  });
+  expect(answer.detail).toContain("this sign-in may not see it");
+});
 
-posixTest(
-  "through gh, a root's rulesets answering is branch rules available, GitHub's refusal by plan is unavailable, anything else unknown",
-  async () => {
-    parent = await realpath(
-      await mkdtemp(join(tmpdir(), "organization-role-")),
-    );
-    const bin = join(parent, "bin");
-    const home = join(parent, "home");
-    await mkdir(bin);
-    await mkdir(home);
-    await writeFile(
-      join(bin, "gh"),
-      `#!/bin/sh
+test("through gh, a root's rulesets answering is branch rules available, GitHub's refusal by plan is unavailable, anything else unknown", async () => {
+  parent = await realpath(await mkdtemp(join(tmpdir(), "organization-role-")));
+  const bin = join(parent, "bin");
+  const home = join(parent, "home");
+  await mkdir(bin);
+  await mkdir(home);
+  await writeFile(
+    join(bin, "gh"),
+    `#!/bin/sh
 case "$*" in
   "api repos/Acme/Paid/rulesets") echo '[]' ;;
   "api repos/Acme/Free/rulesets") echo '{"message":"Upgrade to GitHub Pro or make this repository public to enable this feature.","status":"403"}'; echo 'gh: Upgrade to GitHub Pro or make this repository public to enable this feature. (HTTP 403)' >&2; exit 1 ;;
@@ -602,67 +592,57 @@ case "$*" in
   *) echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
 esac
 `,
-    );
-    await chmod(join(bin, "gh"), 0o755);
-    const github = ghContentGitHub(
-      { path: bin, home, platform: process.platform, run: runTool },
-      { sleep: async () => {} },
-    );
-    expect(await github.branchRules?.("Acme", "Paid")).toBe("available");
-    expect(await github.branchRules?.("Acme", "Free")).toBe("unavailable");
-    expect(await github.branchRules?.("Acme", "Forbidden")).toBe("unknown");
-    expect(await github.branchRules?.("Acme", "Missing")).toBe("unknown");
-  },
-);
+  );
+  await chmod(join(bin, "gh"), 0o755);
+  const github = ghContentGitHub(
+    { path: bin, home, platform: process.platform, run: runTool },
+    { sleep: async () => {} },
+  );
+  expect(await github.branchRules?.("Acme", "Paid")).toBe("available");
+  expect(await github.branchRules?.("Acme", "Free")).toBe("unavailable");
+  expect(await github.branchRules?.("Acme", "Forbidden")).toBe("unknown");
+  expect(await github.branchRules?.("Acme", "Missing")).toBe("unknown");
+});
 
-posixTest(
-  "gh lists the viewer's memberships by Organization, state and role, and a garbled listing is unavailable",
-  async () => {
-    parent = await realpath(
-      await mkdtemp(join(tmpdir(), "organization-role-")),
-    );
-    const bin = join(parent, "bin");
-    const home = join(parent, "home");
-    await mkdir(bin);
-    await mkdir(home);
-    await writeFile(
-      join(bin, "gh"),
-      `#!/bin/sh
+test("gh lists the viewer's memberships by Organization, state and role, and a garbled listing is unavailable", async () => {
+  parent = await realpath(await mkdtemp(join(tmpdir(), "organization-role-")));
+  const bin = join(parent, "bin");
+  const home = join(parent, "home");
+  await mkdir(bin);
+  await mkdir(home);
+  await writeFile(
+    join(bin, "gh"),
+    `#!/bin/sh
 read -r mode < "${join(parent, "mode")}"
 case "$mode" in
   good) printf 'Acme\\tactive\\tadmin\\nOther\\tpending\\tmember\\n' ;;
   bad) printf 'Acme\\towner\\tadmin\\n' ;;
 esac
 `,
-    );
-    await chmod(join(bin, "gh"), 0o755);
-    const github = ghContentGitHub(
-      { path: bin, home, platform: process.platform, run: runTool },
-      { sleep: async () => {} },
-    );
-    await writeFile(join(parent, "mode"), "good");
-    expect(await github.memberships?.()).toEqual([
-      { organization: "Acme", state: "active", role: "admin" },
-      { organization: "Other", state: "pending", role: "member" },
-    ]);
-    await writeFile(join(parent, "mode"), "bad");
-    expect(await github.memberships?.()).toBe("unavailable");
-  },
-);
+  );
+  await chmod(join(bin, "gh"), 0o755);
+  const github = ghContentGitHub(
+    { path: bin, home, platform: process.platform, run: runTool },
+    { sleep: async () => {} },
+  );
+  await writeFile(join(parent, "mode"), "good");
+  expect(await github.memberships?.()).toEqual([
+    { organization: "Acme", state: "active", role: "admin" },
+    { organization: "Other", state: "pending", role: "member" },
+  ]);
+  await writeFile(join(parent, "mode"), "bad");
+  expect(await github.memberships?.()).toBe("unavailable");
+});
 
-posixTest(
-  "gh lists all visible Organization Owners and rejects malformed or refused listings",
-  async () => {
-    parent = await realpath(
-      await mkdtemp(join(tmpdir(), "organization-role-")),
-    );
-    const bin = join(parent, "bin");
-    const home = join(parent, "home");
-    await mkdir(bin);
-    await mkdir(home);
-    await writeFile(
-      join(bin, "gh"),
-      `#!/bin/sh
+test("gh lists all visible Organization Owners and rejects malformed or refused listings", async () => {
+  parent = await realpath(await mkdtemp(join(tmpdir(), "organization-role-")));
+  const bin = join(parent, "bin");
+  const home = join(parent, "home");
+  await mkdir(bin);
+  await mkdir(home);
+  await writeFile(
+    join(bin, "gh"),
+    `#!/bin/sh
 printf '%s\\n' "$*" >> "${join(parent, "calls")}"
 case "$*" in
   "api --paginate orgs/Acme/members?role=admin&per_page=100 --jq "*) printf 'ada\\nrelease[bot]\\nbob\\n' ;;
@@ -670,28 +650,23 @@ case "$*" in
   *) echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
 esac
 `,
-    );
-    await chmod(join(bin, "gh"), 0o755);
-    const github = ghContentGitHub(
-      { path: bin, home, platform: process.platform, run: runTool },
-      { sleep: async () => {} },
-    );
-    expect(await github.owners?.("Acme")).toEqual([
-      "ada",
-      "release[bot]",
-      "bob",
-    ]);
-    expect(await github.owners?.("Garbled")).toBe("unavailable");
-    expect(await github.owners?.("Missing")).toBe("unavailable");
-    expect(await github.owners?.("-bad-")).toBe("unavailable");
-    expect(await github.owners?.("Acme[bot]")).toBe("unavailable");
-    const calls = (await readFile(join(parent, "calls"), "utf8")).split("\n");
-    expect(calls.join("\n")).not.toContain("Acme[bot]");
-    expect(calls[0]).toBe(
-      "api --paginate orgs/Acme/members?role=admin&per_page=100 --jq .[] | .login",
-    );
-  },
-);
+  );
+  await chmod(join(bin, "gh"), 0o755);
+  const github = ghContentGitHub(
+    { path: bin, home, platform: process.platform, run: runTool },
+    { sleep: async () => {} },
+  );
+  expect(await github.owners?.("Acme")).toEqual(["ada", "release[bot]", "bob"]);
+  expect(await github.owners?.("Garbled")).toBe("unavailable");
+  expect(await github.owners?.("Missing")).toBe("unavailable");
+  expect(await github.owners?.("-bad-")).toBe("unavailable");
+  expect(await github.owners?.("Acme[bot]")).toBe("unavailable");
+  const calls = (await readFile(join(parent, "calls"), "utf8")).split("\n");
+  expect(calls.join("\n")).not.toContain("Acme[bot]");
+  expect(calls[0]).toBe(
+    "api --paginate orgs/Acme/members?role=admin&per_page=100 --jq .[] | .login",
+  );
+});
 
 test("no GitHub answer certifies or rules out a Lazurio Admin appointment", async () => {
   for (const membership of [

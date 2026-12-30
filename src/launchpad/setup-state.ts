@@ -80,11 +80,7 @@ export function createGithubProbe(
   let generation = 0;
 
   async function ask(): Promise<GithubReading> {
-    const gh = await resolveOnPath(
-      "gh",
-      environment.path,
-      environment.platform,
-    );
+    const gh = await resolveOnPath("gh", environment.path);
     if (gh === undefined) return { state: "missing", account: null };
     if (!environment.home) return { state: "unknown", account: null };
     const env: Record<string, string> = { HOME: environment.home };
@@ -102,8 +98,8 @@ export function createGithubProbe(
     if (signIn.state !== "signed-in" || signIn.limit !== undefined)
       return readingOf(signIn);
     const [keygen, ssh] = await Promise.all([
-      resolveOnPath("ssh-keygen", environment.path, environment.platform),
-      resolveOnPath("ssh", environment.path, environment.platform),
+      resolveOnPath("ssh-keygen", environment.path),
+      resolveOnPath("ssh", environment.path),
     ]);
     return readingOf({
       ...signIn,

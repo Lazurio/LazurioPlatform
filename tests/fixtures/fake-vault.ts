@@ -234,8 +234,6 @@ export function fakePin(zip: Uint8Array, version = "2026.7.0"): BitwardenPin {
     assets: {
       "linux-x64": asset,
       "linux-arm64": asset,
-      "darwin-x64": asset,
-      "darwin-arm64": asset,
     },
   };
 }

@@ -23,9 +23,13 @@ import { compositions } from "./fixtures/folder-compositions";
 // refresh still delivers the new template.
 
 const longVoice = (locale: "cs" | "en") => ({
-  overrides: { [locale]: "ě".repeat(maxVoiceBytes / 2) },
+  overrides: {
+    [locale]: "`".repeat(maxVoiceBytes / 2) + "~".repeat(maxVoiceBytes / 2),
+  },
 });
-const longInstructions = "x".repeat(maxOwnInstructionsBytes);
+const longInstructions =
+  "`".repeat(maxOwnInstructionsBytes / 2) +
+  "~".repeat(maxOwnInstructionsBytes / 2);
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 
 const withOwnInstructions = () =>
@@ -49,7 +53,7 @@ test("the longest voice with the longest own instructions never yields an AGENTS
       withheld++;
       // Set aside whole, said in its place; the default voice applies.
       expect(result.text).not.toContain(longInstructions);
-      expect(result.text).not.toContain("ě".repeat(64));
+      expect(result.text).not.toContain("~".repeat(maxVoiceBytes / 2));
       expect(result.text).toContain(
         locale === "cs"
           ? "Vlastní tón a pokyny uživatele jsou uložené"

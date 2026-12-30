@@ -412,8 +412,11 @@ export async function worldLaunchpad(
   return {
     folder,
     url,
-    get: (path: string) =>
-      fetch(new URL(path, url), { headers: { Authorization: authorization } }),
+    get: (path: string, init: Pick<RequestInit, "redirect"> = {}) =>
+      fetch(new URL(path, url), {
+        ...init,
+        headers: { Authorization: authorization },
+      }),
     post: (path: string, body: unknown) =>
       fetch(new URL(path, url), {
         method: "POST",

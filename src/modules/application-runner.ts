@@ -36,6 +36,10 @@ export type ApplicationState = Readonly<
       // when the owner cannot report it (never guessed from the current files).
       declarationDigest: string | null;
       service: ServiceIdentity | null;
+      // The program its main process runs, as the kernel names it now: a
+      // path that ends in ` (deleted)` was replaced since the start. Null
+      // when the owner cannot tell.
+      executable: string | null;
     }
   | {
       // The application is no longer running but its owner still holds a record:

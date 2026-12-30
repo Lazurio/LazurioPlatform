@@ -4,6 +4,7 @@ import { inspectCanonicalInventory } from "../organizations/canonical-inventory"
 import { locatePersonalspace } from "../organizations/personalspace";
 import { readOrganizationDocuments } from "../organizations/read-documents";
 import { rootApplicationPaths } from "../organizations/repository-slots";
+import { rootGeneration } from "../organizations/root-generation";
 import {
   resolveOrganizationRoot,
   resolveOrganizationRootDocuments,
@@ -596,7 +597,8 @@ const record = (value: unknown): Readonly<Record<string, unknown>> =>
 
 // The declared children content installation materializes (decision F33,
 // 1.1 point 4): workspace modules, guest Modules of another Organization
-// (`workspace/<Home>_GEN3/<module>`, DEV-6694) as any workspace module, the
+// (`workspace/<Home>_GEN3/<module>`, `_GEN4` in a GEN4 root, DEV-6694) as any
+// workspace module, the
 // root-level applications (`mission-control`, `design-system`), the
 // Production Space repositories and the declared data mount of a module
 // (`materialization: "repository_db_mount"` at `mission-control/db`,
@@ -634,6 +636,7 @@ export function declaredChildren(
     }
     return worst;
   };
+  const generation = rootGeneration(inventory.canonical);
   const children: Child[] = [];
   for (const slot of inventory.inventory.slots) {
     // A repository database may be declared without a slug; it is still
@@ -655,7 +658,7 @@ export function declaredChildren(
     const kind =
       slot.scope === "productionspace" ? "productionspace" : "module";
     const access = boundary(slot.path);
-    const mount = dataMountOf(declaration);
+    const mount = dataMountOf(declaration, generation);
     // Only the data mount of a module: a workspace module, a guest Module
     // (whose path names its home) or a root-level application directly
     // above it.

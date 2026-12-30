@@ -1,8 +1,6 @@
 import { appendFile, lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { acquireFileLock, FileLockError } from "../../platform/flock";
-import { type ModuleBun, runtimeMayPass, withModuleBun } from "../bun-runtime";
-import { PreparationRefused } from "../preparation-refusal";
 import {
   type BuildProcessInput,
   type BuildProcessOutcome,
@@ -33,9 +31,8 @@ import {
 // output there was. The client of an app with its own server (the addendum
 // of 2026-10-21) builds the same way, without the static server's check; a
 // server without a client builds nothing and records its key. The build
-// script runs with the Bun the app pins (decision F62), whoever asked for
-// the build: a person waiting, the background after a pull, or
-// `lazurio module build`.
+// script runs with the Environment's Bun, whose version is part of the key
+// (root decision 0267).
 
 /** What a build needs of one app, read anew when it starts. */
 export type BuildContext = Readonly<{
@@ -44,6 +41,8 @@ export type BuildContext = Readonly<{
   /** The other checkouts it reads (data mounts, required slots). */
   inputs: readonly BuildInput[];
   key: string;
+  /** The Environment's Bun, which the build script runs with. */
+  bun: string;
   /** The app's package directory, where its build script runs. */
   cwd: string;
   /** Its build script and the output it writes; both null for an app with
@@ -68,9 +67,6 @@ export type BuildJob = Readonly<{
   read: () => Promise<BuildContext | Readonly<{ refused: string }>>;
   /** The app's start-time step; null when it passed, else its reason. */
   prepare: () => Promise<string | null>;
-  /** The Bun the app pins, which its build script runs with (decision
-   * F62); a `runtime-*` refusal is the build's reason. */
-  runtime: () => Promise<ModuleBun>;
   /** An explicit build: also of a key whose last build failed, and again
    * of a key already built when the checkout has uncommitted changes. */
   explicit?: boolean | undefined;
@@ -212,14 +208,8 @@ export function createBuilds(input: {
             output: there,
             already: true,
           });
-        // A failed key is built again only when asked, unless what failed
-        // may pass by itself: the App's pinned Bun could not be fetched
-        // (decision F62), which the next background build tries again.
-        if (
-          !job.explicit &&
-          state.failure?.key === key &&
-          !runtimeMayPass(state.failure.reason)
-        )
+        // A failed key is built again only when asked.
+        if (!job.explicit && state.failure?.key === key)
           return Object.freeze({
             kind: "failed" as const,
             reason: state.failure.reason,
@@ -263,19 +253,6 @@ export function createBuilds(input: {
             return Object.freeze({ kind: "closing" as const });
           }
           if (prepared !== null) return failed(prepared);
-          let bun: ModuleBun;
-          try {
-            bun = await job.runtime();
-          } catch (error) {
-            if (error instanceof PreparationRefused)
-              return failed(error.reason);
-            throw error;
-          }
-          // A shutdown while the runtime was resolved starts no build.
-          if (closing) {
-            await record(store, state, { building: null });
-            return Object.freeze({ kind: "closing" as const });
-          }
           await store.prepareLogs();
           // The output and the way to it stay inside the app's package, or
           // the build removes, builds and installs nothing (#643): through a
@@ -304,10 +281,10 @@ export function createBuilds(input: {
           const ran = await runBuild({
             runner: await input.runner(),
             runtimeDirectory: input.runtimeDirectory,
-            executable: bun.executable,
+            executable: context.bun,
             cwd: context.cwd,
             script: context.script,
-            env: withModuleBun(context.env, bun),
+            env: context.env,
             log: store.logFile(key),
             timeoutMs: buildTimeoutMs,
             signal: abort.signal,

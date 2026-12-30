@@ -21,7 +21,6 @@ async function fixture() {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   } as const;
   await initializeFolder(folder, profile);
   const state = async () =>

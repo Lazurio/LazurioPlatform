@@ -150,9 +150,12 @@ export type SyncRequest = Readonly<{
 }>;
 
 /** About a minute per repository, four at a time: a slow network never
- * holds the sweep's other work for long. */
+ * holds the sweep's other work for long. Eight over the run's one shared
+ * connection; no more than four of them ever have one of their own
+ * (`ownConnections`). */
 export const syncTimeoutMs = 60_000;
 export const syncConcurrency = 4;
+export const sharedSyncConcurrency = 8;
 
 type VerifiedOrigin = Readonly<{
   origin: string;
@@ -248,6 +251,9 @@ export async function syncContent(
     return { kind: "not-allowed", reason: "not-for-this-environment" };
   const lock = await tryContentLock(host.lockDirectory, folder);
   if (lock === null) return { kind: "busy" };
+  // The run's one SSH connection (docs/content-sync.md, "One connection").
+  const connection =
+    scope.remote === "account" ? host.git.shareConnection?.() : undefined;
   try {
     const now = request.now ?? (() => new Date());
     const at = now().toISOString();
@@ -313,6 +319,8 @@ export async function syncContent(
         );
     }
     let helper: Promise<string | undefined> | undefined;
+    // Whether this run asks the network about more than one repository.
+    let several = held.length > 1;
     const context: RunContext = {
       git: host.git,
       github,
@@ -335,6 +343,7 @@ export async function syncContent(
         return helper.then((credentialHelper) => ({
           kind: "account",
           credentialHelper,
+          ...(connection && several ? { connection } : {}),
         }));
       },
     };
@@ -423,6 +432,9 @@ export async function syncContent(
         return entry;
       };
       const directory = join(folder, root);
+      several ||=
+        connection != null &&
+        (await childrenOf(directory)).some((child) => wanted(child.path));
       // The root as it declares itself (`root_repository.locator`), read
       // from its checkout before it is synchronized.
       const declaredRoot = await rootRepositoryOf(directory, login);
@@ -506,7 +518,10 @@ export async function syncContent(
       for (const pass of ["module", "data"] as const) {
         const answered = await pool(
           children.filter((child) => child.kind === pass),
-          request.concurrency ?? syncConcurrency,
+          request.concurrency ??
+            ((await connection?.shared())
+              ? sharedSyncConcurrency
+              : syncConcurrency),
           (child) =>
             one(child, async (progress) => {
               const outcome = await syncCheckout(
@@ -587,6 +602,7 @@ export async function syncContent(
       entries: Object.freeze(recorded),
     });
   } finally {
+    await connection?.close();
     await lock.release();
   }
 }

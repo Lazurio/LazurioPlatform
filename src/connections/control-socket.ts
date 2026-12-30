@@ -50,9 +50,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** The socket a path names, resolved as the system resolves it (the
  * daemon's path is a link to a socket under `/tmp`), with `lstat` and
- * `readlink` only. `realpath` cannot be used: on macOS it fails on a socket
- * with EOPNOTSUPP, so every Connections page there read `no-daemon`, and
- * Bun's `realpath` collapses `..` lexically before it follows a link. So the
+ * `readlink` only. `realpath` cannot be used:
+ * Bun's collapses `..` lexically before it follows a link. So the
  * path is walked one component at a time from the root: a link is replaced
  * by its target in place, and `..` goes to the parent of the directory
  * reached so far, which is physical, never of the text. */

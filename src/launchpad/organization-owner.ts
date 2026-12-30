@@ -54,7 +54,7 @@ export async function askGitHub(
   environment: ToolsEnvironment,
   path: string,
 ): Promise<string | null> {
-  const gh = await resolveOnPath("gh", environment.path, environment.platform);
+  const gh = await resolveOnPath("gh", environment.path);
   if (gh === undefined || !environment.home) return null;
   const env: Record<string, string> = { HOME: environment.home };
   if (environment.path) env.PATH = environment.path;

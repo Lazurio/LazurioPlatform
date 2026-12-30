@@ -60,7 +60,6 @@ if (process.argv[2] === "--fixture-app") {
       purpose: "human",
       locale,
       detail: "concise",
-      coordination: "direct",
     });
     await mkdir(join(moduleDirectory, "app"), { recursive: true, mode: 0o700 });
     const json = (path: string, value: unknown) =>

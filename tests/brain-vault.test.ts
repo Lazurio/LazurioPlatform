@@ -42,7 +42,7 @@ describe("the vault's declaration", () => {
   test("one Personalspace that names its own private vault", () => {
     expect(vaultDeclarationOf([[ps, declared]])).toEqual({
       state: "declared",
-      personalspace: ps,
+      directory: ps,
       repo,
     });
   });
@@ -92,7 +92,7 @@ const vaultDir = "/f/personalspace/bob-example_GEN3/gbrain";
 const seen = (over: Partial<VaultObservation> = {}): VaultObservation => ({
   declaration: {
     state: "declared",
-    personalspace: "/f/personalspace/bob-example_GEN3",
+    directory: "/f/personalspace/bob-example_GEN3",
     repo,
   },
   githubSignedIn: true,
@@ -441,6 +441,17 @@ describe("the vault's connection", () => {
       repo,
       rebuild: { state: "done", backup: ".gbrain.bak-20261118T233000Z" },
     });
+  });
+
+  test("a coordinator's brain is made on the vault its own folder declares, not on the Personalspace's", async () => {
+    const { host, paths, calls, vault } = await stand();
+    const directory = join(paths.home, "Koordinator");
+    await mkdir(directory);
+    const declaration = { state: "declared", directory, repo } as const;
+    expect(await convergeVault({ ...host, declaration })).toBe("rebuilt");
+    const init = calls.find((c) => c[0] === "/fake/gbrain" && c[1] === "init");
+    expect(init).toContain(join(directory, "gbrain"));
+    expect(init).not.toContain(vault);
   });
 
   test("the brain made anew has gbrain's conversation archive off before its first start", async () => {

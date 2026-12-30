@@ -186,6 +186,7 @@ function page(
       await settled();
     },
     open: () => dialog.open,
+    back: () => node("#market-body").querySelector(".back"),
     /** What the page's body says, each drawn text. */
     body: () =>
       [...node("#market-body").walk()].map((child) => child.textContent),
@@ -206,6 +207,20 @@ function page(
 
 const titled = (catalog: MarketplaceCatalog, id: string) =>
   en.marketAddTitle.replace("{title}", offer(catalog, id).title.en);
+
+test("a missing offer still has a named back link with a decorative arrow", async () => {
+  const view = page();
+  view.detail("missing");
+  await view.answer(first);
+  const link = view.back();
+  const arrow = link?.children.find((node) => node.tagName === "svg");
+  expect(link?.children.map((node) => node.textContent)).toContain(
+    en.marketBack,
+  );
+  expect(arrow?.attributes.get("aria-hidden")).toBe("true");
+  expect(arrow?.children[0]?.attributes.get("href")).toBe("#i-chevron-left");
+  view.leave();
+});
 
 test("a hand-over that ends in the dialog that started it says its outcome there", async () => {
   const view = page();

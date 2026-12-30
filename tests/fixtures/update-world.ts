@@ -49,6 +49,8 @@ export function executable(
     commit?: string;
     /** The template revision it says it renders; absent like an old one. */
     templateRevision?: string;
+    /** The Bun it says it carries; absent like an old one. */
+    bun?: string;
     launchpadRefused?: string;
     folderStateRefused?: Readonly<Record<string, unknown>>;
   }> = {},
@@ -60,6 +62,7 @@ export function executable(
     ...(options.templateRevision === undefined
       ? {}
       : { templateRevision: options.templateRevision }),
+    ...(options.bun === undefined ? {} : { bun: options.bun }),
     base: { active: null, highWater: null },
     folder: { preferences: 1, manifest: 1 },
   });
@@ -94,6 +97,7 @@ export type World = Readonly<{
       latest?: boolean;
       healthy?: boolean;
       templateRevision?: string;
+      bun?: string;
       launchpadRefused?: string;
       folderStateRefused?: Readonly<Record<string, unknown>>;
     },
@@ -163,6 +167,7 @@ export async function createWorld(
               ...(release.templateRevision === undefined
                 ? {}
                 : { templateRevision: release.templateRevision }),
+              ...(release.bun === undefined ? {} : { bun: release.bun }),
               ...(release.launchpadRefused === undefined
                 ? {}
                 : { launchpadRefused: release.launchpadRefused }),

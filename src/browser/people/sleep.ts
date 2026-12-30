@@ -1,10 +1,9 @@
-import type { SleepReason, TabOpener } from "../contract/platform";
 import {
-  browserBounds,
-  isStrip,
-  navigableAddress,
-  targetIdOf,
-} from "../contract/pure";
+  openerOf,
+  type SleepReason,
+  type TabOpener,
+} from "../contract/platform";
+import { browserBounds, navigableAddress, targetIdOf } from "../contract/pure";
 
 /** Sleeping tabs of the Environment browser (decision F57): the rules the
  * view's hub applies, kept apart from its connection so they read and test
@@ -182,30 +181,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const time = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
-
-function openerOf(value: unknown): TabOpener {
-  const unknown = { kind: "unknown" } as const;
-  if (!isRecord(value)) return unknown;
-  switch (value.kind) {
-    case "view":
-      return { kind: "view" };
-    case "new-tab":
-      return {
-        kind: "new-tab",
-        strip: isStrip(value.strip) ? value.strip : null,
-      };
-    case "page": {
-      const id = targetIdOf(value.openerId);
-      return id === null ? unknown : { kind: "page", openerId: id };
-    }
-    case "agent":
-      return isStrip(value.session)
-        ? { kind: "agent", session: value.session }
-        : unknown;
-    default:
-      return unknown;
-  }
-}
 
 function recordOf(value: unknown): SleepRecord | null {
   if (!isRecord(value)) return null;

@@ -8,16 +8,20 @@ import type { ProcessRunner } from "../update/self-check";
 import { brainHttp, healthVersion } from "./admin";
 import { brainHandoverMark } from "./at-start";
 import { type ActiveWork, buddyGen4Turn } from "./buddy-turn";
+import { coordinatorVault } from "./coordinator";
 import { meaningUrl } from "./meaning-pin";
 import { brainPaths, brainUrl } from "./pin";
 import type { SetupHost } from "./setup";
 import type { BrainContext } from "./status";
+import type { VaultDeclaration } from "./vault";
 
 // The production composition of the person's brain (plan LZD-0033 R11a):
 // this process's home and user manager, on a Remote Environment on Linux
 // whose declared operator this account is (the signal every Remote
 // Environment convergence uses), and only where that Environment is a
 // Personal one: a Work, Team or public Environment has no person's memory.
+// The one other brain is a coordinator's own, where its folder switches it
+// on (`./coordinator.ts`); no Buddy is there whose turn it would wait for.
 
 /** Whether Buddy is idle, so the brain's server may stop for a moment.
  * Fail closed: only a confirmed answer counts. By the Environment's binding
@@ -56,6 +60,7 @@ export function processBrainHost(
   const vault = {
     folder: join(home, "Lazurio"),
     gh: undefined as string | undefined,
+    declaration: undefined as VaultDeclaration | undefined,
   };
   // Which Buddy the binding names, read with the context; until then, and
   // where it cannot be read, Buddy counts as busy.
@@ -70,7 +75,7 @@ export function processBrainHost(
         buddyGen4Turn({
           run: input.run,
           t3:
-            (await resolveOnPath("t3", input.env.PATH, input.platform)) ??
+            (await resolveOnPath("t3", input.env.PATH)) ??
             join(home, ".local", "bin", "t3"),
           home,
           env,
@@ -78,7 +83,7 @@ export function processBrainHost(
     });
   return Object.freeze({
     async context(): Promise<BrainContext> {
-      vault.gh = await resolveOnPath("gh", input.env.PATH, input.platform);
+      vault.gh = await resolveOnPath("gh", input.env.PATH);
       if (input.platform !== "linux" || home === "/nonexistent")
         return unsupported("workstation");
       let folder: string | undefined;
@@ -92,12 +97,18 @@ export function processBrainHost(
       try {
         const { preferences } = await readFolderState(join(folder, ".lazurio"));
         const preset = preferences.preset.name;
-        // The one gate of the person's memory, shared with the Folder's text.
+        vault.declaration = undefined;
+        // The gate of the person's memory, shared with the Folder's text.
         if (
           !Object.hasOwn(presetKinds, preset) ||
           !personalMemoryHere(preset as PresetName, preferences.machine)
-        )
-          return unsupported("not-personal");
+        ) {
+          const declared = await coordinatorVault(home, preferences.machine);
+          if (declared.state === "none") return unsupported("not-personal");
+          if (declared.state !== "declared")
+            return unsupported("coordinator-vault");
+          vault.declaration = declared;
+        }
         generation = buddyGeneration(preferences.machine?.entry);
       } catch {
         // Not a verdict on the Environment: the Folder may be in the middle

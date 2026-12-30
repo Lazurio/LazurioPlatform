@@ -86,7 +86,6 @@ const noChoices = {
   preset: undefined,
   locale: undefined,
   detail: undefined,
-  coordination: undefined,
 } as const;
 
 async function setup(initial: MachineBinding) {
@@ -192,78 +191,70 @@ const rebinding = [
 ] as const;
 
 for (const { label, adopted, live, later } of rebinding)
-  test.skipIf(process.platform === "win32")(
-    `${label}: a handover rewritten only in installed is recorded by its digest alone, then the same handover is unchanged`,
-    async () => {
-      expect(live.contextDigest).not.toBe(adopted.contextDigest);
-      const { parent, folder } = await setup(adopted);
-      try {
-        const before = await snapshot(folder);
-        expect((await recordedState(folder)).machine.contextDigest).toBe(
-          adopted.contextDigest,
-        );
-        expect(await refreshMachineFolder(folder, live)).toEqual({
-          code: 0,
-          result: {
-            kind: "refreshed",
-            revision: 2,
-            bindingRebound: "handover-digest",
-          },
-        });
-        const rebound = await snapshot(folder);
-        expectDigestOnly(before, rebound, live, 2);
-        // The recorded binding is now exactly the live one, which is what
-        // doctor's machine-binding compares.
-        expect((await recordedState(folder)).machine).toEqual(
-          JSON.parse(JSON.stringify(live)),
-        );
-
-        // The same handover again: nothing to record, nothing written.
-        const settled = await identities(folder);
-        expect(await refreshMachineFolder(folder, live)).toEqual({
-          code: 0,
-          result: { kind: "unchanged" },
-        });
-        expect(await snapshot(folder)).toEqual(rebound);
-        expect(await identities(folder)).toEqual(settled);
-
-        // The next apply rewrites it again: the next revision records it.
-        expect(await refreshFolder(folder, later)).toEqual({
-          kind: "refreshed",
-          revision: 3,
-          bindingRebound: "handover-digest",
-        });
-        expectDigestOnly(rebound, await snapshot(folder), later, 3);
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-    30_000,
-  );
-
-test.skipIf(process.platform === "win32")(
-  "the handover the Folder records is unchanged: no revision, no archive, no file replaced",
-  async () => {
-    const adopted = binding(workHandover());
+  test(`${label}: a handover rewritten only in installed is recorded by its digest alone, then the same handover is unchanged`, async () => {
+    expect(live.contextDigest).not.toBe(adopted.contextDigest);
     const { parent, folder } = await setup(adopted);
     try {
       const before = await snapshot(folder);
-      const seen = await identities(folder);
-      expect(await refreshMachineFolder(folder, adopted)).toEqual({
+      expect((await recordedState(folder)).machine.contextDigest).toBe(
+        adopted.contextDigest,
+      );
+      expect(await refreshMachineFolder(folder, live)).toEqual({
+        code: 0,
+        result: {
+          kind: "refreshed",
+          revision: 2,
+          bindingRebound: "handover-digest",
+        },
+      });
+      const rebound = await snapshot(folder);
+      expectDigestOnly(before, rebound, live, 2);
+      // The recorded binding is now exactly the live one, which is what
+      // doctor's machine-binding compares.
+      expect((await recordedState(folder)).machine).toEqual(
+        JSON.parse(JSON.stringify(live)),
+      );
+
+      // The same handover again: nothing to record, nothing written.
+      const settled = await identities(folder);
+      expect(await refreshMachineFolder(folder, live)).toEqual({
         code: 0,
         result: { kind: "unchanged" },
       });
-      expect(await refreshFolder(folder, adopted)).toEqual({
-        kind: "unchanged",
+      expect(await snapshot(folder)).toEqual(rebound);
+      expect(await identities(folder)).toEqual(settled);
+
+      // The next apply rewrites it again: the next revision records it.
+      expect(await refreshFolder(folder, later)).toEqual({
+        kind: "refreshed",
+        revision: 3,
+        bindingRebound: "handover-digest",
       });
-      expect(await snapshot(folder)).toEqual(before);
-      expect(await identities(folder)).toEqual(seen);
+      expectDigestOnly(rebound, await snapshot(folder), later, 3);
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
-  },
-  30_000,
-);
+  }, 30_000);
+
+test("the handover the Folder records is unchanged: no revision, no archive, no file replaced", async () => {
+  const adopted = binding(workHandover());
+  const { parent, folder } = await setup(adopted);
+  try {
+    const before = await snapshot(folder);
+    const seen = await identities(folder);
+    expect(await refreshMachineFolder(folder, adopted)).toEqual({
+      code: 0,
+      result: { kind: "unchanged" },
+    });
+    expect(await refreshFolder(folder, adopted)).toEqual({
+      kind: "unchanged",
+    });
+    expect(await snapshot(folder)).toEqual(before);
+    expect(await identities(folder)).toEqual(seen);
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+}, 30_000);
 
 // A rewritten handover of another Machine is refused as before, and its
 // digest is never recorded.
@@ -274,139 +265,125 @@ const refused = [
 ] as const;
 
 for (const change of refused)
-  test.skipIf(process.platform === "win32")(
-    `${change.label} changed with installed: refused as another Machine, the digest is not recorded`,
-    async () => {
-      const adopted = binding(workHandover());
-      const live = binding(workHandover({ ...change, installed: laterApply }));
-      const { parent, folder } = await setup(adopted);
-      try {
-        const before = await snapshot(folder);
-        const seen = await identities(folder);
-        await expect(refreshMachineFolder(folder, live)).rejects.toEqual(
-          new FolderAdoptionError("binding-changed", ".lazurio"),
-        );
-        expect(
-          await refreshFolder(
-            folder,
-            live,
-            undefined,
-            undefined,
-            owner.organization_key,
-          ),
-        ).toEqual({ kind: "blocked", reason: "binding-changed" });
-        expect(await snapshot(folder)).toEqual(before);
-        expect(await identities(folder)).toEqual(seen);
-        expect((await recordedState(folder)).machine.contextDigest).toBe(
-          adopted.contextDigest,
-        );
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-    30_000,
-  );
+  test(`${change.label} changed with installed: refused as another Machine, the digest is not recorded`, async () => {
+    const adopted = binding(workHandover());
+    const live = binding(workHandover({ ...change, installed: laterApply }));
+    const { parent, folder } = await setup(adopted);
+    try {
+      const before = await snapshot(folder);
+      const seen = await identities(folder);
+      await expect(refreshMachineFolder(folder, live)).rejects.toEqual(
+        new FolderAdoptionError("binding-changed", ".lazurio"),
+      );
+      expect(
+        await refreshFolder(
+          folder,
+          live,
+          undefined,
+          undefined,
+          owner.organization_key,
+        ),
+      ).toEqual({ kind: "blocked", reason: "binding-changed" });
+      expect(await snapshot(folder)).toEqual(before);
+      expect(await identities(folder)).toEqual(seen);
+      expect((await recordedState(folder)).machine.contextDigest).toBe(
+        adopted.contextDigest,
+      );
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  }, 30_000);
 
 // Decision F10's addenda (#931; of 2026-11-27, #1281): the corrected Owner
 // Organization, renamed under the same recorded id, is recorded with the
 // handover it came with and the answer names the correction only. A later
 // apply that rewrites only `installed` is then rebound like any other.
-test.skipIf(process.platform === "win32")(
-  "an Owner Organization correction records its handover's digest and says bindingCorrected only; the next rewrite is rebound",
-  async () => {
-    const key = "ExampleOrg";
-    // The vendored schema reads no `owner.organization_id` yet
-    // (Machines#1627): the bindings carry it as the Folder records it.
-    const identified = (bound: MachineBinding): MachineBinding =>
-      bound.owner.kind === "organization"
-        ? { ...bound, owner: { ...bound.owner, organizationId: 7001 } }
-        : bound;
-    const labelled = identified(
-      binding(workHandover({ organizationKey: key })),
+test("an Owner Organization correction records its handover's digest and says bindingCorrected only; the next rewrite is rebound", async () => {
+  const key = "ExampleOrg";
+  // The vendored schema reads no `owner.organization_id` yet
+  // (Machines#1627): the bindings carry it as the Folder records it.
+  const identified = (bound: MachineBinding): MachineBinding =>
+    bound.owner.kind === "organization"
+      ? { ...bound, owner: { ...bound.owner, organizationId: 7001 } }
+      : bound;
+  const labelled = identified(binding(workHandover({ organizationKey: key })));
+  const corrected = identified(
+    binding(
+      workHandover({
+        organization: "exampleorg",
+        organizationKey: key,
+        installed: laterApply,
+      }),
+    ),
+  );
+  const reapplied = identified(
+    binding(
+      workHandover({
+        organization: "exampleorg",
+        organizationKey: key,
+        installed: evenLaterApply,
+      }),
+    ),
+  );
+  const { parent, folder } = await setup(labelled);
+  try {
+    expect(
+      await refreshMachineFolder(folder, corrected, undefined, key),
+    ).toEqual({
+      code: 0,
+      result: {
+        kind: "refreshed",
+        revision: 2,
+        bindingCorrected: "owner-renamed",
+      },
+    });
+    expect((await recordedState(folder)).machine).toEqual(
+      JSON.parse(JSON.stringify(corrected)),
     );
-    const corrected = identified(
-      binding(
-        workHandover({
-          organization: "exampleorg",
-          organizationKey: key,
-          installed: laterApply,
-        }),
-      ),
-    );
-    const reapplied = identified(
-      binding(
-        workHandover({
-          organization: "exampleorg",
-          organizationKey: key,
-          installed: evenLaterApply,
-        }),
-      ),
-    );
-    const { parent, folder } = await setup(labelled);
+    const settled = await snapshot(folder);
+    expect(
+      await refreshMachineFolder(folder, reapplied, undefined, key),
+    ).toEqual({
+      code: 0,
+      result: {
+        kind: "refreshed",
+        revision: 3,
+        bindingRebound: "handover-digest",
+      },
+    });
+    expectDigestOnly(settled, await snapshot(folder), reapplied, 3);
+    expect(
+      await refreshMachineFolder(folder, reapplied, undefined, key),
+    ).toEqual({ code: 0, result: { kind: "unchanged" } });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+}, 30_000);
+
+for (const stop of ["prepared", "applied"] as const)
+  test(`a rebinding refresh interrupted after ${stop} is completed forward by profile-resume`, async () => {
+    const adopted = binding(workHandover());
+    const live = binding(workHandover({ installed: laterApply }));
+    const { parent, folder } = await setup(adopted);
     try {
-      expect(
-        await refreshMachineFolder(folder, corrected, undefined, key),
-      ).toEqual({
-        code: 0,
-        result: {
-          kind: "refreshed",
-          revision: 2,
-          bindingCorrected: "owner-renamed",
-        },
+      const before = await snapshot(folder);
+      await expect(
+        refreshFolder(folder, live, async (step) => {
+          if (step === stop) throw new Error("interrupted");
+        }),
+      ).rejects.toThrow("interrupted");
+      // The transaction is pending: the journal is still in place.
+      expect((await snapshot(folder)).state).toContain("transaction");
+      expect(await resumeProfileUpdate(folder, 2)).toEqual({
+        kind: "recovered",
+        revision: 2,
       });
-      expect((await recordedState(folder)).machine).toEqual(
-        JSON.parse(JSON.stringify(corrected)),
-      );
-      const settled = await snapshot(folder);
-      expect(
-        await refreshMachineFolder(folder, reapplied, undefined, key),
-      ).toEqual({
+      expectDigestOnly(before, await snapshot(folder), live, 2);
+      expect(await refreshMachineFolder(folder, live)).toEqual({
         code: 0,
-        result: {
-          kind: "refreshed",
-          revision: 3,
-          bindingRebound: "handover-digest",
-        },
+        result: { kind: "unchanged" },
       });
-      expectDigestOnly(settled, await snapshot(folder), reapplied, 3);
-      expect(
-        await refreshMachineFolder(folder, reapplied, undefined, key),
-      ).toEqual({ code: 0, result: { kind: "unchanged" } });
     } finally {
       await rm(parent, { recursive: true, force: true });
     }
-  },
-  30_000,
-);
-
-for (const stop of ["prepared", "applied"] as const)
-  test.skipIf(process.platform === "win32")(
-    `a rebinding refresh interrupted after ${stop} is completed forward by profile-resume`,
-    async () => {
-      const adopted = binding(workHandover());
-      const live = binding(workHandover({ installed: laterApply }));
-      const { parent, folder } = await setup(adopted);
-      try {
-        const before = await snapshot(folder);
-        await expect(
-          refreshFolder(folder, live, async (step) => {
-            if (step === stop) throw new Error("interrupted");
-          }),
-        ).rejects.toThrow("interrupted");
-        // The transaction is pending: the journal is still in place.
-        expect((await snapshot(folder)).state).toContain("transaction");
-        expect(await resumeProfileUpdate(folder, 2)).toEqual({
-          kind: "recovered",
-          revision: 2,
-        });
-        expectDigestOnly(before, await snapshot(folder), live, 2);
-        expect(await refreshMachineFolder(folder, live)).toEqual({
-          code: 0,
-          result: { kind: "unchanged" },
-        });
-      } finally {
-        await rm(parent, { recursive: true, force: true });
-      }
-    },
-    30_000,
-  );
+  }, 30_000);

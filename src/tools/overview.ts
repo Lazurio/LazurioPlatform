@@ -3,11 +3,7 @@ import { withFolderReadLock } from "../folder/lock";
 import { inspectOwnedDirectory } from "../folder/owned-directory";
 import { githubIdentity } from "../folder/presets";
 import { readFolderState } from "../folder/read-state";
-import {
-  hostedEnvironment,
-  sharedEnvironment,
-  toolEnvironmentOf,
-} from "../folder/render";
+import { hostedEnvironment, sharedEnvironment } from "../folder/render";
 import {
   enabledTools,
   folderOrganizationSettings,
@@ -218,10 +214,7 @@ export async function recordedTools(folder: string) {
       isPublic:
         githubIdentity(preferences.preset.name, preferences.machine) === "none",
       hosted: hostedEnvironment(preferences.preset.name),
-      offeredIn: toolEnvironmentOf(
-        preferences.preset.name,
-        preferences.profile,
-      ),
+      offeredIn: { preset: preferences.preset.name },
       enabled: enabledTools(preferences),
       notes: toolNotes(preferences),
       settings: folderOrganizationSettings(preferences),

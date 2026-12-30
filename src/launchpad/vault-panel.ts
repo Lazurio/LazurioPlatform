@@ -1,4 +1,5 @@
 import type { VaultPhase, VaultStatus } from "../vault/flow";
+import { element, svg } from "./elements";
 import type { MessageKey } from "./messages";
 import { vaultPath } from "./routes";
 import { answerWithin } from "./tools-view";
@@ -43,26 +44,6 @@ export function createVaultPanel(
   let unreadable = false;
   let reading = 0;
   let running: VaultPhase | null = null;
-
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    text?: string,
-  ): HTMLElementTagNameMap[K] => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  const svg = (name: string) => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    node.setAttribute("class", "icon");
-    node.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", `#i-${name}`);
-    node.append(use);
-    return node;
-  };
 
   /** Reads the vault's state; `sync` asks the vault itself (on the first
    * read and on Refresh status). A setup that runs is followed. */

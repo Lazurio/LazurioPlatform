@@ -248,6 +248,63 @@ export function keyGroups(keys: readonly ListedKey[]): Readonly<{
   };
 }
 
+/** Where the person finds the page by hand, on the Launchpad's own pages. */
+export const sshPlace = "Settings → Connections → SSH";
+
+/** What an accepted "Add device" says and the settings that came with it, or
+ * null for a refusal. `typed` names the device where the answer does not. */
+export function deviceAdded(
+  ok: boolean,
+  value: unknown,
+  typed: string,
+  copy: Copy,
+): Readonly<{ text: string; computer: ComputerAnswer | null }> | null {
+  if (!ok || !isRecord(value) || value.kind !== "ssh-key-added") return null;
+  const key = parseKey(value.key);
+  return {
+    text:
+      value.outcome === "already-present"
+        ? copy.sshAlreadyPresent
+        : fill(copy.sshAdded, {
+            device: key?.origin === "launchpad" ? key.device : typed.trim(),
+          }),
+    computer: parseComputer(value.computer),
+  };
+}
+
+/** What a done "Remove" says, or null for a refusal. */
+export function deviceRemoved(
+  ok: boolean,
+  value: unknown,
+  fingerprint: string,
+  copy: Copy,
+): string | null {
+  if (!ok || !isRecord(value) || value.kind !== "ssh-key-removed") return null;
+  const key = parseKey(value.key);
+  return fill(
+    value.stillAllowed === true ? copy.sshRemovedStillAllowed : copy.sshRemoved,
+    { device: key?.origin === "launchpad" ? key.device : fingerprint },
+  );
+}
+
+/** The prompt for the settings a computer gets; `place` leads to the page at
+ * `url` by hand. */
+export const computerPrompt = (
+  settings: Extract<ComputerAnswer, { state: "ready" }>,
+  page: Readonly<{ url: string; place: string }>,
+  copy: Copy,
+): string =>
+  sshPrompt(
+    {
+      ...page,
+      alias: settings.alias,
+      keyPath: settings.keyPath,
+      ...(settings.codex ? { desktopLink: settings.codex.url } : {}),
+      ...(settings.localProject ? { localProject: true } : {}),
+    },
+    copy,
+  );
+
 /** The prompt the person gives the agent on their own computer: this
  * Environment's page, the key, and a local ChatGPT Desktop project where this
  * Environment serves one (the remote project then only on request, Control
@@ -259,6 +316,7 @@ export function sshPrompt(
     keyPath: string;
     desktopLink?: string;
     localProject?: boolean;
+    place?: string;
   }>,
   copy: Copy,
 ): string {
@@ -270,5 +328,6 @@ export function sshPrompt(
     keyPath: input.keyPath,
     windowsKeyPath: `%USERPROFILE%\\.ssh\\${input.alias}-ed25519`,
     desktopLink: input.desktopLink ?? "",
+    place: input.place ?? sshPlace,
   });
 }

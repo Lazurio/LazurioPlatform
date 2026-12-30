@@ -21,9 +21,6 @@ const paths = {
   apps: '<path d="M14 20.4V14.6C14 14.2686 14.2686 14 14.6 14H20.4C20.7314 14 21 14.2686 21 14.6V20.4C21 20.7314 20.7314 21 20.4 21H14.6C14.2686 21 14 20.7314 14 20.4Z" stroke="currentColor"/><path d="M3 20.4V14.6C3 14.2686 3.26863 14 3.6 14H9.4C9.73137 14 10 14.2686 10 14.6V20.4C10 20.7314 9.73137 21 9.4 21H3.6C3.26863 21 3 20.7314 3 20.4Z" stroke="currentColor"/><path d="M14 9.4V3.6C14 3.26863 14.2686 3 14.6 3H20.4C20.7314 3 21 3.26863 21 3.6V9.4C21 9.73137 20.7314 10 20.4 10H14.6C14.2686 10 14 9.73137 14 9.4Z" stroke="currentColor"/><path d="M3 9.4V3.6C3 3.26863 3.26863 3 3.6 3H9.4C9.73137 3 10 3.26863 10 3.6V9.4C10 9.73137 9.73137 10 9.4 10H3.6C3.26863 10 3 9.73137 3 9.4Z" stroke="currentColor"/>',
   automate:
     '<path d="M7 14C5.34315 14 4 15.3431 4 17C4 18.6569 5.34315 20 7 20C7.35064 20 7.68722 19.9398 8 19.8293" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M4.26392 15.6046C2.9243 14.9582 2.00004 13.587 2.00004 12C2.00004 10.7883 2.53877 9.70251 3.38978 8.96898" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M3.42053 8.8882C3.1549 8.49109 3 8.01363 3 7.5C3 6.11929 4.11929 5 5.5 5C6.06291 5 6.58237 5.18604 7.00024 5.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M7.23769 5.56533C7.08524 5.24215 7 4.88103 7 4.5C7 3.11929 8.11929 2 9.5 2C10.8807 2 12 3.11929 12 4.5V20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 20C8 21.1046 8.89543 22 10 22C11.1046 22 12 21.1046 12 20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 7C12 8.65685 13.3431 10 15 10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 14C18.6569 14 20 15.3431 20 17C20 18.6569 18.6569 20 17 20C16.6494 20 16.3128 19.9398 16 19.8293" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M19.7361 15.6046C21.0757 14.9582 22 13.587 22 12C22 10.7883 21.4612 9.70251 20.6102 8.96898" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M20.5795 8.8882C20.8451 8.49109 21 8.01363 21 7.5C21 6.11929 19.8807 5 18.5 5C17.9371 5 17.4176 5.18604 16.9998 5.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 4.5C12 3.11929 13.1193 2 14.5 2C15.8807 2 17 3.11929 17 4.5C17 4.88103 16.9148 5.24215 16.7623 5.56533" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M16 20C16 21.1046 15.1046 22 14 22C12.8954 22 12 21.1046 12 20" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
-  // Iconoir's Puzzle, as the Launchpad's Integrations draws it.
-  integrations:
-    '<path d="M4 14V18.4C4 18.7314 4.26863 19 4.6 19H10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 14V18.4C19 18.7314 18.7314 19 18.4 19H14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 5H18.4C18.7314 5 19 5.26863 19 5.6V10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 10V5.6C4 5.26863 4.26863 5 4.6 5H10" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 19V20C14 21.1046 13.1046 22 12 22C10.8954 22 10 21.1046 10 20V19" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 10H5C6.10457 10 7 10.8954 7 12C7 13.1046 6.10457 14 5 14H4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 10H20C21.1046 10 22 10.8954 22 12C22 13.1046 21.1046 14 20 14H19" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M14 5V4C14 2.89543 13.1046 2 12 2C10.8954 2 10 2.89543 10 4V5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
   "chevron-down":
     '<path d="M6 9L12 15L18 9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
   "chevron-right":
@@ -32,6 +29,9 @@ const paths = {
     '<path d="M5 13L9 17L19 7" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
   globe:
     '<path d="M12 22C17.5228 22 22 17.5228 22 12C22 6.47715 17.5228 2 12 2C6.47715 2 2 6.47715 2 12C2 17.5228 6.47715 22 12 22Z" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 12.5L8 14.5L7 18L8 21" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M17 20.5L16.5 18L14 17V13.5L17 12.5L21.5 13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 5.5L18.5 7L15 7.5V10.5L17.5 9.5H19.5L21.5 10.5" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M2.5 10.5L5 8.5L7.5 8L9.5 5L8.5 3" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
+  // Iconoir's ArrowUpRight: the other product, on an address of its own.
+  external:
+    '<path d="M6.00005 19L19 5.99996M19 5.99996V18.48M19 5.99996H6.52005" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
   plus: '<path d="M6 12H12M18 12H12M12 12V6M12 12V18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
   logout:
     '<path d="M12 12H19M19 12L16 15M19 12L16 9" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/><path d="M19 6V5C19 3.89543 18.1046 3 17 3H7C5.89543 3 5 3.89543 5 5V19C5 20.1046 5.89543 21 7 21H17C18.1046 21 19 20.1046 19 19V18" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -81,5 +81,61 @@ export function icon(name: ShellIcon, size = 18): SVGSVGElement {
   svg.setAttribute("aria-hidden", "true");
   // Fixed path data of this module, never data from a document.
   svg.innerHTML = paths[name];
+  return svg;
+}
+
+// Chat's phone tiles. Iconoir shapes adapted for relief (MIT, see
+// vendor/LICENSE-iconoir.txt). One paint set per tools shadow root, with
+// the Environment accent supplied by the host in panel-styles.ts.
+export function tilePaints(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("width", "0");
+  svg.setAttribute("height", "0");
+  svg.innerHTML = `<defs>
+    <linearGradient id="glaze" x1=".15" x2=".42" y2="1">
+      <stop stop-color="#d2ddfd"/><stop offset=".33" stop-color="#8297fd"/>
+      <stop offset=".67" stop-color="#3a48ef"/><stop offset="1" stop-color="#0d12db"/>
+    </linearGradient>
+    <linearGradient id="frost" x1=".15" x2=".7" y2="1">
+      <stop/><stop offset=".5"/><stop offset="1"/>
+    </linearGradient>
+    <linearGradient id="rim" x1=".15" x2="1" y2=".2">
+      <stop stop-color="#94abff"/><stop offset=".33" stop-color="#2633cd"/>
+      <stop offset=".67" stop-color="#0b0e91"/><stop offset="1" stop-color="#3540e8"/>
+    </linearGradient>
+    <linearGradient id="shine" x1=".15" x2=".36" y2="1">
+      <stop stop-color="white"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+    </linearGradient>
+  </defs>`;
+  return svg;
+}
+
+const tileShapes = {
+  apps: `<rect x="2" y="2" width="8.8" height="8.8" rx="2.45"/>
+    <rect x="13.2" y="2" width="8.8" height="8.8" rx="2.45" class="ice"/>
+    <rect x="2" y="13.2" width="8.8" height="8.8" rx="2.45" class="ice"/>
+    <rect x="13.2" y="13.2" width="8.8" height="8.8" rx="2.45"/>`,
+  folder: `<path d="M1 18V5Q1 3 3 3H8Q9 3 10 4L12 6H21Q23 6 23 8V18Q23 20 21 20H3Q1 20 1 18Z"/>
+    <rect x="3" y="7.4" width="18" height="11" rx="1.3" fill="white"/>
+    <defs><path id="lip" d="M1 19 1.8 11Q2 9 4 9H21.5Q23.8 9 23.45 11L22.5 19Q22.25 21 20.25 21H3Q1 21 1 19Z"/></defs>
+    <use href="#lip" y="1" fill="url(#rim)"/><use href="#lip"/>`,
+  link: `<g fill="none" stroke-width="4">
+    <path d="M14 12C14 9.5 11.68 7 8.86 7H7.14C4.3 7 2 9.24 2 12S4.3 17 7.14 17"/>
+    <path class="ice" d="M10 12C10 14.49 12.32 17 15.14 17H16.86C19.7 17 22 14.76 22 12S19.7 7 16.86 7"/>
+    </g>`,
+  automate: paths.automate.replaceAll('stroke="currentColor"', ""),
+};
+
+export function tileIcon(name: keyof typeof tileShapes): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("aria-hidden", "true");
+  svg.setAttribute("class", `relief ${name}`);
+  svg.setAttribute("viewBox", "0 0 24 24");
+  // Only fixed module data, like icon() above.
+  svg.innerHTML = `<defs><g id="tile-${name}">${tileShapes[name]}</g></defs>
+    <use href="#tile-${name}" y="1.4" class="rim"/>
+    <use href="#tile-${name}" class="front"/>
+    <use href="#tile-${name}" class="shine"/>`;
   return svg;
 }

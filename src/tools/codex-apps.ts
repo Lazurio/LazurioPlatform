@@ -70,7 +70,6 @@ export type CodexAppsConverged = Readonly<{
 export type CodexAppsInput = Readonly<{
   home: string | undefined;
   path: string | undefined;
-  platform: string;
   /** `CODEX_HOME` when the process names an absolute one; nothing else of
    * the environment is read. */
   env: Readonly<Record<string, string | undefined>>;
@@ -467,9 +466,7 @@ async function readConfig(file: string): Promise<Read> {
 }
 
 async function codexInstalled(input: CodexAppsInput): Promise<boolean> {
-  return (
-    (await resolveOnPath("codex", input.path, input.platform)) !== undefined
-  );
+  return (await resolveOnPath("codex", input.path)) !== undefined;
 }
 
 /** How the operator's Codex has the ChatGPT account's apps. Reads only. */

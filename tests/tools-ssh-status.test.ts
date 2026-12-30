@@ -35,7 +35,7 @@ import { runChild } from "./fixtures/run-child";
 // are the fakes of the sign-in's tests; the real ssh-keygen runs on files
 // under the temporary home.
 
-const keygen = process.platform !== "win32" && realSshKeygen !== null;
+const keygen = realSshKeygen !== null;
 
 async function world(
   options: Readonly<{

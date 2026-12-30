@@ -18,8 +18,6 @@ export async function readModuleApplication(
   moduleDirectory: string,
   requestedPackage?: string,
 ) {
-  if (process.platform === "win32")
-    throw new Error("Unqualified module reader platform");
   const root = await inspectCheckoutDirectory(moduleDirectory);
   const manifest = await readDeclaration(
     join(moduleDirectory, "lazurio.module.json"),

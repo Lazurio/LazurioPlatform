@@ -67,7 +67,6 @@ export function processGitHubHost(
     git: processContentGit({
       path: tools.path,
       home: tools.home,
-      platform: tools.platform,
       run: tools.run,
       env: gitEnvironmentOf(input.env),
     }),

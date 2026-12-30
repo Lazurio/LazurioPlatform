@@ -137,50 +137,47 @@ for (const [name, signOut] of Object.entries({
       ).toThrow();
   });
 
-test.skipIf(process.platform === "win32")(
-  "a refresh records the sign-out the handover gained, though no generated text changes",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "sign-out-handover-")),
+test("a refresh records the sign-out the handover gained, though no generated text changes", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "sign-out-handover-")),
+  );
+  const folder = join(parent, "Lazurio");
+  try {
+    await mkdir(folder, { mode: 0o700 });
+    await mkdir(join(folder, "organizations"), { mode: 0o700 });
+    await initializeHandoverFolder(folder, {
+      preset: "hosted-organization-personal",
+      machine: bindings.organizationEntry,
+      profile: presetProfile(
+        "hosted-organization-personal",
+        executionOs(process.platform),
+      ),
+    });
+    const before = await readFile(join(folder, "AGENTS.md"), "utf8");
+    const gained = binding({
+      ...workVm,
+      entry: withSignOut(entries.organization),
+    });
+    expect(await refreshFolder(folder, gained)).toEqual({
+      kind: "refreshed",
+      revision: 2,
+    });
+    const preferences = JSON.parse(
+      await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
     );
-    const folder = join(parent, "Lazurio");
-    try {
-      await mkdir(folder, { mode: 0o700 });
-      await mkdir(join(folder, "organizations"), { mode: 0o700 });
-      await initializeHandoverFolder(folder, {
-        preset: "hosted-organization-personal",
-        machine: bindings.organizationEntry,
-        profile: presetProfile(
-          "hosted-organization-personal",
-          executionOs(process.platform),
-        ),
-      });
-      const before = await readFile(join(folder, "AGENTS.md"), "utf8");
-      const gained = binding({
-        ...workVm,
-        entry: withSignOut(entries.organization),
-      });
-      expect(await refreshFolder(folder, gained)).toEqual({
-        kind: "refreshed",
-        revision: 2,
-      });
-      const preferences = JSON.parse(
-        await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
-      );
-      expect(preferences.machine.entry.signOutPath).toBe(signOutPath);
-      // Agents are not told about it; the Folder renders the same text.
-      const after = await readFile(join(folder, "AGENTS.md"), "utf8");
-      expect(createHash("sha256").update(after).digest("hex")).toBe(
-        createHash("sha256").update(before).digest("hex"),
-      );
-      expect(await refreshFolder(folder, gained)).toEqual({
-        kind: "unchanged",
-      });
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+    expect(preferences.machine.entry.signOutPath).toBe(signOutPath);
+    // Agents are not told about it; the Folder renders the same text.
+    const after = await readFile(join(folder, "AGENTS.md"), "utf8");
+    expect(createHash("sha256").update(after).digest("hex")).toBe(
+      createHash("sha256").update(before).digest("hex"),
+    );
+    expect(await refreshFolder(folder, gained)).toEqual({
+      kind: "unchanged",
+    });
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 const catalog = { kind: "catalog", organizations: [] } as const;
 

@@ -7,7 +7,6 @@ import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
 import { changedOutputPaths, recordedOutputPaths, stagedName } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import {
   inspectStateLayout,
   readOwnedOutput,
@@ -93,11 +92,8 @@ export async function retireIncompletePreparation(
         throw new Error("Unsupported transaction schema");
       const preferences = parseFolderPreferences(before.preferences);
       const manifest = parseInstructionManifest(before.manifest);
-      if (
-        preferences.revision !== expectedRevision ||
-        preferences.profile.os !== executionOs(process.platform)
-      )
-        throw new Error("Recovery revision or OS mismatch");
+      if (preferences.revision !== expectedRevision)
+        throw new Error("Recovery revision mismatch");
       const recordedIdentities = parsePreviousIdentities(
         before.outputIdentities,
         manifest.outputs,

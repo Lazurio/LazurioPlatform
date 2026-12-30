@@ -4,7 +4,7 @@ Evidence for [hosted entry](../hosted-entry.md), section *Evidence required befo
 switch*, second item: the native run of the adapter on a clean Machine behind a gateway
 configured like the Machines gateway. The first item (unit tests against a fake auth
 endpoint) is `tests/launchpad-hosted-trust.test.ts` and `tests/launchpad-hosted.test.ts`;
-the third (the Spectoda canary) follows the Machines handover field of decision F16.
+the third (the first hosted canary) follows the Machines handover field of decision F16.
 
 ## Setup
 
