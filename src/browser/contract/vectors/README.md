@@ -101,9 +101,8 @@ release's attested shell artifact (F50 point 5), and runs every case with a
 runner like the Platform's `tests/browser-contract-vectors.test.ts`. Its CI
 also runs the cases about its own code that F50 point 4 names.
 
-- A `daemon` case needs Unix sockets: the Platform skips it on Windows. The
-  socket's path must stay within the system's limit (104 bytes on macOS), so
-  the case's directory belongs under a short temporary directory.
+- A `daemon` case needs Unix sockets. Use a short temporary directory so the
+  socket path fits within the system's limit.
 - A case with a mode-000 file, socket or directory assumes a runner that is
   not root, since root reads such a file anyway.
 - A watch case waits for the file system's notice, up to 5 s per step.

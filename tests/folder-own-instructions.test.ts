@@ -233,8 +233,13 @@ test("the section sits after the communication style and before the Environment'
       const { "AGENTS.md": _, ...rest } = outputs;
       const { "AGENTS.md": __, ...restWithout } = agentsOf(environment, locale);
       expect(rest).toEqual(restWithout);
-      // What the section adds is exactly its own lines.
-      expect(bytes(agents) - bytes(without)).toBe(
+      // A Work Environment also switches from the first-save warning to the
+      // ordinary habit rule. Account for that change separately from the section.
+      const baseline = without.replace(
+        rememberRule(true, work)[locale],
+        rememberRule(true)[locale],
+      );
+      expect(bytes(agents) - bytes(baseline)).toBe(
         sectionBytes(
           ownInstructionsSection(
             locale,
@@ -251,6 +256,42 @@ test("the section sits after the communication style and before the Environment'
   ).toEqual(["~~~text", "a ```` b ~ c", "~~~"]);
 });
 
+test("remember a habit immediately except for the first Work line, with separate consent for sensitive rules (0233)", () => {
+  for (const environment of environments.filter((e) => e.allowed))
+    for (const locale of locales)
+      for (const ownInstructions of ["", "A habit"]) {
+        const outputs = agentsOf(
+          environment,
+          locale,
+          ownInstructions ? { ownInstructions } : {},
+        );
+        const line =
+          outputs["AGENTS.md"]
+            .split("\n")
+            .find((s) => s.includes("lazurio folder instructions add")) ?? "";
+        const first =
+          environment.preset === "hosted-organization-personal" &&
+          !ownInstructions;
+        const cs = locale === "cs";
+        expect(
+          (cs
+            ? /Admini.*číst.*po souhlasu/
+            : /Admins.*read.*after consent/
+          ).test(line),
+        ).toBe(first);
+        expect((cs ? /ulož hned/ : /save immediately/).test(line)).toBe(!first);
+        expect(line).toMatch(
+          cs
+            ? /přístup.*mandát.*Publikac.*Release.*tajemství.*po souhlasu/
+            : /access.*mandate.*Publication.*Release.*secrets.*after consent/,
+        );
+        expect(line).toContain(cs ? "vrať to" : "undo it");
+        expect(outputs["manual/working-here.md"]).toMatch(
+          cs ? /i na výslovné přání/ : /even on request/,
+        );
+      }
+});
+
 test("the rule on “remember this” points to the command only where a person has own instructions", () => {
   const command = "lazurio folder instructions add";
   const harness = "$CODEX_HOME/AGENTS.md";
@@ -258,7 +299,6 @@ test("the rule on “remember this” points to the command only where a person 
     for (const locale of locales) {
       const outputs = agentsOf(environment, locale);
       const agents = outputs["AGENTS.md"];
-      expect(agents).toContain(rememberRule(environment.allowed)[locale]);
       expect(agents.includes(command)).toBe(environment.allowed);
       // Elsewhere the rule keeps its other way, the harness's own file.
       expect(agents.includes(harness)).toBe(!environment.allowed);
