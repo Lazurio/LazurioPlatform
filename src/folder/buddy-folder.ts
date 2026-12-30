@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants } from "node:fs";
 import { lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { readPersona } from "../buddy/persona";
@@ -20,6 +19,7 @@ import { checkoutDirectoryRefusal } from "./owned-directory";
 import { readFolderState } from "./read-state";
 import { instructionSource } from "./render";
 import type { FolderPreferences } from "./state";
+import { syncDirectory } from "./sync-directory";
 
 /** Buddy GEN4's folder cannot take his instructions, found before anything
  * changed: `buddy-folder-mismatch` (not exactly `Buddy` of the Folder's
@@ -323,17 +323,5 @@ async function refuseClaudeInstructions(buddyFolder: string) {
         "buddy-folder-claude-md",
         `Buddy folder has ${path}: Claude Code would load it instead of AGENTS.md; move it away, nothing was written`,
       );
-  }
-}
-
-async function syncDirectory(directory: string) {
-  const handle = await open(
-    directory,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
   }
 }

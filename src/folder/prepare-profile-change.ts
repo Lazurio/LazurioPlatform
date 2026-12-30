@@ -1,4 +1,3 @@
-import { constants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -30,6 +29,7 @@ import {
   personalChatgptApps,
   toolNotes,
 } from "./state";
+import { syncDirectory } from "./sync-directory";
 import {
   type FileIdentity,
   transactionSchemaVersion,
@@ -353,18 +353,6 @@ async function writeNew(path: string, content: string) {
     await file.writeFile(content, "utf8");
     await file.sync();
     return await file.stat();
-  } finally {
-    await file.close();
-  }
-}
-
-async function syncDirectory(path: string) {
-  const file = await open(
-    path,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await file.sync();
   } finally {
     await file.close();
   }

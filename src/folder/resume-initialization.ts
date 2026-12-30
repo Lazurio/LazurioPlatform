@@ -1,4 +1,3 @@
-import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -40,6 +39,7 @@ import {
   parseInstructionManifest,
   stateFields,
 } from "./state";
+import { syncDirectory } from "./sync-directory";
 
 async function exists(path: string) {
   try {
@@ -304,15 +304,7 @@ export async function resumeInitialization(
       folder,
       dirname(folder),
     ]) {
-      const handle = await open(
-        directory,
-        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-      );
-      try {
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
+      await syncDirectory(directory);
     }
     await assertHeld();
     if (handedLayout) await verifyHandoverLayout(folder, handedLayout);

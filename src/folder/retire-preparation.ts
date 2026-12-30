@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { mkdir, open, readdir, rename } from "node:fs/promises";
+import { mkdir, readdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { planProfileChange } from "./change-profile";
 import { inspectOutput } from "./inventory";
@@ -20,6 +19,7 @@ import {
   parseInstructionManifest,
   stateFields,
 } from "./state";
+import { syncDirectory } from "./sync-directory";
 import {
   parsePreviousIdentities,
   transactionSchemaVersion,
@@ -173,15 +173,7 @@ export async function retireIncompletePreparation(
       await checkpoint();
     }
     for (const directory of [history, state]) {
-      const handle = await open(
-        directory,
-        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-      );
-      try {
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
+      await syncDirectory(directory);
     }
     await validate(archive);
     await assertHeld();
