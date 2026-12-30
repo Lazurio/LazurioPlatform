@@ -43,6 +43,13 @@ export type T3Rpc = Readonly<{
   close(): Promise<void>;
 }>;
 
+/** The Chat's RPC, which also reads what T3 Code answers as a stream. */
+export type T3StreamRpc = T3Rpc &
+  Readonly<{
+    /** The first value of a stream, which is then given up. */
+    first(tag: string, payload: unknown): Promise<RpcAnswer>;
+  }>;
+
 /** Opens the RPC for one look, or answers why not. */
 export type OpenT3Rpc = () => Promise<T3Rpc | "server-down" | "refused">;
 
@@ -203,13 +210,16 @@ export function openChatT3Rpc(
     t3: string;
     run: ToolRunner;
     env: Readonly<Record<string, string>>;
+    /** The scopes of the session; without them those of the links. */
+    scopes?: readonly string[];
+    label?: string;
     connect?: ConnectSocket;
     origin?: () => Promise<string | undefined>;
     cliTimeoutMs?: number;
     openTimeoutMs?: number;
     requestTimeoutMs?: number;
   }>,
-): OpenT3Rpc {
+): () => Promise<T3StreamRpc | "server-down" | "refused"> {
   const cliTimeoutMs = input.cliTimeoutMs ?? defaultCliTimeoutMs;
   const openTimeoutMs = input.openTimeoutMs ?? defaultOpenTimeoutMs;
   const requestTimeoutMs = input.requestTimeoutMs ?? defaultRequestTimeoutMs;
@@ -228,11 +238,14 @@ export function openChatT3Rpc(
           "issue",
           "--base-dir",
           base,
-          ...linkScopes.flatMap((scope) => ["--scope", scope]),
+          ...(input.scopes ?? linkScopes).flatMap((scope) => [
+            "--scope",
+            scope,
+          ]),
           "--ttl",
           sessionTtl,
           "--label",
-          "Lazurio links",
+          input.label ?? "Lazurio links",
           "--json",
         ],
         cliTimeoutMs,
@@ -273,6 +286,7 @@ export function openChatT3Rpc(
     let next = 0;
     let closed = false;
     const waiting = new Map<string, (answer: RpcAnswer) => void>();
+    const streams = new Set<string>();
     const settleAll = (error: string) => {
       for (const resolve of waiting.values()) resolve({ ok: false, error });
       waiting.clear();
@@ -308,30 +322,41 @@ export function openChatT3Rpc(
               ? { ok: true, value: exit.value }
               : { ok: false, error: failureOf(exit) },
           );
+        } else if (value._tag === "Chunk" && streams.has(requestId)) {
+          if (!Array.isArray(value.values) || value.values.length === 0)
+            continue;
+          waiting.delete(requestId);
+          socket.send(JSON.stringify({ _tag: "Interrupt", requestId }));
+          resolve({ ok: true, value: value.values[0] });
         } else if (value._tag === "Defect") {
           waiting.delete(requestId);
           resolve({ ok: false, error: "defect" });
         }
       }
     });
-    return {
-      request(tag, payload) {
-        if (closed) return Promise.resolve({ ok: false, error: "closed" });
-        const id = String(next++);
-        return new Promise<RpcAnswer>((resolve) => {
-          const timer = setTimeout(() => {
-            waiting.delete(id);
-            resolve({ ok: false, error: "timeout" });
-          }, requestTimeoutMs);
-          waiting.set(id, (answer) => {
-            clearTimeout(timer);
-            resolve(answer);
-          });
-          socket.send(
-            JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] }),
-          );
+    const send = (tag: string, payload: unknown, stream: boolean) => {
+      if (closed)
+        return Promise.resolve<RpcAnswer>({ ok: false, error: "closed" });
+      const id = String(next++);
+      if (stream) streams.add(id);
+      return new Promise<RpcAnswer>((resolve) => {
+        const timer = setTimeout(() => {
+          waiting.delete(id);
+          resolve({ ok: false, error: "timeout" });
+        }, requestTimeoutMs);
+        waiting.set(id, (answer) => {
+          clearTimeout(timer);
+          streams.delete(id);
+          resolve(answer);
         });
-      },
+        socket.send(
+          JSON.stringify({ _tag: "Request", id, tag, payload, headers: [] }),
+        );
+      });
+    };
+    return {
+      request: (tag, payload) => send(tag, payload, false),
+      first: (tag, payload) => send(tag, payload, true),
       async close() {
         settleAll("closed");
         socket.close();

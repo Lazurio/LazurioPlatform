@@ -21,6 +21,7 @@ import {
   toolsRefusals,
   unverifiedManifest,
   verifiedManifest,
+  workshopRefusals,
   workspaceTabsRefusals,
 } from "./fixtures/organization-manifests";
 
@@ -133,6 +134,7 @@ const settingsRefusals = [
   ...accessRequestsRefusals,
   ...chatgptAppsRefusals,
   ...toolsRefusals,
+  ...workshopRefusals,
 ];
 
 // Refused cases of this test alone: what JSON Schema cannot see.

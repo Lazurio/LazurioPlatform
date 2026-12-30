@@ -85,6 +85,7 @@ import {
 } from "./catalog-view";
 import type { PublicEntry } from "./chat";
 import type { PromptLink } from "./chat-view";
+import { element, svg } from "./elements";
 import { favoritesKey, parseFavorites, toggleFavorite } from "./favorites";
 import type { SetupAction, SetupLine } from "./first-run";
 import type { MessageKey } from "./messages";
@@ -334,25 +335,6 @@ export function createCatalogPanel(
   // (lifecycleShown).
   let refusedOpen: RefusedOpen | null = null;
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className?: string,
-    content?: string,
-  ): HTMLElementTagNameMap[K] => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (content !== undefined) node.textContent = content;
-    return node;
-  };
-  const svg = (name: string, className = "icon") => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    node.setAttribute("class", className);
-    node.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", `#i-${name}`);
-    node.append(use);
-    return node;
-  };
   const routeLink = (href: string, className: string, content?: string) => {
     const link = element("a", className, content);
     link.href = href;

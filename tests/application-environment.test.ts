@@ -47,12 +47,9 @@ import {
 // started through the module operations on a hosted fixture Folder (a Machine
 // handover with its `entry`) and on a workstation fixture Folder. Synthetic
 // names only; loopback only; HOME and every state directory are temporary.
-const supported = ["darwin", "linux"].includes(process.platform);
-const posixTest = test.skipIf(!supported);
 let root = "";
 let binary = "";
 beforeAll(async () => {
-  if (!supported) return;
   root = await realpath(await mkdtemp(join(tmpdir(), "app-environment-")));
   binary = join(root, "platform");
   await compilePlatform(binary);
@@ -389,443 +386,415 @@ function readable(environment: Record<string, string>) {
   };
 }
 
-posixTest(
-  "hosted (user manager): the unit carries the replaced Launchpad's runtime environment exactly, the entrypoint alone gets the external origin, and the application accepts its own hostname and refuses any other",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "hosted-")));
-    const { folder, home } = await fixtureFolder(parent, "hosted");
-    const { organization, app, web, api } = await notesModule(folder, home, {
-      two: true,
-    });
-    const manager = createFakeServiceManager({
-      runtimeDirectory: join(parent, "runtime"),
-      managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin", ...ambient],
-    });
-    await mkdir(manager.runtimeDirectory);
-    const host = linuxHost(manager, home, [web, api], binary);
-    const run = async (...args: string[]) =>
-      (
-        await runModuleCommand(
-          ["module", ...args, "--folder", folder, "--json"],
-          cliContext(home),
-          host,
-        )
-      ).result;
-    expect(await run("start", "gamma/notes")).toMatchObject({
-      outcome: "started",
-      healthy: true,
-      runtime: { url: `${origin}/` },
-    });
-    const request = unitRequest(manager);
-    expect(readable(request.environment)).toEqual(
-      expectedEnvironment({
-        home,
-        path: "/usr/bin:/bin",
-        organization,
-        app,
-        web,
-        api,
-        hosted: true,
-      }),
-    );
-    // The origin is exactly `runtime.url` without its slash.
-    expect(request.environment.LAZURIO_RUNTIME_EXTERNAL_ORIGIN).toBe(
-      new URL(`${origin}/`).origin,
-    );
-    // Every ambient name the manager holds is unset unless declared.
-    for (const name of [
-      "HOST",
-      "PORT",
-      "LAZURIO_RUNTIME_LISTENER_STALE_PORT",
-      "SSH_AUTH_SOCK",
-    ])
-      expect(request.unset).toContain(name);
-    // The application, run exactly as the manager runs the unit.
-    const stop = await runUnit(request, web);
-    try {
-      expect(await ask(web, { Host: `notes.${machineHost}` })).toEqual({
-        status: 200,
-        body: "fixture module",
-      });
-      expect(
-        await ask(web, { Host: `notes.${machineHost}`, Origin: origin }),
-      ).toEqual({ status: 200, body: "fixture module" });
-      const wrong = await ask(web, { Host: "other.example.test" });
-      expect(wrong.status).toBe(403);
-      expect(wrong.body).toContain("Blocked request");
-      expect((await ask(web, { Host: `127.0.0.1:${web}` })).status).toBe(403);
-      expect(
-        (
-          await ask(web, {
-            Host: `notes.${machineHost}`,
-            Origin: "https://other.example.test",
-          })
-        ).status,
-      ).toBe(403);
-    } finally {
-      await stop();
-    }
-    await run("stop", "gamma/notes");
-    await rm(parent, { recursive: true, force: true });
-  },
-  60_000,
-);
-
-posixTest(
-  "the module's preparation reaches the network through the Environment's proxy and certificates, the started application keeps exactly its closed environment, and without them the preparation gets nothing of it (#479)",
-  async () => {
-    const network = {
-      https_proxy: "http://proxy.example.test:3128",
-      HTTPS_PROXY: "http://proxy.example.test:3128",
-      no_proxy: "localhost,127.0.0.1",
-      SSL_CERT_FILE: "/etc/ssl/certs/fixture-proxy.pem",
-      NODE_EXTRA_CA_CERTS: "/etc/ssl/certs/fixture-proxy.pem",
-    };
-    for (const given of [network, undefined]) {
-      const parent = await realpath(await mkdtemp(join(root, "network-")));
-      const { folder, home } = await fixtureFolder(parent, "hosted");
-      const { organization, app, web, api } = await notesModule(folder, home, {
-        two: true,
-      });
-      // The declared check is part of the preparation: it records the
-      // environment it ran with.
-      const seen = join(parent, "check-environment.json");
-      await writeFile(
-        join(app, "check.ts"),
-        `await Bun.write(${JSON.stringify(seen)}, JSON.stringify(process.env));\n`,
-      );
-      const manager = createFakeServiceManager({
-        runtimeDirectory: join(parent, "runtime"),
-        managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin"],
-      });
-      await mkdir(manager.runtimeDirectory);
-      const host: ModuleHost = {
-        ...linuxHost(manager, home, [web, api], binary),
-        ...(given === undefined ? {} : { network: given }),
-      };
-      const { result } = await runModuleCommand(
-        ["module", "start", "gamma/notes", "--folder", folder, "--json"],
-        cliContext(home),
-        host,
-      );
-      expect(result).toMatchObject({ outcome: "started", healthy: true });
-      const check = JSON.parse(await readFile(seen, "utf8")) as Record<
-        string,
-        string
-      >;
-      for (const [name, value] of Object.entries(network))
-        expect(check[name]).toBe(given === undefined ? undefined : value);
-      // The started application: exactly F26's environment, with or without.
-      expect(readable(unitRequest(manager).environment)).toEqual(
-        expectedEnvironment({
-          home,
-          path: "/usr/bin:/bin",
-          organization,
-          app,
-          web,
-          api,
-          hosted: true,
-        }),
-      );
+test("hosted (user manager): the unit carries the replaced Launchpad's runtime environment exactly, the entrypoint alone gets the external origin, and the application accepts its own hostname and refuses any other", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "hosted-")));
+  const { folder, home } = await fixtureFolder(parent, "hosted");
+  const { organization, app, web, api } = await notesModule(folder, home, {
+    two: true,
+  });
+  const manager = createFakeServiceManager({
+    runtimeDirectory: join(parent, "runtime"),
+    managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin", ...ambient],
+  });
+  await mkdir(manager.runtimeDirectory);
+  const host = linuxHost(manager, home, [web, api], binary);
+  const run = async (...args: string[]) =>
+    (
       await runModuleCommand(
-        ["module", "stop", "gamma/notes", "--folder", folder, "--json"],
+        ["module", ...args, "--folder", folder, "--json"],
         cliContext(home),
         host,
-      );
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-  60_000,
-);
-
-posixTest(
-  "session runner: the application process itself receives the environment on a hosted Folder, and answers its own hostname only",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "session-")));
-    const { folder, home } = await fixtureFolder(parent, "hosted");
-    const { organization, app, web } = await notesModule(folder, home);
-    const launches: Record<string, string>[] = [];
-    const host: ModuleHost = {
-      platform: "darwin",
+      )
+    ).result;
+  expect(await run("start", "gamma/notes")).toMatchObject({
+    outcome: "started",
+    healthy: true,
+    runtime: { url: `${origin}/` },
+  });
+  const request = unitRequest(manager);
+  expect(readable(request.environment)).toEqual(
+    expectedEnvironment({
       home,
       path: "/usr/bin:/bin",
-      runtimeDirectory: undefined,
-      platformExecutable: binary,
-      bunExecutable: process.execPath,
-      runnerKind: async () => "session",
-      createRunner: () => {
-        const runner = createSessionRunner(binary);
-        const recording: ApplicationRunner = {
-          ...runner,
-          start: (request) => {
-            launches.push({ ...request.launch.env });
-            return runner.start(request);
-          },
-        };
-        return recording;
-      },
-      readJournal: async () => {
-        throw new Error("A session app has no journal");
-      },
-    };
-    const operations = createModuleOperations({
-      folder,
-      owner: "launchpad",
-      host,
+      organization,
+      app,
+      web,
+      api,
+      hosted: true,
+    }),
+  );
+  // The origin is exactly `runtime.url` without its slash.
+  expect(request.environment.LAZURIO_RUNTIME_EXTERNAL_ORIGIN).toBe(
+    new URL(`${origin}/`).origin,
+  );
+  // Every ambient name the manager holds is unset unless declared.
+  for (const name of [
+    "HOST",
+    "PORT",
+    "LAZURIO_RUNTIME_LISTENER_STALE_PORT",
+    "SSH_AUTH_SOCK",
+  ])
+    expect(request.unset).toContain(name);
+  // The application, run exactly as the manager runs the unit.
+  const stop = await runUnit(request, web);
+  try {
+    expect(await ask(web, { Host: `notes.${machineHost}` })).toEqual({
+      status: 200,
+      body: "fixture module",
     });
-    try {
-      expect(await operations.start("gamma/notes")).toMatchObject({
-        outcome: "started",
-        runner: "session",
-      });
-      let status = await operations.status("gamma/notes");
-      for (
-        let attempt = 0;
-        attempt < 50 && !(status.kind === "module" && status.healthy);
-        attempt++
-      ) {
-        await Bun.sleep(100);
-        status = await operations.status("gamma/notes");
-      }
-      expect(status).toMatchObject({
-        healthy: true,
-        runtime: { url: `${origin}/` },
-      });
-      const expected = expectedEnvironment({
-        home,
-        path: "/usr/bin:/bin",
-        organization,
-        app,
-        web,
-        hosted: true,
-      });
-      expect(launches.map(readable)).toEqual([expected]);
-      // What the process holds: every variable of the launch with its value
-      // (Bun's `run` prepends the package's .bin directories to PATH and adds
-      // its own npm_* names), and none of the ambient names.
-      const response = await fetch(`http://127.0.0.1:${web}/env`, {
-        headers: { Host: `notes.${machineHost}` },
-      });
-      expect(response.status).toBe(200);
-      const received = (await response.json()) as Record<string, string>;
-      const launch = launches[0] as Record<string, string>;
-      for (const [name, value] of Object.entries(launch))
-        if (name !== "PATH") expect(received[name], name).toBe(value);
-      expect(received.PATH?.endsWith(launch.PATH as string)).toBe(true);
-      for (const name of ["HOST", "PORT", "SSH_AUTH_SOCK"])
-        expect(Object.hasOwn(received, name), name).toBe(false);
-      const runtimeNames = (environment: Record<string, string>) =>
-        Object.keys(environment)
-          .filter((name) => name.startsWith("LAZURIO_RUNTIME_"))
-          .sort();
-      expect(runtimeNames(received)).toEqual(runtimeNames(launch));
-      expect((await ask(web, { Host: `notes.${machineHost}` })).status).toBe(
-        200,
-      );
-      expect((await ask(web, { Host: "other.example.test" })).status).toBe(403);
-    } finally {
-      expect(await operations.close()).toEqual({ kind: "closed" });
-    }
-    await rm(parent, { recursive: true, force: true });
-  },
-  60_000,
-);
+    expect(
+      await ask(web, { Host: `notes.${machineHost}`, Origin: origin }),
+    ).toEqual({ status: 200, body: "fixture module" });
+    const wrong = await ask(web, { Host: "other.example.test" });
+    expect(wrong.status).toBe(403);
+    expect(wrong.body).toContain("Blocked request");
+    expect((await ask(web, { Host: `127.0.0.1:${web}` })).status).toBe(403);
+    expect(
+      (
+        await ask(web, {
+          Host: `notes.${machineHost}`,
+          Origin: "https://other.example.test",
+        })
+      ).status,
+    ).toBe(403);
+  } finally {
+    await stop();
+  }
+  await run("stop", "gamma/notes");
+  await rm(parent, { recursive: true, force: true });
+}, 60_000);
 
-posixTest(
-  "workstation: no external origin anywhere; the application answers loopback and refuses the hosted name",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "local-")));
-    const { folder, home } = await fixtureFolder(parent, "local");
+test("the module's preparation reaches the network through the Environment's proxy and certificates, the started application keeps exactly its closed environment, and without them the preparation gets nothing of it (#479)", async () => {
+  const network = {
+    https_proxy: "http://proxy.example.test:3128",
+    HTTPS_PROXY: "http://proxy.example.test:3128",
+    no_proxy: "localhost,127.0.0.1",
+    SSL_CERT_FILE: "/etc/ssl/certs/fixture-proxy.pem",
+    NODE_EXTRA_CA_CERTS: "/etc/ssl/certs/fixture-proxy.pem",
+  };
+  for (const given of [network, undefined]) {
+    const parent = await realpath(await mkdtemp(join(root, "network-")));
+    const { folder, home } = await fixtureFolder(parent, "hosted");
     const { organization, app, web, api } = await notesModule(folder, home, {
       two: true,
     });
-    const manager = createFakeServiceManager({
-      runtimeDirectory: join(parent, "runtime"),
-      managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin", ...ambient],
-    });
-    await mkdir(manager.runtimeDirectory);
-    const host = linuxHost(manager, home, [web, api], binary);
-    expect(
-      (
-        await runModuleCommand(
-          ["module", "start", "gamma/notes", "--folder", folder, "--json"],
-          cliContext(home),
-          host,
-        )
-      ).result,
-    ).toMatchObject({
-      outcome: "started",
-      runtime: { url: `http://127.0.0.1:${web}/` },
-    });
-    const request = unitRequest(manager);
-    expect(readable(request.environment)).toEqual(
-      expectedEnvironment({
-        home,
-        path: "/usr/bin:/bin",
-        organization,
-        app,
-        web,
-        api,
-        hosted: false,
-      }),
+    // The declared check is part of the preparation: it records the
+    // environment it ran with.
+    const seen = join(parent, "check-environment.json");
+    await writeFile(
+      join(app, "check.ts"),
+      `await Bun.write(${JSON.stringify(seen)}, JSON.stringify(process.env));\n`,
     );
-    const stop = await runUnit(request, web);
-    try {
-      expect((await ask(web, { Host: `127.0.0.1:${web}` })).status).toBe(200);
-      expect((await ask(web, { Host: `notes.${machineHost}` })).status).toBe(
-        403,
-      );
-    } finally {
-      await stop();
-    }
-    await rm(parent, { recursive: true, force: true });
-  },
-  60_000,
-);
-
-posixTest(
-  "hosted: a non-default app and a Folder without a recorded entry get no origin; a Folder whose state cannot be read refuses the start",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "hosted-none-")));
-    const { folder, home } = await fixtureFolder(parent, "hosted");
-    const { organization, module, web } = await notesModule(folder, home, {
-      admin: true,
-    });
     const manager = createFakeServiceManager({
       runtimeDirectory: join(parent, "runtime"),
+      managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin"],
     });
     await mkdir(manager.runtimeDirectory);
-    const host = linuxHost(manager, home, web, binary);
-    const run = async (...args: string[]) =>
-      (
-        await runModuleCommand(
-          ["module", ...args, "--folder", folder, "--json"],
-          cliContext(home),
-          host,
-        )
-      ).result;
-    // The gateway serves the module's hostname for its default app only.
-    expect(
-      await run("start", "gamma/notes", "--app", "admin/package.json"),
-    ).toMatchObject({
-      outcome: "started",
-      runtime: null,
-      runtimeReason: "hosted-app-not-default",
-    });
+    const host: ModuleHost = {
+      ...linuxHost(manager, home, [web, api], binary),
+      ...(given === undefined ? {} : { network: given }),
+    };
+    const { result } = await runModuleCommand(
+      ["module", "start", "gamma/notes", "--folder", folder, "--json"],
+      cliContext(home),
+      host,
+    );
+    expect(result).toMatchObject({ outcome: "started", healthy: true });
+    const check = JSON.parse(await readFile(seen, "utf8")) as Record<
+      string,
+      string
+    >;
+    for (const [name, value] of Object.entries(network))
+      expect(check[name]).toBe(given === undefined ? undefined : value);
+    // The started application: exactly F26's environment, with or without.
     expect(readable(unitRequest(manager).environment)).toEqual(
       expectedEnvironment({
         home,
         path: "/usr/bin:/bin",
         organization,
-        app: join(module, "admin"),
-        web,
-        hosted: false,
-        id: "notes-admin",
-      }),
-    );
-    await run("stop", "gamma/notes", "--app", "admin/package.json");
-    // A Folder whose state cannot be read is not taken for a workstation:
-    // nothing starts.
-    const preferences = join(folder, ".lazurio", "preferences.json");
-    const recorded = await readFile(preferences, "utf8");
-    await writeFile(preferences, "{ not json");
-    const before = manager.commands("systemd-run").length;
-    expect(await run("start", "gamma/notes")).toMatchObject({
-      kind: "blocked",
-      operation: "start",
-      reason: "folder-state-unreadable",
-    });
-    expect(manager.commands("systemd-run")).toHaveLength(before);
-    await writeFile(preferences, recorded);
-    await rm(parent, { recursive: true, force: true });
-  },
-  60_000,
-);
-
-posixTest(
-  "hosted: an application an older release started keeps its environment until it is stopped; the next start carries the origin",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "hosted-older-")));
-    const { folder, home } = await fixtureFolder(parent, "hosted");
-    const { organization, module, app, web } = await notesModule(folder, home);
-    const manager = createFakeServiceManager({
-      runtimeDirectory: join(parent, "runtime"),
-    });
-    await mkdir(manager.runtimeDirectory);
-    const host = linuxHost(manager, home, web, binary);
-    const run = async (...args: string[]) =>
-      (
-        await runModuleCommand(
-          ["module", ...args, "--folder", folder, "--json"],
-          cliContext(home),
-          host,
-        )
-      ).result;
-    // The unit exactly as the previous release defined it: HOME, PATH and the
-    // keyed entrypoint host and port, from the same declaration.
-    const plan = await readModuleApplication(module, "app/package.json");
-    if (plan.kind !== "declared-runtime-plan") throw new Error("Fixture plan");
-    const older = {
-      HOME: home,
-      PATH: "/usr/bin:/bin",
-      LAZURIO_RUNTIME_LISTENER_WEB_HOST: "127.0.0.1",
-      LAZURIO_RUNTIME_LISTENER_WEB_PORT: String(web),
-    };
-    const runner = host.createRunner("systemd-user", organization);
-    expect(
-      await runner.start({
-        application: {
-          company: "gamma",
-          module: "notes",
-          package: "app/package.json",
-        },
-        launch: {
-          executable: process.execPath,
-          cwd: app,
-          args: ["--no-env-file", "run", "dev"],
-          env: older,
-        },
-        declarationDigest: plan.declarationDigest,
-        ports: [web],
-      }),
-    ).toEqual({ kind: "started" });
-    // Recognized as this application's unit, not foreign: its status is read
-    // and a start finds it running and starts nothing.
-    expect(await run("status", "gamma/notes")).toMatchObject({
-      state: "running",
-      healthy: true,
-    });
-    expect(await run("start", "gamma/notes")).toMatchObject({
-      outcome: "already-managed",
-    });
-    expect(unitRequest(manager)).toMatchObject({
-      count: 1,
-      environment: older,
-    });
-    // Stop, then start: the new unit carries the whole environment.
-    expect(await run("stop", "gamma/notes")).toMatchObject({
-      outcome: "group-stopped",
-    });
-    expect(await run("start", "gamma/notes")).toMatchObject({
-      outcome: "started",
-    });
-    const renewed = unitRequest(manager);
-    expect(renewed.count).toBe(2);
-    expect(readable(renewed.environment)).toEqual(
-      expectedEnvironment({
-        home,
-        path: "/usr/bin:/bin",
-        organization,
         app,
         web,
+        api,
         hosted: true,
       }),
     );
-    await run("stop", "gamma/notes");
+    await runModuleCommand(
+      ["module", "stop", "gamma/notes", "--folder", folder, "--json"],
+      cliContext(home),
+      host,
+    );
     await rm(parent, { recursive: true, force: true });
-  },
-  60_000,
-);
+  }
+}, 60_000);
+
+test("session runner: the application process itself receives the environment on a hosted Folder, and answers its own hostname only", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "session-")));
+  const { folder, home } = await fixtureFolder(parent, "hosted");
+  const { organization, app, web } = await notesModule(folder, home);
+  const launches: Record<string, string>[] = [];
+  const host: ModuleHost = {
+    platform: "darwin",
+    home,
+    path: "/usr/bin:/bin",
+    runtimeDirectory: undefined,
+    platformExecutable: binary,
+    bunExecutable: process.execPath,
+    runnerKind: async () => "session",
+    createRunner: () => {
+      const runner = createSessionRunner(binary);
+      const recording: ApplicationRunner = {
+        ...runner,
+        start: (request) => {
+          launches.push({ ...request.launch.env });
+          return runner.start(request);
+        },
+      };
+      return recording;
+    },
+    readJournal: async () => {
+      throw new Error("A session app has no journal");
+    },
+  };
+  const operations = createModuleOperations({
+    folder,
+    owner: "launchpad",
+    host,
+  });
+  try {
+    expect(await operations.start("gamma/notes")).toMatchObject({
+      outcome: "started",
+      runner: "session",
+    });
+    let status = await operations.status("gamma/notes");
+    for (
+      let attempt = 0;
+      attempt < 50 && !(status.kind === "module" && status.healthy);
+      attempt++
+    ) {
+      await Bun.sleep(100);
+      status = await operations.status("gamma/notes");
+    }
+    expect(status).toMatchObject({
+      healthy: true,
+      runtime: { url: `${origin}/` },
+    });
+    const expected = expectedEnvironment({
+      home,
+      path: "/usr/bin:/bin",
+      organization,
+      app,
+      web,
+      hosted: true,
+    });
+    expect(launches.map(readable)).toEqual([expected]);
+    // What the process holds: every variable of the launch with its value
+    // (Bun's `run` prepends the package's .bin directories to PATH and adds
+    // its own npm_* names), and none of the ambient names.
+    const response = await fetch(`http://127.0.0.1:${web}/env`, {
+      headers: { Host: `notes.${machineHost}` },
+    });
+    expect(response.status).toBe(200);
+    const received = (await response.json()) as Record<string, string>;
+    const launch = launches[0] as Record<string, string>;
+    for (const [name, value] of Object.entries(launch))
+      if (name !== "PATH") expect(received[name], name).toBe(value);
+    expect(received.PATH?.endsWith(launch.PATH as string)).toBe(true);
+    for (const name of ["HOST", "PORT", "SSH_AUTH_SOCK"])
+      expect(Object.hasOwn(received, name), name).toBe(false);
+    const runtimeNames = (environment: Record<string, string>) =>
+      Object.keys(environment)
+        .filter((name) => name.startsWith("LAZURIO_RUNTIME_"))
+        .sort();
+    expect(runtimeNames(received)).toEqual(runtimeNames(launch));
+    expect((await ask(web, { Host: `notes.${machineHost}` })).status).toBe(200);
+    expect((await ask(web, { Host: "other.example.test" })).status).toBe(403);
+  } finally {
+    expect(await operations.close()).toEqual({ kind: "closed" });
+  }
+  await rm(parent, { recursive: true, force: true });
+}, 60_000);
+
+test("workstation: no external origin anywhere; the application answers loopback and refuses the hosted name", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "local-")));
+  const { folder, home } = await fixtureFolder(parent, "local");
+  const { organization, app, web, api } = await notesModule(folder, home, {
+    two: true,
+  });
+  const manager = createFakeServiceManager({
+    runtimeDirectory: join(parent, "runtime"),
+    managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin", ...ambient],
+  });
+  await mkdir(manager.runtimeDirectory);
+  const host = linuxHost(manager, home, [web, api], binary);
+  expect(
+    (
+      await runModuleCommand(
+        ["module", "start", "gamma/notes", "--folder", folder, "--json"],
+        cliContext(home),
+        host,
+      )
+    ).result,
+  ).toMatchObject({
+    outcome: "started",
+    runtime: { url: `http://127.0.0.1:${web}/` },
+  });
+  const request = unitRequest(manager);
+  expect(readable(request.environment)).toEqual(
+    expectedEnvironment({
+      home,
+      path: "/usr/bin:/bin",
+      organization,
+      app,
+      web,
+      api,
+      hosted: false,
+    }),
+  );
+  const stop = await runUnit(request, web);
+  try {
+    expect((await ask(web, { Host: `127.0.0.1:${web}` })).status).toBe(200);
+    expect((await ask(web, { Host: `notes.${machineHost}` })).status).toBe(403);
+  } finally {
+    await stop();
+  }
+  await rm(parent, { recursive: true, force: true });
+}, 60_000);
+
+test("hosted: a non-default app and a Folder without a recorded entry get no origin; a Folder whose state cannot be read refuses the start", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "hosted-none-")));
+  const { folder, home } = await fixtureFolder(parent, "hosted");
+  const { organization, module, web } = await notesModule(folder, home, {
+    admin: true,
+  });
+  const manager = createFakeServiceManager({
+    runtimeDirectory: join(parent, "runtime"),
+  });
+  await mkdir(manager.runtimeDirectory);
+  const host = linuxHost(manager, home, web, binary);
+  const run = async (...args: string[]) =>
+    (
+      await runModuleCommand(
+        ["module", ...args, "--folder", folder, "--json"],
+        cliContext(home),
+        host,
+      )
+    ).result;
+  // The gateway serves the module's hostname for its default app only.
+  expect(
+    await run("start", "gamma/notes", "--app", "admin/package.json"),
+  ).toMatchObject({
+    outcome: "started",
+    runtime: null,
+    runtimeReason: "hosted-app-not-default",
+  });
+  expect(readable(unitRequest(manager).environment)).toEqual(
+    expectedEnvironment({
+      home,
+      path: "/usr/bin:/bin",
+      organization,
+      app: join(module, "admin"),
+      web,
+      hosted: false,
+      id: "notes-admin",
+    }),
+  );
+  await run("stop", "gamma/notes", "--app", "admin/package.json");
+  // A Folder whose state cannot be read is not taken for a workstation:
+  // nothing starts.
+  const preferences = join(folder, ".lazurio", "preferences.json");
+  const recorded = await readFile(preferences, "utf8");
+  await writeFile(preferences, "{ not json");
+  const before = manager.commands("systemd-run").length;
+  expect(await run("start", "gamma/notes")).toMatchObject({
+    kind: "blocked",
+    operation: "start",
+    reason: "folder-state-unreadable",
+  });
+  expect(manager.commands("systemd-run")).toHaveLength(before);
+  await writeFile(preferences, recorded);
+  await rm(parent, { recursive: true, force: true });
+}, 60_000);
+
+test("hosted: an application an older release started keeps its environment until it is stopped; the next start carries the origin", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "hosted-older-")));
+  const { folder, home } = await fixtureFolder(parent, "hosted");
+  const { organization, module, app, web } = await notesModule(folder, home);
+  const manager = createFakeServiceManager({
+    runtimeDirectory: join(parent, "runtime"),
+  });
+  await mkdir(manager.runtimeDirectory);
+  const host = linuxHost(manager, home, web, binary);
+  const run = async (...args: string[]) =>
+    (
+      await runModuleCommand(
+        ["module", ...args, "--folder", folder, "--json"],
+        cliContext(home),
+        host,
+      )
+    ).result;
+  // The unit exactly as the previous release defined it: HOME, PATH and the
+  // keyed entrypoint host and port, from the same declaration.
+  const plan = await readModuleApplication(module, "app/package.json");
+  if (plan.kind !== "declared-runtime-plan") throw new Error("Fixture plan");
+  const older = {
+    HOME: home,
+    PATH: "/usr/bin:/bin",
+    LAZURIO_RUNTIME_LISTENER_WEB_HOST: "127.0.0.1",
+    LAZURIO_RUNTIME_LISTENER_WEB_PORT: String(web),
+  };
+  const runner = host.createRunner("systemd-user", organization);
+  expect(
+    await runner.start({
+      application: {
+        company: "gamma",
+        module: "notes",
+        package: "app/package.json",
+      },
+      launch: {
+        executable: process.execPath,
+        cwd: app,
+        args: ["--no-env-file", "run", "dev"],
+        env: older,
+      },
+      declarationDigest: plan.declarationDigest,
+      ports: [web],
+    }),
+  ).toEqual({ kind: "started" });
+  // Recognized as this application's unit, not foreign: its status is read
+  // and a start finds it running and starts nothing.
+  expect(await run("status", "gamma/notes")).toMatchObject({
+    state: "running",
+    healthy: true,
+  });
+  expect(await run("start", "gamma/notes")).toMatchObject({
+    outcome: "already-managed",
+  });
+  expect(unitRequest(manager)).toMatchObject({
+    count: 1,
+    environment: older,
+  });
+  // Stop, then start: the new unit carries the whole environment.
+  expect(await run("stop", "gamma/notes")).toMatchObject({
+    outcome: "group-stopped",
+  });
+  expect(await run("start", "gamma/notes")).toMatchObject({
+    outcome: "started",
+  });
+  const renewed = unitRequest(manager);
+  expect(renewed.count).toBe(2);
+  expect(readable(renewed.environment)).toEqual(
+    expectedEnvironment({
+      home,
+      path: "/usr/bin:/bin",
+      organization,
+      app,
+      web,
+      hosted: true,
+    }),
+  );
+  await run("stop", "gamma/notes");
+  await rm(parent, { recursive: true, force: true });
+}, 60_000);
 
 // A budgeting module `budgets` that prices through the price-list module
 // `prices` beside it (root decision 0176, addendum of 2026-10-10; F26
@@ -935,388 +904,274 @@ async function call(port: number) {
   };
 }
 
-posixTest(
-  "a declared sibling: the started application calls it at the loopback origin it is given, writes included, while the sibling runs; stopped, the call is refused; a moved lease reaches the caller at its next start",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "sibling-")));
-    const { folder, home } = await fixtureFolder(parent, "hosted");
-    const { organization, budgets, prices, notes } = await siblingModules(
-      folder,
-      home,
-    );
-    const launches: { module: string; env: Record<string, string> }[] = [];
-    const host: ModuleHost = {
-      platform: "darwin",
-      home,
-      path: "/usr/bin:/bin",
-      runtimeDirectory: undefined,
-      platformExecutable: binary,
-      bunExecutable: process.execPath,
-      runnerKind: async () => "session",
-      createRunner: () => {
-        const runner = createSessionRunner(binary);
-        return {
-          ...runner,
-          start: (request) => {
-            launches.push({
-              module: request.application.module,
-              env: { ...request.launch.env },
-            });
-            return runner.start(request);
-          },
-        };
-      },
-      readJournal: async () => {
-        throw new Error("A session app has no journal");
-      },
-    };
-    const operations = createModuleOperations({
-      folder,
-      owner: "launchpad",
-      host,
-    });
-    const launched = (module: string) =>
-      launches.filter((item) => item.module === module).at(-1)?.env as Record<
-        string,
-        string
-      >;
-    try {
-      expect(await operations.start("gamma/prices")).toMatchObject({
-        outcome: "started",
-      });
-      expect(await operations.start("gamma/budgets")).toMatchObject({
-        outcome: "started",
-      });
-      expect(await operations.start("gamma/notes")).toMatchObject({
-        outcome: "started",
-      });
-      // The caller gets the price list's loopback origin beside its own
-      // external origin; nothing else is a sibling. The undeclaring module
-      // and the price list itself get none.
-      const caller = launched("budgets");
-      expect(caller.LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN).toBe(
-        `http://127.0.0.1:${prices}`,
-      );
-      expect(siblingNames(caller)).toEqual([
-        "LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN",
-      ]);
-      expect(caller.LAZURIO_RUNTIME_EXTERNAL_ORIGIN).toBe(
-        `https://budgets.${machineHost}`,
-      );
-      expect(caller.COMPANYASCODE_ORGANIZATION_ROOT).toBe(organization);
-      expect(siblingNames(launched("notes"))).toEqual([]);
-      expect(siblingNames(launched("prices"))).toEqual([]);
-      for (const port of [prices, budgets, notes]) await answering(port);
-      // The process holds it as given.
-      const received = (await (
-        await fetch(`http://127.0.0.1:${budgets}/env`)
-      ).json()) as Record<string, string>;
-      expect(received.LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN).toBe(
-        `http://127.0.0.1:${prices}`,
-      );
-      // Read and write over loopback, the write admitted by the price
-      // list's own same-origin rule; a write with a browser's foreign origin
-      // stays refused there.
-      expect(await call(budgets)).toEqual({
-        status: 200,
-        body: { read: { price: 42 }, write: { written: { item: "wall" } } },
-      });
-      expect(
-        (
-          await fetch(`http://127.0.0.1:${prices}/learned`, {
-            method: "POST",
-            headers: {
-              origin: `https://budgets.${machineHost}`,
-              "content-type": "application/json",
-            },
-            body: "{}",
-          })
-        ).status,
-      ).toBe(403);
-      // Without the declaration there is no address to call.
-      expect(await call(notes)).toEqual({
-        status: 503,
-        body: "sibling-address-missing",
-      });
-      // The price list stopped: the caller keeps running and its call is
-      // refused at the same address; nothing starts the price list for it.
-      expect(await operations.stop("gamma/prices")).toMatchObject({
-        outcome: "group-stopped",
-      });
-      expect(await call(budgets)).toEqual({
-        status: 503,
-        body: "sibling-not-running",
-      });
-      expect(launches.filter((item) => item.module === "prices")).toHaveLength(
-        1,
-      );
-      // The price list's lease moves and it starts on the new port. The
-      // running caller keeps the address it was started with (F26 point 5),
-      // and a Start of a running app changes nothing.
-      const moved = await moveLease(
-        join(organization, "workspace", "prices"),
-        await freePort(),
-      );
-      expect(await operations.start("gamma/prices")).toMatchObject({
-        outcome: "started",
-      });
-      await answering(moved);
-      expect(await call(budgets)).toEqual({
-        status: 503,
-        body: "sibling-not-running",
-      });
-      expect(await operations.start("gamma/budgets")).toMatchObject({
-        outcome: "already-managed",
-      });
-      expect(launches.filter((item) => item.module === "budgets")).toHaveLength(
-        1,
-      );
-      // Stopped and started once, the caller gets the new address.
-      expect(await operations.stop("gamma/budgets")).toMatchObject({
-        outcome: "group-stopped",
-      });
-      expect(await operations.start("gamma/budgets")).toMatchObject({
-        outcome: "started",
-      });
-      expect(launched("budgets").LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN).toBe(
-        `http://127.0.0.1:${moved}`,
-      );
-      await answering(budgets);
-      expect(await call(budgets)).toEqual({
-        status: 200,
-        body: { read: { price: 42 }, write: { written: { item: "wall" } } },
-      });
-    } finally {
-      expect(await operations.close()).toEqual({ kind: "closed" });
-    }
-    await rm(parent, { recursive: true, force: true });
-  },
-  90_000,
-);
-
-posixTest(
-  "workstation (user manager): a declared sibling's address is given whether or not the sibling runs; a declared sibling that is not checked out refuses the start before any install (root decision 0176 point 4)",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "sibling-local-")));
-    const { folder, home } = await fixtureFolder(parent, "local");
-    const { organization, budgets, prices } = await siblingModules(
-      folder,
-      home,
-    );
-    const manager = createFakeServiceManager({
-      runtimeDirectory: join(parent, "runtime"),
-    });
-    await mkdir(manager.runtimeDirectory);
-    const host = linuxHost(manager, home, budgets, binary);
-    const run = async (...args: string[]) =>
-      (
-        await runModuleCommand(
-          ["module", ...args, "--folder", folder, "--json"],
-          cliContext(home),
-          host,
-        )
-      ).result;
-    // The price list has never been started: its address is its lease.
-    expect(await run("start", "gamma/budgets")).toMatchObject({
+test("a declared sibling: the started application calls it at the loopback origin it is given, writes included, while the sibling runs; stopped, the call is refused; a moved lease reaches the caller at its next start", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "sibling-")));
+  const { folder, home } = await fixtureFolder(parent, "hosted");
+  const { organization, budgets, prices, notes } = await siblingModules(
+    folder,
+    home,
+  );
+  const launches: { module: string; env: Record<string, string> }[] = [];
+  const host: ModuleHost = {
+    platform: "darwin",
+    home,
+    path: "/usr/bin:/bin",
+    runtimeDirectory: undefined,
+    platformExecutable: binary,
+    bunExecutable: process.execPath,
+    runnerKind: async () => "session",
+    createRunner: () => {
+      const runner = createSessionRunner(binary);
+      return {
+        ...runner,
+        start: (request) => {
+          launches.push({
+            module: request.application.module,
+            env: { ...request.launch.env },
+          });
+          return runner.start(request);
+        },
+      };
+    },
+    readJournal: async () => {
+      throw new Error("A session app has no journal");
+    },
+  };
+  const operations = createModuleOperations({
+    folder,
+    owner: "launchpad",
+    host,
+  });
+  const launched = (module: string) =>
+    launches.filter((item) => item.module === module).at(-1)?.env as Record<
+      string,
+      string
+    >;
+  try {
+    expect(await operations.start("gamma/prices")).toMatchObject({
       outcome: "started",
-      runtime: { url: `http://127.0.0.1:${budgets}/` },
     });
-    const first = unitRequest(manager).environment;
-    expect(first.LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN).toBe(
+    expect(await operations.start("gamma/budgets")).toMatchObject({
+      outcome: "started",
+    });
+    expect(await operations.start("gamma/notes")).toMatchObject({
+      outcome: "started",
+    });
+    // The caller gets the price list's loopback origin beside its own
+    // external origin; nothing else is a sibling. The undeclaring module
+    // and the price list itself get none.
+    const caller = launched("budgets");
+    expect(caller.LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN).toBe(
       `http://127.0.0.1:${prices}`,
     );
-    expect(first.LAZURIO_RUNTIME_EXTERNAL_ORIGIN).toBeUndefined();
-    expect(await run("stop", "gamma/budgets")).toMatchObject({
-      outcome: "group-stopped",
-    });
-    // The price list is not on this Environment any more: the caller is not
-    // startable. The start is refused by its slot, before the install (its
-    // dependencies, removed here, stay absent) and without a unit.
-    await rm(join(organization, "workspace", "prices"), {
-      recursive: true,
-      force: true,
-    });
-    const dependencies = join(
-      organization,
-      "workspace/budgets/app/node_modules",
+    expect(siblingNames(caller)).toEqual([
+      "LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN",
+    ]);
+    expect(caller.LAZURIO_RUNTIME_EXTERNAL_ORIGIN).toBe(
+      `https://budgets.${machineHost}`,
     );
-    const installed = join(dependencies, "fixture-dependency/package.json");
-    expect(await Bun.file(installed).exists()).toBe(true);
-    await rm(dependencies, { recursive: true, force: true });
-    const units = manager.commands("systemd-run").length;
-    expect(await run("start", "gamma/budgets")).toEqual({
-      kind: "blocked",
-      operation: "start",
-      reason: "required-slot-missing",
-      organization: "gamma",
-      module: "budgets",
-      app: "app/package.json",
-      file: "workspace/prices",
+    expect(caller.COMPANYASCODE_ORGANIZATION_ROOT).toBe(organization);
+    expect(siblingNames(launched("notes"))).toEqual([]);
+    expect(siblingNames(launched("prices"))).toEqual([]);
+    for (const port of [prices, budgets, notes]) await answering(port);
+    // The process holds it as given.
+    const received = (await (
+      await fetch(`http://127.0.0.1:${budgets}/env`)
+    ).json()) as Record<string, string>;
+    expect(received.LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN).toBe(
+      `http://127.0.0.1:${prices}`,
+    );
+    // Read and write over loopback, the write admitted by the price
+    // list's own same-origin rule; a write with a browser's foreign origin
+    // stays refused there.
+    expect(await call(budgets)).toEqual({
+      status: 200,
+      body: { read: { price: 42 }, write: { written: { item: "wall" } } },
     });
-    expect(manager.commands("systemd-run")).toHaveLength(units);
-    expect(await Bun.file(installed).exists()).toBe(false);
     expect(
       (
-        await runModuleCommand(
-          ["module", "start", "gamma/budgets", "--folder", folder],
-          cliContext(home),
-          host,
-        )
-      ).text,
-    ).toContain("required-slot-missing (workspace/prices)");
-    await rm(parent, { recursive: true, force: true });
-  },
-  60_000,
-);
-
-posixTest(
-  "a module provides its own data mount before its start: refused with the slot while GitHub denies it, prepared and started on its declared branch once readable (launchpad-parity B7)",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "data-mount-")));
-    const { folder, home } = await fixtureFolder(parent, "local");
-    const world = await createWorld();
-    try {
-      const organization = await writeOrganization(folder, "example-org", {
-        slug: "example-org",
-        state: "current",
-        modules: [{ id: "orders" }],
-        slots: [
-          {
-            path: "workspace/orders/db",
-            slug: "orders-data",
-            materialization: "repository_db_mount",
-            git: {
-              url: "git@github.com:example-org/orders-data.git",
-              branch: "v3",
-            },
+        await fetch(`http://127.0.0.1:${prices}/learned`, {
+          method: "POST",
+          headers: {
+            origin: `https://budgets.${machineHost}`,
+            "content-type": "application/json",
           },
-        ],
-      });
-      const module = join(organization, "workspace", "orders");
-      await runnableModule(module, home);
-      const port = await moveLease(module, await freePort());
-      await remoteRepository(
-        world,
-        "example-org/orders-data",
-        (directory) => writeFile(join(directory, "README.md"), "orders data"),
-        "v3",
-      );
-      const manager = createFakeServiceManager({
-        runtimeDirectory: join(parent, "runtime"),
-      });
-      await mkdir(manager.runtimeDirectory);
-      const hostWith = (
-        repositories: Parameters<typeof stubGitHub>[1],
-      ): ModuleHost => ({
-        ...linuxHost(manager, home, port, binary),
-        dataMounts: {
-          github: stubGitHub(world, repositories).github,
-          git: processContentGit({
-            path: Bun.env.PATH,
-            home: world.home,
-            platform: process.platform,
-            run: runTool,
-            env: world.gitEnv,
-          }),
-          lockDirectory: world.lockDirectory,
-        },
-      });
-      const run = async (host: ModuleHost, ...args: string[]) =>
-        (
-          await runModuleCommand(
-            ["module", ...args, "--folder", folder, "--json"],
-            cliContext(home),
-            host,
-          )
-        ).result;
-      const denied = hostWith({});
-      const refused = {
-        kind: "blocked",
-        reason: "data-mount-denied",
-        organization: "example-org",
-        module: "orders",
-        app: "app/package.json",
-        file: "workspace/orders/db",
-      } as const;
-      const units = manager.commands("systemd-run").length;
-      expect(await run(denied, "start", "example-org/orders")).toEqual({
-        ...refused,
-        operation: "start",
-      });
-      expect(await run(denied, "prepare", "example-org/orders")).toEqual({
-        ...refused,
-        operation: "prepare",
-      });
-      expect(manager.commands("systemd-run")).toHaveLength(units);
-      expect(
-        (
-          await runModuleCommand(
-            ["module", "start", "example-org/orders", "--folder", folder],
-            cliContext(home),
-            denied,
-          )
-        ).text,
-      ).toContain("data-mount-denied (workspace/orders/db)");
-      const db = join(module, "db");
-      expect(await Bun.file(join(db, "README.md")).exists()).toBe(false);
-      // Readable now: the start clones it on `v3` and starts the app.
-      const readable = hostWith({
-        repositories: { "example-org/orders-data": {} },
-      });
-      expect(await run(readable, "start", "example-org/orders")).toMatchObject({
-        outcome: "started",
-      });
-      expect(await readFile(join(db, "README.md"), "utf8")).toBe("orders data");
-      expect(await readFile(join(db, ".git", "HEAD"), "utf8")).toBe(
-        "ref: refs/heads/v3\n",
-      );
-      expect(await run(readable, "stop", "example-org/orders")).toMatchObject({
-        outcome: "group-stopped",
-      });
-    } finally {
-      await world.close();
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-  60_000,
-);
-
-posixTest(
-  "an app that declares organization_files gets the root's committed copy of exactly those files and revision.json in LAZURIO_ORGANIZATION_FILES_DIR, never the checkout, made again at every start (H20)",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(root, "orgfiles-")));
-    const { folder, home } = await fixtureFolder(parent, "local");
-    const { organization, web } = await notesModule(folder, home, {
-      organizationFiles: ["modules.manifest.json", "lazurio.organization.json"],
+          body: "{}",
+        })
+      ).status,
+    ).toBe(403);
+    // Without the declaration there is no address to call.
+    expect(await call(notes)).toEqual({
+      status: 503,
+      body: "sibling-address-missing",
     });
-    // The root as a Git checkout with its GitHub remote; `.env` is committed
-    // too and never reaches the copy.
-    await writeFile(join(organization, ".env"), "SECRET=1\n");
-    const git = (...args: string[]) => {
-      const result = Bun.spawnSync(["git", ...args], {
-        cwd: organization,
-        env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home },
-      });
-      if (result.exitCode !== 0) throw new Error(result.stderr.toString());
-      return result.stdout.toString().trim();
-    };
-    git("init", "-q", "-b", "main");
-    git("config", "user.email", "fixture@example.test");
-    git("config", "user.name", "fixture");
-    git("remote", "add", "origin", "git@github.com:gamma/gamma-root.git");
-    const commitRoot = () => {
-      git("add", "lazurio.organization.json", "modules.manifest.json", ".env");
-      git("commit", "-q", "-m", "root");
-      return git("rev-parse", "HEAD");
-    };
-    const first = commitRoot();
+    // The price list stopped: the caller keeps running and its call is
+    // refused at the same address; nothing starts the price list for it.
+    expect(await operations.stop("gamma/prices")).toMatchObject({
+      outcome: "group-stopped",
+    });
+    expect(await call(budgets)).toEqual({
+      status: 503,
+      body: "sibling-not-running",
+    });
+    expect(launches.filter((item) => item.module === "prices")).toHaveLength(1);
+    // The price list's lease moves and it starts on the new port. The
+    // running caller keeps the address it was started with (F26 point 5),
+    // and a Start of a running app changes nothing.
+    const moved = await moveLease(
+      join(organization, "workspace", "prices"),
+      await freePort(),
+    );
+    expect(await operations.start("gamma/prices")).toMatchObject({
+      outcome: "started",
+    });
+    await answering(moved);
+    expect(await call(budgets)).toEqual({
+      status: 503,
+      body: "sibling-not-running",
+    });
+    expect(await operations.start("gamma/budgets")).toMatchObject({
+      outcome: "already-managed",
+    });
+    expect(launches.filter((item) => item.module === "budgets")).toHaveLength(
+      1,
+    );
+    // Stopped and started once, the caller gets the new address.
+    expect(await operations.stop("gamma/budgets")).toMatchObject({
+      outcome: "group-stopped",
+    });
+    expect(await operations.start("gamma/budgets")).toMatchObject({
+      outcome: "started",
+    });
+    expect(launched("budgets").LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN).toBe(
+      `http://127.0.0.1:${moved}`,
+    );
+    await answering(budgets);
+    expect(await call(budgets)).toEqual({
+      status: 200,
+      body: { read: { price: 42 }, write: { written: { item: "wall" } } },
+    });
+  } finally {
+    expect(await operations.close()).toEqual({ kind: "closed" });
+  }
+  await rm(parent, { recursive: true, force: true });
+}, 90_000);
+
+test("workstation (user manager): a declared sibling's address is given whether or not the sibling runs; a declared sibling that is not checked out refuses the start before any install (root decision 0176 point 4)", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "sibling-local-")));
+  const { folder, home } = await fixtureFolder(parent, "local");
+  const { organization, budgets, prices } = await siblingModules(folder, home);
+  const manager = createFakeServiceManager({
+    runtimeDirectory: join(parent, "runtime"),
+  });
+  await mkdir(manager.runtimeDirectory);
+  const host = linuxHost(manager, home, budgets, binary);
+  const run = async (...args: string[]) =>
+    (
+      await runModuleCommand(
+        ["module", ...args, "--folder", folder, "--json"],
+        cliContext(home),
+        host,
+      )
+    ).result;
+  // The price list has never been started: its address is its lease.
+  expect(await run("start", "gamma/budgets")).toMatchObject({
+    outcome: "started",
+    runtime: { url: `http://127.0.0.1:${budgets}/` },
+  });
+  const first = unitRequest(manager).environment;
+  expect(first.LAZURIO_RUNTIME_SIBLING_PRICES_ORIGIN).toBe(
+    `http://127.0.0.1:${prices}`,
+  );
+  expect(first.LAZURIO_RUNTIME_EXTERNAL_ORIGIN).toBeUndefined();
+  expect(await run("stop", "gamma/budgets")).toMatchObject({
+    outcome: "group-stopped",
+  });
+  // The price list is not on this Environment any more: the caller is not
+  // startable. The start is refused by its slot, before the install (its
+  // dependencies, removed here, stay absent) and without a unit.
+  await rm(join(organization, "workspace", "prices"), {
+    recursive: true,
+    force: true,
+  });
+  const dependencies = join(organization, "workspace/budgets/app/node_modules");
+  const installed = join(dependencies, "fixture-dependency/package.json");
+  expect(await Bun.file(installed).exists()).toBe(true);
+  await rm(dependencies, { recursive: true, force: true });
+  const units = manager.commands("systemd-run").length;
+  expect(await run("start", "gamma/budgets")).toEqual({
+    kind: "blocked",
+    operation: "start",
+    reason: "required-slot-missing",
+    organization: "gamma",
+    module: "budgets",
+    app: "app/package.json",
+    file: "workspace/prices",
+  });
+  expect(manager.commands("systemd-run")).toHaveLength(units);
+  expect(await Bun.file(installed).exists()).toBe(false);
+  expect(
+    (
+      await runModuleCommand(
+        ["module", "start", "gamma/budgets", "--folder", folder],
+        cliContext(home),
+        host,
+      )
+    ).text,
+  ).toContain("required-slot-missing (workspace/prices)");
+  await rm(parent, { recursive: true, force: true });
+}, 60_000);
+
+test("a module provides its own data mount before its start: refused with the slot while GitHub denies it, prepared and started on its declared branch once readable (launchpad-parity B7)", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "data-mount-")));
+  const { folder, home } = await fixtureFolder(parent, "local");
+  const world = await createWorld();
+  try {
+    const organization = await writeOrganization(folder, "example-org", {
+      slug: "example-org",
+      state: "current",
+      modules: [{ id: "orders" }],
+      slots: [
+        {
+          path: "workspace/orders/db",
+          slug: "orders-data",
+          materialization: "repository_db_mount",
+          git: {
+            url: "git@github.com:example-org/orders-data.git",
+            branch: "v3",
+          },
+        },
+      ],
+    });
+    const module = join(organization, "workspace", "orders");
+    await runnableModule(module, home);
+    const port = await moveLease(module, await freePort());
+    await remoteRepository(
+      world,
+      "example-org/orders-data",
+      (directory) => writeFile(join(directory, "README.md"), "orders data"),
+      "v3",
+    );
     const manager = createFakeServiceManager({
       runtimeDirectory: join(parent, "runtime"),
-      managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin"],
     });
     await mkdir(manager.runtimeDirectory);
-    const host = linuxHost(manager, home, [web], binary);
-    const run = async (...args: string[]) =>
+    const hostWith = (
+      repositories: Parameters<typeof stubGitHub>[1],
+    ): ModuleHost => ({
+      ...linuxHost(manager, home, port, binary),
+      dataMounts: {
+        github: stubGitHub(world, repositories).github,
+        git: processContentGit({
+          path: Bun.env.PATH,
+          home: world.home,
+          run: runTool,
+          env: world.gitEnv,
+        }),
+        lockDirectory: world.lockDirectory,
+      },
+    });
+    const run = async (host: ModuleHost, ...args: string[]) =>
       (
         await runModuleCommand(
           ["module", ...args, "--folder", folder, "--json"],
@@ -1324,58 +1179,147 @@ posixTest(
           host,
         )
       ).result;
-    expect(await run("start", "gamma/notes")).toMatchObject({
+    const denied = hostWith({});
+    const refused = {
+      kind: "blocked",
+      reason: "data-mount-denied",
+      organization: "example-org",
+      module: "orders",
+      app: "app/package.json",
+      file: "workspace/orders/db",
+    } as const;
+    const units = manager.commands("systemd-run").length;
+    expect(await run(denied, "start", "example-org/orders")).toEqual({
+      ...refused,
+      operation: "start",
+    });
+    expect(await run(denied, "prepare", "example-org/orders")).toEqual({
+      ...refused,
+      operation: "prepare",
+    });
+    expect(manager.commands("systemd-run")).toHaveLength(units);
+    expect(
+      (
+        await runModuleCommand(
+          ["module", "start", "example-org/orders", "--folder", folder],
+          cliContext(home),
+          denied,
+        )
+      ).text,
+    ).toContain("data-mount-denied (workspace/orders/db)");
+    const db = join(module, "db");
+    expect(await Bun.file(join(db, "README.md")).exists()).toBe(false);
+    // Readable now: the start clones it on `v3` and starts the app.
+    const readable = hostWith({
+      repositories: { "example-org/orders-data": {} },
+    });
+    expect(await run(readable, "start", "example-org/orders")).toMatchObject({
       outcome: "started",
     });
-    // Its own place per checkout, Module and package, and the link to the
-    // current copy in it.
-    const copy = unitRequest(manager).environment
-      .LAZURIO_ORGANIZATION_FILES_DIR as string;
-    expect(copy).toMatch(
-      new RegExp(
-        `^${join(home, ".local/state/lazurio/organization-files/gamma/notes-")}[0-9a-f]{16}/current$`,
-      ),
+    expect(await readFile(join(db, "README.md"), "utf8")).toBe("orders data");
+    expect(await readFile(join(db, ".git", "HEAD"), "utf8")).toBe(
+      "ref: refs/heads/v3\n",
     );
-    expect((await readdir(copy)).sort()).toEqual([
-      "lazurio.organization.json",
-      "modules.manifest.json",
-      "revision.json",
-    ]);
-    for (const file of ["lazurio.organization.json", "modules.manifest.json"])
-      expect(await readFile(join(copy, file), "utf8")).toBe(
-        await readFile(join(organization, file), "utf8"),
-      );
-    const revision = JSON.parse(
-      await readFile(join(copy, "revision.json"), "utf8"),
-    );
-    expect(revision).toMatchObject({
-      schema_version: "lazurio.organization-files.v1",
-      repository: "gamma/gamma-root",
-      commit: first,
-      files: ["modules.manifest.json", "lazurio.organization.json"],
-    });
-    expect(revision.fetched_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-    // A committed change of the root reaches the copy at the next start.
-    const manifest = join(organization, "modules.manifest.json");
-    const changed = `${JSON.stringify(JSON.parse(await readFile(manifest, "utf8")), null, 2)}\n`;
-    await writeFile(manifest, changed);
-    const second = commitRoot();
-    expect(await run("stop", "gamma/notes")).toMatchObject({
+    expect(await run(readable, "stop", "example-org/orders")).toMatchObject({
       outcome: "group-stopped",
     });
-    expect(await run("start", "gamma/notes")).toMatchObject({
-      outcome: "started",
+  } finally {
+    await world.close();
+    await rm(parent, { recursive: true, force: true });
+  }
+}, 60_000);
+
+test("an app that declares organization_files gets the root's committed copy of exactly those files and revision.json in LAZURIO_ORGANIZATION_FILES_DIR, never the checkout, made again at every start (H20)", async () => {
+  const parent = await realpath(await mkdtemp(join(root, "orgfiles-")));
+  const { folder, home } = await fixtureFolder(parent, "local");
+  const { organization, web } = await notesModule(folder, home, {
+    organizationFiles: ["modules.manifest.json", "lazurio.organization.json"],
+  });
+  // The root as a Git checkout with its GitHub remote; `.env` is committed
+  // too and never reaches the copy.
+  await writeFile(join(organization, ".env"), "SECRET=1\n");
+  const git = (...args: string[]) => {
+    const result = Bun.spawnSync(["git", ...args], {
+      cwd: organization,
+      env: { PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: home },
     });
-    expect(await readFile(join(copy, "modules.manifest.json"), "utf8")).toBe(
-      changed,
+    if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+    return result.stdout.toString().trim();
+  };
+  git("init", "-q", "-b", "main");
+  git("config", "user.email", "fixture@example.test");
+  git("config", "user.name", "fixture");
+  git("remote", "add", "origin", "git@github.com:gamma/gamma-root.git");
+  const commitRoot = () => {
+    git("add", "lazurio.organization.json", "modules.manifest.json", ".env");
+    git("commit", "-q", "-m", "root");
+    return git("rev-parse", "HEAD");
+  };
+  const first = commitRoot();
+  const manager = createFakeServiceManager({
+    runtimeDirectory: join(parent, "runtime"),
+    managerEnvironment: ["HOME=/home/admin", "PATH=/usr/bin"],
+  });
+  await mkdir(manager.runtimeDirectory);
+  const host = linuxHost(manager, home, [web], binary);
+  const run = async (...args: string[]) =>
+    (
+      await runModuleCommand(
+        ["module", ...args, "--folder", folder, "--json"],
+        cliContext(home),
+        host,
+      )
+    ).result;
+  expect(await run("start", "gamma/notes")).toMatchObject({
+    outcome: "started",
+  });
+  // Its own place per checkout, Module and package, and the link to the
+  // current copy in it.
+  const copy = unitRequest(manager).environment
+    .LAZURIO_ORGANIZATION_FILES_DIR as string;
+  expect(copy).toMatch(
+    new RegExp(
+      `^${join(home, ".local/state/lazurio/organization-files/gamma/notes-")}[0-9a-f]{16}/current$`,
+    ),
+  );
+  expect((await readdir(copy)).sort()).toEqual([
+    "lazurio.organization.json",
+    "modules.manifest.json",
+    "revision.json",
+  ]);
+  for (const file of ["lazurio.organization.json", "modules.manifest.json"])
+    expect(await readFile(join(copy, file), "utf8")).toBe(
+      await readFile(join(organization, file), "utf8"),
     );
-    expect(
-      JSON.parse(await readFile(join(copy, "revision.json"), "utf8")).commit,
-    ).toBe(second);
-    await run("stop", "gamma/notes");
-  },
-  60_000,
-);
+  const revision = JSON.parse(
+    await readFile(join(copy, "revision.json"), "utf8"),
+  );
+  expect(revision).toMatchObject({
+    schema_version: "lazurio.organization-files.v1",
+    repository: "gamma/gamma-root",
+    commit: first,
+    files: ["modules.manifest.json", "lazurio.organization.json"],
+  });
+  expect(revision.fetched_at).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  // A committed change of the root reaches the copy at the next start.
+  const manifest = join(organization, "modules.manifest.json");
+  const changed = `${JSON.stringify(JSON.parse(await readFile(manifest, "utf8")), null, 2)}\n`;
+  await writeFile(manifest, changed);
+  const second = commitRoot();
+  expect(await run("stop", "gamma/notes")).toMatchObject({
+    outcome: "group-stopped",
+  });
+  expect(await run("start", "gamma/notes")).toMatchObject({
+    outcome: "started",
+  });
+  expect(await readFile(join(copy, "modules.manifest.json"), "utf8")).toBe(
+    changed,
+  );
+  expect(
+    JSON.parse(await readFile(join(copy, "revision.json"), "utf8")).commit,
+  ).toBe(second);
+  await run("stop", "gamma/notes");
+}, 60_000);
 
 test("every module process runs with Bun's runtime auto-install off, after whatever options its environment already passes (issue #254)", () => {
   const base = {

@@ -34,8 +34,6 @@ import {
 } from "../src/tools/status";
 import { codexUpdatedNext, toolsUpdate } from "../src/tools/update";
 
-const posix = process.platform !== "win32";
-
 // A fake tool: an executable that prints the version stored beside it, and
 // whose "upgrade" rewrites that version. Nothing here touches the real PATH.
 async function fakeTool(
@@ -122,452 +120,428 @@ test("versionOf takes the first version-shaped token of the first line", () => {
   expect(versionOf("")).toBeUndefined();
 });
 
-test.skipIf(!posix)(
-  "status reports the first executable on PATH, its real path and its version; missing tools carry their source",
-  async () => {
-    const root = await realpath(
-      await mkdtemp(join(tmpdir(), "lazurio-tools-")),
-    );
-    const first = join(root, "first");
-    const second = join(root, "second");
-    await mkdir(first);
-    await mkdir(second);
-    const real = await fakeTool(second, "node-real", "26.5.0");
-    await symlink(real, join(first, "node"));
-    await fakeTool(second, "node", "24.0.0");
-    await fakeTool(first, "gh", "2.86.0");
-    await fakeTool(first, "bun", "1.4.2", { exitCode: 7 });
-    await writeFile(join(first, "codex"), "not executable");
-    const result = await toolsStatus({
-      path: [first, second].join(delimiter),
-      home: root,
-      platform: process.platform,
-      run: runTool,
-      catalog: catalog([
-        { name: "node" },
-        { name: "gh" },
-        { name: "bun", updater: { kind: "self", argv: ["upgrade"] } },
-        {
-          name: "codex",
-          updater: { kind: "installer", posix: "true", windows: "true" },
-        },
-        { name: "claude" },
-      ]),
-    });
-    expect(result.kind).toBe("tools-status");
-    const byName = Object.fromEntries(
-      result.tools.map((tool) => [tool.name, tool]),
-    );
-    expect(byName.node).toMatchObject({
-      installed: true,
-      path: join(first, "node"),
-      realPath: real,
-      version: "26.5.0",
-      updater: "none",
-    });
-    expect(byName.gh).toMatchObject({
-      installed: true,
-      version: "2.86.0",
-      standardPath: false,
-    });
-    // The standard path (decision 0161 point 6): ~/.local/bin/<tool> of the home.
-    const standard = join(root, ".local", "bin");
-    await mkdir(standard, { recursive: true });
-    await fakeTool(standard, "claude", "2.1.0");
-    // A deeper path that merely starts with the standard entry is not it.
-    const shadow = join(standard, "gh-shadow");
-    await mkdir(shadow, { recursive: true });
-    await fakeTool(shadow, "gh", "2.0.0");
-    const inHome = await toolsStatus({
-      path: [standard, shadow, first].join(delimiter),
-      home: root,
-      platform: process.platform,
-      run: runTool,
-      catalog: catalog([{ name: "claude" }, { name: "gh" }]),
-    });
-    expect(inHome.tools.map((tool) => [tool.name, tool.standardPath])).toEqual([
-      ["claude", true],
-      ["gh", false],
-    ]);
-    expect(inHome.tools[1]?.path).toBe(join(shadow, "gh"));
-    expect(byName.bun).toMatchObject({
-      installed: true,
-      versionError: "exit 7",
-      updater: "self",
-    });
-    expect(byName.bun?.version).toBeUndefined();
-    expect(byName.codex).toMatchObject({
-      installed: false,
-      updater: "installer",
-      source: "https://example.invalid/tool",
-    });
-    expect(byName.claude).toMatchObject({ installed: false });
-    expect(
-      await resolveOnPath("node", undefined, process.platform),
-    ).toBeUndefined();
-  },
-);
+test("status reports the first executable on PATH, its real path and its version; missing tools carry their source", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "lazurio-tools-")));
+  const first = join(root, "first");
+  const second = join(root, "second");
+  await mkdir(first);
+  await mkdir(second);
+  const real = await fakeTool(second, "node-real", "26.5.0");
+  await symlink(real, join(first, "node"));
+  await fakeTool(second, "node", "24.0.0");
+  await fakeTool(first, "gh", "2.86.0");
+  await fakeTool(first, "bun", "1.4.2", { exitCode: 7 });
+  await writeFile(join(first, "codex"), "not executable");
+  const result = await toolsStatus({
+    path: [first, second].join(delimiter),
+    home: root,
+    run: runTool,
+    catalog: catalog([
+      { name: "node" },
+      { name: "gh" },
+      { name: "bun", updater: { kind: "self", argv: ["upgrade"] } },
+      {
+        name: "codex",
+        updater: { kind: "installer", posix: "true" },
+      },
+      { name: "claude" },
+    ]),
+  });
+  expect(result.kind).toBe("tools-status");
+  const byName = Object.fromEntries(
+    result.tools.map((tool) => [tool.name, tool]),
+  );
+  expect(byName.node).toMatchObject({
+    installed: true,
+    path: join(first, "node"),
+    realPath: real,
+    version: "26.5.0",
+    updater: "none",
+  });
+  expect(byName.gh).toMatchObject({
+    installed: true,
+    version: "2.86.0",
+    standardPath: false,
+  });
+  // The standard path (decision 0161 point 6): ~/.local/bin/<tool> of the home.
+  const standard = join(root, ".local", "bin");
+  await mkdir(standard, { recursive: true });
+  await fakeTool(standard, "claude", "2.1.0");
+  // A deeper path that merely starts with the standard entry is not it.
+  const shadow = join(standard, "gh-shadow");
+  await mkdir(shadow, { recursive: true });
+  await fakeTool(shadow, "gh", "2.0.0");
+  const inHome = await toolsStatus({
+    path: [standard, shadow, first].join(delimiter),
+    home: root,
+    run: runTool,
+    catalog: catalog([{ name: "claude" }, { name: "gh" }]),
+  });
+  expect(inHome.tools.map((tool) => [tool.name, tool.standardPath])).toEqual([
+    ["claude", true],
+    ["gh", false],
+  ]);
+  expect(inHome.tools[1]?.path).toBe(join(shadow, "gh"));
+  expect(byName.bun).toMatchObject({
+    installed: true,
+    versionError: "exit 7",
+    updater: "self",
+  });
+  expect(byName.bun?.version).toBeUndefined();
+  expect(byName.codex).toMatchObject({
+    installed: false,
+    updater: "installer",
+    source: "https://example.invalid/tool",
+  });
+  expect(byName.claude).toMatchObject({ installed: false });
+  expect(await resolveOnPath("node", undefined)).toBeUndefined();
+});
 
-test.skipIf(!posix)(
-  "update runs exactly one tool's own updater and reports before and after; the rest is refused or reported",
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), "lazurio-tools-"));
-    const bin = join(root, "bin");
-    await mkdir(bin);
-    await fakeTool(bin, "bun", "1.4.2", { upgradeTo: "1.4.3" });
-    await fakeTool(bin, "claude", "2.1.0");
-    await fakeTool(bin, "gh", "2.86.0");
-    // Installer scripts need the system tools an operator's PATH always has.
-    const common = {
-      path: [bin, "/usr/bin", "/bin"].join(delimiter),
-      home: root,
-      platform: process.platform,
-      run: runTool,
-      catalog: catalog([
-        { name: "bun", updater: { kind: "self", argv: ["upgrade"] } },
-        { name: "claude", updater: { kind: "self", argv: ["update"] } },
-        { name: "gh" },
-        {
-          name: "codex",
-          updater: {
-            kind: "installer",
-            posix: `echo "0.100.0" > "${join(bin, "codex.version")}"; echo installed`,
-            windows: "exit 1",
-          },
+test("update runs exactly one tool's own updater and reports before and after; the rest is refused or reported", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lazurio-tools-"));
+  const bin = join(root, "bin");
+  await mkdir(bin);
+  await fakeTool(bin, "bun", "1.4.2", { upgradeTo: "1.4.3" });
+  await fakeTool(bin, "claude", "2.1.0");
+  await fakeTool(bin, "gh", "2.86.0");
+  // Installer scripts need the system tools an operator's PATH always has.
+  const common = {
+    path: [bin, "/usr/bin", "/bin"].join(delimiter),
+    home: root,
+    platform: process.platform,
+    run: runTool,
+    catalog: catalog([
+      { name: "bun", updater: { kind: "self", argv: ["upgrade"] } },
+      { name: "claude", updater: { kind: "self", argv: ["update"] } },
+      { name: "gh" },
+      {
+        name: "codex",
+        updater: {
+          kind: "installer",
+          posix: `echo "0.100.0" > "${join(bin, "codex.version")}"; echo installed`,
         },
-      ]),
-    };
-    const updated = await toolsUpdate({ ...common, tool: "bun" });
-    expect(updated).toMatchObject({
-      kind: "tool-updated",
-      tool: "bun",
-      command: [join(bin, "bun"), "upgrade"],
-      changed: true,
-    });
-    if (updated.kind === "tool-updated") {
-      expect(updated.before.version).toBe("1.4.2");
-      expect(updated.after.version).toBe("1.4.3");
-      expect(updated.output).toBe("upgraded");
-    }
-    const failed = await toolsUpdate({ ...common, tool: "claude" });
-    expect(failed).toMatchObject({
-      kind: "tool-update-failed",
-      tool: "claude",
-      exitCode: 3,
-      output: "failed",
-    });
-    expect(await toolsUpdate({ ...common, tool: "gh" })).toMatchObject({
-      kind: "tool-not-self-updating",
-      tool: "gh",
-      source: "https://example.invalid/tool",
-    });
-    expect(await toolsUpdate({ ...common, tool: "t3" })).toEqual({
-      kind: "tool-unknown",
-      tool: "t3",
-      known: ["bun", "claude", "gh", "codex"],
-    });
-    // Without an injected catalog the known names are the product catalog's.
-    expect(
-      await toolsUpdate({ ...common, catalog: undefined, tool: "t3" }),
-    ).toEqual({
-      kind: "tool-unknown",
-      tool: "t3",
-      known: toolCatalog.map((entry) => entry.name),
-    });
-    // A download that fails never runs half a script and never passes as an
-    // update: the failure and its stderr are reported.
-    const download = await toolsUpdate({
-      ...common,
-      tool: "curl-less",
-      catalog: catalog([
-        {
-          name: "curl-less",
-          command: "gh",
-          updater: {
-            kind: "installer",
-            posix:
-              'set -eu; f="$(mktemp)"; trap \'rm -f "$f"\' EXIT; /usr/bin/false -o "$f" || { echo "download failed" >&2; exit 22; }; sh "$f"',
-            windows: "exit 1",
-          },
+      },
+    ]),
+  };
+  const updated = await toolsUpdate({ ...common, tool: "bun" });
+  expect(updated).toMatchObject({
+    kind: "tool-updated",
+    tool: "bun",
+    command: [join(bin, "bun"), "upgrade"],
+    changed: true,
+  });
+  if (updated.kind === "tool-updated") {
+    expect(updated.before.version).toBe("1.4.2");
+    expect(updated.after.version).toBe("1.4.3");
+    expect(updated.output).toBe("upgraded");
+  }
+  const failed = await toolsUpdate({ ...common, tool: "claude" });
+  expect(failed).toMatchObject({
+    kind: "tool-update-failed",
+    tool: "claude",
+    exitCode: 3,
+    output: "failed",
+  });
+  expect(await toolsUpdate({ ...common, tool: "gh" })).toMatchObject({
+    kind: "tool-not-self-updating",
+    tool: "gh",
+    source: "https://example.invalid/tool",
+  });
+  expect(await toolsUpdate({ ...common, tool: "t3" })).toEqual({
+    kind: "tool-unknown",
+    tool: "t3",
+    known: ["bun", "claude", "gh", "codex"],
+  });
+  // Without an injected catalog the known names are the product catalog's.
+  expect(
+    await toolsUpdate({ ...common, catalog: undefined, tool: "t3" }),
+  ).toEqual({
+    kind: "tool-unknown",
+    tool: "t3",
+    known: toolCatalog.map((entry) => entry.name),
+  });
+  // A download that fails never runs half a script and never passes as an
+  // update: the failure and its stderr are reported.
+  const download = await toolsUpdate({
+    ...common,
+    tool: "curl-less",
+    catalog: catalog([
+      {
+        name: "curl-less",
+        command: "gh",
+        updater: {
+          kind: "installer",
+          posix:
+            'set -eu; f="$(mktemp)"; trap \'rm -f "$f"\' EXIT; /usr/bin/false -o "$f" || { echo "download failed" >&2; exit 22; }; sh "$f"',
         },
-      ]),
-    });
-    expect(download).toMatchObject({
-      kind: "tool-update-failed",
-      tool: "curl-less",
-      exitCode: 22,
-      output: "download failed",
-    });
-    // The vendor installer runs through sh -c and the tool it installs is read
-    // back afterwards; a missing tool before is still an honest "before".
+      },
+    ]),
+  });
+  expect(download).toMatchObject({
+    kind: "tool-update-failed",
+    tool: "curl-less",
+    exitCode: 22,
+    output: "download failed",
+  });
+  // The vendor installer runs through sh -c and the tool it installs is read
+  // back afterwards; a missing tool before is still an honest "before".
+  await fakeTool(bin, "codex", "0.99.0");
+  const installed = await toolsUpdate({ ...common, tool: "codex" });
+  expect(installed).toMatchObject({
+    kind: "tool-updated",
+    tool: "codex",
+    command: [
+      "/bin/sh",
+      "-c",
+      common.catalog[3]?.updater.kind === "installer"
+        ? common.catalog[3].updater.posix
+        : "",
+    ],
+    changed: true,
+  });
+  if (installed.kind === "tool-updated") {
+    expect(installed.before.version).toBe("0.99.0");
+    expect(installed.after.version).toBe("0.100.0");
+    // A running app-server keeps 0.99.0: the answer says so and points to
+    // doctor and the manual; nothing is stopped (F29, issue #173).
+    expect(installed.next).toBe(codexUpdatedNext);
+  }
+  expect(codexUpdatedNext).toBe(
+    "A Codex app-server that is already running keeps the old version until it is replaced; nothing was stopped or restarted. In a Remote Environment, lazurio doctor reports it (codex-app-server, app-server-outdated) and the Folder's manual/troubleshooting.md says how to replace it, with the user's consent.",
+  );
+  // The same version again: nothing keeps an older one, no next step.
+  const again = await toolsUpdate({ ...common, tool: "codex" });
+  expect(again).toMatchObject({ kind: "tool-updated", changed: false });
+  expect(again.kind === "tool-updated" && "next" in again).toBe(false);
+  // Another tool's version change says nothing about Codex.
+  expect(updated.kind === "tool-updated" && "next" in updated).toBe(false);
+  // An after probe that prints no version or fails proves no change: no
+  // next step.
+  for (const posix of [
+    `echo "garbled" > "${join(bin, "codex.version")}"; echo installed`,
+    `printf '#!/bin/sh\\nexit 1\\n' > "${join(bin, "codex")}"; echo installed`,
+  ]) {
     await fakeTool(bin, "codex", "0.99.0");
-    const installed = await toolsUpdate({ ...common, tool: "codex" });
-    expect(installed).toMatchObject({
-      kind: "tool-updated",
+    const unread = await toolsUpdate({
+      ...common,
       tool: "codex",
-      command: [
-        "/bin/sh",
-        "-c",
-        common.catalog[3]?.updater.kind === "installer"
-          ? common.catalog[3].updater.posix
-          : "",
-      ],
-      changed: true,
+      catalog: catalog([
+        {
+          name: "codex",
+          updater: { kind: "installer", posix },
+        },
+      ]),
     });
-    if (installed.kind === "tool-updated") {
-      expect(installed.before.version).toBe("0.99.0");
-      expect(installed.after.version).toBe("0.100.0");
-      // A running app-server keeps 0.99.0: the answer says so and points to
-      // doctor and the manual; nothing is stopped (F29, issue #173).
-      expect(installed.next).toBe(codexUpdatedNext);
+    expect(unread).toMatchObject({ kind: "tool-updated", tool: "codex" });
+    if (unread.kind === "tool-updated") {
+      expect(unread.before.version).toBe("0.99.0");
+      expect(unread.after.version).toBeUndefined();
+      expect("next" in unread).toBe(false);
     }
-    expect(codexUpdatedNext).toBe(
-      "A Codex app-server that is already running keeps the old version until it is replaced; nothing was stopped or restarted. In a Remote Environment, lazurio doctor reports it (codex-app-server, app-server-outdated) and the Folder's manual/troubleshooting.md says how to replace it, with the user's consent.",
-    );
-    // The same version again: nothing keeps an older one, no next step.
-    const again = await toolsUpdate({ ...common, tool: "codex" });
-    expect(again).toMatchObject({ kind: "tool-updated", changed: false });
-    expect(again.kind === "tool-updated" && "next" in again).toBe(false);
-    // Another tool's version change says nothing about Codex.
-    expect(updated.kind === "tool-updated" && "next" in updated).toBe(false);
-    // An after probe that prints no version or fails proves no change: no
-    // next step.
-    for (const posix of [
-      `echo "garbled" > "${join(bin, "codex.version")}"; echo installed`,
-      `printf '#!/bin/sh\\nexit 1\\n' > "${join(bin, "codex")}"; echo installed`,
-    ]) {
-      await fakeTool(bin, "codex", "0.99.0");
-      const unread = await toolsUpdate({
-        ...common,
-        tool: "codex",
-        catalog: catalog([
-          {
-            name: "codex",
-            updater: { kind: "installer", posix, windows: "exit 1" },
-          },
-        ]),
-      });
-      expect(unread).toMatchObject({ kind: "tool-updated", tool: "codex" });
-      if (unread.kind === "tool-updated") {
-        expect(unread.before.version).toBe("0.99.0");
-        expect(unread.after.version).toBeUndefined();
-        expect("next" in unread).toBe(false);
-      }
-    }
-  },
-);
+  }
+});
 
-test.skipIf(!posix)(
-  "the CLI surface: status text and JSON, update exit codes, usage",
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), "lazurio-tools-"));
-    const bin = join(root, "bin");
-    await mkdir(bin);
-    await fakeTool(bin, "gh", "2.86.0");
-    const context = {
-      env: { PATH: bin, HOME: root },
-      platform: process.platform,
-    };
-    const status = await runToolsCommand(["status", "--json"], context);
-    expect(status.code).toBe(0);
-    const parsed = JSON.parse(status.text) as {
+test("the CLI surface: status text and JSON, update exit codes, usage", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lazurio-tools-"));
+  const bin = join(root, "bin");
+  await mkdir(bin);
+  await fakeTool(bin, "gh", "2.86.0");
+  const context = {
+    env: { PATH: bin, HOME: root },
+    platform: process.platform,
+  };
+  const status = await runToolsCommand(["status", "--json"], context);
+  expect(status.code).toBe(0);
+  const parsed = JSON.parse(status.text) as {
+    kind: string;
+    tools: { name: string; installed: boolean }[];
+  };
+  expect(parsed.kind).toBe("tools-status");
+  expect(parsed.tools.find((tool) => tool.name === "gh")).toMatchObject({
+    installed: true,
+    version: "2.86.0",
+  });
+  expect(parsed.tools.find((tool) => tool.name === "codex")).toMatchObject({
+    installed: false,
+  });
+  const text = await runToolsCommand(["status"], context);
+  expect(text.text).toContain(`gh        2.86.0           ${join(bin, "gh")}`);
+  expect(text.text).toContain(
+    "codex     missing          https://developers.openai.com/codex/cli",
+  );
+  const none = await runToolsCommand(["update", "gh"], context);
+  expect(none.code).toBe(1);
+  expect(none.text).toContain("no official self-update path");
+  const unknown = await runToolsCommand(["update", "t3", "--json"], context);
+  expect(unknown.code).toBe(2);
+  await expect(runToolsCommand(["update"], context)).rejects.toThrow(/Usage/);
+  await expect(runToolsCommand(["status", "--nope"], context)).rejects.toThrow(
+    /Usage/,
+  );
+  await expect(runToolsCommand(["status", "extra"], context)).rejects.toThrow(
+    /Usage/,
+  );
+  // The Folder options belong to the Folder-bound commands only.
+  for (const args of [
+    ["status", "--folder", root],
+    ["update", "gh", "--expected-revision", "1"],
+  ])
+    await expect(runToolsCommand(args, context)).rejects.toThrow(/Usage/);
+});
+
+test("the Folder-bound CLI surface: list, enable and disable with their exit codes", async () => {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "lazurio-tools-folder-")),
+  );
+  const bin = join(root, ".local", "bin");
+  await mkdir(bin, { recursive: true });
+  await fakeTool(bin, "gh", "2.86.0");
+  await fakeTool(bin, "wacli", "0.9.1");
+  const context = {
+    env: { PATH: bin, HOME: root },
+    platform: process.platform,
+  };
+  const folder = join(root, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "en",
+    detail: "concise",
+  });
+  const run = async (...args: string[]) => {
+    const output = await runToolsCommand([...args, "--json"], context);
+    expect(JSON.parse(output.text)).toEqual(output.result);
+    return { code: output.code, result: output.result };
+  };
+  const list = async () =>
+    (await run("list", "--folder", folder)).result as {
       kind: string;
-      tools: { name: string; installed: boolean }[];
+      revision: number;
+      tools: Record<string, unknown>[];
     };
-    expect(parsed.kind).toBe("tools-status");
-    expect(parsed.tools.find((tool) => tool.name === "gh")).toMatchObject({
+  const first = await list();
+  expect(first.kind).toBe("tools-list");
+  expect(first.revision).toBe(1);
+  expect(first.tools).toMatchObject([
+    {
+      name: "gh",
+      tier: "required",
+      setup: "launchpad",
+      enabled: true,
       installed: true,
+      path: join(bin, "gh"),
       version: "2.86.0",
-    });
-    expect(parsed.tools.find((tool) => tool.name === "codex")).toMatchObject({
+      standardPath: true,
+      offered: true,
+    },
+    // Executor is required where it is offered: a Remote Environment on
+    // Linux, not this computer (decision F44).
+    {
+      name: "executor",
+      command: "executor",
+      tier: "required",
+      setup: "launchpad",
+      enabled: true,
       installed: false,
-    });
-    const text = await runToolsCommand(["status"], context);
-    expect(text.text).toContain(
-      `gh        2.86.0           ${join(bin, "gh")}`,
-    );
-    expect(text.text).toContain(
-      "codex     missing          https://developers.openai.com/codex/cli",
-    );
-    const none = await runToolsCommand(["update", "gh"], context);
-    expect(none.code).toBe(1);
-    expect(none.text).toContain("no official self-update path");
-    const unknown = await runToolsCommand(["update", "t3", "--json"], context);
-    expect(unknown.code).toBe(2);
-    await expect(runToolsCommand(["update"], context)).rejects.toThrow(/Usage/);
-    await expect(
-      runToolsCommand(["status", "--nope"], context),
-    ).rejects.toThrow(/Usage/);
-    await expect(runToolsCommand(["status", "extra"], context)).rejects.toThrow(
-      /Usage/,
-    );
-    // The Folder options belong to the Folder-bound commands only.
-    for (const args of [
-      ["status", "--folder", root],
-      ["update", "gh", "--expected-revision", "1"],
-    ])
-      await expect(runToolsCommand(args, context)).rejects.toThrow(/Usage/);
-  },
-);
+      offered: false,
+      source: "https://github.com/UsefulSoftwareCo/executor",
+    },
+    {
+      name: "composio",
+      tier: "recommended",
+      enabled: false,
+      installed: false,
+      offered: true,
+      source: "https://docs.composio.dev/docs/cli",
+    },
+    {
+      name: "bitwarden",
+      command: "bw",
+      tier: "recommended",
+      setup: "launchpad",
+      enabled: false,
+      installed: false,
+      offered: false,
+      source: "https://github.com/bitwarden/clients",
+    },
+    {
+      name: "wacli",
+      tier: "optional",
+      setup: "launchpad",
+      enabled: false,
+      installed: true,
+      version: "0.9.1",
+      standardPath: true,
+    },
+    {
+      name: "gogcli",
+      command: "gog",
+      tier: "optional",
+      setup: "agent",
+      enabled: false,
+      installed: false,
+    },
+    {
+      name: "neon",
+      tier: "optional",
+      setup: "agent",
+      enabled: false,
+      installed: false,
+    },
+  ]);
+  const text = await runToolsCommand(["list", "--folder", folder], context);
+  expect(text.code).toBe(0);
+  expect(text.text.split("\n")).toEqual([
+    "revision 1",
+    `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}`,
+    "executor  required     launchpad  enabled   missing https://github.com/UsefulSoftwareCo/executor  (not offered here)",
+    "composio  recommended  launchpad  disabled  missing https://docs.composio.dev/docs/cli",
+    "bitwarden recommended  launchpad  disabled  missing https://github.com/bitwarden/clients  (not offered here)",
+    `wacli     optional     launchpad  disabled  0.9.1 ${join(bin, "wacli")}`,
+    "gogcli    optional     agent      disabled  missing https://github.com/openclaw/gogcli",
+    "neon      optional     agent      disabled  missing https://neon.com/docs/reference/neon-cli",
+  ]);
 
-test.skipIf(!posix)(
-  "the Folder-bound CLI surface: list, enable and disable with their exit codes",
-  async () => {
-    const root = await realpath(
-      await mkdtemp(join(tmpdir(), "lazurio-tools-folder-")),
+  const enable = (tool: string, revision: number) =>
+    run(
+      "enable",
+      tool,
+      "--folder",
+      folder,
+      "--expected-revision",
+      String(revision),
     );
-    const bin = join(root, ".local", "bin");
-    await mkdir(bin, { recursive: true });
-    await fakeTool(bin, "gh", "2.86.0");
-    await fakeTool(bin, "wacli", "0.9.1");
-    const context = {
-      env: { PATH: bin, HOME: root },
-      platform: process.platform,
-    };
-    const folder = join(root, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "en",
-      detail: "concise",
-    });
-    const run = async (...args: string[]) => {
-      const output = await runToolsCommand([...args, "--json"], context);
-      expect(JSON.parse(output.text)).toEqual(output.result);
-      return { code: output.code, result: output.result };
-    };
-    const list = async () =>
-      (await run("list", "--folder", folder)).result as {
-        kind: string;
-        revision: number;
-        tools: Record<string, unknown>[];
-      };
-    const first = await list();
-    expect(first.kind).toBe("tools-list");
-    expect(first.revision).toBe(1);
-    expect(first.tools).toMatchObject([
-      {
-        name: "gh",
-        tier: "required",
-        setup: "launchpad",
-        enabled: true,
-        installed: true,
-        path: join(bin, "gh"),
-        version: "2.86.0",
-        standardPath: true,
-        offered: true,
-      },
-      // Executor is required where it is offered: a Remote Environment on
-      // Linux, not this computer (decision F44).
-      {
-        name: "executor",
-        command: "executor",
-        tier: "required",
-        setup: "launchpad",
-        enabled: true,
-        installed: false,
-        offered: false,
-        source: "https://github.com/UsefulSoftwareCo/executor",
-      },
-      {
-        name: "composio",
-        tier: "recommended",
-        enabled: false,
-        installed: false,
-        offered: true,
-        source: "https://docs.composio.dev/docs/cli",
-      },
-      {
-        name: "bitwarden",
-        command: "bw",
-        tier: "recommended",
-        setup: "launchpad",
-        enabled: false,
-        installed: false,
-        offered: false,
-        source: "https://github.com/bitwarden/clients",
-      },
-      {
-        name: "wacli",
-        tier: "optional",
-        setup: "launchpad",
-        enabled: false,
-        installed: true,
-        version: "0.9.1",
-        standardPath: true,
-      },
-      {
-        name: "gogcli",
-        command: "gog",
-        tier: "optional",
-        setup: "agent",
-        enabled: false,
-        installed: false,
-      },
-      {
-        name: "neon",
-        tier: "optional",
-        setup: "agent",
-        enabled: false,
-        installed: false,
-      },
-    ]);
-    const text = await runToolsCommand(["list", "--folder", folder], context);
-    expect(text.code).toBe(0);
-    expect(text.text.split("\n")).toEqual([
-      "revision 1",
-      `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}`,
-      "executor  required     launchpad  enabled   missing https://github.com/UsefulSoftwareCo/executor  (not offered here)",
-      "composio  recommended  launchpad  disabled  missing https://docs.composio.dev/docs/cli",
-      "bitwarden recommended  launchpad  disabled  missing https://github.com/bitwarden/clients  (not offered here)",
-      `wacli     optional     launchpad  disabled  0.9.1 ${join(bin, "wacli")}`,
-      "gogcli    optional     agent      disabled  missing https://github.com/openclaw/gogcli",
-      "neon      optional     agent      disabled  missing https://neon.com/docs/reference/neon-cli",
-    ]);
-
-    const enable = (tool: string, revision: number) =>
-      run(
-        "enable",
-        tool,
-        "--folder",
-        folder,
-        "--expected-revision",
-        String(revision),
-      );
-    const disable = (tool: string, revision: number) =>
-      run(
-        "disable",
-        tool,
-        "--folder",
-        folder,
-        "--expected-revision",
-        String(revision),
-      );
-    // Enabling a tool that is not installed is allowed: context, not
-    // installation. Nothing was installed by it.
-    expect(await enable("composio", 1)).toEqual({
-      code: 0,
-      result: { kind: "updated", revision: 2, tool: "composio" },
-    });
-    expect(await resolveOnPath("composio", bin, process.platform)).toBe(
-      undefined,
+  const disable = (tool: string, revision: number) =>
+    run(
+      "disable",
+      tool,
+      "--folder",
+      folder,
+      "--expected-revision",
+      String(revision),
     );
-    expect(await enable("composio", 2)).toEqual({
-      code: 0,
-      result: { kind: "unchanged", tool: "composio" },
-    });
-    expect(await enable("wacli", 1)).toEqual({
-      code: 2,
-      result: { kind: "blocked", reason: "stale-revision", tool: "wacli" },
-    });
-    expect(await enable("wacli", 2)).toEqual({
-      code: 0,
-      result: { kind: "updated", revision: 3, tool: "wacli" },
-    });
-    expect(
-      (await list()).tools.map((tool) => [tool.name, tool.enabled]),
-    ).toEqual([
+  // Enabling a tool that is not installed is allowed: context, not
+  // installation. Nothing was installed by it.
+  expect(await enable("composio", 1)).toEqual({
+    code: 0,
+    result: { kind: "updated", revision: 2, tool: "composio" },
+  });
+  expect(await resolveOnPath("composio", bin)).toBe(undefined);
+  expect(await enable("composio", 2)).toEqual({
+    code: 0,
+    result: { kind: "unchanged", tool: "composio" },
+  });
+  expect(await enable("wacli", 1)).toEqual({
+    code: 2,
+    result: { kind: "blocked", reason: "stale-revision", tool: "wacli" },
+  });
+  expect(await enable("wacli", 2)).toEqual({
+    code: 0,
+    result: { kind: "updated", revision: 3, tool: "wacli" },
+  });
+  expect((await list()).tools.map((tool) => [tool.name, tool.enabled])).toEqual(
+    [
       ["gh", true],
       ["executor", true],
       ["composio", true],
@@ -575,178 +549,175 @@ test.skipIf(!posix)(
       ["wacli", true],
       ["gogcli", false],
       ["neon", false],
-    ]);
-    expect(
+    ],
+  );
+  expect(
+    JSON.parse(
+      await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
+    ).tools,
+  ).toEqual(["composio", "wacli"]);
+  expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
+    "- `wacli` (enabled): ",
+  );
+
+  // A required tool is always on, but the command still speaks about this
+  // Folder at the revision the caller saw. Unknown and not activatable
+  // names are refused before the Folder is read.
+  expect(await enable("gh", 3)).toEqual({
+    code: 0,
+    result: { kind: "unchanged", tool: "gh" },
+  });
+  expect(await enable("gh", 99)).toEqual({
+    code: 2,
+    result: { kind: "blocked", reason: "stale-revision", tool: "gh" },
+  });
+  await expect(
+    runToolsCommand(
+      [
+        "enable",
+        "gh",
+        "--folder",
+        join(folder, "..", "no-such-folder"),
+        "--expected-revision",
+        "1",
+      ],
+      context,
+    ),
+  ).rejects.toThrow();
+  expect(await disable("gh", 3)).toEqual({
+    code: 2,
+    result: { kind: "blocked", reason: "tool-required", tool: "gh" },
+  });
+  expect(await disable("executor", 3)).toEqual({
+    code: 2,
+    result: { kind: "blocked", reason: "tool-required", tool: "executor" },
+  });
+  // A tool this computer does not offer is not enabled (decision F44).
+  expect(await enable("bitwarden", 3)).toEqual({
+    code: 2,
+    result: {
+      kind: "blocked",
+      reason: "tool-not-offered",
+      tool: "bitwarden",
+    },
+  });
+  for (const tool of ["t3", "codex"])
+    expect(await enable(tool, 3)).toEqual({
+      code: 2,
+      result: {
+        kind: "blocked",
+        reason: "tool-unknown",
+        tool,
+        known: [
+          "gh",
+          "executor",
+          "composio",
+          "bitwarden",
+          "wacli",
+          "gogcli",
+          "neon",
+        ],
+      },
+    });
+
+  expect(await disable("composio", 3)).toEqual({
+    code: 0,
+    result: { kind: "updated", revision: 4, tool: "composio" },
+  });
+  expect(await disable("composio", 4)).toEqual({
+    code: 0,
+    result: { kind: "unchanged", tool: "composio" },
+  });
+  // An edited owned file blocks by path with exit 2.
+  const roles = join(folder, "manual", "roles.md");
+  const original = await readFile(roles, "utf8");
+  await writeFile(roles, "my notes");
+  expect(await disable("wacli", 4)).toEqual({
+    code: 2,
+    result: {
+      kind: "blocked",
+      reason: "drift",
+      path: "manual/roles.md",
+      tool: "wacli",
+    },
+  });
+  await writeFile(roles, original);
+  expect(await disable("wacli", 4)).toEqual({
+    code: 0,
+    result: { kind: "updated", revision: 5, tool: "wacli" },
+  });
+  expect(
+    "tools" in
       JSON.parse(
         await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
-      ).tools,
-    ).toEqual(["composio", "wacli"]);
-    expect(await readFile(join(folder, "AGENTS.md"), "utf8")).toContain(
-      "- `wacli` (enabled): ",
-    );
-
-    // A required tool is always on, but the command still speaks about this
-    // Folder at the revision the caller saw. Unknown and not activatable
-    // names are refused before the Folder is read.
-    expect(await enable("gh", 3)).toEqual({
-      code: 0,
-      result: { kind: "unchanged", tool: "gh" },
-    });
-    expect(await enable("gh", 99)).toEqual({
-      code: 2,
-      result: { kind: "blocked", reason: "stale-revision", tool: "gh" },
-    });
-    await expect(
-      runToolsCommand(
-        [
-          "enable",
-          "gh",
-          "--folder",
-          join(folder, "..", "no-such-folder"),
-          "--expected-revision",
-          "1",
-        ],
-        context,
       ),
-    ).rejects.toThrow();
-    expect(await disable("gh", 3)).toEqual({
-      code: 2,
-      result: { kind: "blocked", reason: "tool-required", tool: "gh" },
-    });
-    expect(await disable("executor", 3)).toEqual({
-      code: 2,
-      result: { kind: "blocked", reason: "tool-required", tool: "executor" },
-    });
-    // A tool this computer does not offer is not enabled (decision F44).
-    expect(await enable("bitwarden", 3)).toEqual({
-      code: 2,
-      result: {
-        kind: "blocked",
-        reason: "tool-not-offered",
-        tool: "bitwarden",
-      },
-    });
-    for (const tool of ["t3", "codex"])
-      expect(await enable(tool, 3)).toEqual({
-        code: 2,
-        result: {
-          kind: "blocked",
-          reason: "tool-unknown",
-          tool,
-          known: [
-            "gh",
-            "executor",
-            "composio",
-            "bitwarden",
-            "wacli",
-            "gogcli",
-            "neon",
-          ],
-        },
-      });
+  ).toBe(false);
 
-    expect(await disable("composio", 3)).toEqual({
-      code: 0,
-      result: { kind: "updated", revision: 4, tool: "composio" },
-    });
-    expect(await disable("composio", 4)).toEqual({
-      code: 0,
-      result: { kind: "unchanged", tool: "composio" },
-    });
-    // An edited owned file blocks by path with exit 2.
-    const roles = join(folder, "manual", "roles.md");
-    const original = await readFile(roles, "utf8");
-    await writeFile(roles, "my notes");
-    expect(await disable("wacli", 4)).toEqual({
-      code: 2,
-      result: {
-        kind: "blocked",
-        reason: "drift",
-        path: "manual/roles.md",
-        tool: "wacli",
-      },
-    });
-    await writeFile(roles, original);
-    expect(await disable("wacli", 4)).toEqual({
-      code: 0,
-      result: { kind: "updated", revision: 5, tool: "wacli" },
-    });
-    expect(
-      "tools" in
-        JSON.parse(
-          await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
-        ),
-    ).toBe(false);
-
-    // Usage: the Folder and the revision are explicit, nothing is discovered.
-    for (const args of [
-      ["list"],
-      ["list", "extra", "--folder", folder],
-      ["list", "--folder", folder, "--expected-revision", "5"],
-      ["enable", "wacli", "--folder", folder],
-      ["enable", "wacli", "--expected-revision", "5"],
-      ["enable", "--folder", folder, "--expected-revision", "5"],
-      ["enable", "wacli", "--folder", folder, "--expected-revision", "0"],
-      ["enable", "wacli", "--folder", folder, "--expected-revision", "x"],
+  // Usage: the Folder and the revision are explicit, nothing is discovered.
+  for (const args of [
+    ["list"],
+    ["list", "extra", "--folder", folder],
+    ["list", "--folder", folder, "--expected-revision", "5"],
+    ["enable", "wacli", "--folder", folder],
+    ["enable", "wacli", "--expected-revision", "5"],
+    ["enable", "--folder", folder, "--expected-revision", "5"],
+    ["enable", "wacli", "--folder", folder, "--expected-revision", "0"],
+    ["enable", "wacli", "--folder", folder, "--expected-revision", "x"],
+    [
+      "disable",
+      "wacli",
+      "--folder",
+      folder,
+      "--folder",
+      folder,
+      "--expected-revision",
+      "5",
+    ],
+  ])
+    await expect(runToolsCommand(args, context)).rejects.toThrow(/Usage/);
+  // A Folder that is not one is an operation failure, not a refusal.
+  await expect(
+    runToolsCommand(["list", "--folder", join(root, "absent")], context),
+  ).rejects.not.toThrow(/Usage/);
+  await expect(
+    runToolsCommand(
       [
-        "disable",
+        "enable",
         "wacli",
         "--folder",
-        folder,
-        "--folder",
-        folder,
+        join(root, "absent"),
         "--expected-revision",
-        "5",
+        "1",
       ],
-    ])
-      await expect(runToolsCommand(args, context)).rejects.toThrow(/Usage/);
-    // A Folder that is not one is an operation failure, not a refusal.
-    await expect(
-      runToolsCommand(["list", "--folder", join(root, "absent")], context),
-    ).rejects.not.toThrow(/Usage/);
-    await expect(
-      runToolsCommand(
-        [
-          "enable",
-          "wacli",
-          "--folder",
-          join(root, "absent"),
-          "--expected-revision",
-          "1",
-        ],
-        context,
-      ),
-    ).rejects.not.toThrow(/Usage/);
-  },
-);
+      context,
+    ),
+  ).rejects.not.toThrow(/Usage/);
+});
 
-test.skipIf(!posix)(
-  "a timed-out update kills the whole process group, so nothing keeps writing after the report",
-  async () => {
-    const root = await mkdtemp(join(tmpdir(), "lazurio-tools-"));
-    const marker = join(root, "late");
-    // The shell forks a child that would write after the timeout; the shell
-    // itself is what a naive kill would stop.
-    const started = Date.now();
-    const result = await runTool(
-      ["/bin/sh", "-c", `sleep 1; echo late > "${marker}"; exit 0`],
-      200,
-      { PATH: "/usr/bin:/bin" },
-    );
-    expect(result).toBe("timeout");
-    expect(Date.now() - started).toBeLessThan(900);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    await expect(stat(marker)).rejects.toThrow();
-    const helper = await runTool(
-      ["/bin/sh", "-c", `(sleep 1; echo late > "${marker}") & wait`],
-      200,
-      { PATH: "/usr/bin:/bin" },
-    );
-    expect(helper).toBe("timeout");
-    await new Promise((resolve) => setTimeout(resolve, 1500));
-    await expect(stat(marker)).rejects.toThrow();
-  },
-);
+test("a timed-out update kills the whole process group, so nothing keeps writing after the report", async () => {
+  const root = await mkdtemp(join(tmpdir(), "lazurio-tools-"));
+  const marker = join(root, "late");
+  // The shell forks a child that would write after the timeout; the shell
+  // itself is what a naive kill would stop.
+  const started = Date.now();
+  const result = await runTool(
+    ["/bin/sh", "-c", `sleep 1; echo late > "${marker}"; exit 0`],
+    200,
+    { PATH: "/usr/bin:/bin" },
+  );
+  expect(result).toBe("timeout");
+  expect(Date.now() - started).toBeLessThan(900);
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await expect(stat(marker)).rejects.toThrow();
+  const helper = await runTool(
+    ["/bin/sh", "-c", `(sleep 1; echo late > "${marker}") & wait`],
+    200,
+    { PATH: "/usr/bin:/bin" },
+  );
+  expect(helper).toBe("timeout");
+  await new Promise((resolve) => setTimeout(resolve, 1500));
+  await expect(stat(marker)).rejects.toThrow();
+});
 
 test("the prepared agent prompt: task, target state and the rule to enable the tool, in both locales", async () => {
   // No Folder, no PATH: the prompt is text of the catalog.
@@ -966,13 +937,13 @@ test("each catalog probe reads signed in, as whom, signed out or unknown from it
     readSignIn(
       composio,
       answer(
-        '{"account_type":"human","email":"op@example.com","current_org_name":"Spectoda"}\n',
+        '{"account_type":"human","email":"op@example.com","current_org_name":"Northwind"}\n',
       ),
     ),
   ).toEqual({
     state: "signed-in",
     account: "op@example.com",
-    organization: "Spectoda",
+    organization: "Northwind",
   });
   expect(
     readSignIn(composio, answer('Hi\n{"email":"op@example.com"}\n')),
@@ -1143,214 +1114,198 @@ test("sign-in probes run in parallel for installed tools only, bounded, with PAT
   ).toEqual({ XDG_DATA_HOME: "/d" });
 });
 
-test.skipIf(!posix)(
-  "the CLI: list --sign-in reports as whom, and note saves, shows and clears the operator's note",
-  async () => {
-    const root = await realpath(
-      await mkdtemp(join(tmpdir(), "lazurio-tools-notes-")),
-    );
-    const bin = join(root, ".local", "bin");
-    await mkdir(bin, { recursive: true });
-    await writeFile(
-      join(bin, "gh"),
-      `#!/bin/sh
+test("the CLI: list --sign-in reports as whom, and note saves, shows and clears the operator's note", async () => {
+  const root = await realpath(
+    await mkdtemp(join(tmpdir(), "lazurio-tools-notes-")),
+  );
+  const bin = join(root, ".local", "bin");
+  await mkdir(bin, { recursive: true });
+  await writeFile(
+    join(bin, "gh"),
+    `#!/bin/sh
 if [ "$1" = "--version" ]; then echo "gh version 2.86.0"; exit 0; fi
 if [ "$1" = "auth" ]; then echo "  ✓ Logged in to github.com account octo (keyring)"; echo "  - Token: gho_SECRET"; exit 0; fi
 exit 1
 `,
-    );
-    await chmod(join(bin, "gh"), 0o755);
-    const context = {
-      env: { PATH: bin, HOME: root },
-      platform: process.platform,
-    };
-    const folder = join(root, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "en",
-      detail: "concise",
-    });
-    const run = async (...args: string[]) => {
-      const output = await runToolsCommand([...args, "--json"], context);
-      expect(JSON.parse(output.text)).toEqual(output.result);
-      return { code: output.code, result: output.result };
-    };
-    // Without --sign-in nothing but the version command runs.
-    const plain = (await run("list", "--folder", folder)).result as {
-      tools: Record<string, unknown>[];
-    };
-    expect(plain.tools.some((tool) => "signIn" in tool)).toBe(false);
-    const signed = (await run("list", "--folder", folder, "--sign-in"))
-      .result as { tools: Record<string, unknown>[] };
-    // No key in this home: gh is signed in, its SSH key is not linked.
-    expect(signed.tools.map((tool) => tool.signIn)).toEqual([
-      {
-        state: "signed-in",
-        account: "octo",
-        ssh: { state: "not-linked", reason: "no-key" },
-        identity: "person",
-      },
-      { state: "unknown" },
-      { state: "unknown" },
-      { state: "unknown" },
-      { state: "unknown" },
-      { state: "unknown" },
-      { state: "unknown" },
-    ]);
-    expect(JSON.stringify(signed)).not.toContain("SECRET");
-    const text = await runToolsCommand(
-      ["list", "--folder", folder, "--sign-in"],
-      context,
-    );
-    expect(text.text.split("\n")[1]).toBe(
-      `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}  (signed in as octo, SSH key not linked: lazurio tools login gh --ssh-key)`,
-    );
+  );
+  await chmod(join(bin, "gh"), 0o755);
+  const context = {
+    env: { PATH: bin, HOME: root },
+    platform: process.platform,
+  };
+  const folder = join(root, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "en",
+    detail: "concise",
+  });
+  const run = async (...args: string[]) => {
+    const output = await runToolsCommand([...args, "--json"], context);
+    expect(JSON.parse(output.text)).toEqual(output.result);
+    return { code: output.code, result: output.result };
+  };
+  // Without --sign-in nothing but the version command runs.
+  const plain = (await run("list", "--folder", folder)).result as {
+    tools: Record<string, unknown>[];
+  };
+  expect(plain.tools.some((tool) => "signIn" in tool)).toBe(false);
+  const signed = (await run("list", "--folder", folder, "--sign-in"))
+    .result as { tools: Record<string, unknown>[] };
+  // No key in this home: gh is signed in, its SSH key is not linked.
+  expect(signed.tools.map((tool) => tool.signIn)).toEqual([
+    {
+      state: "signed-in",
+      account: "octo",
+      ssh: { state: "not-linked", reason: "no-key" },
+      identity: "person",
+    },
+    { state: "unknown" },
+    { state: "unknown" },
+    { state: "unknown" },
+    { state: "unknown" },
+    { state: "unknown" },
+    { state: "unknown" },
+  ]);
+  expect(JSON.stringify(signed)).not.toContain("SECRET");
+  const text = await runToolsCommand(
+    ["list", "--folder", folder, "--sign-in"],
+    context,
+  );
+  expect(text.text.split("\n")[1]).toBe(
+    `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}  (signed in as octo, SSH key not linked: lazurio tools login gh --ssh-key)`,
+  );
 
-    const note = (tool: string, revision: number, ...rest: string[]) =>
-      run(
-        "note",
-        tool,
-        "--folder",
-        folder,
-        "--expected-revision",
-        String(revision),
-        ...rest,
-      );
-    // A note needs a required or enabled tool and a valid text.
-    expect(await note("composio", 1, "--text", "Mail")).toEqual({
-      code: 2,
-      result: { kind: "blocked", reason: "tool-not-enabled", tool: "composio" },
-    });
-    expect(await note("gh", 1, "--text", "x".repeat(601))).toEqual({
-      code: 2,
-      result: {
-        kind: "blocked",
-        reason: "note-invalid",
-        problem: "too-long",
-        tool: "gh",
-      },
-    });
-    expect(await note("gh", 1, "--text", "   ")).toMatchObject({
-      code: 2,
-      result: { reason: "note-invalid", problem: "empty" },
-    });
-    expect((await note("t3", 1, "--text", "x")).result).toMatchObject({
-      reason: "tool-unknown",
-    });
-    // Saved in its trimmed form; the same text again is unchanged.
-    expect(
-      await note("gh", 1, "--text", "  Only the Spectoda org.\r\n"),
-    ).toEqual({
-      code: 0,
-      result: { kind: "updated", revision: 2, tool: "gh" },
-    });
-    expect(await note("gh", 2, "--text", "Only the Spectoda org.")).toEqual({
-      code: 0,
-      result: { kind: "unchanged", tool: "gh" },
-    });
-    expect(await note("gh", 1, "--text", "Other")).toEqual({
-      code: 2,
-      result: { kind: "blocked", reason: "stale-revision", tool: "gh" },
-    });
-    await runToolsCommand(
-      ["enable", "composio", "--folder", folder, "--expected-revision", "2"],
-      context,
+  const note = (tool: string, revision: number, ...rest: string[]) =>
+    run(
+      "note",
+      tool,
+      "--folder",
+      folder,
+      "--expected-revision",
+      String(revision),
+      ...rest,
     );
-    expect(
-      await note(
-        "composio",
-        3,
-        "--text",
-        "Use it for ClickUp.\n# not a heading",
-      ),
-    ).toEqual({
-      code: 0,
-      result: { kind: "updated", revision: 4, tool: "composio" },
-    });
-    const listed = (await run("list", "--folder", folder)).result as {
-      tools: Record<string, unknown>[];
-    };
-    expect(listed.tools.map((tool) => tool.note)).toEqual([
-      "Only the Spectoda org.",
-      undefined,
-      "Use it for ClickUp.\n# not a heading",
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-    ]);
-    const lines = (
-      await runToolsCommand(["list", "--folder", folder], context)
-    ).text.split("\n");
-    expect(lines.slice(1, 7)).toEqual([
-      `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}`,
-      "          user's note:",
-      "          > Only the Spectoda org.",
-      "executor  required     launchpad  enabled   missing https://github.com/UsefulSoftwareCo/executor  (not offered here)",
-      "composio  recommended  launchpad  enabled   missing https://docs.composio.dev/docs/cli",
-      "          user's note:",
-    ]);
-    expect(
+  // A note needs a required or enabled tool and a valid text.
+  expect(await note("composio", 1, "--text", "Mail")).toEqual({
+    code: 2,
+    result: { kind: "blocked", reason: "tool-not-enabled", tool: "composio" },
+  });
+  expect(await note("gh", 1, "--text", "x".repeat(601))).toEqual({
+    code: 2,
+    result: {
+      kind: "blocked",
+      reason: "note-invalid",
+      problem: "too-long",
+      tool: "gh",
+    },
+  });
+  expect(await note("gh", 1, "--text", "   ")).toMatchObject({
+    code: 2,
+    result: { reason: "note-invalid", problem: "empty" },
+  });
+  expect((await note("t3", 1, "--text", "x")).result).toMatchObject({
+    reason: "tool-unknown",
+  });
+  // Saved in its trimmed form; the same text again is unchanged.
+  expect(
+    await note("gh", 1, "--text", "  Only the Northwind org.\r\n"),
+  ).toEqual({
+    code: 0,
+    result: { kind: "updated", revision: 2, tool: "gh" },
+  });
+  expect(await note("gh", 2, "--text", "Only the Northwind org.")).toEqual({
+    code: 0,
+    result: { kind: "unchanged", tool: "gh" },
+  });
+  expect(await note("gh", 1, "--text", "Other")).toEqual({
+    code: 2,
+    result: { kind: "blocked", reason: "stale-revision", tool: "gh" },
+  });
+  await runToolsCommand(
+    ["enable", "composio", "--folder", folder, "--expected-revision", "2"],
+    context,
+  );
+  expect(
+    await note("composio", 3, "--text", "Use it for ClickUp.\n# not a heading"),
+  ).toEqual({
+    code: 0,
+    result: { kind: "updated", revision: 4, tool: "composio" },
+  });
+  const listed = (await run("list", "--folder", folder)).result as {
+    tools: Record<string, unknown>[];
+  };
+  expect(listed.tools.map((tool) => tool.note)).toEqual([
+    "Only the Northwind org.",
+    undefined,
+    "Use it for ClickUp.\n# not a heading",
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+  ]);
+  const lines = (
+    await runToolsCommand(["list", "--folder", folder], context)
+  ).text.split("\n");
+  expect(lines.slice(1, 7)).toEqual([
+    `gh        required     launchpad  enabled   2.86.0 ${join(bin, "gh")}`,
+    "          user's note:",
+    "          > Only the Northwind org.",
+    "executor  required     launchpad  enabled   missing https://github.com/UsefulSoftwareCo/executor  (not offered here)",
+    "composio  recommended  launchpad  enabled   missing https://docs.composio.dev/docs/cli",
+    "          user's note:",
+  ]);
+  expect(
+    JSON.parse(
+      await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
+    ).toolNotes,
+  ).toEqual({
+    composio: "Use it for ClickUp.\n# not a heading",
+    gh: "Only the Northwind org.",
+  });
+  expect(await note("gh", 4, "--clear")).toEqual({
+    code: 0,
+    result: { kind: "updated", revision: 5, tool: "gh" },
+  });
+  // Disabling removes the tool's note in the same change.
+  await runToolsCommand(
+    ["disable", "composio", "--folder", folder, "--expected-revision", "5"],
+    context,
+  );
+  expect(
+    "toolNotes" in
       JSON.parse(
         await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
-      ).toolNotes,
-    ).toEqual({
-      composio: "Use it for ClickUp.\n# not a heading",
-      gh: "Only the Spectoda org.",
-    });
-    expect(await note("gh", 4, "--clear")).toEqual({
-      code: 0,
-      result: { kind: "updated", revision: 5, tool: "gh" },
-    });
-    // Disabling removes the tool's note in the same change.
-    await runToolsCommand(
-      ["disable", "composio", "--folder", folder, "--expected-revision", "5"],
-      context,
-    );
-    expect(
-      "toolNotes" in
-        JSON.parse(
-          await readFile(join(folder, ".lazurio", "preferences.json"), "utf8"),
-        ),
-    ).toBe(false);
-    for (const args of [
-      ["note", "gh", "--folder", folder, "--expected-revision", "6"],
-      [
-        "note",
-        "gh",
-        "--folder",
-        folder,
-        "--expected-revision",
-        "6",
-        "--text",
-        "a",
-        "--clear",
-      ],
-      ["note", "gh", "--folder", folder, "--text", "a"],
-      ["list", "--folder", folder, "--text", "a"],
-      [
-        "enable",
-        "gh",
-        "--folder",
-        folder,
-        "--expected-revision",
-        "6",
-        "--clear",
-      ],
-      ["status", "--sign-in"],
-      [
-        "note",
-        "gh",
-        "--folder",
-        folder,
-        "--expected-revision",
-        "6",
-        "--sign-in",
-        "--clear",
-      ],
-    ])
-      await expect(runToolsCommand(args, context)).rejects.toThrow(/Usage/);
-  },
-);
+      ),
+  ).toBe(false);
+  for (const args of [
+    ["note", "gh", "--folder", folder, "--expected-revision", "6"],
+    [
+      "note",
+      "gh",
+      "--folder",
+      folder,
+      "--expected-revision",
+      "6",
+      "--text",
+      "a",
+      "--clear",
+    ],
+    ["note", "gh", "--folder", folder, "--text", "a"],
+    ["list", "--folder", folder, "--text", "a"],
+    ["enable", "gh", "--folder", folder, "--expected-revision", "6", "--clear"],
+    ["status", "--sign-in"],
+    [
+      "note",
+      "gh",
+      "--folder",
+      folder,
+      "--expected-revision",
+      "6",
+      "--sign-in",
+      "--clear",
+    ],
+  ])
+    await expect(runToolsCommand(args, context)).rejects.toThrow(/Usage/);
+});

@@ -18,14 +18,13 @@ import {
 // creates is stopped and reset again. The manager is reached through its runtime
 // directory alone; HOME and the other XDG directories point at a temporary tree.
 const runtimeDirectory = process.env.XDG_RUNTIME_DIR ?? "";
-const state =
-  process.platform === "linux" && runtimeDirectory.startsWith("/")
-    ? await userManagerState(createServiceManagerProcess(runtimeDirectory))
-    : null;
+const state = runtimeDirectory.startsWith("/")
+  ? await userManagerState(createServiceManagerProcess(runtimeDirectory))
+  : null;
 const available = ["running", "degraded", "starting"].includes(state ?? "");
 if (!available)
   console.log(
-    `SKIP systemd user service integration: no reachable user service manager (platform ${process.platform}, XDG_RUNTIME_DIR ${runtimeDirectory ? "set" : "unset"}, manager ${state ?? "not answering"}). This is not a failure.`,
+    `SKIP systemd user service integration: no reachable user service manager (XDG_RUNTIME_DIR ${runtimeDirectory ? "set" : "unset"}, manager ${state ?? "not answering"}). This is not a failure.`,
   );
 const managerTest = test.skipIf(!available);
 

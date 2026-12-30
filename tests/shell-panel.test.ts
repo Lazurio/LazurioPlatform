@@ -8,7 +8,7 @@ import {
 import { mergeAccount } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
 import { parseHostScreens } from "../src/shell/screen-protocol";
-import { panelTools } from "../src/shell/view";
+import { columnHead, panelTools, products } from "../src/shell/view";
 import { accountDocument } from "./fixtures/account-document";
 import { organizationWithEntry } from "./fixtures/machine-bindings";
 
@@ -54,6 +54,19 @@ test("the account neither turns the panel on nor off", () => {
   expect(mergeAccount(parsed({ chatPanel: true }), account).chatPanel).toBe(
     true,
   );
+});
+
+test("`updateTo` in lazurio.shell.v1: optional and additive, a version or null, refused in another shape or without a current Environment, and the account keeps it", () => {
+  expect(parsed()).not.toHaveProperty("updateTo");
+  expect(parsed({ updateTo: null })).toEqual(parsed());
+  for (const updateTo of ["1.0.0", "0.1.44", "1.2.3-rc.1"]) {
+    expect(parsed({ updateTo })).toEqual({ ...parsed(), updateTo });
+    expect(mergeAccount(parsed({ updateTo }), account).updateTo).toBe(updateTo);
+  }
+  for (const wrong of ["", "v1.0.0", "1.0", `1.0.0-${"a".repeat(64)}`, 1, {}])
+    expect(parseShell({ ...input, updateTo: wrong })).toBeNull();
+  for (const updateTo of [null, "1.0.0"])
+    expect(parseShell({ ...input, current: null, updateTo })).toBeNull();
 });
 
 test("a Launchpad permits the panel only when told so (tests/shell-panel-permission.test.ts)", () => {
@@ -140,4 +153,105 @@ test("a tool whose screen Chat draws itself leads to Chat's own address, the oth
   ])
     expect(tools(wrong)).toEqual(tools(null));
   expect(tools(null)[1]).toEqual(["Files", `${apps}files`]);
+});
+
+const bots = own.apps.apps.replace("launchpad.", "mausbot.");
+const chat = own.apps.chat as string;
+const withBots = (extra: object = {}, apps: object = {}) =>
+  parsed({
+    environments: [{ ...own, apps: { ...own.apps, automate: bots, ...apps } }],
+    ...extra,
+  });
+
+// F36's addendum of 2026-12-29: the switch Lazurio Chat · Lazurio Bots.
+test("the switch offers the product the page is and the other one the Environment has, only where the new Chat is permitted", () => {
+  const on = withBots({ chatPanel: true });
+  const at = (shell: Shell, active: string | null, locale: "cs" | "en") =>
+    products(shell, shellMessages(locale), active).map(
+      ({ name, href, current }) => [name, href, current],
+    );
+  for (const locale of ["cs", "en"] as const) {
+    expect(at(on, "chat", locale)).toEqual([
+      ["Lazurio Chat", "/", true],
+      ["Lazurio Bots", bots, false],
+    ]);
+    expect(at(on, "automate", locale)).toEqual([
+      ["Lazurio Chat", chat, false],
+      ["Lazurio Bots", "/", true],
+    ]);
+  }
+  expect(
+    at(withBots({ chatPanel: true }, { automate: null }), "chat", "en"),
+  ).toEqual([["Lazurio Chat", "/", true]]);
+  expect(at(withBots(), "chat", "en")).toEqual([]);
+  for (const other of [null, "", "apps", "settings"])
+    expect(at(on, other, "en")).toEqual([]);
+});
+
+test("a host with the switch has no row for Bots, and a tile under its name; any other keeps Automate", () => {
+  const last = (locale: "cs" | "en", product: boolean, tiles: boolean) =>
+    panelTools(
+      withBots({ chatPanel: true }),
+      shellMessages(locale),
+      {},
+      { product, tiles },
+    ).at(-1)?.label;
+  expect(last("en", true, false)).toBe("Integrations");
+  for (const locale of ["cs", "en"] as const)
+    expect(last(locale, true, true)).toBe("Lazurio Bots");
+  for (const tiles of [false, true]) {
+    expect(last("en", false, tiles)).toBe("Automate");
+    expect(last("cs", false, tiles)).toBe("Automatizace");
+  }
+});
+
+test("Lazurio Bots beside the new Chat has the switch of products and that Chat's Settings; without it nothing changes", () => {
+  const setup = { ai: "missing", github: "connected", content: "ready" };
+  const head = (extra: object, active: string, settings: string | null) =>
+    columnHead(withBots({ setup, ...extra }), shellMessages("cs"), {
+      space: null,
+      active,
+      settings,
+    });
+  const now = head({ chatPanel: true }, "automate", null);
+  expect(now).toMatchObject({ tabs: null, product: true });
+  expect(now?.gear.href).toBe(`${chat}settings/lazurio/environment`);
+  expect(now?.setup?.href).toBe(`${chat}settings/lazurio/start`);
+  expect(head({ chatPanel: true }, "automate", "/own")?.gear.href).toBe("/own");
+
+  // What the head of MausBot is today, word for word.
+  const { apps } = own.apps;
+  const today = head({}, "automate", null);
+  expect(today).not.toHaveProperty("product");
+  expect(today?.tabs).toEqual([
+    { app: "chat", label: "Chat", href: chat, missing: null, active: false },
+    {
+      app: "apps",
+      label: "Aplikace",
+      href: apps,
+      missing: null,
+      active: false,
+    },
+    {
+      app: "automate",
+      label: "Automatizace",
+      href: bots,
+      missing: null,
+      active: true,
+    },
+  ]);
+  expect(today?.gear).toEqual({
+    href: `${apps}settings`,
+    label: "Nastavení Pracovního Prostředí",
+    current: false,
+  });
+  expect(today?.setup).toMatchObject({
+    text: "Dokončit nastavení (2 ze 3)",
+    href: `${apps}settings/start`,
+  });
+  // Apps and the older Chat keep the switch also beside the new Chat.
+  for (const active of ["apps", "chat"])
+    expect(head({ chatPanel: true }, active, null)).toEqual(
+      head({}, active, null),
+    );
 });

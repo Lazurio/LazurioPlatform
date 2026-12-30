@@ -278,16 +278,14 @@ describe("the Sensitive Environment's generated instructions", () => {
     );
     for (const locale of ["cs", "en"] as const) {
       const texts = render("hosted-organization-sensitive", sensitive, locale);
-      const [agents] = texts;
+      const [_agents] = texts;
       const all = texts.join("\n");
       for (const instruction of githubWrites)
         expect(all).not.toContain(instruction);
       // The sentence that says so, in AGENTS.md and in the manual's
-      // Publication section.
-      expect(agents).toContain(sensitiveWork[locale]);
       expect(
         texts.filter((text) => text.includes(sensitiveWork[locale])),
-      ).toHaveLength(2);
+      ).toHaveLength(1);
       expect(sensitiveWork[locale]).toContain(
         locale === "cs" ? "Pracovní Prostředí" : "Work Environments",
       );
@@ -416,11 +414,8 @@ describe("the Sensitive Environment's generated instructions", () => {
 });
 
 test("a Sensitive Environment offers of the catalog only its own vault, not GitHub, whatever was selected", () => {
-  const sensitive = {
-    preset: "hosted-organization-sensitive",
-    linux: true,
-  } as const;
-  const work = { preset: "hosted-organization-personal", linux: true } as const;
+  const sensitive = { preset: "hosted-organization-sensitive" } as const;
+  const work = { preset: "hosted-organization-personal" } as const;
   expect([...sensitiveTools]).toEqual(["bitwarden"]);
   const gh = activatableTools().find((tool) => tool.name === "gh");
   if (gh === undefined) throw new Error("gh is a catalog tool");

@@ -1418,6 +1418,10 @@ const previewPill: UpdatePill | undefined =
         start: () => undefined,
         stop: () => undefined,
         status: previewStatus,
+        async offered() {
+          const { action, latest } = await previewStatus();
+          return action === "update" || action === "retry" ? latest : null;
+        },
         async apply(version: string) {
           const current = await previewStatus();
           await writeFile(
@@ -1634,7 +1638,7 @@ const app = await startLaunchpad(
   {},
   undefined,
   undefined,
-  { home, platform: process.platform, folder },
+  { home, folder },
   undefined,
   undefined,
   // The Environment browser's people's view (decision F39): a thread's tab

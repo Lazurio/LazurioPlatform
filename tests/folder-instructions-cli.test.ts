@@ -75,154 +75,149 @@ async function folderOf(
     agents: () => readFile(join(folder, "AGENTS.md"), "utf8"),
   };
 }
-const hosted = process.platform === "linux";
 
-test.skipIf(!hosted)(
-  "on a Work Environment show, add, set and clear read and save the own instructions, and every change says whose they are",
-  async () => {
-    const f = await folderOf(
-      "hosted-organization-personal",
-      bindings.organization,
-      "cs",
-    );
-    const notice = ownInstructionsNotice.cs;
-    expect(notice).toBe(
-      "Tyto pokyny patří Organizaci spolu s Prostředím a její Admini je smí číst. Soukromé věci patří do Osobního Prostředí.",
-    );
-    // Nothing yet.
-    expect(await f.json("show")).toEqual({
-      code: 0,
-      result: {
-        kind: "own-instructions",
-        revision: 1,
-        allowed: true,
-        text: "",
-        bytes: 0,
-        maxBytes: maxOwnInstructionsBytes,
-        messageApproval: true,
-        notice,
-      },
-    });
-    expect((await f.run("show")).stdout).toBe(
-      `Vlastní pokyny: žádné (0 z 4096 bajtů). Revize Folderu 1.\n${notice}`,
-    );
-    // The first line: the command reads the revision itself.
-    const first = await f.json("add", "Říkej mi Aleno.");
-    expect(first).toEqual({
-      code: 0,
-      result: {
-        kind: "updated",
-        revision: 2,
-        bytes: Buffer.byteLength("Říkej mi Aleno."),
-        maxBytes: maxOwnInstructionsBytes,
-        notice,
-      },
-    });
-    // The next line goes after a line end; in words, with the notice.
-    const second = await f.run("add", "Odpovídej stručně a začni výsledkem.");
-    const text = "Říkej mi Aleno.\nOdpovídej stručně a začni výsledkem.";
-    // Czech counts in bytes, not characters.
-    const size = Buffer.byteLength(text);
-    expect(size).toBeGreaterThan(text.length);
-    expect(second.code).toBe(0);
-    expect(second.stdout).toBe(
-      `Řádek je uložený (${size} z 4096 bajtů); revize Folderu 3.\n${notice}`,
-    );
-    expect((await f.state()).customInstructions).toBe(text);
-    expect(await f.agents()).toContain(`\`\`\`text\n${text}\n\`\`\``);
-    expect((await f.run("show")).stdout).toBe(
-      `Vlastní pokyny (${size} z 4096 bajtů), revize Folderu 3:\n${text}\n${notice}`,
-    );
-    expect((await f.json("show")).result).toMatchObject({
-      revision: 3,
-      text,
-      bytes: size,
-    });
-    // `add` takes one line; several lines are `set`'s.
-    for (const line of ["Dva\nřádky", "  "]) {
-      const refused = await f.json("add", line);
-      expect(refused.code).toBe(2);
-      expect(refused.result).toMatchObject({
-        kind: "blocked",
-        reason: "own-instructions-invalid",
-        problem: "not-one-line",
-        notice,
-      });
-    }
-    // The whole text replaced, from the option and from a file whose final
-    // line end is not part of the text.
-    expect(
-      await f.json("set", "--text", "Piš mi krátce.\nBez úvodů."),
-    ).toMatchObject({ code: 0, result: { kind: "updated", revision: 4 } });
-    expect((await f.state()).customInstructions).toBe(
-      "Piš mi krátce.\nBez úvodů.",
-    );
-    expect(
-      await f.json("set", "--text", "Piš mi krátce.\nBez úvodů."),
-    ).toMatchObject({ code: 0, result: { kind: "unchanged", notice } });
-    const file = join(f.parent, "own.txt");
-    await writeFile(file, "Říkej mi Aleno.\n\nPiš věcně.\n");
-    const fromFile = await f.run("set", "--file", file);
-    expect(fromFile.stdout).toBe(
-      `Vlastní pokyny jsou uložené (${Buffer.byteLength("Říkej mi Aleno.\n\nPiš věcně.")} z 4096 bajtů); revize Folderu 5.\n${notice}`,
-    );
-    expect((await f.state()).customInstructions).toBe(
-      "Říkej mi Aleno.\n\nPiš věcně.",
-    );
-    // A caller that holds a revision is held to it; the Folder stays.
-    const stale = await f.json("add", "Pozdě.", "--expected-revision", "4");
-    expect(stale).toEqual({
-      code: 2,
-      result: { kind: "blocked", reason: "stale-revision", notice },
-    });
-    expect(
-      await f.json("add", "Včas.", "--expected-revision", "5"),
-    ).toMatchObject({ code: 0, result: { kind: "updated", revision: 6 } });
-    // Refused texts leave everything as it is and say why.
-    const tooLong = await f.run("set", "--text", "ě".repeat(2049));
-    expect(tooLong.code).toBe(2);
-    expect(tooLong.stdout).toBe(
-      `Neuloženo: text má 4098 bajtů a vlastní pokyny smí mít nejvýš 4096.\n${notice}`,
-    );
-    await writeFile(file, Buffer.from([0x50, 0xff, 0xfe]));
-    expect((await f.json("set", "--file", file)).result).toMatchObject({
+test("on a Work Environment show, add, set and clear read and save the own instructions, and every change says whose they are", async () => {
+  const f = await folderOf(
+    "hosted-organization-personal",
+    bindings.organization,
+    "cs",
+  );
+  const notice = ownInstructionsNotice.cs;
+  expect(notice).toBe(
+    "Tyto pokyny patří Organizaci spolu s Prostředím a její Admini je smí číst. Soukromé věci patří do Osobního Prostředí.",
+  );
+  // Nothing yet.
+  expect(await f.json("show")).toEqual({
+    code: 0,
+    result: {
+      kind: "own-instructions",
+      revision: 1,
+      allowed: true,
+      text: "",
+      bytes: 0,
+      maxBytes: maxOwnInstructionsBytes,
+      messageApproval: true,
+      notice,
+    },
+  });
+  expect((await f.run("show")).stdout).toBe(
+    `Vlastní pokyny: žádné (0 z 4096 bajtů). Revize Folderu 1.\n${notice}`,
+  );
+  // The first line: the command reads the revision itself.
+  const first = await f.json("add", "Říkej mi Aleno.");
+  expect(first).toEqual({
+    code: 0,
+    result: {
+      kind: "updated",
+      revision: 2,
+      bytes: Buffer.byteLength("Říkej mi Aleno."),
+      maxBytes: maxOwnInstructionsBytes,
+      notice,
+    },
+  });
+  // The next line goes after a line end; in words, with the notice.
+  const second = await f.run("add", "Odpovídej stručně a začni výsledkem.");
+  const text = "Říkej mi Aleno.\nOdpovídej stručně a začni výsledkem.";
+  // Czech counts in bytes, not characters.
+  const size = Buffer.byteLength(text);
+  expect(size).toBeGreaterThan(text.length);
+  expect(second.code).toBe(0);
+  expect(second.stdout).toBe(
+    `Řádek je uložený (${size} z 4096 bajtů); revize Folderu 3.\n${notice}`,
+  );
+  expect((await f.state()).customInstructions).toBe(text);
+  expect(await f.agents()).toContain(`\`\`\`text\n${text}\n\`\`\``);
+  expect((await f.run("show")).stdout).toBe(
+    `Vlastní pokyny (${size} z 4096 bajtů), revize Folderu 3:\n${text}\n${notice}`,
+  );
+  expect((await f.json("show")).result).toMatchObject({
+    revision: 3,
+    text,
+    bytes: size,
+  });
+  // `add` takes one line; several lines are `set`'s.
+  for (const line of ["Dva\nřádky", "  "]) {
+    const refused = await f.json("add", line);
+    expect(refused.code).toBe(2);
+    expect(refused.result).toMatchObject({
+      kind: "blocked",
       reason: "own-instructions-invalid",
-      problem: "not-text",
+      problem: "not-one-line",
+      notice,
     });
-    expect(
-      (await f.json("set", "--text", "Zvonek \u0007")).result,
-    ).toMatchObject({
+  }
+  // The whole text replaced, from the option and from a file whose final
+  // line end is not part of the text.
+  expect(
+    await f.json("set", "--text", "Piš mi krátce.\nBez úvodů."),
+  ).toMatchObject({ code: 0, result: { kind: "updated", revision: 4 } });
+  expect((await f.state()).customInstructions).toBe(
+    "Piš mi krátce.\nBez úvodů.",
+  );
+  expect(
+    await f.json("set", "--text", "Piš mi krátce.\nBez úvodů."),
+  ).toMatchObject({ code: 0, result: { kind: "unchanged", notice } });
+  const file = join(f.parent, "own.txt");
+  await writeFile(file, "Říkej mi Aleno.\n\nPiš věcně.\n");
+  const fromFile = await f.run("set", "--file", file);
+  expect(fromFile.stdout).toBe(
+    `Vlastní pokyny jsou uložené (${Buffer.byteLength("Říkej mi Aleno.\n\nPiš věcně.")} z 4096 bajtů); revize Folderu 5.\n${notice}`,
+  );
+  expect((await f.state()).customInstructions).toBe(
+    "Říkej mi Aleno.\n\nPiš věcně.",
+  );
+  // A caller that holds a revision is held to it; the Folder stays.
+  const stale = await f.json("add", "Pozdě.", "--expected-revision", "4");
+  expect(stale).toEqual({
+    code: 2,
+    result: { kind: "blocked", reason: "stale-revision", notice },
+  });
+  expect(
+    await f.json("add", "Včas.", "--expected-revision", "5"),
+  ).toMatchObject({ code: 0, result: { kind: "updated", revision: 6 } });
+  // Refused texts leave everything as it is and say why.
+  const tooLong = await f.run("set", "--text", "ě".repeat(2049));
+  expect(tooLong.code).toBe(2);
+  expect(tooLong.stdout).toBe(
+    `Neuloženo: text má 4098 bajtů a vlastní pokyny smí mít nejvýš 4096.\n${notice}`,
+  );
+  await writeFile(file, Buffer.from([0x50, 0xff, 0xfe]));
+  expect((await f.json("set", "--file", file)).result).toMatchObject({
+    reason: "own-instructions-invalid",
+    problem: "not-text",
+  });
+  expect((await f.json("set", "--text", "Zvonek \u0007")).result).toMatchObject(
+    {
       reason: "own-instructions-invalid",
       problem: "not-plain-text",
-    });
-    expect((await f.json("set", "--text", "")).result).toMatchObject({
-      reason: "own-instructions-invalid",
-      problem: "blank",
-    });
-    expect(
-      await f.json("set", "--file", join(f.parent, "missing.txt")),
-    ).toMatchObject({ code: 1, result: { reason: "file-unreadable" } });
-    expect((await f.state()).revision).toBe(6);
-    // Removed, and removing again changes nothing.
-    const cleared = await f.run("clear");
-    expect(cleared.code).toBe(0);
-    expect(cleared.stdout).toBe(
-      `Vlastní pokyny jsou odstraněné; revize Folderu 7.\n${notice}`,
-    );
-    expect((await f.state()).customInstructions).toBe("");
-    expect(await f.agents()).not.toContain("## Vlastní pokyny uživatele");
-    expect(await f.json("clear")).toEqual({
-      code: 0,
-      result: {
-        kind: "unchanged",
-        bytes: 0,
-        maxBytes: maxOwnInstructionsBytes,
-        notice,
-      },
-    });
-  },
-  60_000,
-);
+    },
+  );
+  expect((await f.json("set", "--text", "")).result).toMatchObject({
+    reason: "own-instructions-invalid",
+    problem: "blank",
+  });
+  expect(
+    await f.json("set", "--file", join(f.parent, "missing.txt")),
+  ).toMatchObject({ code: 1, result: { reason: "file-unreadable" } });
+  expect((await f.state()).revision).toBe(6);
+  // Removed, and removing again changes nothing.
+  const cleared = await f.run("clear");
+  expect(cleared.code).toBe(0);
+  expect(cleared.stdout).toBe(
+    `Vlastní pokyny jsou odstraněné; revize Folderu 7.\n${notice}`,
+  );
+  expect((await f.state()).customInstructions).toBe("");
+  expect(await f.agents()).not.toContain("## Vlastní pokyny uživatele");
+  expect(await f.json("clear")).toEqual({
+    code: 0,
+    result: {
+      kind: "unchanged",
+      bytes: 0,
+      maxBytes: maxOwnInstructionsBytes,
+      notice,
+    },
+  });
+}, 60_000);
 
 // The way back from a product that refuses a Folder with own instructions
 // (the release notes' rollback): the text is saved from `show --json`,
@@ -448,60 +443,56 @@ test("on the person's own computer the answers are in the Folder's language and 
   );
 }, 60_000);
 
-test.skipIf(!hosted)(
-  "a Team Environment has no own instructions: show says so and a change is refused",
-  async () => {
-    const f = await folderOf(
-      "hosted-organization-team",
-      bindings.assignedTeam,
-      "cs",
-    );
-    const before = await f.agents();
-    const none =
-      "Toto Prostředí vlastní pokyny uživatele nemá: mají je jen vlastní počítač uživatele, Osobní Prostředí a Pracovní Prostředí přiřazené jednomu člověku.";
-    expect(await f.json("show")).toEqual({
-      code: 0,
-      result: {
-        kind: "own-instructions",
-        revision: 1,
-        allowed: false,
-        text: "",
-        bytes: 0,
-        maxBytes: maxOwnInstructionsBytes,
-      },
-    });
-    expect((await f.run("show")).stdout).toBe(none);
-    for (const args of [
-      ["add", "Říkej mi Aleno."],
-      ["set", "--text", "Říkej mi Aleno."],
-    ]) {
-      expect(await f.json(...args)).toEqual({
-        code: 2,
-        result: { kind: "blocked", reason: "own-instructions-unavailable" },
-      });
-      expect(await f.run(...args)).toMatchObject({
-        code: 2,
-        stdout: `Neuloženo: ${none}`,
-      });
-    }
-    expect((await f.state()).revision).toBe(1);
-    expect(await f.agents()).toBe(before);
-    // The same on a public Environment, whatever preset its Folder records.
-    const visitors = await folderOf(
-      "hosted-organization-personal",
-      bindings.organizationPublic,
-      "en",
-    );
-    expect((await visitors.json("show")).result).toMatchObject({
+test("a Team Environment has no own instructions: show says so and a change is refused", async () => {
+  const f = await folderOf(
+    "hosted-organization-team",
+    bindings.assignedTeam,
+    "cs",
+  );
+  const before = await f.agents();
+  const none =
+    "Toto Prostředí vlastní pokyny uživatele nemá: mají je jen vlastní počítač uživatele, Osobní Prostředí a Pracovní Prostředí přiřazené jednomu člověku.";
+  expect(await f.json("show")).toEqual({
+    code: 0,
+    result: {
+      kind: "own-instructions",
+      revision: 1,
       allowed: false,
-    });
-    expect(await visitors.json("add", "Call me Alena.")).toEqual({
+      text: "",
+      bytes: 0,
+      maxBytes: maxOwnInstructionsBytes,
+    },
+  });
+  expect((await f.run("show")).stdout).toBe(none);
+  for (const args of [
+    ["add", "Říkej mi Aleno."],
+    ["set", "--text", "Říkej mi Aleno."],
+  ]) {
+    expect(await f.json(...args)).toEqual({
       code: 2,
       result: { kind: "blocked", reason: "own-instructions-unavailable" },
     });
-  },
-  60_000,
-);
+    expect(await f.run(...args)).toMatchObject({
+      code: 2,
+      stdout: `Neuloženo: ${none}`,
+    });
+  }
+  expect((await f.state()).revision).toBe(1);
+  expect(await f.agents()).toBe(before);
+  // The same on a public Environment, whatever preset its Folder records.
+  const visitors = await folderOf(
+    "hosted-organization-personal",
+    bindings.organizationPublic,
+    "en",
+  );
+  expect((await visitors.json("show")).result).toMatchObject({
+    allowed: false,
+  });
+  expect(await visitors.json("add", "Call me Alena.")).toEqual({
+    code: 2,
+    result: { kind: "blocked", reason: "own-instructions-unavailable" },
+  });
+}, 60_000);
 
 test("a wrong invocation is a usage error with the help, and without a Folder the command asks for one", async () => {
   const f = await folderOf("local", null, "en");

@@ -257,7 +257,7 @@ test("the command surface: verified, installed and the first step; a refusal in 
       `The command is ${entry}.`,
       `${bin} is on your PATH.`,
       "Next, create your Lazurio Folder and start the Launchpad:",
-      `  lazurio folder-init --folder ${folder} --access local --purpose human --locale en --detail concise`,
+      `  lazurio folder-init --folder ${folder} --access local --locale en --detail concise`,
       `  lazurio launchpad --folder ${folder}`,
       "The Folder's language and style are your choice: --locale cs and --detail technical are the alternatives.",
     ].join("\n"),

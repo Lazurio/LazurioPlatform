@@ -7,15 +7,16 @@ import {
   categories,
 } from "@lazurio/platform/integrations/catalog-schema";
 import { microsoft365Card } from "@lazurio/platform/integrations/microsoft365-card";
-import type {
-  AccountState,
-  CustomServer,
-  IntegrationAccount,
-  IntegrationApp,
-  IntegrationsOverview,
-  UnknownReason,
+import {
+  type AccountState,
+  applicationServerId,
+  type CustomServer,
+  type IntegrationAccount,
+  type IntegrationApp,
+  type IntegrationsOverview,
+  type UnknownReason,
 } from "@lazurio/platform/integrations/model";
-import type { PathChoice } from "@lazurio/platform/integrations/path";
+import type { AppTool, PathChoice } from "@lazurio/platform/integrations/path";
 import {
   isApplicationKey,
   normalize,
@@ -23,16 +24,12 @@ import {
   parseApplications,
   serverReconnects,
 } from "@lazurio/platform/launchpad/integrations-view";
-import {
-  customServerPath,
-  integrationsPath,
-  settingsPath,
-} from "@lazurio/platform/launchpad/routes";
+import { stepHref } from "./step/stepView";
 
 // Pure rules of the Connections screen: what the Launchpad's reading
 // (`GET /api/integrations`, its rules in src/integrations/model.ts) comes to
 // as rows of one list. The words are the components', so that they go through
-// the catalogs; a link is where the Launchpad's own page takes the step.
+// the catalogs; a link is the step page that takes the step (`step/`).
 
 /** The fields of the catalog, with the Organization's own Applications before
  * them and the person's own MCP servers after. */
@@ -51,6 +48,8 @@ export type AccountShown = Readonly<{
   /** The step that makes it work again; null where there is none, or the
    * Launchpad would refuse it now. */
   again: "sign-in" | "retry" | "finish" | null;
+  /** Where that step is taken. */
+  href: string;
   /** Where it is disconnected or managed; null where nothing here can. */
   leave: Readonly<{ kind: "disconnect" | "manage"; href: string }> | null;
 }>;
@@ -75,8 +74,6 @@ type Common = Readonly<{
    * shows how it stood, and nothing acts on that. */
   checking: boolean;
   accounts: readonly AccountShown[];
-  /** The Launchpad's own page of it. */
-  page: string;
   /** What the search looks in. */
   words: readonly string[];
 }>;
@@ -119,20 +116,38 @@ export type ComposioEntry = Common &
 
 export type Entry = AppEntry | ApplicationEntry | ServerEntry | ComposioEntry;
 
+/** The tools an agent sets up and signs in with the person in Chat; the step
+ * page signs in to the others itself (`setup` of src/tools/catalog.ts). */
+const agentTools: readonly AppTool[] = ["gogcli", "neon"];
+export const byAgent = (tool: AppTool): boolean => agentTools.includes(tool);
+
+/** The tool that connects the app or would; null where another way does. */
+export const toolOf = ({ path }: AppEntry): AppTool | null =>
+  path.path === "tool" || (path.path === null && path.missing === "tool")
+    ? path.tool
+    : null;
+
 /** The place of one app: `app/<id>`, the id of the catalog or of an
  * Application of the Organization. */
 export const placeOf = (id: string): string => `app/${id}`;
 
-/** What a place names: the whole list, one app, or nothing there is. */
+/** The place of the tools the agents work with. */
+export const toolsPlace = "tools";
+
+/** What a place names: the whole list, the tools, one app, or nothing there
+ * is. */
 export function connectionsPlace(
   at: string,
-): Readonly<{ kind: "list" } | { kind: "app"; id: string }> | null {
+): Readonly<
+  { kind: "list" } | { kind: "tools" } | { kind: "app"; id: string }
+> | null {
   if (at === "") return { kind: "list" };
+  if (at === toolsPlace) return { kind: "tools" };
   const id = /^app\/([^/]+)$/.exec(at)?.[1];
   return id === undefined ? null : { kind: "app", id };
 }
 
-const catalogOf = (id: string): CatalogApp | undefined =>
+export const catalogOf = (id: string): CatalogApp | undefined =>
   id === microsoft365Card.id
     ? microsoft365Card
     : integrationsCatalog.apps.find((app) => app.id === id);
@@ -160,10 +175,25 @@ function accountShown(
     label: account.label,
     state,
     again: steps[state],
+    // Only a direct account signs in again by its name; Composio links the
+    // app anew.
+    href: stepHref(
+      account.path === "direct" && account.selector !== null
+        ? { kind: "again", app: app.id, account: account.selector }
+        : { kind: "connect", app: app.id },
+    ),
     leave:
       account.selector !== null &&
       (account.manage === null || composioDisconnects)
-        ? { kind: "disconnect", href: integrationsPath("all", app.id) }
+        ? {
+            kind: "disconnect",
+            href: stepHref({
+              kind: "leave",
+              app: app.id,
+              path: account.path,
+              account: account.selector,
+            }),
+          }
         : account.manage === null
           ? null
           : { kind: "manage", href: account.manage },
@@ -200,7 +230,6 @@ function appEntry(
             : "none",
     checking,
     accounts,
-    page: integrationsPath("all", app.id),
     path,
     harness: app.harness !== undefined,
     unknown: app.unknown ?? null,
@@ -224,6 +253,7 @@ function appEntry(
       ...(entry === undefined
         ? []
         : [
+            entry.tool ?? "",
             entry.name.cs,
             entry.name.en,
             entry.description.cs,
@@ -234,7 +264,7 @@ function appEntry(
 }
 
 /** An Application as the screen knows it: without the handle of a sign-in
- * that waits, which only the page that takes the step needs. */
+ * that waits, which only its step page needs. */
 export type Application = Omit<ApplicationCard, "session">;
 
 export function readApplications(
@@ -255,7 +285,6 @@ function applicationEntry(
   app: Application,
   checking: boolean,
 ): ApplicationEntry {
-  const page = integrationsPath("all", app.id);
   const standings: Readonly<Record<ApplicationCard["state"], Standing>> = {
     active: "connected",
     expired: "attention",
@@ -285,14 +314,35 @@ function applicationEntry(
       label: account.name,
       state: account.state === "active" ? "connected" : account.state,
       again: signsIn && account.state === "expired" ? "sign-in" : null,
+      href: stepHref({
+        kind: "application",
+        id: app.id,
+        account: account.id,
+      }),
       leave:
-        app.state === "pending" ? null : { kind: "disconnect", href: page },
+        app.state === "pending"
+          ? null
+          : {
+              kind: "disconnect",
+              href: stepHref({
+                kind: "application-leave",
+                id: app.id,
+                account: account.id,
+              }),
+            },
     })),
-    page,
     state: app.state,
     words: [app.name, app.module],
   };
 }
+
+/** Whether a server is signed in again: as the rule of the old page has it,
+ * and one whose sign-in expired or never finished too. */
+const signsInAgain = (server: CustomServer): boolean =>
+  serverReconnects(server) ||
+  (server.kind === "remote" &&
+    !applicationServerId(server.id) &&
+    (server.state === "expired" || server.state === "unconnected"));
 
 function serverEntry(server: CustomServer, checking: boolean): ServerEntry {
   return {
@@ -307,9 +357,8 @@ function serverEntry(server: CustomServer, checking: boolean): ServerEntry {
         : "attention",
     checking,
     accounts: [],
-    page: customServerPath(server.id),
     server,
-    reconnect: serverReconnects(server),
+    reconnect: signsInAgain(server),
     words: [server.name, server.id, server.target ?? "", "MCP"],
   };
 }
@@ -349,9 +398,6 @@ function composioEntry(
     standing: standings[state],
     checking,
     accounts: [],
-    // Its account, its switch for agents and its sign-in are in the tools; the
-    // organization and the update are explained on the page of Connections.
-    page: state === "organization" ? integrationsPath() : settingsPath("tools"),
     state,
     update: composio.update,
     words: ["Composio"],

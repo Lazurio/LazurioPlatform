@@ -100,7 +100,7 @@ export type InstallEnvironment = Readonly<{
   temporaryDirectory?: string | undefined;
 }>;
 
-type Target = "linux-x64" | "linux-arm64" | "darwin-x64" | "darwin-arm64";
+type Target = "linux-x64" | "linux-arm64";
 type ReleaseAsset = Readonly<{
   name: string;
   format: ArchiveFormat;
@@ -152,14 +152,11 @@ export const curatedInstallers: Readonly<Record<string, Recipe>> =
         const platform = {
           "linux-x64": "linux_amd64",
           "linux-arm64": "linux_arm64",
-          "darwin-x64": "macOS_amd64",
-          "darwin-arm64": "macOS_arm64",
         }[target];
-        const format = target.startsWith("darwin") ? "zip" : "tar.gz";
         const base = `gh_${version}_${platform}`;
         return {
-          name: `${base}.${format}`,
-          format,
+          name: `${base}.tar.gz`,
+          format: "tar.gz",
           binary: `${base}/bin/gh`,
         };
       },
@@ -190,7 +187,7 @@ export const curatedInstallers: Readonly<Record<string, Recipe>> =
         COMPOSIO_GITHUB_REPO: composioBuild.repository,
         COMPOSIO_INSTALL_VERSION: composioBuild.tag,
       },
-      targets: ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64"],
+      targets: ["linux-x64", "linux-arm64"],
       version: composioBuild.version,
       // The archive's bytes, pinned: the installer refuses any other archive
       // before it extracts or replaces anything.
@@ -238,35 +235,9 @@ export class InstallStageError extends Error {
 }
 
 function target(platform: string, arch: string): Target | undefined {
-  if (platform !== "linux" && platform !== "darwin") return undefined;
+  if (platform !== "linux") return undefined;
   if (arch !== "x64" && arch !== "arm64") return undefined;
   return `${platform}-${arch}`;
-}
-
-/** The target an installer script downloads for. Composio's installer, as
- * its `detect_target` does, takes the arm64 archive for an x64 process that
- * Rosetta 2 translates on Apple silicon (`sysctl.proc_translated` is 1), so
- * the pinned archive's digest follows it (Pablo's review of #395). Anything
- * the probe cannot tell keeps the process's target. */
-async function installerTarget(
-  platformTarget: Target,
-  env: InstallEnvironment,
-): Promise<Target> {
-  if (platformTarget !== "darwin-x64") return platformTarget;
-  try {
-    const result = await env.run(
-      ["/usr/sbin/sysctl", "-n", "sysctl.proc_translated"],
-      limits.versionMs,
-      baseEnv(env),
-    );
-    return result !== "timeout" &&
-      result.exitCode === 0 &&
-      result.stdout.trim() === "1"
-      ? "darwin-arm64"
-      : platformTarget;
-  } catch {
-    return platformTarget;
-  }
 }
 
 /** The tools that have a curated installer: exactly the `launchpad` ones. */
@@ -625,7 +596,7 @@ async function place(
   const processEnv = baseEnv(env);
   const bin = join(env.home, ".local", "bin");
   const destination = join(bin, entry.command);
-  const onPathNow = await resolveOnPath(entry.command, env.path, env.platform);
+  const onPathNow = await resolveOnPath(entry.command, env.path);
   // A tool that works, on PATH or in the standard path, is never touched by
   // an installation; an update replaces it in the standard path.
   if (mode === "install") {
@@ -670,12 +641,7 @@ async function place(
   try {
     if (recipe.kind === "release")
       await installRelease(entry, recipe, platformTarget, env, destination);
-    else
-      output = await installScript(
-        recipe,
-        env,
-        await installerTarget(platformTarget, env),
-      );
+    else output = await installScript(recipe, env, platformTarget);
   } catch (error) {
     if (error instanceof InstallStageError)
       return fail(error.stage, error.reason, error.detail);

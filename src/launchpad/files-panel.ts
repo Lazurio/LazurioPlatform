@@ -1,4 +1,5 @@
 import type { FilesPlace } from "../files/rules";
+import { element } from "./elements";
 import {
   downloadPath,
   type FilesEntry,
@@ -133,16 +134,6 @@ export function createFilesPanel(
     }
   }
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className?: string,
-    content?: string,
-  ): HTMLElementTagNameMap[K] => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (content !== undefined) node.textContent = content;
-    return node;
-  };
   const icon = (name: string, kind?: string) => {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("class", "icon");

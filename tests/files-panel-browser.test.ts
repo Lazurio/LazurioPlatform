@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,8 +13,6 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -70,7 +67,7 @@ beforeAll(async () => {
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-gpu",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
@@ -132,6 +129,21 @@ const inBrowser = (name: string, body: () => Promise<void>) =>
     },
     60_000,
   );
+
+inBrowser(
+  "a file name is literal text even when it contains markup",
+  async () => {
+    expect(
+      await run(`
+      await page.go("/files");
+      const [file] = page.entries(1);
+      file.name = "Notes <br> &amp; plans.txt";
+      await page.next().answer([file]);
+      const link = page.rows()[0].querySelector("a.files-name");
+      return [link.textContent, link.childElementCount];`),
+    ).toEqual(["Notes <br> &amp; plans.txt", 0]);
+  },
+);
 
 inBrowser(
   "an unchanged folder keeps its rows through Refresh, other pages and back",

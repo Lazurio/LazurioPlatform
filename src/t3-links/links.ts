@@ -4262,16 +4262,13 @@ export async function settleLinkPairing(
  * driven by the 15-second lease tick. */
 export type T3LinkLeaseTickerState = {
   lastSourceHealthCheckAt: number | null;
+  backgroundSourceRecovery?: Promise<void>;
 };
-
-export function createT3LinkLeaseTickerState(): T3LinkLeaseTickerState {
-  return { lastSourceHealthCheckAt: null };
-}
 
 /** True when at least one recorded Lazurio outbound link is eligible for a
  * loopback health probe (neither currently `pending` nor waiting inside an
  * unelapsed `attempts` backoff). */
-export function hasEligibleRecordedT3LinkForHealthCheck(
+function hasEligibleRecordedT3LinkForHealthCheck(
   state: T3LinksState,
   now: number,
 ): boolean {
@@ -4318,122 +4315,38 @@ export function hasUnhealthyRecordedT3Link(
   return false;
 }
 
-export type SourceT3LinkRecoveryProbe = Readonly<{
-  healthProbed: boolean;
-  syncReason: "transient-recovery" | "unhealthy-link" | null;
-}>;
-
 /** Evaluates whether the 15-second fast path should trigger a source sync:
  * immediately when a transient retry backoff has elapsed, or via a lightweight
  * 60-second loopback `peerLinks.list` check when recorded links exist (zero
  * SSH, zero `t3-links.lock`, zero RPC when `links` is empty or ineligible). */
-export async function probeSourceT3LinkRecovery(
+export async function shouldSyncT3LinkSource(
   state: T3LinksState,
   now: number,
   tickerState: T3LinkLeaseTickerState,
   openRpc: () => Promise<OpenT3Rpc | undefined>,
-): Promise<SourceT3LinkRecoveryProbe> {
-  if (hasDueTransientT3LinkRecovery(state, now)) {
-    return { healthProbed: false, syncReason: "transient-recovery" };
-  }
+): Promise<boolean> {
+  if (hasDueTransientT3LinkRecovery(state, now)) return true;
   if (
     !hasEligibleRecordedT3LinkForHealthCheck(state, now) ||
     (tickerState.lastSourceHealthCheckAt !== null &&
       now - tickerState.lastSourceHealthCheckAt < t3LinkSourceHealthEveryMs)
   ) {
-    return { healthProbed: false, syncReason: null };
+    return false;
   }
   const opener = await openRpc();
-  if (opener === undefined) {
-    return { healthProbed: false, syncReason: null };
-  }
+  if (opener === undefined) return false;
   tickerState.lastSourceHealthCheckAt = now;
   const rpc = await opener();
-  if (typeof rpc === "string") {
-    return { healthProbed: true, syncReason: null };
-  }
+  if (typeof rpc === "string") return false;
   try {
     const listing = await rpc.request("peerLinks.list", {});
     const listed = listing.ok ? parseLinkList(listing.value) : undefined;
-    if (
-      listed !== undefined &&
-      hasUnhealthyRecordedT3Link(state, listed, now)
-    ) {
-      return { healthProbed: true, syncReason: "unhealthy-link" };
-    }
-    return { healthProbed: true, syncReason: null };
+    return (
+      listed !== undefined && hasUnhealthyRecordedT3Link(state, listed, now)
+    );
   } finally {
     await rpc.close();
   }
-}
-
-export type T3LinkLeaseTickReport = Readonly<{
-  enforced: T3LinkLeaseEnforceReport | Readonly<{ result: "busy" }> | null;
-  healthProbed: boolean;
-  syncReason: "transient-recovery" | "unhealthy-link" | null;
-  synced: T3LinksReport | Readonly<{ result: "busy" }> | null;
-}>;
-
-/** One deterministic 15-second tick: enforces inbound target leases (and
- * damaged state), then prompts source reconciliation whenever either a
- * transient backoff has elapsed or the 60-second loopback health probe detects
- * a missing, expired, or failing recorded link. */
-export async function tickT3LinkLeases(
-  seams: T3LinkSeams,
-  machine: MachineBinding | null | undefined,
-  options?: Readonly<{
-    tickerState?: T3LinkLeaseTickerState;
-    enforce?: () => Promise<
-      T3LinkLeaseEnforceReport | Readonly<{ result: "busy" }>
-    >;
-    sync?: () => Promise<T3LinksReport | Readonly<{ result: "busy" }>>;
-  }>,
-): Promise<T3LinkLeaseTickReport> {
-  const tickerState = options?.tickerState ?? createT3LinkLeaseTickerState();
-  const recorded = await readT3LinksState(seams.home, seams.uid);
-  if (recorded.kind === "missing") {
-    return {
-      enforced: null,
-      healthProbed: false,
-      syncReason: null,
-      synced: null,
-    };
-  }
-
-  let enforced: T3LinkLeaseEnforceReport | Readonly<{ result: "busy" }> | null =
-    null;
-  if (
-    recorded.kind === "damaged" ||
-    Object.keys(recorded.state.inbound).length > 0
-  ) {
-    enforced = await (
-      options?.enforce ?? (() => enforceT3LinkLeases(seams, machine))
-    )();
-  }
-
-  if (recorded.kind !== "recorded") {
-    return { enforced, healthProbed: false, syncReason: null, synced: null };
-  }
-
-  const probe = await probeSourceT3LinkRecovery(
-    recorded.state,
-    seams.now(),
-    tickerState,
-    async () => seams.rpc,
-  );
-
-  let synced: T3LinksReport | Readonly<{ result: "busy" }> | null = null;
-  if (probe.syncReason !== null) {
-    tickerState.lastSourceHealthCheckAt = seams.now();
-    synced = await (options?.sync ?? (() => syncT3Links(seams, machine)))();
-  }
-
-  return {
-    enforced,
-    healthProbed: probe.healthProbed,
-    syncReason: probe.syncReason,
-    synced,
-  };
 }
 
 // ---- Lock and loop ------------------------------------------------------------

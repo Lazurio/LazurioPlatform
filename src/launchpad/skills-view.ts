@@ -1,23 +1,23 @@
 import type { Skill } from "../folder/read-skills";
-import type { Catalog, CatalogOrganization } from "../organizations/catalog";
-import { guestName, guestStone, moduleName, moduleStone } from "./apps-view";
+import type { Catalog } from "../organizations/catalog";
+import { githubPhoto } from "../shell/view";
 import { organizationName } from "./catalog-view";
 
-// Whose skills the Launchpad lists and what it answers (F76's addendum of
-// 2026-12-27). Pure: the server and the Skills page of Apps share it.
+// Whose skills the Launchpad lists and what it answers (F76's addenda of
+// 2026-12-27 and 2026-12-29). Pure: the server and the section Skills of
+// Settings share it.
 
-/** What a skill belongs to: an Organization as a whole, one module, the
- * personal space, or Lazurio's Folder with what every agent here has. */
+/** Whose a skill is: an Organization's, whose root repository is the one
+ * place it lives in (decision 0249, point 11), or, in a Personal Environment,
+ * the person's own. */
 export type SkillHome = Readonly<{
-  kind: "organization" | "module" | "personal" | "folder";
-  /** Its directory, relative to the Folder; the empty one is the Folder. */
+  kind: "organization" | "personal";
+  /** Its directory, relative to the Folder. */
   root: string;
-  /** Null for the personal space and the Folder, which the page names. */
+  /** Null for the person's own, which the page names. */
   name: string | null;
-  /** A module's Organization; null for one of the personal space. */
-  organization: string | null;
-  /** A module's picture. */
-  stone: string | null;
+  /** The Organization's picture on GitHub, where one is known. */
+  avatar: string | null;
 }>;
 
 /** A skill as the page has it. `path` is its file, relative to the Folder. */
@@ -28,12 +28,21 @@ export type SkillGroup = SkillHome &
     skills: readonly ListedSkill[];
     /** How many more it has that cannot be read or are over the bound. */
     unread: number;
+    /** False where not even their names could be read. */
+    listed: boolean;
   }>;
 
 /** The answer of `GET /api/skills`. */
 export type SkillsAnswer = Readonly<{
   kind: "skills";
   groups: readonly SkillGroup[];
+}>;
+
+/** The answer of `GET /api/skills/write`: whether the person may change the
+ * skills of one home. What could not be verified is no. */
+export type SkillsWriteAnswer = Readonly<{
+  kind: "skills-write";
+  write: boolean;
 }>;
 
 /** What a skill's text is made of (skill-text.ts); headings start at the
@@ -85,69 +94,33 @@ export type SkillAnswer = Readonly<{
   kind: "skill";
   home: SkillHome;
   skill: ListedSkill;
-  /** Lazurio writes this one: a change made here would be lost. */
-  managed: boolean;
   text: readonly TextNode[];
 }>;
 
-/** Every place agents of this Folder work in that may have skills, as Apps
- * orders and names them: each Organization with its modules, the personal
- * space with its own, and the Folder. `personal` is the directory of the
- * verified personal space. `refused` are the checkouts GitHub refused at the
- * last synchronization, relative to the Folder: a copy left here after its
- * access ended says nothing, and without its Organization no module does. */
-export function skillHomes(
+/** Whose skills there may be: each Organization of the Folder and the
+ * person's own. `personal` is the directory of the verified
+ * personal space, which only a Personal Environment has. `refused` are the
+ * checkouts GitHub refused at the last synchronization, relative to the
+ * Folder: a copy left here after its access ended says nothing. */
+export const skillHomes = (
   catalog: Catalog,
   personal: string | null,
   refused: ReadonlySet<string>,
-): readonly SkillHome[] {
-  const of = (
-    group: CatalogOrganization,
-    root: string,
-    name: string | null,
-  ): SkillHome[] => {
-    if (refused.has(root)) return [];
-    const module = { kind: "module", organization: name } as const;
-    const homes: SkillHome[] = [
-      {
-        kind: name === null ? "personal" : "organization",
-        root,
-        name,
-        organization: null,
-        stone: null,
-      },
-      ...group.modules
-        .filter((each) => each.absent === undefined)
-        .map((each) => ({
-          ...module,
-          root: `${root}/${each.path}`,
-          name: moduleName(each),
-          stone: moduleStone(each).src,
-        })),
-      ...(group.guests ?? [])
-        .filter((each) => each.checkedOut)
-        .map((each) => ({
-          ...module,
-          root: `${root}/${each.path}`,
-          name: guestName(each),
-          stone: guestStone(each).src,
-        })),
-    ];
-    return homes.filter((home) => !refused.has(home.root));
-  };
-  return [
-    ...catalog.organizations.flatMap((each) =>
-      of(each, `organizations/${each.directory}`, organizationName(each)),
-    ),
-    ...(personal === null || catalog.personalspace === undefined
-      ? []
-      : of(catalog.personalspace, personal, null)),
-    {
-      kind: "folder",
-      root: "",
-      name: null,
-      organization: null,
-      stone: null,
-    },
-  ];
-}
+): readonly SkillHome[] => [
+  ...catalog.organizations
+    .map(
+      (each): SkillHome => ({
+        kind: "organization",
+        root: `organizations/${each.directory}`,
+        name: organizationName(each),
+        avatar:
+          each.forgeLogin === undefined ? null : githubPhoto(each.forgeLogin),
+      }),
+    )
+    .filter(({ root }) => !refused.has(root)),
+  ...(personal === null
+    ? []
+    : [
+        { kind: "personal", root: personal, name: null, avatar: null } as const,
+      ]),
+];

@@ -8,11 +8,13 @@ import {
   holderDirectory,
   processAlive,
   replaceOwnerFile,
+  serverRuns,
   stopSessionDaemon,
   unverifiedBindingDirectory,
 } from "./contract/node";
 import {
   browserBounds,
+  chatStrip,
   isStrip,
   parseHolder,
   parseUnverifiedBinding,
@@ -127,6 +129,8 @@ export class BrowserWindowFailure extends Error {
       | "navigate-failed"
       // `takeTab`: the browser has no such tab.
       | "not-a-tab"
+      // `takeTab`: the running Lazurio Chat has the tab (`tabOfChat`).
+      | "tab-of-chat"
       // `takeTab`: the session is bound to another open window of its own,
       // which taking the tab would leave (`session`).
       | "session-busy"
@@ -1461,6 +1465,27 @@ export async function tabHolders(
   );
 }
 
+/** Whether the running Lazurio Chat (Beta) has a tab (F39's addendum of
+ * 2026-12-29): its holder file lists it and the server the file names runs,
+ * one the server has not taken over yet (`free`) too, since it is about to.
+ * False without the file, for one that cannot be read or names no server,
+ * and once that server ended: then the tab is taken as any other. */
+export async function tabOfChat(
+  targetId: string,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<boolean> {
+  const holders = holderDirectory(env);
+  if (holders === undefined) return false;
+  const file = `${chatStrip}.json`;
+  const text = await readFile(join(holders, file), "utf8").catch(() => null);
+  const hold = text === null ? null : parseHolder(file, text);
+  return (
+    hold?.server !== undefined &&
+    hold.tabs.includes(targetId) &&
+    serverRuns(hold.server)
+  );
+}
+
 /** Takes a tab into the calling thread's session on purpose, once its agent
  * confirmed it (`lazurio browser take --confirm`): the session is bound to
  * the tab and pinned as `window` binds one (`bindSession`), and the window is
@@ -1471,8 +1496,9 @@ export async function tabHolders(
  * they are, and each gets a note (`noteTakenWindow`) that its `tabs` and
  * `window` read; no tab is closed, no holder file changes, and the people who
  * view it keep it. Refused, with nothing changed, where the browser has no
- * such tab (`not-a-tab`), the session is bound to another open window of its
- * own, which it would leave (`session-busy`), its binding is not verified
+ * such tab (`not-a-tab`), the running Chat has it (`tab-of-chat`), the
+ * session is bound to another open window of its own, which it would leave
+ * (`session-busy`), its binding is not verified
  * (`binding-unverified`), a holder's daemon did not shut down
  * (`holder-busy`, then the holders asked before it are let go and nothing is
  * bound), or a holder's note cannot be written (`take-note-failed`, then the
@@ -1510,6 +1536,8 @@ export async function takeTab(
         recorded: false,
         already: true,
       });
+    if (await tabOfChat(targetId, seams.env))
+      throw new BrowserWindowFailure("tab-of-chat");
     if (
       own !== targetId &&
       own !== "none" &&

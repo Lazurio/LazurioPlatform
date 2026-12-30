@@ -99,7 +99,7 @@ async function readStableFile(
   path: string,
   refuse: (stat: Stats) => Error | null,
 ): Promise<Buffer> {
-  if (!["darwin", "linux"].includes(process.platform))
+  if (process.platform !== "linux")
     throw new Error("Unqualified declaration reader platform");
   const before = await lstat(path);
   const refused = refuse(before);

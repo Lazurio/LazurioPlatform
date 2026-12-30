@@ -59,6 +59,12 @@ export type PortabilityNote = Readonly<{
   detail: string;
 }>;
 
+/** The Bun the app pins is not the one it runs on in this Environment (root
+ * decision 0267). Not a defect: it lowers no verdict. The pin names the Bun
+ * its production version is built and run with, so what was tried here was
+ * not that one. */
+export type BunWarning = Readonly<{ id: "bun-differs"; detail: string }>;
+
 export type Readiness = Readonly<{
   schema_version: "lazurio.module-readiness.v1";
   module: string | null;
@@ -68,6 +74,8 @@ export type Readiness = Readonly<{
   findings: readonly Finding[];
   hostConditions: readonly HostCondition[];
   portability: readonly PortabilityNote[];
+  /** Only where an Environment's own Bun is there to compare with. */
+  warnings: readonly BunWarning[];
 }>;
 
 /** Everything the assessment needs, read once from the checkout. */
@@ -557,7 +565,28 @@ function finish(
     findings: Object.freeze(findings),
     hostConditions: Object.freeze(hostConditions),
     portability: Object.freeze(portability),
+    warnings: Object.freeze([]),
   });
+}
+
+/** What to say when the app pins another Bun than the Environment's. */
+export function bunWarnings(
+  input: ReadinessInput,
+  environmentBun: string | null,
+): readonly BunWarning[] {
+  const pin = input.app?.pkg?.packageManager;
+  const pinned =
+    typeof pin === "string"
+      ? /^bun@(\d+\.\d+\.\d+)$/.exec(pin)?.[1]
+      : undefined;
+  if (pinned === undefined || environmentBun === null) return [];
+  if (pinned === environmentBun) return [];
+  return [
+    Object.freeze({
+      id: "bun-differs",
+      detail: `package.json pins bun@${pinned}, which the production version runs on, while this Environment runs the app on ${environmentBun}. Set packageManager to "bun@${environmentBun}" (and @types/bun to ${environmentBun}), run bun install and commit both files.`,
+    }),
+  ];
 }
 
 // --- Reading the checkout -------------------------------------------------

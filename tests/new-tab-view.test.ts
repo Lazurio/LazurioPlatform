@@ -62,7 +62,6 @@ import type {
   CatalogModule,
   CatalogOrganization,
 } from "../src/organizations/catalog";
-import { createUpdateJobs, updateEverything } from "../src/update/everything";
 
 // Nová karta without a DOM (decision F47 points 1-3 and 6-9, the approved
 // wireframe prototypes-lazurio #27: NewTab.tsx and browser.ts): what the page
@@ -2376,193 +2375,44 @@ describe("Aktualizovat: the run's rows per module", () => {
     ]);
   });
 
-  test("the Bun a moved module pins: a row while it is fetched and once it is, after the modules and before Lazurio; one that was there already says nothing", () => {
-    const deals = {
-      ...where("workspace/deals"),
-      result: "fast-forwarded",
-      from: sha("a"),
-      to: sha("b"),
-    };
-    const pin = (line: Record<string, unknown>) => ({
-      part: "tools",
-      packageManager: "bun@1.4.3",
-      ...line,
-    });
-    expect(rows(job([deals, pin({ step: "fetching" })]))).toEqual([
-      ["Deals", "fetched", "Stažena novější verze bbbbbbb"],
-      ["Bun", "fetching", "Stahuje se verze 1.4.3"],
-    ]);
-    expect(
-      rows(
+  test("the Environment's Bun has a line of its own after an update only when it moved or could not, in plain words (root decision 0267)", () => {
+    const bun = (value: Record<string, unknown>, copy = cs) =>
+      updateView(
         job(
           [
-            deals,
-            pin({ result: "fetched" }),
             {
-              part: "tools",
-              packageManager: "bun@1.4.2",
-              result: "cached",
-            },
-            { part: "product", result: "current", version: "0.1.12" },
-          ],
-          "succeeded",
-        ),
-        en,
-      ),
-    ).toEqual([
-      ["Deals", "done", "Done, version bbbbbbb"],
-      ["Bun", "done", "Version 1.4.3 fetched"],
-      ["Lazurio", "current", "Up to date, version 0.1.12"],
-    ]);
-    // The tools part as a whole failed (pins that could not be read): one
-    // finding of its own after the pins' rows, never a pin it does not have.
-    expect(
-      rows(
-        job(
-          [
-            deals,
-            pin({ result: "fetched" }),
-            { part: "tools", result: "failed", reason: "operation-failed" },
-          ],
-          "succeeded",
-        ),
-      ),
-    ).toEqual([
-      ["Deals", "done", "Hotovo, verze bbbbbbb"],
-      ["Bun", "done", "Stažena verze 1.4.3"],
-      [
-        "Bun",
-        "finding",
-        "U některých aplikací se nepodařilo zjistit, jakou verzi potřebují",
-      ],
-    ]);
-  });
-
-  test("the real job answer of a run whose moved module's pin cannot be read shows a finding, never a clean update", async () => {
-    // The composition of `lazurio update` as the Launchpad runs it: Deals
-    // moved, its app's pin could not be read and nobody opened it, so no
-    // build line warns either.
-    const jobs = createUpdateJobs({
-      run: (onChange) =>
-        updateEverything(
-          {
-            content: async () => ({
-              kind: "content-sync",
-              at: "2026-10-25T12:00:00.000Z",
-              organizations: ["Example"],
-              entries: [
-                {
-                  organization: "Example",
-                  root: "organizations/example_GEN3",
-                  path: "workspace/deals",
-                  kind: "module",
-                  branch: "main",
-                  result: "fast-forwarded",
-                  from: sha("a"),
-                  to: sha("b"),
-                  at: "2026-10-25T12:00:00.000Z",
-                },
-              ],
-            }),
-            tools: {
-              pins: async () => ({ pins: [], unreadable: 1 }),
-              resolve: async () => {
-                throw new Error("Not asked");
-              },
-            },
-            builds: async () => [],
-            product: async () => ({
               part: "product",
               result: "current",
               version: "0.1.12",
-            }),
-          },
-          onChange,
-        ),
-    });
-    jobs.start();
-    await jobs.settled();
-    // As `GET /api/update/everything` sends it.
-    const answer = JSON.parse(
-      JSON.stringify({ kind: "update-everything", job: jobs.latest() }),
-    );
-    const read = parseUpdateJob(answer);
-    if (read === null || read === undefined) throw new Error("No job read");
-    expect(rows(read)).toEqual([
-      ["Deals", "done", "Hotovo, verze bbbbbbb"],
-      [
-        "Bun",
-        "finding",
-        "U některých aplikací se nepodařilo zjistit, jakou verzi potřebují",
-      ],
-      ["Lazurio", "current", "Aktuální, verze 0.1.12"],
-    ]);
-    expect(rows(read, en)[1]).toEqual([
-      "Bun",
-      "finding",
-      "For some apps, the version they need could not be determined",
-    ]);
-  });
-
-  test("a Bun that could not be had in plain words, never a code: offline and not tried, a download that did not verify, a full disk, anything else", () => {
-    const bun = (line: Record<string, unknown>, copy = cs) =>
-      updateView(
-        job(
-          [{ part: "tools", packageManager: "bun@1.4.3", ...line }],
+              bun: value,
+            },
+          ],
           "succeeded",
         ),
         catalog,
         copy,
-      ).rows.map((row) => [row.name, row.state, row.text]);
-    const offline = [
-      "Bun",
-      "finding",
-      "Verzi 1.4.3 se teď nepodařilo stáhnout; zkuste to za chvíli znovu",
-    ];
-    expect(bun({ result: "refused", reason: "runtime-unavailable" })).toEqual([
-      offline,
-    ]);
-    expect(
-      bun({ result: "not-fetched", reason: "runtime-unavailable" }),
-    ).toEqual([offline]);
-    expect(
-      bun({
-        result: "refused",
-        reason: "runtime-integrity-failed",
-        warning: true,
-      }),
-    ).toEqual([
+      )
+        .rows.filter((row) => row.name === "Bun")
+        .map((row) => [row.state, row.text]);
+    expect(bun({ result: "current", version: "1.5.0" })).toEqual([]);
+    for (const result of ["updated", "installed"])
+      expect(bun({ result, version: "1.5.0" })).toEqual([
+        ["done", "Aktualizováno na verzi 1.5.0, aplikace na ni brzy přejdou"],
+      ]);
+    const failed = {
+      result: "failed",
+      wanted: "1.5.0",
+      reason: "install-failed",
+    };
+    expect(bun({ ...failed, version: "1.4.5" })).toEqual([
       [
-        "Bun",
         "finding",
-        "Stažená verze 1.4.3 neprošla kontrolou, a tak se nepoužije",
+        "Na verzi 1.5.0 se nepodařilo přejít; aplikace dál běží na té, která tu je",
       ],
     ]);
-    expect(bun({ result: "refused", reason: "runtime-disk-full" }, en)).toEqual(
-      [["Bun", "finding", "There is no room on the disk for version 1.4.3"]],
-    );
-    for (const reason of [
-      "runtime-version-unknown",
-      "runtime-unsupported-platform",
-      "operation-failed",
-    ])
-      expect(bun({ result: "refused", reason })).toEqual([
-        ["Bun", "finding", "Verzi 1.4.3 se nepodařilo připravit"],
-      ]);
-    for (const copy of [cs, en])
-      for (const sentence of [
-        copy.updateBunFetching,
-        copy.updateBunFetched,
-        copy.updateBunOffline,
-        copy.updateBunTampered,
-        copy.updateBunDiskFull,
-        copy.updateBunFailed,
-      ]) {
-        expect(sentence).toContain("{version}");
-        expect(sentence).not.toMatch(/[a-z]+-[a-z]+|\//);
-      }
-    for (const copy of [cs, en])
-      expect(copy.updateBunUnknown).not.toMatch(/[a-z]+-[a-z]+|\/|\{/);
+    expect(bun({ ...failed, version: null }, en)).toEqual([
+      ["finding", "Version 1.5.0 could not be installed, so apps cannot start"],
+    ]);
   });
 });
 

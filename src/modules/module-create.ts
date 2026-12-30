@@ -13,6 +13,7 @@ import {
   readCheckoutFileBytes,
   readCheckoutJson,
 } from "../providers/owned-json";
+import { carriedBun } from "../tools/environment-bun";
 import {
   organizationDryRunSteps,
   type PlannedOrganizationModule,
@@ -34,7 +35,6 @@ import {
   type ScaffoldLease,
   type ScaffoldTemplates,
   type SlotDeclaration,
-  scaffoldBunVersion,
 } from "./scaffold";
 import { moduleTemplates } from "./scaffold-templates";
 
@@ -443,7 +443,7 @@ async function plan(
     existingSlots: [...slotsOf(primary.document), ...slotsOf(target.document)],
     takenPorts,
     templates: host.templates ?? moduleTemplates,
-    versions: { bun: scaffoldBunVersion, ...defaultScaffoldVersions },
+    versions: { bun: carriedBun, ...defaultScaffoldVersions },
     data: request.data,
   });
 

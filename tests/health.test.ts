@@ -21,104 +21,99 @@ const listener = (port: number, path = "/health") => ({
   health: { kind: "http", path },
 });
 
-test.skipIf(process.platform === "win32")(
-  "declared module health follows a real fixture process, not a mocked request",
-  async () => {
-    const root = await realpath(
-      await mkdtemp(join(tmpdir(), "module-health-")),
+test("declared module health follows a real fixture process, not a mocked request", async () => {
+  const root = await realpath(await mkdtemp(join(tmpdir(), "module-health-")));
+  const child = Bun.spawn(
+    [
+      process.execPath,
+      "--no-env-file",
+      "--no-compile-autoload-dotenv",
+      fileURLToPath(new URL("fixtures/health-app.ts", import.meta.url)),
+    ],
+    {
+      cwd: root,
+      env: {},
+      stdout: "pipe",
+      stderr: "ignore",
+    },
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const reader = child.stdout.getReader();
+    const chunk = await Promise.race([
+      reader.read(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Fixture start timeout")),
+          3000,
+        );
+      }),
+    ]);
+    clearTimeout(timer);
+    reader.releaseLock();
+    const port = Number(new TextDecoder().decode(chunk.value).trim());
+    expect(Number.isInteger(port) && port >= 1024).toBe(true);
+    await mkdir(join(root, "app"));
+    await writeFile(
+      join(root, "lazurio.module.json"),
+      JSON.stringify({
+        schema_version: "lazurio.module.v1",
+        id: "fixture",
+        company: "Example",
+        tcp_port_policy: { mode: "single" },
+        port_leases: [{ id: "main", host: "127.0.0.1", port }],
+        apps: ["app/package.json"],
+        default_app: "app/package.json",
+      }),
     );
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        "--no-env-file",
-        "--no-compile-autoload-dotenv",
-        fileURLToPath(new URL("fixtures/health-app.ts", import.meta.url)),
-      ],
-      {
-        cwd: root,
-        env: {},
-        stdout: "pipe",
-        stderr: "ignore",
-      },
-    );
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const reader = child.stdout.getReader();
-      const chunk = await Promise.race([
-        reader.read(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error("Fixture start timeout")),
-            3000,
-          );
-        }),
-      ]);
-      clearTimeout(timer);
-      reader.releaseLock();
-      const port = Number(new TextDecoder().decode(chunk.value).trim());
-      expect(Number.isInteger(port) && port >= 1024).toBe(true);
-      await mkdir(join(root, "app"));
-      await writeFile(
-        join(root, "lazurio.module.json"),
-        JSON.stringify({
-          schema_version: "lazurio.module.v1",
-          id: "fixture",
-          company: "Example",
-          tcp_port_policy: { mode: "single" },
-          port_leases: [{ id: "main", host: "127.0.0.1", port }],
-          apps: ["app/package.json"],
-          default_app: "app/package.json",
-        }),
-      );
-      await writeFile(
-        join(root, "app/package.json"),
-        JSON.stringify({
-          scripts: { dev: "test-owned child; not executed by reader" },
-          lazurio: {
-            runtime: {
-              schema_version: "lazurio.runtime.v1",
-              id: "fixture-web",
-              title: "Fixture",
-              company: "Example",
-              module: "fixture",
-              surface: "internal",
-              dev_script: "dev",
-              tags: [],
-              listeners: [
-                {
-                  id: "web",
-                  role: "entrypoint",
-                  lease: "main",
-                  protocol: "http",
-                  health: { kind: "http", path: "/health" },
-                },
-              ],
-            },
+    await writeFile(
+      join(root, "app/package.json"),
+      JSON.stringify({
+        scripts: { dev: "test-owned child; not executed by reader" },
+        lazurio: {
+          runtime: {
+            schema_version: "lazurio.runtime.v1",
+            id: "fixture-web",
+            title: "Fixture",
+            company: "Example",
+            module: "fixture",
+            surface: "internal",
+            dev_script: "dev",
+            tags: [],
+            listeners: [
+              {
+                id: "web",
+                role: "entrypoint",
+                lease: "main",
+                protocol: "http",
+                health: { kind: "http", path: "/health" },
+              },
+            ],
           },
-        }),
-      );
-      const plan = await readModuleApplication(root);
-      if (plan.kind !== "declared-runtime-plan" || !plan.listeners[0])
-        throw new Error("Missing fixture plan");
-      const { host, protocol, health } = plan.listeners[0];
-      const target = { host, port: plan.listeners[0].port, protocol, health };
-      expect(await probeListenerHealth(target)).toEqual({
-        kind: "responding",
-        status: 200,
-      });
-      child.kill("SIGTERM");
-      await child.exited;
-      expect(await probeListenerHealth(target)).toEqual({
-        kind: "unavailable",
-      });
-    } finally {
-      clearTimeout(timer);
-      if (child.exitCode === null) child.kill("SIGKILL");
-      await child.exited;
-      await rm(root, { recursive: true, force: true });
-    }
-  },
-);
+        },
+      }),
+    );
+    const plan = await readModuleApplication(root);
+    if (plan.kind !== "declared-runtime-plan" || !plan.listeners[0])
+      throw new Error("Missing fixture plan");
+    const { host, protocol, health } = plan.listeners[0];
+    const target = { host, port: plan.listeners[0].port, protocol, health };
+    expect(await probeListenerHealth(target)).toEqual({
+      kind: "responding",
+      status: 200,
+    });
+    child.kill("SIGTERM");
+    await child.exited;
+    expect(await probeListenerHealth(target)).toEqual({
+      kind: "unavailable",
+    });
+  } finally {
+    clearTimeout(timer);
+    if (child.exitCode === null) child.kill("SIGKILL");
+    await child.exited;
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 test("health probe observes success and failure without following redirects or reading bodies", async () => {
   let redirected = 0;

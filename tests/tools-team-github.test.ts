@@ -63,7 +63,6 @@ import { writeOrganization } from "./fixtures/catalog-folder";
 import { fakeLoginTools, realSshKeygen } from "./fixtures/fake-login-tools";
 import { bindings } from "./fixtures/machine-bindings";
 
-const posix = process.platform !== "win32";
 const os = executionOs(process.platform);
 
 test("the kind of gh's identity comes from the active entry of gh auth status", () => {
@@ -362,371 +361,342 @@ async function environment(
   };
 }
 
-test.skipIf(!posix)(
-  "the CLI distinguishes a readable Team Folder from an explicitly absent hosted context",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    try {
-      expect(await hostedEnvironmentPreset(async () => team.folder)).toBe(
-        "hosted-organization-team",
-      );
-      expect(await hostedEnvironmentPreset(undefined)).toBeUndefined();
-      expect(
-        await hostedEnvironmentPreset(async () => undefined),
-      ).toBeUndefined();
-    } finally {
-      await team.close();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "tools login gh and --ssh-key are refused on a Team Environment before gh runs",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    try {
-      for (const args of [
-        ["login", "gh", "--json"],
-        ["login", "gh", "--ssh-key", "--json"],
-      ]) {
-        const refused = await runToolsCommand(args, team.context());
-        expect(refused.code).toBe(2);
-        expect(refused.result).toEqual({
-          kind: "blocked",
-          reason: "team-environment",
-          tool: "gh",
-          action: args.includes("--ssh-key") ? "ssh-key" : "login",
-        });
-        expect(JSON.parse(refused.text)).toEqual(refused.result);
-      }
-      const text = await runToolsCommand(["login", "gh"], team.context());
-      expect(text.code).toBe(2);
-      expect(text.text).toBe(teamGithubText.en);
-      expect(team.lines).toEqual([]);
-      // Nothing ran: no gh process, no key, no code.
-      expect(await team.ghCalls()).toBe("");
-    } finally {
-      await team.close();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "on a public Team Environment gh is refused as on any Team, and the CLI says there is no GitHub identity",
-  async () => {
-    // Decision F55's addendum of 2026-10-17: the Team rule stays (P4), its
-    // wording says what a public Environment is.
-    const visitors = await environment(
+test("the CLI distinguishes a readable Team Folder from an explicitly absent hosted context", async () => {
+  const team = await environment("hosted-organization-team");
+  try {
+    expect(await hostedEnvironmentPreset(async () => team.folder)).toBe(
       "hosted-organization-team",
-      undefined,
-      bindings.teamPublic,
     );
-    try {
-      const refused = await runToolsCommand(
-        ["login", "gh", "--json"],
-        visitors.context(),
-      );
+    expect(await hostedEnvironmentPreset(undefined)).toBeUndefined();
+    expect(
+      await hostedEnvironmentPreset(async () => undefined),
+    ).toBeUndefined();
+  } finally {
+    await team.close();
+  }
+});
+
+test("tools login gh and --ssh-key are refused on a Team Environment before gh runs", async () => {
+  const team = await environment("hosted-organization-team");
+  try {
+    for (const args of [
+      ["login", "gh", "--json"],
+      ["login", "gh", "--ssh-key", "--json"],
+    ]) {
+      const refused = await runToolsCommand(args, team.context());
       expect(refused.code).toBe(2);
       expect(refused.result).toEqual({
         kind: "blocked",
         reason: "team-environment",
         tool: "gh",
-        action: "login",
+        action: args.includes("--ssh-key") ? "ssh-key" : "login",
       });
-      const text = await runToolsCommand(["login", "gh"], visitors.context());
-      expect(text.code).toBe(2);
-      expect(text.text).toBe(publicGithubText.en);
-      expect(await visitors.ghCalls()).toBe("");
-      const key = await runToolsCommand(
-        ["login", "gh", "--ssh-key"],
-        visitors.context(),
-      );
-      expect(key.text).toBe(publicGithubText.en);
-      // Not signed in: nothing personal to sign out.
-      const logout = await runToolsCommand(
-        ["logout", "gh"],
-        visitors.context(),
-      );
-      expect(logout.code).toBe(2);
-      expect(logout.text).toBe(
-        `${publicGithubText.en} ${publicGithubLogoutText.en}`,
-      );
-      for (const locale of ["en", "cs"] as const) {
-        const prompt = await runToolsCommand(
-          ["prompt", "gh", "--locale", locale],
-          visitors.context(),
-        );
-        expect(prompt.text).toBe(
-          toolPrompt("gh", locale, {
-            team: true,
-            audience: "public",
-          }) as string,
-        );
-        expect(prompt.text).not.toContain("Lazurio for GitHub");
-      }
-    } finally {
-      await visitors.close();
+      expect(JSON.parse(refused.text)).toEqual(refused.result);
     }
-  },
-);
+    const text = await runToolsCommand(["login", "gh"], team.context());
+    expect(text.code).toBe(2);
+    expect(text.text).toBe(teamGithubText.en);
+    expect(team.lines).toEqual([]);
+    // Nothing ran: no gh process, no key, no code.
+    expect(await team.ghCalls()).toBe("");
+  } finally {
+    await team.close();
+  }
+});
 
-test.skipIf(!posix)(
-  "tools logout gh on a Team Environment signs out a person's account, never the Organization's identity",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    try {
-      // Not signed in: nothing personal to sign out.
-      const nothing = await runToolsCommand(
-        ["logout", "gh", "--json"],
-        team.context(),
-      );
-      expect(nothing.code).toBe(2);
-      expect(nothing.result).toEqual({
-        kind: "blocked",
-        reason: "team-environment",
-        tool: "gh",
-        action: "logout",
-      });
-      // The Organization's App identity stays signed in.
-      await team.signIn("lazurio-for-github[bot]");
-      const bot = await runToolsCommand(["logout", "gh"], team.context());
-      expect(bot.code).toBe(2);
-      expect(bot.text).toBe(`${teamGithubText.en} ${teamGithubLogoutText.en}`);
-      expect(await readFile(join(team.home, "gh.state"), "utf8")).toBe(
-        "lazurio-for-github[bot]\n",
-      );
-      const calls = await team.ghCalls();
-      expect(calls).not.toContain("auth logout");
-      expect(calls).not.toContain("ssh-key");
-      // A person's account left from the ended exception is signed out.
-      await team.signIn("annavesela");
-      const out = await runToolsCommand(
-        ["logout", "gh", "--json"],
-        team.context(),
-      );
-      expect(out.code).toBe(0);
-      expect(out.result).toMatchObject({ kind: "logged-out", tool: "gh" });
-      expect(await team.ghCalls()).toContain(
-        "auth logout --hostname github.com",
-      );
-    } finally {
-      await team.close();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "composio signs in on a Team Environment with the shared sign-ins warning",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    try {
-      const signal = AbortSignal.abort();
-      const out = await runToolsCommand(
-        ["login", "composio"],
-        team.context({ signal }),
-      );
-      expect(out.result).toMatchObject({ kind: "cancelled", tool: "composio" });
-      expect(team.lines[0]).toBe(sharedSignInsText);
-    } finally {
-      await team.close();
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "the other presets and a workstation keep gh's sign-in unchanged",
-  async () => {
-    for (const preset of [
-      "hosted-organization-personal",
-      "hosted-personal",
-      "local",
-    ] as const) {
-      const opened = await environment(preset);
-      try {
-        for (const context of [
-          opened.context(),
-          opened.context({ hostedFolder: undefined }),
-        ]) {
-          // gh runs: a gh that is not signed in ends as not-signed-in.
-          const linked = await runToolsCommand(
-            ["login", "gh", "--ssh-key", "--json"],
-            context,
-          );
-          expect(linked.code).toBe(1);
-          expect(linked.result).toMatchObject({
-            kind: "failed",
-            reason: "not-signed-in",
-          });
-          expect(opened.lines.join("\n")).not.toContain(sharedSignInsText);
-        }
-        expect(await opened.ghCalls()).toContain("auth status");
-        // The Organization's identity is nobody's concern here: logout runs.
-        await opened.signIn("lazurio-for-github[bot]");
-        const out = await runToolsCommand(
-          ["logout", "gh", "--json"],
-          opened.context(),
-        );
-        expect(out.result).toMatchObject({ kind: "logged-out" });
-      } finally {
-        await opened.close();
-      }
-    }
-  },
-);
-
-test.skipIf(!posix)(
-  "the Launchpad of a Team Folder refuses gh's sign-in, key and poll, and signs out only a person",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    const app = await startLaunchpad(
-      team.folder,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        path: team.path,
-        home: team.home,
-        xdg: {},
-        platform: process.platform,
-        run: runTool,
-      },
-      {
-        login: { firstChallengeMs: 5_000, probeIntervalMs: 50 },
-      },
+test("on a public Team Environment gh is refused as on any Team, and the CLI says there is no GitHub identity", async () => {
+  // Decision F55's addendum of 2026-10-17: the Team rule stays (P4), its
+  // wording says what a public Environment is.
+  const visitors = await environment(
+    "hosted-organization-team",
+    undefined,
+    bindings.teamPublic,
+  );
+  try {
+    const refused = await runToolsCommand(
+      ["login", "gh", "--json"],
+      visitors.context(),
     );
-    const url = new URL(app.url);
-    const call = async (route: string, body: unknown) => {
-      const response = await fetch(new URL(route, url), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: url.origin,
-          Authorization: `Bearer ${url.hash.slice(1)}`,
-        },
-        body: JSON.stringify(body),
-      });
-      return {
-        status: response.status,
-        body: (await response.json()) as Record<string, unknown>,
-      };
-    };
-    const refusal = (action: string) => ({
-      status: 409,
-      body: { kind: "blocked", reason: "team-environment", tool: "gh", action },
+    expect(refused.code).toBe(2);
+    expect(refused.result).toEqual({
+      kind: "blocked",
+      reason: "team-environment",
+      tool: "gh",
+      action: "login",
     });
-    try {
-      expect(await call("/api/tools/login/start", { tool: "gh" })).toEqual(
-        refusal("login"),
+    const text = await runToolsCommand(["login", "gh"], visitors.context());
+    expect(text.code).toBe(2);
+    expect(text.text).toBe(publicGithubText.en);
+    expect(await visitors.ghCalls()).toBe("");
+    const key = await runToolsCommand(
+      ["login", "gh", "--ssh-key"],
+      visitors.context(),
+    );
+    expect(key.text).toBe(publicGithubText.en);
+    // Not signed in: nothing personal to sign out.
+    const logout = await runToolsCommand(["logout", "gh"], visitors.context());
+    expect(logout.code).toBe(2);
+    expect(logout.text).toBe(
+      `${publicGithubText.en} ${publicGithubLogoutText.en}`,
+    );
+    for (const locale of ["en", "cs"] as const) {
+      const prompt = await runToolsCommand(
+        ["prompt", "gh", "--locale", locale],
+        visitors.context(),
       );
-      expect(
-        await call("/api/tools/login/start", { tool: "gh", sshKey: true }),
-      ).toEqual(refusal("ssh-key"));
-      // A malformed request is still a malformed request.
-      expect(
-        (await call("/api/tools/login/start", { tool: "gh", sshKey: "yes" }))
-          .status,
-      ).toBe(400);
-      expect(
-        await call("/api/tools/login/poll", {
-          tool: "gh",
-          session: "0".repeat(32),
-        }),
-      ).toEqual(refusal("login"));
-      // Cancelling is always possible.
-      expect(
-        await call("/api/tools/login/cancel", {
-          tool: "gh",
-          session: "0".repeat(32),
-        }),
-      ).toEqual({ status: 200, body: { kind: "none", tool: "gh" } });
-      expect(await team.ghCalls()).toBe("");
-      expect(await call("/api/tools/logout", { tool: "gh" })).toEqual(
-        refusal("logout"),
+      expect(prompt.text).toBe(
+        toolPrompt("gh", locale, {
+          team: true,
+          audience: "public",
+        }) as string,
       );
-      await team.signIn("lazurio-for-github[bot]");
-      expect(await call("/api/tools/logout", { tool: "gh" })).toEqual(
-        refusal("logout"),
-      );
-      expect(await team.ghCalls()).not.toContain("auth logout");
-      // The status names the kind, so the page can offer Sign out.
-      const status = await call("/api/tools/status", { signIn: true });
-      const appSignIn = (status.body.tools as Record<string, unknown>[])[0]
-        ?.signIn as Record<string, unknown> | undefined;
-      expect(appSignIn).toMatchObject({
-        state: "signed-in",
-        account: "lazurio-for-github[bot]",
-        identity: "app",
-      });
-      // An App's identity names no scopes: nothing is claimed about
-      // workflow, and no "Allow CI changes" can follow (#823).
-      expect(appSignIn?.workflow).toBeUndefined();
-      await team.signIn("annavesela");
-      const out = await call("/api/tools/logout", { tool: "gh" });
-      expect(out.status).toBe(200);
-      expect(out.body).toMatchObject({ kind: "logged-out", tool: "gh" });
-      // composio is not gh: its sign-in starts on a Team Environment, once
-      // its Organization is in the Folder (without it Composio's sign-in
-      // waits, composio-organization-absent.test.ts).
-      await writeOrganization(team.folder, "example", {
-        slug: "example",
-        state: "current",
-        modules: [],
-        displayName: "Příklad",
-      });
-      const composio = await call("/api/tools/login/start", {
-        tool: "composio",
-      });
-      expect(composio.status).toBe(200);
-      expect(composio.body).toMatchObject({ tool: "composio" });
-      expect(composio.body.kind).not.toBe("blocked");
-      await call("/api/tools/login/cancel", {
-        tool: "composio",
-        session: composio.body.session,
-      });
-    } finally {
-      await app.close();
-      await team.close();
+      expect(prompt.text).not.toContain("Lazurio for GitHub");
     }
-  },
-);
+  } finally {
+    await visitors.close();
+  }
+});
 
-test.skipIf(!posix)(
-  "tools list --sign-in on a Team Environment names Lazurio for GitHub instead of inviting a key",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    const personal = await environment("hosted-organization-personal");
+test("tools logout gh on a Team Environment signs out a person's account, never the Organization's identity", async () => {
+  const team = await environment("hosted-organization-team");
+  try {
+    // Not signed in: nothing personal to sign out.
+    const nothing = await runToolsCommand(
+      ["logout", "gh", "--json"],
+      team.context(),
+    );
+    expect(nothing.code).toBe(2);
+    expect(nothing.result).toEqual({
+      kind: "blocked",
+      reason: "team-environment",
+      tool: "gh",
+      action: "logout",
+    });
+    // The Organization's App identity stays signed in.
+    await team.signIn("lazurio-for-github[bot]");
+    const bot = await runToolsCommand(["logout", "gh"], team.context());
+    expect(bot.code).toBe(2);
+    expect(bot.text).toBe(`${teamGithubText.en} ${teamGithubLogoutText.en}`);
+    expect(await readFile(join(team.home, "gh.state"), "utf8")).toBe(
+      "lazurio-for-github[bot]\n",
+    );
+    const calls = await team.ghCalls();
+    expect(calls).not.toContain("auth logout");
+    expect(calls).not.toContain("ssh-key");
+    // A person's account left from the ended exception is signed out.
+    await team.signIn("annavesela");
+    const out = await runToolsCommand(
+      ["logout", "gh", "--json"],
+      team.context(),
+    );
+    expect(out.code).toBe(0);
+    expect(out.result).toMatchObject({ kind: "logged-out", tool: "gh" });
+    expect(await team.ghCalls()).toContain("auth logout --hostname github.com");
+  } finally {
+    await team.close();
+  }
+});
+
+test("composio signs in on a Team Environment with the shared sign-ins warning", async () => {
+  const team = await environment("hosted-organization-team");
+  try {
+    const signal = AbortSignal.abort();
+    const out = await runToolsCommand(
+      ["login", "composio"],
+      team.context({ signal }),
+    );
+    expect(out.result).toMatchObject({ kind: "cancelled", tool: "composio" });
+    expect(team.lines[0]).toBe(sharedSignInsText);
+  } finally {
+    await team.close();
+  }
+});
+
+test("the other presets and a workstation keep gh's sign-in unchanged", async () => {
+  for (const preset of [
+    "hosted-organization-personal",
+    "hosted-personal",
+    "local",
+  ] as const) {
+    const opened = await environment(preset);
     try {
-      const line = async (opened: typeof team) =>
-        (
-          await runToolsCommand(
-            ["list", "--folder", opened.folder, "--sign-in"],
-            opened.context(),
-          )
-        ).text
-          .split("\n")
-          .find((entry) => entry.startsWith("gh "));
-      await team.signIn("lazurio-for-github[bot]");
-      const bot = await line(team);
-      expect(bot).toContain(
-        "(works as lazurio-for-github[bot], uses Lazurio for GitHub)",
+      for (const context of [
+        opened.context(),
+        opened.context({ hostedFolder: undefined }),
+      ]) {
+        // gh runs: a gh that is not signed in ends as not-signed-in.
+        const linked = await runToolsCommand(
+          ["login", "gh", "--ssh-key", "--json"],
+          context,
+        );
+        expect(linked.code).toBe(1);
+        expect(linked.result).toMatchObject({
+          kind: "failed",
+          reason: "not-signed-in",
+        });
+        expect(opened.lines.join("\n")).not.toContain(sharedSignInsText);
+      }
+      expect(await opened.ghCalls()).toContain("auth status");
+      // The Organization's identity is nobody's concern here: logout runs.
+      await opened.signIn("lazurio-for-github[bot]");
+      const out = await runToolsCommand(
+        ["logout", "gh", "--json"],
+        opened.context(),
       );
-      expect(bot).not.toContain("SSH key");
-      await team.signIn("annavesela");
-      expect(await line(team)).toContain(
-        "(signed in as annavesela, uses Lazurio for GitHub; a personal account is signed in here: lazurio tools logout gh)",
-      );
-      // Elsewhere the SSH key is what the line is about.
-      await personal.signIn("annavesela");
-      expect(await line(personal)).toContain(
-        "(signed in as annavesela, SSH key not linked: lazurio tools login gh --ssh-key)",
-      );
+      expect(out.result).toMatchObject({ kind: "logged-out" });
     } finally {
-      await team.close();
-      await personal.close();
+      await opened.close();
     }
-  },
-);
+  }
+});
+
+test("the Launchpad of a Team Folder refuses gh's sign-in, key and poll, and signs out only a person", async () => {
+  const team = await environment("hosted-organization-team");
+  const app = await startLaunchpad(
+    team.folder,
+    undefined,
+    undefined,
+    undefined,
+    {},
+    {
+      path: team.path,
+      home: team.home,
+      xdg: {},
+      platform: process.platform,
+      run: runTool,
+    },
+    {
+      login: { firstChallengeMs: 5_000, probeIntervalMs: 50 },
+    },
+  );
+  const url = new URL(app.url);
+  const call = async (route: string, body: unknown) => {
+    const response = await fetch(new URL(route, url), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: url.origin,
+        Authorization: `Bearer ${url.hash.slice(1)}`,
+      },
+      body: JSON.stringify(body),
+    });
+    return {
+      status: response.status,
+      body: (await response.json()) as Record<string, unknown>,
+    };
+  };
+  const refusal = (action: string) => ({
+    status: 409,
+    body: { kind: "blocked", reason: "team-environment", tool: "gh", action },
+  });
+  try {
+    expect(await call("/api/tools/login/start", { tool: "gh" })).toEqual(
+      refusal("login"),
+    );
+    expect(
+      await call("/api/tools/login/start", { tool: "gh", sshKey: true }),
+    ).toEqual(refusal("ssh-key"));
+    // A malformed request is still a malformed request.
+    expect(
+      (await call("/api/tools/login/start", { tool: "gh", sshKey: "yes" }))
+        .status,
+    ).toBe(400);
+    expect(
+      await call("/api/tools/login/poll", {
+        tool: "gh",
+        session: "0".repeat(32),
+      }),
+    ).toEqual(refusal("login"));
+    // Cancelling is always possible.
+    expect(
+      await call("/api/tools/login/cancel", {
+        tool: "gh",
+        session: "0".repeat(32),
+      }),
+    ).toEqual({ status: 200, body: { kind: "none", tool: "gh" } });
+    expect(await team.ghCalls()).toBe("");
+    expect(await call("/api/tools/logout", { tool: "gh" })).toEqual(
+      refusal("logout"),
+    );
+    await team.signIn("lazurio-for-github[bot]");
+    expect(await call("/api/tools/logout", { tool: "gh" })).toEqual(
+      refusal("logout"),
+    );
+    expect(await team.ghCalls()).not.toContain("auth logout");
+    // The status names the kind, so the page can offer Sign out.
+    const status = await call("/api/tools/status", { signIn: true });
+    const appSignIn = (status.body.tools as Record<string, unknown>[])[0]
+      ?.signIn as Record<string, unknown> | undefined;
+    expect(appSignIn).toMatchObject({
+      state: "signed-in",
+      account: "lazurio-for-github[bot]",
+      identity: "app",
+    });
+    // An App's identity names no scopes: nothing is claimed about
+    // workflow, and no "Allow CI changes" can follow (#823).
+    expect(appSignIn?.workflow).toBeUndefined();
+    await team.signIn("annavesela");
+    const out = await call("/api/tools/logout", { tool: "gh" });
+    expect(out.status).toBe(200);
+    expect(out.body).toMatchObject({ kind: "logged-out", tool: "gh" });
+    // composio is not gh: its sign-in starts on a Team Environment, once
+    // its Organization is in the Folder (without it Composio's sign-in
+    // waits, composio-organization-absent.test.ts).
+    await writeOrganization(team.folder, "example", {
+      slug: "example",
+      state: "current",
+      modules: [],
+      displayName: "Příklad",
+    });
+    const composio = await call("/api/tools/login/start", {
+      tool: "composio",
+    });
+    expect(composio.status).toBe(200);
+    expect(composio.body).toMatchObject({ tool: "composio" });
+    expect(composio.body.kind).not.toBe("blocked");
+    await call("/api/tools/login/cancel", {
+      tool: "composio",
+      session: composio.body.session,
+    });
+  } finally {
+    await app.close();
+    await team.close();
+  }
+});
+
+test("tools list --sign-in on a Team Environment names Lazurio for GitHub instead of inviting a key", async () => {
+  const team = await environment("hosted-organization-team");
+  const personal = await environment("hosted-organization-personal");
+  try {
+    const line = async (opened: typeof team) =>
+      (
+        await runToolsCommand(
+          ["list", "--folder", opened.folder, "--sign-in"],
+          opened.context(),
+        )
+      ).text
+        .split("\n")
+        .find((entry) => entry.startsWith("gh "));
+    await team.signIn("lazurio-for-github[bot]");
+    const bot = await line(team);
+    expect(bot).toContain(
+      "(works as lazurio-for-github[bot], uses Lazurio for GitHub)",
+    );
+    expect(bot).not.toContain("SSH key");
+    await team.signIn("annavesela");
+    expect(await line(team)).toContain(
+      "(signed in as annavesela, uses Lazurio for GitHub; a personal account is signed in here: lazurio tools logout gh)",
+    );
+    // Elsewhere the SSH key is what the line is about.
+    await personal.signIn("annavesela");
+    expect(await line(personal)).toContain(
+      "(signed in as annavesela, SSH key not linked: lazurio tools login gh --ssh-key)",
+    );
+  } finally {
+    await team.close();
+    await personal.close();
+  }
+});
 
 test("gh's JSON status gives the state, the login, the kind and the scopes, never the token", () => {
   const entry = (fields: Record<string, unknown>) =>
@@ -817,208 +787,197 @@ test("gh's JSON status gives the state, the login, the kind and the scopes, neve
   expect(ghJsonStatusArgs).toEqual(["auth", "status", "--json", "hosts"]);
 });
 
-test.skipIf(!posix)(
-  "the Organization's brokered gh on a Team Environment works as the bot: no sign-out, logout refused",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    try {
-      await team.mode("gh.broker");
-      const listed = await runToolsCommand(
-        ["list", "--folder", team.folder, "--sign-in", "--json"],
-        team.context(),
-      );
-      const gh = (listed.result.tools as Record<string, unknown>[])[0];
-      expect(gh?.signIn).toMatchObject({
-        state: "signed-in",
-        account: "lazurio-for-github[bot]",
-        identity: "app",
-      });
-      const text = await runToolsCommand(
-        ["list", "--folder", team.folder, "--sign-in"],
-        team.context(),
-      );
-      expect(text.text).toContain(
-        "(works as lazurio-for-github[bot], uses Lazurio for GitHub)",
-      );
-      const refused = await runToolsCommand(
-        ["logout", "gh", "--json"],
-        team.context(),
-      );
-      expect(refused.code).toBe(2);
-      expect(refused.result).toMatchObject({ reason: "team-environment" });
-      // Only the one command the wrapper answers ran against it.
-      const calls = (await team.ghCalls())
-        .trim()
-        .split("\n")
-        .filter((call) => call !== "--version");
-      expect(calls.length).toBeGreaterThan(0);
-      expect(calls.every((call) => call === "auth status --json hosts")).toBe(
+test("the Organization's brokered gh on a Team Environment works as the bot: no sign-out, logout refused", async () => {
+  const team = await environment("hosted-organization-team");
+  try {
+    await team.mode("gh.broker");
+    const listed = await runToolsCommand(
+      ["list", "--folder", team.folder, "--sign-in", "--json"],
+      team.context(),
+    );
+    const gh = (listed.result.tools as Record<string, unknown>[])[0];
+    expect(gh?.signIn).toMatchObject({
+      state: "signed-in",
+      account: "lazurio-for-github[bot]",
+      identity: "app",
+    });
+    const text = await runToolsCommand(
+      ["list", "--folder", team.folder, "--sign-in"],
+      team.context(),
+    );
+    expect(text.text).toContain(
+      "(works as lazurio-for-github[bot], uses Lazurio for GitHub)",
+    );
+    const refused = await runToolsCommand(
+      ["logout", "gh", "--json"],
+      team.context(),
+    );
+    expect(refused.code).toBe(2);
+    expect(refused.result).toMatchObject({ reason: "team-environment" });
+    // Only the one command the wrapper answers ran against it.
+    const calls = (await team.ghCalls())
+      .trim()
+      .split("\n")
+      .filter((call) => call !== "--version");
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((call) => call === "auth status --json hosts")).toBe(
+      true,
+    );
+    expect(await team.ghCalls()).not.toContain("--show-token");
+    // The Launchpad row: no Sign out for the bot.
+    const signIn = gh?.signIn as ToolSignIn;
+    expect(
+      curatedActions(
+        {
+          name: "gh",
+          command: "gh",
+          tier: "required",
+          setup: "launchpad",
+          enabled: true,
+          offered: true,
+          purpose: "",
+          usage: "",
+          source: "",
+          installed: true,
+          prompt: "",
+          signIn,
+        },
+        messages("en"),
         true,
-      );
-      expect(await team.ghCalls()).not.toContain("--show-token");
-      // The Launchpad row: no Sign out for the bot.
-      const signIn = gh?.signIn as ToolSignIn;
-      expect(
-        curatedActions(
-          {
-            name: "gh",
-            command: "gh",
-            tier: "required",
-            setup: "launchpad",
-            enabled: true,
-            offered: true,
-            purpose: "",
-            usage: "",
-            source: "",
-            installed: true,
-            prompt: "",
-            signIn,
-          },
-          messages("en"),
-          true,
-        ),
-      ).toEqual({
-        primary: null,
-        linkSsh: false,
-        allowWorkflow: false,
-        logout: false,
-      });
-    } finally {
-      await team.close();
-    }
-  },
-);
+      ),
+    ).toEqual({
+      primary: null,
+      linkSsh: false,
+      allowWorkflow: false,
+      logout: false,
+    });
+  } finally {
+    await team.close();
+  }
+});
 
-test.skipIf(!posix)(
-  "a person's account reads through the JSON status: sign-out on a Team Environment, unchanged on a Work Environment; an older gh falls back to the text form",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    const work = await environment("hosted-organization-personal");
-    try {
-      for (const opened of [team, work]) {
-        await opened.signIn("annavesela");
-        const listed = await runToolsCommand(
-          ["list", "--folder", opened.folder, "--sign-in", "--json"],
-          opened.context(),
-        );
-        expect(
-          (listed.result.tools as Record<string, unknown>[])[0]?.signIn,
-        ).toMatchObject({
-          state: "signed-in",
-          account: "annavesela",
-          identity: "person",
-        });
-        // The JSON status answered; the text form did not run.
-        const calls = await opened.ghCalls();
-        expect(calls).toContain("auth status --json hosts");
-        expect(calls).not.toContain("auth status --hostname github.com");
-        expect(calls).not.toContain("--show-token");
-      }
-      const work2 = await runToolsCommand(
-        ["list", "--folder", work.folder, "--sign-in"],
-        work.context(),
-      );
-      expect(work2.text).toContain(
-        "(signed in as annavesela, SSH key not linked: lazurio tools login gh --ssh-key)",
-      );
-      // A gh older than 2.81.0: the text form says the same.
-      await team.mode("gh.nojson");
-      const old = await runToolsCommand(
-        ["list", "--folder", team.folder, "--sign-in", "--json"],
-        team.context(),
+test("a person's account reads through the JSON status: sign-out on a Team Environment, unchanged on a Work Environment; an older gh falls back to the text form", async () => {
+  const team = await environment("hosted-organization-team");
+  const work = await environment("hosted-organization-personal");
+  try {
+    for (const opened of [team, work]) {
+      await opened.signIn("annavesela");
+      const listed = await runToolsCommand(
+        ["list", "--folder", opened.folder, "--sign-in", "--json"],
+        opened.context(),
       );
       expect(
-        (old.result.tools as Record<string, unknown>[])[0]?.signIn,
+        (listed.result.tools as Record<string, unknown>[])[0]?.signIn,
       ).toMatchObject({
         state: "signed-in",
         account: "annavesela",
         identity: "person",
       });
-      expect(await team.ghCalls()).toContain(
-        "auth status --hostname github.com",
-      );
-      // Signing the person's account out works on both kinds.
-      for (const opened of [team, work]) {
-        const out = await runToolsCommand(
-          ["logout", "gh", "--json"],
-          opened.context(),
-        );
-        expect(out.result).toMatchObject({ kind: "logged-out", tool: "gh" });
-      }
-    } finally {
-      await team.close();
-      await work.close();
+      // The JSON status answered; the text form did not run.
+      const calls = await opened.ghCalls();
+      expect(calls).toContain("auth status --json hosts");
+      expect(calls).not.toContain("auth status --hostname github.com");
+      expect(calls).not.toContain("--show-token");
     }
-  },
-);
-
-test.skipIf(!posix)(
-  "the Launchpad of a Team Folder with the broker: the bot's status, no sign-out, and gh's Team prompt",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    await team.mode("gh.broker");
-    const app = await startLaunchpad(
-      team.folder,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        path: team.path,
-        home: team.home,
-        xdg: {},
-        platform: process.platform,
-        run: runTool,
-      },
-      { login: { firstChallengeMs: 5_000, probeIntervalMs: 50 } },
+    const work2 = await runToolsCommand(
+      ["list", "--folder", work.folder, "--sign-in"],
+      work.context(),
     );
-    const url = new URL(app.url);
-    const call = async (route: string, body: unknown) => {
-      const response = await fetch(new URL(route, url), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: url.origin,
-          Authorization: `Bearer ${url.hash.slice(1)}`,
-        },
-        body: JSON.stringify(body),
-      });
-      return {
-        status: response.status,
-        body: (await response.json()) as Record<string, unknown>,
-      };
-    };
-    try {
-      const status = await call("/api/tools/status", { signIn: true });
-      const overview = parseToolsOverview(status.body);
-      const gh = overview?.tools[0];
-      expect(gh?.signIn).toMatchObject({
-        state: "signed-in",
-        account: "lazurio-for-github[bot]",
-        identity: "app",
-      });
-      expect(gh?.prompt).toBe(
-        toolPrompt("gh", overview?.locale ?? "en", { team: true }),
+    expect(work2.text).toContain(
+      "(signed in as annavesela, SSH key not linked: lazurio tools login gh --ssh-key)",
+    );
+    // A gh older than 2.81.0: the text form says the same.
+    await team.mode("gh.nojson");
+    const old = await runToolsCommand(
+      ["list", "--folder", team.folder, "--sign-in", "--json"],
+      team.context(),
+    );
+    expect(
+      (old.result.tools as Record<string, unknown>[])[0]?.signIn,
+    ).toMatchObject({
+      state: "signed-in",
+      account: "annavesela",
+      identity: "person",
+    });
+    expect(await team.ghCalls()).toContain("auth status --hostname github.com");
+    // Signing the person's account out works on both kinds.
+    for (const opened of [team, work]) {
+      const out = await runToolsCommand(
+        ["logout", "gh", "--json"],
+        opened.context(),
       );
-      expect(curatedActions(gh as ToolOverview, messages("en"), true)).toEqual({
-        primary: null,
-        linkSsh: false,
-        allowWorkflow: false,
-        logout: false,
-      });
-      expect(signInLine(gh as ToolOverview, messages("en"), true)).toBe(
-        "Works as lazurio-for-github[bot]",
-      );
-      expect(await call("/api/tools/logout", { tool: "gh" })).toMatchObject({
-        status: 409,
-        body: { reason: "team-environment", action: "logout" },
-      });
-    } finally {
-      await app.close();
-      await team.close();
+      expect(out.result).toMatchObject({ kind: "logged-out", tool: "gh" });
     }
-  },
-);
+  } finally {
+    await team.close();
+    await work.close();
+  }
+});
+
+test("the Launchpad of a Team Folder with the broker: the bot's status, no sign-out, and gh's Team prompt", async () => {
+  const team = await environment("hosted-organization-team");
+  await team.mode("gh.broker");
+  const app = await startLaunchpad(
+    team.folder,
+    undefined,
+    undefined,
+    undefined,
+    {},
+    {
+      path: team.path,
+      home: team.home,
+      xdg: {},
+      platform: process.platform,
+      run: runTool,
+    },
+    { login: { firstChallengeMs: 5_000, probeIntervalMs: 50 } },
+  );
+  const url = new URL(app.url);
+  const call = async (route: string, body: unknown) => {
+    const response = await fetch(new URL(route, url), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: url.origin,
+        Authorization: `Bearer ${url.hash.slice(1)}`,
+      },
+      body: JSON.stringify(body),
+    });
+    return {
+      status: response.status,
+      body: (await response.json()) as Record<string, unknown>,
+    };
+  };
+  try {
+    const status = await call("/api/tools/status", { signIn: true });
+    const overview = parseToolsOverview(status.body);
+    const gh = overview?.tools[0];
+    expect(gh?.signIn).toMatchObject({
+      state: "signed-in",
+      account: "lazurio-for-github[bot]",
+      identity: "app",
+    });
+    expect(gh?.prompt).toBe(
+      toolPrompt("gh", overview?.locale ?? "en", { team: true }),
+    );
+    expect(curatedActions(gh as ToolOverview, messages("en"), true)).toEqual({
+      primary: null,
+      linkSsh: false,
+      allowWorkflow: false,
+      logout: false,
+    });
+    expect(signInLine(gh as ToolOverview, messages("en"), true)).toBe(
+      "Works as lazurio-for-github[bot]",
+    );
+    expect(await call("/api/tools/logout", { tool: "gh" })).toMatchObject({
+      status: 409,
+      body: { reason: "team-environment", action: "logout" },
+    });
+  } finally {
+    await app.close();
+    await team.close();
+  }
+});
 
 const teamSentence = {
   en: "On a Team Environment (hosted-organization-team) do not sign in gh or link a key: the Environment works in GitHub through Lazurio for GitHub, set up by the Organization.",
@@ -1047,104 +1006,98 @@ test("gh's prompt: the Team sentence where the kind is unknown, the Team target 
   }
 });
 
-test.skipIf(!posix)(
-  "lazurio tools prompt gh knows a hosted Team Environment from the operator Folder",
-  async () => {
-    const team = await environment("hosted-organization-team");
-    const work = await environment("hosted-organization-personal");
+test("lazurio tools prompt gh knows a hosted Team Environment from the operator Folder", async () => {
+  const team = await environment("hosted-organization-team");
+  const work = await environment("hosted-organization-personal");
+  try {
+    for (const locale of ["en", "cs"] as const) {
+      const onTeam = await runToolsCommand(
+        ["prompt", "gh", "--locale", locale],
+        team.context(),
+      );
+      expect(onTeam.text).toBe(
+        toolPrompt("gh", locale, { team: true }) as string,
+      );
+      const onWork = await runToolsCommand(
+        ["prompt", "gh", "--locale", locale],
+        work.context(),
+      );
+      expect(onWork.text).toBe(toolPrompt("gh", locale) as string);
+      const nowhere = await runToolsCommand(
+        ["prompt", "gh", "--locale", locale],
+        team.context({ hostedFolder: undefined }),
+      );
+      expect(nowhere.text).toBe(toolPrompt("gh", locale) as string);
+    }
+  } finally {
+    await team.close();
+    await work.close();
+  }
+});
+
+test("tools install gh on a Team Environment ends with Lazurio for GitHub, elsewhere with the sign-in", async () => {
+  const version = "2.101.0";
+  const base = `gh_${version}_linux_amd64`;
+  const body = `#!/bin/sh\n[ "$1" = "--version" ] && echo "gh version ${version} (2026-09-01)"\n`;
+  const block = (name: string, size: number) => {
+    const header = new Uint8Array(512);
+    const put = (value: string, at: number) =>
+      header.set(new TextEncoder().encode(value), at);
+    put(name, 0);
+    put("0000755\0", 100);
+    put(`${size.toString(8).padStart(11, "0")}\0`, 124);
+    put("0", 156);
+    put("ustar\0", 257);
+    return header;
+  };
+  const data = new TextEncoder().encode(body);
+  const padded = new Uint8Array(512);
+  padded.set(data);
+  const archive = new Uint8Array(
+    gzipSync(
+      Buffer.concat([
+        block(`${base}/bin/gh`, data.length),
+        padded,
+        new Uint8Array(1024),
+      ]),
+    ),
+  );
+  const digest = createHash("sha256").update(archive).digest("hex");
+  const root = `https://github.com/cli/cli/releases/download/v${version}`;
+  const files: Record<string, BodyInit> = {
+    "https://api.github.com/repos/cli/cli/releases/latest": `{"tag_name":"v${version}"}`,
+    [`${root}/gh_${version}_checksums.txt`]: `${digest}  ${base}.tar.gz\n`,
+    [`${root}/${base}.tar.gz`]: archive,
+  };
+  const fetcher: InstallFetch = async (url) =>
+    files[url] === undefined
+      ? new Response("", { status: 404 })
+      : new Response(files[url]);
+  for (const preset of [
+    "hosted-organization-team",
+    "hosted-organization-personal",
+  ] as const) {
+    const opened = await environment(preset, ["composio"]);
     try {
-      for (const locale of ["en", "cs"] as const) {
-        const onTeam = await runToolsCommand(
-          ["prompt", "gh", "--locale", locale],
-          team.context(),
-        );
-        expect(onTeam.text).toBe(
-          toolPrompt("gh", locale, { team: true }) as string,
-        );
-        const onWork = await runToolsCommand(
-          ["prompt", "gh", "--locale", locale],
-          work.context(),
-        );
-        expect(onWork.text).toBe(toolPrompt("gh", locale) as string);
-        const nowhere = await runToolsCommand(
-          ["prompt", "gh", "--locale", locale],
-          team.context({ hostedFolder: undefined }),
-        );
-        expect(nowhere.text).toBe(toolPrompt("gh", locale) as string);
-      }
+      const result = await runToolsCommand(
+        ["install", "gh"],
+        opened.context({
+          install: { fetch: fetcher, platform: "linux", arch: "x64" },
+        }),
+      );
+      expect(result.code).toBe(0);
+      expect(result.text).toContain(`gh ${version} installed at`);
+      if (preset === "hosted-organization-team") {
+        expect(result.text).not.toContain("lazurio tools login gh");
+        expect(result.text.endsWith(teamGithubText.en)).toBe(true);
+      } else expect(result.text).toContain("Next: lazurio tools login gh");
     } finally {
-      await team.close();
-      await work.close();
+      await opened.close();
     }
-  },
-);
+  }
+});
 
-test.skipIf(!posix)(
-  "tools install gh on a Team Environment ends with Lazurio for GitHub, elsewhere with the sign-in",
-  async () => {
-    const version = "2.101.0";
-    const base = `gh_${version}_linux_amd64`;
-    const body = `#!/bin/sh\n[ "$1" = "--version" ] && echo "gh version ${version} (2026-09-01)"\n`;
-    const block = (name: string, size: number) => {
-      const header = new Uint8Array(512);
-      const put = (value: string, at: number) =>
-        header.set(new TextEncoder().encode(value), at);
-      put(name, 0);
-      put("0000755\0", 100);
-      put(`${size.toString(8).padStart(11, "0")}\0`, 124);
-      put("0", 156);
-      put("ustar\0", 257);
-      return header;
-    };
-    const data = new TextEncoder().encode(body);
-    const padded = new Uint8Array(512);
-    padded.set(data);
-    const archive = new Uint8Array(
-      gzipSync(
-        Buffer.concat([
-          block(`${base}/bin/gh`, data.length),
-          padded,
-          new Uint8Array(1024),
-        ]),
-      ),
-    );
-    const digest = createHash("sha256").update(archive).digest("hex");
-    const root = `https://github.com/cli/cli/releases/download/v${version}`;
-    const files: Record<string, BodyInit> = {
-      "https://api.github.com/repos/cli/cli/releases/latest": `{"tag_name":"v${version}"}`,
-      [`${root}/gh_${version}_checksums.txt`]: `${digest}  ${base}.tar.gz\n`,
-      [`${root}/${base}.tar.gz`]: archive,
-    };
-    const fetcher: InstallFetch = async (url) =>
-      files[url] === undefined
-        ? new Response("", { status: 404 })
-        : new Response(files[url]);
-    for (const preset of [
-      "hosted-organization-team",
-      "hosted-organization-personal",
-    ] as const) {
-      const opened = await environment(preset, ["composio"]);
-      try {
-        const result = await runToolsCommand(
-          ["install", "gh"],
-          opened.context({
-            install: { fetch: fetcher, platform: "linux", arch: "x64" },
-          }),
-        );
-        expect(result.code).toBe(0);
-        expect(result.text).toContain(`gh ${version} installed at`);
-        if (preset === "hosted-organization-team") {
-          expect(result.text).not.toContain("lazurio tools login gh");
-          expect(result.text.endsWith(teamGithubText.en)).toBe(true);
-        } else expect(result.text).toContain("Next: lazurio tools login gh");
-      } finally {
-        await opened.close();
-      }
-    }
-  },
-);
-
-const keygen = posix && realSshKeygen !== null;
+const keygen = realSshKeygen !== null;
 
 // Polls the holder's session until it is no longer pending.
 async function settle(
@@ -1245,158 +1198,150 @@ for (const boundary of [
   );
 }
 
-test.skipIf(!posix)(
-  "a gh login started on a Work Environment stops when a profile change makes it a Team one",
-  async () => {
-    const work = await environment("hosted-organization-personal", ["gh"]);
-    const app = await startLaunchpad(
-      work.folder,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        path: work.path,
-        home: work.home,
-        xdg: {},
-        platform: process.platform,
-        run: runTool,
+test("a gh login started on a Work Environment stops when a profile change makes it a Team one", async () => {
+  const work = await environment("hosted-organization-personal", ["gh"]);
+  const app = await startLaunchpad(
+    work.folder,
+    undefined,
+    undefined,
+    undefined,
+    {},
+    {
+      path: work.path,
+      home: work.home,
+      xdg: {},
+      platform: process.platform,
+      run: runTool,
+    },
+    {
+      login: {
+        firstChallengeMs: 5_000,
+        probeIntervalMs: 50,
+        machine: "vm-01",
       },
-      {
-        login: {
-          firstChallengeMs: 5_000,
-          probeIntervalMs: 50,
-          machine: "vm-01",
-        },
+    },
+  );
+  const url = new URL(app.url);
+  const call = async (route: string, body: unknown) => {
+    const response = await fetch(new URL(route, url), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: url.origin,
+        Authorization: `Bearer ${url.hash.slice(1)}`,
       },
-    );
-    const url = new URL(app.url);
-    const call = async (route: string, body: unknown) => {
-      const response = await fetch(new URL(route, url), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: url.origin,
-          Authorization: `Bearer ${url.hash.slice(1)}`,
-        },
-        body: JSON.stringify(body),
-      });
-      return {
-        status: response.status,
-        body: (await response.json()) as Record<string, unknown>,
-      };
+      body: JSON.stringify(body),
+    });
+    return {
+      status: response.status,
+      body: (await response.json()) as Record<string, unknown>,
     };
-    try {
-      const started = await call("/api/tools/login/start", { tool: "gh" });
-      expect(started.status).toBe(200);
-      expect(started.body).toMatchObject({
-        kind: "pending",
-        challenge: { kind: "device-code" },
-      });
-      const session = started.body.session as string;
-      // The operator switches the preset in General, through the real
-      // profile update.
-      const profile = (await call("/api/profile", {})).body;
-      const updated = await call("/api/update", {
-        expectedRevision: profile.revision,
-        preset: "hosted-organization-team",
-        profile: profile.profile,
-      });
-      expect(updated).toMatchObject({
-        status: 200,
-        body: { kind: "updated" },
-      });
-      // The device code is approved in the browser only now.
-      await writeFile(join(work.home, "approve"), "");
-      await Bun.sleep(300);
-      expect(
-        await call("/api/tools/login/poll", { tool: "gh", session }),
-      ).toEqual({
-        status: 409,
-        body: {
-          kind: "blocked",
-          tool: "gh",
-          reason: "team-environment",
-          action: "login",
-        },
-      });
-      // The login did not complete and no key exists or was registered.
-      expect(await present(join(work.home, "gh.state"))).toBe(false);
-      expect(await present(join(work.home, ".ssh", "id_ed25519"))).toBe(false);
-      expect(await present(join(work.home, "gh.keys"))).toBe(false);
-      expect(await work.ghCalls()).not.toContain("ssh-key add");
-      const status = await call("/api/tools/status", { signIn: true });
-      expect(
-        (status.body.tools as Record<string, unknown>[])[0]?.signIn,
-      ).toEqual({ state: "signed-out" });
-      // And a new one is refused from the start (the Team rule as before).
-      expect(
-        (await call("/api/tools/login/start", { tool: "gh" })).body,
-      ).toMatchObject({ kind: "blocked", reason: "team-environment" });
-    } finally {
-      await app.close();
-      await work.close();
-    }
-  },
-);
+  };
+  try {
+    const started = await call("/api/tools/login/start", { tool: "gh" });
+    expect(started.status).toBe(200);
+    expect(started.body).toMatchObject({
+      kind: "pending",
+      challenge: { kind: "device-code" },
+    });
+    const session = started.body.session as string;
+    // The operator switches the preset in General, through the real
+    // profile update.
+    const profile = (await call("/api/profile", {})).body;
+    const updated = await call("/api/update", {
+      expectedRevision: profile.revision,
+      preset: "hosted-organization-team",
+      profile: profile.profile,
+    });
+    expect(updated).toMatchObject({
+      status: 200,
+      body: { kind: "updated" },
+    });
+    // The device code is approved in the browser only now.
+    await writeFile(join(work.home, "approve"), "");
+    await Bun.sleep(300);
+    expect(
+      await call("/api/tools/login/poll", { tool: "gh", session }),
+    ).toEqual({
+      status: 409,
+      body: {
+        kind: "blocked",
+        tool: "gh",
+        reason: "team-environment",
+        action: "login",
+      },
+    });
+    // The login did not complete and no key exists or was registered.
+    expect(await present(join(work.home, "gh.state"))).toBe(false);
+    expect(await present(join(work.home, ".ssh", "id_ed25519"))).toBe(false);
+    expect(await present(join(work.home, "gh.keys"))).toBe(false);
+    expect(await work.ghCalls()).not.toContain("ssh-key add");
+    const status = await call("/api/tools/status", { signIn: true });
+    expect((status.body.tools as Record<string, unknown>[])[0]?.signIn).toEqual(
+      { state: "signed-out" },
+    );
+    // And a new one is refused from the start (the Team rule as before).
+    expect(
+      (await call("/api/tools/login/start", { tool: "gh" })).body,
+    ).toMatchObject({ kind: "blocked", reason: "team-environment" });
+  } finally {
+    await app.close();
+    await work.close();
+  }
+});
 
 // The Folder operation lock is exclusive and non-blocking. The Team rule reads
 // the preset beside the Launchpad's other readers in one process (a status
 // request, a poll, a running session's re-check); such reads wait for each
 // other instead of refusing one as busy (the cross-test failure of PR 66:
 // under load, a poll and the session's re-check met on the lock).
-test.skipIf(!posix)(
-  "reads of the Folder's preset beside each other wait for the lock instead of failing as busy",
-  async () => {
-    const work = await environment("hosted-organization-personal", ["gh"]);
+test("reads of the Folder's preset beside each other wait for the lock instead of failing as busy", async () => {
+  const work = await environment("hosted-organization-personal", ["gh"]);
+  try {
+    const presets = await Promise.all(
+      Array.from({ length: 24 }, () => folderPreset(work.folder)),
+    );
+    expect(new Set(presets)).toEqual(new Set(["hosted-organization-personal"]));
+    // A holder that keeps the lock a moment: the read waits for it.
+    const state = join(work.folder, ".lazurio");
+    const acquired = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const held = withFolderOperationLock(state, async () => {
+      acquired.resolve();
+      await release.promise;
+    });
+    await Promise.race([acquired.promise, held]);
+    const waiting = folderPreset(work.folder);
     try {
-      const presets = await Promise.all(
-        Array.from({ length: 24 }, () => folderPreset(work.folder)),
-      );
-      expect(new Set(presets)).toEqual(
-        new Set(["hosted-organization-personal"]),
-      );
-      // A holder that keeps the lock a moment: the read waits for it.
-      const state = join(work.folder, ".lazurio");
-      const acquired = Promise.withResolvers<void>();
-      const release = Promise.withResolvers<void>();
-      const held = withFolderOperationLock(state, async () => {
-        acquired.resolve();
-        await release.promise;
-      });
-      await Promise.race([acquired.promise, held]);
-      const waiting = folderPreset(work.folder);
-      try {
-        // A mutation is refused while the lock is known to be held.
-        await expect(
-          withFolderOperationLock(state, async () => "write"),
-        ).rejects.toThrow("Folder operation busy or requires recovery");
-      } finally {
-        release.resolve();
-        await held;
-      }
-      expect(await waiting).toBe("hosted-organization-personal");
-      // Bounded: a holder that stays is still refused, as before.
-      const acquiredLong = Promise.withResolvers<void>();
-      const releaseLong = Promise.withResolvers<void>();
-      const long = withFolderOperationLock(state, async () => {
-        acquiredLong.resolve();
-        await releaseLong.promise;
-      });
-      await Promise.race([acquiredLong.promise, long]);
-      try {
-        await expect(
-          withFolderReadLock(state, async () => "read", 100),
-        ).rejects.toBeInstanceOf(FolderOperationBusyError);
-      } finally {
-        releaseLong.resolve();
-        await long;
-      }
+      // A mutation is refused while the lock is known to be held.
+      await expect(
+        withFolderOperationLock(state, async () => "write"),
+      ).rejects.toThrow("Folder operation busy or requires recovery");
     } finally {
-      await work.close();
+      release.resolve();
+      await held;
     }
-  },
-);
+    expect(await waiting).toBe("hosted-organization-personal");
+    // Bounded: a holder that stays is still refused, as before.
+    const acquiredLong = Promise.withResolvers<void>();
+    const releaseLong = Promise.withResolvers<void>();
+    const long = withFolderOperationLock(state, async () => {
+      acquiredLong.resolve();
+      await releaseLong.promise;
+    });
+    await Promise.race([acquiredLong.promise, long]);
+    try {
+      await expect(
+        withFolderReadLock(state, async () => "read", 100),
+      ).rejects.toBeInstanceOf(FolderOperationBusyError);
+    } finally {
+      releaseLong.resolve();
+      await long;
+    }
+  } finally {
+    await work.close();
+  }
+});
 
 test.skipIf(!keygen)(
   "a gh login in the Launchpad completes while other readers hold the Folder lock around its re-checks and polls",
@@ -1489,65 +1434,61 @@ for (const fault of [
   "resolver-error",
 ] as const) {
   for (const action of ["login", "ssh-key"] as const) {
-    test.skipIf(!posix)(
-      "unreadable hosted context: " +
-        fault +
-        " refuses " +
-        action +
-        " before gh runs",
-      async () => {
-        const team = await environment("hosted-organization-team", ["gh"]);
-        const stop = new AbortController();
-        const timeout = setTimeout(() => stop.abort(), 5_000);
-        try {
-          const preferences = join(team.folder, ".lazurio", "preferences.json");
-          if (fault === "missing-preferences") await rm(preferences);
-          if (fault === "malformed-preferences")
-            await writeFile(preferences, "{unfinished");
-          const output = await runToolsCommand(
-            [
-              "login",
-              "gh",
-              ...(action === "ssh-key" ? ["--ssh-key"] : []),
-              "--json",
-            ],
-            team.context({
-              hostedFolder: async () => {
-                if (fault === "resolver-error")
-                  throw new Error("handover unavailable");
-                return fault === "missing-folder"
-                  ? join(team.home, "absent-folder")
-                  : team.folder;
-              },
-              signal: stop.signal,
-              // If the broken implementation starts a login, cancel its fake
-              // device flow on the pending event; never wait for a user.
-              write: (line: string) => {
-                team.lines.push(line);
-                if (JSON.parse(line).kind === "pending") stop.abort();
-              },
-            }),
-          );
-          expect(await team.ghCalls()).toBe("");
-          expect(await present(join(team.home, "gh.state"))).toBe(false);
-          expect(await present(join(team.home, ".ssh"))).toBe(false);
-          expect(output).toMatchObject({
-            code: 1,
-            result: {
-              kind: "failed",
-              tool: "gh",
-              reason: "environment-unreadable",
+    test("unreadable hosted context: " +
+      fault +
+      " refuses " +
+      action +
+      " before gh runs", async () => {
+      const team = await environment("hosted-organization-team", ["gh"]);
+      const stop = new AbortController();
+      const timeout = setTimeout(() => stop.abort(), 5_000);
+      try {
+        const preferences = join(team.folder, ".lazurio", "preferences.json");
+        if (fault === "missing-preferences") await rm(preferences);
+        if (fault === "malformed-preferences")
+          await writeFile(preferences, "{unfinished");
+        const output = await runToolsCommand(
+          [
+            "login",
+            "gh",
+            ...(action === "ssh-key" ? ["--ssh-key"] : []),
+            "--json",
+          ],
+          team.context({
+            hostedFolder: async () => {
+              if (fault === "resolver-error")
+                throw new Error("handover unavailable");
+              return fault === "missing-folder"
+                ? join(team.home, "absent-folder")
+                : team.folder;
             },
-          });
-          expect(JSON.parse(output.text)).toEqual(output.result);
-        } finally {
-          clearTimeout(timeout);
-          stop.abort();
-          await team.close();
-        }
-      },
-      10_000,
-    );
+            signal: stop.signal,
+            // If the broken implementation starts a login, cancel its fake
+            // device flow on the pending event; never wait for a user.
+            write: (line: string) => {
+              team.lines.push(line);
+              if (JSON.parse(line).kind === "pending") stop.abort();
+            },
+          }),
+        );
+        expect(await team.ghCalls()).toBe("");
+        expect(await present(join(team.home, "gh.state"))).toBe(false);
+        expect(await present(join(team.home, ".ssh"))).toBe(false);
+        expect(output).toMatchObject({
+          code: 1,
+          result: {
+            kind: "failed",
+            tool: "gh",
+            reason: "environment-unreadable",
+          },
+        });
+        expect(JSON.parse(output.text)).toEqual(output.result);
+      } finally {
+        clearTimeout(timeout);
+        stop.abort();
+        await team.close();
+      }
+    }, 10_000);
   }
 }
 

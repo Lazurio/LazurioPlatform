@@ -43,8 +43,6 @@ import { readZip } from "./fixtures/zip-reader";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -56,10 +54,7 @@ const chrome: string | null = (() => {
   }
   return null;
 })();
-const runs =
-  chrome !== null &&
-  Bun.which("openssl") !== null &&
-  process.platform !== "win32";
+const runs = chrome !== null && Bun.which("openssl") !== null;
 
 const host = "workspace.example.lazurio.io";
 const chat = `https://t3code.${host}`;
@@ -144,7 +139,7 @@ async function world() {
     undefined,
     undefined,
     undefined,
-    { home, platform: process.platform, folder: base },
+    { home, folder: base },
   );
 
   const shell = await Bun.build({
@@ -248,7 +243,7 @@ async function world() {
       // One DevTools session sees the frame too.
       "--disable-site-isolation-trials",
       "--disable-features=IsolateOrigins,site-per-process",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     {
@@ -430,7 +425,7 @@ test.skipIf(!runs)(
   "each folder is one step of Chat's own history, the frame stays and Chat keeps what is written in it",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page("document.getElementById('draft').value = 'a draft'");
     const steps = (await it.page("history.length")) as number;
     // A page that loaded again would lose this.
@@ -447,7 +442,7 @@ test.skipIf(!runs)(
       await it.page("history.forward()");
       await settles(place, inner);
       await it.page("history.go(-2)");
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
       expect(await it.page("location.search")).toBe("");
     }
     // Two folders, however often they were walked: no step of the frame's.
@@ -618,23 +613,25 @@ test.skipIf(!runs)(
       [inner, "příloha.bin"].sort(),
     );
 
-    const saved = async (name: string) => {
-      const path = join(it.downloads, name);
-      await settles(async () => existsSync(path), true);
-      return readFile(path);
-    };
+    // Chrome can create the destination before it finishes writing the bytes.
     await it.frame(
       'document.querySelector(\'a[href*="zip"], a[href*="ZIP"]\').click()',
     );
-    const { entries } = readZip(await saved(`${folder}.zip`));
-    const zipped = entries.find(({ name }) =>
-      name.endsWith(`${inner}/${report}`),
-    );
-    expect(Buffer.compare(zipped?.data ?? Buffer.of(), it.content)).toBe(0);
+    await settles(async () => {
+      const zip = await readFile(join(it.downloads, `${folder}.zip`));
+      const zipped = readZip(zip).entries.find(({ name }) =>
+        name.endsWith(`${inner}/${report}`),
+      );
+      return zipped && Buffer.compare(zipped.data, it.content);
+    }, 0);
     await click(inner);
     await settles(place, inner);
     await press(`document.querySelector('a[aria-label*="${report}"]')`);
-    expect(Buffer.compare(await saved(report), it.content)).toBe(0);
+    await settles(
+      async () =>
+        Buffer.compare(await readFile(join(it.downloads, report)), it.content),
+      0,
+    );
   },
   120_000,
 );
@@ -712,7 +709,7 @@ test.skipIf(!runs)(
   "while a folder is read, nothing acts on the one still shown",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const before = await readdir(it.documents);
     it.state.held = (path) => (path === "/api/files/list" ? 2_000 : 0);
     try {
@@ -724,7 +721,7 @@ test.skipIf(!runs)(
         () => it.frame(`${upload}.closest('[inert]') !== null`),
         true,
       );
-      expect(await place()).toBe("Soubory");
+      expect(await place()).toBe("Dokumenty");
       expect(
         await it.frame(`(() => {
           const dragged = new DataTransfer();
@@ -768,7 +765,7 @@ test.skipIf(!runs)(
     const all = (await readdir(long)).sort();
     try {
       await it.open(`${chat}/files`);
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
       // What stood on the page after each change of it: rows, and the count
       // that the heading says.
       await it.frame(`(() => {
@@ -845,7 +842,7 @@ test.skipIf(!runs)(
     const gone = join(it.documents, folder, "smazáno.txt");
     await writeFile(gone, "soon gone");
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await click(folder);
     await settles(place, folder);
     const steps = await it.page("history.length");
@@ -858,7 +855,7 @@ test.skipIf(!runs)(
     expect(await notice()).toBeNull();
     expect(await it.page("history.length")).toBe(steps);
     await it.page("history.back()");
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
   },
   60_000,
 );
@@ -870,7 +867,7 @@ test.skipIf(!runs)(
   "Escape and Tab leave the frame, and Escape something used does not",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page(
       "document.querySelector('lazurio-screen').shadowRoot.querySelector('iframe').focus()",
     );
@@ -927,7 +924,7 @@ test.skipIf(!runs)(
       const query = new URLSearchParams({ at: `${folder}/${name}` });
       await it.open(`${chat}/files?${query}`);
       await settles(heading, name);
-      const ask = `[...document.querySelectorAll("button")].find(button => button.textContent.includes("Zeptat se v chatu"))`;
+      const ask = `[...document.querySelectorAll("button")].find(button => button.textContent.includes("Zeptat se v Chatu"))`;
       expect(await it.frame(`Boolean(${ask})`)).toBe(false);
       await it.page(
         "document.querySelector('lazurio-screen').toggleAttribute('compose', true)",
@@ -951,7 +948,7 @@ test.skipIf(!runs)(
   "a text for a new conversation reaches only a Chat that takes one, as it was written",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const text = "Nová aplikace\n\tpro výjezdy <b>& lidi</b>";
     const hand = (value: string) =>
       it.frame(
@@ -969,7 +966,7 @@ test.skipIf(!runs)(
     await hand(text);
     await settles(() => it.page("heard"), [{ kind: "compose", text }]);
     // The place and the page in the frame stay as they were.
-    expect(await place()).toBe("Soubory");
+    expect(await place()).toBe("Dokumenty");
   },
   30_000,
 );
@@ -1002,6 +999,10 @@ test.skipIf(!runs)(
   "a screen that is one part of a page of Chat is as tall as what it shows, also when that changes",
   async () => {
     await it.open(`${chat}/settings?at=theme`);
+    await settles(
+      () => it.page("Boolean(document.querySelector('lazurio-screen'))"),
+      true,
+    );
     await it.page(`(() => {
       const screen = document.querySelector("lazurio-screen");
       screen.style.height = "auto";
@@ -1055,7 +1056,7 @@ test.skipIf(!runs)(
         return place.height > 0 && found.top === place.top && found.height === place.height;
       })()`);
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await fit();
     expect(await fills("iframe")).toBe(true);
 
@@ -1085,7 +1086,7 @@ test.skipIf(!runs)(
   "a late answer does not bring back the theme that another tab has just replaced",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page(`(() => {
       window.themes = [];
       document.addEventListener("lazurio-theme", ({ detail }) => themes.push(detail.id));
@@ -1140,7 +1141,7 @@ test.skipIf(!runs)(
   "a theme whose record another tab removed comes back with the page, though the document says the same",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const theme = () =>
       it.page(
         "document.documentElement.dataset.lazurioEnvironmentTheme ?? null",
@@ -1202,7 +1203,7 @@ test.skipIf(!runs)(
     await it.page(
       "document.querySelector('lazurio-screen').shadowRoot.querySelector('button').click()",
     );
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     expect(await notice()).toBeNull();
 
     // The session ends while the screen is open.
@@ -1369,7 +1370,7 @@ test.skipIf(!runs)(
     try {
       const before = it.asked.length;
       await it.open(`${chat}/files`);
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
       const last = it.asked
         .slice(before)
         .filter((path) => path.includes("/web/") && path.endsWith(".js"))
@@ -1381,7 +1382,7 @@ test.skipIf(!runs)(
       expect(await said(8_000)).toBeLessThan(6_000);
       // Late is better than never.
       await settles(async () => (await notice()) === null, true);
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
     } finally {
       it.state.held = () => 0;
       await it.caches(true);

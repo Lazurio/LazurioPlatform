@@ -54,7 +54,6 @@ import {
   isOlderTemplateRevision,
   renderInstructionsResult,
   sourceRoleInstructions,
-  toolEnvironmentOf,
 } from "./render";
 import {
   enabledTools,
@@ -187,7 +186,7 @@ export async function planToolsChange(
   // A tool this Environment does not offer is never newly enabled (decision
   // F44: gogcli on a work Environment); one the selection already names
   // stays, so the stored selection is readable and can turn it off.
-  const environment = toolEnvironmentOf(current.preset.name, current.profile);
+  const environment = { preset: current.preset.name };
   const recorded = enabledTools(current);
   if (
     tools.some(
@@ -510,8 +509,6 @@ export async function planFolderChange(
     manifest.templateRevision !== instructionTemplateRevision;
   if (templateUpgrade && !isOlderTemplateRevision(manifest.templateRevision))
     return { kind: "blocked", reason: "template-upgrade-required" } as const;
-  if (change.profile.os !== current.profile.os)
-    return { kind: "blocked", reason: "execution-os-change" } as const;
   const nextInstructions =
     change.ownInstructions === undefined
       ? current.customInstructions

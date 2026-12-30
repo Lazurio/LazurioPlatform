@@ -1,6 +1,6 @@
 // The operator's note for agents about one catalog tool (decision F18,
 // addendum 2026-09-27): plain text the operator writes when they installed a
-// tool with an intent ("use it for the ClickUp and Gmail of Spectoda"), which
+// tool with an intent ("use it for the ClickUp and Gmail of Northwind"), which
 // the generated manual quotes for agents. Pure and dependency-free, so the
 // Launchpad page checks a note with exactly the rules the Folder state does.
 

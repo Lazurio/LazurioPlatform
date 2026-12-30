@@ -36,12 +36,9 @@ const head = /^---[ \t]*\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/;
 
 const pathOf = (id: string) => `${directory}/${id}/${file}`;
 
-/** A skill's document in its parts; null where its head is not one a harness
- * can read, or says nothing of what the skill does. */
-export function parseSkill(
-  id: string,
-  document: string,
-): Readonly<{ skill: Skill; text: string }> | null {
+/** What a document's head says, each part "" where it says none; null where
+ * the head is not one a harness can read. */
+function readHead(document: string) {
   const found = head.exec(document);
   const source = found?.[1];
   if (
@@ -58,18 +55,33 @@ export function parseSkill(
   }
   if (typeof value !== "object" || value === null) return null;
   const { name, description } = value as Record<string, unknown>;
-  if (typeof description !== "string" || description.trim() === "") return null;
   // One line, whatever the head holds: it goes into a message to an agent.
   const line =
     typeof name === "string" ? name.replace(/[\s\p{Cc}]+/gu, " ").trim() : "";
   return {
+    name: line,
+    description: typeof description === "string" ? description.trim() : "",
+    text: document.slice(found[0].length).trim(),
+  };
+}
+
+/** A skill's document in its parts; null where its head is not one a harness
+ * can read, or says nothing of what the skill does. */
+export function parseSkill(
+  id: string,
+  document: string,
+): Readonly<{ skill: Skill; text: string }> | null {
+  const read = readHead(document);
+  if (read === null || read.description === "") return null;
+  const { name, description, text } = read;
+  return {
     skill: {
       id,
       path: pathOf(id),
-      name: line === "" ? id : line,
-      description: description.trim(),
+      name: name === "" ? id : name,
+      description,
     },
-    text: document.slice(found[0].length).trim(),
+    text,
   };
 }
 
@@ -113,20 +125,23 @@ export async function readListedSkill(home: string, id: string) {
   return names.includes(id) ? readSkill(home, id) : null;
 }
 
-async function readSkill(home: string, id: string) {
-  if (segmentRefusal(id, process.platform) !== null) return null;
+/** A skill's document; null where there is none to read. */
+async function readDocument(home: string, id: string): Promise<string | null> {
+  if (segmentRefusal(id) !== null) return null;
   try {
     if (!(await present(home, `${directory}/${id}`))) return null;
     const bytes = await readCheckoutFileBytes(join(home, pathOf(id)), {
       bytesMax: skillBytesMax,
     });
-    return parseSkill(
-      id,
-      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
-    );
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
     return null;
   }
+}
+
+async function readSkill(home: string, id: string) {
+  const document = await readDocument(home, id);
+  return document === null ? null : parseSkill(id, document);
 }
 
 /** The skills of a home by name, and how many more there are that cannot be
@@ -158,4 +173,59 @@ export async function readSkills(home: string): Promise<
     else skills.push(read.skill);
   }
   return { skills, unread, listed };
+}
+
+export type SkillFault = Readonly<{
+  /** Relative to the home. */
+  path: string;
+  fault:
+    | "directory-unreadable"
+    | "over-limit"
+    | "document-missing"
+    | "document-unreadable"
+    | "head-invalid"
+    | "name-missing"
+    | "description-missing";
+}>;
+
+/** What keeps a home's skill directories from being skills as written
+ * (`lazurio organization check` on a GEN4 root). It reads as `readSkills`
+ * does and is stricter in two points: a directory without a document is a
+ * fault, and so is a head without its own name, for which `parseSkill` takes
+ * the directory's. A file beside the directories is not looked at. */
+export async function skillFaults(
+  home: string,
+): Promise<readonly SkillFault[]> {
+  const { names, over, listed } = await namesOf(home);
+  if (!listed) return [{ path: directory, fault: "directory-unreadable" }];
+  const faults: SkillFault[] = [];
+  if (over > 0) faults.push({ path: directory, fault: "over-limit" });
+  for (const id of names) {
+    const entry = await lstat(join(home, directory, id)).catch(() => null);
+    if (entry?.isFile()) continue;
+    const path = pathOf(id);
+    const document = await readDocument(home, id);
+    if (document === null) {
+      const missing =
+        entry?.isDirectory() &&
+        (await lstat(join(home, path)).then(
+          () => false,
+          (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+        ));
+      faults.push({
+        path,
+        fault: missing ? "document-missing" : "document-unreadable",
+      });
+      continue;
+    }
+    const head = readHead(document);
+    if (head === null) {
+      faults.push({ path, fault: "head-invalid" });
+      continue;
+    }
+    if (head.name === "") faults.push({ path, fault: "name-missing" });
+    if (head.description === "")
+      faults.push({ path, fault: "description-missing" });
+  }
+  return faults;
 }

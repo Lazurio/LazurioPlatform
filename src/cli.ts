@@ -2,6 +2,7 @@ import { parseArgs } from "node:util";
 import { appsHelp, runAppsCommand } from "./agent-entry/cli";
 import { runBrainSetup } from "./brain/at-start";
 import { brainHelp, runBrainCommand } from "./brain/cli";
+import { browserBuildHelp, runBrowserBuildCommand } from "./browser/build-cli";
 import {
   browserCommandWithoutNotice,
   browserHelp,
@@ -39,6 +40,7 @@ import {
   inspectOwnedDirectory,
 } from "./folder/owned-directory";
 import { executionOs } from "./folder/platform";
+import { presetPurpose } from "./folder/presets";
 import { previewFolder } from "./folder/preview";
 import { parseFolderProfile } from "./folder/profile";
 import { resumeInitialization } from "./folder/resume-initialization";
@@ -129,6 +131,7 @@ import {
   skillsHelp,
 } from "./organizations/skills-cli";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
+import { runServiceCommand, serviceHelp } from "./service/cli";
 import { runThemeCommand, themeHelp } from "./theme/cli";
 import { runToolsCommand, ToolsUsageError, toolsHelp } from "./tools/cli";
 import { openedView } from "./tools/sign-in-page";
@@ -153,6 +156,7 @@ import { selectActivator } from "./update/launchpad-activation";
 import { layout } from "./update/layout";
 import { detectServiceControl } from "./update/service-control";
 import { runVaultCommand, vaultHelp } from "./vault/cli";
+import { runWorkshopCommand, workshopHelp } from "./workshop/cli";
 
 // Update commands return their own typed output and stable exit status.
 /** A command whose output is a file's exact bytes (`lazurio device`): written
@@ -212,7 +216,6 @@ async function installedLaunchpad(explicitBase: string, folder: string) {
     buddySignalAtStart: buddySignalProcess({
       path: process.env.PATH,
       home: process.env.HOME,
-      platform: process.platform,
     }),
     // ChatGPT's apps in the operator's Codex (decision F42's addendum of
     // 2026-10-27): exactly where it sets Executor up.
@@ -424,6 +427,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
   // view unit runs until it is stopped.
   if (args[0] === "browser" && args[1] === "serve")
     return runViewService(args.slice(2), process.env);
+  // Which Chrome the Environment browser is, and its change (decision F38's
+  // addendum of 2026-12-29): the steps go to stderr.
+  if (args[0] === "browser" && args[1] === "build")
+    return emit(
+      await runBrowserBuildCommand(args.slice(2), {
+        ...processContext(),
+        progress: (line) => console.error(line),
+      }),
+    );
   // The Environment browser (decision F38): a thread's window and the link to
   // its view.
   if (args[0] === "browser")
@@ -492,6 +504,24 @@ async function runOtherCommand(args: string[]): Promise<number> {
   if (args[0] === "files")
     return emit(
       await runFilesCommand(args.slice(1), {
+        ...processContext(),
+        cwd: process.cwd(),
+      }),
+    );
+  // The workshop (decision 0242): a working copy for a task, what its clean-up
+  // would do, and the clean-up, which nothing starts on its own yet.
+  if (args[0] === "workshop")
+    return emit(
+      await runWorkshopCommand(args.slice(1), {
+        ...processContext(),
+        cwd: process.cwd(),
+      }),
+    );
+  // Scripts and programs that have to keep running here (decision 0242),
+  // installed from a repository.
+  if (args[0] === "service")
+    return emit(
+      await runServiceCommand(args.slice(1), {
         ...processContext(),
         cwd: process.cwd(),
       }),
@@ -717,16 +747,14 @@ async function runOtherCommand(args: string[]): Promise<number> {
     console.log(`Lazurio — Folder profiles
 
 folder-preview --folder <absolute Folder directory>
-  --access <local|remote> --purpose <human|buddy|ai_colleague>
-  --locale <cs|en> --detail <concise|technical>
+  --access local --locale <cs|en> --detail <concise|technical>
 
-All four choices are required. OS is detected in the Environment that runs the command.
-Alternatively supply --profile <JSON> instead of the four profile choices.
+Supply all three options or a complete --profile <JSON>.
 Optional --previous-digest <sha256> is inventory input, not proof of ownership.
 The directory must already exist and be caller-owned, non-shared and stable.
 No files are written by folder-preview. No command installs or migrates Lazurio.
-profile-preview uses the same profile choices and --folder, plus required
---expected-revision <positive integer>. It reads existing .lazurio state and
+profile-preview takes the same options with --access matching the preset (local or
+remote) and --expected-revision <positive integer>. It reads existing .lazurio state and
 creates/removes only its operation lock. It does not apply the proposed change.
 Both profile commands accept optional --preset <name> to change the workspace preset
 within what the recorded Environment handover allows; omitted keeps the current preset.
@@ -795,8 +823,7 @@ Without a Launchpad: {organizationDirectory, operation, selection} with operatio
 status or stop addresses an application owned by the systemd user manager directly,
 through the same core, runner and coordination lock. Where applications are
 session-scoped it answers launchpad-required; it never starts or prepares anything.
-open returns the local URL in the Environment that runs it; it does not launch a browser or tunnel.
-Native Windows filesystem inspection is not yet qualified.`);
+open returns the local URL in the Environment that runs it; it does not launch a browser or tunnel.`);
     console.log(`organization-inspect --directory <canonical Organization directory>
 Read declared workspace applications without executing scripts or querying GitHub.
 Requires canonical Organization and module inventory documents; no GEN3 fallback.
@@ -817,8 +844,11 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(buddyHelp);
     console.log(themeHelp);
     console.log(browserHelp);
+    console.log(browserBuildHelp);
     console.log(appsHelp);
     console.log(filesHelp);
+    console.log(workshopHelp);
+    console.log(serviceHelp);
     console.log(folderInstructionsHelp);
     console.log(integrationsHelp);
     console.log(vaultHelp);
@@ -1098,24 +1128,22 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     throw new Error("Explicit expected revision required");
   const folder = values.folder;
   if (!folder) throw new Error("Explicit --folder required");
-  const axes = {
-    access: values.access,
-    purpose: values.purpose,
-    locale: values.locale,
-    detail: values.detail,
-  };
   if (
     values.profile !== undefined &&
-    Object.values(axes).some((value) => value !== undefined)
+    ["access", "purpose", "locale", "detail"].some((key) => supplied.has(key))
   )
     throw new Error("Profile JSON and profile choices cannot be mixed");
   const profile = parseFolderProfile(
     values.profile !== undefined
       ? JSON.parse(values.profile)
-      : { os: executionOs(process.platform), ...axes },
+      : {
+          os: executionOs(process.platform),
+          access: values.access,
+          purpose: values.purpose ?? presetPurpose,
+          locale: values.locale,
+          detail: values.detail,
+        },
   );
-  if (profile.os !== executionOs(process.platform))
-    throw new Error("Profile OS does not match this Environment's OS");
   if (initializing) {
     console.log(JSON.stringify(await initializeFolder(folder, profile)));
     return 0;

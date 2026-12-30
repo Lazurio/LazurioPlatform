@@ -37,13 +37,6 @@ import type { FolderPreferences } from "./state";
 export const antigravitySkillRoot = ".gemini/config/skills" as const;
 export type AntigravitySkillPath =
   `${typeof antigravitySkillRoot}/${KnownSkillName}/SKILL.md`;
-export const antigravitySkillPaths: readonly AntigravitySkillPath[] =
-  Object.freeze(
-    skillNames.map(
-      (name): AntigravitySkillPath =>
-        `${antigravitySkillRoot}/${name}/SKILL.md`,
-    ),
-  );
 
 const ownershipDirectories = [
   ".local",
@@ -124,7 +117,7 @@ async function inspectHome(
 }
 
 /** Resolves the account home for projecting Antigravity skills, or null when
- * this Folder does not project outside itself (Windows, or a local Folder that
+ * this Folder does not project outside itself (a local Folder that
  * does not live directly under the operator's `HOME`). Hosted Folders always
  * live directly under their operator's home (`<home>/Lazurio`). */
 export async function resolveAntigravitySkillsHome(
@@ -132,7 +125,6 @@ export async function resolveAntigravitySkillsHome(
   preferences: FolderPreferences,
   envHome: string | undefined = process.env.HOME,
 ): Promise<string | null> {
-  if (process.platform === "win32") return null;
   const home = dirname(folder);
   if (preferences.machine !== null) return home;
   if (!envHome || !isAbsolute(envHome)) return null;
@@ -474,7 +466,6 @@ export async function projectAntigravitySkills(
   assertHeld: () => Promise<void>,
   uid: number | undefined = process.getuid?.(),
 ): Promise<readonly AntigravitySkillPath[]> {
-  if (process.platform === "win32") return Object.freeze([]);
   if (uid === undefined) throw new Error("Directory owner unavailable");
   const homeStat = await inspectHome(home, uid);
   if (homeStat === "unsafe")

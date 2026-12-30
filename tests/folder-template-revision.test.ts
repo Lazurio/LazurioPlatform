@@ -30,8 +30,8 @@ import { compositions, environments } from "./fixtures/folder-compositions";
 // `bun test -u` does not touch it. The fixtures in `tests/fixtures` feed the
 // compositions too.
 const pinned = {
-  revision: "base-instructions-227",
-  digest: "b3faba95931c079e75b4449e5508d680b4c43a83db98a1547e10c3a96f792f98",
+  revision: "base-instructions-234",
+  digest: "7ffbb5a7619fadd7b5d6b37794feb92d246dc0786e11c786331299055bebb5e6",
 } as const;
 
 function renderedDigest(): string {
@@ -63,6 +63,13 @@ test("the generated Folder renders the bytes pinned for the current template rev
   expect(renderedDigest()).toBe(digest);
 });
 
+test("leave room for personal instructions and the Organization root in every profile", () => {
+  for (const composition of compositions()) {
+    const agents = renderOutputs(composition)["AGENTS.md"];
+    expect(Buffer.byteLength(agents)).toBeLessThanOrEqual(16_000);
+  }
+});
+
 test("default and maximum plain voice fit the generated-document budget across preset compositions", () => {
   for (const composition of compositions()) {
     expect(
@@ -74,7 +81,7 @@ test("default and maximum plain voice fit the generated-document budget across p
         overrides: { [composition.profile.locale]: "x".repeat(8192) },
       },
     })["AGENTS.md"];
-    expect(Buffer.byteLength(custom)).toBeLessThanOrEqual(32 * 1024);
+    expect(Buffer.byteLength(custom) + 8_000).toBeLessThanOrEqual(32 * 1024);
     expect(custom.indexOf("x".repeat(8192))).toBeLessThan(1500);
   }
 });
@@ -127,7 +134,10 @@ test("the default voice and the longest own instructions fit the generated-docum
       "AGENTS.md"
     ];
     expect(agents).toContain(text);
-    tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
+    tightest = Math.min(
+      tightest,
+      32 * 1024 - 8_000 - Buffer.byteLength(agents),
+    );
     // The planner's budget agrees: the default voice leaves the whole bound.
     expect(
       personTextBudget(
@@ -205,7 +215,10 @@ test("a custom voice and own instructions that fill their shared budget fit the 
         ownInstructions: text,
       })["AGENTS.md"];
       expect(agents).toContain(text);
-      tightest = Math.min(tightest, 32 * 1024 - Buffer.byteLength(agents));
+      tightest = Math.min(
+        tightest,
+        32 * 1024 - 8_000 - Buffer.byteLength(agents),
+      );
     }
   }
   expect(tightest).toBeGreaterThanOrEqual(0);
@@ -248,20 +261,15 @@ test("only routed Environments direct web work to the Environment browser", () =
     const routed = composition.machine?.entry?.browserOrigin !== undefined;
     for (const text of [agents, manual]) {
       expect(text.includes("preview_*")).toBe(routed);
-      expect(text.includes("agent-browser --cdp 9222 --session")).toBe(routed);
+      if (text === manual)
+        expect(text.includes("agent-browser --cdp 9222 --session")).toBe(
+          routed,
+        );
     }
     if (!routed) continue;
     expect(agents).toMatch(/T3 Code.*preview_\*.*lazurio browser window/);
     expect(agents).toContain("2FA");
     expect(agents).toContain("CAPTCHA");
     expect(agents).toContain("Computer Use");
-    const cs = composition.profile.locale === "cs";
-    expect(agents).toContain(
-      cs ? "nepřipojuj náhradu" : "connect a replacement",
-    );
-    expect(agents).toContain(cs ? "sdílí celé" : "shared across");
-    expect(agents).toContain(
-      cs ? "nikdy nepřihlašuj" : "Never sign in to Lazurio",
-    );
   }
 });

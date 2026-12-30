@@ -513,9 +513,8 @@ use. The gates in G exist for exactly these.
 
 ### G.1 What exists
 
-Pull requests run lint, typecheck, unit tests, the public guard and the proof smoke
-on `ubuntu-24.04` (`.github/workflows/check.yml`,
-`package.json:8`). A tag re-runs that check, builds each target on its own runner,
+Pull requests run lint, typecheck, unit tests, the public guard and the compiled CLI smoke test
+on `ubuntu-24.04` (`.github/workflows/check.yml`). A tag re-runs that check, builds each target on its own runner,
 attests, applies the ordering gate and waits for the `release` environment's reviewer
 (`.github/workflows/release.yml:61-120`). Native update qualification is a hand-run
 script for a disposable Linux VM with a fixture origin

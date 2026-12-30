@@ -200,7 +200,6 @@ export function buddyStep(facts: BuddyStepFacts, copy: Copy): BuddyStepView {
 // ---- The dialog "Seznamte se s Buddym" --------------------------------------
 
 export type MeetScreen = "introduce";
-export const meetScreens: readonly MeetScreen[] = ["introduce"];
 
 /** What the person fills in on the second screen: his name, their own name
  * in its three forms, and ty or vy, null until they choose. */
@@ -718,6 +717,42 @@ export type PersonaSaveResult =
   | Readonly<{ kind: "invalid"; field: "buddy-name" | "user" }>
   | Readonly<{ kind: "changed" }>
   | Readonly<{ kind: "failed" }>;
+
+/** What `POST /api/buddy/persona` answered, and the persona that is there
+ * now, where the answer says it (null: none). */
+export function personaSaved(
+  ok: boolean,
+  value: unknown,
+): Readonly<{
+  result: PersonaSaveResult;
+  persona?: BuddyPersonaShown | null;
+}> {
+  const failed = { result: { kind: "failed" } } as const;
+  if (!isRecord(value)) return failed;
+  if (ok && value.kind === "persona") {
+    const persona = parsePersona(value.persona);
+    if (persona === null) return failed;
+    const { pending } = persona;
+    return {
+      result:
+        isRecord(value.applied) && value.applied.state === "failed"
+          ? { kind: "saved", pending, unapplied: true }
+          : { kind: "saved", pending },
+      persona,
+    };
+  }
+  if (typeof value.error === "string") {
+    if (value.error === "invalid-buddy-name")
+      return { result: { kind: "invalid", field: "buddy-name" } };
+    return value.error.startsWith("invalid-user")
+      ? { result: { kind: "invalid", field: "user" } }
+      : failed;
+  }
+  // What is there now, for the page to show and to change again.
+  return value.kind === "blocked" && value.reason === "persona-changed"
+    ? { result: { kind: "changed" }, persona: parsePersona(value.current) }
+    : failed;
+}
 
 /** The line under the names after a change, or under the dialog's form. */
 export function saveLine(result: PersonaSaveResult, copy: Copy): string | null {

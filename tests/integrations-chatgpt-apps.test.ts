@@ -79,117 +79,111 @@ async function reading(app: Awaited<ReturnType<typeof setup>>["app"]) {
   return value.chatgptApps;
 }
 
-test.skipIf(process.platform === "win32")(
-  "the person's own Environment: off by default, its switch records the choice and Codex follows",
-  async () => {
-    const { app, codexHome } = await setup({
-      preset: "hosted-personal",
-      machine: bindings.personal,
-    });
-    expect(await reading(app)).toEqual({
-      allowed: false,
-      source: "person",
-      set: false,
-      codex: "on",
-      exceptions: 0,
-    });
-    // Off: the switch converges Codex to off.
-    const off = await app.post("/api/integrations/chatgpt-apps", {
-      allowed: false,
-    });
-    expect(off.status).toBe(200);
-    expect(await off.json()).toMatchObject({
-      kind: "chatgpt-apps",
-      change: "unchanged",
-      codex: { state: "off", by: "lazurio" },
-    });
-    expect(await readFile(join(codexHome, "config.toml"), "utf8")).toBe(
-      `model = "gpt-6.1-sol"\n\n[apps._default] ${codexAppsMarker}\nenabled = false ${codexAppsMarker}\n\n[features] ${codexAppsMarker}\ntool_suggest = false ${codexAppsMarker}\n`,
-    );
-    // On: recorded in the Folder, Lazurio's line goes.
-    const on = await app.post("/api/integrations/chatgpt-apps", {
-      allowed: true,
-    });
-    expect(on.status).toBe(200);
-    expect(await on.json()).toMatchObject({
-      change: "updated",
-      policy: { allowed: true, source: "person", set: true },
-      codex: { state: "on" },
-    });
-    expect(await readFile(join(codexHome, "config.toml"), "utf8")).toBe(
-      'model = "gpt-6.1-sol"\n',
-    );
-    expect(await reading(app)).toMatchObject({ allowed: true, codex: "on" });
-    // Only a boolean.
-    expect(
-      (await app.post("/api/integrations/chatgpt-apps", { allowed: "yes" }))
-        .status,
-    ).toBe(400);
-  },
-);
+test("the person's own Environment: off by default, its switch records the choice and Codex follows", async () => {
+  const { app, codexHome } = await setup({
+    preset: "hosted-personal",
+    machine: bindings.personal,
+  });
+  expect(await reading(app)).toEqual({
+    allowed: false,
+    source: "person",
+    set: false,
+    codex: "on",
+    exceptions: 0,
+  });
+  // Off: the switch converges Codex to off.
+  const off = await app.post("/api/integrations/chatgpt-apps", {
+    allowed: false,
+  });
+  expect(off.status).toBe(200);
+  expect(await off.json()).toMatchObject({
+    kind: "chatgpt-apps",
+    change: "unchanged",
+    codex: { state: "off", by: "lazurio" },
+  });
+  expect(await readFile(join(codexHome, "config.toml"), "utf8")).toBe(
+    `model = "gpt-6.1-sol"\n\n[apps._default] ${codexAppsMarker}\nenabled = false ${codexAppsMarker}\n\n[features] ${codexAppsMarker}\ntool_suggest = false ${codexAppsMarker}\n`,
+  );
+  // On: recorded in the Folder, Lazurio's line goes.
+  const on = await app.post("/api/integrations/chatgpt-apps", {
+    allowed: true,
+  });
+  expect(on.status).toBe(200);
+  expect(await on.json()).toMatchObject({
+    change: "updated",
+    policy: { allowed: true, source: "person", set: true },
+    codex: { state: "on" },
+  });
+  expect(await readFile(join(codexHome, "config.toml"), "utf8")).toBe(
+    'model = "gpt-6.1-sol"\n',
+  );
+  expect(await reading(app)).toMatchObject({ allowed: true, codex: "on" });
+  // Only a boolean.
+  expect(
+    (await app.post("/api/integrations/chatgpt-apps", { allowed: "yes" }))
+      .status,
+  ).toBe(400);
+});
 
-test.skipIf(process.platform === "win32")(
-  "an Organization's Environment: off unless the Organization allows them, never the person's switch",
-  async () => {
-    const { app, codexHome, codexApps, world } = await setup({
-      preset: "hosted-organization-personal",
-      machine: bindings.organization,
-    });
-    expect(await reading(app)).toEqual({
-      allowed: false,
-      source: "organization",
-      set: false,
-      codex: "on",
-      exceptions: 0,
-    });
-    const refused = await app.post("/api/integrations/chatgpt-apps", {
-      allowed: true,
-    });
-    expect(refused.status).toBe(409);
-    expect(await refused.json()).toEqual({
-      kind: "blocked",
-      reason: "organization-governed",
-    });
-    // The repair: the operator's CLI converges Codex to off.
-    const env = {
-      HOME: world.home,
-      PATH: world.path,
-      CODEX_HOME: codexApps.env.CODEX_HOME,
-    };
-    const context = {
-      env,
-      platform: process.platform,
-      identity: embeddedIdentity(),
-    } as unknown as Parameters<typeof runIntegrationsCommand>[1];
-    const folder = join(codexHome, "..", "Lazurio");
-    const applied = await runIntegrationsCommand(
-      ["chatgpt-apps", "apply", "--folder", folder, "--json"],
-      context,
-    );
-    expect(applied.code).toBe(0);
-    expect(JSON.parse(applied.stdout ?? "")).toMatchObject({
-      converged: "changed",
-      policy: { allowed: false, source: "organization" },
-      codex: { state: "off", by: "lazurio" },
-    });
-    expect(
-      (
-        await runIntegrationsCommand(
-          ["chatgpt-apps", "allow", "--folder", folder, "--json"],
-          context,
-        )
-      ).code,
-    ).toBe(2);
-    const status = await runIntegrationsCommand(
-      ["chatgpt-apps", "--folder", folder],
-      context,
-    );
-    expect(status.stdout).toContain(
-      "ChatGPT apps: not allowed here, by the Organization's settings (not set: off).",
-    );
-    expect(await reading(app)).toMatchObject({ allowed: false, codex: "off" });
-  },
-);
+test("an Organization's Environment: off unless the Organization allows them, never the person's switch", async () => {
+  const { app, codexHome, codexApps, world } = await setup({
+    preset: "hosted-organization-personal",
+    machine: bindings.organization,
+  });
+  expect(await reading(app)).toEqual({
+    allowed: false,
+    source: "organization",
+    set: false,
+    codex: "on",
+    exceptions: 0,
+  });
+  const refused = await app.post("/api/integrations/chatgpt-apps", {
+    allowed: true,
+  });
+  expect(refused.status).toBe(409);
+  expect(await refused.json()).toEqual({
+    kind: "blocked",
+    reason: "organization-governed",
+  });
+  // The repair: the operator's CLI converges Codex to off.
+  const env = {
+    HOME: world.home,
+    PATH: world.path,
+    CODEX_HOME: codexApps.env.CODEX_HOME,
+  };
+  const context = {
+    env,
+    platform: process.platform,
+    identity: embeddedIdentity(),
+  } as unknown as Parameters<typeof runIntegrationsCommand>[1];
+  const folder = join(codexHome, "..", "Lazurio");
+  const applied = await runIntegrationsCommand(
+    ["chatgpt-apps", "apply", "--folder", folder, "--json"],
+    context,
+  );
+  expect(applied.code).toBe(0);
+  expect(JSON.parse(applied.stdout ?? "")).toMatchObject({
+    converged: "changed",
+    policy: { allowed: false, source: "organization" },
+    codex: { state: "off", by: "lazurio" },
+  });
+  expect(
+    (
+      await runIntegrationsCommand(
+        ["chatgpt-apps", "allow", "--folder", folder, "--json"],
+        context,
+      )
+    ).code,
+  ).toBe(2);
+  const status = await runIntegrationsCommand(
+    ["chatgpt-apps", "--folder", folder],
+    context,
+  );
+  expect(status.stdout).toContain(
+    "ChatGPT apps: not allowed here, by the Organization's settings (not set: off).",
+  );
+  expect(await reading(app)).toMatchObject({ allowed: false, codex: "off" });
+});
 
 test("the page names who decides, offers the switch only on the person's own Environment and warns where Codex still has them", () => {
   const base = {

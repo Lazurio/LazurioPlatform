@@ -386,10 +386,6 @@ async function runSteps(
   }
 }
 
-// A daemon listens on a Unix socket, which Windows lacks, as the other tests
-// of letting go skip it.
-const needsSockets = (entry: Case) => entry.daemon !== undefined;
-
 /** One test per case of every file, each calling the export of `parts` the
  * case names; `label` tells two runs of the same files apart. */
 export function describeVectors(
@@ -406,35 +402,28 @@ export function describeVectors(
     describe(label === undefined ? title : `${label}: ${title}`, () => {
       for (const entry of file.cases) {
         const name = `${entry.call}: ${entry.name}`;
-        const run = test.skipIf(
-          process.platform === "win32" && needsSockets(entry),
-        );
-        run(
-          name,
-          async () => {
-            const target = exported[entry.call];
-            if (typeof target !== "function") {
-              // A value export: the case expects the value.
-              expect(entry.args).toBeUndefined();
-              expectMatch(target, entry.expect, noContext());
-              return;
-            }
-            const call = target as Call;
-            if (entry.call in parts.node) {
-              await runNodeCase(entry, call);
-              return;
-            }
-            // The pure part touches nothing: no directory, no daemon.
-            const context = noContext();
-            const args = decode(entry.args ?? [], context) as unknown[];
-            if (throws(entry.expect)) {
-              expect(() => call(...args)).toThrow();
-              return;
-            }
-            expectMatch(call(...args), entry.expect, context);
-          },
-          30_000,
-        );
+        test(name, async () => {
+          const target = exported[entry.call];
+          if (typeof target !== "function") {
+            // A value export: the case expects the value.
+            expect(entry.args).toBeUndefined();
+            expectMatch(target, entry.expect, noContext());
+            return;
+          }
+          const call = target as Call;
+          if (entry.call in parts.node) {
+            await runNodeCase(entry, call);
+            return;
+          }
+          // The pure part touches nothing: no directory, no daemon.
+          const context = noContext();
+          const args = decode(entry.args ?? [], context) as unknown[];
+          if (throws(entry.expect)) {
+            expect(() => call(...args)).toThrow();
+            return;
+          }
+          expectMatch(call(...args), entry.expect, context);
+        }, 30_000);
       }
     });
   }

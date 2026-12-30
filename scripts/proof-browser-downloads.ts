@@ -124,10 +124,7 @@ const service = startViewService({
   hub: {
     connect: loopbackBrowser(cdpPort),
     holds: async () => noHolds,
-    downloads: accountDownloads(
-      { home, platform: process.platform },
-      async () => filesOrigin,
-    ),
+    downloads: accountDownloads({ home }, async () => filesOrigin),
     uploadDirectory: join(root, "uploads"),
     screen: { width: 1280, height: 800 },
     log: logHub,

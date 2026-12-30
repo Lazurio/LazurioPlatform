@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { chatRelease } from "../chat/release";
 import type { ToolRunner } from "../tools/status";
 
 /** What a question about running work answered: Buddy GEN4's thread is
@@ -66,13 +67,12 @@ function jsonLines(
 }
 
 /** Whether a T3 Code server of this version (`0.1.10-lazurio.4`) tells a
- * thread confirmed absent from a failed read: a release of Lazurio's fork
- * from 0.1.10-lazurio.4 on. Any other version (upstream's, a preview build,
- * one that cannot be read) does not, as far as Lazurio can know. */
+ * thread confirmed absent from a failed read: a release of Lazurio's from
+ * 0.1.10-lazurio.4 on. Any other version (upstream's, a preview build, one
+ * that cannot be read) does not, as far as Lazurio can know. */
 export function tellsNoThread(version: string): boolean {
-  const found = /^v?(\d+)\.(\d+)\.(\d+)-lazurio\.(\d+)$/.exec(version.trim());
-  if (found === null) return false;
-  const mine = found.slice(1).map(Number);
+  const mine = chatRelease(version.trim());
+  if (mine === null) return false;
   // Compared part by part: major, minor, patch, then the fork's release.
   const fixed = [0, 1, 10, 4];
   for (const [i, part] of fixed.entries()) {

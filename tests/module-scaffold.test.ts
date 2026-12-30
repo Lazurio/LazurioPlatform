@@ -27,7 +27,6 @@ import {
   planModuleScaffold,
   replaceModuleSlotText,
   reservedModuleSlugs,
-  scaffoldBunVersion,
   scaffoldZodVersion,
   stackProfilesRelease,
   stackProfileUrl,
@@ -54,8 +53,8 @@ import {
 // the module manifest, each app's runtime and preparation, and the catalog.
 // Synthetic names only.
 
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
-const versions = { bun: scaffoldBunVersion, ...defaultScaffoldVersions };
+// A fixed Bun, so the plans below stay the same when Lazurio carries another.
+const versions = { bun: "1.4.4", ...defaultScaffoldVersions };
 const pool = { start: 24_000, end: 24_099 };
 const organization = {
   kind: "organization",
@@ -393,7 +392,7 @@ describe("planModuleScaffold, every stack", () => {
           ]),
         );
         const packageJson = JSON.parse(file(result, "app/v1/package.json"));
-        expect(packageJson.packageManager).toBe(`bun@${scaffoldBunVersion}`);
+        expect(packageJson.packageManager).toBe(`bun@${versions.bun}`);
         const runtime = parseAppRuntime(packageJson.lazurio.runtime);
         expect(runtime.id, label).toBe(
           `${owner === "organization" ? "acme" : "personalspace"}-x-${stack}-v1`,
@@ -999,8 +998,8 @@ describe("a new module and its stack profile", () => {
             /^github:Lazurio\/[a-z-]+#v\d+\.\d+\.\d+$/.test(version),
           `${stack}: ${name} ${version}`,
         ).toBe(true);
-      expect(pkg.packageManager).toBe(`bun@${scaffoldBunVersion}`);
-      expect(pins["@types/bun"], stack).toBe(scaffoldBunVersion);
+      expect(pkg.packageManager).toBe(`bun@${versions.bun}`);
+      expect(pins["@types/bun"], stack).toBe(versions.bun);
       expect(pins["@biomejs/biome"], stack).toBe("2.6.4");
       expect(pins, stack).toMatchObject({
         ...profileTools[profile ?? ""],
@@ -1045,7 +1044,6 @@ describe("the Platform reads a generated personal module", () => {
   let parent = "";
   let folder = "";
   beforeAll(async () => {
-    if (!["darwin", "linux"].includes(process.platform)) return;
     parent = await realpath(await mkdtemp(join(tmpdir(), "module-scaffold-")));
     folder = join(parent, "Lazurio");
     await initializeFolder(
@@ -1097,53 +1095,50 @@ describe("the Platform reads a generated personal module", () => {
     return moduleRoot;
   }
 
-  posixTest(
-    "every stack is listed as personalspace/<module>; a Bun app is executable and its default app is read",
-    async () => {
-      const roots = new Map<string, string>();
-      for (const stack of moduleScaffoldStacks)
-        roots.set(
-          stack,
-          await materialize(personal({ stack, slug: `notes-${stack}` })),
-        );
-      const catalog = await readFolderCatalog(folder, heldBy("example"));
-      // No output names a personal module's owner: not its login (its
-      // runtime id is `personalspace-<slug>-v1`), not its directory.
-      expect(JSON.stringify(catalog.personalspace)).not.toContain("example");
-      const listed = new Map(
-        (catalog.personalspace?.modules ?? []).map((module) => [
-          module.module,
-          module,
-        ]),
+  test("every stack is listed as personalspace/<module>; a Bun app is executable and its default app is read", async () => {
+    const roots = new Map<string, string>();
+    for (const stack of moduleScaffoldStacks)
+      roots.set(
+        stack,
+        await materialize(personal({ stack, slug: `notes-${stack}` })),
       );
-      for (const stack of moduleScaffoldStacks) {
-        const module = listed.get(`notes-${stack}`);
-        expect(module?.organization, stack).toBe("personalspace");
-        if (stack === "none") {
-          expect(module?.reason).toBe("no-app");
-          continue;
-        }
-        if (stack === "python-uv") {
-          // The plan's warning: listed, not startable until the uv adapter.
-          expect(module?.reason).toBe("default-app-invalid");
-          continue;
-        }
-        expect({
-          stack,
-          executable: module?.executable,
-          reason: module?.reason,
-        }).toEqual({
-          stack,
-          executable: true,
-          reason: undefined,
-        });
-        const application = await readModuleApplication(
-          roots.get(stack) as string,
-        );
-        expect(application.kind, stack).toBe("declared-runtime-plan");
+    const catalog = await readFolderCatalog(folder, heldBy("example"));
+    // No output names a personal module's owner: not its login (its
+    // runtime id is `personalspace-<slug>-v1`), not its directory.
+    expect(JSON.stringify(catalog.personalspace)).not.toContain("example");
+    const listed = new Map(
+      (catalog.personalspace?.modules ?? []).map((module) => [
+        module.module,
+        module,
+      ]),
+    );
+    for (const stack of moduleScaffoldStacks) {
+      const module = listed.get(`notes-${stack}`);
+      expect(module?.organization, stack).toBe("personalspace");
+      if (stack === "none") {
+        expect(module?.reason).toBe("no-app");
+        continue;
       }
-    },
-  );
+      if (stack === "python-uv") {
+        // The plan's warning: listed, not startable until the uv adapter.
+        expect(module?.reason).toBe("default-app-invalid");
+        continue;
+      }
+      expect({
+        stack,
+        executable: module?.executable,
+        reason: module?.reason,
+      }).toEqual({
+        stack,
+        executable: true,
+        reason: undefined,
+      });
+      const application = await readModuleApplication(
+        roots.get(stack) as string,
+      );
+      expect(application.kind, stack).toBe("declared-runtime-plan");
+    }
+  });
 });
 
 describe("planModuleScaffold with data (--data)", () => {

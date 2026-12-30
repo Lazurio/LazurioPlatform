@@ -95,8 +95,7 @@ The current increment is **foundation + Folder handover pilot, not Environment
 installation**.
 Organization materialization, tools/sign-ins, the first real GitHub Release through the
 product update path and gateway
-integration remain separate qualification gates. Organization conversion remains an
-experimental preview until consumer/rollout qualification. The existing Core schema
+integration remain separate qualification gates. The existing Core schema
 is already authoritative; see [contract convergence](docs/organization-contract.md)
 and [module adoption](docs/module-adoption.md).
 The [tool and sign-in proposal](docs/environment-tools.md) separates explicit local
@@ -174,7 +173,7 @@ for Linux (systemd user services; status and stop also work from the CLI without
 Launchpad, start and preparation do not);
 boundary 4's synchronization of existing repositories is implemented (the
 Launchpad's sweep and `lazurio organization sync`, decision F9's amendment of
-2026-10-24) and boundary 7's typed requests are accepted direction, not implemented; see [module adoption](docs/module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos),
+2026-10-24) and boundary 7's typed requests are accepted direction, not implemented; see [module adoption](docs/module-adoption.md#application-lifetime),
 [content synchronization](docs/content-sync.md) and
 [workspace presets](docs/workspace-presets.md).
 
@@ -200,7 +199,7 @@ installed executable, not a separate implementation of installation/profile logi
 | 4 | Git access, membership, publication permission | GitHub | Live checks for online mutations through the workspace's provider identity; offline state is not fresh authority |
 | 4 | Planning and delivery status | Owning Organization Mission Control | Links to code and knowledge; no product-local task ledger |
 | 5 | Module-specific preparation, dependencies and database setup | Owning module under its Organization's standard | Explicit module preparation through the shared core; read-only status never provisions or repairs |
-| 5 | Running app processes | Linux with a reachable user service manager: systemd, as transient user services (implemented). macOS and everywhere else: the session-scoped guarded process group of the Launchpad. One `ApplicationRunner` seam, selected explicitly | One owner per application, identity and state queried from that owner (`InvocationID`, control group), never from saved PIDs; a Launchpad exit never stops a service-owned application and a Launchpad crash never blocks operating it (coordination by a kernel lock that dies with its holder; the retained transactional lock covers dependency preparation only); bounded preparation subprocesses stay with the guarded-process owner; reboot persistence is a separate explicit setting, not built |
+| 5 | Running app processes | With a reachable user service manager: systemd, as transient user services (implemented). Without one: the session-scoped guarded process group of the Launchpad. One `ApplicationRunner` seam, selected explicitly | One owner per application, identity and state queried from that owner (`InvocationID`, control group), never from saved PIDs; a Launchpad exit never stops a service-owned application and a Launchpad crash never blocks operating it (coordination by a kernel lock that dies with its holder; the retained transactional lock covers dependency preparation only); bounded preparation subprocesses stay with the guarded-process owner; reboot persistence is a separate explicit setting, not built |
 | 6 | Machine identity, gateway and admission | The hosting engine | Read-only handover; Launchpad revalidates the browser session at the gateway's configured auth endpoint (accepted direction) |
 | 7 | Service-user identity and managed requests | Lazurio Account and Dashboard, optional | Typed requests with an expected local revision; conflict on concurrent local change |
 | — | Secrets and provider recovery | Existing credential/provider custody | Reference/operation proof only; no secret material in manifests or logs |
@@ -225,7 +224,7 @@ Program selection and Lazurio Folder selection are independent; source edits
 are never live.
 
 Local operation exclusion has one owner-bound persistent lock inode. The
-development APFS/ext4 adapter holds native kernel exclusion through the pinned
+development ext4 adapter holds native kernel exclusion through the pinned
 runtime, so process death releases exclusion without deleting evidence or guessing
 from a PID. CLI, Launchpad and installation retain their existing owner boundaries.
 Dependency operations retain the earlier blocking protocol until surviving-writer
@@ -283,16 +282,16 @@ state. Existing databases must not be replaced with empty or test data to make a
 pass. Module scripts remain authorized code execution, not a sandbox or a self-certified
 proof of success; observable readiness and functional qualification are still required.
 
-Application lifetime — implemented for Linux: long-running module applications are
+Application lifetime: long-running module applications are
 owned by the OS service manager (transient systemd user services generated from
 validated declarations), so Start survives a Launchpad restart — demonstrated for a
 graceful and a killed Launchpad. Survival across a product activation is the purpose
 and is not yet exercised. Bounded preparation
-subprocesses keep the guarded-process ownership; macOS keeps session-scoped
-applications; no Lazurio supervisor is built. Reboot persistence, lingering and
-launchd are not built. This changes the session semantics of upstream decision 0137
+subprocesses keep the guarded-process ownership; without a user service manager
+applications stay session-scoped; no Lazurio supervisor is built. Reboot persistence
+and lingering are not built. This changes the session semantics of upstream decision 0137
 and the upstream amendment is still open; see
-[module adoption](docs/module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos).
+[module adoption](docs/module-adoption.md#application-lifetime).
 
 The shared core owns scope checks, sequencing, cancellation, coordination of process
 ownership and consistent results. Conflicting preparation/install/start/update operations share the
@@ -598,7 +597,7 @@ Marketplace is primarily comparison and selection; personalization uses the same
 Machine-local settings/generation path. [Measurement](docs/profile-evidence.md) keeps
 controlled benchmarks separate from optional field evidence. [Hosted assistance](docs/hosted-assistance.md)
 defines advice, draft execution and publication without a second Organization authority.
-Neither future capability exists in the proof. Commercial strategy stays with its owning
+Commercial strategy stays with its owning
 Organization; this public source contains the complete generic technical boundaries.
 
 ## First use

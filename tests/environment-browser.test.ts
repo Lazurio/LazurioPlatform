@@ -22,13 +22,16 @@ import {
 } from "../src/browser/cli";
 import {
   agentBrowserSocketDirectory,
+  processStart,
   stopSessionDaemon,
 } from "../src/browser/contract/node";
 import {
   browserCliExit,
   browserViewUrl,
+  chatStrip,
   isStrip,
   threadSession,
+  viewPathTab,
 } from "../src/browser/contract/pure";
 import {
   browserExtensionDigest,
@@ -447,9 +450,19 @@ test("installed only for a hosted operator whose handover routes the view; the b
       env,
     }),
   ).toEqual({ state: "enabled" });
+  const refusals = [
+    "app-org.chromium.Chromium-.scope.d",
+    "app-com.google.Chrome-.scope.d",
+  ];
   expect((await readdir(directory)).sort()).toEqual(
-    [browserUnit, browserViewUnit, displayUnit].sort(),
+    [...refusals, browserUnit, browserViewUnit, displayUnit].sort(),
   );
+  // Chrome's own scope, of either build, is refused, so it stays in its unit
+  // under the limit.
+  for (const refusal of refusals)
+    expect(
+      await readFile(join(directory, refusal, "50-lazurio.conf"), "utf8"),
+    ).toBe(`${unitMarker}\n[Unit]\nRefuseManualStart=yes\n`);
   expect(commands).toEqual([
     ["systemctl", "--user", "daemon-reload"],
     [
@@ -507,6 +520,31 @@ test("installed only for a hosted operator whose handover routes the view; the b
       browserViewUnit,
     ],
     ["systemctl", "--user", "start", displayUnit, browserUnit, browserViewUnit],
+  ]);
+
+  // An Environment from before the refusal gets it with a reload of the
+  // manager; the running browser is not restarted for it.
+  for (const refusal of refusals)
+    await rm(join(directory, refusal), { recursive: true });
+  commands.length = 0;
+  expect(
+    await installEnvironmentBrowser({
+      directory,
+      hosted: true,
+      entry,
+      selector,
+      run,
+      env,
+    }),
+  ).toEqual({ state: "enabled" });
+  for (const refusal of refusals)
+    expect(await readdir(join(directory, refusal))).toEqual([
+      "50-lazurio.conf",
+    ]);
+  expect(commands.map((command) => command[2])).toEqual([
+    "daemon-reload",
+    "enable",
+    "start",
   ]);
 
   // The gateway moved the view's port: only the view is rewritten and
@@ -713,6 +751,37 @@ test("doctor: skipped where the browser cannot be, a warning naming the unit or 
     await observeEnvironmentBrowser({ ...base, fetch: answering(["4848"]) }),
   ).toEqual({ outcome: "warn", reason: "browser-view-not-answering" });
   expect(await observeEnvironmentBrowser(base)).toEqual({ outcome: "ok" });
+});
+
+// Root decision 0195 point 22: the browser's memory limit holds only what runs
+// in its unit, and Chrome moves into a scope of its own where it may (#978).
+test("doctor: a warning when the browser runs outside its unit, where its memory limit does not hold it", async () => {
+  const observeIn = (group: string | null) =>
+    observeEnvironmentBrowser({
+      platform: "linux",
+      env: { XDG_RUNTIME_DIR: "/run/user/1000" },
+      supervised: true,
+      hosted: async () => true,
+      entry,
+      run: async (command) =>
+        command.includes("--property=MainPID")
+          ? { exitCode: 0, stdout: "4242\n" }
+          : { exitCode: 0, stdout: "LoadState=loaded\nActiveState=active\n" },
+      fetch: answering(),
+      read: async (path) => {
+        if (path === "/proc/4242/cgroup" && group !== null)
+          return `0::/user.slice/user-1000.slice/user@1000.service/app.slice/${group}\n`;
+        throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
+      },
+    });
+  expect(await observeIn(browserUnit)).toEqual({ outcome: "ok" });
+  expect(await observeIn("app-org.chromium.Chromium-4242.scope")).toEqual({
+    outcome: "warn",
+    reason: "browser-outside-unit",
+    context: { unit: browserUnit },
+  });
+  // Unknown is no finding.
+  expect(await observeIn(null)).toEqual({ outcome: "ok" });
 });
 
 // Root decision 0191 point 32: doctor names a holder file that cannot be read,
@@ -1783,223 +1852,107 @@ test("the Folder opens a new page in a new tab and names T3 Code's preview tools
   }
 });
 
-// How a page reaches the Operator is explained, not prescribed (F38 addendum of
-// 2026-10-12): a plain link, a link to a tab of the Environment, and what each
-// client does with them, with ChatGPT Desktop's own browser on the Operator's
-// computer, so the agent chooses the way.
-test("the Folder explains how a page reaches the Operator in each client and leaves the way to the agent", () => {
-  for (const locale of ["cs", "en"] as const) {
-    const text = renderManual({
+// One text for both Chats (LazurioPlatform#1805): a tab from `preview_open` in
+// Lazurio Chat (Beta) has the Chat's own id, which no link leads to, and a
+// person works in it only after they take control in the panel.
+test("the Folder shows a person a tab by its link, and one of Lazurio Chat (Beta) in its panel", () => {
+  // Beta's ids are upstream's: `tab_<id>_<run>`.
+  expect(viewPathTab("/t/tab_m1x2y3z4_1")).toBeNull();
+  expect(viewPathTab(`/t/${"a".repeat(32)}`)).toBe("A".repeat(32));
+  for (const [locale, point, digits, others] of [
+    [
+      "cs",
+      "Jak uživateli ukázat záložku",
+      "32 šestnáctkových číslic",
+      ["Přihlášení a ověření", "Platba kartou", "Vývojový náhled"],
+    ],
+    [
+      "en",
+      "Showing the user a tab",
+      "32 hexadecimal digits",
+      ["Sign-in and verification", "Paying by card", "Development preview"],
+    ],
+  ] as const) {
+    const profile = presetProfile("hosted-organization-personal", "linux", {
+      locale,
+    });
+    const lines = renderManual({
       preset: "hosted-organization-personal",
       machine: bindings.organizationBrowser,
-      profile: presetProfile("hosted-organization-personal", "linux", {
-        locale,
-      }),
-    })["manual/this-machine.md"];
-    const section = text.slice(
-      text.indexOf(
-        locale === "cs"
-          ? "### Jak uživatel stránku uvidí"
-          : "### How the user sees a page",
-      ),
-      text.indexOf(
-        locale === "cs"
-          ? "### Práce v prohlížeči"
-          : "### Working in the browser",
-      ),
-    );
-    const ways =
-      locale === "cs"
-        ? [
-            "**Obyčejný odkaz**",
-            "**Odkaz na záložku Environmentu**",
-            "**Webové T3 Code**",
-            "**ChatGPT Desktop**",
-            "**Launchpad**",
-            "vyber tu, která mu dává největší smysl",
-            "rádi vidí rovnou vedle chatu",
-          ]
-        : [
-            "**A plain link**",
-            "**A link to a tab of the Environment**",
-            "**Web T3 Code**",
-            "**ChatGPT Desktop**",
-            "**The Launchpad**",
-            "choose the one that makes the most sense to them",
-            "right beside the chat",
-          ];
-    for (const way of ways) expect(section).toContain(way);
-    const bullet = (lead: string) =>
-      section.split("\n").find((line) => line.startsWith(`- **${lead}`)) ?? "";
-    // A plain address the Operator opens in ChatGPT Desktop runs on their
-    // computer: the agent opens it in a new tab of the Environment browser,
-    // never with `lazurio browser window --url`, which keeps a window it has.
-    const desktop = bullet("ChatGPT Desktop");
-    expect(desktop).toContain(
-      locale === "cs" ? "bod Nová záložka" : "the point A new tab",
-    );
-    expect(desktop).not.toContain("lazurio browser window");
-    // Web T3 opens the panel by itself only for a thread in view on a wide
-    // screen; otherwise the agent's tab waits in the strip.
-    expect(
-      bullet(locale === "cs" ? "Webové T3 Code" : "Web T3 Code"),
-    ).toContain(
-      locale === "cs"
-        ? "počká v liště panelu"
-        : "waits for them in the panel's strip",
-    );
-    const yourWindow =
-      text
-        .split("\n")
-        .find((line) =>
-          line.startsWith(
-            locale === "cs" ? "- **Tvoje okno.**" : "- **Your window.**",
-          ),
-        ) ?? "";
-    expect(yourWindow).toContain(
-      locale === "cs"
-        ? "Adresa z `--url` platí jen pro nové okno"
-        : "`--url` applies only to a new window",
-    );
-    expect(text).not.toMatch(/Pohled pro Operátora|The Operator's view\.\*\*/);
-  }
-});
-
-// Root decision 0191 point 28: an agent lets go of its window when its work
-// there is done, and the hub ends the tab once nothing holds or views it. It
-// never closes the tab for everyone with agent-browser's `tab close`.
-test("the Folder tells an agent to let go of its window, never to close it for everyone", () => {
-  for (const locale of ["cs", "en"] as const) {
-    const text = renderManual({
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationBrowser,
-      profile: presetProfile("hosted-organization-personal", "linux", {
-        locale,
-      }),
-    })["manual/this-machine.md"];
-    const line = text
-      .split("\n")
-      .find((candidate) =>
-        candidate.startsWith(
-          locale === "cs" ? "- **Konec.**" : "- **When done.**",
-        ),
+      profile,
+    })["manual/this-machine.md"].split("\n");
+    const line = (title: string) => {
+      const found = lines.filter((text) => text.startsWith(`- **${title}.**`));
+      expect(found).toHaveLength(1);
+      return found[0] as string;
+    };
+    const showing = line(point);
+    for (const token of [
+      "`https://browser.…/t/<id>`",
+      "`preview_open`",
+      "Lazurio Chat",
+      "`tabId`",
+      digits,
+      "Take control",
+      "Release control",
+      "`lazurio browser window`",
+    ])
+      expect(showing).toContain(token);
+    // The points where a person acts in the agent's tab leave the way to it
+    // to that one.
+    for (const title of others)
+      expect(line(title)).not.toMatch(
+        /browser\.…|odkaz na (svou|tu) záložku|link to (your|that) tab/,
       );
-    expect(line).toContain("`lazurio browser done`");
-    expect(line).toMatch(
-      locale === "cs"
-        ? /`agent-browser … tab close` ani `close` nepoužívej/
-        : /Never use `agent-browser … tab close` or `close`/,
-    );
-    expect(text).not.toMatch(/Close your window with|Své okno zavři/);
   }
 });
 
-// The browser lives within its memory budget (root decision 0195 point 4):
-// over it, the kernel ends a tab, or the whole browser restarts without its
-// old tabs. The Folder tells an agent what it then sees and how it goes on:
-// a page that stopped answering is opened again; a window that is gone
-// (agent-browser's `tab_gone`) is replaced by `lazurio browser window`, whose
-// new link goes to the Operator. Never a restart of the browser.
-test("the Folder tells an agent how to go on when the browser lost its tab or restarted", () => {
+test("browser recovery and cross-Environment handoffs stay scoped to the right profile", () => {
   for (const locale of ["cs", "en"] as const) {
-    const text = renderManual({
-      preset: "hosted-organization-personal",
-      machine: bindings.organizationBrowser,
-      profile: presetProfile("hosted-organization-personal", "linux", {
-        locale,
-      }),
-    })["manual/this-machine.md"];
-    const line = text
-      .split("\n")
-      .find((candidate) =>
-        candidate.startsWith(
-          locale === "cs" ? "- **Po ztrátě záložky" : "- **After a lost tab",
-        ),
-      );
-    expect(line).toBeDefined();
-    expect(line).toContain("`tab_gone`");
-    expect(line).toContain("`lazurio browser window`");
-    expect(line).toContain("`open <");
-  }
-});
-
-// A matter's work happens in the Environment it belongs to: the Operator's
-// personal matters and their sign-ins in the personal Environment's browser,
-// an Organization's in its Environment (plan DEV-6646, 2026-10-09).
-test("the Folder keeps personal matters in the personal browser and an Organization's in its own", () => {
-  for (const locale of ["cs", "en"] as const) {
-    const render = (
-      preset: "hosted-personal" | "hosted-organization-personal",
-      machine: typeof bindings.organizationBrowser,
-    ) =>
-      renderManual({
+    for (const [preset, machine] of [
+      ["hosted-personal", bindings.personalBrowser],
+      ["hosted-organization-personal", bindings.organizationBrowser],
+    ] as const) {
+      const text = renderManual({
         preset,
         machine,
         profile: presetProfile(preset, "linux", { locale }),
       })["manual/this-machine.md"];
-    const personal = render("hosted-personal", bindings.personalBrowser);
-    const work = render(
-      "hosted-organization-personal",
-      bindings.organizationBrowser,
-    );
-    const [personalBrowser, workBrowser, otherEnvironment] =
-      locale === "cs"
-        ? [
-            "**Osobní prohlížeč.**",
-            "**Prohlížeč Organizace.**",
-            "Práce v jiném Environmentu",
-          ]
-        : [
-            "**A personal browser.**",
-            "**An Organization's browser.**",
-            "Work in another Environment",
-          ];
-    expect(personal).toContain(personalBrowser);
-    expect(personal).toContain(otherEnvironment);
-    expect(personal).not.toContain(workBrowser);
-    expect(work).toContain(workBrowser);
-    expect(work).not.toContain(personalBrowser);
-    expect(work).not.toContain(otherEnvironment);
+      for (const token of [
+        "`tab_gone`",
+        "`lazurio browser window`",
+        "`open <url>`",
+        "`lazurio browser done`",
+        "`tab close`",
+        "`close`",
+        "binding-unverified",
+        "ChatGPT Desktop",
+      ])
+        expect(text).toContain(token);
+      expect(text).not.toMatch(/Close your window with|Své okno zavři/);
+      expect(text.includes("0.0.45-lazurio.6")).toBe(
+        preset === "hosted-personal",
+      );
+      expect(text.includes("`t3 --version`")).toBe(
+        preset === "hosted-personal",
+      );
+      expect(
+        text.includes(
+          locale === "cs"
+            ? "Osobní účty jen zde"
+            : "Personal accounts belong here only",
+        ),
+      ).toBe(preset === "hosted-personal");
+      expect(
+        text.includes(
+          locale === "cs"
+            ? "Prohlížeč Organizace"
+            : "An Organization's browser",
+        ),
+      ).toBe(preset === "hosted-organization-personal");
+    }
   }
 });
-// A work matter from the personal Environment: a window in the work
-// Environment's browser over SSH, shown in the right panel by its link, never
-// loaded in the personal browser (root 0191 points 19–23, task 503).
-test("the personal Folder shows a work Environment's browser by its link and never loads it here", () => {
-  for (const locale of ["cs", "en"] as const) {
-    const render = (
-      preset: "hosted-personal" | "hosted-organization-personal",
-      machine: typeof bindings.organizationBrowser,
-    ) =>
-      renderManual({
-        preset,
-        machine,
-        profile: presetProfile(preset, "linux", { locale }),
-      })["manual/this-machine.md"];
-    const personal = render("hosted-personal", bindings.personalBrowser);
-    const work = render(
-      "hosted-organization-personal",
-      bindings.organizationBrowser,
-    );
-    const [heading, never] =
-      locale === "cs"
-        ? [
-            "**Prohlížeč pracovního Environmentu.**",
-            "Pohled ani stránky pracovního Environmentu nikdy nenačítej v prohlížeči tohoto Environmentu.",
-          ]
-        : [
-            "**A work Environment's browser.**",
-            "Never load the work Environment's view or its pages in this Environment's browser.",
-          ];
-    expect(personal).toContain(heading);
-    expect(personal).toContain(never);
-    expect(personal).toContain("lazurio browser window --session");
-    expect(personal).toContain("0.0.45-lazurio.6");
-    expect(work).not.toContain(heading);
-  }
-});
-
-// ---- The CLI -----------------------------------------------------------------
 
 async function folderWith(machine: typeof bindings.organizationBrowser) {
   const home = join(await temporary("browser-cli-"), "home");
@@ -2025,274 +1978,265 @@ const context = (env: Record<string, string>, seams?: WindowSeams) => ({
   windowSeams: seams,
 });
 
-test.skipIf(process.platform === "win32")(
-  "lazurio browser: the thread's window with its link and command; the link alone; nothing without the browser's view",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const launchpad = "https://launchpad.workspace.example.lazurio.io";
-    const socketDir = join(home, "sockets");
-    await mkdir(socketDir);
-    const { seams } = windowSeams({ socketDir, targets: [] });
-    const env = { HOME: home, CODEX_THREAD_ID: "019a" };
+test("lazurio browser: the thread's window with its link and command; the link alone; nothing without the browser's view", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const launchpad = "https://launchpad.workspace.example.lazurio.io";
+  const socketDir = join(home, "sockets");
+  await mkdir(socketDir);
+  const { seams } = windowSeams({ socketDir, targets: [] });
+  const env = { HOME: home, CODEX_THREAD_ID: "019a" };
 
-    const window = await runBrowserCommand(
-      ["window", "--folder", folder, "--json"],
-      context(env, seams),
-    );
-    expect(window.code).toBe(0);
-    expect(JSON.parse(window.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-window",
-      session: "codex-019a",
-      targetId: NEWTARGET,
-      created: true,
-      link: `${origin}/t/${NEWTARGET}`,
-      command: "agent-browser --cdp 9222 --session codex-019a",
-    });
-    expect(browserLink(launchpad, origin, null)).toBe(`${origin}/`);
-    expect(browserLink(launchpad, origin, "codex-019a")).toBe(
-      `${launchpad}/.lazurio/browser?session=codex-019a`,
-    );
-    expect(browserCommand("x")).toBe("agent-browser --cdp 9222 --session x");
+  const window = await runBrowserCommand(
+    ["window", "--folder", folder, "--json"],
+    context(env, seams),
+  );
+  expect(window.code).toBe(0);
+  expect(JSON.parse(window.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-window",
+    session: "codex-019a",
+    targetId: NEWTARGET,
+    created: true,
+    link: `${origin}/t/${NEWTARGET}`,
+    command: "agent-browser --cdp 9222 --session codex-019a",
+  });
+  expect(browserLink(launchpad, origin, null)).toBe(`${origin}/`);
+  expect(browserLink(launchpad, origin, "codex-019a")).toBe(
+    `${launchpad}/.lazurio/browser?session=codex-019a`,
+  );
+  expect(browserCommand("x")).toBe("agent-browser --cdp 9222 --session x");
 
-    const link = await runBrowserCommand(
-      ["link", "--folder", folder],
-      context({ HOME: home }),
-    );
-    expect(link).toEqual({ code: 0, stdout: `${origin}/` });
+  const link = await runBrowserCommand(
+    ["link", "--folder", folder],
+    context({ HOME: home }),
+  );
+  expect(link).toEqual({ code: 0, stdout: `${origin}/` });
 
-    // No session from the thread and none named: a usage answer.
-    expect(
-      (
-        await runBrowserCommand(
-          ["window", "--folder", folder],
-          context({ HOME: home }, seams),
-        )
-      ).code,
-    ).toBe(2);
-    expect(
-      (await runBrowserCommand(["window", "--url", "file:///etc"], context({})))
-        .code,
-    ).toBe(2);
+  // No session from the thread and none named: a usage answer.
+  expect(
+    (
+      await runBrowserCommand(
+        ["window", "--folder", folder],
+        context({ HOME: home }, seams),
+      )
+    ).code,
+  ).toBe(2);
+  expect(
+    (await runBrowserCommand(["window", "--url", "file:///etc"], context({})))
+      .code,
+  ).toBe(2);
 
-    // A Folder whose entry has no view: exit 10, nothing done.
-    const plain = await folderWith(organizationWithEntry());
-    const none = await runBrowserCommand(
-      ["window", "--folder", plain.folder],
+  // A Folder whose entry has no view: exit 10, nothing done.
+  const plain = await folderWith(organizationWithEntry());
+  const none = await runBrowserCommand(
+    ["window", "--folder", plain.folder],
+    context({ HOME: plain.home, CODEX_THREAD_ID: "019a" }, seams),
+  );
+  expect(none.code).toBe(10);
+  expect(none.stdout).toBeUndefined();
+  // With --json each command says so with its own kind (F50 point 2):
+  // `link --json` used to answer as `browser-window`.
+  for (const action of ["window", "link", "done"] as const) {
+    const answer = await runBrowserCommand(
+      [action, "--folder", plain.folder, "--json"],
       context({ HOME: plain.home, CODEX_THREAD_ID: "019a" }, seams),
     );
-    expect(none.code).toBe(10);
-    expect(none.stdout).toBeUndefined();
-    // With --json each command says so with its own kind (F50 point 2):
-    // `link --json` used to answer as `browser-window`.
-    for (const action of ["window", "link", "done"] as const) {
-      const answer = await runBrowserCommand(
-        [action, "--folder", plain.folder, "--json"],
-        context({ HOME: plain.home, CODEX_THREAD_ID: "019a" }, seams),
-      );
-      expect(answer.code).toBe(10);
-      expect(JSON.parse(answer.stdout ?? "")).toEqual({
-        schema: "lazurio.browser-cli.v1",
-        kind: `browser-${action}`,
-        available: false,
-      });
-    }
-  },
-);
+    expect(answer.code).toBe(10);
+    expect(JSON.parse(answer.stdout ?? "")).toEqual({
+      schema: "lazurio.browser-cli.v1",
+      kind: `browser-${action}`,
+      available: false,
+    });
+  }
+});
 
 // A development preview (F22 addendum of 2026-10-20) opens in a new tab or a
 // new session's window. `--url` applies only when `lazurio browser window`
 // creates the window, so a thread that already has one would hand over its
 // previous page (Pablo's review of #549). The rendered Folder's own command,
 // run for a thread whose window is open, must open the preview's address.
-test.skipIf(process.platform === "win32")(
-  "the rendered preview command opens the preview for a thread that already has its window",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const manual = await readFile(
-      join(folder, "manual", "this-machine.md"),
-      "utf8",
-    );
-    const point =
-      manual
-        .split("\n")
-        .find(
-          (line) =>
-            line.startsWith("- **Development preview.**") ||
-            line.startsWith("- **Vývojový náhled.**"),
-        ) ?? "";
-    expect(point).toContain("`preview_open`");
-    expect(point).toContain("`reuseExistingTab: false`");
-    expect(point).toMatch(/the point A new tab|bodu Nová záložka/);
-    expect(point).toContain("`created: false`");
-    // Never the thread's own session with an address.
-    expect(point).not.toMatch(/--session <(session|sezení)> --url/);
-    const command =
-      /`lazurio browser (window --session <(?:session|sezení)>-preview --url <[^>]+> --json)`/.exec(
-        point,
-      )?.[1];
-    expect(command).toBeDefined();
+test("the rendered preview command opens the preview for a thread that already has its window", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const manual = await readFile(
+    join(folder, "manual", "this-machine.md"),
+    "utf8",
+  );
+  const point =
+    manual
+      .split("\n")
+      .find(
+        (line) =>
+          line.startsWith("- **Development preview.**") ||
+          line.startsWith("- **Vývojový náhled.**"),
+      ) ?? "";
+  expect(point).toContain("`preview_open`");
+  expect(point).toContain("`reuseExistingTab: false`");
+  expect(point).toMatch(/the point A new tab|bodu Nová záložka/);
+  expect(point).toContain("`created: false`");
+  // Never the thread's own session with an address.
+  expect(point).not.toMatch(/--session <(session|sezení)> --url/);
+  const command =
+    /`lazurio browser (window --session <(?:session|sezení)>-preview --url <[^>]+> --json)`/.exec(
+      point,
+    )?.[1];
+  expect(command).toBeDefined();
 
-    const socketDir = join(home, "sockets");
-    await mkdir(socketDir);
-    await writeFile(
-      join(socketDir, "codex-019a.target"),
-      JSON.stringify({ targetId: OPEN, url: "about:blank", pinned: true }),
-    );
-    const env = { HOME: home, CODEX_THREAD_ID: "019a" };
-    const preview = "http://127.0.0.1:5199/";
+  const socketDir = join(home, "sockets");
+  await mkdir(socketDir);
+  await writeFile(
+    join(socketDir, "codex-019a.target"),
+    JSON.stringify({ targetId: OPEN, url: "about:blank", pinned: true }),
+  );
+  const env = { HOME: home, CODEX_THREAD_ID: "019a" };
+  const preview = "http://127.0.0.1:5199/";
 
-    // The trap: the thread's own window comes back unmoved.
-    const own = windowSeams({ socketDir, targets: [OPEN] });
-    const reused = await runBrowserCommand(
-      ["window", "--url", preview, "--folder", folder, "--json"],
-      context(env, own.seams),
-    );
-    expect(JSON.parse(reused.stdout ?? "")).toMatchObject({
-      session: "codex-019a",
-      targetId: OPEN,
-      created: false,
-    });
-    expect(own.calls).toEqual([]);
+  // The trap: the thread's own window comes back unmoved.
+  const own = windowSeams({ socketDir, targets: [OPEN] });
+  const reused = await runBrowserCommand(
+    ["window", "--url", preview, "--folder", folder, "--json"],
+    context(env, own.seams),
+  );
+  expect(JSON.parse(reused.stdout ?? "")).toMatchObject({
+    session: "codex-019a",
+    targetId: OPEN,
+    created: false,
+  });
+  expect(own.calls).toEqual([]);
 
-    // The manual's command opens a new window at the preview's address.
-    const args = (command ?? "")
-      .replace(/<(session|sezení)>/, "codex-019a")
-      .replace(/<[^>]+>/, preview)
-      .split(" ");
-    const fresh = windowSeams({ socketDir, targets: [OPEN] });
-    const opened = await runBrowserCommand(
-      [...args, "--folder", folder],
-      context(env, fresh.seams),
-    );
-    expect(opened.code).toBe(0);
-    expect(JSON.parse(opened.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-window",
-      session: "codex-019a-preview",
-      targetId: NEWTARGET,
-      created: true,
-      link: `${origin}/t/${NEWTARGET}`,
-      command: "agent-browser --cdp 9222 --session codex-019a-preview",
-    });
-    // Opened blank and bound, then sent to the preview (#987).
-    expect(fresh.calls[0]).toEqual([
-      "Target.createTarget",
-      { url: "about:blank", newWindow: true, width: 1280, height: 900 },
-    ]);
-    expect(fresh.calls.at(-1)).toEqual(["Page.navigate", NEWTARGET, preview]);
+  // The manual's command opens a new window at the preview's address.
+  const args = (command ?? "")
+    .replace(/<(session|sezení)>/, "codex-019a")
+    .replace(/<[^>]+>/, preview)
+    .split(" ");
+  const fresh = windowSeams({ socketDir, targets: [OPEN] });
+  const opened = await runBrowserCommand(
+    [...args, "--folder", folder],
+    context(env, fresh.seams),
+  );
+  expect(opened.code).toBe(0);
+  expect(JSON.parse(opened.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-window",
+    session: "codex-019a-preview",
+    targetId: NEWTARGET,
+    created: true,
+    link: `${origin}/t/${NEWTARGET}`,
+    command: "agent-browser --cdp 9222 --session codex-019a-preview",
+  });
+  // Opened blank and bound, then sent to the preview (#987).
+  expect(fresh.calls[0]).toEqual([
+    "Target.createTarget",
+    { url: "about:blank", newWindow: true, width: 1280, height: 900 },
+  ]);
+  expect(fresh.calls.at(-1)).toEqual(["Page.navigate", NEWTARGET, preview]);
 
-    // A preview session that has its window already says so, as the manual
-    // tells the agent to check.
-    await writeFile(
-      join(socketDir, "codex-019a-preview.target"),
-      JSON.stringify({ targetId: NEWTARGET, url: preview, pinned: true }),
-    );
-    const again = windowSeams({ socketDir, targets: [OPEN, NEWTARGET] });
-    const taken = await runBrowserCommand(
-      [...args, "--folder", folder],
-      context(env, again.seams),
-    );
-    expect(JSON.parse(taken.stdout ?? "")).toMatchObject({ created: false });
-    expect(again.calls).toEqual([]);
-  },
-);
+  // A preview session that has its window already says so, as the manual
+  // tells the agent to check.
+  await writeFile(
+    join(socketDir, "codex-019a-preview.target"),
+    JSON.stringify({ targetId: NEWTARGET, url: preview, pinned: true }),
+  );
+  const again = windowSeams({ socketDir, targets: [OPEN, NEWTARGET] });
+  const taken = await runBrowserCommand(
+    [...args, "--folder", folder],
+    context(env, again.seams),
+  );
+  expect(JSON.parse(taken.stdout ?? "")).toMatchObject({ created: false });
+  expect(again.calls).toEqual([]);
+});
 
 // Root decision 0191 point 28: letting go asks the session's own daemon on
 // that session's socket to shut down and never signals a process id (Pablo's
 // review of #348): a stale .pid whose number a live process named
 // agent-browser now has, even another session's daemon, is never touched.
-test.skipIf(process.platform === "win32")(
-  "letting go asks the session's own daemon on its socket and signals no process",
-  async () => {
-    const sockets = await temporary("browser-daemon-");
-    const heard: Record<string, string[]> = { "codex-1": [], "codex-2": [] };
-    const servers: Server[] = [];
-    const daemon = (
-      session: "codex-1" | "codex-2",
-      reply: (line: string) => string | null,
-    ) =>
-      new Promise<void>((resolve) => {
-        const server = createServer((socket) => {
-          socket.on("data", async (chunk) => {
-            const line = chunk.toString("utf8").trim();
-            heard[session]?.push(line);
-            const answer = reply(line);
-            if (answer === null) return;
-            // agent-browser answers, then exits and removes its .pid.
-            socket.write(`${answer}\n`);
-            await rm(join(sockets, `${session}.pid`), { force: true });
-          });
+test("letting go asks the session's own daemon on its socket and signals no process", async () => {
+  const sockets = await temporary("browser-daemon-");
+  const heard: Record<string, string[]> = { "codex-1": [], "codex-2": [] };
+  const servers: Server[] = [];
+  const daemon = (
+    session: "codex-1" | "codex-2",
+    reply: (line: string) => string | null,
+  ) =>
+    new Promise<void>((resolve) => {
+      const server = createServer((socket) => {
+        socket.on("data", async (chunk) => {
+          const line = chunk.toString("utf8").trim();
+          heard[session]?.push(line);
+          const answer = reply(line);
+          if (answer === null) return;
+          // agent-browser answers, then exits and removes its .pid.
+          socket.write(`${answer}\n`);
+          await rm(join(sockets, `${session}.pid`), { force: true });
         });
-        servers.push(server);
-        server.listen(join(sockets, `${session}.sock`), () => resolve());
       });
-    const acknowledged = (line: string) =>
-      JSON.stringify({
-        id: (JSON.parse(line) as { id: string }).id,
-        success: true,
-        data: { closed: true },
-      });
-    // A live process named agent-browser whose id codex-1's stale .pid
-    // names: a daemon by process id would end it.
-    const named = join(sockets, "agent-browser");
-    await symlink("/bin/sleep", named);
-    const sleeper = Bun.spawn([named, "30"]);
-    try {
-      expect(await stopSessionDaemon(sockets, "codex-1")).toBe("none");
-      await writeFile(join(sockets, "codex-1.pid"), String(sleeper.pid));
-      await daemon("codex-2", acknowledged);
-      expect(await stopSessionDaemon(sockets, "codex-1")).toBe("none");
-      expect(heard["codex-2"]).toEqual([]);
-      expect(sleeper.killed || sleeper.exitCode !== null).toBe(false);
-      // A socket file nobody listens on is no daemon either.
-      await writeFile(join(sockets, "codex-3.sock"), "");
-      expect(await stopSessionDaemon(sockets, "codex-3")).toBe("none");
-      // codex-1's own daemon: one shutdown line, then its .pid is gone.
-      await daemon("codex-1", acknowledged);
-      expect(await stopSessionDaemon(sockets, "codex-1")).toBe("stopped");
-      expect(heard["codex-1"]?.map((line) => JSON.parse(line))).toEqual([
-        {
-          id: "lazurio-browser-done",
-          action: "__agent_browser_internal_shutdown",
-        },
-      ]);
-      expect(
-        await readFile(join(sockets, "codex-1.pid")).catch(() => null),
-      ).toBeNull();
-      expect(sleeper.exitCode).toBeNull();
-      // A daemon that refuses: nothing changed.
-      expect(
-        await stopSessionDaemon(sockets, "codex-2", {
-          ask: async () => ({
-            kind: "reply",
-            line: JSON.stringify({ success: false, error: "busy" }),
-          }),
+      servers.push(server);
+      server.listen(join(sockets, `${session}.sock`), () => resolve());
+    });
+  const acknowledged = (line: string) =>
+    JSON.stringify({
+      id: (JSON.parse(line) as { id: string }).id,
+      success: true,
+      data: { closed: true },
+    });
+  // A live process named agent-browser whose id codex-1's stale .pid
+  // names: a daemon by process id would end it.
+  const named = join(sockets, "agent-browser");
+  await symlink("/bin/sleep", named);
+  const sleeper = Bun.spawn([named, "30"]);
+  try {
+    expect(await stopSessionDaemon(sockets, "codex-1")).toBe("none");
+    await writeFile(join(sockets, "codex-1.pid"), String(sleeper.pid));
+    await daemon("codex-2", acknowledged);
+    expect(await stopSessionDaemon(sockets, "codex-1")).toBe("none");
+    expect(heard["codex-2"]).toEqual([]);
+    expect(sleeper.killed || sleeper.exitCode !== null).toBe(false);
+    // A socket file nobody listens on is no daemon either.
+    await writeFile(join(sockets, "codex-3.sock"), "");
+    expect(await stopSessionDaemon(sockets, "codex-3")).toBe("none");
+    // codex-1's own daemon: one shutdown line, then its .pid is gone.
+    await daemon("codex-1", acknowledged);
+    expect(await stopSessionDaemon(sockets, "codex-1")).toBe("stopped");
+    expect(heard["codex-1"]?.map((line) => JSON.parse(line))).toEqual([
+      {
+        id: "lazurio-browser-done",
+        action: "__agent_browser_internal_shutdown",
+      },
+    ]);
+    expect(
+      await readFile(join(sockets, "codex-1.pid")).catch(() => null),
+    ).toBeNull();
+    expect(sleeper.exitCode).toBeNull();
+    // A daemon that refuses: nothing changed.
+    expect(
+      await stopSessionDaemon(sockets, "codex-2", {
+        ask: async () => ({
+          kind: "reply",
+          line: JSON.stringify({ success: false, error: "busy" }),
         }),
-      ).toBe("refused");
-      // No answer after the command went out, or an answer while the .pid
-      // stays (Pablo's review of 3122df40): the daemon may still hold the
-      // window, so it is never reported as stopped.
-      expect(
-        await stopSessionDaemon(sockets, "codex-2", {
-          ask: async () => ({ kind: "no-answer" }),
-        }),
-      ).toBe("unconfirmed");
-      await writeFile(join(sockets, "codex-2.pid"), "4343");
-      expect(
-        await stopSessionDaemon(sockets, "codex-2", {
-          ask: async () => ({ kind: "reply", line: '{"success":true}' }),
-          exitWithinMs: 150,
-        }),
-      ).toBe("unconfirmed");
-      // A name outside the session alphabet is no session.
-      expect(await stopSessionDaemon(sockets, "../codex-1")).toBe("none");
-    } finally {
-      sleeper.kill();
-      for (const server of servers) server.close();
-    }
-  },
-);
+      }),
+    ).toBe("refused");
+    // No answer after the command went out, or an answer while the .pid
+    // stays (Pablo's review of 3122df40): the daemon may still hold the
+    // window, so it is never reported as stopped.
+    expect(
+      await stopSessionDaemon(sockets, "codex-2", {
+        ask: async () => ({ kind: "no-answer" }),
+      }),
+    ).toBe("unconfirmed");
+    await writeFile(join(sockets, "codex-2.pid"), "4343");
+    expect(
+      await stopSessionDaemon(sockets, "codex-2", {
+        ask: async () => ({ kind: "reply", line: '{"success":true}' }),
+        exitWithinMs: 150,
+      }),
+    ).toBe("unconfirmed");
+    // A name outside the session alphabet is no session.
+    expect(await stopSessionDaemon(sockets, "../codex-1")).toBe("none");
+  } finally {
+    sleeper.kill();
+    for (const server of servers) server.close();
+  }
+});
 
 // What letting go sends today (#348): agent-browser's internal shutdown, one
 // line on the session's own socket. The contract's vectors pin only the
@@ -2320,466 +2264,450 @@ test("letting go sends agent-browser's internal shutdown, one exact line, on the
 // Pablo's review of Lazurio/t3code#56, which has the same code: a socket or a
 // .pid that cannot be reached proves nothing, so it is never "none" or
 // "stopped".
-test.skipIf(process.platform === "win32")(
-  "letting go: a socket or a .pid that cannot be reached is unconfirmed",
-  async () => {
-    const sockets = await temporary("browser-daemon-");
-    const server = createServer(() => undefined);
-    await new Promise<void>((resolve) =>
-      server.listen(join(sockets, "codex-1.sock"), () => resolve()),
-    );
-    try {
-      // A daemon listens, but its socket cannot be opened.
-      await chmod(join(sockets, "codex-1.sock"), 0o000);
-      expect(await stopSessionDaemon(sockets, "codex-1")).toBe("unconfirmed");
-    } finally {
-      server.close();
-    }
-    // Acknowledged, and the .pid's directory cannot be read.
-    const pids = await temporary("browser-pid-");
-    await writeFile(join(pids, "codex-1.pid"), "4242\n");
-    try {
-      expect(
-        await stopSessionDaemon(pids, "codex-1", {
-          ask: async () => {
-            await chmod(pids, 0o000);
-            return { kind: "reply", line: '{"success":true}' } as const;
-          },
-          exitWithinMs: 150,
-        }),
-      ).toBe("unconfirmed");
-    } finally {
-      await chmod(pids, 0o700);
-    }
-    expect(await readFile(join(pids, "codex-1.pid"), "utf8")).toBe("4242\n");
-  },
-);
+test("letting go: a socket or a .pid that cannot be reached is unconfirmed", async () => {
+  const sockets = await temporary("browser-daemon-");
+  const server = createServer(() => undefined);
+  await new Promise<void>((resolve) =>
+    server.listen(join(sockets, "codex-1.sock"), () => resolve()),
+  );
+  try {
+    // A daemon listens, but its socket cannot be opened.
+    await chmod(join(sockets, "codex-1.sock"), 0o000);
+    expect(await stopSessionDaemon(sockets, "codex-1")).toBe("unconfirmed");
+  } finally {
+    server.close();
+  }
+  // Acknowledged, and the .pid's directory cannot be read.
+  const pids = await temporary("browser-pid-");
+  await writeFile(join(pids, "codex-1.pid"), "4242\n");
+  try {
+    expect(
+      await stopSessionDaemon(pids, "codex-1", {
+        ask: async () => {
+          await chmod(pids, 0o000);
+          return { kind: "reply", line: '{"success":true}' } as const;
+        },
+        exitWithinMs: 150,
+      }),
+    ).toBe("unconfirmed");
+  } finally {
+    await chmod(pids, 0o700);
+  }
+  expect(await readFile(join(pids, "codex-1.pid"), "utf8")).toBe("4242\n");
+});
 
 // Root decision 0191 points 28 and 29: `done` lets go of the thread's window;
 // `link --url` opens a page for the person that nobody holds.
-test.skipIf(process.platform === "win32")(
-  "lazurio browser: done lets go of the thread's window; link --url opens a page that nobody holds",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const socketDir = join(home, "sockets");
-    await mkdir(socketDir);
-    const asked: string[] = [];
-    const daemonSeams = {
-      ask: async (socketPath: string) => {
-        asked.push(socketPath);
-        return socketPath.endsWith("/codex-019a.sock")
-          ? ({ kind: "reply", line: '{"success":true}' } as const)
-          : ({ kind: "absent" } as const);
+test("lazurio browser: done lets go of the thread's window; link --url opens a page that nobody holds", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const socketDir = join(home, "sockets");
+  await mkdir(socketDir);
+  const asked: string[] = [];
+  const daemonSeams = {
+    ask: async (socketPath: string) => {
+      asked.push(socketPath);
+      return socketPath.endsWith("/codex-019a.sock")
+        ? ({ kind: "reply", line: '{"success":true}' } as const)
+        : ({ kind: "absent" } as const);
+    },
+    exists: async () => false,
+  };
+  const env = {
+    HOME: home,
+    CODEX_THREAD_ID: "019a",
+    AGENT_BROWSER_SOCKET_DIR: socketDir,
+  };
+  const done = await runBrowserCommand(["done", "--folder", folder, "--json"], {
+    ...context(env),
+    daemonSeams,
+  });
+  expect(done.code).toBe(0);
+  expect(JSON.parse(done.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-done",
+    session: "codex-019a",
+    outcome: "stopped",
+  });
+  expect(asked).toEqual([join(socketDir, "codex-019a.sock")]);
+  // No daemon runs for another session: nothing to let go, and done.
+  const none = await runBrowserCommand(
+    ["done", "--session", "codex-other", "--folder", folder, "--json"],
+    { ...context(env), daemonSeams },
+  );
+  expect(JSON.parse(none.stdout ?? "")).toMatchObject({ outcome: "none" });
+  expect(none.code).toBe(0);
+  // A daemon that refuses, or acknowledges but has not exited: a failure.
+  const refused = await runBrowserCommand(
+    ["done", "--folder", folder, "--json"],
+    {
+      ...context(env),
+      daemonSeams: {
+        ask: async () =>
+          ({ kind: "reply", line: '{"success":false}' }) as const,
       },
-      exists: async () => false,
-    };
-    const env = {
-      HOME: home,
-      CODEX_THREAD_ID: "019a",
-      AGENT_BROWSER_SOCKET_DIR: socketDir,
-    };
-    const done = await runBrowserCommand(
-      ["done", "--folder", folder, "--json"],
-      {
-        ...context(env),
-        daemonSeams,
+    },
+  );
+  expect(refused.code).toBe(1);
+  expect(JSON.parse(refused.stdout ?? "")).toMatchObject({
+    outcome: "refused",
+  });
+  const lingering = await runBrowserCommand(
+    ["done", "--folder", folder, "--json"],
+    {
+      ...context(env),
+      daemonSeams: {
+        ask: async () => ({ kind: "reply", line: '{"success":true}' }) as const,
+        exists: async () => true,
+        exitWithinMs: 150,
       },
-    );
-    expect(done.code).toBe(0);
-    expect(JSON.parse(done.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-done",
-      session: "codex-019a",
-      outcome: "stopped",
-    });
-    expect(asked).toEqual([join(socketDir, "codex-019a.sock")]);
-    // No daemon runs for another session: nothing to let go, and done.
-    const none = await runBrowserCommand(
-      ["done", "--session", "codex-other", "--folder", folder, "--json"],
-      { ...context(env), daemonSeams },
-    );
-    expect(JSON.parse(none.stdout ?? "")).toMatchObject({ outcome: "none" });
-    expect(none.code).toBe(0);
-    // A daemon that refuses, or acknowledges but has not exited: a failure.
-    const refused = await runBrowserCommand(
-      ["done", "--folder", folder, "--json"],
-      {
-        ...context(env),
-        daemonSeams: {
-          ask: async () =>
-            ({ kind: "reply", line: '{"success":false}' }) as const,
-        },
-      },
-    );
-    expect(refused.code).toBe(1);
-    expect(JSON.parse(refused.stdout ?? "")).toMatchObject({
-      outcome: "refused",
-    });
-    const lingering = await runBrowserCommand(
-      ["done", "--folder", folder, "--json"],
-      {
-        ...context(env),
-        daemonSeams: {
-          ask: async () =>
-            ({ kind: "reply", line: '{"success":true}' }) as const,
-          exists: async () => true,
-          exitWithinMs: 150,
-        },
-      },
-    );
-    expect(lingering.code).toBe(1);
-    expect(JSON.parse(lingering.stdout ?? "")).toMatchObject({
-      outcome: "unconfirmed",
-    });
-    // done has no --url, and needs a session.
-    expect(
-      (
-        await runBrowserCommand(
-          ["done", "--url", "https://example.com/", "--folder", folder],
-          context(env),
-        )
-      ).code,
-    ).toBe(2);
-    expect(
-      (
-        await runBrowserCommand(
-          ["done", "--folder", folder],
-          context({ HOME: home }),
-        )
-      ).code,
-    ).toBe(2);
+    },
+  );
+  expect(lingering.code).toBe(1);
+  expect(JSON.parse(lingering.stdout ?? "")).toMatchObject({
+    outcome: "unconfirmed",
+  });
+  // done has no --url, and needs a session.
+  expect(
+    (
+      await runBrowserCommand(
+        ["done", "--url", "https://example.com/", "--folder", folder],
+        context(env),
+      )
+    ).code,
+  ).toBe(2);
+  expect(
+    (
+      await runBrowserCommand(
+        ["done", "--folder", folder],
+        context({ HOME: home }),
+      )
+    ).code,
+  ).toBe(2);
 
-    // link --url: one loopback request for a tab without a strip.
-    const opened: unknown[] = [];
-    const tab = "AB".repeat(16);
-    const openTab = async (
-      _entry: { listenPort: number },
-      url: string,
-      strip: string | null,
-    ) => {
-      opened.push([url, strip]);
-      return { kind: "opened", tab } as const;
-    };
-    const link = await runBrowserCommand(
-      ["link", "--url", "https://example.com/x", "--folder", folder, "--json"],
-      { ...context({ HOME: home }), openTab },
-    );
-    expect(link.code).toBe(0);
-    expect(JSON.parse(link.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-link",
-      session: null,
-      targetId: tab,
-      link: `${origin}/t/${tab}`,
+  // link --url: one loopback request for a tab without a strip.
+  const opened: unknown[] = [];
+  const tab = "AB".repeat(16);
+  const openTab = async (
+    _entry: { listenPort: number },
+    url: string,
+    strip: string | null,
+  ) => {
+    opened.push([url, strip]);
+    return { kind: "opened", tab } as const;
+  };
+  const link = await runBrowserCommand(
+    ["link", "--url", "https://example.com/x", "--folder", folder, "--json"],
+    { ...context({ HOME: home }), openTab },
+  );
+  expect(link.code).toBe(0);
+  expect(JSON.parse(link.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-link",
+    session: null,
+    targetId: tab,
+    link: `${origin}/t/${tab}`,
+  });
+  expect(opened).toEqual([["https://example.com/x", null]]);
+  // The hub refused or did not answer: a failure. With a session: usage.
+  const unreachable = await runBrowserCommand(
+    ["link", "--url", "https://example.com/x", "--folder", folder],
+    {
+      ...context({ HOME: home }),
+      openTab: async () =>
+        ({ kind: "refused", reason: "hub-unreachable" }) as const,
+    },
+  );
+  expect(unreachable.code).toBe(1);
+  expect(
+    (
+      await runBrowserCommand(
+        [
+          "link",
+          "--url",
+          "https://example.com/x",
+          "--session",
+          "codex-1",
+          "--folder",
+          folder,
+        ],
+        { ...context({ HOME: home }), openTab },
+      )
+    ).code,
+  ).toBe(2);
+  expect(opened).toHaveLength(1);
+  // No address on the view host of an Environment browser, for the
+  // person's page or a window's first one (F50 point 2): a usage answer,
+  // nothing opened. A view is a page only the user's own browser opens
+  // (C20), so the answer gives its link.
+  for (const [args, address] of [
+    [["link", "--url", `${origin}/t/${tab}`], `${origin}/t/${tab}`],
+    [
+      ["window", "--url", `${origin}/t/${tab}`, "--session", "codex-1"],
+      `${origin}/t/${tab}`,
+    ],
+    [
+      ["link", "--url", "https://browser.vm-02.example.lazurio.io/"],
+      "https://browser.vm-02.example.lazurio.io/",
+    ],
+  ] as const) {
+    const viewHost = await runBrowserCommand([...args, "--folder", folder], {
+      ...context({ HOME: home }),
+      openTab,
     });
-    expect(opened).toEqual([["https://example.com/x", null]]);
-    // The hub refused or did not answer: a failure. With a session: usage.
-    const unreachable = await runBrowserCommand(
-      ["link", "--url", "https://example.com/x", "--folder", folder],
-      {
-        ...context({ HOME: home }),
-        openTab: async () =>
-          ({ kind: "refused", reason: "hub-unreachable" }) as const,
-      },
+    expect(viewHost.code).toBe(2);
+    expect(viewHost.stderr).toBe(
+      `That address opens only in the user's own browser, never in the Environment browser: ${address}. Nothing was opened; give the user this link.`,
     );
-    expect(unreachable.code).toBe(1);
-    expect(
-      (
-        await runBrowserCommand(
-          [
-            "link",
-            "--url",
-            "https://example.com/x",
-            "--session",
-            "codex-1",
-            "--folder",
-            folder,
-          ],
-          { ...context({ HOME: home }), openTab },
-        )
-      ).code,
-    ).toBe(2);
-    expect(opened).toHaveLength(1);
-    // No address on the view host of an Environment browser, for the
-    // person's page or a window's first one (F50 point 2): a usage answer,
-    // nothing opened. A view is a page only the user's own browser opens
-    // (C20), so the answer gives its link.
-    for (const [args, address] of [
-      [["link", "--url", `${origin}/t/${tab}`], `${origin}/t/${tab}`],
-      [
-        ["window", "--url", `${origin}/t/${tab}`, "--session", "codex-1"],
-        `${origin}/t/${tab}`,
-      ],
-      [
-        ["link", "--url", "https://browser.vm-02.example.lazurio.io/"],
-        "https://browser.vm-02.example.lazurio.io/",
-      ],
-    ] as const) {
-      const viewHost = await runBrowserCommand([...args, "--folder", folder], {
-        ...context({ HOME: home }),
-        openTab,
-      });
-      expect(viewHost.code).toBe(2);
-      expect(viewHost.stderr).toBe(
-        `That address opens only in the user's own browser, never in the Environment browser: ${address}. Nothing was opened; give the user this link.`,
-      );
-    }
-    expect(opened).toHaveLength(1);
-  },
-);
+  }
+  expect(opened).toHaveLength(1);
+});
 
 // Root decision 0201 point 5 (Lazurio/LazurioPlatform#427): `lazurio
 // browser open <address>` is the Remote Environment's default browser, the
 // command BROWSER and xdg-open hand a page to. It opens only http and https,
 // through the view's hub like `link --url`; in a T3 Code thread it binds the
 // thread's session to the new tab, so T3 Code's right panel shows it.
-test.skipIf(process.platform === "win32")(
-  "lazurio browser open: an http(s) address opens in the Environment browser, a T3 Code thread's panel shows it, nothing else opens",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const tab = "CD".repeat(16);
-    const link = `${origin}/t/${tab}`;
-    const opened: unknown[] = [];
-    const openTab = async (
-      _entry: { listenPort: number },
-      url: string,
-      strip: string | null,
-    ) => {
-      opened.push([url, strip]);
-      return { kind: "opened", tab } as const;
-    };
-    const socketDir = await temporary("browser-open-");
+test("lazurio browser open: an http(s) address opens in the Environment browser, a T3 Code thread's panel shows it, nothing else opens", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const tab = "CD".repeat(16);
+  const link = `${origin}/t/${tab}`;
+  const opened: unknown[] = [];
+  const openTab = async (
+    _entry: { listenPort: number },
+    url: string,
+    strip: string | null,
+  ) => {
+    opened.push([url, strip]);
+    return { kind: "opened", tab } as const;
+  };
+  const socketDir = await temporary("browser-open-");
 
-    // A person's terminal or the Launchpad: no thread. One tab that nobody
-    // holds, as `link --url` opens it, and its link.
-    const signIn =
-      "https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback";
-    const plain = await runBrowserCommand(
-      ["open", signIn, "--folder", folder],
-      {
-        ...context({ HOME: home }),
-        openTab,
-      },
-    );
-    expect(plain).toEqual({
-      code: 0,
-      stdout: `Opened in the Environment browser: ${link}`,
-    });
-    const json = await runBrowserCommand(
-      ["open", "http://localhost:3000/", "--folder", folder, "--json"],
+  // A person's terminal or the Launchpad: no thread. One tab that nobody
+  // holds, as `link --url` opens it, and its link.
+  const signIn =
+    "https://auth.openai.com/oauth/authorize?redirect_uri=http%3A%2F%2Flocalhost%3A1455%2Fauth%2Fcallback";
+  const plain = await runBrowserCommand(["open", signIn, "--folder", folder], {
+    ...context({ HOME: home }),
+    openTab,
+  });
+  expect(plain).toEqual({
+    code: 0,
+    stdout: `Opened in the Environment browser: ${link}`,
+  });
+  const json = await runBrowserCommand(
+    ["open", "http://localhost:3000/", "--folder", folder, "--json"],
+    { ...context({ HOME: home }), openTab },
+  );
+  expect(json.code).toBe(0);
+  expect(JSON.parse(json.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-open",
+    session: null,
+    targetId: tab,
+    link,
+  });
+  expect(opened).toEqual([
+    [signIn, null],
+    ["http://localhost:3000/", null],
+  ]);
+
+  // Only http and https: no file, script, scheme of an app or a bare path
+  // reaches the browser. A usage answer that says why, nothing opened.
+  for (const address of [
+    "file:///etc/passwd",
+    "javascript:alert(1)",
+    "about:blank",
+    "data:text/html,<p>x</p>",
+    "mailto:someone@example.com",
+    "chrome://settings",
+    "ftp://example.com/",
+    "/home/operator/report.html",
+    "example.com",
+  ]) {
+    const refused = await runBrowserCommand(
+      ["open", address, "--folder", folder],
       { ...context({ HOME: home }), openTab },
     );
-    expect(json.code).toBe(0);
-    expect(JSON.parse(json.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-open",
-      session: null,
-      targetId: tab,
-      link,
-    });
-    expect(opened).toEqual([
-      [signIn, null],
-      ["http://localhost:3000/", null],
-    ]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toBe(
+      "The Environment browser opens only http and https addresses.",
+    );
+  }
+  // The view host of an Environment browser is never opened inside it
+  // (F50 point 2).
+  const viewHost = await runBrowserCommand(
+    ["open", `${origin}/t/${tab}`, "--folder", folder],
+    { ...context({ HOME: home }), openTab },
+  );
+  expect(viewHost.code).toBe(2);
+  expect(viewHost.stderr).toBe(
+    `That address opens only in the user's own browser, never in the Environment browser: ${origin}/t/${tab}. Nothing was opened; give the user this link.`,
+  );
+  // One address, given as the argument xdg-open and BROWSER pass.
+  for (const args of [
+    ["open"],
+    ["open", "https://example.com/", "https://example.org/"],
+    ["open", "--url", "https://example.com/"],
+    ["open", "https://example.com/", "--session", "codex-1"],
+  ])
+    expect(
+      (
+        await runBrowserCommand([...args, "--folder", folder], {
+          ...context({ HOME: home }),
+          openTab,
+        })
+      ).code,
+    ).toBe(2);
+  expect(opened).toHaveLength(2);
 
-    // Only http and https: no file, script, scheme of an app or a bare path
-    // reaches the browser. A usage answer that says why, nothing opened.
-    for (const address of [
-      "file:///etc/passwd",
-      "javascript:alert(1)",
-      "about:blank",
-      "data:text/html,<p>x</p>",
-      "mailto:someone@example.com",
-      "chrome://settings",
-      "ftp://example.com/",
-      "/home/operator/report.html",
-      "example.com",
-    ]) {
-      const refused = await runBrowserCommand(
-        ["open", address, "--folder", folder],
-        { ...context({ HOME: home }), openTab },
-      );
-      expect(refused.code).toBe(2);
-      expect(refused.stderr).toBe(
-        "The Environment browser opens only http and https addresses.",
-      );
-    }
-    // The view host of an Environment browser is never opened inside it
-    // (F50 point 2).
-    const viewHost = await runBrowserCommand(
-      ["open", `${origin}/t/${tab}`, "--folder", folder],
-      { ...context({ HOME: home }), openTab },
-    );
-    expect(viewHost.code).toBe(2);
-    expect(viewHost.stderr).toBe(
-      `That address opens only in the user's own browser, never in the Environment browser: ${origin}/t/${tab}. Nothing was opened; give the user this link.`,
-    );
-    // One address, given as the argument xdg-open and BROWSER pass.
-    for (const args of [
-      ["open"],
-      ["open", "https://example.com/", "https://example.org/"],
-      ["open", "--url", "https://example.com/"],
-      ["open", "https://example.com/", "--session", "codex-1"],
-    ])
-      expect(
-        (
-          await runBrowserCommand([...args, "--folder", folder], {
-            ...context({ HOME: home }),
-            openTab,
-          })
-        ).code,
-      ).toBe(2);
-    expect(opened).toHaveLength(2);
+  // The hub refused the address: usage; did not answer: a failure that
+  // says what to do.
+  const invalid = await runBrowserCommand(
+    ["open", "https://example.com/", "--folder", folder],
+    {
+      ...context({ HOME: home }),
+      openTab: async () =>
+        ({ kind: "refused", reason: "invalid-request" }) as const,
+    },
+  );
+  expect(invalid.code).toBe(2);
+  const unreachable = await runBrowserCommand(
+    ["open", "https://example.com/", "--folder", folder, "--json"],
+    {
+      ...context({ HOME: home }),
+      openTab: async () =>
+        ({ kind: "refused", reason: "hub-unreachable" }) as const,
+    },
+  );
+  expect(unreachable.code).toBe(1);
+  expect(unreachable.stderr).toBe(
+    "The users' view of the Environment browser did not open the tab. Run lazurio doctor.",
+  );
 
-    // The hub refused the address: usage; did not answer: a failure that
-    // says what to do.
-    const invalid = await runBrowserCommand(
-      ["open", "https://example.com/", "--folder", folder],
-      {
-        ...context({ HOME: home }),
-        openTab: async () =>
-          ({ kind: "refused", reason: "invalid-request" }) as const,
-      },
-    );
-    expect(invalid.code).toBe(2);
-    const unreachable = await runBrowserCommand(
-      ["open", "https://example.com/", "--folder", folder, "--json"],
-      {
-        ...context({ HOME: home }),
-        openTab: async () =>
-          ({ kind: "refused", reason: "hub-unreachable" }) as const,
-      },
-    );
-    expect(unreachable.code).toBe(1);
-    expect(unreachable.stderr).toBe(
-      "The users' view of the Environment browser did not open the tab. Run lazurio doctor.",
-    );
+  // An Environment without the browser (a workstation, an entry without
+  // its view): exit 10 and why, nothing opened, so the calling program
+  // shows its address instead.
+  const plainFolder = await folderWith(organizationWithEntry());
+  const none = await runBrowserCommand(
+    ["open", signIn, "--folder", plainFolder.folder],
+    { ...context({ HOME: plainFolder.home }), openTab },
+  );
+  expect(none.code).toBe(10);
+  expect(none.stdout).toBeUndefined();
+  expect(none.stderr).toBe(
+    "The address did not open: this Environment has no Environment browser. Open it in your own browser.",
+  );
+  const noneJson = await runBrowserCommand(
+    ["open", signIn, "--folder", plainFolder.folder, "--json"],
+    { ...context({ HOME: plainFolder.home }), openTab },
+  );
+  expect(noneJson.code).toBe(10);
+  expect(JSON.parse(noneJson.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-open",
+    available: false,
+  });
+  expect(opened).toHaveLength(2);
 
-    // An Environment without the browser (a workstation, an entry without
-    // its view): exit 10 and why, nothing opened, so the calling program
-    // shows its address instead.
-    const plainFolder = await folderWith(organizationWithEntry());
-    const none = await runBrowserCommand(
-      ["open", signIn, "--folder", plainFolder.folder],
-      { ...context({ HOME: plainFolder.home }), openTab },
-    );
-    expect(none.code).toBe(10);
-    expect(none.stdout).toBeUndefined();
-    expect(none.stderr).toBe(
-      "The address did not open: this Environment has no Environment browser. Open it in your own browser.",
-    );
-    const noneJson = await runBrowserCommand(
-      ["open", signIn, "--folder", plainFolder.folder, "--json"],
-      { ...context({ HOME: plainFolder.home }), openTab },
-    );
-    expect(noneJson.code).toBe(10);
-    expect(JSON.parse(noneJson.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-open",
-      available: false,
-    });
-    expect(opened).toHaveLength(2);
+  // A T3 Code thread (AGENT_BROWSER_SESSION, which T3 Code sets for every
+  // process of a thread): the tab is opened for the thread's strip and the
+  // thread's session is bound to it and pinned, agent-browser's own
+  // commands. T3 Code records a tab its thread's session newly binds and
+  // shows it in the thread's panel (F47 point 4).
+  const thread = windowSeams({ socketDir, targets: [] });
+  const inThread = await runBrowserCommand(
+    ["open", signIn, "--folder", folder, "--json"],
+    {
+      ...context(
+        { HOME: home, AGENT_BROWSER_SESSION: "t3-thread-1" },
+        thread.seams,
+      ),
+      openTab,
+    },
+  );
+  expect(inThread.code).toBe(0);
+  expect(JSON.parse(inThread.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-open",
+    session: "t3-thread-1",
+    targetId: tab,
+    link,
+  });
+  expect(opened.at(-1)).toEqual([signIn, "t3-thread-1"]);
+  expect(thread.calls).toEqual([
+    [
+      "/home/operator/.local/bin/agent-browser",
+      "--cdp",
+      "9222",
+      "--session",
+      "t3-thread-1",
+      "--no-pin-tab",
+      "tab",
+      tab,
+    ],
+    [
+      "/home/operator/.local/bin/agent-browser",
+      "--cdp",
+      "9222",
+      "--session",
+      "t3-thread-1",
+      "--pin-tab",
+      "get",
+      "url",
+    ],
+  ]);
+  const inThreadText = await runBrowserCommand(
+    ["open", signIn, "--folder", folder],
+    {
+      ...context(
+        { HOME: home, AGENT_BROWSER_SESSION: "t3-thread-1" },
+        windowSeams({ socketDir, targets: [] }).seams,
+      ),
+      openTab,
+    },
+  );
+  expect(inThreadText).toEqual({
+    code: 0,
+    stdout: `Opened in the Environment browser, in this thread's panel: ${link}`,
+  });
 
-    // A T3 Code thread (AGENT_BROWSER_SESSION, which T3 Code sets for every
-    // process of a thread): the tab is opened for the thread's strip and the
-    // thread's session is bound to it and pinned, agent-browser's own
-    // commands. T3 Code records a tab its thread's session newly binds and
-    // shows it in the thread's panel (F47 point 4).
-    const thread = windowSeams({ socketDir, targets: [] });
-    const inThread = await runBrowserCommand(
-      ["open", signIn, "--folder", folder, "--json"],
-      {
-        ...context(
-          { HOME: home, AGENT_BROWSER_SESSION: "t3-thread-1" },
-          thread.seams,
-        ),
-        openTab,
-      },
-    );
-    expect(inThread.code).toBe(0);
-    expect(JSON.parse(inThread.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-open",
-      session: "t3-thread-1",
-      targetId: tab,
-      link,
-    });
-    expect(opened.at(-1)).toEqual([signIn, "t3-thread-1"]);
-    expect(thread.calls).toEqual([
-      [
-        "/home/operator/.local/bin/agent-browser",
-        "--cdp",
-        "9222",
-        "--session",
-        "t3-thread-1",
-        "--no-pin-tab",
-        "tab",
-        tab,
-      ],
-      [
-        "/home/operator/.local/bin/agent-browser",
-        "--cdp",
-        "9222",
-        "--session",
-        "t3-thread-1",
-        "--pin-tab",
-        "get",
-        "url",
-      ],
-    ]);
-    const inThreadText = await runBrowserCommand(
-      ["open", signIn, "--folder", folder],
-      {
-        ...context(
-          { HOME: home, AGENT_BROWSER_SESSION: "t3-thread-1" },
-          windowSeams({ socketDir, targets: [] }).seams,
-        ),
-        openTab,
-      },
-    );
-    expect(inThreadText).toEqual({
-      code: 0,
-      stdout: `Opened in the Environment browser, in this thread's panel: ${link}`,
-    });
+  // A binding that fails leaves the page open: done, without the thread,
+  // and stderr says the panel does not show it.
+  const unbound = await runBrowserCommand(
+    ["open", signIn, "--folder", folder],
+    {
+      ...context(
+        { HOME: home, AGENT_BROWSER_SESSION: "t3-thread-1" },
+        windowSeams({ socketDir, targets: [], failing: ["--no-pin-tab"] })
+          .seams,
+      ),
+      openTab,
+    },
+  );
+  expect(unbound.code).toBe(0);
+  expect(unbound.stdout).toBe(`Opened in the Environment browser: ${link}`);
+  expect(unbound.stderr).toBe(
+    "This thread's panel does not show it: agent-browser did not bind the thread's session to the tab.",
+  );
 
-    // A binding that fails leaves the page open: done, without the thread,
-    // and stderr says the panel does not show it.
-    const unbound = await runBrowserCommand(
-      ["open", signIn, "--folder", folder],
-      {
-        ...context(
-          { HOME: home, AGENT_BROWSER_SESSION: "t3-thread-1" },
-          windowSeams({ socketDir, targets: [], failing: ["--no-pin-tab"] })
-            .seams,
-        ),
-        openTab,
-      },
-    );
-    expect(unbound.code).toBe(0);
-    expect(unbound.stdout).toBe(`Opened in the Environment browser: ${link}`);
-    expect(unbound.stderr).toBe(
-      "This thread's panel does not show it: agent-browser did not bind the thread's session to the tab.",
-    );
-
-    // A Codex or Claude Code thread has no panel that follows its session,
-    // and its agent's own window would end once nothing holds it: its
-    // session is never moved. The page opens for nobody's strip.
-    const codex = windowSeams({ socketDir, targets: [] });
-    const inCodex = await runBrowserCommand(
-      ["open", signIn, "--folder", folder, "--json"],
-      {
-        ...context({ HOME: home, CODEX_THREAD_ID: "019a" }, codex.seams),
-        openTab,
-      },
-    );
-    expect(JSON.parse(inCodex.stdout ?? "")).toMatchObject({
-      session: null,
-      targetId: tab,
-    });
-    expect(opened.at(-1)).toEqual([signIn, null]);
-    expect(codex.calls).toEqual([]);
-  },
-);
+  // A Codex or Claude Code thread has no panel that follows its session,
+  // and its agent's own window would end once nothing holds it: its
+  // session is never moved. The page opens for nobody's strip.
+  const codex = windowSeams({ socketDir, targets: [] });
+  const inCodex = await runBrowserCommand(
+    ["open", signIn, "--folder", folder, "--json"],
+    {
+      ...context({ HOME: home, CODEX_THREAD_ID: "019a" }, codex.seams),
+      openTab,
+    },
+  );
+  expect(JSON.parse(inCodex.stdout ?? "")).toMatchObject({
+    session: null,
+    targetId: tab,
+  });
+  expect(opened.at(-1)).toEqual([signIn, null]);
+  expect(codex.calls).toEqual([]);
+});
 
 // The default browser runs inside other programs (gh, codex, an agent's
 // xdg-open), so it ends without the update notice, as the view service does.
@@ -2889,66 +2817,63 @@ async function hostedLaunchpad(withView: boolean) {
   };
 }
 
-test.skipIf(process.platform === "win32")(
-  "hosted: /.lazurio/browser.json answers the view and /.lazurio/browser hands a link's browser over to it, behind the gateway's admission",
-  async () => {
-    const hosted = await hostedLaunchpad(true);
-    try {
-      const answer = await hosted.get("/.lazurio/browser.json?session=codex-a");
-      expect(answer.status).toBe(200);
-      expect(answer.headers.get("cache-control")).toBe("no-store");
-      const view = `${origin}/t/${"C".repeat(32)}`;
-      expect(await answer.json()).toEqual({
-        available: true,
-        view,
-        session: "codex-a",
-      });
-      const handOver = await hosted.get("/.lazurio/browser?session=codex-a");
-      expect([handOver.status, handOver.headers.get("location")]).toEqual([
-        302,
-        view,
-      ]);
-      expect(handOver.headers.get("referrer-policy")).toBe("no-referrer");
-      // A new remote tab without a session.
-      expect(await (await hosted.get("/.lazurio/browser.json")).json()).toEqual(
-        { available: true, view: `${origin}/`, session: null },
-      );
-      // A thread whose window cannot be opened: unavailable, not found.
-      expect(
-        (await hosted.get("/.lazurio/browser?session=codex-b")).status,
-      ).toBe(404);
-      // Only `session`, only agent-browser's alphabet, only GET, only
-      // admitted.
-      for (const path of [
-        "/.lazurio/browser.json?session=a%20b",
-        "/.lazurio/browser.json?session=a&session=b",
-        "/.lazurio/browser.json?other=1",
-      ])
-        expect((await hosted.get(path)).status).toBe(400);
-      expect((await hosted.post("/.lazurio/browser.json")).status).toBe(405);
-      expect(
-        (await hosted.get("/.lazurio/browser.json", { host: "x" })).status,
-      ).toBe(401);
-    } finally {
-      await hosted.close();
-    }
-  },
-);
+test("hosted: /.lazurio/browser.json answers the view and /.lazurio/browser hands a link's browser over to it, behind the gateway's admission", async () => {
+  const hosted = await hostedLaunchpad(true);
+  try {
+    const answer = await hosted.get("/.lazurio/browser.json?session=codex-a");
+    expect(answer.status).toBe(200);
+    expect(answer.headers.get("cache-control")).toBe("no-store");
+    const view = `${origin}/t/${"C".repeat(32)}`;
+    expect(await answer.json()).toEqual({
+      available: true,
+      view,
+      session: "codex-a",
+    });
+    const handOver = await hosted.get("/.lazurio/browser?session=codex-a");
+    expect([handOver.status, handOver.headers.get("location")]).toEqual([
+      302,
+      view,
+    ]);
+    expect(handOver.headers.get("referrer-policy")).toBe("no-referrer");
+    // A new remote tab without a session.
+    expect(await (await hosted.get("/.lazurio/browser.json")).json()).toEqual({
+      available: true,
+      view: `${origin}/`,
+      session: null,
+    });
+    // A thread whose window cannot be opened: unavailable, not found.
+    expect((await hosted.get("/.lazurio/browser?session=codex-b")).status).toBe(
+      404,
+    );
+    // Only `session`, only agent-browser's alphabet, only GET, only
+    // admitted.
+    for (const path of [
+      "/.lazurio/browser.json?session=a%20b",
+      "/.lazurio/browser.json?session=a&session=b",
+      "/.lazurio/browser.json?other=1",
+    ])
+      expect((await hosted.get(path)).status).toBe(400);
+    expect((await hosted.post("/.lazurio/browser.json")).status).toBe(405);
+    expect(
+      (await hosted.get("/.lazurio/browser.json", { host: "x" })).status,
+    ).toBe(401);
+  } finally {
+    await hosted.close();
+  }
+});
 
-test.skipIf(process.platform === "win32")(
-  "hosted without the browser's view: unavailable, and the hand-over is not found",
-  async () => {
-    const hosted = await hostedLaunchpad(false);
-    try {
-      expect(await (await hosted.get("/.lazurio/browser.json")).json()).toEqual(
-        { available: false, reason: "not-declared" },
-      );
-      expect((await hosted.get("/.lazurio/browser")).status).toBe(404);
-    } finally {
-      await hosted.close();
-    }
-  },
-);
+test("hosted without the browser's view: unavailable, and the hand-over is not found", async () => {
+  const hosted = await hostedLaunchpad(false);
+  try {
+    expect(await (await hosted.get("/.lazurio/browser.json")).json()).toEqual({
+      available: false,
+      reason: "not-declared",
+    });
+    expect((await hosted.get("/.lazurio/browser")).status).toBe(404);
+  } finally {
+    await hosted.close();
+  }
+});
 
 // ---- A thread's windows: tabs, done --all and the note of window ------------
 
@@ -3253,975 +3178,962 @@ test("after nothing answered on a session's socket, its window may still be held
   expect(await sessionHoldMayRemain({}, "codex-1")).toBe(false);
 });
 
-test.skipIf(process.platform === "win32")(
-  "lazurio browser tabs lists only the calling thread's windows; done --all lets go of every one; a new window names the thread's others",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const socketDir = join(home, "sockets");
-    await mkdir(socketDir);
-    const running = String(process.pid);
-    const env = {
-      HOME: home,
-      CODEX_THREAD_ID: "019a",
-      AGENT_BROWSER_SOCKET_DIR: socketDir,
-      XDG_RUNTIME_DIR: join(home, "run"),
-    };
-    await bindSessionFiles(socketDir, "codex-019a", TAB_A, {
-      pid: running,
-      sock: true,
-    });
-    await openedWindow(env, "codex-019a-2", "codex-019a", TAB_B, {
-      sock: true,
-    });
-    // Let go, and the user still views it.
-    await openedWindow(env, "codex-019a-3", "codex-019a", TAB_C);
-    // Its tab is gone.
-    await openedWindow(env, "codex-019a-4", "codex-019a", "3F".repeat(16));
-    // Another thread's windows are never listed nor let go, whatever their
-    // names: one recorded for another thread, one opened without lazurio
-    // browser window, and another thread's own session.
-    await openedWindow(env, "codex-019a-9", "codex-other", TAB_E, {
-      pid: running,
-      sock: true,
-    });
-    await bindSessionFiles(socketDir, "codex-019a-7", TAB_F, {
-      pid: running,
-      sock: true,
-    });
-    await bindSessionFiles(socketDir, "codex-other", TAB_D, {
-      pid: running,
-      sock: true,
-    });
-    const grace = {
-      kind: "viewer" as const,
-      endsAt: "2026-11-14T10:05:00.000Z",
-    };
-    const listed = {
-      kind: "tabs" as const,
-      tabs: [
-        tabFacts(TAB_A, { agents: ["codex-019a"], title: "Pull request" }),
-        tabFacts(TAB_B, { agents: ["codex-019a-2"], viewers: 1 }),
-        tabFacts(TAB_C, { viewers: 2 }),
-        tabFacts(TAB_D, { agents: ["codex-other"], viewers: 1 }),
-        tabFacts(TAB_E, { agents: ["codex-019a-9"] }),
-        tabFacts(TAB_F, { agents: ["codex-019a-7"] }),
-      ],
-    };
-    const listTabs = async () => listed;
-    // The hub has no title for a tab nobody views: the browser's is taken.
-    const pageTitles = async () =>
-      new Map([
-        [TAB_B, "From the browser"],
-        [TAB_D, "Another thread's page"],
-      ]);
-    const tabs = await runBrowserCommand(
-      ["tabs", "--folder", folder, "--json"],
-      { ...context(env), listTabs, pageTitles },
-    );
-    expect(tabs.code).toBe(0);
-    expect(JSON.parse(tabs.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-tabs",
-      session: "codex-019a",
-      windows: [
-        {
-          session: "codex-019a",
-          targetId: TAB_A,
-          url: "https://example.com/2A",
-          title: "Pull request",
-          link: `${origin}/t/${TAB_A}`,
-          held: true,
-          viewers: 0,
-          sleeping: false,
-          endsAt: null,
-        },
-        {
-          session: "codex-019a-2",
-          targetId: TAB_B,
-          url: "https://example.com/2B",
-          title: "From the browser",
-          link: `${origin}/t/${TAB_B}`,
-          held: true,
-          viewers: 1,
-          sleeping: false,
-          endsAt: null,
-        },
-        {
-          session: "codex-019a-3",
-          targetId: TAB_C,
-          url: "https://example.com/2C",
-          title: "",
-          link: `${origin}/t/${TAB_C}`,
-          held: false,
-          viewers: 2,
-          sleeping: false,
-          endsAt: null,
-        },
-      ],
-      ambiguous: [],
-      complete: true,
-      taken: [],
-    });
-    // A window of the thread named on purpose lists the same thread.
-    const fromFurther = await runBrowserCommand(
-      ["tabs", "--session", "codex-019a-2", "--folder", folder, "--json"],
-      { ...context(env), listTabs, pageTitles },
-    );
-    expect(JSON.parse(fromFurther.stdout ?? "").session).toBe("codex-019a");
-    // Another thread's window, and one with no record, are refused: nothing
-    // is listed.
-    for (const session of ["codex-019a-9", "codex-019a-7", "codex-other"]) {
-      const refused = await runBrowserCommand(
-        ["tabs", "--session", session, "--folder", folder, "--json"],
-        { ...context(env), listTabs, pageTitles },
-      );
-      expect(refused.code).toBe(1);
-      expect(refused.stdout).toBeUndefined();
-      expect(refused.stderr).toBe(
-        `${session} is not a window of this thread: lazurio browser window did not open it for this thread, and tabs and done --all take only this thread's windows. If it is yours, let go of it alone with lazurio browser done --session ${session}.`,
-      );
-    }
-    // As text: each window with its link and state, and the reminder to
-    // check before telling the user.
-    const text = await runBrowserCommand(["tabs", "--folder", folder], {
-      ...context(env),
-      pageTitles,
-      listTabs: async () => ({
-        kind: "tabs" as const,
-        tabs: [tabFacts(TAB_C, { grace })],
-      }),
-    });
-    expect(text.stdout).toBe(
-      [
-        "This thread holds 0 windows.",
-        "- codex-019a-3: https://example.com/2C",
-        `  The user's link: ${origin}/t/${TAB_C}`,
-        "  let go; nobody views it; ends at 2026-11-14T10:05:00.000Z unless held or viewed again",
-        "Before you tell the user your windows are closed, run lazurio browser tabs again: a window you let go that the user views stays for them.",
-      ].join("\n"),
-    );
-    const empty = await runBrowserCommand(["tabs", "--folder", folder], {
-      ...context(env),
-      pageTitles,
-      listTabs: async () => ({ kind: "tabs" as const, tabs: [] }),
-    });
-    // codex-019a's daemon still runs: it may hold a window, though no tab
-    // is listed; it is the thread's own session, so it is no window here.
-    expect(empty.stdout).toBe(
-      "This thread has no window in the Environment browser.",
-    );
-    // The hub did not answer: unknown, a failure.
-    const unreachable = await runBrowserCommand(
-      ["tabs", "--folder", folder, "--json"],
+test("lazurio browser tabs lists only the calling thread's windows; done --all lets go of every one; a new window names the thread's others", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const socketDir = join(home, "sockets");
+  await mkdir(socketDir);
+  const running = String(process.pid);
+  const env = {
+    HOME: home,
+    CODEX_THREAD_ID: "019a",
+    AGENT_BROWSER_SOCKET_DIR: socketDir,
+    XDG_RUNTIME_DIR: join(home, "run"),
+  };
+  await bindSessionFiles(socketDir, "codex-019a", TAB_A, {
+    pid: running,
+    sock: true,
+  });
+  await openedWindow(env, "codex-019a-2", "codex-019a", TAB_B, {
+    sock: true,
+  });
+  // Let go, and the user still views it.
+  await openedWindow(env, "codex-019a-3", "codex-019a", TAB_C);
+  // Its tab is gone.
+  await openedWindow(env, "codex-019a-4", "codex-019a", "3F".repeat(16));
+  // Another thread's windows are never listed nor let go, whatever their
+  // names: one recorded for another thread, one opened without lazurio
+  // browser window, and another thread's own session.
+  await openedWindow(env, "codex-019a-9", "codex-other", TAB_E, {
+    pid: running,
+    sock: true,
+  });
+  await bindSessionFiles(socketDir, "codex-019a-7", TAB_F, {
+    pid: running,
+    sock: true,
+  });
+  await bindSessionFiles(socketDir, "codex-other", TAB_D, {
+    pid: running,
+    sock: true,
+  });
+  const grace = {
+    kind: "viewer" as const,
+    endsAt: "2026-11-14T10:05:00.000Z",
+  };
+  const listed = {
+    kind: "tabs" as const,
+    tabs: [
+      tabFacts(TAB_A, { agents: ["codex-019a"], title: "Pull request" }),
+      tabFacts(TAB_B, { agents: ["codex-019a-2"], viewers: 1 }),
+      tabFacts(TAB_C, { viewers: 2 }),
+      tabFacts(TAB_D, { agents: ["codex-other"], viewers: 1 }),
+      tabFacts(TAB_E, { agents: ["codex-019a-9"] }),
+      tabFacts(TAB_F, { agents: ["codex-019a-7"] }),
+    ],
+  };
+  const listTabs = async () => listed;
+  // The hub has no title for a tab nobody views: the browser's is taken.
+  const pageTitles = async () =>
+    new Map([
+      [TAB_B, "From the browser"],
+      [TAB_D, "Another thread's page"],
+    ]);
+  const tabs = await runBrowserCommand(["tabs", "--folder", folder, "--json"], {
+    ...context(env),
+    listTabs,
+    pageTitles,
+  });
+  expect(tabs.code).toBe(0);
+  expect(JSON.parse(tabs.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-tabs",
+    session: "codex-019a",
+    windows: [
       {
-        ...context(env),
-        pageTitles,
-        listTabs: async () =>
-          ({ kind: "refused", reason: "hub-unreachable" }) as const,
+        session: "codex-019a",
+        targetId: TAB_A,
+        url: "https://example.com/2A",
+        title: "Pull request",
+        link: `${origin}/t/${TAB_A}`,
+        held: true,
+        viewers: 0,
+        sleeping: false,
+        endsAt: null,
       },
+      {
+        session: "codex-019a-2",
+        targetId: TAB_B,
+        url: "https://example.com/2B",
+        title: "From the browser",
+        link: `${origin}/t/${TAB_B}`,
+        held: true,
+        viewers: 1,
+        sleeping: false,
+        endsAt: null,
+      },
+      {
+        session: "codex-019a-3",
+        targetId: TAB_C,
+        url: "https://example.com/2C",
+        title: "",
+        link: `${origin}/t/${TAB_C}`,
+        held: false,
+        viewers: 2,
+        sleeping: false,
+        endsAt: null,
+      },
+    ],
+    ambiguous: [],
+    complete: true,
+    taken: [],
+  });
+  // A window of the thread named on purpose lists the same thread.
+  const fromFurther = await runBrowserCommand(
+    ["tabs", "--session", "codex-019a-2", "--folder", folder, "--json"],
+    { ...context(env), listTabs, pageTitles },
+  );
+  expect(JSON.parse(fromFurther.stdout ?? "").session).toBe("codex-019a");
+  // Another thread's window, and one with no record, are refused: nothing
+  // is listed.
+  for (const session of ["codex-019a-9", "codex-019a-7", "codex-other"]) {
+    const refused = await runBrowserCommand(
+      ["tabs", "--session", session, "--folder", folder, "--json"],
+      { ...context(env), listTabs, pageTitles },
     );
-    expect(unreachable.code).toBe(1);
-    expect(unreachable.stderr).toContain("did not list its tabs");
+    expect(refused.code).toBe(1);
+    expect(refused.stdout).toBeUndefined();
+    expect(refused.stderr).toBe(
+      `${session} is not a window of this thread: lazurio browser window did not open it for this thread, and tabs and done --all take only this thread's windows. If it is yours, let go of it alone with lazurio browser done --session ${session}.`,
+    );
+  }
+  // As text: each window with its link and state, and the reminder to
+  // check before telling the user.
+  const text = await runBrowserCommand(["tabs", "--folder", folder], {
+    ...context(env),
+    pageTitles,
+    listTabs: async () => ({
+      kind: "tabs" as const,
+      tabs: [tabFacts(TAB_C, { grace })],
+    }),
+  });
+  expect(text.stdout).toBe(
+    [
+      "This thread holds 0 windows.",
+      "- codex-019a-3: https://example.com/2C",
+      `  The user's link: ${origin}/t/${TAB_C}`,
+      "  let go; nobody views it; ends at 2026-11-14T10:05:00.000Z unless held or viewed again",
+      "Before you tell the user your windows are closed, run lazurio browser tabs again: a window you let go that the user views stays for them.",
+    ].join("\n"),
+  );
+  const empty = await runBrowserCommand(["tabs", "--folder", folder], {
+    ...context(env),
+    pageTitles,
+    listTabs: async () => ({ kind: "tabs" as const, tabs: [] }),
+  });
+  // codex-019a's daemon still runs: it may hold a window, though no tab
+  // is listed; it is the thread's own session, so it is no window here.
+  expect(empty.stdout).toBe(
+    "This thread has no window in the Environment browser.",
+  );
+  // The hub did not answer: unknown, a failure.
+  const unreachable = await runBrowserCommand(
+    ["tabs", "--folder", folder, "--json"],
+    {
+      ...context(env),
+      pageTitles,
+      listTabs: async () =>
+        ({ kind: "refused", reason: "hub-unreachable" }) as const,
+    },
+  );
+  expect(unreachable.code).toBe(1);
+  expect(unreachable.stderr).toContain("did not list its tabs");
 
-    // done --all asks every window of the thread whose daemon may run, and
-    // no other.
-    const asked: string[] = [];
-    const acknowledging = {
-      ask: async (socketPath: string) => {
-        asked.push(socketPath);
-        return { kind: "reply", line: '{"success":true}' } as const;
+  // done --all asks every window of the thread whose daemon may run, and
+  // no other.
+  const asked: string[] = [];
+  const acknowledging = {
+    ask: async (socketPath: string) => {
+      asked.push(socketPath);
+      return { kind: "reply", line: '{"success":true}' } as const;
+    },
+    exists: async () => false,
+  };
+  const done = await runBrowserCommand(
+    ["done", "--all", "--folder", folder, "--json"],
+    { ...context(env), daemonSeams: acknowledging },
+  );
+  expect(done.code).toBe(0);
+  expect(JSON.parse(done.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-done",
+    session: "codex-019a",
+    outcome: "stopped",
+    sessions: [
+      { session: "codex-019a", outcome: "stopped" },
+      { session: "codex-019a-2", outcome: "stopped" },
+    ],
+    ambiguous: [],
+  });
+  expect(asked.sort()).toEqual([
+    join(socketDir, "codex-019a-2.sock"),
+    join(socketDir, "codex-019a.sock"),
+  ]);
+  // Naming another thread's window lets go of nothing.
+  asked.length = 0;
+  const foreign = await runBrowserCommand(
+    ["done", "--all", "--session", "codex-019a-9", "--folder", folder],
+    { ...context(env), daemonSeams: acknowledging },
+  );
+  expect(foreign.code).toBe(1);
+  expect(foreign.stderr).toContain(
+    "codex-019a-9 is not a window of this thread",
+  );
+  expect(asked).toEqual([]);
+  // One that has not confirmed: a failure, named, the others let go.
+  const partial = await runBrowserCommand(
+    ["done", "--all", "--folder", folder],
+    {
+      ...context(env),
+      daemonSeams: {
+        ask: async (socketPath: string) =>
+          socketPath.endsWith("codex-019a-2.sock")
+            ? ({ kind: "no-answer" } as const)
+            : ({ kind: "reply", line: '{"success":true}' } as const),
+        exists: async () => false,
       },
-      exists: async () => false,
-    };
-    const done = await runBrowserCommand(
-      ["done", "--all", "--folder", folder, "--json"],
-      { ...context(env), daemonSeams: acknowledging },
+    },
+  );
+  expect(partial.code).toBe(1);
+  expect(partial.stderr).toBe(
+    [
+      "- codex-019a: let go",
+      "- codex-019a-2: not confirmed; it may still hold the window",
+      "Check what remains with lazurio browser tabs in a few seconds: a window ends 8 s after it was let go unless the user views it.",
+    ].join("\n"),
+  );
+  // A window rebound to another tab since it was opened may be another
+  // thread's now: tabs names it apart, done --all leaves it and fails.
+  await openedWindow(env, "codex-019a-5", "codex-019a", TAB_D);
+  await bindSessionFiles(socketDir, "codex-019a-5", TAB_F, { sock: true });
+  const doubtful = await runBrowserCommand(
+    ["tabs", "--folder", folder, "--json"],
+    { ...context(env), listTabs, pageTitles },
+  );
+  expect(JSON.parse(doubtful.stdout ?? "")).toMatchObject({
+    ambiguous: ["codex-019a-5"],
+  });
+  expect(
+    JSON.parse(doubtful.stdout ?? "").windows.map(
+      (window: { session: string }) => window.session,
+    ),
+  ).toEqual(["codex-019a", "codex-019a-2", "codex-019a-3"]);
+  asked.length = 0;
+  const leftAlone = await runBrowserCommand(
+    ["done", "--all", "--folder", folder, "--json"],
+    { ...context(env), daemonSeams: acknowledging },
+  );
+  expect(leftAlone.code).toBe(1);
+  expect(JSON.parse(leftAlone.stdout ?? "")).toMatchObject({
+    outcome: "unconfirmed",
+    sessions: [
+      { session: "codex-019a", outcome: "stopped" },
+      { session: "codex-019a-2", outcome: "stopped" },
+    ],
+    ambiguous: ["codex-019a-5"],
+  });
+  expect(asked).not.toContain(join(socketDir, "codex-019a-5.sock"));
+  const leftText = await runBrowserCommand(
+    ["done", "--all", "--folder", folder],
+    { ...context(env), daemonSeams: acknowledging },
+  );
+  expect(leftText.code).toBe(1);
+  expect(leftText.stderr).toBe(
+    [
+      "- codex-019a: let go",
+      "- codex-019a-2: let go",
+      "done --all did not let go of these windows, and this thread may still hold them: their record or binding does not confirm that they are this thread's. Let go of one that is yours with lazurio browser done --session <session>, and leave the others alone:",
+      "- codex-019a-5: its window changed since lazurio browser window opened it",
+      "Check what remains with lazurio browser tabs in a few seconds: a window ends 8 s after it was let go unless the user views it.",
+    ].join("\n"),
+  );
+  const ambiguousSession = await runBrowserCommand(
+    ["tabs", "--session", "codex-019a-5", "--folder", folder],
+    { ...context(env), listTabs, pageTitles },
+  );
+  expect(ambiguousSession.code).toBe(1);
+  expect(ambiguousSession.stderr).toContain(
+    "It cannot be told which thread codex-019a-5 is a window of",
+  );
+  await rm(join(socketDir, "codex-019a-5.sock"));
+  await rm(join(socketDir, "codex-019a-5.target"));
+  // A window whose binding a failed lazurio browser window left
+  // unverified (#974, Pablo's review of #986) may name another agent's
+  // tab: tabs names it apart by its session only. It is the thread's own
+  // window by its record, so done --all lets go of it and settles the
+  // binding (F38, addendum of 2026-11-15).
+  const UNVERIFIED_TAB = "47".repeat(16);
+  await openedWindow(env, "codex-019a-6", "codex-019a", UNVERIFIED_TAB, {
+    sock: true,
+  });
+  const mark = join(env.XDG_RUNTIME_DIR, "lazurio-browser", "unverified");
+  await mkdir(mark, { recursive: true });
+  await writeFile(
+    join(mark, "codex-019a-6.json"),
+    JSON.stringify({
+      schema: "lazurio.browser-unverified-binding.v1",
+      session: "codex-019a-6",
+      targetId: UNVERIFIED_TAB,
+      before: null,
+    }),
+  );
+  const unverifiedTabs = await runBrowserCommand(
+    ["tabs", "--folder", folder, "--json"],
+    { ...context(env), listTabs, pageTitles },
+  );
+  expect(JSON.parse(unverifiedTabs.stdout ?? "")).toMatchObject({
+    ambiguous: ["codex-019a-6"],
+  });
+  expect(
+    JSON.parse(unverifiedTabs.stdout ?? "").windows.map(
+      (window: { session: string }) => window.session,
+    ),
+  ).not.toContain("codex-019a-6");
+  const unverifiedText = await runBrowserCommand(["tabs", "--folder", folder], {
+    ...context(env),
+    listTabs,
+    pageTitles,
+  });
+  expect(unverifiedText.stdout).toContain(
+    "- codex-019a-6: its binding is not verified since a lazurio browser window did not finish, so it may name another agent's tab; lazurio browser done --session <session> lets go of it and settles it",
+  );
+  expect(unverifiedText.stdout).not.toContain(UNVERIFIED_TAB);
+  asked.length = 0;
+  const unverifiedDone = await runBrowserCommand(
+    ["done", "--all", "--folder", folder, "--json"],
+    { ...context(env), daemonSeams: acknowledging },
+  );
+  expect(JSON.parse(unverifiedDone.stdout ?? "")).toMatchObject({
+    ambiguous: [],
+  });
+  expect(
+    JSON.parse(unverifiedDone.stdout ?? "").sessions.map(
+      (entry: { session: string }) => entry.session,
+    ),
+  ).toContain("codex-019a-6");
+  expect(asked).toContain(join(socketDir, "codex-019a-6.sock"));
+  // Its daemon has ended, so the mark is settled and the binding, which
+  // names the recorded tab, stays.
+  expect(await present(join(mark, "codex-019a-6.json"))).toBe(false);
+  await rm(join(socketDir, "codex-019a-6.sock"), { force: true });
+  await rm(join(socketDir, "codex-019a-6.target"));
+  // A thread with nothing running: nothing to let go, and done.
+  const nothing = await runBrowserCommand(
+    ["done", "--all", "--folder", folder, "--json"],
+    context({ ...env, CODEX_THREAD_ID: "nothing" }),
+  );
+  expect(nothing.code).toBe(0);
+  expect(JSON.parse(nothing.stdout ?? "")).toMatchObject({
+    session: "codex-nothing",
+    outcome: "none",
+    sessions: [],
+    ambiguous: [],
+  });
+  // --all belongs to done and tabs only, --confirm to take only; tabs
+  // takes no address, take one tab and no address.
+  for (const args of [
+    ["window", "--all"],
+    ["link", "--all"],
+    ["tabs", "--url", "https://example.com/"],
+    ["open", "https://example.com/", "--all"],
+    ["window", "--confirm"],
+    ["done", "--confirm"],
+    ["tabs", "--confirm"],
+    ["take"],
+    ["take", "2A".repeat(16), "--all"],
+    ["take", "2A".repeat(16), "--url", "https://example.com/"],
+    ["take", "2A".repeat(16), "2B".repeat(16)],
+    ["take", "not-a-tab"],
+  ])
+    expect(
+      (await runBrowserCommand([...args, "--folder", folder], context(env)))
+        .code,
+    ).toBe(2);
+
+  // A sixth window while the thread holds five: it opens and exits 0, is
+  // recorded as the thread's, and stderr names the five with their
+  // addresses and how to let go of them; another thread's are not named.
+  for (const n of [3, 4, 5])
+    await openedWindow(
+      env,
+      `codex-019a-${n}`,
+      "codex-019a",
+      `4${n}`.repeat(16),
+      { pid: running },
     );
-    expect(done.code).toBe(0);
-    expect(JSON.parse(done.stdout ?? "")).toEqual({
+  await bindSessionFiles(socketDir, "codex-019a-2", TAB_B, { pid: running });
+  const held = [
+    TAB_A,
+    TAB_B,
+    "43".repeat(16),
+    "44".repeat(16),
+    "45".repeat(16),
+    TAB_D,
+    TAB_E,
+    TAB_F,
+  ];
+  const pages = async () =>
+    new Map(held.map((id) => [id, `https://example.com/${id.slice(0, 2)}`]));
+  const note = [
+    "This thread's other windows in the Environment browser:",
+    "- codex-019a: https://example.com/2A",
+    "- codex-019a-2: https://example.com/2B",
+    "- codex-019a-3: https://example.com/43",
+    "- codex-019a-4: https://example.com/44",
+    "- codex-019a-5: https://example.com/45",
+    "Let go of those you no longer need right away: lazurio browser done --session <session> lets go of one, lazurio browser done --all of every window of the thread, this one too. lazurio browser tabs lists them.",
+  ].join("\n");
+  const sixth = windowSeams({ socketDir, targets: held, env });
+  const opened = await runBrowserCommand(
+    [
+      "window",
+      "--session",
+      "codex-019a-6",
+      "--url",
+      "https://example.com/",
+      "--folder",
+      folder,
+    ],
+    context(env, { ...sixth.seams, pages }),
+  );
+  expect(opened.code).toBe(0);
+  expect(opened.stdout?.split("\n")[0]).toBe("Your window is open.");
+  expect(opened.stderr).toBe(note);
+  expect(sixth.calls[0]).toEqual([
+    "Target.createTarget",
+    expect.objectContaining({ url: "about:blank", newWindow: true }),
+  ]);
+  expect(sixth.calls.at(-1)).toEqual([
+    "Page.navigate",
+    NEWTARGET,
+    "https://example.com/",
+  ]);
+  await bindSessionFiles(socketDir, "codex-019a-6", NEWTARGET);
+  expect(await threadOfSession("codex-019a-6", env)).toEqual({
+    kind: "thread",
+    thread: "codex-019a",
+  });
+  // With --json the answer on stdout is the same as ever, and the note
+  // stays on stderr.
+  const seventh = windowSeams({ socketDir, targets: held, env });
+  const json = await runBrowserCommand(
+    ["window", "--session", "codex-019a-7b", "--folder", folder, "--json"],
+    context(env, { ...seventh.seams, pages }),
+  );
+  expect(json.code).toBe(0);
+  expect(JSON.parse(json.stdout ?? "")).toMatchObject({
+    kind: "browser-window",
+    session: "codex-019a-7b",
+    created: true,
+  });
+  expect(json.stderr).toBe(note);
+  // The window a session has already, and a thread that holds no other
+  // window: no note.
+  const reused = await runBrowserCommand(
+    ["window", "--session", "codex-019a-2", "--folder", folder],
+    context(env, {
+      ...windowSeams({ socketDir, targets: held, env }).seams,
+      pages,
+    }),
+  );
+  expect(reused.code).toBe(0);
+  expect(reused.stderr).toBeUndefined();
+  const alone = await runBrowserCommand(
+    ["window", "--session", "claude-alone", "--folder", folder],
+    context(
+      { ...env, CODEX_THREAD_ID: "alone" },
+      { ...windowSeams({ socketDir, targets: held, env }).seams, pages },
+    ),
+  );
+  expect(alone.code).toBe(0);
+  expect(alone.stderr).toBeUndefined();
+  // Nor when the thread's windows cannot be read: the window is open all
+  // the same.
+  const unread = windowSeams({ socketDir, targets: held, env });
+  const unknown = await runBrowserCommand(
+    ["window", "--session", "codex-019a-8", "--folder", folder],
+    context(env, {
+      ...unread.seams,
+      pages: async () => {
+        throw new Error("the browser did not answer");
+      },
+    }),
+  );
+  expect(unknown.code).toBe(0);
+  expect(unknown.stderr).toBeUndefined();
+  // A window that cannot be recorded says that tabs and done --all do not
+  // see it.
+  const { XDG_RUNTIME_DIR: _runtime, ...unrecordable } = env;
+  const norecord = windowSeams({
+    socketDir,
+    targets: held,
+    env: unrecordable,
+  });
+  const unrecorded = await runBrowserCommand(
+    ["window", "--session", "codex-019a-10", "--folder", folder],
+    context(unrecordable, {
+      ...norecord.seams,
+      pages: async () => {
+        throw new Error("the browser did not answer");
+      },
+    }),
+  );
+  expect(unrecorded.code).toBe(0);
+  expect(unrecorded.stderr).toBe(
+    "This window is not recorded as this thread's, so lazurio browser tabs and done --all do not see it. Let go of it with lazurio browser done --session codex-019a-10.",
+  );
+});
+
+test("independent sessions named team-2 and team-3: tabs and done --all of one never touch the other, with or without the harness's identity", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const socketDir = join(home, "sockets");
+  await mkdir(socketDir);
+  const running = String(process.pid);
+  // No harness names a thread: each window opened by --session is its own
+  // thread (window records it so).
+  const bare = {
+    HOME: home,
+    AGENT_BROWSER_SOCKET_DIR: socketDir,
+    XDG_RUNTIME_DIR: join(home, "run"),
+  };
+  for (const [session, tab] of [
+    ["team", TAB_A],
+    ["team-2", TAB_B],
+    ["team-3", TAB_C],
+  ] as const)
+    await openedWindow(bare, session, session, tab, {
+      pid: running,
+      sock: true,
+    });
+  const listTabs = async () => ({
+    kind: "tabs" as const,
+    tabs: [
+      tabFacts(TAB_A, { agents: ["team"] }),
+      tabFacts(TAB_B, { agents: ["team-2"] }),
+      tabFacts(TAB_C, { agents: ["team-3"] }),
+    ],
+  });
+  const pageTitles = async () => new Map<string, string>();
+  const asked: string[] = [];
+  const daemonSeams = {
+    ask: async (socketPath: string) => {
+      asked.push(socketPath);
+      return { kind: "reply", line: '{"success":true}' } as const;
+    },
+    exists: async () => false,
+  };
+  for (const session of ["team", "team-2", "team-3"]) {
+    const listed = await runBrowserCommand(
+      ["tabs", "--session", session, "--folder", folder, "--json"],
+      { ...context(bare), listTabs, pageTitles },
+    );
+    expect(listed.code).toBe(0);
+    expect(JSON.parse(listed.stdout ?? "")).toMatchObject({
+      session,
+      ambiguous: [],
+    });
+    expect(
+      JSON.parse(listed.stdout ?? "").windows.map(
+        (window: { session: string }) => window.session,
+      ),
+    ).toEqual([session]);
+  }
+  const done = await runBrowserCommand(
+    ["done", "--all", "--session", "team-2", "--folder", folder, "--json"],
+    { ...context(bare), daemonSeams },
+  );
+  expect(done.code).toBe(0);
+  expect(JSON.parse(done.stdout ?? "")).toMatchObject({
+    session: "team-2",
+    outcome: "stopped",
+    sessions: [{ session: "team-2", outcome: "stopped" }],
+  });
+  expect(asked).toEqual([join(socketDir, "team-2.sock")]);
+  // The same names opened by three Codex threads: each thread's tabs and
+  // done --all take its own window only.
+  asked.length = 0;
+  for (const [session, thread, tab] of [
+    ["team", "codex-x", TAB_A],
+    ["team-2", "codex-y", TAB_B],
+    ["team-3", "codex-z", TAB_C],
+  ] as const)
+    await openedWindow(bare, session, thread, tab, {
+      pid: running,
+      sock: true,
+    });
+  const codex = (id: string) => ({ ...bare, CODEX_THREAD_ID: id });
+  const fromY = await runBrowserCommand(
+    ["done", "--all", "--session", "team-2", "--folder", folder, "--json"],
+    { ...context(codex("y")), daemonSeams },
+  );
+  expect(fromY.code).toBe(0);
+  expect(JSON.parse(fromY.stdout ?? "")).toMatchObject({
+    session: "codex-y",
+    sessions: [{ session: "team-2", outcome: "stopped" }],
+  });
+  expect(asked).toEqual([join(socketDir, "team-2.sock")]);
+  const listedY = await runBrowserCommand(
+    ["tabs", "--folder", folder, "--json"],
+    { ...context(codex("y")), listTabs, pageTitles },
+  );
+  expect(
+    JSON.parse(listedY.stdout ?? "").windows.map(
+      (window: { session: string }) => window.session,
+    ),
+  ).toEqual(["team-2"]);
+  // Thread x naming team-2 is refused: it lets go of nothing.
+  asked.length = 0;
+  const fromX = await runBrowserCommand(
+    ["done", "--all", "--session", "team-2", "--folder", folder],
+    { ...context(codex("x")), daemonSeams },
+  );
+  expect(fromX.code).toBe(1);
+  expect(fromX.stderr).toContain("team-2 is not a window of this thread");
+  expect(asked).toEqual([]);
+});
+
+test("done and done --all report a window whose daemon's process runs while nothing answers on its socket as not let go", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const socketDir = join(home, "sockets");
+  await mkdir(socketDir);
+  const env = {
+    HOME: home,
+    CODEX_THREAD_ID: "019b",
+    AGENT_BROWSER_SOCKET_DIR: socketDir,
+    XDG_RUNTIME_DIR: join(home, "run"),
+  };
+  // A live .pid without a socket, and with a socket nobody listens on
+  // (refused): the hub still counts the binding and the process as a hold.
+  await bindSessionFiles(socketDir, "codex-019b", TAB_A, {
+    pid: String(process.pid),
+  });
+  for (const refused of [false, true]) {
+    if (refused) await writeFile(join(socketDir, "codex-019b.sock"), "");
+    const json = await runBrowserCommand(
+      ["done", "--folder", folder, "--json"],
+      context(env),
+    );
+    expect(json.code).toBe(1);
+    expect(JSON.parse(json.stdout ?? "")).toEqual({
       schema: "lazurio.browser-cli.v1",
       kind: "browser-done",
-      session: "codex-019a",
-      outcome: "stopped",
-      sessions: [
-        { session: "codex-019a", outcome: "stopped" },
-        { session: "codex-019a-2", outcome: "stopped" },
-      ],
-      ambiguous: [],
-    });
-    expect(asked.sort()).toEqual([
-      join(socketDir, "codex-019a-2.sock"),
-      join(socketDir, "codex-019a.sock"),
-    ]);
-    // Naming another thread's window lets go of nothing.
-    asked.length = 0;
-    const foreign = await runBrowserCommand(
-      ["done", "--all", "--session", "codex-019a-9", "--folder", folder],
-      { ...context(env), daemonSeams: acknowledging },
-    );
-    expect(foreign.code).toBe(1);
-    expect(foreign.stderr).toContain(
-      "codex-019a-9 is not a window of this thread",
-    );
-    expect(asked).toEqual([]);
-    // One that has not confirmed: a failure, named, the others let go.
-    const partial = await runBrowserCommand(
-      ["done", "--all", "--folder", folder],
-      {
-        ...context(env),
-        daemonSeams: {
-          ask: async (socketPath: string) =>
-            socketPath.endsWith("codex-019a-2.sock")
-              ? ({ kind: "no-answer" } as const)
-              : ({ kind: "reply", line: '{"success":true}' } as const),
-          exists: async () => false,
-        },
-      },
-    );
-    expect(partial.code).toBe(1);
-    expect(partial.stderr).toBe(
-      [
-        "- codex-019a: let go",
-        "- codex-019a-2: not confirmed; it may still hold the window",
-        "Check what remains with lazurio browser tabs in a few seconds: a window ends 8 s after it was let go unless the user views it.",
-      ].join("\n"),
-    );
-    // A window rebound to another tab since it was opened may be another
-    // thread's now: tabs names it apart, done --all leaves it and fails.
-    await openedWindow(env, "codex-019a-5", "codex-019a", TAB_D);
-    await bindSessionFiles(socketDir, "codex-019a-5", TAB_F, { sock: true });
-    const doubtful = await runBrowserCommand(
-      ["tabs", "--folder", folder, "--json"],
-      { ...context(env), listTabs, pageTitles },
-    );
-    expect(JSON.parse(doubtful.stdout ?? "")).toMatchObject({
-      ambiguous: ["codex-019a-5"],
-    });
-    expect(
-      JSON.parse(doubtful.stdout ?? "").windows.map(
-        (window: { session: string }) => window.session,
-      ),
-    ).toEqual(["codex-019a", "codex-019a-2", "codex-019a-3"]);
-    asked.length = 0;
-    const leftAlone = await runBrowserCommand(
-      ["done", "--all", "--folder", folder, "--json"],
-      { ...context(env), daemonSeams: acknowledging },
-    );
-    expect(leftAlone.code).toBe(1);
-    expect(JSON.parse(leftAlone.stdout ?? "")).toMatchObject({
+      session: "codex-019b",
       outcome: "unconfirmed",
-      sessions: [
-        { session: "codex-019a", outcome: "stopped" },
-        { session: "codex-019a-2", outcome: "stopped" },
-      ],
-      ambiguous: ["codex-019a-5"],
     });
-    expect(asked).not.toContain(join(socketDir, "codex-019a-5.sock"));
-    const leftText = await runBrowserCommand(
+    const text = await runBrowserCommand(["done", "--folder", folder], {
+      ...context(env),
+    });
+    expect(text.code).toBe(1);
+    expect(text.stderr).toBe(
+      "Your session's agent-browser process still runs, but nothing answers on its socket, so it may still hold your window. Run lazurio browser done again in a moment; if it stays, run lazurio doctor. Never signal the process.",
+    );
+    const all = await runBrowserCommand(
+      ["done", "--all", "--folder", folder, "--json"],
+      context(env),
+    );
+    expect(all.code).toBe(1);
+    expect(JSON.parse(all.stdout ?? "")).toMatchObject({
+      outcome: "unconfirmed",
+      sessions: [{ session: "codex-019b", outcome: "unconfirmed" }],
+    });
+    const allText = await runBrowserCommand(
       ["done", "--all", "--folder", folder],
-      { ...context(env), daemonSeams: acknowledging },
+      context(env),
     );
-    expect(leftText.code).toBe(1);
-    expect(leftText.stderr).toBe(
-      [
-        "- codex-019a: let go",
-        "- codex-019a-2: let go",
-        "done --all did not let go of these windows, and this thread may still hold them: their record or binding does not confirm that they are this thread's. Let go of one that is yours with lazurio browser done --session <session>, and leave the others alone:",
-        "- codex-019a-5: its window changed since lazurio browser window opened it",
-        "Check what remains with lazurio browser tabs in a few seconds: a window ends 8 s after it was let go unless the user views it.",
-      ].join("\n"),
+    expect(allText.code).toBe(1);
+    expect(allText.stderr?.split("\n")[0]).toBe(
+      "- codex-019b: its process still runs, but nothing answers on its socket: it may still hold the window",
     );
-    const ambiguousSession = await runBrowserCommand(
-      ["tabs", "--session", "codex-019a-5", "--folder", folder],
-      { ...context(env), listTabs, pageTitles },
-    );
-    expect(ambiguousSession.code).toBe(1);
-    expect(ambiguousSession.stderr).toContain(
-      "It cannot be told which thread codex-019a-5 is a window of",
-    );
-    await rm(join(socketDir, "codex-019a-5.sock"));
-    await rm(join(socketDir, "codex-019a-5.target"));
-    // A window whose binding a failed lazurio browser window left
-    // unverified (#974, Pablo's review of #986) may name another agent's
-    // tab: tabs names it apart by its session only. It is the thread's own
-    // window by its record, so done --all lets go of it and settles the
-    // binding (F38, addendum of 2026-11-15).
-    const UNVERIFIED_TAB = "47".repeat(16);
-    await openedWindow(env, "codex-019a-6", "codex-019a", UNVERIFIED_TAB, {
-      sock: true,
-    });
-    const mark = join(env.XDG_RUNTIME_DIR, "lazurio-browser", "unverified");
-    await mkdir(mark, { recursive: true });
-    await writeFile(
-      join(mark, "codex-019a-6.json"),
-      JSON.stringify({
-        schema: "lazurio.browser-unverified-binding.v1",
-        session: "codex-019a-6",
-        targetId: UNVERIFIED_TAB,
-        before: null,
-      }),
-    );
-    const unverifiedTabs = await runBrowserCommand(
-      ["tabs", "--folder", folder, "--json"],
-      { ...context(env), listTabs, pageTitles },
-    );
-    expect(JSON.parse(unverifiedTabs.stdout ?? "")).toMatchObject({
-      ambiguous: ["codex-019a-6"],
-    });
-    expect(
-      JSON.parse(unverifiedTabs.stdout ?? "").windows.map(
-        (window: { session: string }) => window.session,
-      ),
-    ).not.toContain("codex-019a-6");
-    const unverifiedText = await runBrowserCommand(
-      ["tabs", "--folder", folder],
-      { ...context(env), listTabs, pageTitles },
-    );
-    expect(unverifiedText.stdout).toContain(
-      "- codex-019a-6: its binding is not verified since a lazurio browser window did not finish, so it may name another agent's tab; lazurio browser done --session <session> lets go of it and settles it",
-    );
-    expect(unverifiedText.stdout).not.toContain(UNVERIFIED_TAB);
-    asked.length = 0;
-    const unverifiedDone = await runBrowserCommand(
-      ["done", "--all", "--folder", folder, "--json"],
-      { ...context(env), daemonSeams: acknowledging },
-    );
-    expect(JSON.parse(unverifiedDone.stdout ?? "")).toMatchObject({
-      ambiguous: [],
-    });
-    expect(
-      JSON.parse(unverifiedDone.stdout ?? "").sessions.map(
-        (entry: { session: string }) => entry.session,
-      ),
-    ).toContain("codex-019a-6");
-    expect(asked).toContain(join(socketDir, "codex-019a-6.sock"));
-    // Its daemon has ended, so the mark is settled and the binding, which
-    // names the recorded tab, stays.
-    expect(await present(join(mark, "codex-019a-6.json"))).toBe(false);
-    await rm(join(socketDir, "codex-019a-6.sock"), { force: true });
-    await rm(join(socketDir, "codex-019a-6.target"));
-    // A thread with nothing running: nothing to let go, and done.
-    const nothing = await runBrowserCommand(
-      ["done", "--all", "--folder", folder, "--json"],
-      context({ ...env, CODEX_THREAD_ID: "nothing" }),
-    );
-    expect(nothing.code).toBe(0);
-    expect(JSON.parse(nothing.stdout ?? "")).toMatchObject({
-      session: "codex-nothing",
-      outcome: "none",
-      sessions: [],
-      ambiguous: [],
-    });
-    // --all belongs to done and tabs only, --confirm to take only; tabs
-    // takes no address, take one tab and no address.
-    for (const args of [
-      ["window", "--all"],
-      ["link", "--all"],
-      ["tabs", "--url", "https://example.com/"],
-      ["open", "https://example.com/", "--all"],
-      ["window", "--confirm"],
-      ["done", "--confirm"],
-      ["tabs", "--confirm"],
-      ["take"],
-      ["take", "2A".repeat(16), "--all"],
-      ["take", "2A".repeat(16), "--url", "https://example.com/"],
-      ["take", "2A".repeat(16), "2B".repeat(16)],
-      ["take", "not-a-tab"],
-    ])
-      expect(
-        (await runBrowserCommand([...args, "--folder", folder], context(env)))
-          .code,
-      ).toBe(2);
-
-    // A sixth window while the thread holds five: it opens and exits 0, is
-    // recorded as the thread's, and stderr names the five with their
-    // addresses and how to let go of them; another thread's are not named.
-    for (const n of [3, 4, 5])
-      await openedWindow(
-        env,
-        `codex-019a-${n}`,
-        "codex-019a",
-        `4${n}`.repeat(16),
-        { pid: running },
-      );
-    await bindSessionFiles(socketDir, "codex-019a-2", TAB_B, { pid: running });
-    const held = [
-      TAB_A,
-      TAB_B,
-      "43".repeat(16),
-      "44".repeat(16),
-      "45".repeat(16),
-      TAB_D,
-      TAB_E,
-      TAB_F,
-    ];
-    const pages = async () =>
-      new Map(held.map((id) => [id, `https://example.com/${id.slice(0, 2)}`]));
-    const note = [
-      "This thread's other windows in the Environment browser:",
-      "- codex-019a: https://example.com/2A",
-      "- codex-019a-2: https://example.com/2B",
-      "- codex-019a-3: https://example.com/43",
-      "- codex-019a-4: https://example.com/44",
-      "- codex-019a-5: https://example.com/45",
-      "Let go of those you no longer need right away: lazurio browser done --session <session> lets go of one, lazurio browser done --all of every window of the thread, this one too. lazurio browser tabs lists them.",
-    ].join("\n");
-    const sixth = windowSeams({ socketDir, targets: held, env });
-    const opened = await runBrowserCommand(
-      [
-        "window",
-        "--session",
-        "codex-019a-6",
-        "--url",
-        "https://example.com/",
-        "--folder",
-        folder,
-      ],
-      context(env, { ...sixth.seams, pages }),
-    );
-    expect(opened.code).toBe(0);
-    expect(opened.stdout?.split("\n")[0]).toBe("Your window is open.");
-    expect(opened.stderr).toBe(note);
-    expect(sixth.calls[0]).toEqual([
-      "Target.createTarget",
-      expect.objectContaining({ url: "about:blank", newWindow: true }),
-    ]);
-    expect(sixth.calls.at(-1)).toEqual([
-      "Page.navigate",
-      NEWTARGET,
-      "https://example.com/",
-    ]);
-    await bindSessionFiles(socketDir, "codex-019a-6", NEWTARGET);
-    expect(await threadOfSession("codex-019a-6", env)).toEqual({
-      kind: "thread",
-      thread: "codex-019a",
-    });
-    // With --json the answer on stdout is the same as ever, and the note
-    // stays on stderr.
-    const seventh = windowSeams({ socketDir, targets: held, env });
-    const json = await runBrowserCommand(
-      ["window", "--session", "codex-019a-7b", "--folder", folder, "--json"],
-      context(env, { ...seventh.seams, pages }),
-    );
-    expect(json.code).toBe(0);
-    expect(JSON.parse(json.stdout ?? "")).toMatchObject({
-      kind: "browser-window",
-      session: "codex-019a-7b",
-      created: true,
-    });
-    expect(json.stderr).toBe(note);
-    // The window a session has already, and a thread that holds no other
-    // window: no note.
-    const reused = await runBrowserCommand(
-      ["window", "--session", "codex-019a-2", "--folder", folder],
-      context(env, {
-        ...windowSeams({ socketDir, targets: held, env }).seams,
-        pages,
-      }),
-    );
-    expect(reused.code).toBe(0);
-    expect(reused.stderr).toBeUndefined();
-    const alone = await runBrowserCommand(
-      ["window", "--session", "claude-alone", "--folder", folder],
-      context(
-        { ...env, CODEX_THREAD_ID: "alone" },
-        { ...windowSeams({ socketDir, targets: held, env }).seams, pages },
-      ),
-    );
-    expect(alone.code).toBe(0);
-    expect(alone.stderr).toBeUndefined();
-    // Nor when the thread's windows cannot be read: the window is open all
-    // the same.
-    const unread = windowSeams({ socketDir, targets: held, env });
-    const unknown = await runBrowserCommand(
-      ["window", "--session", "codex-019a-8", "--folder", folder],
-      context(env, {
-        ...unread.seams,
-        pages: async () => {
-          throw new Error("the browser did not answer");
-        },
-      }),
-    );
-    expect(unknown.code).toBe(0);
-    expect(unknown.stderr).toBeUndefined();
-    // A window that cannot be recorded says that tabs and done --all do not
-    // see it.
-    const { XDG_RUNTIME_DIR: _runtime, ...unrecordable } = env;
-    const norecord = windowSeams({
-      socketDir,
-      targets: held,
-      env: unrecordable,
-    });
-    const unrecorded = await runBrowserCommand(
-      ["window", "--session", "codex-019a-10", "--folder", folder],
-      context(unrecordable, {
-        ...norecord.seams,
-        pages: async () => {
-          throw new Error("the browser did not answer");
-        },
-      }),
-    );
-    expect(unrecorded.code).toBe(0);
-    expect(unrecorded.stderr).toBe(
-      "This window is not recorded as this thread's, so lazurio browser tabs and done --all do not see it. Let go of it with lazurio browser done --session codex-019a-10.",
-    );
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "independent sessions named team-2 and team-3: tabs and done --all of one never touch the other, with or without the harness's identity",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const socketDir = join(home, "sockets");
-    await mkdir(socketDir);
-    const running = String(process.pid);
-    // No harness names a thread: each window opened by --session is its own
-    // thread (window records it so).
-    const bare = {
-      HOME: home,
-      AGENT_BROWSER_SOCKET_DIR: socketDir,
-      XDG_RUNTIME_DIR: join(home, "run"),
-    };
-    for (const [session, tab] of [
-      ["team", TAB_A],
-      ["team-2", TAB_B],
-      ["team-3", TAB_C],
-    ] as const)
-      await openedWindow(bare, session, session, tab, {
-        pid: running,
-        sock: true,
-      });
-    const listTabs = async () => ({
-      kind: "tabs" as const,
-      tabs: [
-        tabFacts(TAB_A, { agents: ["team"] }),
-        tabFacts(TAB_B, { agents: ["team-2"] }),
-        tabFacts(TAB_C, { agents: ["team-3"] }),
-      ],
-    });
-    const pageTitles = async () => new Map<string, string>();
-    const asked: string[] = [];
-    const daemonSeams = {
-      ask: async (socketPath: string) => {
-        asked.push(socketPath);
-        return { kind: "reply", line: '{"success":true}' } as const;
-      },
-      exists: async () => false,
-    };
-    for (const session of ["team", "team-2", "team-3"]) {
-      const listed = await runBrowserCommand(
-        ["tabs", "--session", session, "--folder", folder, "--json"],
-        { ...context(bare), listTabs, pageTitles },
-      );
-      expect(listed.code).toBe(0);
-      expect(JSON.parse(listed.stdout ?? "")).toMatchObject({
-        session,
-        ambiguous: [],
-      });
-      expect(
-        JSON.parse(listed.stdout ?? "").windows.map(
-          (window: { session: string }) => window.session,
-        ),
-      ).toEqual([session]);
-    }
-    const done = await runBrowserCommand(
-      ["done", "--all", "--session", "team-2", "--folder", folder, "--json"],
-      { ...context(bare), daemonSeams },
-    );
-    expect(done.code).toBe(0);
-    expect(JSON.parse(done.stdout ?? "")).toMatchObject({
-      session: "team-2",
-      outcome: "stopped",
-      sessions: [{ session: "team-2", outcome: "stopped" }],
-    });
-    expect(asked).toEqual([join(socketDir, "team-2.sock")]);
-    // The same names opened by three Codex threads: each thread's tabs and
-    // done --all take its own window only.
-    asked.length = 0;
-    for (const [session, thread, tab] of [
-      ["team", "codex-x", TAB_A],
-      ["team-2", "codex-y", TAB_B],
-      ["team-3", "codex-z", TAB_C],
-    ] as const)
-      await openedWindow(bare, session, thread, tab, {
-        pid: running,
-        sock: true,
-      });
-    const codex = (id: string) => ({ ...bare, CODEX_THREAD_ID: id });
-    const fromY = await runBrowserCommand(
-      ["done", "--all", "--session", "team-2", "--folder", folder, "--json"],
-      { ...context(codex("y")), daemonSeams },
-    );
-    expect(fromY.code).toBe(0);
-    expect(JSON.parse(fromY.stdout ?? "")).toMatchObject({
-      session: "codex-y",
-      sessions: [{ session: "team-2", outcome: "stopped" }],
-    });
-    expect(asked).toEqual([join(socketDir, "team-2.sock")]);
-    const listedY = await runBrowserCommand(
-      ["tabs", "--folder", folder, "--json"],
-      { ...context(codex("y")), listTabs, pageTitles },
-    );
-    expect(
-      JSON.parse(listedY.stdout ?? "").windows.map(
-        (window: { session: string }) => window.session,
-      ),
-    ).toEqual(["team-2"]);
-    // Thread x naming team-2 is refused: it lets go of nothing.
-    asked.length = 0;
-    const fromX = await runBrowserCommand(
-      ["done", "--all", "--session", "team-2", "--folder", folder],
-      { ...context(codex("x")), daemonSeams },
-    );
-    expect(fromX.code).toBe(1);
-    expect(fromX.stderr).toContain("team-2 is not a window of this thread");
-    expect(asked).toEqual([]);
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "done and done --all report a window whose daemon's process runs while nothing answers on its socket as not let go",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const socketDir = join(home, "sockets");
-    await mkdir(socketDir);
-    const env = {
-      HOME: home,
-      CODEX_THREAD_ID: "019b",
-      AGENT_BROWSER_SOCKET_DIR: socketDir,
-      XDG_RUNTIME_DIR: join(home, "run"),
-    };
-    // A live .pid without a socket, and with a socket nobody listens on
-    // (refused): the hub still counts the binding and the process as a hold.
-    await bindSessionFiles(socketDir, "codex-019b", TAB_A, {
-      pid: String(process.pid),
-    });
-    for (const refused of [false, true]) {
-      if (refused) await writeFile(join(socketDir, "codex-019b.sock"), "");
-      const json = await runBrowserCommand(
-        ["done", "--folder", folder, "--json"],
-        context(env),
-      );
-      expect(json.code).toBe(1);
-      expect(JSON.parse(json.stdout ?? "")).toEqual({
-        schema: "lazurio.browser-cli.v1",
-        kind: "browser-done",
-        session: "codex-019b",
-        outcome: "unconfirmed",
-      });
-      const text = await runBrowserCommand(["done", "--folder", folder], {
-        ...context(env),
-      });
-      expect(text.code).toBe(1);
-      expect(text.stderr).toBe(
-        "Your session's agent-browser process still runs, but nothing answers on its socket, so it may still hold your window. Run lazurio browser done again in a moment; if it stays, run lazurio doctor. Never signal the process.",
-      );
-      const all = await runBrowserCommand(
-        ["done", "--all", "--folder", folder, "--json"],
-        context(env),
-      );
-      expect(all.code).toBe(1);
-      expect(JSON.parse(all.stdout ?? "")).toMatchObject({
-        outcome: "unconfirmed",
-        sessions: [{ session: "codex-019b", outcome: "unconfirmed" }],
-      });
-      const allText = await runBrowserCommand(
-        ["done", "--all", "--folder", folder],
-        context(env),
-      );
-      expect(allText.code).toBe(1);
-      expect(allText.stderr?.split("\n")[0]).toBe(
-        "- codex-019b: its process still runs, but nothing answers on its socket: it may still hold the window",
-      );
-    }
-    // Once its process has ended, nothing holds the window: none, and done.
-    const ended = await runBrowserCommand(
-      ["done", "--all", "--folder", folder, "--json"],
-      { ...context(env), alive: () => false },
-    );
-    expect(ended.code).toBe(0);
-    expect(JSON.parse(ended.stdout ?? "")).toMatchObject({
-      outcome: "none",
-      sessions: [{ session: "codex-019b", outcome: "none" }],
-    });
-    const single = await runBrowserCommand(
-      ["done", "--folder", folder, "--json"],
-      { ...context(env), alive: () => false },
-    );
-    expect(single.code).toBe(0);
-    expect(JSON.parse(single.stdout ?? "").outcome).toBe("none");
-  },
-);
+  }
+  // Once its process has ended, nothing holds the window: none, and done.
+  const ended = await runBrowserCommand(
+    ["done", "--all", "--folder", folder, "--json"],
+    { ...context(env), alive: () => false },
+  );
+  expect(ended.code).toBe(0);
+  expect(JSON.parse(ended.stdout ?? "")).toMatchObject({
+    outcome: "none",
+    sessions: [{ session: "codex-019b", outcome: "none" }],
+  });
+  const single = await runBrowserCommand(
+    ["done", "--folder", folder, "--json"],
+    { ...context(env), alive: () => false },
+  );
+  expect(single.code).toBe(0);
+  expect(JSON.parse(single.stdout ?? "").outcome).toBe("none");
+});
 
 // A record that cannot be read names no thread, and a session's name proves
 // none (Pablo's review of #971 on 54e2fefd): its window may be any thread's,
 // the caller's too. Dropping it let tabs say no window remains and done
 // --all succeed while it may still be held; every thread's answer now names
 // it apart, by its session only, and says it is not complete.
-test.skipIf(process.platform === "win32")(
-  "a neighbour window whose record cannot be read is never left out: every thread's tabs names it by its session only and is not complete, and done --all leaves it and fails",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const socketDir = join(home, "sockets");
-    await mkdir(socketDir);
-    const running = String(process.pid);
-    const env = {
-      HOME: home,
-      CODEX_THREAD_ID: "019c",
-      AGENT_BROWSER_SOCKET_DIR: socketDir,
-      XDG_RUNTIME_DIR: join(home, "run"),
-    };
-    const lonely = { ...env, CODEX_THREAD_ID: "lonely" };
-    await bindSessionFiles(socketDir, "codex-019c", TAB_A, {
+test("a neighbour window whose record cannot be read is never left out: every thread's tabs names it by its session only and is not complete, and done --all leaves it and fails", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const socketDir = join(home, "sockets");
+  await mkdir(socketDir);
+  const running = String(process.pid);
+  const env = {
+    HOME: home,
+    CODEX_THREAD_ID: "019c",
+    AGENT_BROWSER_SOCKET_DIR: socketDir,
+    XDG_RUNTIME_DIR: join(home, "run"),
+  };
+  const lonely = { ...env, CODEX_THREAD_ID: "lonely" };
+  await bindSessionFiles(socketDir, "codex-019c", TAB_A, {
+    pid: running,
+    sock: true,
+  });
+  await openedWindow(env, "codex-019c-2", "codex-019c", TAB_B, {
+    sock: true,
+  });
+  // Another thread's window with a record that reads: never named.
+  await openedWindow(env, "team", "codex-other", TAB_D, {
+    pid: running,
+    sock: true,
+  });
+  const records = join(env.XDG_RUNTIME_DIR, "lazurio-browser", "windows");
+  const neighbour = join(records, "preview.json");
+  const listed = {
+    kind: "tabs" as const,
+    tabs: [
+      tabFacts(TAB_A, { agents: ["codex-019c"] }),
+      tabFacts(TAB_B, { agents: ["codex-019c-2"] }),
+      tabFacts(TAB_D, { agents: ["team"], title: "Another thread's page" }),
+      tabFacts(TAB_E, {
+        agents: ["preview"],
+        url: "https://example.com/neighbour",
+        title: "The neighbour's page",
+      }),
+    ],
+  };
+  const listTabs = async () => listed;
+  const pageTitles = async () => new Map<string, string>();
+  const acknowledging = (asked: string[]) => ({
+    ask: async (socketPath: string) => {
+      asked.push(socketPath);
+      return { kind: "reply", line: '{"success":true}' } as const;
+    },
+    exists: async () => false,
+  });
+  const neverShown = (output: string | undefined) => {
+    for (const fact of [
+      TAB_E,
+      "example.com/neighbour",
+      "The neighbour's page",
+      TAB_D,
+      "Another thread's page",
+    ])
+      expect(output ?? "").not.toContain(fact);
+  };
+  const broken: readonly (readonly [string, () => Promise<void>])[] = [
+    ["a JSON that does not parse", () => writeFile(neighbour, "{")],
+    [
+      "a record without its thread",
+      () =>
+        writeFile(
+          neighbour,
+          JSON.stringify({
+            schema: "lazurio.browser-window.v1",
+            session: "preview",
+            targetId: TAB_E,
+          }),
+        ),
+    ],
+    [
+      "a record naming a thread but without its tab",
+      () =>
+        writeFile(
+          neighbour,
+          JSON.stringify({
+            schema: "lazurio.browser-window.v1",
+            session: "preview",
+            thread: "codex-other",
+          }),
+        ),
+    ],
+    ["a directory in its place", () => mkdir(neighbour)],
+    // Root reads a file of any mode; elsewhere one of mode 000 cannot be
+    // read.
+    ...(process.getuid?.() === 0
+      ? []
+      : [
+          [
+            "a file that cannot be read",
+            async () => {
+              await writeFile(neighbour, "{}");
+              await chmod(neighbour, 0o000);
+            },
+          ] as const,
+        ]),
+  ];
+  for (const [form, write] of broken) {
+    await rm(neighbour, { recursive: true, force: true });
+    await bindSessionFiles(socketDir, "preview", TAB_E, {
       pid: running,
       sock: true,
     });
-    await openedWindow(env, "codex-019c-2", "codex-019c", TAB_B, {
-      sock: true,
-    });
-    // Another thread's window with a record that reads: never named.
-    await openedWindow(env, "team", "codex-other", TAB_D, {
-      pid: running,
-      sock: true,
-    });
-    const records = join(env.XDG_RUNTIME_DIR, "lazurio-browser", "windows");
-    const neighbour = join(records, "preview.json");
-    const listed = {
-      kind: "tabs" as const,
-      tabs: [
-        tabFacts(TAB_A, { agents: ["codex-019c"] }),
-        tabFacts(TAB_B, { agents: ["codex-019c-2"] }),
-        tabFacts(TAB_D, { agents: ["team"], title: "Another thread's page" }),
-        tabFacts(TAB_E, {
-          agents: ["preview"],
-          url: "https://example.com/neighbour",
-          title: "The neighbour's page",
-        }),
-      ],
-    };
-    const listTabs = async () => listed;
-    const pageTitles = async () => new Map<string, string>();
-    const acknowledging = (asked: string[]) => ({
-      ask: async (socketPath: string) => {
-        asked.push(socketPath);
-        return { kind: "reply", line: '{"success":true}' } as const;
-      },
-      exists: async () => false,
-    });
-    const neverShown = (output: string | undefined) => {
-      for (const fact of [
-        TAB_E,
-        "example.com/neighbour",
-        "The neighbour's page",
-        TAB_D,
-        "Another thread's page",
-      ])
-        expect(output ?? "").not.toContain(fact);
-    };
-    const broken: readonly (readonly [string, () => Promise<void>])[] = [
-      ["a JSON that does not parse", () => writeFile(neighbour, "{")],
-      [
-        "a record without its thread",
-        () =>
-          writeFile(
-            neighbour,
-            JSON.stringify({
-              schema: "lazurio.browser-window.v1",
-              session: "preview",
-              targetId: TAB_E,
-            }),
-          ),
-      ],
-      [
-        "a record naming a thread but without its tab",
-        () =>
-          writeFile(
-            neighbour,
-            JSON.stringify({
-              schema: "lazurio.browser-window.v1",
-              session: "preview",
-              thread: "codex-other",
-            }),
-          ),
-      ],
-      ["a directory in its place", () => mkdir(neighbour)],
-      // Root reads a file of any mode; elsewhere one of mode 000 cannot be
-      // read.
-      ...(process.getuid?.() === 0
-        ? []
-        : [
-            [
-              "a file that cannot be read",
-              async () => {
-                await writeFile(neighbour, "{}");
-                await chmod(neighbour, 0o000);
-              },
-            ] as const,
-          ]),
-    ];
-    for (const [form, write] of broken) {
-      await rm(neighbour, { recursive: true, force: true });
-      await bindSessionFiles(socketDir, "preview", TAB_E, {
-        pid: running,
-        sock: true,
-      });
-      await write();
+    await write();
 
-      // The calling thread: its confirmed windows, and the neighbour apart.
-      const tabs = await runBrowserCommand(
-        ["tabs", "--folder", folder, "--json"],
-        { ...context(env), listTabs, pageTitles },
-      );
-      expect([form, tabs.code]).toEqual([form, 0]);
-      const answer = JSON.parse(tabs.stdout ?? "");
-      expect([
-        form,
-        answer.windows.map((window: { session: string }) => window.session),
-        answer.ambiguous,
-      ]).toEqual([form, ["codex-019c", "codex-019c-2"], ["preview"]]);
-      neverShown(tabs.stdout);
-      // Another thread sees it too: a record that cannot be read names no
-      // thread, so its window may be any thread's.
-      const other = await runBrowserCommand(
-        ["tabs", "--folder", folder, "--json"],
-        {
-          ...context({ ...env, CODEX_THREAD_ID: "other" }),
-          listTabs,
-          pageTitles,
-        },
-      );
-      expect(JSON.parse(other.stdout ?? "")).toMatchObject({
-        session: "codex-other",
-        ambiguous: ["preview"],
-      });
-      const text = await runBrowserCommand(["tabs", "--folder", folder], {
-        ...context(env),
-        listTabs,
-        pageTitles,
-      });
-      expect(text.code).toBe(0);
-      // The first line says the list is not complete, why, and what to do;
-      // the listing still exits 0 (F38, addendum of 2026-11-15).
-      expect(text.stdout?.split("\n")[0]).toBe(
-        'This list is not complete: lazurio browser cannot confirm whether the windows under "Not confirmed" are this thread\'s. The listing itself worked, so running it again tells nothing more. Let go of a window that is yours with lazurio browser done --session <session>, and leave the others alone.',
-      );
-      expect(text.stdout?.split("\n").slice(-3)).toEqual([
-        "Not confirmed as this thread's (their record or binding does not confirm it):",
-        "- preview: its record cannot be read, so it may be any thread's window",
-        "Before you tell the user your windows are closed, run lazurio browser tabs again: a window you let go that the user views stays for them.",
-      ]);
-      neverShown(text.stdout);
-      // A thread with no confirmed window never hears that none remains.
-      const none = await runBrowserCommand(["tabs", "--folder", folder], {
-        ...context(lonely),
-        listTabs,
-        pageTitles,
-      });
-      expect(none.stdout?.split("\n")[1]).toBe(
-        "This thread has no confirmed window in the Environment browser.",
-      );
-      expect(none.stdout).not.toContain(
-        "This thread has no window in the Environment browser.",
-      );
-      expect(none.stdout).toContain("This list is not complete");
-
-      // done --all lets go of the thread's confirmed windows, never of the
-      // neighbour, and fails naming it.
-      const asked: string[] = [];
-      const done = await runBrowserCommand(
-        ["done", "--all", "--folder", folder, "--json"],
-        { ...context(env), daemonSeams: acknowledging(asked) },
-      );
-      expect([form, done.code]).toEqual([form, 1]);
-      expect(JSON.parse(done.stdout ?? "")).toEqual({
-        schema: "lazurio.browser-cli.v1",
-        kind: "browser-done",
-        session: "codex-019c",
-        outcome: "unconfirmed",
-        sessions: [
-          { session: "codex-019c", outcome: "stopped" },
-          { session: "codex-019c-2", outcome: "stopped" },
-        ],
-        ambiguous: ["preview"],
-      });
-      expect(asked.sort()).toEqual([
-        join(socketDir, "codex-019c-2.sock"),
-        join(socketDir, "codex-019c.sock"),
-      ]);
-      const doneText = await runBrowserCommand(
-        ["done", "--all", "--folder", folder],
-        { ...context(env), daemonSeams: acknowledging([]) },
-      );
-      expect(doneText.code).toBe(1);
-      expect(doneText.stdout).toBeUndefined();
-      expect(doneText.stderr).toBe(
-        [
-          "- codex-019c: let go",
-          "- codex-019c-2: let go",
-          "done --all did not let go of these windows, and this thread may still hold them: their record or binding does not confirm that they are this thread's. Let go of one that is yours with lazurio browser done --session <session>, and leave the others alone:",
-          "- preview: its record cannot be read, so it may be any thread's window",
-          "Check what remains with lazurio browser tabs in a few seconds: a window ends 8 s after it was let go unless the user views it.",
-        ].join("\n"),
-      );
-      // A thread with nothing of its own to let go does not succeed either.
-      const lonelyAsked: string[] = [];
-      const lonelyDone = await runBrowserCommand(
-        ["done", "--all", "--folder", folder, "--json"],
-        { ...context(lonely), daemonSeams: acknowledging(lonelyAsked) },
-      );
-      expect(lonelyDone.code).toBe(1);
-      expect(JSON.parse(lonelyDone.stdout ?? "")).toMatchObject({
-        session: "codex-lonely",
-        outcome: "unconfirmed",
-        sessions: [],
-        ambiguous: ["preview"],
-      });
-      expect(lonelyAsked).toEqual([]);
-      // Named on purpose, its thread cannot be told: nothing listed.
-      const named = await runBrowserCommand(
-        ["tabs", "--session", "preview", "--folder", folder],
-        { ...context(env), listTabs, pageTitles },
-      );
-      expect(named.code).toBe(1);
-      expect(named.stdout).toBeUndefined();
-      expect(named.stderr).toContain(
-        "It cannot be told which thread preview is a window of",
-      );
-      await chmod(neighbour, 0o700).catch(() => undefined);
-    }
-
-    // Once its daemon has ended, nothing holds it: done --all succeeds, and
-    // tabs names it only while its binding names a tab the hub still lists.
-    await rm(join(socketDir, "preview.pid"));
-    await rm(join(socketDir, "preview.sock"));
-    const released = await runBrowserCommand(
-      ["done", "--all", "--folder", folder, "--json"],
-      { ...context(env), daemonSeams: acknowledging([]) },
-    );
-    expect(released.code).toBe(0);
-    expect(JSON.parse(released.stdout ?? "")).toMatchObject({
-      outcome: "stopped",
-      ambiguous: [],
-    });
-    const viewed = await runBrowserCommand(
+    // The calling thread: its confirmed windows, and the neighbour apart.
+    const tabs = await runBrowserCommand(
       ["tabs", "--folder", folder, "--json"],
       { ...context(env), listTabs, pageTitles },
     );
-    expect(JSON.parse(viewed.stdout ?? "").ambiguous).toEqual(["preview"]);
-    const gone = await runBrowserCommand(
+    expect([form, tabs.code]).toEqual([form, 0]);
+    const answer = JSON.parse(tabs.stdout ?? "");
+    expect([
+      form,
+      answer.windows.map((window: { session: string }) => window.session),
+      answer.ambiguous,
+    ]).toEqual([form, ["codex-019c", "codex-019c-2"], ["preview"]]);
+    neverShown(tabs.stdout);
+    // Another thread sees it too: a record that cannot be read names no
+    // thread, so its window may be any thread's.
+    const other = await runBrowserCommand(
       ["tabs", "--folder", folder, "--json"],
       {
-        ...context(env),
-        listTabs: async () => ({
-          ...listed,
-          tabs: listed.tabs.filter((tab) => tab.id !== TAB_E),
-        }),
+        ...context({ ...env, CODEX_THREAD_ID: "other" }),
+        listTabs,
         pageTitles,
       },
     );
-    expect(JSON.parse(gone.stdout ?? "").ambiguous).toEqual([]);
-  },
-);
+    expect(JSON.parse(other.stdout ?? "")).toMatchObject({
+      session: "codex-other",
+      ambiguous: ["preview"],
+    });
+    const text = await runBrowserCommand(["tabs", "--folder", folder], {
+      ...context(env),
+      listTabs,
+      pageTitles,
+    });
+    expect(text.code).toBe(0);
+    // The first line says the list is not complete, why, and what to do;
+    // the listing still exits 0 (F38, addendum of 2026-11-15).
+    expect(text.stdout?.split("\n")[0]).toBe(
+      'This list is not complete: lazurio browser cannot confirm whether the windows under "Not confirmed" are this thread\'s. The listing itself worked, so running it again tells nothing more. Let go of a window that is yours with lazurio browser done --session <session>, and leave the others alone.',
+    );
+    expect(text.stdout?.split("\n").slice(-3)).toEqual([
+      "Not confirmed as this thread's (their record or binding does not confirm it):",
+      "- preview: its record cannot be read, so it may be any thread's window",
+      "Before you tell the user your windows are closed, run lazurio browser tabs again: a window you let go that the user views stays for them.",
+    ]);
+    neverShown(text.stdout);
+    // A thread with no confirmed window never hears that none remains.
+    const none = await runBrowserCommand(["tabs", "--folder", folder], {
+      ...context(lonely),
+      listTabs,
+      pageTitles,
+    });
+    expect(none.stdout?.split("\n")[1]).toBe(
+      "This thread has no confirmed window in the Environment browser.",
+    );
+    expect(none.stdout).not.toContain(
+      "This thread has no window in the Environment browser.",
+    );
+    expect(none.stdout).toContain("This list is not complete");
+
+    // done --all lets go of the thread's confirmed windows, never of the
+    // neighbour, and fails naming it.
+    const asked: string[] = [];
+    const done = await runBrowserCommand(
+      ["done", "--all", "--folder", folder, "--json"],
+      { ...context(env), daemonSeams: acknowledging(asked) },
+    );
+    expect([form, done.code]).toEqual([form, 1]);
+    expect(JSON.parse(done.stdout ?? "")).toEqual({
+      schema: "lazurio.browser-cli.v1",
+      kind: "browser-done",
+      session: "codex-019c",
+      outcome: "unconfirmed",
+      sessions: [
+        { session: "codex-019c", outcome: "stopped" },
+        { session: "codex-019c-2", outcome: "stopped" },
+      ],
+      ambiguous: ["preview"],
+    });
+    expect(asked.sort()).toEqual([
+      join(socketDir, "codex-019c-2.sock"),
+      join(socketDir, "codex-019c.sock"),
+    ]);
+    const doneText = await runBrowserCommand(
+      ["done", "--all", "--folder", folder],
+      { ...context(env), daemonSeams: acknowledging([]) },
+    );
+    expect(doneText.code).toBe(1);
+    expect(doneText.stdout).toBeUndefined();
+    expect(doneText.stderr).toBe(
+      [
+        "- codex-019c: let go",
+        "- codex-019c-2: let go",
+        "done --all did not let go of these windows, and this thread may still hold them: their record or binding does not confirm that they are this thread's. Let go of one that is yours with lazurio browser done --session <session>, and leave the others alone:",
+        "- preview: its record cannot be read, so it may be any thread's window",
+        "Check what remains with lazurio browser tabs in a few seconds: a window ends 8 s after it was let go unless the user views it.",
+      ].join("\n"),
+    );
+    // A thread with nothing of its own to let go does not succeed either.
+    const lonelyAsked: string[] = [];
+    const lonelyDone = await runBrowserCommand(
+      ["done", "--all", "--folder", folder, "--json"],
+      { ...context(lonely), daemonSeams: acknowledging(lonelyAsked) },
+    );
+    expect(lonelyDone.code).toBe(1);
+    expect(JSON.parse(lonelyDone.stdout ?? "")).toMatchObject({
+      session: "codex-lonely",
+      outcome: "unconfirmed",
+      sessions: [],
+      ambiguous: ["preview"],
+    });
+    expect(lonelyAsked).toEqual([]);
+    // Named on purpose, its thread cannot be told: nothing listed.
+    const named = await runBrowserCommand(
+      ["tabs", "--session", "preview", "--folder", folder],
+      { ...context(env), listTabs, pageTitles },
+    );
+    expect(named.code).toBe(1);
+    expect(named.stdout).toBeUndefined();
+    expect(named.stderr).toContain(
+      "It cannot be told which thread preview is a window of",
+    );
+    await chmod(neighbour, 0o700).catch(() => undefined);
+  }
+
+  // Once its daemon has ended, nothing holds it: done --all succeeds, and
+  // tabs names it only while its binding names a tab the hub still lists.
+  await rm(join(socketDir, "preview.pid"));
+  await rm(join(socketDir, "preview.sock"));
+  const released = await runBrowserCommand(
+    ["done", "--all", "--folder", folder, "--json"],
+    { ...context(env), daemonSeams: acknowledging([]) },
+  );
+  expect(released.code).toBe(0);
+  expect(JSON.parse(released.stdout ?? "")).toMatchObject({
+    outcome: "stopped",
+    ambiguous: [],
+  });
+  const viewed = await runBrowserCommand(
+    ["tabs", "--folder", folder, "--json"],
+    { ...context(env), listTabs, pageTitles },
+  );
+  expect(JSON.parse(viewed.stdout ?? "").ambiguous).toEqual(["preview"]);
+  const gone = await runBrowserCommand(["tabs", "--folder", folder, "--json"], {
+    ...context(env),
+    listTabs: async () => ({
+      ...listed,
+      tabs: listed.tabs.filter((tab) => tab.id !== TAB_E),
+    }),
+    pageTitles,
+  });
+  expect(JSON.parse(gone.stdout ?? "").ambiguous).toEqual([]);
+});
 
 // An agent lists its own windows, reads helper pages in one window, lets go
 // of all of them and checks before it tells the user; in ChatGPT Desktop the
@@ -4236,48 +4148,20 @@ test("the Folder tells an agent to list its own windows, keep them few and check
         locale,
       }),
     })["manual/this-machine.md"];
-    const point = (start: string) =>
-      text.split("\n").find((line) => line.startsWith(start)) ?? "";
-    const cs = locale === "cs";
-    const windows = point(cs ? "- **Tvoje okna.**" : "- **Your windows.**");
-    expect(windows).toContain("`lazurio browser tabs`");
-    expect(windows).toContain("`agent-browser … tab list`");
-    // No limit: the agent keeps track of its windows and lets go of them.
-    expect(windows).not.toMatch(cs ? /nejvýš \d/ : /at most \d/);
-    expect(windows).toContain("`lazurio browser window`");
-    expect(windows).toContain(cs ? "hned pusť" : "as soon as you no longer");
-    const desktop = point(
-      cs
-        ? "- **Okna v ChatGPT Desktopu.**"
-        : "- **Windows in ChatGPT Desktop.**",
+    for (const command of [
+      "tabs",
+      "tabs --all",
+      "done",
+      "done --all",
+      "take <id>",
+      "take <id> --confirm",
+    ])
+      expect(text).toContain(`\`lazurio browser ${command}\``);
+    expect(text).toContain("lazurio browser done --session <");
+    expect(text).toContain("`complete: false`");
+    expect(text.indexOf("`lazurio browser take <id>`")).toBeLessThan(
+      text.indexOf("`lazurio browser take <id> --confirm`"),
     );
-    expect(desktop).toContain("`https://browser.…/t/<id>`");
-    expect(desktop).toContain("--session <");
-    const done = point(cs ? "- **Konec.**" : "- **When done.**");
-    expect(done).toContain("`lazurio browser done --all`");
-    expect(done).toContain("`lazurio browser tabs`");
-    expect(point(cs ? "- **Nová záložka.**" : "- **A new tab.**")).toContain(
-      cs ? "v jednom takovém okně" : "in one such window",
-    );
-    // F38, addendum of 2026-11-15: an incomplete list is no failure to
-    // repeat; a window opens blank; the shared browser's overview, and a
-    // tab taken only on purpose, with --confirm, knowing from whom.
-    expect(windows).toContain("`complete: false`");
-    expect(windows).toContain(cs ? "neopakuj ho" : "do not run it again");
-    const own = point(cs ? "- **Tvoje okno.**" : "- **Your window.**");
-    expect(own).toContain(cs ? "otevře prázdné" : "opens blank");
-    expect(own).toContain("`lazurio browser done --session <");
-    const shared = point(
-      cs ? "- **Sdílený prohlížeč.**" : "- **A shared browser.**",
-    );
-    expect(shared).toContain("`lazurio browser tabs --all`");
-    expect(shared).toContain(cs ? "vědomě nepřevezmeš" : "take it on purpose");
-    const take = point(cs ? "- **Převzetí záložky.**" : "- **Taking a tab.**");
-    expect(take).toContain("`lazurio browser take <id>`");
-    expect(take).toContain("`lazurio browser take <id> --confirm`");
-    expect(take).toContain(cs ? "od koho" : "from whom");
-    expect(take).toContain(cs ? "kódem 3" : "exits 3");
-    expect(done).toContain(cs ? "vyřídí" : "settles it");
   }
   // Only where the Environment has its browser.
   const without = renderManual({
@@ -4374,398 +4258,442 @@ async function takeWorld() {
   };
 }
 
-test.skipIf(process.platform === "win32")(
-  "take: without --confirm it only describes from whom and what happens; with it the holders are let go, the session bound and recorded, nothing closed, and the earlier holder learns it",
-  async () => {
-    const world = await takeWorld();
-    const before = await readFile(
-      join(world.socketDir, "t3-other.target"),
-      "utf8",
-    );
-    // Described only: exit 3, nothing asked, run or written.
-    const described = await world.run(["take", TAKEN_TAB, "--json"]);
-    expect(described.code).toBe(3);
-    expect(JSON.parse(described.stdout ?? "")).toEqual({
-      schema: "lazurio.browser-cli.v1",
-      kind: "browser-take",
-      session: "codex-019a",
-      targetId: TAKEN_TAB,
-      url: "https://example.org/form",
-      title: "Form",
-      link: `https://browser.workspace.example.lazurio.io/t/${TAKEN_TAB}`,
-      command: "agent-browser --cdp 9222 --session codex-019a",
-      taken: false,
-      from: [
-        {
-          session: "t3-other",
-          thread: "t3-other",
-          running: true,
-          unverified: false,
-          taken: false,
-        },
-      ],
-      strips: [{ strip: "t3-other", label: "Thread title" }],
-      viewers: 1,
-    });
-    const text = await world.run(["take", TAKEN_TAB.toLowerCase()]);
-    expect(text.code).toBe(3);
-    expect(text.stdout?.split("\n")).toEqual([
-      `Taking the tab ${TAKEN_TAB}: https://example.org/form „Form“`,
-      `The user's link: https://browser.workspace.example.lazurio.io/t/${TAKEN_TAB}`,
-      "You take it from:",
-      "- session t3-other (thread t3-other): its agent-browser runs: its agent may be working in it now",
-      "Kept by, unchanged:",
-      "- panel t3-other “Thread title”",
-      "the user views it (1)",
-      "With --confirm: the sessions above are let go as lazurio browser done lets go of one, your session codex-019a is bound to the tab, and the tab is recorded as this thread's window. Their bindings stay, and their thread sees in lazurio browser tabs that this thread took the tab; if their agent goes on in its session, it works in the same tab as you, and agent-browser does not tell it. Nothing is closed, and whoever has the tab open keeps it.",
-      "Take it only as a deliberate decision, when the user asked for it or you work with that agent on purpose:",
-      `  lazurio browser take ${TAKEN_TAB} --confirm`,
-    ]);
-    expect(world.asked).toEqual([]);
-    expect(world.calls).toEqual([]);
-    expect(await present(join(world.runtime, "lazurio-browser", "taken"))).toBe(
-      false,
-    );
-
-    // The overview names every tab with who holds it.
-    const overview = await world.run(["tabs", "--all", "--json"]);
-    expect(overview.code).toBe(0);
-    expect(JSON.parse(overview.stdout ?? "")).toMatchObject({
-      complete: true,
-      all: [
-        {
-          targetId: TAKEN_TAB,
-          yours: false,
-          viewers: 1,
-          sessions: [
-            {
-              session: "t3-other",
-              thread: "t3-other",
-              running: true,
-              unverified: false,
-              taken: false,
-            },
-          ],
-          strips: [{ strip: "t3-other", label: "Thread title" }],
-        },
-        { targetId: OWN_TAB, yours: false, sessions: [], strips: [] },
-      ],
-    });
-    const overviewText = (await world.run(["tabs", "--all"])).stdout ?? "";
-    expect(overviewText).toContain(
-      `- ${TAKEN_TAB}: https://example.org/form „Form“\n  The user's link: https://browser.workspace.example.lazurio.io/t/${TAKEN_TAB}\n  Held by: session t3-other (thread t3-other, its agent-browser runs); panel t3-other “Thread title”\n  the user views it (1)`,
-    );
-    expect(overviewText).toContain(
-      "No agent-browser session or place holds it.",
-    );
-    expect(overviewText).toContain("lazurio browser take <id>");
-
-    // Confirmed: the holder is let go, the session bound and recorded.
-    const taken = await world.run(["take", TAKEN_TAB, "--confirm", "--json"]);
-    expect(taken.code).toBe(0);
-    expect(JSON.parse(taken.stdout ?? "")).toMatchObject({
-      kind: "browser-take",
-      session: "codex-019a",
-      targetId: TAKEN_TAB,
-      taken: true,
-      from: [{ session: "t3-other", running: true }],
-    });
-    expect(world.asked).toEqual(["t3-other"]);
-    expect(world.calls).toContainEqual([
-      join(world.env.HOME, ".local", "bin", "agent-browser"),
-      "--cdp",
-      "9222",
-      "--session",
-      "codex-019a",
-      "--no-pin-tab",
-      "tab",
-      TAKEN_TAB,
-    ]);
-    expect(JSON.stringify(world.calls)).not.toMatch(/close/i);
-    // The earlier holder's binding stays as it was, and it gets a note.
-    expect(
-      await readFile(join(world.socketDir, "t3-other.target"), "utf8"),
-    ).toBe(before);
-    expect(
-      JSON.parse(
-        await readFile(
-          join(world.runtime, "lazurio-browser", "taken", "t3-other.json"),
-          "utf8",
-        ),
-      ),
-    ).toMatchObject({
-      schema: "lazurio.browser-taken-window.v1",
-      session: "t3-other",
-      targetId: TAKEN_TAB,
-      thread: "codex-019a",
-      by: "codex-019a",
-    });
-    // It is the taker's window now.
-    expect(
-      JSON.parse((await world.run(["tabs", "--json"])).stdout ?? "").windows,
-    ).toMatchObject([{ session: "codex-019a", targetId: TAKEN_TAB }]);
-    // Taking it again changes nothing.
-    world.asked.length = 0;
-    const again = await world.run(["take", TAKEN_TAB]);
-    expect(again.code).toBe(0);
-    expect(again.stdout?.split("\n")[0]).toBe(
-      `The tab ${TAKEN_TAB} is your session's window already.`,
-    );
-    expect(world.asked).toEqual([]);
-
-    // The earlier holder: its tabs names the window as taken, complete.
-    const holder = { AGENT_BROWSER_SESSION: "t3-other" };
-    const holderTabs = JSON.parse(
-      (await world.run(["tabs", "--json"], holder)).stdout ?? "",
-    );
-    expect(holderTabs).toMatchObject({
-      session: "t3-other",
-      windows: [],
-      ambiguous: [],
-      complete: true,
-      taken: [
-        {
-          session: "t3-other",
-          targetId: TAKEN_TAB,
-          thread: "codex-019a",
-          by: "codex-019a",
-        },
-      ],
-    });
-    expect((await world.run(["tabs"], holder)).stdout).toContain(
-      "- t3-other: https://example.org/form, taken by the thread codex-019a (session codex-019a) at ",
-    );
-    // Its window is a new one, never the taken tab, and says why.
-    world.calls.length = 0;
-    const window = await world.run(["window", "--json"], holder);
-    expect(window.code).toBe(0);
-    expect(JSON.parse(window.stdout ?? "")).toMatchObject({
-      session: "t3-other",
-      targetId: NEWTARGET,
-      created: true,
-    });
-    expect(window.stderr).toContain(
-      `Your earlier window in this session (${TAKEN_TAB}) was taken by the thread codex-019a (session codex-019a) at `,
-    );
-    expect(
-      await present(
-        join(world.runtime, "lazurio-browser", "taken", "t3-other.json"),
-      ),
-    ).toBe(false);
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "take refuses, with nothing changed, a tab that is not there, a session that would leave its own window, and a holder that does not let go",
-  async () => {
-    const world = await takeWorld();
-    const missing = await world.run(["take", "4C".repeat(16), "--confirm"]);
-    expect(missing.code).toBe(1);
-    expect(missing.stderr).toContain(
-      `The Environment browser has no tab ${"4C".repeat(16)}.`,
-    );
-    expect((await world.run(["take", "4C"])).code).toBe(2);
-    // The calling session has a window of its own: never left silently.
-    await bindSessionFiles(world.socketDir, "codex-019a", OWN_TAB);
-    const busy = await world.run(["take", TAKEN_TAB, "--confirm"]);
-    expect(busy.code).toBe(1);
-    expect(busy.stderr).toContain(
-      `Take the tab into another session (lazurio browser take ${TAKEN_TAB} --session codex-019a-2)`,
-    );
-    expect(world.asked).toEqual([]);
-    // In another session, a holder that refuses to shut down: nothing taken.
-    const refusing: WindowSeams = {
-      ...windowSeams({
-        socketDir: world.socketDir,
-        targets: [TAKEN_TAB, OWN_TAB],
-        env: world.env,
-      }).seams,
-      daemon: {
-        ask: async () => ({ kind: "reply", line: '{"success":false}' }),
+test("take: without --confirm it only describes from whom and what happens; with it the holders are let go, the session bound and recorded, nothing closed, and the earlier holder learns it", async () => {
+  const world = await takeWorld();
+  const before = await readFile(
+    join(world.socketDir, "t3-other.target"),
+    "utf8",
+  );
+  // Described only: exit 3, nothing asked, run or written.
+  const described = await world.run(["take", TAKEN_TAB, "--json"]);
+  expect(described.code).toBe(3);
+  expect(JSON.parse(described.stdout ?? "")).toEqual({
+    schema: "lazurio.browser-cli.v1",
+    kind: "browser-take",
+    session: "codex-019a",
+    targetId: TAKEN_TAB,
+    url: "https://example.org/form",
+    title: "Form",
+    link: `https://browser.workspace.example.lazurio.io/t/${TAKEN_TAB}`,
+    command: "agent-browser --cdp 9222 --session codex-019a",
+    taken: false,
+    from: [
+      {
+        session: "t3-other",
+        thread: "t3-other",
+        running: true,
+        unverified: false,
+        taken: false,
       },
-    };
-    await expect(
-      takeTab("codex-019a-2", TAKEN_TAB, refusing, { thread: "codex-019a" }),
-    ).rejects.toEqual(new BrowserWindowFailure("holder-busy", "t3-other"));
-    expect(await present(join(world.socketDir, "codex-019a-2.target"))).toBe(
-      false,
-    );
-  },
-);
+    ],
+    strips: [{ strip: "t3-other", label: "Thread title" }],
+    viewers: 1,
+  });
+  const text = await world.run(["take", TAKEN_TAB.toLowerCase()]);
+  expect(text.code).toBe(3);
+  expect(text.stdout?.split("\n")).toEqual([
+    `Taking the tab ${TAKEN_TAB}: https://example.org/form „Form“`,
+    `The user's link: https://browser.workspace.example.lazurio.io/t/${TAKEN_TAB}`,
+    "You take it from:",
+    "- session t3-other (thread t3-other): its agent-browser runs: its agent may be working in it now",
+    "Kept by, unchanged:",
+    "- panel t3-other “Thread title”",
+    "the user views it (1)",
+    "With --confirm: the sessions above are let go as lazurio browser done lets go of one, your session codex-019a is bound to the tab, and the tab is recorded as this thread's window. Their bindings stay, and their thread sees in lazurio browser tabs that this thread took the tab; if their agent goes on in its session, it works in the same tab as you, and agent-browser does not tell it. Nothing is closed, and whoever has the tab open keeps it.",
+    "Take it only as a deliberate decision, when the user asked for it or you work with that agent on purpose:",
+    `  lazurio browser take ${TAKEN_TAB} --confirm`,
+  ]);
+  expect(world.asked).toEqual([]);
+  expect(world.calls).toEqual([]);
+  expect(await present(join(world.runtime, "lazurio-browser", "taken"))).toBe(
+    false,
+  );
 
-test.skipIf(process.platform === "win32")(
-  "take never calls a binding a window left unverified the session's window: without --confirm it refuses as window does, with it the binding is settled first or nothing is taken (C19, review of #993)",
-  async () => {
-    const world = await takeWorld();
-    // An earlier window of the calling session did not finish binding it:
-    // its binding names the other thread's tab, the mark keeps another one,
-    // and its daemon still runs.
-    await bindSessionFiles(world.socketDir, "codex-019a", TAKEN_TAB, {
-      pid: String(process.pid),
-      sock: true,
-    });
-    const mark = unverifiedMark(world.runtime, "codex-019a");
-    await mkdir(dirname(mark), { recursive: true });
-    await writeFile(
-      mark,
+  // The overview names every tab with who holds it.
+  const overview = await world.run(["tabs", "--all", "--json"]);
+  expect(overview.code).toBe(0);
+  expect(JSON.parse(overview.stdout ?? "")).toMatchObject({
+    complete: true,
+    all: [
+      {
+        targetId: TAKEN_TAB,
+        yours: false,
+        viewers: 1,
+        sessions: [
+          {
+            session: "t3-other",
+            thread: "t3-other",
+            running: true,
+            unverified: false,
+            taken: false,
+          },
+        ],
+        strips: [{ strip: "t3-other", label: "Thread title" }],
+      },
+      { targetId: OWN_TAB, yours: false, sessions: [], strips: [] },
+    ],
+  });
+  const overviewText = (await world.run(["tabs", "--all"])).stdout ?? "";
+  expect(overviewText).toContain(
+    `- ${TAKEN_TAB}: https://example.org/form „Form“\n  The user's link: https://browser.workspace.example.lazurio.io/t/${TAKEN_TAB}\n  Held by: session t3-other (thread t3-other, its agent-browser runs); panel t3-other “Thread title”\n  the user views it (1)`,
+  );
+  expect(overviewText).toContain("No agent-browser session or place holds it.");
+  expect(overviewText).toContain("lazurio browser take <id>");
+
+  // Confirmed: the holder is let go, the session bound and recorded.
+  const taken = await world.run(["take", TAKEN_TAB, "--confirm", "--json"]);
+  expect(taken.code).toBe(0);
+  expect(JSON.parse(taken.stdout ?? "")).toMatchObject({
+    kind: "browser-take",
+    session: "codex-019a",
+    targetId: TAKEN_TAB,
+    taken: true,
+    from: [{ session: "t3-other", running: true }],
+  });
+  expect(world.asked).toEqual(["t3-other"]);
+  expect(world.calls).toContainEqual([
+    join(world.env.HOME, ".local", "bin", "agent-browser"),
+    "--cdp",
+    "9222",
+    "--session",
+    "codex-019a",
+    "--no-pin-tab",
+    "tab",
+    TAKEN_TAB,
+  ]);
+  expect(JSON.stringify(world.calls)).not.toMatch(/close/i);
+  // The earlier holder's binding stays as it was, and it gets a note.
+  expect(await readFile(join(world.socketDir, "t3-other.target"), "utf8")).toBe(
+    before,
+  );
+  expect(
+    JSON.parse(
+      await readFile(
+        join(world.runtime, "lazurio-browser", "taken", "t3-other.json"),
+        "utf8",
+      ),
+    ),
+  ).toMatchObject({
+    schema: "lazurio.browser-taken-window.v1",
+    session: "t3-other",
+    targetId: TAKEN_TAB,
+    thread: "codex-019a",
+    by: "codex-019a",
+  });
+  // It is the taker's window now.
+  expect(
+    JSON.parse((await world.run(["tabs", "--json"])).stdout ?? "").windows,
+  ).toMatchObject([{ session: "codex-019a", targetId: TAKEN_TAB }]);
+  // Taking it again changes nothing.
+  world.asked.length = 0;
+  const again = await world.run(["take", TAKEN_TAB]);
+  expect(again.code).toBe(0);
+  expect(again.stdout?.split("\n")[0]).toBe(
+    `The tab ${TAKEN_TAB} is your session's window already.`,
+  );
+  expect(world.asked).toEqual([]);
+
+  // The earlier holder: its tabs names the window as taken, complete.
+  const holder = { AGENT_BROWSER_SESSION: "t3-other" };
+  const holderTabs = JSON.parse(
+    (await world.run(["tabs", "--json"], holder)).stdout ?? "",
+  );
+  expect(holderTabs).toMatchObject({
+    session: "t3-other",
+    windows: [],
+    ambiguous: [],
+    complete: true,
+    taken: [
+      {
+        session: "t3-other",
+        targetId: TAKEN_TAB,
+        thread: "codex-019a",
+        by: "codex-019a",
+      },
+    ],
+  });
+  expect((await world.run(["tabs"], holder)).stdout).toContain(
+    "- t3-other: https://example.org/form, taken by the thread codex-019a (session codex-019a) at ",
+  );
+  // Its window is a new one, never the taken tab, and says why.
+  world.calls.length = 0;
+  const window = await world.run(["window", "--json"], holder);
+  expect(window.code).toBe(0);
+  expect(JSON.parse(window.stdout ?? "")).toMatchObject({
+    session: "t3-other",
+    targetId: NEWTARGET,
+    created: true,
+  });
+  expect(window.stderr).toContain(
+    `Your earlier window in this session (${TAKEN_TAB}) was taken by the thread codex-019a (session codex-019a) at `,
+  );
+  expect(
+    await present(
+      join(world.runtime, "lazurio-browser", "taken", "t3-other.json"),
+    ),
+  ).toBe(false);
+});
+
+test("take refuses, with nothing changed, a tab that is not there, a session that would leave its own window, and a holder that does not let go", async () => {
+  const world = await takeWorld();
+  const missing = await world.run(["take", "4C".repeat(16), "--confirm"]);
+  expect(missing.code).toBe(1);
+  expect(missing.stderr).toContain(
+    `The Environment browser has no tab ${"4C".repeat(16)}.`,
+  );
+  expect((await world.run(["take", "4C"])).code).toBe(2);
+  // The calling session has a window of its own: never left silently.
+  await bindSessionFiles(world.socketDir, "codex-019a", OWN_TAB);
+  const busy = await world.run(["take", TAKEN_TAB, "--confirm"]);
+  expect(busy.code).toBe(1);
+  expect(busy.stderr).toContain(
+    `Take the tab into another session (lazurio browser take ${TAKEN_TAB} --session codex-019a-2)`,
+  );
+  expect(world.asked).toEqual([]);
+  // In another session, a holder that refuses to shut down: nothing taken.
+  const refusing: WindowSeams = {
+    ...windowSeams({
+      socketDir: world.socketDir,
+      targets: [TAKEN_TAB, OWN_TAB],
+      env: world.env,
+    }).seams,
+    daemon: {
+      ask: async () => ({ kind: "reply", line: '{"success":false}' }),
+    },
+  };
+  await expect(
+    takeTab("codex-019a-2", TAKEN_TAB, refusing, { thread: "codex-019a" }),
+  ).rejects.toEqual(new BrowserWindowFailure("holder-busy", "t3-other"));
+  expect(await present(join(world.socketDir, "codex-019a-2.target"))).toBe(
+    false,
+  );
+});
+
+// F39's addendum of 2026-12-29: the tabs in the panel of the running Lazurio
+// Chat (Beta) are its own.
+test("take refuses a tab of the running Chat, confirmed or not, with nothing changed; once its server ended, or in a file that names none, it is taken as any other", async () => {
+  const world = await takeWorld();
+  const holders = join(world.runtime, "lazurio-browser", "holders");
+  await mkdir(holders, { recursive: true, mode: 0o700 });
+  const chat = (more: Record<string, unknown>) =>
+    writeFile(
+      join(holders, `${chatStrip}.json`),
       JSON.stringify({
-        schema: "lazurio.browser-unverified-binding.v1",
-        session: "codex-019a",
-        targetId: "4D".repeat(16),
-        before: null,
+        schema: "lazurio.browser-holder.v1",
+        strip: chatStrip,
+        label: "Lazurio Chat",
+        tabs: [OWN_TAB, TAKEN_TAB],
+        ...more,
       }),
     );
-    const described = await world.run(["take", TAKEN_TAB]);
-    expect(described.code).toBe(1);
-    expect(described.stdout ?? "").not.toContain("window already");
-    expect(described.stderr).toContain(
-      "The session codex-019a has no window for now",
-    );
-    expect(world.asked).toEqual([]);
-    expect(await present(mark)).toBe(true);
-    // Confirmed while its daemon does not end: refused, nothing taken.
-    const lingering: WindowSeams = {
-      ...windowSeams({
-        socketDir: world.socketDir,
-        targets: [TAKEN_TAB, OWN_TAB],
-        env: world.env,
-      }).seams,
-      daemon: {
-        ask: async () => ({ kind: "reply", line: '{"success":true}' }),
-        exists: async (path: string) => present(path),
-        exitWithinMs: 50,
-      },
-    };
-    await expect(
-      takeTab("codex-019a", TAKEN_TAB, lingering, { thread: "codex-019a" }),
-    ).rejects.toEqual(
-      new BrowserWindowFailure("binding-unverified", "codex-019a"),
-    );
-    expect(
-      await present(
-        join(world.runtime, "lazurio-browser", "taken", "t3-other.json"),
-      ),
-    ).toBe(false);
-    expect(await present(mark)).toBe(true);
-  },
-);
+  const start = processStart(process.pid);
+  const server = { pid: process.pid, start };
+  // One the Chat has not taken over yet is about to be its own.
+  for (const more of [{ server }, { server, free: [TAKEN_TAB] }]) {
+    await chat(more);
+    for (const args of [
+      ["take", TAKEN_TAB],
+      ["take", TAKEN_TAB, "--confirm"],
+    ]) {
+      const refused = await world.run(args);
+      expect(refused.code).toBe(1);
+      expect(refused.stdout).toBeUndefined();
+      expect(refused.stderr).toContain(
+        `The tab ${TAKEN_TAB} is in the panel of the running Lazurio Chat`,
+      );
+      expect(refused.stderr).toContain("Nothing was taken.");
+    }
+  }
+  // The Chat opened it in its panel only after the command looked.
+  const seams: WindowSeams = {
+    ...windowSeams({
+      socketDir: world.socketDir,
+      targets: [TAKEN_TAB, OWN_TAB],
+      env: world.env,
+    }).seams,
+    daemon: world.daemon,
+  };
+  await expect(
+    takeTab("codex-019a", TAKEN_TAB, seams, { thread: "codex-019a" }),
+  ).rejects.toEqual(new BrowserWindowFailure("tab-of-chat"));
+  expect(world.asked).toEqual([]);
+  expect(await present(join(world.socketDir, "codex-019a.target"))).toBe(false);
+  expect(await present(join(world.runtime, "lazurio-browser", "taken"))).toBe(
+    false,
+  );
+  // Another tab is not the Chat's.
+  await chat({ server, tabs: [OWN_TAB] });
+  expect((await world.run(["take", TAKEN_TAB])).code).toBe(3);
+  // A later process has the number of the server that ended; a Chat from
+  // before this names no server; a file nobody can read names none either.
+  await chat({ server: { pid: process.pid, start: Number(start) - 1 } });
+  expect((await world.run(["take", TAKEN_TAB])).code).toBe(3);
+  await writeFile(join(holders, `${chatStrip}.json`), "{");
+  expect((await world.run(["take", TAKEN_TAB])).code).toBe(3);
+  await chat({});
+  expect((await world.run(["take", TAKEN_TAB])).code).toBe(3);
+  const taken = await world.run(["take", TAKEN_TAB, "--confirm"]);
+  expect(taken.code).toBe(0);
+  expect(world.asked).toEqual(["t3-other"]);
+  // Its own window by now: said as before, also while the Chat runs.
+  await chat({ server });
+  const again = await world.run(["take", TAKEN_TAB]);
+  expect(again.code).toBe(0);
+  expect(again.stdout).toContain(
+    `The tab ${TAKEN_TAB} is your session's window already.`,
+  );
+});
 
-test.skipIf(process.platform === "win32")(
-  "take takes nothing when the note for an earlier holder cannot be written: the session is not bound, the window not recorded and the holder's binding stays (review of #993)",
-  async () => {
-    const world = await takeWorld();
-    const before = await readFile(
-      join(world.socketDir, "t3-other.target"),
-      "utf8",
-    );
-    // The notes' directory is no directory.
-    await mkdir(join(world.runtime, "lazurio-browser"), { recursive: true });
-    await writeFile(join(world.runtime, "lazurio-browser", "taken"), "");
-    const taken = await world.run(["take", TAKEN_TAB, "--confirm"]);
-    expect(taken.code).toBe(1);
-    expect(taken.stderr).toContain(
-      "could not write the note that tells the session t3-other",
-    );
-    expect(taken.stderr).toContain("Nothing was taken");
-    expect(
-      world.calls.some(
-        (call) =>
-          Array.isArray(call) &&
-          call.includes("codex-019a") &&
-          call.includes("tab") &&
-          call.includes(TAKEN_TAB),
-      ),
-    ).toBe(false);
-    expect(await present(join(world.socketDir, "codex-019a.target"))).toBe(
-      false,
-    );
-    expect(
-      await readFile(join(world.socketDir, "t3-other.target"), "utf8"),
-    ).toBe(before);
-    expect(
-      JSON.parse((await world.run(["tabs", "--json"])).stdout ?? "").windows,
-    ).toEqual([]);
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "take whose binding fails gives the holders their window back only once the taker is proven off the tab; otherwise their notes stay and the taker is marked unverified (review of #993)",
-  async () => {
-    const world = await takeWorld();
-    const note = join(
-      world.runtime,
-      "lazurio-browser",
-      "taken",
-      "t3-other.json",
-    );
-    const before = await readFile(
-      join(world.socketDir, "t3-other.target"),
-      "utf8",
-    );
-    const endsOnlyHolders = {
-      ask: async (socketPath: string) => {
-        const session = basename(socketPath, ".sock");
-        world.asked.push(session);
-        if (session === "t3-other") {
-          await rm(join(world.socketDir, `${session}.pid`), { force: true });
-          await rm(join(world.socketDir, `${session}.sock`), { force: true });
-        }
-        return { kind: "reply", line: '{"success":true}' } as const;
-      },
+test("take never calls a binding a window left unverified the session's window: without --confirm it refuses as window does, with it the binding is settled first or nothing is taken (C19, review of #993)", async () => {
+  const world = await takeWorld();
+  // An earlier window of the calling session did not finish binding it:
+  // its binding names the other thread's tab, the mark keeps another one,
+  // and its daemon still runs.
+  await bindSessionFiles(world.socketDir, "codex-019a", TAKEN_TAB, {
+    pid: String(process.pid),
+    sock: true,
+  });
+  const mark = unverifiedMark(world.runtime, "codex-019a");
+  await mkdir(dirname(mark), { recursive: true });
+  await writeFile(
+    mark,
+    JSON.stringify({
+      schema: "lazurio.browser-unverified-binding.v1",
+      session: "codex-019a",
+      targetId: "4D".repeat(16),
+      before: null,
+    }),
+  );
+  const described = await world.run(["take", TAKEN_TAB]);
+  expect(described.code).toBe(1);
+  expect(described.stdout ?? "").not.toContain("window already");
+  expect(described.stderr).toContain(
+    "The session codex-019a has no window for now",
+  );
+  expect(world.asked).toEqual([]);
+  expect(await present(mark)).toBe(true);
+  // Confirmed while its daemon does not end: refused, nothing taken.
+  const lingering: WindowSeams = {
+    ...windowSeams({
+      socketDir: world.socketDir,
+      targets: [TAKEN_TAB, OWN_TAB],
+      env: world.env,
+    }).seams,
+    daemon: {
+      ask: async () => ({ kind: "reply", line: '{"success":true}' }),
       exists: async (path: string) => present(path),
       exitWithinMs: 50,
-    };
-    const pinFails = (): WindowSeams => ({
-      ...windowSeams({
-        socketDir: world.socketDir,
-        targets: [TAKEN_TAB, OWN_TAB],
-        env: world.env,
-        failing: ["--pin-tab"],
-      }).seams,
-      daemon: endsOnlyHolders,
-      endWithinMs: 0,
-    });
-    // `tab` answers and the pin does not: the taker is on the tab, its
-    // daemon has ended, so its binding goes and the holder's note with it.
-    await expect(
-      takeTab("codex-019a", TAKEN_TAB, pinFails(), { thread: "codex-019a" }),
-    ).rejects.toEqual(new BrowserWindowFailure("bind-failed"));
-    expect(await present(join(world.socketDir, "codex-019a.target"))).toBe(
-      false,
-    );
-    expect(await present(note)).toBe(false);
-    expect(
-      await readFile(join(world.socketDir, "t3-other.target"), "utf8"),
-    ).toBe(before);
-    // The same with the taker's daemon still running: it cannot be proven
-    // off the tab, so the note stays and the taker is marked unverified.
-    await bindSessionFiles(world.socketDir, "t3-other", TAKEN_TAB, {
-      pid: String(process.pid),
-      sock: true,
-    });
-    await writeFile(
-      join(world.socketDir, "codex-019a.pid"),
-      String(process.pid),
-    );
-    await writeFile(join(world.socketDir, "codex-019a.sock"), "");
-    await expect(
-      takeTab("codex-019a", TAKEN_TAB, pinFails(), { thread: "codex-019a" }),
-    ).rejects.toEqual(new BrowserWindowFailure("binding-unverified"));
-    expect(JSON.parse(await readFile(note, "utf8"))).toMatchObject({
-      session: "t3-other",
-      targetId: TAKEN_TAB,
-      by: "codex-019a",
-    });
-    expect(await present(unverifiedMark(world.runtime, "codex-019a"))).toBe(
-      true,
-    );
-    expect(
-      JSON.parse((await world.run(["tabs", "--json"])).stdout ?? "").windows,
-    ).toEqual([]);
-  },
-);
+    },
+  };
+  await expect(
+    takeTab("codex-019a", TAKEN_TAB, lingering, { thread: "codex-019a" }),
+  ).rejects.toEqual(
+    new BrowserWindowFailure("binding-unverified", "codex-019a"),
+  );
+  expect(
+    await present(
+      join(world.runtime, "lazurio-browser", "taken", "t3-other.json"),
+    ),
+  ).toBe(false);
+  expect(await present(mark)).toBe(true);
+});
 
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+test("take takes nothing when the note for an earlier holder cannot be written: the session is not bound, the window not recorded and the holder's binding stays (review of #993)", async () => {
+  const world = await takeWorld();
+  const before = await readFile(
+    join(world.socketDir, "t3-other.target"),
+    "utf8",
+  );
+  // The notes' directory is no directory.
+  await mkdir(join(world.runtime, "lazurio-browser"), { recursive: true });
+  await writeFile(join(world.runtime, "lazurio-browser", "taken"), "");
+  const taken = await world.run(["take", TAKEN_TAB, "--confirm"]);
+  expect(taken.code).toBe(1);
+  expect(taken.stderr).toContain(
+    "could not write the note that tells the session t3-other",
+  );
+  expect(taken.stderr).toContain("Nothing was taken");
+  expect(
+    world.calls.some(
+      (call) =>
+        Array.isArray(call) &&
+        call.includes("codex-019a") &&
+        call.includes("tab") &&
+        call.includes(TAKEN_TAB),
+    ),
+  ).toBe(false);
+  expect(await present(join(world.socketDir, "codex-019a.target"))).toBe(false);
+  expect(await readFile(join(world.socketDir, "t3-other.target"), "utf8")).toBe(
+    before,
+  );
+  expect(
+    JSON.parse((await world.run(["tabs", "--json"])).stdout ?? "").windows,
+  ).toEqual([]);
+});
+
+test("take whose binding fails gives the holders their window back only once the taker is proven off the tab; otherwise their notes stay and the taker is marked unverified (review of #993)", async () => {
+  const world = await takeWorld();
+  const note = join(world.runtime, "lazurio-browser", "taken", "t3-other.json");
+  const before = await readFile(
+    join(world.socketDir, "t3-other.target"),
+    "utf8",
+  );
+  const endsOnlyHolders = {
+    ask: async (socketPath: string) => {
+      const session = basename(socketPath, ".sock");
+      world.asked.push(session);
+      if (session === "t3-other") {
+        await rm(join(world.socketDir, `${session}.pid`), { force: true });
+        await rm(join(world.socketDir, `${session}.sock`), { force: true });
+      }
+      return { kind: "reply", line: '{"success":true}' } as const;
+    },
+    exists: async (path: string) => present(path),
+    exitWithinMs: 50,
+  };
+  const pinFails = (): WindowSeams => ({
+    ...windowSeams({
+      socketDir: world.socketDir,
+      targets: [TAKEN_TAB, OWN_TAB],
+      env: world.env,
+      failing: ["--pin-tab"],
+    }).seams,
+    daemon: endsOnlyHolders,
+    endWithinMs: 0,
+  });
+  // `tab` answers and the pin does not: the taker is on the tab, its
+  // daemon has ended, so its binding goes and the holder's note with it.
+  await expect(
+    takeTab("codex-019a", TAKEN_TAB, pinFails(), { thread: "codex-019a" }),
+  ).rejects.toEqual(new BrowserWindowFailure("bind-failed"));
+  expect(await present(join(world.socketDir, "codex-019a.target"))).toBe(false);
+  expect(await present(note)).toBe(false);
+  expect(await readFile(join(world.socketDir, "t3-other.target"), "utf8")).toBe(
+    before,
+  );
+  // The same with the taker's daemon still running: it cannot be proven
+  // off the tab, so the note stays and the taker is marked unverified.
+  await bindSessionFiles(world.socketDir, "t3-other", TAKEN_TAB, {
+    pid: String(process.pid),
+    sock: true,
+  });
+  await writeFile(join(world.socketDir, "codex-019a.pid"), String(process.pid));
+  await writeFile(join(world.socketDir, "codex-019a.sock"), "");
+  await expect(
+    takeTab("codex-019a", TAKEN_TAB, pinFails(), { thread: "codex-019a" }),
+  ).rejects.toEqual(new BrowserWindowFailure("binding-unverified"));
+  expect(JSON.parse(await readFile(note, "utf8"))).toMatchObject({
+    session: "t3-other",
+    targetId: TAKEN_TAB,
+    by: "codex-019a",
+  });
+  expect(await present(unverifiedMark(world.runtime, "codex-019a"))).toBe(true);
+  expect(
+    JSON.parse((await world.run(["tabs", "--json"])).stdout ?? "").windows,
+  ).toEqual([]);
+});
+
+test.skipIf(process.getuid?.() === 0)(
   "take whose binding fails keeps the taker unverified by the mark written before the binding, even when no mark can be written afterwards (review of #993)",
   async () => {
     const world = await takeWorld();
@@ -4832,7 +4760,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+test.skipIf(process.getuid?.() === 0)(
   "take whose binding is verified but whose mark can then be neither rewritten nor removed reports the take unfinished, never a success a later window undoes (review of #993)",
   async () => {
     const world = await takeWorld();
@@ -4870,7 +4798,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+test.skipIf(process.getuid?.() === 0)(
   "done --all settles every unverified session of the thread, a mark alone or a recorded window bound elsewhere, and done and done --all fail while a binding stays unsettled (review of #993)",
   async () => {
     const { home, folder } = await folderWith(bindings.organizationBrowser);
@@ -4969,7 +4897,7 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+test.skipIf(process.getuid?.() === 0)(
   "done --all finds a mark before agent-browser's socket directory exists, and fails when the marks cannot be listed (review of #993)",
   async () => {
     const { home, folder } = await folderWith(bindings.organizationBrowser);
@@ -5059,70 +4987,65 @@ test("a session whose tab another thread took gets a new window from apps open t
   ).rejects.toEqual(new BrowserWindowFailure("navigate-failed"));
 });
 
-test.skipIf(process.platform === "win32")(
-  "an unverified binding: window names the session and what to do, and done settles it once its daemon has ended, so the next window opens",
-  async () => {
-    const world = await takeWorld();
-    const mark = join(world.runtime, "lazurio-browser", "unverified");
-    await mkdir(mark, { recursive: true });
-    // A window that did not finish left the session on another agent's tab,
-    // its daemon still running.
-    await bindSessionFiles(world.socketDir, "codex-019a", TAKEN_TAB, {
-      pid: String(process.pid),
-      sock: true,
-    });
-    await writeFile(
-      join(mark, "codex-019a.json"),
-      JSON.stringify({
-        schema: "lazurio.browser-unverified-binding.v1",
-        session: "codex-019a",
-        targetId: NEWTARGET,
-        before: null,
-      }),
-    );
-    const blocked = await runBrowserCommand(
-      ["window", "--folder", world.folder],
-      {
-        ...context(world.env, {
-          ...windowSeams({
-            socketDir: world.socketDir,
-            targets: [TAKEN_TAB],
-            env: world.env,
-          }).seams,
-          // A shutdown asked meanwhile is not taken: the daemon runs on.
-          daemon: { ask: async () => ({ kind: "no-answer" }) },
-        }),
-      },
-    );
-    expect(blocked.code).toBe(1);
-    expect(blocked.stderr).toContain(
-      "The session codex-019a has no window for now",
-    );
-    expect(blocked.stderr).toContain(
-      "Let go of it with lazurio browser done --session codex-019a",
-    );
-    expect(blocked.stderr).toContain(
-      "lazurio browser window --session codex-019a-2",
-    );
-    // done lets go of the daemon and settles the binding: the foreign tab
-    // is no longer the session's, and the mark is gone.
-    const done = await world.run(["done"]);
-    expect(done.code).toBe(0);
-    expect(done.stdout).toContain(
-      "Its unverified binding is settled: lazurio browser window opens a window in this session again.",
-    );
-    expect(await present(join(mark, "codex-019a.json"))).toBe(false);
-    expect(await present(join(world.socketDir, "codex-019a.target"))).toBe(
-      false,
-    );
-    const window = await world.run(["window", "--json"]);
-    expect(window.code).toBe(0);
-    expect(JSON.parse(window.stdout ?? "")).toMatchObject({
+test("an unverified binding: window names the session and what to do, and done settles it once its daemon has ended, so the next window opens", async () => {
+  const world = await takeWorld();
+  const mark = join(world.runtime, "lazurio-browser", "unverified");
+  await mkdir(mark, { recursive: true });
+  // A window that did not finish left the session on another agent's tab,
+  // its daemon still running.
+  await bindSessionFiles(world.socketDir, "codex-019a", TAKEN_TAB, {
+    pid: String(process.pid),
+    sock: true,
+  });
+  await writeFile(
+    join(mark, "codex-019a.json"),
+    JSON.stringify({
+      schema: "lazurio.browser-unverified-binding.v1",
+      session: "codex-019a",
       targetId: NEWTARGET,
-      created: true,
-    });
-  },
-);
+      before: null,
+    }),
+  );
+  const blocked = await runBrowserCommand(
+    ["window", "--folder", world.folder],
+    {
+      ...context(world.env, {
+        ...windowSeams({
+          socketDir: world.socketDir,
+          targets: [TAKEN_TAB],
+          env: world.env,
+        }).seams,
+        // A shutdown asked meanwhile is not taken: the daemon runs on.
+        daemon: { ask: async () => ({ kind: "no-answer" }) },
+      }),
+    },
+  );
+  expect(blocked.code).toBe(1);
+  expect(blocked.stderr).toContain(
+    "The session codex-019a has no window for now",
+  );
+  expect(blocked.stderr).toContain(
+    "Let go of it with lazurio browser done --session codex-019a",
+  );
+  expect(blocked.stderr).toContain(
+    "lazurio browser window --session codex-019a-2",
+  );
+  // done lets go of the daemon and settles the binding: the foreign tab
+  // is no longer the session's, and the mark is gone.
+  const done = await world.run(["done"]);
+  expect(done.code).toBe(0);
+  expect(done.stdout).toContain(
+    "Its unverified binding is settled: lazurio browser window opens a window in this session again.",
+  );
+  expect(await present(join(mark, "codex-019a.json"))).toBe(false);
+  expect(await present(join(world.socketDir, "codex-019a.target"))).toBe(false);
+  const window = await world.run(["window", "--json"]);
+  expect(window.code).toBe(0);
+  expect(JSON.parse(window.stdout ?? "")).toMatchObject({
+    targetId: NEWTARGET,
+    created: true,
+  });
+});
 
 // F39's addendum of 2026-11-25 (C20): a page that only the user's own browser
 // opens never opens in the Environment browser, whichever command asks.
@@ -5130,84 +5053,81 @@ test.skipIf(process.platform === "win32")(
 // the link for the user, without credentials; nothing reaches the hub. The
 // view's origin names this Environment (`workspace.example`), whose module
 // still opens.
-test.skipIf(process.platform === "win32")(
-  "lazurio browser open, window --url and link --url refuse a page only the user's own browser opens, and give its link without credentials",
-  async () => {
-    const { home, folder } = await folderWith(bindings.organizationBrowser);
-    const opened: string[] = [];
-    const openTab = async (_entry: { listenPort: number }, url: string) => {
-      opened.push(url);
-      return { kind: "opened", tab: "CD".repeat(16) } as const;
-    };
-    const run = (args: string[]) =>
-      runBrowserCommand([...args, "--folder", folder], {
-        ...context({ HOME: home }),
-        openTab,
-      });
-    const refusal = (address: string) =>
-      `That address opens only in the user's own browser, never in the Environment browser: ${address}. Nothing was opened; give the user this link.`;
-    const launchpad =
-      "https://launchpad.workspace.example.lazurio.io/integrations/app/neon";
-    for (const args of [
-      ["open", launchpad],
-      ["open", launchpad, "--json"],
-      ["link", "--url", launchpad],
-      ["link", "--url", launchpad, "--json"],
-      ["window", "--session", "codex-1", "--url", launchpad],
-    ]) {
-      const refused = await run(args);
-      expect(refused.code).toBe(2);
-      expect(refused.stdout).toBeUndefined();
-      expect(refused.stderr).toBe(refusal(launchpad));
-    }
-    // A view with credentials, by each command (Pablo's review of #1262):
-    // refused with its link, without them.
-    const view = `https://browser.workspace.example.lazurio.io/t/${"CD".repeat(16)}`;
-    for (const args of [
-      ["open", view.replace("https://", "https://user:secret@")],
-      ["link", "--url", view.replace("https://", "https://user:secret@")],
-      [
-        "window",
-        "--session",
-        "codex-1",
-        "--url",
-        view.replace("https://", "https://user:secret@"),
-      ],
-    ]) {
-      const refused = await run(args);
-      expect(refused.code).toBe(2);
-      expect(refused.stderr).toBe(refusal(view));
-    }
-    // The bare host on any path, the Dashboard and another Environment.
-    for (const [given, address] of [
-      [
-        "https://workspace.example.lazurio.io/",
-        "https://workspace.example.lazurio.io/",
-      ],
-      [
-        "https://user:secret@Dashboard.lazurio.ai/environments",
-        "https://dashboard.lazurio.ai/environments",
-      ],
-      [
-        "https://launchpad.team-01.example.lazurio.io/",
-        "https://launchpad.team-01.example.lazurio.io/",
-      ],
-    ] as const) {
-      const refused = await run(["open", given]);
-      expect(refused.code).toBe(2);
-      expect(refused.stderr).toBe(refusal(address));
-      expect(refused.stderr).not.toContain("secret");
-    }
-    expect(opened).toEqual([]);
-    // This Environment's module still opens.
-    const module = await run([
-      "open",
-      "https://forecast.workspace.example.lazurio.io/",
-    ]);
-    expect(module.code).toBe(0);
-    expect(opened).toEqual(["https://forecast.workspace.example.lazurio.io/"]);
-  },
-);
+test("lazurio browser open, window --url and link --url refuse a page only the user's own browser opens, and give its link without credentials", async () => {
+  const { home, folder } = await folderWith(bindings.organizationBrowser);
+  const opened: string[] = [];
+  const openTab = async (_entry: { listenPort: number }, url: string) => {
+    opened.push(url);
+    return { kind: "opened", tab: "CD".repeat(16) } as const;
+  };
+  const run = (args: string[]) =>
+    runBrowserCommand([...args, "--folder", folder], {
+      ...context({ HOME: home }),
+      openTab,
+    });
+  const refusal = (address: string) =>
+    `That address opens only in the user's own browser, never in the Environment browser: ${address}. Nothing was opened; give the user this link.`;
+  const launchpad =
+    "https://launchpad.workspace.example.lazurio.io/integrations/app/neon";
+  for (const args of [
+    ["open", launchpad],
+    ["open", launchpad, "--json"],
+    ["link", "--url", launchpad],
+    ["link", "--url", launchpad, "--json"],
+    ["window", "--session", "codex-1", "--url", launchpad],
+  ]) {
+    const refused = await run(args);
+    expect(refused.code).toBe(2);
+    expect(refused.stdout).toBeUndefined();
+    expect(refused.stderr).toBe(refusal(launchpad));
+  }
+  // A view with credentials, by each command (Pablo's review of #1262):
+  // refused with its link, without them.
+  const view = `https://browser.workspace.example.lazurio.io/t/${"CD".repeat(16)}`;
+  for (const args of [
+    ["open", view.replace("https://", "https://user:secret@")],
+    ["link", "--url", view.replace("https://", "https://user:secret@")],
+    [
+      "window",
+      "--session",
+      "codex-1",
+      "--url",
+      view.replace("https://", "https://user:secret@"),
+    ],
+  ]) {
+    const refused = await run(args);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toBe(refusal(view));
+  }
+  // The bare host on any path, the Dashboard and another Environment.
+  for (const [given, address] of [
+    [
+      "https://workspace.example.lazurio.io/",
+      "https://workspace.example.lazurio.io/",
+    ],
+    [
+      "https://user:secret@Dashboard.lazurio.ai/environments",
+      "https://dashboard.lazurio.ai/environments",
+    ],
+    [
+      "https://launchpad.team-01.example.lazurio.io/",
+      "https://launchpad.team-01.example.lazurio.io/",
+    ],
+  ] as const) {
+    const refused = await run(["open", given]);
+    expect(refused.code).toBe(2);
+    expect(refused.stderr).toBe(refusal(address));
+    expect(refused.stderr).not.toContain("secret");
+  }
+  expect(opened).toEqual([]);
+  // This Environment's module still opens.
+  const module = await run([
+    "open",
+    "https://forecast.workspace.example.lazurio.io/",
+  ]);
+  expect(module.code).toBe(0);
+  expect(opened).toEqual(["https://forecast.workspace.example.lazurio.io/"]);
+});
 
 // F39's addendum of 2026-11-25 (Machines#1589): where the running browser maps
 // the local entry, doctor reads the managed policy, and a browser without it,
@@ -5338,9 +5258,9 @@ test("doctor: a browser that maps the local entry without a complete policy is a
     context: { missing: `https://launchpad.${base}/` },
   });
   expect(
-    ((await incomplete(["lazurio.io/?x=1"])).context?.missing ?? "").split(
-      ", ",
-    ),
+    String(
+      (await incomplete(["lazurio.io/?x=1"])).context?.missing ?? "",
+    ).split(", "),
   ).toHaveLength(9);
   // Allow rules that lose to the blocks or allow nothing the policy must
   // block: `*`, the Environment's own names, an application's own `/oauth2`

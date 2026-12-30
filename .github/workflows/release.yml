@@ -30,9 +30,6 @@ defaults:
     # `bash -eo pipefail`: a failing command in a pipeline fails the step.
     shell: bash
 
-env:
-  BUN_VERSION: 1.4.2
-
 jobs:
   resolve:
     name: Resolve the release
@@ -51,9 +48,13 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - id: resolve
         run: bun run scripts/release-plan.ts "$GITHUB_REF" | tee -a "$GITHUB_OUTPUT"
+      - name: Its Bun is current and has no open advisory (docs/release-cycle.md)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bun run scripts/release-bun.ts
 
   check:
     name: Check the tagged source
@@ -66,7 +67,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run check:static
       # `bun run check` with its tests as in check.yml: one worker per vCPU
@@ -99,7 +100,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - id: qualify
         name: The candidate's qualification and canary (docs/release-cycle.md)
@@ -179,7 +180,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - name: Build lazurio-${{ matrix.target }}
         env:
@@ -225,7 +226,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
+          bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:

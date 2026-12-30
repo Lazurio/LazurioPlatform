@@ -95,12 +95,9 @@ async function updateCommand(
   input: ToolsUpdateInput,
 ): Promise<readonly string[] | undefined> {
   const updater = entry.updater;
-  if (updater.kind === "installer")
-    return input.platform === "win32"
-      ? ["powershell", "-ExecutionPolicy", "ByPass", "-c", updater.windows]
-      : ["/bin/sh", "-c", updater.posix];
+  if (updater.kind === "installer") return ["/bin/sh", "-c", updater.posix];
   if (updater.kind === "self") {
-    const path = await resolveOnPath(entry.command, input.path, input.platform);
+    const path = await resolveOnPath(entry.command, input.path);
     return path ? [path, ...updater.argv] : undefined;
   }
   return undefined;

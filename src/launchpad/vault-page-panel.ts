@@ -1,5 +1,6 @@
 import type { BitwardenRegion } from "../vault/endpoints";
 import type { VaultStatus } from "../vault/flow";
+import { element, svg } from "./elements";
 import { createGuideVideo } from "./guide-video";
 import type { VaultGuideFacts } from "./guides";
 import type { MessageKey } from "./messages";
@@ -180,25 +181,6 @@ export function createVaultPagePanel(
   let drawnGuide: string | null = null;
   let reveal = false;
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    text?: string,
-  ): HTMLElementTagNameMap[K] => {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-  };
-  const svg = (icon: string) => {
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    node.setAttribute("class", "icon");
-    node.setAttribute("aria-hidden", "true");
-    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-    use.setAttribute("href", `#i-${icon}`);
-    node.append(use);
-    return node;
-  };
   const link = (action: VaultPageAction) => {
     const anchor = element(
       "a",

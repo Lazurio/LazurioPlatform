@@ -238,8 +238,8 @@ test("presets are complete compositions with defaults the Principal may override
     const preset = workspacePreset(name);
     expect(preset.version).toBe(1);
     expect(Object.isFrozen(preset)).toBe(true);
-    expect(presetProfile(name, "macos")).toEqual({
-      os: "macos",
+    expect(presetProfile(name, "linux")).toEqual({
+      os: "linux",
       ...preset.composition,
       ...preset.defaults,
     });

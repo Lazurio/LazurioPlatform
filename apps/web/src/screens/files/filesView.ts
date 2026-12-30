@@ -1,4 +1,9 @@
-import { parseRelativePath, placeFolder } from "@lazurio/platform/files/rules";
+import {
+  type FilesPlace,
+  parseRelativePath,
+  placeFolder,
+  placePrefix,
+} from "@lazurio/platform/files/rules";
 import type { FilesEntry } from "@lazurio/platform/launchpad/files-view";
 
 // Pure rules of the Files screen. What the server answers and how a request
@@ -7,18 +12,43 @@ import type { FilesEntry } from "@lazurio/platform/launchpad/files-view";
 export type Locale = "cs" | "en";
 export const localeOf = (tag: string): Locale => (tag === "cs" ? "cs" : "en");
 
-/** The folder a place names: its names joined by `/`, the empty place the
- * Documents folder. Null for one no folder can have. */
-export function folderOf(at: string): readonly string[] | null {
-  const parsed = parseRelativePath(at, "linux");
-  return "segments" in parsed ? parsed.segments : null;
+/** A folder or a file: in the Documents or in the Downloads, and its path
+ * there. */
+export type Spot = Readonly<{ root: FilesPlace; path: readonly string[] }>;
+
+// No path in the Documents begins with a slash.
+const downloads = placePrefix.downloads;
+
+/** What a place of the screen names: a path in the Documents, the empty place
+ * the folder itself, or `/downloads` and one in the Downloads. Null for a
+ * path nothing can have. */
+export function spotOf(at: string): Spot | null {
+  const root =
+    at === downloads || at.startsWith(`${downloads}/`)
+      ? "downloads"
+      : "documents";
+  const parsed = parseRelativePath(
+    root === "downloads" ? at.slice(downloads.length + 1) : at,
+  );
+  return "segments" in parsed ? { root, path: parsed.segments } : null;
 }
 
-export const placeOf = (folder: readonly string[]): string => folder.join("/");
+export const placeOf = ({ root, path }: Spot): string =>
+  (root === "downloads" ? [downloads, ...path] : path).join("/");
+
+export const inside = ({ root, path }: Spot, name: string): Spot => ({
+  root,
+  path: [...path, name],
+});
+/** The folder it lies in, or one `depth` names from the root. */
+export const above = ({ root, path }: Spot, depth = path.length - 1): Spot => ({
+  root,
+  path: path.slice(0, Math.max(0, depth)),
+});
 
 /** Where an agent of the Environment finds it: from the home of the account. */
-export const pathOnDisk = (path: readonly string[]): string =>
-  ["~", placeFolder.documents, ...path].join("/");
+export const pathOnDisk = ({ root, path }: Spot): string =>
+  ["~", placeFolder[root], ...path].join("/");
 
 /** A file's type as its badge says it: a short extension, else nothing. */
 export function fileType(name: string): string {

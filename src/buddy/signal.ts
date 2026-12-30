@@ -207,7 +207,6 @@ export const buddySignalStopGraceMs = 3_000;
 export function buddySignalProcess(environment: {
   path: string | undefined;
   home: string | undefined;
-  platform: string;
   /** Seams for tests: how a process or group is signalled, and the grace. */
   kill?: (pid: number, signal: NodeJS.Signals) => void;
   stopGraceMs?: number;
@@ -217,11 +216,7 @@ export function buddySignalProcess(environment: {
   return async (onLine) => {
     const home = environment.home;
     if (home === undefined) throw new Error("No home for the shared T3 Code");
-    const t3 = await resolveOnPath(
-      "t3",
-      environment.path,
-      environment.platform,
-    );
+    const t3 = await resolveOnPath("t3", environment.path);
     if (t3 === undefined) throw new Error("t3 is not on PATH");
     const child = spawn(
       t3,
@@ -237,7 +232,7 @@ export function buddySignalProcess(environment: {
       {
         env: { HOME: home, PATH: environment.path ?? "" },
         stdio: ["ignore", "pipe", "ignore"],
-        detached: environment.platform !== "win32",
+        detached: true,
         windowsHide: true,
       },
     );
@@ -275,7 +270,7 @@ export function buddySignalProcess(environment: {
     // still hold the pipe, and `close` waits for every holder (#1360).
     let grouped = true;
     const signal = (name: NodeJS.Signals) => {
-      if (environment.platform !== "win32" && child.pid) {
+      if (child.pid) {
         try {
           kill(-child.pid, name);
           return;

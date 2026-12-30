@@ -1,8 +1,6 @@
 # Migration and recovery contract
 
-Status: design and acceptance requirements. No operation described here has been
-run against an active installation by this preparation. A compiled proof is not an
-installer. Each future mutator must refuse unrecognized state before its first write.
+Every mutator must refuse unrecognized state before its first write.
 
 ## Three independent transactions
 
@@ -13,11 +11,8 @@ installer. Each future mutator must refuse unrecognized state before its first w
 | Legacy source-working → Lazurio Environment migration | Exact source inventory, mount/Git/process state, supported destination, approved plan | Lazurio Folder placement and ownership transition using a dedicated migration procedure | Work loss, silent branch reset, remote rewrite, secret copying or automatic publish |
 
 Organization Git synchronization is a fourth, separate and explicit operation with its
-own command, lock and outcome: [content synchronization](content-sync.md) (accepted
-direction, not implemented). Do not hide clone, fetch, checkout, stash creation or reset
-inside product/profile update. Product update never clones, stashes, regenerates
-preferences, upgrades tools or runs data migrations; content synchronization itself
-never stashes, switches branches or resets.
+own command, lock and outcome. See [content synchronization](content-sync.md)
+for how updates invoke it and preserve the user's work.
 
 A working profile belongs to the individual Machine installation. Changing it here
 does not update any other Machine used by the same user. Profile transport or
@@ -56,76 +51,16 @@ here, and these requirements do not claim an implemented migrator.
    belong to the installer, not to access authority.
 7. Verify the actual installed command and affected consumers using the activated
    version. CLI migration does not require launching the graphical interface; verify
-   Launchpad readiness when it is an affected running consumer. On failure retain or restore the compatible prior generation. Report
+   Launchpad readiness when it is an affected running consumer. On failure follow [forward recovery](update.md). Report
    exact state and recovery action, never success merely because files copied.
 
-POSIX rename and native Windows replacement/locking behavior need separate adapter
-tests. Do not assert multi-file atomicity by independently renaming files. Prefer
-immutable generation directories plus one activation record, with a supported
-Windows launcher/selection mechanism proven before accepting the layout. Preserve
-old versions until no running process references them and retention gates pass.
+Separate renames do not make a multi-file change atomic. Preserve unrelated work,
+check actual files on recovery and test interruption at each replacement boundary.
+The release policy governs retention of installed versions.
 
-### Proposed first instruction-write transaction
+### Folder operation lock
 
-The read-only development code currently treats root `AGENTS.md` as a regular file.
-Ordinary harness discovery reads that path, not an application generation pointer;
-the inventory adapter deliberately rejects symlinks. Therefore a pointer-only switch
-is not an implementation of instruction activation. This proposal qualifies the
-immutable-generation preference above for the first, single-output consumer; it is
-not a claim that a writer, persisted schema or recovery mechanism already exists.
-
-Keep canonical preferences and custom instruction source separate from derived output.
-Before implementing writes, define their schema and the ownership manifest together
-with the existing local operation owner. Stage one validated instruction file on the
-same filesystem. Under one shared operation lock, recheck the expected revision,
-target identity and digest; an unowned, edited or unsafe target remains a refusal.
-Use a native-qualified regular-file replacement as the visible activation point.
-Fresh creation must not overwrite a file that appeared after planning.
-
-The ownership manifest and bounded recovery journal describe preparation and the
-observed replacement outcome. Recover by inspecting both journal and actual bytes;
-do not trust a phase label alone or blindly overwrite post-interruption user edits.
-Preferences, manifest and root file are not one filesystem-atomic write. Consumers
-of the local core must refuse incomplete transactions until reconciled. Immutable
-generation snapshots may retain source and recovery evidence, but no independent
-pointer may contradict which root instructions are actually visible.
-
-This bounded one-file mechanism cannot complete multi-file generation acceptance.
-Before adding more generated files, prove coherent reader selection or an equivalent
-qualified transaction protocol; independent file renames do not suffice. Keep all
-Organization and Personalspace paths outside the write set. Session pinning still
-requires actual harness evidence: a file replacement cannot by itself guarantee
-that an already-running agent retains its previous instruction snapshot.
-
-Required fixtures cover fresh-create races, manual edits, stale revisions, competing
-invocations, interruption before and after every journal/replacement boundary,
-interrupted recovery, permissions, disk exhaustion and link rejection, with exact
-unrelated-file preservation. Qualify filesystem replacement separately on each
-supported native OS. No real Folder write or migration is authorized by this proposal.
-
-### Development state schema for this consumer
-
-`src/folder/state.ts` defines a testable version-1 candidate for the single-output
-transaction, not a released storage API or an installed state directory:
-
-- Preferences own a positive safe-integer revision, the composed profile and verbatim
-  custom instruction source. They contain no effective authorization or credentials.
-- The generated manifest separately records its preference revision, template revision
-  and the digest of the only supported output, root `AGENTS.md`. Arbitrary paths and
-  Organization/Personalspace outputs are rejected.
-- Both parsers reject unknown versions/fields and executable accessor fields, returning
-  immutable snapshots. Parsing proves structure, not trusted custody or ownership.
-- The shared configured-preview consumer rejects mismatched preference/manifest revisions
-  before inventory. Nonempty custom source currently stops with an explicit unsupported
-  composition error; it is never silently omitted from generated output.
-
-The filesystem owner must still establish trusted state custody and the operation lock.
-No JSON imported by a caller can prove ownership of an existing file. Durable storage,
-journal schema, creation/replacement and durable recovery remain unimplemented. There is
-no second locator or workflow service. Custom composition/conflict handling and actual
-CLI/Launchpad state loading must precede claims of usable persistent preferences.
-
-The development adapter `withFolderOperationLock` now keeps one persistent
+`withFolderOperationLock` uses a persistent
 `.operation-lock` directory with an exact `protocol` marker. Nonblocking native
 `flock` on its open directory descriptor provides exclusion; close/process death
 releases that exclusion without unlinking or replacing the lock inode. Callers still
@@ -134,21 +69,15 @@ under every acquired lock before starting new work. The lock is not a transactio
 completion marker. Parent, inode, marker custody and contents are rechecked before
 mutation and on release; unknown content and replacement are preserved and refused.
 
-This replaces the former empty-directory mkdir protocol only when no lock exists.
-An existing unmarked/partial lock is never adopted or deleted, even when old or
-apparently ownerless. A crash during first marker initialization may therefore still
-require explicit repair. Earlier binaries refuse the persistent directory rather
-than run concurrently under a different protocol. No force-unlock command is added.
+Preserve and refuse an unmarked or partial lock directory, even when it appears
+ownerless. A crash during first marker initialization may require explicit repair.
 
 The native adapter uses pinned Bun FFI and explicit O_CLOEXEC on the directory
 descriptor; an executed consumer must not retain an installer's lock after it dies.
-Local APFS on macOS and ext4 on Linux are the bounded qualification targets.
+Local ext4 on Linux is the bounded qualification target.
 The runtime qualifies ext4 by its stable statfs magic number (which also denotes
-ext2/ext3 and does not qualify those filesystems) and APFS by its filesystem name
-read through `statfs`'s `f_fstypename`: the numeric darwin `f_type` is the kernel's
-vfs type number assigned in registration order at boot and was observed as both 25
-and 26 for APFS on identical CI images, so it never qualifies anything. Other filesystem types and
-Windows fail closed before creating the lock. FFI remains an
+ext2/ext3 and does not qualify those filesystems). Other filesystem types and
+other systems fail closed before creating the lock. FFI remains an
 experimental runtime dependency requiring standalone/native release qualification.
 The directory is never pruned: unlink/recreate could split cooperating waiters
 between independent inodes. This is cooperative local exclusion, not a security
@@ -161,24 +90,23 @@ could admit a second writer. Native protocol upgrade for that consumer requires
 its own lifetime/drain evidence. Both adapters use the same reserved path and
 refuse each other's protocol, never create two independent locks for one owner.
 
-Tests currently exercise native macOS fixtures, contention, callback failure,
+Tests currently exercise native fixtures, contention, callback failure,
 process termination and preservation of unexpected lock contents. This is cooperative
 local exclusion, not a security boundary against same-user attackers or ancestor
-replacement, and not evidence for Windows/network filesystems or durable transactions.
+replacement, and not evidence for network filesystems or durable transactions.
 
 ## Product upgrade and profile changes
 
 ### Development fresh Folder initialization
 
-`initializeFolder` accepts only an explicit absent canonical path beneath an existing
-caller-owned stable parent. Exclusive directory creation refuses even an empty existing
-destination; this is not adoption or migration. It creates lower-case `organizations`
-and `personalspace` directories, root `AGENTS.md`, and the same `.lazurio` state owner
-used by profile operations. Preferences/manifest use their existing version-1 schemas,
-starting at revision 1 with empty custom source. Execution OS must match the profile.
+On the fresh path, `initializeFolder` creates the directory exclusively beneath a
+stable owner-controlled parent. It writes the preset's generated outputs and
+starts revision 1 in `.lazurio`. For an existing handover layout, follow the
+separate [Machine handover checks](machine-handover.md).
 
-Under the common lock, `.lazurio/transaction/before.json` contains a version-2
-`fresh-folder-initialization` record with the proposed preferences and manifest. This
+Under the common lock, a fresh initialization writes the proposed preferences and
+manifest to `.lazurio/transaction/before.json` as a version-2
+`fresh-folder-initialization` record. This
 record is deliberately not a profile-update journal and cannot be consumed
 by profile resume or incomplete-update retirement. All files use exclusive creation
 and file sync; their identities and bytes are checked before moving the retained
@@ -187,17 +115,8 @@ journal to `.lazurio/history/initialization`. Separate `created-agents.json`,
 created file's device/inode from its open handle. Directory syncs follow before success.
 No existing path is overwritten and no failure handler recursively removes data.
 
-Tests create a new temporary Folder, perform a subsequent profile update and inject
-exceptions after initial directory, journal, instructions, preferences, manifest and
-layout creation. Incomplete attempts remain in place and ordinary updates are blocked.
-A very early failure can leave only the new directory without a journal. Recovery of
-attempts before a valid journal or creation receipt, process-death recovery,
-power-loss/native platform qualification and installed onboarding remain missing.
-An explicitly experimental development
-`folder-init` CLI entry now exercises this operation on fresh synthetic paths; its
-help discloses retained failures and bounded explicit initialization resume. It is not a
-supported daily-installation or migration command.
-This source-level development API does not authorize use against an existing daily Folder.
+A failure before the journal or a creation receipt leaves the attempt in place.
+Keep it for explicit repair. Use `folder-init` only with fresh synthetic paths.
 
 `resumeInitialization`, exposed as `folder-resume --folder <fixture>`, completes a
 recognized interrupted initialization under the same operation lock. It validates the
@@ -214,12 +133,11 @@ and syncs directories. Retry after archive movement verifies the current revisio
 files; a later profile update cannot be undone through initialization resume.
 Organization/Personalspace contents are neither inspected nor rewritten. Tests cover
 each recorded initialization checkpoint, interrupted recovery/archive, identical-byte
-foreign output, edits during recovery and the standalone CLI entrypoint. These are
-development fixtures, not process-death lock recovery or installed qualification.
+foreign output, edits during recovery and the standalone CLI entrypoint.
 
 The separate `folder-initialization-crash.test.ts` runs actual child processes that
 exit without unwinding the lock callback at each recorded initialization checkpoint.
-All five cases reacquire native exclusion and resume the recognized initialization;
+The processes reacquire native exclusion and resume the recognized initialization;
 the original journal bytes survive in history. This is process-death recovery of
 recorded writes, not recovery of an arbitrary partial write or power-loss proof.
 
@@ -230,93 +148,34 @@ uses [Bun FFI](https://bun.com/docs/runtime/ffi), which is explicitly experiment
 its adoption does not complete public-release
 qualification. Do not add a force-unlock shortcut for unrecognized locks.
 
-### Development preparation writer
+### Profile update and recovery
 
-`prepareProfileChange` recomputes the profile-change plan under the same Folder
-operation lock, then exclusively creates `.lazurio/transaction`. It writes a before
-snapshot, proposed preferences/manifest and staged `AGENTS.md` using exclusive file
-creation and file sync. A final `prepared.json` marker records expected/next revisions
-and the staged file identity/digest after rechecking active instruction bytes and
-identity. Directory sync is requested as well. All stage paths are fixed and bounded;
-Organization/Personalspace and active preferences/instructions are not written.
+`updateProfile` in `src/folder/update-profile.ts` holds the Folder lock across
+planning, preparation, application and finalization. A stale revision or conflict
+blocks the update. A no-op keeps its revision. An ordinary update must never
+adopt a pending attempt.
 
-This is preparation only, not activation or completed recovery. The marker is not
-proof of application or a reusable authorization token. Incomplete preparation is
-retained, including an empty transaction directory, and blocks subsequent ordinary
-inspection/preparation. Never remove it by age or assume that an exception means no
-staging happened. An unchanged/stale request creates no transaction. The development
-CLI exposes the complete shared update, not a standalone preparation verb; tests use
-only newly created synthetic fixtures.
+1. Recheck ownership, revision and generated files under the lock. Stage the
+   accepted change in an exclusively created `.lazurio/transaction` directory.
+   Retain the before snapshot, staged outputs, preferences, manifest and their
+   identities. Write `prepared.json` last. File and directory syncs are required.
+2. On application or explicit resume, `src/folder/apply-preparation.ts` validates
+   the journal and compares active and staged files with the plan. Only a prefix
+   of the replacement order is valid. An applied replacement must match the
+   recorded file identity and content. For removal, check the old file before
+   deleting it. For creation, refuse an occupied path. Preserve edits, foreign
+   files with identical bytes, unexpected entries and ambiguous state.
+3. Apply only the remaining operations. Verify the resulting state and archive
+   the transaction at `.lazurio/history/revision-<nextRevision>`. Never overwrite
+   an occupied archive. A retry after the move verifies the requested revision
+   against active files and repeats directory syncs.
 
-Current native macOS tests inject exceptions after each preparation checkpoint and
-verify exact active-state preservation and retained evidence. They do not prove power-
-loss durability, Windows/Linux writer qualification or successful forward recovery.
-The activation/recovery consumer must validate staged schemas, bytes, file identities,
-current revisions and unchanged active state under the lock before applying anything.
-The bounded journal format remains development-only until that consumer is implemented
-and its crash/recovery tests pass. Fresh Folder initialization is a separate missing path.
-
-`validatePreparation` now checks decoded before/after snapshots and the prepared
-marker as one transition. It validates schema and identity representation, recomputes
-the profile-change plan and requires exact agreement of new preferences, manifest,
-revisions, digest and staged instruction content. Tests consume the actual files
-written by preparation and reject modified source, marker, schema and output. This
-is semantic journal validation, not authentication of journal custody or verification
-that recorded file identities still exist. The activation/recovery adapter must
-perform those native filesystem checks under the lock before any replacement.
-
-The development `inspectPreparation` operation now performs pre-activation disk
-checks under the common lock: exact expected directory entries, owned regular
-single-link files, same filesystem, semantic journal validation, unchanged current
-preferences/manifest and matching active/staged device/inode identities and bytes.
-Identical content in a replacement inode is rejected. Tests also prove that changed
-preferences are retained rather than reverted. This operation refuses incomplete or
-already-applied transactions; it is not the forward-recovery implementation. Its
-internal `readPreparedChange` entry is for a writer already holding the same lock,
-which must retain the lock and revalidate immediately before any mutation. These are
-native macOS fixture observations, not general hostile-filesystem or cross-OS proof.
-
-The development journal now uses version 2 for `before.json` and `prepared.json`
-(preferences and manifest schemas remain version 1). The marker retains the complete
-proposed preference/manifest snapshots independently of the staged files, plus their
-file identities; the before record retains corresponding original identities. This
-keeps recovery inputs available when a later activation consumes staged files through
-rename. Pre-activation inspection verifies all three original and staged identities,
-not just `AGENTS.md`; identical-byte metadata replacement is refused. Older development
-journals are rejected and retained, not silently upgraded or deleted. No installed
-format migration is implemented or authorized here. Snapshot retention prepares for,
-but does not itself implement, partially applied transaction recovery.
-
-`applyPreparation` now provides a development-only existing-file replacement and
-forward-resume consumer. Under the common lock it validates the entire journal and
-all active/staged files, accepts only a prefix of the fixed replacement order
-(`AGENTS.md`, preferences, manifest), and renames the remaining staged files. A
-consumed staged file must be the recorded inode at its active destination with the
-expected content. Edits, foreign replacements, incomplete preparation and unknown
-entries block further writes. This is not a filesystem-atomic three-file change.
-Directory syncs are repeated on resume, including when a rename was observed before
-its earlier sync completed. Tests inject exceptions immediately after rename and
-after sync, resume to revision 2, repeat the operation, and preserve post-interruption
-edits. This is native macOS fixture evidence, not power-loss or cross-OS qualification.
-
-The apply result explicitly says `applied-journal-retained`: before/after records
-remain in the pending transaction directory, blocking ordinary profile operations.
-The separate development `finalizePreparation` operation verifies all three active
-files against that completed transaction under the same lock, then archives the
-journal at `.lazurio/history/revision-<nextRevision>`. The history directory is local,
-canonical, owner-controlled and on the same filesystem; it is retained evidence,
-not a second active-state source. No history is pruned or overwritten. An occupied
-destination blocks finalization, including an empty directory or a link.
-
-After archive rename, ordinary profile operations can proceed. A retry of finalization
-validates the archived journal against the current exact active files and requested
-revision and repeats directory syncs; it cannot finalize an older revision over a newer
-one. Tests interrupt before and after archive rename, retry, and complete a second
-profile change while retaining the first journal unchanged. The archive move closes
-this bounded existing-file transaction, not the installed consumer acceptance gate.
-Incomplete-preparation repair and verified stale-lock reclamation remain missing.
-This mechanism does not provide real Folder activation, fresh initialization or
-migration acceptance. Archive retention/size management still needs an explicit policy.
+`profile-resume` requires the target revision. See
+[CLI tests and fixture commands](development.md#native-profile-transaction-fixture-smoke).
+Exercise interruption during staging, replacement, recovery and archive,
+concurrent access, manual edits, link rejection, wrong revisions, permission
+errors, disk exhaustion and preservation of unrelated files. These fixtures
+do not establish power-loss durability or adoption by a running agent.
 
 The development `retireIncompletePreparation` operation handles a narrower, explicit
 repair case: a valid before snapshot and a recognized prefix of staging files, with
@@ -328,38 +187,9 @@ After interruption at archive rename, the same request validates the archived at
 against unchanged active state and repeats directory syncs. A new preparation can then
 start normally; retirement does not infer or apply the abandoned requested profile.
 
-Tests cover before/preferences/manifest/instructions checkpoints, interrupted archive,
-byte-preserved staged files, unchanged active state and subsequent preparation/application.
-An empty attempt, unreadable before snapshot, unexpected entry, prepared marker, changed
-active state or occupied archive remains a refusal. This does not recover every partial
-write or reclaim a dead-process lock. Those cases still need a separately verified
-repair path; there is no automatic force-clean or legacy rollback. Evidence remains
-native macOS synthetic fixtures, without installed-command or power-loss qualification.
-
-The development `updateProfile` application use case now holds one uninterrupted
-Folder operation lock across preparation, application and finalization. CLI/Launchpad
-adapters should use this single operation rather than chaining independently locked
-steps. Existing step wrappers remain available for explicit recovery tests. Their
-internal `Locked` entries require the caller to retain and recheck that same lock;
-they are not independent authority or a supported external API.
-
-The use case returns unchanged/blocked without staging, or updated with the completed
-revision. A pre-existing pending transaction is refused rather than silently adopted.
-Interruption retains the same explicit recovery evidence as the component operations.
-Tests attempt competing mutation and inspection at each phase, then verify stale
-revision refusal, no-op behavior, a second update and recovery from interrupted use
-cases. This is shared-core behavior, not yet actual CLI/Launchpad UI parity or fresh
-Folder initialization, and does not waive native qualification or stale-lock recovery.
-
-The development `planProfileChange` use case prepares one coherent next preference
-revision and output manifest without writing either. It requires a matching expected
-revision, matching current preference/manifest revision and current-template output
-digest, and unchanged observed owned bytes. Stale state, manual edits, unsupported
-template upgrades, OS changes, unsupported custom composition and revision exhaustion
-return blocked results. A no-op does not advance the revision. It neither changes
-software nor grants access. The future writer must obtain trusted state under the
-shared lock and revalidate before applying; a returned plan is not an authorization
-or durable transaction. CLI/UI transport and persistence are still required consumers.
+An empty attempt, unreadable snapshot, unexpected entry, prepared marker, changed
+active state or occupied archive blocks this repair. Verify interrupted archive
+and retry, preservation of staged bytes and successful subsequent preparation.
 
 The development `inspectProfileChange` adapter binds this planner to an explicit
 canonical owned Folder and its single `.lazurio` metadata directory under the shared
@@ -397,15 +227,11 @@ object (unknown field, fail closed, nothing rewritten). An installation that a
 release before 2026-09-28 rolled back below that release is repaired forward by
 returning to it.
 
-The generated-instructions manifest has schema 3 since the Folder carries agent skills
-([F14's addendum of 2026-10-14](decisions.md#f14--agent-manuals-live-in-the-lazurio-folder)):
-it owns the skill files in `.agents/skills/` and `.claude/skills/` too. The release declares `manifest: [2, 3]`, reads a schema 2
-manifest, and upgrades it in the next change of the generated Folder (the refresh
-after a hosting apply, or a profile or tools change), creating each new file only where
-nothing is at its path, and its directories only where they are absent. Older binaries refuse a schema 3 manifest (fail closed,
-nothing rewritten) and are repaired forward like the preferences above. The
-transaction journal moves to schema 4 with it: an output the change creates has no
-identity before it.
+`src/folder/state.ts` defines the accepted manifest versions and validates the
+owned output set for each. Generated outputs include `AGENTS.md`, the manual and
+skills for supported harnesses ([F14](decisions.md#f14--agent-manuals-live-in-the-lazurio-folder)).
+Upgrade an older supported manifest with the next Folder change. Create new
+outputs only at unoccupied paths and refuse unsupported versions.
 
 A profile update renders deterministic output without host secrets. It changes only
 paths named in its ownership manifest, each matched to the expected old digest.

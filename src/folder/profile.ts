@@ -1,7 +1,7 @@
 // Internal development contract, not a persisted preferences schema or support matrix.
 // Execution OS is supplied by the machine adapter, never inferred from remote clients.
 const choices = {
-  os: ["windows", "macos", "linux"],
+  os: ["linux"],
   access: ["local", "remote"],
   purpose: ["human", "buddy", "ai_colleague"],
   locale: ["cs", "en"],

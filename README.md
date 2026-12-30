@@ -6,6 +6,9 @@ Lazurio runs in an **Environment**, a Linux virtual machine on a server. A perso
 computer runs [Lazurio App](https://github.com/Lazurio/lazurio-app), never Lazurio itself
 ([decision 0266](docs/decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio)).
 
+[Lazurio's values](https://documentation.lazurio.ai/en/values/) explain the ten
+principles that guide our decisions and where today's version still falls short.
+
 **Install Lazurio with one command** in a Linux virtual machine (x64 or arm64):
 
 ```sh
@@ -75,7 +78,6 @@ and content synchronization land.
 - [Workspace presets](docs/workspace-presets.md)
 - [Hosted entry: admission versus identity](docs/hosted-entry.md)
 - [Acceptance and implementation slices](docs/acceptance.md)
-- [Stack experiment and evidence](docs/stack-evidence.md)
 - [Stack profiles of Modules](docs/stack-profiles.md)
 - [Agent contribution contract](AGENTS.md)
 

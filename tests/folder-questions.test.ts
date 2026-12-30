@@ -42,38 +42,24 @@ test("working agents get self-contained questions even with a custom voice", () 
       agentVoice: { overrides: { [locale]: "Custom" } },
     });
     checkQuestion(files["AGENTS.md"], locale);
-    const manual = files["manual/working-here.md"];
-    for (const phrase of locale === "cs"
-      ? ["dvě rezervace", "například k přihlášení", "přesné znění beze změn"]
-      : [
-          "two reservations",
-          "such as a sign-in link",
-          "exact message unchanged",
-        ])
-      expect(manual).toContain(phrase);
   }
 });
 
-test("Buddy and employees carry the same rule into decisions they relay", () => {
+test("Buddy carries the same rule into decisions he relays", () => {
   for (const locale of ["cs", "en"] as const) {
-    for (const profile of ["buddy", "employee"] as const) {
-      const files = renderBuddyFolder(
-        {
-          preset: "local",
-          machine: null,
-          profile: presetProfile("local", "linux", { locale }),
-        },
-        profile,
-      );
-      checkQuestion(files["AGENTS.md"], locale);
-      const form = files[".agents/skills/buddy-control-plane/SKILL.md"];
-      checkQuestion(form, locale);
-      expect(form).not.toContain(
-        locale === "cs"
-          ? "vede na komentář nebo soubor na GitHubu"
-          : "leads to a comment or a file on GitHub",
-      );
-    }
+    const files = renderBuddyFolder({
+      preset: "local",
+      machine: null,
+      profile: presetProfile("local", "linux", { locale }),
+    });
+    checkQuestion(files["AGENTS.md"], locale);
+    const form = files[".agents/skills/buddy-control-plane/SKILL.md"];
+    checkQuestion(form, locale);
+    expect(form).not.toContain(
+      locale === "cs"
+        ? "vede na komentář nebo soubor na GitHubu"
+        : "leads to a comment or a file on GitHub",
+    );
   }
 });
 

@@ -50,10 +50,58 @@ export type ScreenName = (typeof screenNames)[number];
 export const screenNameOf = (value: unknown): ScreenName | null =>
   screenNames.find((name) => name === value) ?? null;
 
+/** The sections of the screen `settings`, by the place each one is. */
+export const settingsSections = [
+  "account",
+  "agents",
+  "devices",
+  "environment",
+  "skills",
+  "start",
+  "theme",
+  "vault",
+] as const;
+export type SettingsSectionName = (typeof settingsSections)[number];
+
+/** Those with something in them for the current Environment, for the app's
+ * own list: skills belong to an Organization or to the person of a Personal
+ * Environment. */
+export function settingsSectionsOf(
+  shell: Shell | null,
+): readonly SettingsSectionName[] {
+  const here = shell === null ? null : currentEnvironment(shell);
+  const skills =
+    here !== null &&
+    (here.kind === "personal" || here.organizations.length > 0);
+  return settingsSections.filter((name) => name !== "skills" || skills);
+}
+
 /** Where the Launchpad serves a screen. */
 export const screenPagePath = (name: ScreenName) => `/screen/${name}`;
 export const screenPagePaths: readonly string[] =
   screenNames.map(screenPagePath);
+
+/** The screens with a step page (F36's addendum of 2026-12-29): one sign-in,
+ * consent, key or removal of the screen, in a tab of its own and never in a
+ * frame. `at` says which one, as the screen's page reads it: never a secret
+ * and never how it went. */
+export const stepNames = [
+  "connections",
+  "settings",
+] as const satisfies readonly ScreenName[];
+export type StepName = (typeof stepNames)[number];
+
+/** Where the Launchpad serves a screen's step page. */
+export const stepPagePath = (name: StepName) => `/step/${name}`;
+export const stepPagePaths: readonly string[] = stepNames.map(stepPagePath);
+
+/** The address of one step. */
+export const stepUrl = (name: StepName, at: string) =>
+  `${stepPagePath(name)}?at=${encodeURIComponent(at)}`;
+
+/** The address of a page of the Launchpad's own that is meant itself: a
+ * plain one leads to its place in Chat (chat-pages.ts), and a query stays. */
+export const ownPage = (path: string) => `${path}?launchpad`;
 
 /** The protocol's version, which the page says with `ready`. An app's tab
  * keeps the element it loaded while the Launchpad may already serve the page

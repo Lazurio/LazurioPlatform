@@ -117,15 +117,15 @@ identity and emits `identity.json`. It refuses a dirty source or an existing out
 partial failed output is retained, not cleaned automatically. The identity describes
 unattested bytes, not a release or a reproducibility proof.
 
-The POSIX smoke accepts an existing executable, requires its embedded identity to
-equal `identity.json`, creates its own temporary Folder, initializes Czech
+The POSIX smoke accepts an existing executable, compares its embedded identity with
+`identity.json` when supplied, creates its own temporary Folder, initializes Czech
 instructions, changes to English, starts that executable's Launchpad, checks embedded
-HTML, API denial and authenticated profile state, then stops it. The child's PATH
+HTML, scripts, stylesheets, API denial and authenticated profile state, then stops it. The child's PATH
 excludes development runtimes. This is not a clean-OS install, browser interaction,
 or a full module journey. It never rebuilds the supplied candidate.
 
 - Build the real `src/cli.ts` entrypoint, including its Launchpad assets and Folder
-  Factory. `proof/main.ts` remains a separate demonstration and is not a release input.
+  Factory.
   Pin Bun from `packageManager`; disable compiled ambient dotenv/bunfig loading.
   The distribution does not bundle every module's Bun or database dependency.
 - One standalone executable per qualified native target. A release executable is
@@ -189,7 +189,6 @@ real Lazurio Environment and real Organizations. This is stronger than a tempora
 If the current Lazurio Folder needs migration, the migration rehearsal and separately authorized
 apply must finish first. Design agreement here is not an instruction to act on a host.
 
-
 Native qualification of the update mechanism itself — install with the systemd user
 service, A → B, a B refused at start that ends `activation-unhealthy` while the
 unit restarts without ever reaching `failed`, a candidate refused by its Launchpad
@@ -211,6 +210,23 @@ first:
 ```sh
 gh run list --repo Lazurio/LazurioPlatform --workflow check.yml --event push --limit 1
 ```
+
+**The Bun it carries.** Every tag, before anything is built: `release.yml` runs
+`scripts/release-bun.ts`, because every Environment that takes the release runs its Apps
+on that Bun (root decision 0267). It refuses when a stable Bun above the one
+`package.json` pins has been out for more than seven days, or when a published advisory
+of `oven-sh/bun` rated high or critical affects it. An unreadable source or an advisory
+it cannot judge refuses too. Raise Bun, or let the release go on with a pull request that
+says why, in `qualification/bun.json`, for exactly this version:
+
+```json
+"assessed": {
+  "GHSA-xxxx-xxxx-xxxx": {"bun": "1.5.0", "reviewed_at": "2026-12-29", "reason": "…"}
+}
+```
+
+The key is the advisory's id, or the version of the newer Bun. A pull request is never
+held by this check.
 
 **1. Qualification.** When the Release workflow has published a prerelease
 `vX.Y.Z-rc.N`, it starts `.github/workflows/qualify.yml` (`workflow_run`; a
@@ -434,13 +450,6 @@ Changes of the gate so far (the first one by `shorterCanaries` of `check-canary.
 | every candidate cut after the change | none (the smoke test, `lazurio.canary.v2`) | root decision 0166, addendum 2026-10-31, HumanAndMachines/Lazurio#687 |
 
 ## Required lifecycle evidence
-
-For the current foundation proof, `bun run scripts/identify-proof.ts` rebuilds
-the native proof from a clean committed checkout and emits its byte digest,
-size, source commit, lockfile digest and pinned toolchain. This is an unsigned
-build identity, not publisher authentication, a release manifest or a native
-installation qualification. Run from the repository root using the pinned Bun.
-The output must not be used as authorization to install or activate a product.
 
 Run three simultaneous fixtures and prove distinct PATH resolution, Lazurio Folder, state and
 processes; deliberately collide a port and terminate one run without harming its peers

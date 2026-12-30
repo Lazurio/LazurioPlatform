@@ -1,3 +1,4 @@
+import { element } from "./elements";
 import type { MessageKey } from "./messages";
 import type { PageRoute } from "./routes";
 import {
@@ -48,17 +49,6 @@ export function createVaultRequestsPanel(
   let note: string | null = null;
   let saving = false;
   let reading = 0;
-
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    content?: string,
-  ) => {
-    const created = document.createElement(tag);
-    if (className) created.className = className;
-    if (content !== undefined) created.textContent = content;
-    return created;
-  };
 
   const showing = () =>
     route !== null && route.view === "vault" && route.request !== undefined

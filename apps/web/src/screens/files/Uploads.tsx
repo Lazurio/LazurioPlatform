@@ -5,6 +5,7 @@ import { SectionLabel } from "~/components/Page";
 import { Button } from "~/components/ui/button";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
+import type { Spot } from "./filesView";
 import {
   cancelUpload,
   closeUploads,
@@ -24,9 +25,7 @@ const holdsFiles = (
 /** The whole screen as the target of a drop into `folder`. Without one, over
  * a file or while the place is read, a drop is refused: the browser would
  * open the file in the screen's place. */
-export function DropTarget({
-  folder,
-}: Readonly<{ folder: readonly string[] | null }>) {
+export function DropTarget({ folder }: Readonly<{ folder: Spot | null }>) {
   const gt = useGT();
   const [over, setOver] = useState(false);
   const hovered = useEffectEvent((transfer: DataTransfer) => {
@@ -73,9 +72,9 @@ export function DropTarget({
   return over && folder !== null ? (
     <div className="pointer-events-none fixed inset-2 z-50 grid place-items-center rounded-2xl border-2 border-primary border-dashed bg-background/85">
       <p className="px-6 text-center font-medium">
-        {folder.length === 0
+        {folder.path.length === 0
           ? gt`Drop files to upload them here`
-          : gt`Drop files to upload them to ${{ folder: folder[folder.length - 1] ?? "" }}`}
+          : gt`Drop files to upload them to ${{ folder: folder.path.at(-1) ?? "" }}`}
       </p>
     </div>
   ) : null;

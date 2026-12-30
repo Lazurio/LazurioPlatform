@@ -160,8 +160,7 @@ export async function runFilesCommand(
       });
     const absolute = resolve(context.cwd, target);
     const host = {
-      home: accountHome(context.env, context.platform),
-      platform: context.platform,
+      home: accountHome(context.env),
       folder,
     };
     // Where the path really leads, then in which served folder that lies,

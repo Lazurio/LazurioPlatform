@@ -57,10 +57,6 @@ const exceptions: readonly Readonly<{ why: string; mark: RegExp }>[] = [
     mark: /Jiným vláknům zprávy|Send other threads|t3 thread send/,
   },
   {
-    why: "the question about publishing changes, written as a message",
-    mark: /Blok zůstává textem zprávy|blok zůstává textem zprávy/,
-  },
-  {
     why: "an external platform's own rules on automation come first",
     mark: /Cizí platformy|Other platforms/,
   },
@@ -191,14 +187,7 @@ function rendered(off: boolean): Record<Locale, Line[]> {
       : composition;
     const outputs: Record<string, string> = { ...renderOutputs(consent) };
     if (composition.preset === "hosted-personal")
-      for (const [path, text] of Object.entries(
-        renderBuddyFolder(consent, "buddy"),
-      ))
-        outputs[`buddy/${path}`] = text;
-    if (messagesByMandate(composition.preset))
-      for (const [path, text] of Object.entries(
-        renderBuddyFolder(consent, "employee"),
-      ))
+      for (const [path, text] of Object.entries(renderBuddyFolder(consent)))
         outputs[`buddy/${path}`] = text;
     // Whether the consent holds is said by the AGENTS.md alone.
     const given =
@@ -348,8 +337,8 @@ test("without the switch the approval is always on: a permission given in advanc
     expect([...presets]).toContain(`hosted-organization-${preset}`);
 });
 
-test("with automations a mandate a person recorded for messages is enough and a general permission in advance is not, for bots and for the AI Employee's Buddy; no bot records one itself", () => {
-  // Each side in both files; the manual says the scope and the earlier ones.
+test("with automations a mandate a person recorded for messages is enough and a general permission in advance is not; no bot records one itself", () => {
+  // Each side in AGENTS.md; the manual says the scope and the earlier ones.
   const sides = {
     cs: {
       core: [
@@ -395,11 +384,8 @@ test("with automations a mandate a person recorded for messages is enough and a 
     for (const side of sides[locale].manual) expect(manual).toMatch(side);
     if (githubIdentity(preset, machine) === "none") continue;
     read += 1;
-    for (const text of [
-      outputs["AGENTS.md"],
-      renderBuddyFolder(composition, "employee")["AGENTS.md"],
-    ])
-      for (const side of sides[locale].core) expect(text).toMatch(side);
+    for (const side of sides[locale].core)
+      expect(outputs["AGENTS.md"]).toMatch(side);
   }
   expect([...presets]).toEqual(["hosted-organization-steward"]);
   expect(read).toBeGreaterThan(1);
@@ -505,27 +491,11 @@ test("no closed list shuts out by silence a message the one rule allows", () => 
         /^- \*\*Zápis je Publikace\.\*\*/,
         /; jen zprávu člověku řídí pravidlo „Zprávy lidem“/,
       ],
-      [
-        /^- \*\*Zadání z Lazuria\.\*\*/,
-        /Publikaci \(zprávu člověku jen tehdy, když to chce pravidlo „Zprávy lidem“\)/,
-      ],
-      [
-        /[Pp]ublikuješ jen v mandátu/,
-        /^- Mimo zprávy lidem publikuješ jen v mandátu/,
-      ],
     ],
     en: [
       [
         /^- \*\*A write is a Publication\.\*\*/,
         /; only a message to a person follows the rule “Messages to people”/,
-      ],
-      [
-        /^- \*\*Tasks from Lazurio\.\*\*/,
-        /Publication \(a message to a person only when the rule “Messages to people” asks for it\)/,
-      ],
-      [
-        /[Yy]ou publish only within the mandate/,
-        /^- Outside messages to people, you publish only within the mandate/,
       ],
     ],
   } as const;
@@ -618,15 +588,9 @@ test("a consent given in advance never reaches messages to people: the search fi
         ? { ...composition, messagesWithoutApproval: true as const }
         : composition;
       const files: Record<string, string> = { ...renderOutputs(source) };
-      for (const [preset, profile] of [
-        ["hosted-personal", "buddy"],
-        ["hosted-organization-steward", "employee"],
-      ] as const)
-        if (composition.preset === preset)
-          for (const [path, text] of Object.entries(
-            renderBuddyFolder(source, profile),
-          ))
-            files[`buddy/${path}`] = text;
+      if (composition.preset === "hosted-personal")
+        for (const [path, text] of Object.entries(renderBuddyFolder(source)))
+          files[`buddy/${path}`] = text;
       for (const [path, text] of Object.entries(files)) {
         const all = lines(path, text);
         expect(advanceForMessages(locale, all)).toEqual([]);

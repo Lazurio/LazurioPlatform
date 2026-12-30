@@ -19,6 +19,7 @@ import {
   environmentIdOf,
   isEnvironmentId,
   isShellSlug,
+  isShellVersion,
   parseShell,
   type Shell,
   type ShellEnvironmentKind,
@@ -370,7 +371,10 @@ export function ownedOrganizationSlug(
  * addendum of 2026-11-09, `buddyOpen` in buddy-gate.ts): his bubble only
  * then, and never where the caller does not say so. `chatPanel` whether the
  * handover read just now permits Chat's own left panel (`permitsChatPanel`);
- * never where the caller does not say so. */
+ * never where the caller does not say so. `updateTo` the version Lazurio of
+ * this Environment can be updated to now (`UpdatePill.offered`); it joins
+ * only that panel, only as the document takes it, and never a public
+ * Environment, whose visitors do not own it. */
 export function shellDocument(
   input: Readonly<{
     preset: PresetName;
@@ -385,6 +389,7 @@ export function shellDocument(
     /** Buddy GEN4's sign as the Launchpad follows it (signal.ts). */
     buddySignal?: BuddySignal;
     chatPanel?: boolean;
+    updateTo?: string | null;
   }>,
 ): Shell {
   const { machine } = input;
@@ -487,6 +492,9 @@ export function shellDocument(
     ...(visitors ? { audience: "public" as const } : {}),
     // Chat's own left panel (F36's addendum of 2026-12-23), off unless said.
     ...(input.chatPanel === true ? { chatPanel: true as const } : {}),
+    ...(input.chatPanel === true && !visitors && isShellVersion(input.updateTo)
+      ? { updateTo: input.updateTo }
+      : {}),
     ...(input.theme === undefined ? {} : { theme: input.theme }),
     // Buddy's bubble on the person's own Osobní Prostředí, where the gateway
     // routes his frame (decision F60), only once he runs and the person has
