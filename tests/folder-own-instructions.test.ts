@@ -285,6 +285,11 @@ test("remember a habit immediately except for the first Work line, with separate
             ? /přístup.*mandát.*Publikac.*Release.*tajemství.*po souhlasu/
             : /access.*mandate.*Publication.*Release.*secrets.*after consent/,
         );
+        expect(line).toMatch(
+          cs
+            ? /Souhlas s odesíláním zpráv bez schválení nikdy nezapisuj.*Řekni.*jen uživatel v Nastavení/
+            : /Never record consent to send messages without approval.*Explain.*only the user.*in Settings/,
+        );
         expect(line).toContain(cs ? "vrať to" : "undo it");
         expect(outputs["manual/working-here.md"]).toMatch(
           cs ? /i na výslovné přání/ : /even on request/,

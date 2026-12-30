@@ -766,8 +766,8 @@ function workingHere(
                 "Ask whom to entrust with Publication.",
               )
             : t(
-                "Chybí-li souhlas se sloučením, zeptej se bez doporučení „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“",
-                "If merge consent is missing, ask without a recommendation “Shall I Publish the changes in your name? Or shall I ask another colleague for review and Publication?”",
+                "Chybí-li souhlas se sloučením, zeptej se bez doporučení „Mám změny Publikovat vaším jménem? Nebo mám požádat jiného Kolegu o kontrolu a Publikaci?“ Vybere-li Kolegu, vyžádej jeho posudek, přiřaď mu pull request a v komentáři ho zmiň s tím, co zbývá. Samotná žádost o posudek odpovědnost nepředává a přiřazení nedává práva.",
+                "If merge consent is missing, ask without a recommendation “Shall I Publish the changes in your name? Or shall I ask another colleague for review and Publication?” If they choose a colleague, request that colleague's review, assign them the pull request and mention them in a comment that says what remains. A review request alone hands over no responsibility, and an assignment grants no rights.",
               ),
           ...findings,
           productionRequestRule,
