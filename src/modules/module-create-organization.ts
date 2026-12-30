@@ -29,6 +29,7 @@ import {
   planDigest,
   type TaskWorktree,
 } from "./module-create";
+import { membersFoundPrivately } from "./module-create-private";
 import {
   declareOrganizationSlots,
   type OrganizationDocumentTexts,
@@ -58,6 +59,14 @@ import { moduleTemplates } from "./scaffold-templates";
 // only an active Owner of the Organization, by GitHub's own live answer, the
 // rule of the "+ Nový modul" tile (F36 addendum of 2026-10-04, root 0185
 // point 6); a Team Environment never.
+//
+// `--private` founds a module of its creator alone (root decision 0254,
+// "Member creation"; Lazurio/LazurioPlatform#675): no Teams, and the run
+// verifies who reaches the repository before it pushes. An active Member may
+// do it too where the root's `main` on GitHub says so
+// (`membersFoundPrivately`) and GitHub lets them create the repository. Its
+// slot is not declared: every reader takes a slot without Teams for the
+// default Team's, so the report says the declaration is still missing.
 //
 // An Organization's root-level application slot (`rootApplicationPaths`:
 // `mission-control`, `design-system`; Lazurio/LazurioPlatform#1436) is no
@@ -117,6 +126,9 @@ export type PlannedOrganizationModule = Readonly<{
   plan: ModuleScaffoldPlan;
   moduleRoot: string;
   grants: readonly TeamGrant[];
+  /** With `--private`: the creator's GitHub login, whose module alone it is
+   * and beside whom only the Organization's Owners may reach it. */
+  creator: string | null;
   /** A declared root-level application slot the module founds (#1436): the
    * slot as the run declares it, and its data slot's with `--data`; null for
    * a workspace module. */
@@ -149,10 +161,18 @@ export async function planOrganizationModule(
   assertStack(request.stack);
   // A root-level application slot is founded only where the Organization's
   // root declares it, which is read below (step 4).
-  const rootSlot = rootApplicationPaths.has(name);
+  // One is the Organization's shared ground, so never its creator's alone.
+  const creatorOnly = request.private === true;
+  const rootSlot = !creatorOnly && rootApplicationPaths.has(name);
   const slug = rootSlot ? name : assertSlug(name);
   const teams = [...(request.teams ?? [])];
-  if (teams.length === 0)
+  if (creatorOnly && teams.length > 0)
+    throw new ModuleCreateRefusal(
+      "private-with-teams",
+      "A private module is its creator's alone, so it names no Teams.",
+      "Choose with the user: --private for them alone, or --teams for the Teams that work on it.",
+    );
+  if (!creatorOnly && teams.length === 0)
     throw new ModuleCreateRefusal(
       "teams-required",
       "An Organization's module names its Teams: they are its slot's teams and its first grants on GitHub.",
@@ -243,10 +263,10 @@ export async function planOrganizationModule(
       `GitHub did not answer the membership of ${viewer.viewer.login} in ${github}.`,
       "GitHub did not answer; run the command again in a moment.",
     );
+  const active = membership.kind === "member" && membership.state === "active";
   if (
-    membership.kind !== "member" ||
-    membership.state !== "active" ||
-    membership.role !== "admin"
+    !(active && membership.role === "admin") &&
+    !(active && creatorOnly && (await membersMayFound(root, github, host)))
   )
     throw new ModuleCreateRefusal(
       "organization-owner-required",
@@ -255,7 +275,10 @@ export async function planOrganizationModule(
     );
 
   // 4. The layout: the task worktree and the documents the slot goes into.
-  const worktree = await locateTaskWorktree(request.cwd, root, host.git);
+  // A private module declares nothing, so it needs no worktree.
+  const worktree = creatorOnly
+    ? null
+    : await locateTaskWorktree(request.cwd, root, host.git);
   report.worktree =
     worktree === null ? null : { path: worktree.path, branch: worktree.branch };
   const documentsDirectory = worktree === null ? root : worktree.path;
@@ -290,7 +313,7 @@ export async function planOrganizationModule(
   const placement: ModulePlacement = rootSlot ? "root" : "workspace";
   const slotPath = rootSlot ? slug : `workspace/${slug}`;
   const declaredRoot =
-    rootSlot || plannedSlot(texts.modules, slotPath)
+    rootSlot || (!creatorOnly && plannedSlot(texts.modules, slotPath))
       ? declaredSlots(texts.modules, slotPath, request.data === true)
       : null;
   const workspace = join(root, "workspace");
@@ -462,6 +485,13 @@ export async function planOrganizationModule(
   report.generated_by_install = [...planned.generatedByInstall];
   report.tree_hash = planned.treeHash;
   report.warnings.push(...planned.warnings);
+  if (creatorOnly) {
+    report.access = "creator";
+    report.warnings.push(
+      `GitHub makes ${viewer.viewer.login} an admin of the repository. Sharing it or making it public there is a decision of its own, which this plan does not contain.`,
+      `GitHub Apps that ${github} installed on all its repositories reach this one too, and GitHub does not list them to a Member.`,
+    );
+  }
   report.manifest = {
     path: manifestPath,
     module_port_pool: resolvedPool,
@@ -474,6 +504,7 @@ export async function planOrganizationModule(
     addsPool: false,
     organization: { slug: entry.organization, github },
     grants,
+    ...(creatorOnly ? { access: "creator" as const } : {}),
     ...(founding === null ? {} : { founding }),
   });
   return Object.freeze({
@@ -493,8 +524,38 @@ export async function planOrganizationModule(
     plan: planned,
     moduleRoot,
     grants: Object.freeze(grants),
+    creator: creatorOnly ? viewer.viewer.login : null,
     founding,
   });
+}
+
+/** Whether the Organization lets its Members found private modules: by the
+ * default branch of its root on GitHub, never by a checkout, which the person
+ * asking could change. */
+async function membersMayFound(
+  root: string,
+  organization: string,
+  host: ModuleCreateHost,
+): Promise<boolean> {
+  const declared = JSON.parse(
+    (await readOrganizationDocumentTexts(root)).canonical,
+  ) as { root_repository?: { locator?: unknown } | null };
+  const locator = declared.root_repository?.locator;
+  const [owner, name] = typeof locator === "string" ? locator.split("/") : [];
+  if (
+    owner === undefined ||
+    name === undefined ||
+    owner.toLowerCase() !== organization.toLowerCase()
+  )
+    return false;
+  const answer = await host.github.declaration(owner, name);
+  if (answer.kind === "unavailable")
+    throw new ModuleCreateRefusal(
+      "github-unavailable",
+      `GitHub did not answer whether ${organization} lets its Members found private modules.`,
+      "GitHub did not answer; run the command again in a moment.",
+    );
+  return answer.kind === "file" && membersFoundPrivately(answer.value);
 }
 
 // ---- a declared root-level application slot (#1436) ------------------------
@@ -687,6 +748,11 @@ export function organizationDryRunSteps(
   const steps: string[] = [];
   const worktree = module.worktree?.linked ? module.worktree.path : null;
   const { root } = module.organization;
+  if (module.creator !== null)
+    return [
+      `Show the user this plan in the thread: the private repository ${report.repository?.full_name} of the Organization${report.data === null ? "" : ` and its data in ${report.data.repository.full_name}`}, reached only by ${module.creator} and the Organization's Owners, the stack ${module.plan.stack}, the files and the port ${module.plan.lease?.port ?? "(none, no app)"}, and that the Organization's list will not show it yet. Create it only after they confirm it.`,
+      `Then: ${confirmCommand(request, report.plan as string)}`,
+    ];
   if (worktree === null)
     steps.push(
       `The real run needs a task worktree of the Organization root in ${organizationTaskWorktrees(root)}: git -C '${root}' worktree add -b <branch> '${join(organizationTaskWorktrees(root), "<task>")}' main.`,

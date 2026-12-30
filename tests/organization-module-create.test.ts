@@ -1,7 +1,15 @@
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { lstat, readdir, readFile, realpath } from "node:fs/promises";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+} from "bun:test";
+import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 import { processContentGit } from "../src/content/git";
+import type { ContentGitHub } from "../src/content/github";
 import type { MembershipAnswer } from "../src/content/role";
 import type { PresetName } from "../src/folder/presets";
 import {
@@ -91,6 +99,8 @@ type Scenario = {
   /** Slots the root declares after its workspace slots (the root-level
    * slots of the Organization template, #1436). */
   rootSlots?: Record<string, unknown>[];
+  /** Answers of GitHub the stub does not have (a private module's reads). */
+  answers?: Partial<ContentGitHub>;
 };
 
 const git = async (cwd: string, ...args: string[]) => {
@@ -239,7 +249,11 @@ async function scenario(options: Scenario = {}) {
       worktree,
     );
   }
-  const { github, calls, grants } = stubGitHub(current, {
+  const {
+    github: stub,
+    calls,
+    grants,
+  } = stubGitHub(current, {
     viewer: { kind: "signed-in", viewer },
     membership: options.membership ?? {
       kind: "member",
@@ -258,6 +272,7 @@ async function scenario(options: Scenario = {}) {
       ? {}
       : { repositories: options.repositories }),
   });
+  const github: ContentGitHub = { ...stub, ...options.answers };
   const content = contentHost(current, github);
   const host: ModuleCreateHost = {
     holder: async () => ({ kind: "absent" }),
@@ -1652,5 +1667,369 @@ describe("a declared root-level application slot (#1436)", () => {
         })
       ).slot,
     ).toMatchObject({ path: "mission-control", teams: ["sales"] });
+  });
+});
+
+// ---- a module of its creator alone (--private, #675) -----------------------------
+
+describe("a private module (--private)", () => {
+  // The world's remotes outlive a scenario; each test founds these anew.
+  const forget = async () => {
+    for (const name of ["portal", "portal-data"])
+      await rm(join((world as World).remotes, "Acme", `${name}.git`), {
+        recursive: true,
+        force: true,
+      });
+  };
+  beforeEach(forget);
+
+  const member: MembershipAnswer = {
+    kind: "member",
+    state: "active",
+    role: "member",
+  };
+  type Listed = readonly string[] | "unavailable";
+  /** GitHub of an Organization with the Owner `boss`: what its root's
+   * `main` says of its Members, and who reaches each repository (the creator
+   * and the Owner unless named). `log` holds what was read of it. */
+  const answers = (
+    options: {
+      governance?: unknown;
+      declaration?: "unavailable" | "missing";
+      people?: Record<string, Listed>;
+      teams?: Listed;
+      owners?: Listed;
+    } = {},
+  ) => {
+    const log: string[] = [];
+    const list = (names: Listed, key: "login" | "slug") =>
+      names === "unavailable"
+        ? ({ kind: "unavailable" } as const)
+        : ({
+            kind: "read",
+            value: names.map((name) => ({ [key]: name })),
+          } as const);
+    const github: Partial<ContentGitHub> = {
+      async declaration(owner, name) {
+        log.push(`declaration ${owner}/${name}`);
+        return options.declaration === undefined
+          ? {
+              kind: "file",
+              value: {
+                governance: options.governance ?? {
+                  member_applications: "private",
+                },
+              },
+            }
+          : { kind: options.declaration };
+      },
+      async read(path) {
+        log.push(path);
+        const people = /^repos\/([^?]+)\/collaborators\?/.exec(path);
+        if (people !== null)
+          return list(
+            options.people?.[people[1] as string] ?? ["owner", "boss"],
+            "login",
+          );
+        return list(options.teams ?? [], "slug");
+      },
+      async owners() {
+        return options.owners ?? ["boss"];
+      },
+    };
+    return { github, log };
+  };
+  const alone = { teams: undefined, private: true } as const;
+  const writes = (setup: Setup) =>
+    setup.calls
+      .filter((call) => ["createRepository", "grantTeam"].includes(call.kind))
+      .map((call) => call.args[0]);
+  const pushed = async (name: string) =>
+    git(
+      (world as World).remotes,
+      "--git-dir",
+      join((world as World).remotes, "Acme", `${name}.git`),
+      "for-each-ref",
+    );
+
+  test("a Member founds one where the root's main turns it on: no Team, no slot, no worktree", async () => {
+    const { github, log } = answers();
+    const setup = await scenario({ membership: member, answers: github });
+    const { plan, report, steps } = await created(setup, {
+      ...alone,
+      cwd: setup.root,
+    });
+    expect(plan).toMatchObject({
+      status: "actionable",
+      access: "creator",
+      teams: [],
+      worktree: null,
+    });
+    expect(plan.next_steps.join("\n")).toContain("--private --confirm");
+    expect(plan.next_steps.join("\n")).not.toContain("worktree");
+    expect(log[0]).toBe("declaration Acme/Acme_GEN3");
+    expect(steps).toEqual([
+      "plan done",
+      "write done",
+      "prepare done",
+      "commit done",
+      "create done",
+      "access done",
+      "place done",
+      "push done",
+      "declare skipped",
+      "check done",
+    ]);
+    expect(report).toMatchObject({
+      status: "action_required",
+      reason: "module_created_with_issues",
+      repository: { full_name: "Acme/portal", private: true },
+    });
+    expect(report.issues.map((issue) => issue.code)).toEqual([
+      "declaration-pending",
+    ]);
+    expect(writes(setup)).toEqual(["portal"]);
+    expect(await pushed("portal")).toContain("refs/heads/main");
+    // The Organization's documents and Git say nothing of it.
+    expect(
+      await readFile(join(setup.root, "modules.manifest.json"), "utf8"),
+    ).toBe(setup.documents.modules);
+    expect(await git(setup.root, "status", "--porcelain")).toBe("");
+  });
+
+  test("without the switch a Member is refused as before, and an unanswered switch is no refusal", async () => {
+    const refused = async (
+      github: Partial<ContentGitHub>,
+      overrides: Partial<ModuleCreateRequest> = alone,
+      membership: MembershipAnswer = member,
+    ) => {
+      const setup = await scenario({ membership, answers: github });
+      const report = await dryRun(setup, overrides);
+      expect(report.status).toBe("blocked");
+      expect(writes(setup)).toEqual([]);
+      return report;
+    };
+    const before = await refused(answers().github, { teams: ["core"] });
+    expect(before.reason).toBe("organization-owner-required");
+    for (const governance of [
+      {},
+      { member_applications: true },
+      { member_applications: "team" },
+      "private",
+    ])
+      expect((await refused(answers({ governance }).github)).issues).toEqual(
+        before.issues,
+      );
+    expect(
+      (await refused(answers({ declaration: "missing" }).github)).issues,
+    ).toEqual(before.issues);
+    expect(
+      (await refused(answers({ declaration: "unavailable" }).github)).reason,
+    ).toBe("github-unavailable");
+    // An invited account is no Member yet.
+    expect(
+      (
+        await refused(answers().github, alone, {
+          kind: "member",
+          state: "pending",
+          role: "member",
+        })
+      ).reason,
+    ).toBe("organization-owner-required");
+  });
+
+  test("the switch in the person's own checkout does not count", async () => {
+    const setup = await scenario({
+      membership: member,
+      answers: answers({ governance: {} }).github,
+      canonical: (document) => {
+        document.governance = { member_applications: "private" };
+      },
+    });
+    expect((await dryRun(setup, alone)).reason).toBe(
+      "organization-owner-required",
+    );
+  });
+
+  test("an Owner needs no switch; a Team Environment, Teams and a shared slot are refused", async () => {
+    const { github, log } = answers({
+      governance: {},
+      owners: ["owner", "boss"],
+    });
+    const setup = await scenario({ answers: github });
+    const { steps } = await created(setup, alone);
+    expect(steps).toContain("access done");
+    expect(log.some((entry) => entry.startsWith("declaration"))).toBe(false);
+    const reason = async (
+      options: Scenario,
+      overrides: Partial<ModuleCreateRequest>,
+    ) => {
+      const other = await scenario({ answers: answers().github, ...options });
+      const report = await dryRun(other, { ...alone, ...overrides });
+      expect(writes(other)).toEqual([]);
+      return report.reason;
+    };
+    expect(await reason({ preset: "hosted-organization-team" }, {})).toBe(
+      "team-environment",
+    );
+    expect(await reason({}, { teams: ["core"] })).toBe("private-with-teams");
+    expect(await reason({}, { selector: "acme/mission-control" })).toBe(
+      "reserved_slug",
+    );
+    expect(await reason({}, { selector: "acme/later" })).toBe("slot_exists");
+  });
+
+  test("anyone else, or a list that is not whole, stops the run before anything is placed or pushed", async () => {
+    const whole = Array.from({ length: 98 }, (_, index) => `person-${index}`);
+    for (const [options, code] of [
+      // The Organization's base permission: every member is listed.
+      [
+        { people: { "Acme/portal": ["owner", "boss", "colleague"] } },
+        "access-too-wide",
+      ],
+      [{ teams: ["core-builders"] }, "access-too-wide"],
+      [{ people: { "Acme/portal": "unavailable" } }, "access-unverified"],
+      [{ teams: "unavailable" }, "access-unverified"],
+      [{ owners: "unavailable" }, "access-unverified"],
+      [{ owners: [] }, "access-unverified"],
+      // An Owner always reaches it, so this is not the whole list.
+      [{ people: { "Acme/portal": ["owner"] } }, "access-unverified"],
+      // A full page may hide another.
+      [
+        { people: { "Acme/portal": ["owner", "boss", ...whole] } },
+        "access-unverified",
+      ],
+    ] as const) {
+      const setup = await scenario({
+        membership: member,
+        answers: answers(options).github,
+      });
+      const { report, steps } = await created(setup, alone);
+      expect(steps.at(-1)).toBe(`access failed ${code}`);
+      expect(report).toMatchObject({
+        status: "action_required",
+        reason: code,
+        repository: { full_name: "Acme/portal" },
+      });
+      expect(report.next_steps[0]).toContain("Delete the empty Acme/portal");
+      expect(await pushed("portal")).toBe("");
+      expect(await readdir(join(setup.root, "workspace"))).toEqual(["web"]);
+      await forget();
+    }
+  });
+
+  test("its data repository is checked too before any data goes into it", async () => {
+    const data = { ...alone, data: true };
+    const good = await scenario({
+      membership: member,
+      answers: answers().github,
+    });
+    const requests: DataInitRequest[] = [];
+    const run = await created(good, data, {
+      ...runHost(good),
+      initData: fakeInit(requests),
+    });
+    expect(run.report.issues.map((issue) => issue.code)).toEqual([
+      "declaration-pending",
+    ]);
+    expect(run.report.issues[0]?.message).toContain("workspace/portal/db");
+    expect(requests).toHaveLength(1);
+    expect(writes(good)).toEqual(["portal", "portal-data"]);
+
+    const wide = await scenario({
+      membership: member,
+      answers: answers({
+        people: { "Acme/portal-data": ["owner", "boss", "colleague"] },
+      }).github,
+    });
+    await forget();
+    const none: DataInitRequest[] = [];
+    const stopped = await created(wide, data, {
+      ...runHost(wide),
+      initData: fakeInit(none),
+    });
+    expect(stopped.report.issues.map((issue) => issue.code)).toEqual([
+      "data-access-too-wide",
+      "declaration-pending",
+    ]);
+    expect(none).toEqual([]);
+  });
+
+  test("a creation GitHub refuses or does not confirm places nothing and adopts nothing", async () => {
+    for (const [create, reason] of [
+      ["failed", "create-failed"],
+      ["taken", "create-uncertain"],
+    ] as const) {
+      const { github, log } = answers();
+      const setup = await scenario({
+        membership: member,
+        answers: github,
+        create,
+      });
+      const { report } = await created(setup, alone);
+      expect(report.reason).toBe(reason);
+      expect(log.some((entry) => entry.startsWith("repos/"))).toBe(false);
+      expect(await readdir(join(setup.root, "workspace"))).toEqual(["web"]);
+    }
+  });
+
+  test("an existing repository is never taken over, by a second run either", async () => {
+    const setup = await scenario({
+      membership: member,
+      answers: answers().github,
+    });
+    await created(setup, alone);
+    const again = await dryRun(setup, alone);
+    expect(["directory_exists", "repository-exists"]).toContain(again.reason);
+    expect(writes(setup)).toEqual(["portal"]);
+  });
+
+  test("through the CLI: --private or --teams, never both or neither", async () => {
+    const setup = await scenario({
+      membership: member,
+      answers: answers().github,
+    });
+    const cli = async (args: string[], json = true) => {
+      const lines: string[] = [];
+      const code = await runModuleCreateCommand(
+        [
+          ...["module", "create", ...args, "--stack", "none"],
+          ...["--dry-run", "--folder", setup.folder],
+          ...(json ? ["--json"] : []),
+        ],
+        {
+          identity: {
+            version: "1.0.0",
+            commit: "0".repeat(40),
+            target: "fixture",
+          },
+          platform: process.platform,
+          env: { HOME: (world as World).home },
+          executable: join((world as World).home, "lazurio"),
+          hostedFolder: async () => undefined,
+          cwd: setup.root,
+        },
+        (line) => lines.push(line),
+        () => runHost(setup),
+      );
+      return { code, lines };
+    };
+    const dry = await cli(["Acme/handbook", "--private"]);
+    expect(dry.code).toBe(0);
+    expect(JSON.parse(dry.lines.at(-1) as string)).toMatchObject({
+      status: "actionable",
+      access: "creator",
+    });
+    const text = (await cli(["Acme/handbook", "--private"], false)).lines.join(
+      "\n",
+    );
+    expect(text).toContain("only its creator and the Organization's Owners");
+    expect(text).not.toContain("Task worktree");
+    for (const args of [
+      ["Acme/handbook"],
+      ["Acme/handbook", "--private", "--teams", "sales"],
+      ["personalspace/handbook", "--private"],
+    ])
+      await expect(cli(args)).rejects.toThrow("--private");
   });
 });
