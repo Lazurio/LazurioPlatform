@@ -53,7 +53,8 @@ generations apart and goes once the last Organization is converted.
 
 | Input | Result |
 | --- | --- |
-| Both manifests | Error on reader failure, a state other than `current`, or a non-executable Organization. An invalid `settings` section and a slot the inventory reader leaves out are reader failures too. A valid template passes with `executable: false`. Never start it. |
+| Both manifests | Error on reader failure, a state other than `current`, or a non-executable Organization. An invalid `settings` section and a slot the inventory reader leaves out are reader failures too. A valid template passes with `executable: false`, and the text says that a template was checked. Never start it. |
+| Each slot | Warn when an active slot, or one without a status, names no GitHub repository, and when `teams` names a Team that the Organization manifest does not declare. Such a slot is unfinished, but every reader takes it and `module create` founds the repository of an active slot. A `planned_slot` needs no repository. |
 | Organization in GitHub Actions | Require `GITHUB_REPOSITORY` as `owner/repo`. Compare it and its owner to OR-02, ignoring case. Missing, malformed or different values are errors. Outside Actions skip only the live comparison. |
 | GEN3 residue | Error on `company.gen3.json`, any `compatibility`, `legacy_projection`, nonempty `extensions.legacy`, inventory `organization_generation: gen3`, `schema_version: modules.manifest.v3` or a repository locator or slot path pointing to a `_GEN3` root: a `root_repository.locator` that ends in `_GEN3`, a slot's remote `<owner>/<owner>_GEN3` or a shared Module's folder `workspace/<home>_GEN3/`. A repository of another kind may keep `_GEN3` in its name, such as a template. Check fields, never prose or scripts. |
 | `CLAUDE.md` | Require exactly `@AGENTS.md` with at most one final LF. Anything else is an error. |
