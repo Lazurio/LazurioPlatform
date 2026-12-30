@@ -6,10 +6,10 @@ what this Organization does, where to work and who decides.
 
 ## Requirements
 
-**Review** means the root's reviewers check the change. **Pending** means
-decided, not yet deployed. Retired IDs OR-07 through OR-10 and OR-12 stay
-unused. The [Organization contract](organization-contract.md) defines the
-manifest readers. This standard adds requirements for GEN4.
+**Review** means the root's reviewers check the change. Retired IDs OR-07
+through OR-10 and OR-12 stay unused. The
+[Organization contract](organization-contract.md) defines the manifest
+readers. This standard adds requirements for GEN4.
 
 | ID | What belongs in the root | Enforced by |
 | --- | --- | --- |
@@ -22,7 +22,7 @@ manifest readers. This standard adds requirements for GEN4.
 | OR-11 | Remove code and instructions kept solely for GEN2 or GEN3. Preserve historical decisions. | Review |
 | OR-13 | Use the template once. No synchronization, managed blocks, template metadata, Lazurio code, tests or toolchain. The Organization may maintain its own procedures in `manual/` and scripts in `scripts/`. Lazurio never checks or runs those scripts. | Review |
 | OR-14 | In `AGENTS.md` describe the work, who decides, where to find things, who reviews and merges, when to plan, local boundaries and which procedure to use. Put the map in a one-page `README.md`. Use Custom Instructions for personal preferences. | `lazurio organization check` for the size of `AGENTS.md`. Review for the rest. |
-| OR-15 | Keep one caller for [Lazurio CI](#ci). The Organization may add its own workflows on any system. | Review and GitHub Actions (shared workflow pending) |
+| OR-15 | Keep one caller for [Lazurio CI](#ci). The Organization may add its own workflows on any system. | Review and GitHub Actions |
 | OR-16 | Keep repository defaults in `.gitignore`, `.gitattributes` and `.editorconfig`. Ignore nested checkouts, including `workspace/` and `productionspace/`. Add `docs/decisions/`, `GLOSSARY.md` and skills as needed. | Review, Git and editors |
 | OR-17 | Set review ownership in `.github/CODEOWNERS` and enforce it with branch rules. Instructions and skills grant no access (0234, 0245, 0266). | GitHub permissions and configured rules. Review verifies the setup. |
 
@@ -81,7 +81,7 @@ of the home Organization's own root. Neither root accepts the other's folder.
 on every pull request and push to `main`. Cancel superseded PR runs.
 Grant only `contents: read`. Pass no secrets or inputs.
 
-The shared `workflow_call` job (pending) runs on Ubuntu with a ten-minute
+The shared `workflow_call` job runs on Ubuntu with a ten-minute
 timeout. Check out the caller's event revision without persisted credentials.
 Use GitHub's caller repository ID to allow template mode only in the template
 repository. Fail a kind mismatch. Install an exact released Lazurio CLI

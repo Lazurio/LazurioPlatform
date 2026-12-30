@@ -20,7 +20,7 @@ jobs:
     env:
       # The release every Organization is checked with. A new one is a pull
       # request here; it must be a published release that has the check.
-      LAZURIO_VERSION: v0.1.42
+      LAZURIO_VERSION: v0.1.43-rc.2
       # TemplatesRozjedeme-ai/OrganizationTemplate_GEN4, by GitHub's ID, which
       # a repository created from it never has.
       TEMPLATE_REPOSITORY_ID: "1467800861"

@@ -1913,8 +1913,9 @@ Linux workflow. The Organization may keep scripts and workflows for its own
 processes on any system. Lazurio neither manages nor checks them.
 The `doctor:task` and `pr:preflight` scripts retire without replacement. Git rejects
 non-fast-forward pushes by default, branch rules restrict force pushes,
-and GitHub and CI show whether the base is current. The new checks and
-shared workflow are decided, not yet deployed.
+and GitHub and CI show whether the base is current. The checks are in
+Lazurio from v0.1.43-rc.2, which the shared workflow installs. No
+Organization calls that workflow yet; each root does from its conversion on.
 
 **What stays.** Repositories other than Organization roots keep their names. This entry does not move a Personalspace: a GEN4 template for new Personalspace repositories is created next to the root template, and whether and how an existing person's Personalspace repository changes is left to a decision of its own, taken with that person. Access and its trust boundaries move with the root and are compared before and after (0234, 0245).
 
