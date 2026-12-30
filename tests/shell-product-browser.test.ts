@@ -9,8 +9,10 @@ import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // The switch Lazurio Chat · Lazurio Bots in a real browser, on both of its
 // origins (F36's addendum of 2026-12-29): one page places it as Chat does,
+// under the head that says where the person is (its addendum of 2026-12-30),
 // the other places `<lazurio-column-head active="automate">` exactly as
-// MausBot does. A third has the profile at the foot of Chat's panel, which
+// MausBot does. An older Chat has the name alone, without `layout`. Another
+// page has the profile at the foot of Chat's panel, which
 // announces a newer Lazurio. Chrome's own requests are answered here, so the addresses are
 // the real shape of an Environment's and nothing leaves the test. Skipped
 // where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
@@ -49,12 +51,18 @@ const page = (body: string) => `<!doctype html><html><meta charset="utf-8">
 <body><button id="before">before</button><aside>${body}</aside><button id="after">after</button></body></html>`;
 const pages: Readonly<Record<string, string>> = {
   [new URL(chat).host]: page(
-    `<lazurio-product active="chat"></lazurio-product><lazurio-tools product></lazurio-tools>`,
+    `<lazurio-product active="chat" layout="place"></lazurio-product><lazurio-product active="chat" layout="switch"></lazurio-product><lazurio-tools product></lazurio-tools><lazurio-profile layout="row"></lazurio-profile>`,
   ),
   [new URL(bots).host]: page(
     `<lazurio-column-head active="automate"></lazurio-column-head>`,
   ),
 };
+
+/** The page of a Chat that does not say where the person is. */
+const older = `${chat}older`;
+const olderPage = page(
+  `<lazurio-product active="chat"></lazurio-product><lazurio-tools product></lazurio-tools>`,
+);
 
 /** Chat's page with the profile at the foot of its panel, whose Settings Chat
  * draws itself. */
@@ -132,7 +140,9 @@ beforeAll(async () => {
               ? footPage
               : url.href === phone
                 ? phonePage
-                : pages[url.host],
+                : url.href === older
+                  ? olderPage
+                  : pages[url.host],
             "text/html",
           ]
         : url.pathname === "/.lazurio/shell.js"
@@ -171,10 +181,12 @@ async function evaluate(expression: string): Promise<unknown> {
       // The product's root, in Chat's page or in the column head's.
       expression: `(() => {
         const head = document.querySelector("lazurio-column-head")?.shadowRoot;
-        const product = (head ?? document).querySelector("lazurio-product")?.shadowRoot;
+        const place = document.querySelector("lazurio-product[layout=place]")?.shadowRoot.querySelector(".place");
+        const product = (head ?? document).querySelector("lazurio-product:not([layout=place])")?.shadowRoot;
         const control = product?.querySelector(".product");
         const menu = product?.querySelector("[role=menu]");
         const profile = document.querySelector("lazurio-profile")?.shadowRoot;
+        const list = profile?.querySelector("dialog.switcher-dialog");
         const card = profile?.querySelector(".update:not([hidden])");
         const focused = () => { let at = document.activeElement; while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement; return at?.id || at?.textContent; };
         return (${expression});
@@ -263,7 +275,7 @@ test.skipIf(chrome === null)(
     await until(`location.href === ${JSON.stringify(bots)} && control`);
     expect(
       await evaluate(
-        `[control.textContent, head.querySelector("nav.switch"), head.querySelector(".pick") !== null, head.querySelector(".gear").href, head.querySelector(".setup-prompt").href]`,
+        `[control.textContent, head.querySelector("nav.switch"), head.querySelector(".pick").getBoundingClientRect().bottom <= control.getBoundingClientRect().top, head.querySelector(".gear").href, head.querySelector(".setup-prompt").href]`,
       ),
     ).toEqual([
       "Lazurio Bots",
@@ -291,6 +303,91 @@ test.skipIf(chrome === null)(
 );
 
 test.skipIf(chrome === null)(
+  "the head says whose the Environment is and what it is called, and opens the list of Environments",
+  async () => {
+    const said = `[place.querySelector(".place-title").innerText, place.querySelector(".place-sub").innerText, place.getAttribute("aria-label"), place.title]`;
+    await visit(chat);
+    // The picture is refused here, so the mark holds the Organization's letters.
+    await until(`place?.querySelector(".org-mark")?.textContent && control`);
+    expect(
+      await evaluate(
+        `[${said}, place.querySelector(".org-mark").textContent, place.getBoundingClientRect().bottom <= control.getBoundingClientRect().top]`,
+      ),
+    ).toEqual([
+      [
+        "Example Works",
+        "ada",
+        "Example Works · ada, switch Environment",
+        "Example Works · ada",
+      ],
+      "EW",
+      true,
+    ]);
+
+    await click("place");
+    await until("list.open");
+    expect(
+      await evaluate(
+        `[...list.querySelectorAll(".switcher-row")].map(row => row.querySelector(".switcher-name").textContent)`,
+      ),
+    ).toEqual(["ada"]);
+    await press("Escape");
+    await until("!list.open");
+    expect(await evaluate(`place.matches(":focus")`)).toBe(true);
+    await press("Enter", "Enter", "\r");
+    await until("list.open");
+    await press("Escape");
+    await until("!list.open");
+
+    // Long names give way inside the column.
+    await visit(chat, {
+      ...on,
+      organizations: on.organizations.map((entry) => ({
+        ...entry,
+        name: "A very long name of an Organization that no column holds",
+      })),
+    });
+    await until("place");
+    expect(
+      await evaluate(
+        `(() => { const title = place.querySelector(".place-title"), box = document.querySelector("aside").getBoundingClientRect(); return [title.scrollWidth > title.clientWidth, place.getBoundingClientRect().right <= box.right, place.querySelector("svg").getBoundingClientRect().right <= box.right]; })()`,
+      ),
+    ).toEqual([true, true, true]);
+
+    // A personal Environment is the person's, and without Bots there is
+    // nothing to switch.
+    const personal = account.environments[0];
+    await visit(chat, {
+      ...on,
+      locale: "cs",
+      current: personal?.id,
+      environments: [personal],
+    });
+    await until("place");
+    expect(await evaluate(`[${said}, product.childElementCount]`)).toEqual([
+      [
+        "ada",
+        "Ada personal",
+        "ada · Ada personal, přepnout Prostředí",
+        "ada · Ada personal",
+      ],
+      0,
+    ]);
+
+    // Without the new Chat neither part is drawn.
+    await visit(chat, off);
+    await until(`document.querySelector("lazurio-product").shadowRoot`);
+    await Bun.sleep(200);
+    expect(
+      await evaluate(
+        `[...document.querySelectorAll("lazurio-product")].map(part => part.shadowRoot.childElementCount)`,
+      ),
+    ).toEqual([0, 0]);
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
   "the keyboard opens, walks and leaves the menu, and the page never hears its keys",
   async () => {
     await visit(chat);
@@ -298,6 +395,8 @@ test.skipIf(chrome === null)(
     await evaluate(
       `(window.heard = [], document.addEventListener("keydown", event => heard.push(event.key)), document.querySelector("#before").focus())`,
     );
+    await press("Tab");
+    expect(await evaluate(`place.matches(":focus")`)).toBe(true);
     await press("Tab");
     expect(await evaluate("focused()")).toBe("Lazurio Chat");
     expect(await evaluate(`control.getAttribute("aria-label")`)).toBe(
@@ -404,9 +503,17 @@ test.skipIf(chrome === null)(
 );
 
 test.skipIf(chrome === null)(
-  "without Bots the name is the link home, and without the new Chat nothing of the switch is drawn",
+  "in an older Chat the name keeps its menu, without Bots it is the link home, and without the new Chat nothing of the switch is drawn",
   async () => {
-    await visit(chat, { ...withoutBots, locale: "cs" });
+    await visit(older);
+    await until("control");
+    await click("control");
+    await until(isOpen);
+    expect(await evaluate(rows)).toEqual([
+      ["menuitem", "Lazurio Chat", chat, "page"],
+      ["menuitem", "Lazurio Bots", bots, null],
+    ]);
+    await visit(older, { ...withoutBots, locale: "cs" });
     await until("control");
     expect(
       await evaluate(
@@ -430,7 +537,7 @@ test.skipIf(chrome === null)(
       `${launchpad}settings`,
       `${launchpad}settings/start`,
     ]);
-    await visit(chat, off);
+    await visit(older, off);
     await until(`document.querySelector("lazurio-product").shadowRoot`);
     // The document is read by now: its theme's mark is on the root.
     await Bun.sleep(200);

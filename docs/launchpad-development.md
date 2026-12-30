@@ -654,8 +654,9 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   bubble](#buddys-bubble-decision-f60), and its addendum of 2026-12-27 with the
   property `open` of `<lazurio-buddy>` and the event `lazurio-buddy`, and by the
   addendum of 2026-12-23 with `<lazurio-tools>`, `<lazurio-profile>` and `subscribePanel`, below,
-  and that of 2026-12-29 with `<lazurio-product>`); `tests/shell-interface.test.ts` keeps every
-  promised name, the token names a fork may rely on among them.
+  that of 2026-12-29 with `<lazurio-product>` and that of 2026-12-30 with its `layout`);
+  `tests/shell-interface.test.ts` keeps every promised name, the token names a fork may
+  rely on among them.
 - **The language of Apps** ([#1533](https://github.com/Lazurio/LazurioPlatform/issues/1533)).
   On a page that already loads the shell, use the same module URL to subscribe.
   The browser reuses the loaded module. Check for the export because older v1
@@ -724,6 +725,13 @@ Environments, folders and a gear in the rail, the addendum supersedes it.
   `{ href: "/" }` to go home without a page load. With an older script keep the own name and
   leave `product` out, so the row Automate stays. MausBot changes nothing: its column head
   draws the switch by itself.
+  **Where the person is (optional in v1,** [F36's addendum of
+  2026-12-30](decisions.md#f36-addendum-of-2026-12-30-the-head-of-chats-panel-says-where-the-person-is)**).**
+  If `customElements.get("lazurio-product")?.layouts?.includes("place")`, place the element
+  twice: with `layout="place"` where the product's name stands, 40 px high in two lines, and
+  with `layout="switch"` under it. The first opens the list of Environments of the
+  `<lazurio-profile>` on the page. The second is the name with the menu, and nothing without
+  the Bots. An older script draws the name for either, so keep one element without `layout`.
 
 - **A host page that is no Environment's** ([F36's addendum of
   2026-10-05](decisions.md#f36--the-lazurio-shell-one-library-in-the-platform-served-at-lazurioshelljs-with-lazurioshelljson-the-launchpad-is-its-first-consumer),

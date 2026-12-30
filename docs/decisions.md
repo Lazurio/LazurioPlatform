@@ -10025,8 +10025,9 @@ on the Bots' own address. It holds only where the document has `chatPanel` (the 
    switch. The rows then leave out Automate. The tiles keep it as Lazurio Bots, because a
    phone has no such header. A host without the attribute, such as an older Chat, keeps
    Automate in both.
-5. **`<lazurio-column-head active="automate">` draws the switch itself**, above the picker,
-   in place of Chat · Apps · Automate, so MausBot needs no release of its own. Its gear and
+5. **`<lazurio-column-head active="automate">` draws the switch itself**, above the picker
+   (since the addendum of 2026-12-30 under it), in place of Chat · Apps · Automate, so
+   MausBot needs no release of its own. Its gear and
    its setup prompt lead to that Chat's Settings (`/settings/lazurio/environment` and
    `/settings/lazurio/start` on the origin of `apps.chat`). A `settings` the host sets still
    wins. Apps and an older Chat keep their head.
@@ -10044,6 +10045,42 @@ sign-in card for AI also leads to the Launchpad's Začínáme. None of them chan
 
 Verified in a real browser on two origins by `tests/shell-product-browser.test.ts`, by unit
 tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the consumer.
+
+### F36 addendum of 2026-12-30: the head of Chat's panel says where the person is
+
+An owner with Environments in several Organizations tried the new Chat on 2026-12-30 and did
+not see at first glance which Organization he was in. The top said "Lazurio Chat", the same
+in all of them. The same day he decided for a computer: at the top left the Organization's
+mark and name and under them the Environment, a press opens the list of Environments, no
+colour for now. The title of the browser's tab stays without the Organization, because its
+icon (the addendum of 2026-10-08) is enough.
+
+1. **`<lazurio-product layout="place">`** (interface v1, additive) draws that head. The
+   Environment is named as everywhere (`environmentIdentity`). A personal one is the
+   person's: their picture and login, and the Environment's name under them. A press opens
+   the list that `showEnvironments()` of `<lazurio-profile>` and ⌘⇧E open, or the rail's
+   where a page has the rail. What the column cuts is whole in the button's title.
+2. **The name with its menu stays, one line lower.** `<lazurio-product layout="switch">` is
+   the name of the addendum of 2026-12-29 unchanged. Where the Environment has only one
+   product it draws nothing, because the head above it already says where the person is.
+3. **An older host and an older script lose nothing.** Without `layout` the element is the
+   name with the menu, as in the addendum of 2026-12-29. The constructor's static `layouts`
+   names the values the script knows, so a Chat beside an older one keeps the name.
+4. **The Bots have the name in the same place.** `<lazurio-column-head active="automate">`
+   draws it under the picker, which already says the Environment and, by its badge, the
+   Organization.
+5. **A phone stays as it is.** Its header says the Organization and the Environment and opens
+   the same list (the addendum of 2026-12-23, point 4).
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Chat and Bots side by side under the head | One press less, and a new control in place of one that people know; built first, refused by the owner the same day |
+| The way to the Bots among the rows of the panel, or as an icon in the head | A line less, and the way to the Bots in a place where nobody looks for a switch, or a sign that has to be guessed |
+| The Organization's colour in the head | Every Environment chooses its own theme (0208), so a colour would not tell the Organizations apart; put off by the owner |
+| Only the line at the foot of the panel (the addendum of 2026-12-23, point 4) | It was there and did not answer the question at the top; kept beside the head |
+
+Verified in a real browser by `tests/shell-product-browser.test.ts`, by
+`tests/shell-interface.test.ts` and in the consumer.
 
 ### F36 addendum of 2026-12-29: the Platform's screens in Lazurio Bots too
 

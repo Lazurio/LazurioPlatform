@@ -110,10 +110,12 @@ import {
   identityText,
   initialsOf,
   organizationBadge,
+  type Place,
   type Product,
   panelTools,
   personalSpace,
   personalStandIn,
+  placeOf,
   products,
   type RailAccount,
   type RailAccountEntry,
@@ -1391,6 +1393,15 @@ const profiles = new Set<LazurioProfile>();
 const phoneName = new CSSStyleSheet();
 phoneName.replaceSync(panelEnvironmentCss);
 phoneName.disabled = true;
+/** Opens the list of every Environment in the profile that shows. */
+function showPanelEnvironments(): boolean {
+  const connected = [...profiles].reverse();
+  const profile =
+    connected.find((entry) => entry.choosing) ??
+    connected.find((entry) => entry.checkVisibility());
+  return profile?.showEnvironments() ?? false;
+}
+
 let panelShortcutInstalled = false;
 function installPanelShortcut() {
   if (panelShortcutInstalled) return;
@@ -1399,11 +1410,7 @@ function installPanelShortcut() {
     "keydown",
     (event) => {
       if (!panelReady || !isJumpKey(event)) return;
-      const connected = [...profiles].reverse();
-      const profile =
-        connected.find((entry) => entry.choosing) ??
-        connected.find((entry) => entry.checkVisibility());
-      if (!profile?.showEnvironments()) return;
+      if (!showPanelEnvironments()) return;
       event.preventDefault();
       event.stopImmediatePropagation();
     },
@@ -1723,9 +1730,14 @@ export class LazurioProfile extends PanelElement {
  * other one too, the switch between them (F36's addendum of 2026-12-29). The
  * menu lies in the top layer, above a sidebar that clips, and keeps its keys
  * and clicks from the host. It names only the current Environment's own
- * addresses from the page's document, so it asks nothing of the account. */
+ * addresses from the page's document, so it asks nothing of the account.
+ * Beside a head that says where the person is (F36's addendum of 2026-12-30,
+ * `layout="place"`) the name stands under it, and `switch` leaves it out where
+ * there is nothing to switch. */
 export class LazurioProduct extends ShellElement {
-  static observedAttributes = ["active", "lang"];
+  static observedAttributes = ["active", "lang", "layout"];
+  /** Interface v1: the values of `layout` this script knows. */
+  static readonly layouts: readonly string[] = ["menu", "place", "switch"];
   private drawn = "";
   constructor() {
     super(productCss);
@@ -1742,17 +1754,38 @@ export class LazurioProduct extends ShellElement {
       shell === null
         ? []
         : products(shell, this.copy(shell), this.getAttribute("active"));
+    const layout = this.getAttribute("layout");
+    const place =
+      shell !== null && layout === "place"
+        ? placeOf(shell, this.copy(shell))
+        : null;
     // The same products stay, and with them the focus and an open menu.
-    const next = JSON.stringify([shell && this.language(shell), list]);
+    const next = JSON.stringify([
+      shell && this.language(shell),
+      list,
+      layout,
+      place,
+      layout === "place" && shell?.operator,
+    ]);
     if (next === this.drawn) return;
     this.drawn = next;
+    const focused = this.root.activeElement !== null;
+    if (layout === "place") {
+      const part = shell && place && this.place(place, shell);
+      this.root.replaceChildren(...(part === null ? [] : [part]));
+      if (focused) part?.focus({ preventScroll: true });
+      return;
+    }
     const current = list.find((product) => product.current);
-    if (shell === null || current === undefined) {
+    if (
+      shell === null ||
+      current === undefined ||
+      (layout === "switch" && list.length === 1)
+    ) {
       this.root.replaceChildren();
       return;
     }
     const copy = this.copy(shell);
-    const focused = this.root.activeElement !== null;
     const control =
       list.length === 1
         ? this.link(current.href, "product")
@@ -1774,6 +1807,37 @@ export class LazurioProduct extends ShellElement {
     if (control instanceof HTMLButtonElement)
       this.root.append(this.menu(control, list, copy));
     if (focused) control.focus({ preventScroll: true });
+  }
+  /** Where the person is. A press opens the list of Environments, the one
+   * that the phone's header and ⌘⇧E open. */
+  private place(
+    { title, sub, organization }: Place,
+    shell: Shell,
+  ): HTMLButtonElement {
+    const button = element("button", "place");
+    button.type = "button";
+    const under = element("span", "place-sub");
+    under.append(element("span", undefined, sub), icon("chevron-down", 12));
+    const words = element("span", "place-words");
+    words.append(element("span", "place-title", title), under);
+    button.append(
+      organization === null
+        ? accountPhoto(shell)
+        : organizationMark(organization.avatar, initialsOf(organization.name)),
+      words,
+    );
+    const name = [title, sub].filter((part) => part !== "").join(" · ");
+    // Whole, where the column cuts it.
+    button.title = name;
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute(
+      "aria-label",
+      fillShell(this.copy(shell).pick, { name }),
+    );
+    button.addEventListener("click", () => {
+      if (!showPanelEnvironments()) jumpTarget?.openJump();
+    });
+    return button;
   }
   private menu(
     button: HTMLButtonElement,
@@ -2005,14 +2069,16 @@ export class LazurioColumnHead extends ShellElement {
     const row = element("div", "row");
     row.append(picker, gear);
     const head = element("div", "head");
+    head.append(row);
+    // Under the name of the Environment, as in its Chat.
     if (model.product === true) {
       const product = document.createElement("lazurio-product");
       product.setAttribute("active", "automate");
+      product.setAttribute("layout", "switch");
       const lang = this.getAttribute("lang");
       if (lang !== null) product.setAttribute("lang", lang);
       head.append(product);
     }
-    head.append(row);
     // No switch on an Organization's Dashboard, nor under the product's name.
     if (model.tabs !== null)
       head.append(

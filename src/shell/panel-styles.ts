@@ -85,6 +85,23 @@ button.product[aria-expanded="true"] > svg { transform: rotate(180deg); }
 .product-row:focus-visible { outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) { button.product:hover > svg { color: inherit; } .product-row:hover { background: var(--shell-hover); } }
 @media (pointer: coarse) { .product-row { min-height: 44px; } }
+
+/* Where the person is, in place of the product's name: the Organization, the
+   Environment under it. The hover reaches past the mark, which stays in line
+   with the rows under it. */
+.place { display: flex; width: calc(100% + 8px); min-height: 40px; align-items: center; gap: 8px; margin-inline-start: -8px; padding: 2px 4px 2px 8px; border: 0; border-radius: 10px; background: transparent; color: var(--shell-ink); text-align: start; cursor: pointer; }
+.place > :is(.org-mark, .avatar) { width: 28px; height: 28px; font-size: 11px; }
+.place > .avatar { display: grid; flex: none; place-items: center; overflow: hidden; border-radius: 50%; background: var(--shell-mark); box-shadow: inset 0 0 0 1px var(--shell-mark-line); color: var(--shell-mark-ink); font-weight: var(--lz-weight-akce); object-fit: cover; }
+.place-words { display: grid; flex: 1; min-width: 0; }
+.place-title, .place-sub > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.place-title { font-size: 13.5px; font-weight: 560; line-height: 18px; letter-spacing: -0.02em; }
+.place-sub { display: flex; min-width: 0; align-items: center; gap: 4px; color: var(--shell-ink-muted); font-size: 12px; line-height: 16px; }
+.place-sub > svg { flex: none; }
+.place:active { background: var(--shell-hover); }
+.place:focus-visible { outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .place:hover { background: var(--shell-hover); } }
+@media (pointer: coarse) { .place { min-height: 44px; } }
+
 /* In an icon-only column (the column head is the container): the mark and
    the arrow, the name for assistive technology alone (the button's label). */
 @container (max-width: 160px) { .product-name { display: none; } }

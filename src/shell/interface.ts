@@ -76,7 +76,8 @@
 // attribute `product`. Another of that day lets `<lazurio-profile>` announce a
 // newer Lazurio (`updateTo` of the document), which asks nothing of the host;
 // one with a control of its own beside the profile may name that room in the
-// property `--lazurio-profile-aside`.
+// property `--lazurio-profile-aside`. The one of 2026-12-30 gave
+// `<lazurio-product>` its `layout` and the static `layouts`.
 // F60's addendum of 2026-12-27 added, in version 1, the
 // property `open` of `<lazurio-buddy>` and its event `lazurio-buddy`: a page
 // with another window of its own beside Buddy's keeps at most one of them
@@ -139,7 +140,10 @@ export const shellElementInterface = Object.freeze({
     // it (F36's addendum of 2026-12-29). The name alone is a link to `/`, and
     // so is the current product in the menu: both announce
     // `lazurio-navigate`. Nothing while the document has no `chatPanel`.
-    "lazurio-product": Object.freeze(["active", "lang"]),
+    // `layout` (F36's addendum of 2026-12-30): `place` says where the person
+    // is and opens the list of Environments, `switch` is the name with the
+    // menu again, and nothing where there is one product.
+    "lazurio-product": Object.freeze(["active", "lang", "layout"]),
     // One screen of the Platform in the host's main area (F36's addendum of
     // 2026-12-26): its name (`files`), the place inside it, kept by the host
     // in its own address (absent: where the screen starts), the language, and
@@ -161,14 +165,21 @@ export const shellElementInterface = Object.freeze({
   /** Values of `layout`, the first where it is absent or another: the tools
    * as rows of a wide panel or tiles of a phone's page; the profile as a row
    * with the person's name, as their picture alone, or nothing but the menu
-   * and the list of Environments its `methods` open. */
+   * and the list of Environments its `methods` open; the product as its name
+   * with the menu of both, as the Organization and the Environment the page is
+   * in, whose press opens the list of Environments as `showEnvironments` does,
+   * or as the name with the menu that is nothing where there is one product. */
   layouts: Object.freeze({
+    "lazurio-product": Object.freeze(["menu", "place", "switch"]),
     "lazurio-tools": Object.freeze(["rows", "tiles"]),
     "lazurio-profile": Object.freeze(["row", "icon", "none"]),
   }),
-  /** On the registered constructor. When true, the unnamed slot in the
-   * tiles layout places host children after the links, in document order. */
+  /** On the registered constructor. `supportsTileSlot`: when true, the
+   * unnamed slot in the tiles layout places host children after the links, in
+   * document order. `layouts`: the values of `layout` it knows; a script that
+   * has none draws the name with the menu whatever `layout` says. */
   staticProperties: Object.freeze({
+    "lazurio-product": Object.freeze(["layouts"]),
     "lazurio-tools": Object.freeze(["supportsTileSlot"]),
   }),
   /** Methods a host calls from its own controls: `show` opens the profile's
@@ -194,7 +205,8 @@ export const shellElementInterface = Object.freeze({
   }),
   /** Values of `active` on `<lazurio-column-head>`: the app the head sits
    * in, or `settings` inside the Settings its gear opens. `automate` beside
-   * a Chat with its own panel draws `<lazurio-product>` for the switch. */
+   * a Chat with its own panel draws `<lazurio-product layout="switch">` under
+   * the Environment. */
   active: Object.freeze(["chat", "apps", "automate", "settings"]),
   /** Composed events: the first two are cancelable and a host may take them
    * over; `lazurio-new-tab` says what Nová karta became (`detail`:

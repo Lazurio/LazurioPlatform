@@ -1255,6 +1255,27 @@ export function products(
   });
 }
 
+/** Where the person is, as the head of Chat's own panel says it on a computer
+ * (F36's addendum of 2026-12-30): the Organization the Environment belongs to
+ * and under it the Environment, named as everywhere (`environmentIdentity`).
+ * An Environment without an Organization is the person's: their login, as the
+ * profile says it, and under it the Environment. */
+export type Place = Readonly<{
+  title: string;
+  sub: string;
+  organization: ShellOrganization | null;
+}>;
+export function placeOf(shell: Shell, copy: ShellCopy): Place | null {
+  const environment = currentEnvironment(shell);
+  if (shell.chatPanel !== true || environment === null) return null;
+  const identity = environmentIdentity(shell, environment.id, copy);
+  if (identity === null) return null;
+  const { name, who } = identity;
+  const organization = environmentOrganization(shell, environment) ?? null;
+  const title = organization?.name ?? shell.operator.login ?? name;
+  return { title, sub: name === title ? who : name, organization };
+}
+
 /** The Chat whose switch Lazurio Bots shows and whose Settings it leads to;
  * null where the Bots page keeps the switch Chat · Apps · Automate. */
 function botsChat(shell: Shell, active: string | null): string | null {

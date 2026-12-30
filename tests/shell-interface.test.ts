@@ -52,7 +52,9 @@ const themeValues = Object.fromEntries(
 // `screens` on `<lazurio-profile>`, and later `compose`, `phone` and `fit` on
 // the screen, and removed nothing; its addendum of 2026-12-29 added
 // `<lazurio-product>` with its attributes, `product` on `<lazurio-tools>` and
-// the property `--lazurio-profile-aside`, and removed nothing; F60's addendum of 2026-12-27 added the
+// the property `--lazurio-profile-aside`, and removed nothing; its addendum of
+// 2026-12-30 added `layout` on `<lazurio-product>` and the static `layouts`,
+// and removed nothing; F60's addendum of 2026-12-27 added the
 // property `open` of `<lazurio-buddy>` (`elementProperties`) and its event
 // `lazurio-buddy`, and removed nothing.
 
@@ -68,14 +70,18 @@ test("the promised interface v1 is exactly this", () => {
       "lazurio-environment": ["environment", "lang", "space"],
       "lazurio-tools": ["layout", "lang", "screens", "current", "product"],
       "lazurio-profile": ["layout", "lang", "screens"],
-      "lazurio-product": ["active", "lang"],
+      "lazurio-product": ["active", "lang", "layout"],
       "lazurio-screen": ["screen", "at", "lang", "compose", "phone", "fit"],
     },
     layouts: {
+      "lazurio-product": ["menu", "place", "switch"],
       "lazurio-tools": ["rows", "tiles"],
       "lazurio-profile": ["row", "icon", "none"],
     },
-    staticProperties: { "lazurio-tools": ["supportsTileSlot"] },
+    staticProperties: {
+      "lazurio-product": ["layouts"],
+      "lazurio-tools": ["supportsTileSlot"],
+    },
     methods: { "lazurio-profile": ["show", "showEnvironments"] },
     elementProperties: { "lazurio-buddy": ["open"] },
     active: ["chat", "apps", "automate", "settings"],
@@ -193,6 +199,9 @@ test("the elements keep every promised name", async () => {
     expect(observed("LazurioProfile")).toContain(attribute);
   for (const attribute of shellElementInterface.elements["lazurio-product"])
     expect(observed("LazurioProduct")).toContain(attribute);
+  expect(source).toContain(
+    `static readonly layouts: readonly string[] = ${JSON.stringify(shellElementInterface.layouts["lazurio-product"]).replaceAll(",", ", ")};`,
+  );
   for (const attribute of shellElementInterface.elements["lazurio-screen"])
     expect(observed("LazurioScreen", screen)).toContain(attribute);
   // What the host says by an attribute that is there or not reaches the page
