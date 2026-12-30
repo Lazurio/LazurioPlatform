@@ -31,7 +31,7 @@ import {
   type Copy,
   groupFound,
 } from "./appsView";
-import { cardGrid, cardLook, focusRing } from "./look";
+import { cardGrid, focusRing, stoneSize } from "./look";
 
 /** Every application, in the Organization it belongs to. */
 export const Overview: AppsPage = ({ titleRef }) => {
@@ -46,12 +46,8 @@ export const Overview: AppsPage = ({ titleRef }) => {
   usePersonalspaceReread(sources, retry);
 
   const copy = appCopy(locale, sources?.shell ?? null);
-  const groups =
-    sources === null
-      ? []
-      : appsGroups(sources, copy).flatMap(
-          (group) => groupFound(group, search) ?? [],
-        );
+  const all = sources === null ? [] : appsGroups(sources, copy);
+  const groups = all.flatMap((group) => groupFound(group, search) ?? []);
   const searching = search.trim() !== "";
   // Before the first checkout only the account knows of any app.
   const waiting =
@@ -106,6 +102,7 @@ export const Overview: AppsPage = ({ titleRef }) => {
                 group={group}
                 sources={sources}
                 copy={copy}
+                named={all.length > 1}
                 searching={searching}
               />
             ))}
@@ -170,11 +167,14 @@ function Group({
   group,
   sources,
   copy,
+  named,
   searching,
 }: Readonly<{
   group: AppsGroup;
   sources: AppsSources;
   copy: Copy;
+  /** Whether the page shows its name. One Organization alone needs none. */
+  named: boolean;
   searching: boolean;
 }>) {
   const gt = useGT();
@@ -200,27 +200,15 @@ function Group({
   );
   return (
     <section aria-labelledby={id} className="flex flex-col gap-6">
-      <div>
-        <h2 className="wrap-anywhere font-semibold text-lg leading-7">
-          {group.dashboard === null ? (
-            <span id={id}>{group.name}</span>
-          ) : (
-            <a
-              href={group.dashboard}
-              target="_blank"
-              rel="noopener"
-              title={copy.appsOrganizationDashboard}
-              className={cn("rounded-sm hover:underline", focusRing)}
-            >
-              <span id={id}>{group.name}</span>
-              <Icon
-                name="external"
-                size={14}
-                className="ms-1.5 inline align-baseline text-muted-foreground"
-              />
-              <span className="sr-only">{gt`(opens in a new tab)`}</span>
-            </a>
+      <div className={cn(!named && group.note === null && "sr-only")}>
+        <h2
+          id={id}
+          className={cn(
+            "wrap-anywhere font-semibold text-lg leading-7",
+            !named && "sr-only",
           )}
+        >
+          {group.name}
         </h2>
         {group.note === null ? null : (
           <p className="mt-1 text-muted-foreground text-sm">{group.note}</p>
@@ -254,11 +242,7 @@ function Group({
         <Cards title={null}>{create}</Cards>
       ) : null}
       {group.unavailable.length === 0 ? null : (
-        <Unavailable
-          key={String(searching)}
-          rows={group.unavailable}
-          open={searching}
-        />
+        <Unavailable rows={group.unavailable} searching={searching} />
       )}
     </section>
   );
@@ -291,17 +275,26 @@ function Cards({
   );
 }
 
-/** What cannot be opened here, each with its reason. */
+/** What cannot be opened here, each with its reason. The person can fold it;
+ * a search opens it for as long as it lasts. */
 function Unavailable({
   rows,
-  open,
-}: Readonly<{ rows: readonly AppRow[]; open: boolean }>) {
+  searching,
+}: Readonly<{ rows: readonly AppRow[]; searching: boolean }>) {
   const gt = useGT();
+  const [folded, setFolded] = useState(false);
   return (
-    <Collapsible defaultOpen={open} className="border-t pt-2">
+    <Collapsible
+      key={String(searching)}
+      defaultOpen={searching || !folded}
+      onOpenChange={(open) => {
+        if (!searching) setFolded(!open);
+      }}
+      className="mt-1.5 border-t pt-3.5"
+    >
       <CollapsibleTrigger
         className={cn(
-          "group flex min-h-10 items-center gap-2 rounded-md px-1 text-muted-foreground text-sm hover:text-foreground",
+          "group -ms-2.5 flex min-h-10.5 items-center gap-2 rounded-md px-2.5 text-muted-foreground text-sm hover:text-foreground",
           focusRing,
         )}
       >
@@ -311,34 +304,31 @@ function Unavailable({
         <Icon
           name="down"
           size={16}
-          className="transition-transform duration-200 group-data-panel-open:rotate-180 motion-reduce:transition-none"
+          className="transition-transform duration-200 not-group-data-panel-open:-rotate-90 motion-reduce:transition-none"
         />
       </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <ul className="grid gap-3 pt-2 pb-1 @min-[46rem]:grid-cols-2">
+      <CollapsiblePanel className="-mx-2">
+        <ul className="grid pt-1.5 @min-[46rem]:grid-cols-3">
           {rows.map((row) => (
             <li
               key={row.key}
-              className={cn(
-                cardLook,
-                "min-h-0! flex-row gap-3 bg-transparent p-3.5!",
-              )}
+              className="relative flex min-w-0 items-center gap-3 rounded-xl px-2.75 py-3 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-inset has-[a]:hover:bg-accent/40"
             >
-              <Stone src={row.stone} className="size-9 opacity-60 grayscale" />
+              <Stone src={row.stone} className={stoneSize} />
               <div className="min-w-0">
-                <h4 className="wrap-anywhere font-medium text-sm">
+                <h4 className="wrap-anywhere font-semibold text-[0.9375rem] leading-5">
                   {row.at === null ? (
                     row.name
                   ) : (
                     <AppsLink
                       at={row.at}
-                      className={cn("rounded-sm hover:underline", focusRing)}
+                      className="outline-none after:absolute after:inset-0"
                     >
                       {row.name}
                     </AppsLink>
                   )}
                 </h4>
-                <p className="wrap-anywhere mt-0.5 text-muted-foreground text-xs leading-4.5">
+                <p className="wrap-anywhere mt-0.5 text-[0.8125rem] text-muted-foreground leading-4.5">
                   {row.reason}
                 </p>
               </div>

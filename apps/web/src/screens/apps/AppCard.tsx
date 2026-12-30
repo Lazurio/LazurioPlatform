@@ -8,7 +8,7 @@ import { AppMenu } from "./AppMenu";
 import { AppsLink } from "./AppsLink";
 import { setStar, starsPending } from "./appsAtoms";
 import type { AppCard, AppsGroup, AppsSources, Copy } from "./appsView";
-import { appRow, cardLook, focusRing } from "./look";
+import { appRow, cardLook, focusRing, stoneSize } from "./look";
 import { newAppAt, targetOf } from "./newAppPlace";
 
 /** An application's stone, or a folder where it has none. */
@@ -62,8 +62,6 @@ function useFocusKept(id: string) {
   return ref;
 }
 
-const stoneSize =
-  "size-11 panel:row-span-2 panel:size-[34px] @min-[46rem]:size-13.5";
 const cardName =
   "wrap-anywhere line-clamp-2 font-semibold text-base leading-5.5 panel:mt-0 panel:block panel:truncate panel:text-[14px] panel:font-[560] panel:leading-[19px] @min-[46rem]:text-lg @min-[46rem]:leading-6";
 const cardText =
@@ -150,7 +148,7 @@ export function AppCardItem({
   );
 }
 
-/** Where a new application begins. */
+/** Where a new application begins. Who builds it is said there. */
 export function NewAppCard({ offer }: Readonly<{ offer: NewModuleOffer }>) {
   const gt = useGT();
   return (
@@ -160,24 +158,14 @@ export function NewAppCard({ offer }: Readonly<{ offer: NewModuleOffer }>) {
         className={cn(
           cardLook,
           appRow,
-          "items-center justify-center border-foreground/20 border-dashed bg-muted/40 text-center transition-colors hover:border-foreground/40 hover:bg-accent/40",
+          "items-center justify-center gap-3 border-foreground/20 border-dashed bg-muted/40 text-center font-medium text-[0.9375rem] text-muted-foreground leading-5 transition-colors hover:border-primary hover:text-primary panel:text-[14px]",
           focusRing,
         )}
       >
-        <span
-          className={cn(
-            "grid shrink-0 place-items-center rounded-full border bg-background text-muted-foreground",
-            stoneSize,
-          )}
-        >
+        <span className="grid size-11 shrink-0 place-items-center rounded-full border bg-card panel:row-span-2 panel:size-[34px]">
           <Icon name="plus" size={22} />
         </span>
-        <span className={cn(cardName, "mt-3.5")}>{gt`New app`}</span>
-        <span className={cardText}>
-          {offer.variant === "member"
-            ? gt`Describe it to an agent, who prepares a request for an Organization Admin.`
-            : gt`Describe it and an agent builds it with you.`}
-        </span>
+        <span className="panel:row-span-2">{gt`New app`}</span>
       </AppsLink>
     </li>
   );

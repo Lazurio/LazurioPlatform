@@ -26291,6 +26291,11 @@ the addendum of 2026-12-27; points 2 and 4 hold.
 7. **The old places in Apps stay**: `skills` and `preferences` say that they are in Settings and
    lead there, `templates` is the choice in New app, which now shows the pictures of a template
    and what it can do.
+8. **The heading of an Organization is its name alone.** It is shown where the page has more
+   than one Organization and left to the screen reader where it has one. The link to the
+   Dashboard came here from the Launchpad's own page, which keeps it (F36's addendum of
+   2026-10-06, point 8). An owner called it a mistake on 2026-12-30: the prototype has none. In
+   Chat the way to the Dashboard is the switcher of Organizations and Environments.
 
 Writing a skill in the window and sending it for review from there is a next step, not part of
 this one.

@@ -272,9 +272,7 @@ describe("the Apps screen", () => {
       applications: [...account.applications, elsewhere],
     };
     const groups = shown([], { account: known, shell: shellOf("work") });
-    expect(groups.map((group) => [group.name, group.dashboard])).toEqual([
-      ["Example Works", "https://dashboard.lazurio.ai/orgs/example"],
-    ]);
+    expect(groups.map((group) => group.name)).toEqual(["Example Works"]);
     expect(names(groups[0])).toEqual({
       favorites: [],
       sections: [[null, ["Deals"]]],
