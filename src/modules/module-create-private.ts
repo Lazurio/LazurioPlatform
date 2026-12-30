@@ -32,8 +32,9 @@ function membersFoundPrivately(declaration: unknown): boolean {
  * since a Member who may create repositories could make one that declares
  * itself the root. So the root is the only one among all of the
  * Organization's repositories this account can read (`scanPublishedRoots`:
- * two, or a list that is not whole, are no root), its recorded ids are
- * GitHub's, and the person asking does not administer it. Otherwise the
+ * two, or a list that is not whole, are no root), it records its ids and
+ * they are GitHub's, and GitHub names a permission of the person asking on
+ * it that is not admin. What GitHub does not say proves nothing, so then the
  * switch counts as off. `expected`, the checkout's locator, must be among
  * the repositories and decides nothing else.
  */
@@ -62,10 +63,13 @@ export async function membersMayFound(
   ]);
   if (live.kind === "unavailable" || declared.kind === "unavailable")
     return "unavailable";
+  if (live.kind !== "observed") return false;
+  const { permission } = live.repository;
   return (
-    live.kind === "observed" &&
-    live.repository.permission !== "admin" &&
-    (root.ids === undefined || matchesIds(root.ids, live.repository)) &&
+    permission !== null &&
+    permission !== "admin" &&
+    root.ids !== undefined &&
+    matchesIds(root.ids, live.repository) &&
     declared.kind === "file" &&
     membersFoundPrivately(declared.value)
   );

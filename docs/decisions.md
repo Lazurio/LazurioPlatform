@@ -18686,8 +18686,10 @@ not depend on that path: a module without Teams, and the proof of who reaches it
    neither from the checkout, which the person could change, nor from one repository's own
    word, since a member who may create repositories could make one that declares itself
    the root: it is the only declared root among all of the Organization's repositories the
-   account can read, with the ids it records, and the person asking does not administer
-   it. Two declared roots, or a list that is not whole, admit nobody. The switch is the
+   account can read, it records its ids and they are GitHub's, and GitHub names the
+   person's own permission on it, which is not admin. Two declared roots, a list that is
+   not whole, a root without recorded ids or a permission GitHub does not say admit
+   nobody. The switch is the
    Organization's rule for this command, not a security boundary: creating a repository is
    GitHub's to allow, with or without the command. Any other value, or none, is the refusal of before
    (`organization-owner-required`); GitHub not answering is `github-unavailable`, never a
@@ -18722,7 +18724,8 @@ not depend on that path: a module without Teams, and the proof of who reaches it
 **Verification.** `tests/organization-module-create.test.ts`, "a private module": the
 member's run with only the creation written on GitHub and the root untouched; every form
 of the switch that leaves the refusal unchanged; a checkout whose locator names another
-repository with the switch on, a second declared root, and a root the person administers; each wider or incomplete answer with nothing pushed or placed; the data
+repository with the switch on, a second declared root, a root the person administers or whose permission is unknown,
+and one without recorded ids or with other ids; each wider or incomplete answer with nothing pushed or placed; the data
 repository; a creation refused or not confirmed; a second run.
 
 ## F53 — Every Environment owns its vault: its own organization in the network's Vaultwarden, created by its technical account

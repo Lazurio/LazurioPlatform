@@ -1699,6 +1699,8 @@ describe("a private module (--private)", () => {
       /** The repositories that declare themselves the root, each with its
        * `governance`; by default the real one with `governance`. */
       roots?: Record<string, unknown>;
+      /** The repository id each root records; null leaves it unbound. */
+      recorded?: string | null;
       listing?: "unavailable";
       people?: Record<string, Listed>;
       teams?: Listed;
@@ -1730,8 +1732,28 @@ describe("a private module (--private)", () => {
           return { kind: options.declaration };
         const { canonical } = organizationDocuments({
           canonical: (document) => {
-            (document.root_repository as { locator: string }).locator =
-              repository;
+            const recorded =
+              options.recorded === undefined ? "99" : options.recorded;
+            const bound =
+              recorded === null
+                ? { binding_state: "unverified" }
+                : { binding_state: "verified" };
+            document.root_repository = {
+              forge: "github",
+              locator: repository,
+              default_branch: "main",
+              ...bound,
+              ...(recorded === null ? {} : { repository_id: recorded }),
+            };
+            const organization = document.organization as {
+              forge_binding: Record<string, unknown>;
+            };
+            organization.forge_binding = {
+              forge: "github",
+              locator: "Acme",
+              ...bound,
+              ...(recorded === null ? {} : { organization_id: "4242" }),
+            };
           },
         });
         return {
@@ -1757,8 +1779,12 @@ describe("a private module (--private)", () => {
   };
   const alone = { teams: undefined, private: true } as const;
   /** GitHub's own account of the root: the member reads it. */
-  const rootAs = (permission: "read" | "admin") => ({
-    "Acme/Acme_GEN3": { permission },
+  const rootAs = (permission: "read" | "admin" | null) => ({
+    "Acme/Acme_GEN3": {
+      permission,
+      databaseId: 99,
+      owner: { login: "Acme", databaseId: 4242, kind: "Organization" },
+    },
   });
   const writes = (setup: Setup) =>
     setup.calls
@@ -1915,6 +1941,11 @@ describe("a private module (--private)", () => {
     ).toBe(refused);
     // The only root, but the person's own.
     expect(await reason({}, { repositories: rootAs("admin") })).toBe(refused);
+    // GitHub does not say what the person may do there.
+    expect(await reason({}, { repositories: rootAs(null) })).toBe(refused);
+    // No recorded id, or another repository's.
+    expect(await reason({ recorded: null })).toBe(refused);
+    expect(await reason({ recorded: "98" })).toBe(refused);
     // A list that is not whole is no refusal of the person.
     expect(await reason({ listing: "unavailable" })).toBe("github-unavailable");
     // The control: the same setup with the real root admits them.
