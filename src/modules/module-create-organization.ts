@@ -29,7 +29,7 @@ import {
   planDigest,
   type TaskWorktree,
 } from "./module-create";
-import { membersFoundPrivately } from "./module-create-private";
+import { membersMayFound } from "./module-create-private";
 import {
   declareOrganizationSlots,
   type OrganizationDocumentTexts,
@@ -64,7 +64,7 @@ import { moduleTemplates } from "./scaffold-templates";
 // "Member creation"; Lazurio/LazurioPlatform#675): no Teams, and the run
 // verifies who reaches the repository before it pushes. An active Member may
 // do it too where the root's `main` on GitHub says so
-// (`membersFoundPrivately`) and GitHub lets them create the repository. Its
+// (`membersMayFound`) and GitHub lets them create the repository. Its
 // slot is not declared: every reader takes a slot without Teams for the
 // default Team's, so the report says the declaration is still missing.
 //
@@ -266,7 +266,7 @@ export async function planOrganizationModule(
   const active = membership.kind === "member" && membership.state === "active";
   if (
     !(active && membership.role === "admin") &&
-    !(active && creatorOnly && (await membersMayFound(root, github, host)))
+    !(active && creatorOnly && (await memberAdmitted(root, github, host)))
   )
     throw new ModuleCreateRefusal(
       "organization-owner-required",
@@ -529,33 +529,30 @@ export async function planOrganizationModule(
   });
 }
 
-/** Whether the Organization lets its Members found private modules: by the
- * default branch of its root on GitHub, never by a checkout, which the person
- * asking could change. */
-async function membersMayFound(
+/** Whether the Organization lets its Members found private modules
+ * (`membersMayFound`). The checkout's own locator only says which repository
+ * to expect among the published roots; it decides nothing. */
+async function memberAdmitted(
   root: string,
   organization: string,
   host: ModuleCreateHost,
 ): Promise<boolean> {
-  const declared = JSON.parse(
+  const { root_repository: declared } = JSON.parse(
     (await readOrganizationDocumentTexts(root)).canonical,
   ) as { root_repository?: { locator?: unknown } | null };
-  const locator = declared.root_repository?.locator;
-  const [owner, name] = typeof locator === "string" ? locator.split("/") : [];
-  if (
-    owner === undefined ||
-    name === undefined ||
-    owner.toLowerCase() !== organization.toLowerCase()
-  )
-    return false;
-  const answer = await host.github.declaration(owner, name);
-  if (answer.kind === "unavailable")
+  if (typeof declared?.locator !== "string") return false;
+  const answer = await membersMayFound(
+    host.github,
+    organization,
+    declared.locator,
+  );
+  if (answer === "unavailable")
     throw new ModuleCreateRefusal(
       "github-unavailable",
-      `GitHub did not answer whether ${organization} lets its Members found private modules.`,
-      "GitHub did not answer; run the command again in a moment.",
+      `GitHub gave no whole answer about the root of ${organization}, which says whether its Members may found private modules.`,
+      `Run the command again in a moment. If it stays, check that ${declared.locator}, which the checkout names as the root, is the Organization's root on GitHub.`,
     );
-  return answer.kind === "file" && membersFoundPrivately(answer.value);
+  return answer;
 }
 
 // ---- a declared root-level application slot (#1436) ------------------------

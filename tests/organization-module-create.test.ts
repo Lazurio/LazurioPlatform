@@ -1696,6 +1696,10 @@ describe("a private module (--private)", () => {
     options: {
       governance?: unknown;
       declaration?: "unavailable" | "missing";
+      /** The repositories that declare themselves the root, each with its
+       * `governance`; by default the real one with `governance`. */
+      roots?: Record<string, unknown>;
+      listing?: "unavailable";
       people?: Record<string, Listed>;
       teams?: Listed;
       owners?: Listed;
@@ -1709,19 +1713,31 @@ describe("a private module (--private)", () => {
             kind: "read",
             value: names.map((name) => ({ [key]: name })),
           } as const);
+    const roots = options.roots ?? {
+      "Acme/Acme_GEN3": options.governance ?? {
+        member_applications: "private",
+      },
+    };
     const github: Partial<ContentGitHub> = {
+      async organizationRepositories() {
+        return options.listing ?? [...Object.keys(roots), "Acme/web"];
+      },
       async declaration(owner, name) {
-        log.push(`declaration ${owner}/${name}`);
-        return options.declaration === undefined
-          ? {
-              kind: "file",
-              value: {
-                governance: options.governance ?? {
-                  member_applications: "private",
-                },
-              },
-            }
-          : { kind: options.declaration };
+        const repository = `${owner}/${name}`;
+        log.push(`declaration ${repository}`);
+        if (!Object.hasOwn(roots, repository)) return { kind: "missing" };
+        if (options.declaration !== undefined)
+          return { kind: options.declaration };
+        const { canonical } = organizationDocuments({
+          canonical: (document) => {
+            (document.root_repository as { locator: string }).locator =
+              repository;
+          },
+        });
+        return {
+          kind: "file",
+          value: { ...JSON.parse(canonical), governance: roots[repository] },
+        };
       },
       async read(path) {
         log.push(path);
@@ -1740,6 +1756,10 @@ describe("a private module (--private)", () => {
     return { github, log };
   };
   const alone = { teams: undefined, private: true } as const;
+  /** GitHub's own account of the root: the member reads it. */
+  const rootAs = (permission: "read" | "admin") => ({
+    "Acme/Acme_GEN3": { permission },
+  });
   const writes = (setup: Setup) =>
     setup.calls
       .filter((call) => ["createRepository", "grantTeam"].includes(call.kind))
@@ -1754,7 +1774,11 @@ describe("a private module (--private)", () => {
 
   test("a Member founds one where the root's main turns it on: no Team, no slot, no worktree", async () => {
     const { github, log } = answers();
-    const setup = await scenario({ membership: member, answers: github });
+    const setup = await scenario({
+      membership: member,
+      repositories: rootAs("read"),
+      answers: github,
+    });
     const { plan, report, steps } = await created(setup, {
       ...alone,
       cwd: setup.root,
@@ -1767,7 +1791,7 @@ describe("a private module (--private)", () => {
     });
     expect(plan.next_steps.join("\n")).toContain("--private --confirm");
     expect(plan.next_steps.join("\n")).not.toContain("worktree");
-    expect(log[0]).toBe("declaration Acme/Acme_GEN3");
+    expect(log).toContain("declaration Acme/Acme_GEN3");
     expect(steps).toEqual([
       "plan done",
       "write done",
@@ -1803,7 +1827,11 @@ describe("a private module (--private)", () => {
       overrides: Partial<ModuleCreateRequest> = alone,
       membership: MembershipAnswer = member,
     ) => {
-      const setup = await scenario({ membership, answers: github });
+      const setup = await scenario({
+        membership,
+        repositories: rootAs("read"),
+        answers: github,
+      });
       const report = await dryRun(setup, overrides);
       expect(report.status).toBe("blocked");
       expect(writes(setup)).toEqual([]);
@@ -1838,17 +1866,59 @@ describe("a private module (--private)", () => {
     ).toBe("organization-owner-required");
   });
 
-  test("the switch in the person's own checkout does not count", async () => {
-    const setup = await scenario({
-      membership: member,
-      answers: answers({ governance: {} }).github,
-      canonical: (document) => {
-        document.governance = { member_applications: "private" };
-      },
-    });
-    expect((await dryRun(setup, alone)).reason).toBe(
-      "organization-owner-required",
-    );
+  test("which repository is the root is never the person's own word", async () => {
+    const on = { member_applications: "private" };
+    const reason = async (
+      options: Parameters<typeof answers>[0],
+      scenarioOptions: Scenario = {},
+    ) => {
+      const setup = await scenario({
+        membership: member,
+        repositories: rootAs("read"),
+        answers: answers(options).github,
+        ...scenarioOptions,
+      });
+      const report = await dryRun(setup, alone);
+      expect(writes(setup)).toEqual([]);
+      return report.reason;
+    };
+    const refused = "organization-owner-required";
+    const locator =
+      (repository: string) => (document: Record<string, unknown>) => {
+        (document.root_repository as { locator: string }).locator = repository;
+        document.governance = on;
+      };
+    // The checkout says so, the root does not.
+    expect(
+      await reason(
+        { governance: {} },
+        { canonical: locator("Acme/Acme_GEN3") },
+      ),
+    ).toBe(refused);
+    // The checkout names another repository, which turns it on: as a second
+    // root, and as one that does not declare itself the root.
+    const other = { canonical: locator("Acme/mine") };
+    expect(
+      await reason({ roots: { "Acme/Acme_GEN3": {}, "Acme/mine": on } }, other),
+    ).toBe(refused);
+    expect(
+      await reason(
+        { roots: { "Acme/Acme_GEN3": {} } },
+        {
+          canonical: locator("Acme/web"),
+        },
+      ),
+    ).toBe(refused);
+    // Two roots prove neither, even when both turn it on.
+    expect(
+      await reason({ roots: { "Acme/Acme_GEN3": on, "Acme/mine": on } }),
+    ).toBe(refused);
+    // The only root, but the person's own.
+    expect(await reason({}, { repositories: rootAs("admin") })).toBe(refused);
+    // A list that is not whole is no refusal of the person.
+    expect(await reason({ listing: "unavailable" })).toBe("github-unavailable");
+    // The control: the same setup with the real root admits them.
+    expect(await reason({})).toBe("scaffold_planned");
   });
 
   test("an Owner needs no switch; a Team Environment, Teams and a shared slot are refused", async () => {
@@ -1902,6 +1972,7 @@ describe("a private module (--private)", () => {
     ] as const) {
       const setup = await scenario({
         membership: member,
+        repositories: rootAs("read"),
         answers: answers(options).github,
       });
       const { report, steps } = await created(setup, alone);
@@ -1922,6 +1993,7 @@ describe("a private module (--private)", () => {
     const data = { ...alone, data: true };
     const good = await scenario({
       membership: member,
+      repositories: rootAs("read"),
       answers: answers().github,
     });
     const requests: DataInitRequest[] = [];
@@ -1938,6 +2010,7 @@ describe("a private module (--private)", () => {
 
     const wide = await scenario({
       membership: member,
+      repositories: rootAs("read"),
       answers: answers({
         people: { "Acme/portal-data": ["owner", "boss", "colleague"] },
       }).github,
@@ -1963,6 +2036,7 @@ describe("a private module (--private)", () => {
       const { github, log } = answers();
       const setup = await scenario({
         membership: member,
+        repositories: rootAs("read"),
         answers: github,
         create,
       });
@@ -1976,6 +2050,7 @@ describe("a private module (--private)", () => {
   test("an existing repository is never taken over, by a second run either", async () => {
     const setup = await scenario({
       membership: member,
+      repositories: rootAs("read"),
       answers: answers().github,
     });
     await created(setup, alone);
@@ -1987,6 +2062,7 @@ describe("a private module (--private)", () => {
   test("through the CLI: --private or --teams, never both or neither", async () => {
     const setup = await scenario({
       membership: member,
+      repositories: rootAs("read"),
       answers: answers().github,
     });
     const cli = async (args: string[], json = true) => {

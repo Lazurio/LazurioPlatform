@@ -153,6 +153,8 @@ export type ModuleCreateRunHost = ModuleCreateHost &
       | "grantTeam"
       | "remote"
       | "declaration"
+      | "organizationRepositories"
+      | "declarationSnapshot"
       | "read"
       | "owners"
     >;

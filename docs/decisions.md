@@ -18682,8 +18682,14 @@ not depend on that path: a module without Teams, and the proof of who reaches it
    changes from one form to the other.
 2. **Who.** An active Owner as before, or an active Member where
    `governance.member_applications` is `"private"` in `lazurio.organization.json` on the
-   default branch of the root, as GitHub serves it. A checkout is never asked: the person
-   could change their own. Any other value, or none, is the refusal of before
+   default branch of the root, as GitHub serves it. Which repository the root is comes
+   neither from the checkout, which the person could change, nor from one repository's own
+   word, since a member who may create repositories could make one that declares itself
+   the root: it is the only declared root among all of the Organization's repositories the
+   account can read, with the ids it records, and the person asking does not administer
+   it. Two declared roots, or a list that is not whole, admit nobody. The switch is the
+   Organization's rule for this command, not a security boundary: creating a repository is
+   GitHub's to allow, with or without the command. Any other value, or none, is the refusal of before
    (`organization-owner-required`); GitHub not answering is `github-unavailable`, never a
    refusal. GitHub still decides whether the member may create the repository. A Team
    Environment never.
@@ -18715,8 +18721,8 @@ not depend on that path: a module without Teams, and the proof of who reaches it
 
 **Verification.** `tests/organization-module-create.test.ts`, "a private module": the
 member's run with only the creation written on GitHub and the root untouched; every form
-of the switch that leaves the refusal unchanged, one in the person's own checkout
-included; each wider or incomplete answer with nothing pushed or placed; the data
+of the switch that leaves the refusal unchanged; a checkout whose locator names another
+repository with the switch on, a second declared root, and a root the person administers; each wider or incomplete answer with nothing pushed or placed; the data
 repository; a creation refused or not confirmed; a second run.
 
 ## F53 — Every Environment owns its vault: its own organization in the network's Vaultwarden, created by its technical account

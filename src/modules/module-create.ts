@@ -85,7 +85,13 @@ export type ModuleCreateHost = Readonly<{
   holder: PersonalspaceHolderRead;
   github: Pick<
     ContentGitHub,
-    "repository" | "viewer" | "membership" | "team" | "declaration"
+    | "repository"
+    | "viewer"
+    | "membership"
+    | "team"
+    | "declaration"
+    | "organizationRepositories"
+    | "declarationSnapshot"
   >;
   git: Pick<ContentGit, "worktree" | "ignored">;
   /** Test seam: the embedded templates by default. */

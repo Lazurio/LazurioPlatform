@@ -1,4 +1,5 @@
 import type { ContentGitHub } from "../content/github";
+import { matchesIds, scanPublishedRoots } from "../content/organization-root";
 
 // An Application of its creator alone (`module create <Organization>/<slug>
 // --private`; root decision 0254, "Member creation"; Lazurio/
@@ -19,9 +20,55 @@ const isRecord = (value: unknown): value is Readonly<Record<string, unknown>> =>
 /** Whether `declaration`, the root's `lazurio.organization.json`, turns
  * founding by Members on: exactly `"private"`. Anything else, a value of a
  * later release too, leaves it off. */
-export function membersFoundPrivately(declaration: unknown): boolean {
+function membersFoundPrivately(declaration: unknown): boolean {
   if (!isRecord(declaration) || !isRecord(declaration.governance)) return false;
   return declaration.governance[memberApplicationsKey] === "private";
+}
+
+/**
+ * Whether `organization` lets its Members found private Applications, by its
+ * root on GitHub. Which repository that root is cannot come from the person
+ * asking: neither from their checkout nor from one repository's own word,
+ * since a Member who may create repositories could make one that declares
+ * itself the root. So the root is the only one among all of the
+ * Organization's repositories this account can read (`scanPublishedRoots`:
+ * two, or a list that is not whole, are no root), its recorded ids are
+ * GitHub's, and the person asking does not administer it. Otherwise the
+ * switch counts as off. `expected`, the checkout's locator, must be among
+ * the repositories and decides nothing else.
+ */
+export async function membersMayFound(
+  github: Pick<
+    ContentGitHub,
+    | "declaration"
+    | "organizationRepositories"
+    | "declarationSnapshot"
+    | "repository"
+  >,
+  organization: string,
+  expected: string,
+): Promise<boolean | "unavailable"> {
+  const root = await scanPublishedRoots(github, organization, {
+    selected: expected,
+    previous: null,
+  });
+  if (root.kind === "failed" && root.code === "github-unavailable")
+    return "unavailable";
+  if (root.kind !== "resolved") return false;
+  const [owner, name] = root.repository.split("/") as [string, string];
+  const [live, declared] = await Promise.all([
+    github.repository(owner, name),
+    github.declaration(owner, name),
+  ]);
+  if (live.kind === "unavailable" || declared.kind === "unavailable")
+    return "unavailable";
+  return (
+    live.kind === "observed" &&
+    live.repository.permission !== "admin" &&
+    (root.ids === undefined || matchesIds(root.ids, live.repository)) &&
+    declared.kind === "file" &&
+    membersFoundPrivately(declared.value)
+  );
 }
 
 export type CreatorAccess =
