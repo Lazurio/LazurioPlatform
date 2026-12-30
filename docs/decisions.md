@@ -15742,7 +15742,7 @@ an Organization's Environment has a Brain of its own from the start.
 `lazurio brain` therefore also runs there, and nothing else about the Brain
 moves out of the Personal Environment.
 
-- **Switched on by the coordinator's folder.** `~/Koordinator/coordinator.json`
+- **Switched on by the coordinator's folder.** `~/Coordinator/coordinator.json`
   names the vault under the member `personal.gen3.json` uses,
   `gbrain.repository.github_repo`. It must be a private repository of the
   Environment's Organization, never the root repository its handover names. No
@@ -15756,7 +15756,7 @@ moves out of the Personal Environment.
   Environment, one whose handover states no assignment and a person's own
   computer stay as they were, whatever that file says.
 - **The vault** is a checkout in the coordinator's folder
-  (`~/Koordinator/gbrain`), read and decided on as a person's. A Personalspace
+  (`~/Coordinator/gbrain`), read and decided on as a person's. A Personalspace
   is never read for it.
 - **No turn is waited for.** Point 6 waits for Buddy, and there is none. An
   agent whose call meets a restart gets an error and calls again, as every
@@ -15780,7 +15780,8 @@ of an Organization's Environment has no Brain of its own any more, which ends
 the two addenda above. An Organization has one Brain, its repository `brain`,
 which its Environments read (root decision 0046). The code of the addendum of
 2026-12-27 (`src/brain/coordinator.ts`) stays until that Brain replaces it: it
-does nothing without `~/Koordinator/coordinator.json`. The next design has to
+does nothing without `~/Coordinator/coordinator.json` (the folder was
+`~/Koordinator` until 2026-12-30). The next design has to
 settle where the vault's name comes from, how every agent of the Environment
 reads it and how a write is refused until a person approved the exact words.
 

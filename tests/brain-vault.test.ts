@@ -445,7 +445,7 @@ describe("the vault's connection", () => {
 
   test("a coordinator's brain is made on the vault its own folder declares, not on the Personalspace's", async () => {
     const { host, paths, calls, vault } = await stand();
-    const directory = join(paths.home, "Koordinator");
+    const directory = join(paths.home, "Coordinator");
     await mkdir(directory);
     const declaration = { state: "declared", directory, repo } as const;
     expect(await convergeVault({ ...host, declaration })).toBe("rebuilt");
