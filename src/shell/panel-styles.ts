@@ -56,7 +56,8 @@ svg[width="0"] { position: absolute; color-scheme: var(--lazurio-color-scheme, i
 export const panelEnvironmentCss = `
 @media (max-width: 767px) {
   :host(:not([environment], [space])) :is(.identity-glyph, .identity-who) { display: none; }
-  :host(:not([environment], [space])) .identity-name { font-size: 16px; font-weight: 525; }
+  :host(:not([environment], [space])) .identity-text { display: block; overflow: hidden; font-size: 16px; font-weight: 525; text-overflow: ellipsis; white-space: nowrap; }
+  :host(:not([environment], [space])) :is(.identity-organization, .identity-name) { display: inline; font: inherit; }
 }
 `;
 

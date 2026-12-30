@@ -9887,7 +9887,9 @@ handover permits it** (point 1), so no page changes without that permission.
    whose the Environment is before what it is called ("Example Works · Work"), and the
    Organization's mark stands on their picture, on the row and at the head of the menu, as
    the Lazurio prototype draws them: a Chat with its own panel has no rail that would show
-   the Organization. A personal Environment has only its name.
+   the Organization. The header of a phone, where `<lazurio-environment>` is alone and
+   without its mark, says the Organization first too ("Example Works · ada"). A personal
+   Environment has only its name.
 5. **Only what is verified now.** Both elements draw the document merged with the account
    the page was just answered, never the account this origin remembers. After every
    return the account is asked again (`refreshFrame`); until it answers, and when it

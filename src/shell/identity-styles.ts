@@ -41,6 +41,7 @@ ${identityCss}
 .identity-glyph .org-mark, .identity-glyph .initials { width: 20px; height: 20px; font-size: 9px; }
 .identity-glyph .person-badged > .org-badge { right: -2px; bottom: -2px; width: 10px; height: 10px; border-radius: 2px; font-size: 6px; }
 .identity-text { display: flex; align-items: baseline; gap: 0.4em; }
+.identity-organization { display: none; }
 .identity-name { flex: 0 1 auto; min-width: 0; font-size: 1em; }
 .identity-who { flex: 0 100 auto; min-width: 0; font-size: 0.92em; }
 `;
