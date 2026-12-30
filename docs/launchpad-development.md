@@ -1351,7 +1351,9 @@ On an Environment that is a node of a tailnet, the Launchpad answers
 per-answer prelude from `src/launchpad/offline-guide.ts`) after the same
 admission as every read, and its shell document carries `offlineGuide: true`.
 Elsewhere there is no page and the document says nothing, but the worker's
-address still answers, with the retiring worker. The shell's state acts once
+address still answers, with the retiring worker. Lazurio App is answered the
+same everywhere: it joins the tailnet itself and says why an Environment does
+not answer (`src/launchpad/lazurio-app.ts`). The shell's state acts once
 per page load (`src/shell/offline-guide.ts`): it registers the worker only with
 `offlineGuide`, and otherwise only checks the guide's worker registered
 before, which then retires. The worker must stay updatable: keep its address,

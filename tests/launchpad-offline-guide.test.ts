@@ -28,9 +28,9 @@ import { freePort } from "./fixtures/ports";
 // the gateway's admission, always revalidated, the worker with the header
 // that lets it answer the whole origin, and its bytes carrying the version
 // and the digest of the page it keeps; its shell document says it keeps the
-// guide. Without a tailnet there is no page, the document says nothing, and
-// the worker's address serves the retiring worker, so a worker installed
-// before removes itself at the next update check.
+// guide. Without a tailnet, and to Lazurio App, there is no page, the document
+// says nothing, and the worker's address serves the retiring worker, so a
+// worker installed before removes itself at the next update check.
 
 const tailnet = "https://headscale.example.lazurio.io";
 
@@ -179,6 +179,53 @@ test("hosted: without a tailnet no page, a document that registers nothing, and 
     expect(script.startsWith("const LAZURIO_OFFLINE = ")).toBe(true);
     expect(script).toContain('"retired":true');
     expect(script.endsWith(offlineWorkerSource)).toBe(true);
+  } finally {
+    await app.close();
+    await rm(parent, { recursive: true, force: true });
+  }
+}, 30_000);
+
+test("hosted: Lazurio App gets no guide, and loses the one an earlier release gave it; a browser keeps its own", async () => {
+  const { app, parent, base, valid } = await hostedLaunchpad(
+    async () => tailnet,
+  );
+  try {
+    const browser =
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.7977.169 Safari/537.36";
+    const read = async (agent: string) => {
+      const headers = { ...valid, "user-agent": agent };
+      const [page, worker, shell, home] = await Promise.all(
+        [OFFLINE_PAGE_PATH, OFFLINE_WORKER_PATH, shellDocumentPath, "/"].map(
+          (path) => fetch(`${base}${path}`, { headers }),
+        ),
+      );
+      return {
+        page: page?.status,
+        worker: worker?.status,
+        retired: (await worker?.text())?.includes('"retired":true'),
+        document: parseShell(await shell?.json())?.offlineGuide,
+        boot: /"offlineGuide":true/.test((await home?.text()) ?? ""),
+      };
+    };
+    for (const token of [
+      "LazurioApp/0.1.15",
+      "LazurioApp/0.1.16-nightly.20261228.285",
+      "LazurioApp/0.1.16 LazurioImageSave/1",
+    ])
+      expect(await read(`${browser} ${token}`), token).toEqual({
+        page: 404,
+        worker: 200,
+        retired: true,
+        document: undefined,
+        boot: false,
+      });
+    expect(await read(browser)).toEqual({
+      page: 200,
+      worker: 200,
+      retired: false,
+      document: true,
+      boot: true,
+    });
   } finally {
     await app.close();
     await rm(parent, { recursive: true, force: true });

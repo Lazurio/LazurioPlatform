@@ -2,6 +2,7 @@ import { parseUrlPath, placeOfPath, placePrefix } from "../files/rules";
 import { type SettingsSectionName, stepUrl } from "../shell/screen-protocol";
 import { isProductVersion } from "../update/identity";
 import { compareVersions } from "../update/version";
+import { lazurioAppTokens } from "./lazurio-app";
 import { pageRoute, routePath, type SettingsSection } from "./routes";
 
 // Where the Launchpad's own pages are in Lazurio Chat (F36's addendum of
@@ -94,9 +95,7 @@ function pageOf(pathname: string): string | null {
 // The published 0.1.16 nightly still needs the Launchpad to identify the
 // Environment. Compare the whole version, including the prerelease.
 function recognizesChat(userAgent: string): boolean {
-  const tokens = userAgent
-    .split(/\s+/)
-    .filter((part) => /\bLazurioApp\b/i.test(part));
+  const tokens = lazurioAppTokens(userAgent);
   if (tokens.length === 0) return true;
   const version = /^LazurioApp\/([\d.]+(?:-nightly\.\d{8}\.\d+)?)$/.exec(
     tokens[0] ?? "",

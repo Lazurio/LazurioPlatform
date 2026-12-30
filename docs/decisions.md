@@ -13423,6 +13423,18 @@ are unchanged; the page's bytes change, so every installed worker takes the new 
 with its next update check. Tests: `tests/shell-offline-guide.test.ts`,
 `tests/launchpad-offline-guide.test.ts` and `scripts/smoke-offline-guide.ts`.
 
+**Addendum 2026-12-30: Lazurio App gets no guide.** The App is a node of the tailnet
+itself, its person needs no Tailscale. When an Environment does not answer, the App says
+so and opens it by itself once it does. A worker's guide took the place of that error, so
+the App showed "Turn on Tailscale and choose the network" to somebody who had nothing to
+turn on, held the page for a loaded one and stopped trying. The Launchpad therefore
+answers the App (the token `LazurioApp/` in its User-Agent, any version) as an
+Environment without a guide (point 3): the document says nothing, the page is not there
+and the worker's address serves the retiring worker. A worker an earlier release gave the
+App goes with the first page that loads. Browsers keep the guide as it was. Tests:
+`tests/launchpad-offline-guide.test.ts`; run in the App's Electron, a guide before the
+change is the App's own network error after it, also with the earlier worker installed.
+
 ## F42 — Integrace: one catalog for the Environment, one path per app, Executor's API behind the Launchpad
 
 For opening an Integration and confirming a connection,

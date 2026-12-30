@@ -279,6 +279,7 @@ import {
   type IntegrationsSeams,
 } from "./integrations-routes";
 import { BodyTooLarge, readJsonBody } from "./json-body";
+import { fromLazurioApp } from "./lazurio-app";
 import { isAdoptionPromptId, isAdoptionRequestId } from "./marketplace";
 import {
   createMarketplaceRegistry,
@@ -2044,7 +2045,16 @@ export async function startLaunchpad(
     });
   }
 
-  async function pageBoot(): Promise<LaunchpadBoot | null> {
+  /** The tailnet whose offline guide the client of this request keeps
+   * (decision F41). Lazurio App keeps none: it is a node of the tailnet
+   * itself, says why an Environment does not answer and opens it once it
+   * does. A guide in place of that error would send its person to Tailscale
+   * and stop the App from trying again. */
+  const guideTailnet = async (request: Request): Promise<string | null> =>
+    fromLazurioApp(request)
+      ? null
+      : (hostedOptions.offlineTailnet ?? machineTailnet)();
+  async function pageBoot(request: Request): Promise<LaunchpadBoot | null> {
     let late: ReturnType<typeof setTimeout> | undefined;
     const read = (async () => {
       const [inputs, tailnet, theme, vaultInApps] = await Promise.all([
@@ -2054,7 +2064,7 @@ export async function startLaunchpad(
           lockWaitMs: bootLockWaitMs,
           catalog: guardedCatalog,
         }),
-        (hostedOptions.offlineTailnet ?? machineTailnet)(),
+        guideTailnet(request),
         themeStore.read(),
         vaultListedHere(),
       ]);
@@ -2109,7 +2119,7 @@ export async function startLaunchpad(
         headers: { ...headers, ...pageHeaders, "Content-Type": type },
       });
       if (request.method === "HEAD") return answer;
-      const boot = await pageBoot();
+      const boot = await pageBoot(request);
       // Someone opened the Launchpad: what the Environment lacks is read now
       // (not as the Launchpad starts, when the Folder's operations need its
       // lock), so that Chat and Automate, whose column head reads the shell
@@ -2452,7 +2462,7 @@ export async function startLaunchpad(
               liveContext,
               catalog: catalog.read,
             }),
-            (hostedOptions.offlineTailnet ?? machineTailnet)(),
+            guideTailnet(request),
             themeStore.read(),
           ]);
           // GitHub and the content only where the Environment has the
@@ -2502,9 +2512,7 @@ export async function startLaunchpad(
           return response({ error: "method-not-allowed" }, 405);
         if (closing) return response({ error: "closing" }, 503);
         try {
-          const tailnet = await (
-            hostedOptions.offlineTailnet ?? machineTailnet
-          )();
+          const tailnet = await guideTailnet(request);
           let page: string | null = null;
           if (tailnet !== null)
             page = offlineGuidePage(
