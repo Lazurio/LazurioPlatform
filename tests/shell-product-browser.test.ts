@@ -63,6 +63,13 @@ const footPage = page(
   `<lazurio-profile layout="row" screens='{"settings":"/settings/lazurio/environment"}'></lazurio-profile>`,
 );
 
+/** Chat's header on a phone: the Environment's name in a button of its own
+ * and the profile that draws none. */
+const phone = `${chat}phone`;
+const phonePage = page(
+  `<button style="max-width: 100%"><lazurio-environment>Environment</lazurio-environment></button><lazurio-profile layout="none"></lazurio-profile>`,
+);
+
 let cdp: CdpConnection;
 let session = "";
 let close = async () => {};
@@ -120,7 +127,14 @@ beforeAll(async () => {
     if (resourceType === "Document") opened.push(url.host);
     const [body, type] =
       resourceType === "Document"
-        ? [url.href === foot ? footPage : pages[url.host], "text/html"]
+        ? [
+            url.href === foot
+              ? footPage
+              : url.href === phone
+                ? phonePage
+                : pages[url.host],
+            "text/html",
+          ]
         : url.pathname === "/.lazurio/shell.js"
           ? [script, "text/javascript"]
           : url.pathname === "/.lazurio/shell.json"
@@ -544,6 +558,42 @@ test.skipIf(chrome === null)(
       ],
       "Profile: ada, Ada personal",
     ]);
+  },
+  60_000,
+);
+
+test.skipIf(chrome === null)(
+  "on a phone Chat's header says whose the Environment is and then what it is called, in one line",
+  async () => {
+    const words = `document.querySelector("lazurio-environment").shadowRoot.querySelector(".identity-text")`;
+    const seen = `[${words}.innerText, ${words}.getClientRects().length, ${words}.scrollWidth > ${words}.clientWidth]`;
+    try {
+      await width(390);
+      await visit(phone);
+      await until(words);
+      expect(await evaluate(seen)).toEqual(["Example Works · ada", 1, false]);
+      // Short of room, the end of the name gives way.
+      await evaluate(
+        `void document.querySelector("aside").style.setProperty("width", "110px")`,
+      );
+      expect(await evaluate(seen)).toEqual(["Example Works · ada", 1, true]);
+      // A wide window has the mark instead of the words.
+      await width(1000);
+      expect(await evaluate(`${words}.innerText`)).not.toContain(
+        "Example Works",
+      );
+      const personal = account.environments[0];
+      await width(390);
+      await visit(phone, {
+        ...on,
+        current: personal?.id,
+        environments: [personal],
+      });
+      await until(words);
+      expect(await evaluate(`${words}.innerText`)).toBe("Ada personal");
+    } finally {
+      await cdp.send("Emulation.clearDeviceMetricsOverride", {}, session);
+    }
   },
   60_000,
 );
