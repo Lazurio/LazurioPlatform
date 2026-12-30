@@ -951,6 +951,49 @@ test("a Remote Environment's troubleshooting manual replaces an outdated Codex a
     }
 });
 
+test("only writable Team Environments attribute commits and PRs to the Team (0148)", () => {
+  for (const [preset, machine, team] of [
+    ["hosted-organization-team", bindings.team, true],
+    ["hosted-organization-team", bindings.assignedTeam, true],
+    ["hosted-organization-team", bindings.teamPublic, false],
+    ["hosted-organization-team", bindings.services, false],
+    ["hosted-organization-personal", bindings.assignedOperator, false],
+    ["hosted-organization-sensitive", bindings.sensitive, false],
+    ["hosted-organization-steward", bindings.automated, false],
+    ["hosted-personal", bindings.personal, false],
+    ["local", null, false],
+  ] as const)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = renderOutputs({
+        preset,
+        machine,
+        profile: presetProfile(preset, "linux", { locale }),
+      });
+      const agents = outputs["AGENTS.md"];
+      const manual = outputs["manual/working-here.md"];
+      expect(agents.includes("Team: <slug>")).toBe(team);
+      expect(agents.includes("team:<slug>")).toBe(team);
+      for (const term of [
+        "Lazurio-Workspace: <organization-slug>/<team-slug>",
+        "team.<slug>@<Organization domain>",
+        "lazurio-for-github[bot]",
+        "--add-label",
+        "gh label create",
+      ])
+        expect(manual.includes(term)).toBe(team);
+      if (team) {
+        const rule = manual
+          .split("\n")
+          .find((line) => line.includes("--add-label"));
+        expect(rule).toMatch(
+          locale === "cs"
+            ? /bez `--label`.*pokračuj.*předání/
+            : /without `--label`.*continue.*handoff/,
+        );
+      }
+    }
+});
+
 // A missing right is escalated to a named administrator on every preset, with
 // the assignment as the one exception to the issue mandate, and a refused push
 // keeps the work (decision F14 addendum 2026-10-02). Only the Team Environment

@@ -702,6 +702,19 @@ function workingHere(
           ),
         ]),
     ...(isPublic ? [publicPublication] : team ? [teamPublication] : []),
+    // Decision 0148. Server services share the publication rule, not Team attribution.
+    ...(writes && team && !isServerServices(machine)
+      ? [
+          t(
+            "- U každého commitu ověř systémovou identitu Gitu (autor `<Organization> Team <slug> <team.<slug>@<Organization domain>>`, committer `lazurio-for-github[bot]`) a řádek `Lazurio-Workspace: <organization-slug>/<team-slug>` na konci zprávy (0148).",
+            "- Check each commit for the system Git identity (author `<Organization> Team <slug> <team.<slug>@<Organization domain>>`, committer `lazurio-for-github[bot]`) and the `Lazurio-Workspace: <organization-slug>/<team-slug>` trailer (0148).",
+          ),
+          t(
+            "- PR otevři bez `--label`, pak spusť `gh pr edit <n> --add-label 'team:<slug>'`. Pokud štítek v repozitáři chybí, vytvoř ho přes `gh label create 'team:<slug>'` a příkaz pro přidání zopakuj. Když bot nesmí štítek vytvořit nebo přidat, ponech záhlaví, pokračuj v práci a při předání požádej někoho s oprávněním o doplnění štítku.",
+            "- Open the PR without `--label`, then run `gh pr edit <n> --add-label 'team:<slug>'`. If the repository lacks the label, run `gh label create 'team:<slug>'` and retry the edit. If the bot cannot create or apply it, keep the header, continue working and ask someone with permission to add the label at handoff.",
+          ),
+        ]
+      : []),
     ...(sensitive
       ? []
       : [
