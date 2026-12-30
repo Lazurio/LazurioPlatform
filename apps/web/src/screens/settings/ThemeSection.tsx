@@ -96,7 +96,7 @@ function Stones({
         <>
           {team
             ? gt`This Team Environment has one theme for everybody.`
-            : gt`The colours of Chat, Apps and Automation in this Environment.`}
+            : gt`The colours of Chat, Apps and Lazurio Bots in this Environment.`}
           <span className="block pt-1 text-foreground">{label}</span>
           <span
             role="status"
