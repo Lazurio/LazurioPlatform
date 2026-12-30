@@ -830,6 +830,9 @@ test.skipIf(!runs)(
     expect(
       await tab.frame("document.querySelectorAll('main a[target]').length"),
     ).toBe(0);
+    // An address that somebody sent holds one of them alone.
+    const sent = await person.tab("/composing?at=templates%2Fmission-control");
+    await settles(title(sent), `New app from the template ${offer.title.en}`);
   },
   60_000,
 );
@@ -1271,6 +1274,7 @@ test.skipIf(!runs)(
         "",
         "new",
         "templates",
+        "templates/mission-control",
         "skills",
         "preferences",
         "vault",
@@ -1305,9 +1309,13 @@ test.skipIf(!runs)(
           await tab.frame(
             `void document.querySelectorAll('[aria-haspopup=menu]')[${menu}].click()`,
           );
+          // Escape goes to the menu only once it has the focus.
           await settles(
-            () => tab.frame("document.querySelectorAll('[role=menu]').length"),
-            1,
+            () =>
+              tab.frame(
+                "document.activeElement.closest('[role=menu]') !== null",
+              ),
+            true,
           );
           all.push(...(await links()));
           await tab.key("Escape", 27);

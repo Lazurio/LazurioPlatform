@@ -94,7 +94,7 @@ test.skipIf(!chatBrowserRuns)(
       it.chat,
       `${launchpad}/step/connections?at=server%2Fown-server`,
     );
-    await stays("/marketplace/any");
+    await leads("/marketplace/any", "/lazurio/apps?at=templates%2Fany");
     await leads("/vault", "/settings/lazurio/vault");
     await leads("/settings/start", "/settings/lazurio/start");
     await stays("/settings/machine?launchpad");
