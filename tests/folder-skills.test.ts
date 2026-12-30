@@ -416,6 +416,7 @@ test("the skill new-module explains a module in the shared words on every preset
             "Vlastnictví nedokládá jmenování Adminem",
             "Zakládá ho aktivní Vlastník Organizace na GitHubu, jmenování Adminem se neověřuje",
             "Není-li uživatel Vlastníkem nebo jsi v Týmovém Prostředí, modul nezakládej",
+            "šablonu přebírá aktivní Vlastník Organizace, nikdy Týmové Prostředí",
             "obvykle do hodiny po merge slotu",
             "agent ho nepřečte; jméno z manifestu Organizace vidět může",
           ]
@@ -427,6 +428,7 @@ test("the skill new-module explains a module in the shared words on every preset
             "Ownership does not prove an Admin appointment",
             "An active GitHub Organization Owner founds it, and no Admin appointment is checked",
             "If the user is no Owner or this is a Team Environment, do not create the module",
+            "an active Organization Owner takes a template over, never a Team Environment",
             "within an hour of the slot's merge",
             "the agent cannot read it; its name may still show in the Organization's manifest",
           ])
@@ -481,13 +483,19 @@ test("an Organization Owner founds a module and changes a Module role without an
       for (const phrase of cs
         ? [
             "Každý jiný správní úkon jmenování vyžaduje. Jen s ověřeným jmenováním",
-            "příjemce je ověřený polem `owners`",
-            "Nepřiřazuj ji automaticky Vlastníkům",
+            "příjemce ověřuje pole `owners`",
+            "**Všechno ostatní:** příjemce ověřuje jen jmenování Adminem",
+            "Takovou žádost nepřiřazuj automaticky Vlastníkům",
+            "Příjemce ověřeného podle kroku 4 zmiň, a je-li jediný, zkus mu žádost přiřadit",
+            "nebo u nového modulu a role modulu aktivní Vlastník Organizace",
           ]
         : [
             "Every other administrative act requires the appointment. Only a verified Admin appointment",
-            "the recipient is verified by the field `owners`",
-            "Never default to GitHub Owners",
+            "so the field `owners` of `lazurio organization role <Organization> --json` verifies the recipient",
+            "**Everything else:** only an Admin appointment in this Organization verifies the recipient",
+            "Never default to GitHub Owners for such a request",
+            "Mention the recipient verified in step 4 and, if there is just one, try to assign them",
+            "or, for a new module and a Module role, an active Organization Owner",
           ])
         expect([journey, phrase, request.includes(phrase)]).toEqual([
           journey,
