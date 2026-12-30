@@ -546,3 +546,31 @@ esac`);
   expect(await read("orgs/Odd")).toEqual({ kind: "unavailable" });
   expect((await calls())[0]).toBe("api --method GET orgs/Example");
 });
+
+test("a plain write sends its body whole and keeps GitHub's own refusal", async () => {
+  const { github, calls } = await fakeGh(`case "$*" in
+*orgs/Example*) /bin/cat > "$HOME/sent" ;;
+*orgs/Hidden) echo '{"message":"Must be an owner","status":"403"}'; exit 1 ;;
+*orgs/Slow) exit 1 ;;
+esac`);
+  // Nested lists of objects, which gh's own fields would take apart.
+  const rules = { rules: [{ type: "a", parameters: { x: 1, y: true } }] };
+  expect(await github.write?.("POST", "orgs/Example/rules", rules)).toEqual({
+    kind: "done",
+  });
+  expect(
+    JSON.parse(await readFile(join(parent, "home", "sent"), "utf8")),
+  ).toEqual(rules);
+  expect(await github.write?.("DELETE", "orgs/Hidden")).toEqual({
+    kind: "refused",
+    detail: "HTTP 403 Must be an owner",
+  });
+  expect(await github.write?.("PATCH", "orgs/Slow", {})).toEqual({
+    kind: "unavailable",
+  });
+  expect(await calls()).toEqual([
+    "api --method POST orgs/Example/rules --input -",
+    "api --method DELETE orgs/Hidden",
+    "api --method PATCH orgs/Slow --input -",
+  ]);
+});

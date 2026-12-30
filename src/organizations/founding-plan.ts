@@ -2,7 +2,11 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import type { ContentGitHub, ReadAnswer } from "../content/github";
+import type {
+  ContentGitHub,
+  ReadAnswer,
+  TeamPermission,
+} from "../content/github";
 import { keepsData, type MarketplaceCatalog } from "../launchpad/marketplace";
 import {
   folderLeasePorts,
@@ -111,7 +115,6 @@ export type FoundingRepository = Readonly<{
   template: Release | null;
   stack: string | null;
   port: number | null;
-  team: Readonly<{ slug: string; permission: string }>;
 }>;
 
 export type FoundingPlan = Readonly<{
@@ -125,14 +128,19 @@ export type FoundingPlan = Readonly<{
     /** What membership alone gives: no private repository. */
     basePermission: "none";
   }>;
-  team: Readonly<{ slug: string; name: string }>;
+  /** The Teams, each with its access to every repository of the plan. */
+  teams: readonly Readonly<{
+    slug: string;
+    name: string;
+    permission: TeamPermission;
+  }>[];
   ports: PortPool;
   /** The root first. */
   repositories: readonly FoundingRepository[];
   settings: typeof repositorySettings;
-  rootBranch: typeof rootBranchRules &
-    /** Null until GitHub names the Organization's plan. */
-    Readonly<{ enforced: boolean | null }>;
+  /** Whether GitHub's plan has branch rules for the root; null until GitHub
+   * names the plan. */
+  rootRules: typeof rootRuleset & Readonly<{ enforced: boolean | null }>;
   /** The root's files, without the two ids GitHub assigns at the founding. */
   files: readonly Readonly<{ path: string; content: string }>[];
 }>;
@@ -141,6 +149,8 @@ export type FoundingAnswer = Readonly<{
   kind: "organization-create-plan";
   /** `waiting`: an Owner creates the GitHub Organization first. */
   status: "ready" | "waiting";
+  /** Whether an earlier run of a founding already created something. */
+  begun: boolean;
   digest: string;
   plan: FoundingPlan;
   ownerSteps: readonly string[];
@@ -149,28 +159,51 @@ export type FoundingAnswer = Readonly<{
 
 /** For every repository: merge commits, by which a Module takes its
  * template's releases (0174), and a workflow token that only reads. */
-const repositorySettings = Object.freeze({
+export const repositorySettings = Object.freeze({
   allow_merge_commit: true,
   delete_branch_on_merge: true,
   default_workflow_permissions: "read",
   can_approve_pull_request_reviews: false,
 });
-/** The root's `main` (OR-17). A new Module stays open until an Organization
- * Admin locks it (0103, 0232), and data is published straight to its branch. */
-const rootBranchRules = Object.freeze({
-  pull_request: true,
-  required_approving_review_count: 1,
-  require_code_owner_review: true,
-  dismiss_stale_reviews_on_push: true,
-  required_review_thread_resolution: true,
-  allow_force_pushes: false,
-  allow_deletions: false,
+/** The rules of the root's `main` (OR-17), as GitHub takes them. A new
+ * Module stays open until an Organization Admin locks it (0103, 0232), and
+ * data is published straight to its branch. */
+const rootRuleset = Object.freeze({
+  name: "Lazurio: main",
+  target: "branch",
+  conditions: { ref_name: { include: ["~DEFAULT_BRANCH"], exclude: [] } },
+  rules: [
+    { type: "deletion" },
+    { type: "non_fast_forward" },
+    {
+      type: "pull_request",
+      parameters: {
+        required_approving_review_count: 1,
+        require_code_owner_review: true,
+        dismiss_stale_reviews_on_push: true,
+        required_review_thread_resolution: true,
+        require_last_push_approval: false,
+      },
+    },
+  ],
+});
+
+/** The description of every repository and Team a founding creates. An
+ * interrupted founding knows its own by it, never by the name alone. */
+export const foundingMark = "Založilo Lazurio při založení Organizace.";
+
+/** The Team through which the Organization's reviewing agent and stewards
+ * act (0169). Founding leaves it without members. */
+const steward = Object.freeze({
+  slug: "steward",
+  name: "Steward",
+  permission: "maintain" as const,
 });
 
 const isRecord = (value: unknown): value is Data =>
   value !== null && typeof value === "object" && !Array.isArray(value);
-const record = (value: unknown): Data => (isRecord(value) ? value : {});
-const list = (value: unknown): readonly unknown[] =>
+export const record = (value: unknown): Data => (isRecord(value) ? value : {});
+export const list = (value: unknown): readonly unknown[] =>
   Array.isArray(value) ? value : [];
 
 export async function planOrganizationFounding(
@@ -178,6 +211,11 @@ export async function planOrganizationFounding(
   host: FoundingHost,
 ): Promise<FoundingAnswer> {
   const team = { slug: teamSlug(request.team), name: request.team };
+  if (team.slug === steward.slug)
+    throw refused(
+      "team-name-invalid",
+      "The default Team cannot be named Steward: founding creates that Team for the stewards.",
+    );
   const organization = await observeOrganization(request.login, host.github);
   const login = organization?.login ?? request.login;
   const template = await publishedRelease(
@@ -219,7 +257,15 @@ export async function planOrganizationFounding(
   }
   await checkRoot(files);
 
-  const grant = { slug: team.slug, permission: moduleTeamPermission };
+  const planned = new Set([
+    `${login}_GEN4`,
+    ...founded.map(({ repository }) => repository.split("/")[1]),
+  ]);
+  const strange = organization?.repositories.filter(
+    (name) => !planned.has(name),
+  );
+  if (strange !== undefined && strange.length > 0)
+    throw notEmpty(login, strange, strange.length);
   const plan: FoundingPlan = {
     organization: {
       login,
@@ -229,7 +275,7 @@ export async function planOrganizationFounding(
       owners: organization?.owners ?? null,
       basePermission: "none",
     },
-    team,
+    teams: [{ ...team, permission: moduleTeamPermission }, steward],
     ports,
     repositories: [
       {
@@ -240,13 +286,12 @@ export async function planOrganizationFounding(
         template,
         stack: null,
         port: null,
-        team: grant,
       },
-      ...founded.map((entry) => ({ ...entry, team: grant })),
+      ...founded,
     ],
     settings: repositorySettings,
-    rootBranch: {
-      ...rootBranchRules,
+    rootRules: {
+      ...rootRuleset,
       enforced:
         organization?.githubPlan == null
           ? null
@@ -259,6 +304,7 @@ export async function planOrganizationFounding(
   return {
     kind: "organization-create-plan",
     status: organization === null ? "waiting" : "ready",
+    begun: organization?.begun ?? false,
     digest: `sha256:${createHash("sha256").update(canonicalJson(plan)).digest("hex")}`,
     plan,
     ownerSteps: [
@@ -268,7 +314,7 @@ export async function planOrganizationFounding(
           ]
         : []),
       `Once the repositories exist, install the GitHub App Lazurio for GitHub in ${login} for these repositories.`,
-      `Decide every access no role gives, through the Organization's Deployment Repo: who is a member and in the Team ${team.name}, who is Admin, who reviews besides the Team, whose Devices.`,
+      `Decide every access no role gives, through the Organization's Deployment Repo: who is a member, who is in the Teams ${team.name} and ${steward.name}, who is Admin, whose Devices.`,
       "Have Lazurio Machines found infra, the Deployment Repo, after this command. Its slot stays planned here.",
     ],
     personSteps: [...files].flatMap(([path, content]) =>
@@ -284,11 +330,21 @@ type Observed = Readonly<{
   id: number;
   githubPlan: string | null;
   owners: readonly string[];
+  /** The repositories an earlier run of a founding left here. */
+  repositories: readonly string[];
+  begun: boolean;
 }>;
 
-/** The GitHub Organization when it is there and empty, null when GitHub knows
- * no such account. One that holds anything is refused, never taken over
- * (0254, point 11): a repository's name does not prove whose it is. */
+const notEmpty = (login: string, seen: readonly string[], count: number) =>
+  refused(
+    "organization-not-empty",
+    `${login} already has ${count} ${count === 1 ? "repository" : "repositories"} no founding created${seen.length === 0 ? ", which this account cannot see" : ` (${seen.slice(0, 5).join(", ")}${count > 5 ? ", …" : ""})`}. An Organization is founded only in a new, empty GitHub Organization and an existing one is never taken over (decision 0254, point 11).`,
+  );
+
+/** The GitHub Organization when it holds nothing but what an interrupted
+ * founding left, null when GitHub knows no such account. One that holds
+ * anything else is refused, never taken over (0254, point 11): a
+ * repository's name does not prove whose it is. */
 async function observeOrganization(
   login: string,
   github: FoundingHost["github"],
@@ -327,11 +383,9 @@ async function observeOrganization(
   // What is seen refuses whoever asks. That nothing is seen counts only for
   // an Owner, and only when GitHub's own totals say the same.
   const repositories = await github.read(
-    `orgs/${login}/repos?per_page=30&type=all`,
+    `orgs/${login}/repos?per_page=20&type=all`,
   );
-  const seen = list(body(repositories)).map((entry) =>
-    String(record(entry).name),
-  );
+  const seen = list(body(repositories)).map(record);
   const totals = [value.public_repos, value.total_private_repos];
   const count = Math.max(
     seen.length,
@@ -340,10 +394,19 @@ async function observeOrganization(
       0,
     ),
   );
-  if (count > 0)
-    throw refused(
-      "organization-not-empty",
-      `${spelled} already has ${count} ${count === 1 ? "repository" : "repositories"}${seen.length === 0 ? " this account cannot see" : ` (${seen.slice(0, 5).join(", ")}${count > 5 ? ", …" : ""})`}. An Organization is founded only in a new, empty GitHub Organization and an existing one is never taken over (decision 0254, point 11).`,
+  const own = seen.filter(
+    (entry) =>
+      typeof entry.name === "string" &&
+      entry.private === true &&
+      entry.description === foundingMark,
+  );
+  if (count > own.length)
+    throw notEmpty(
+      spelled,
+      seen
+        .filter((entry) => !own.includes(entry))
+        .map((entry) => String(entry.name)),
+      count - own.length,
     );
   const membership = await github.membership(login);
   if (membership.kind === "unavailable") throw unread("the membership");
@@ -363,10 +426,13 @@ async function observeOrganization(
     throw unread("all repositories");
   const teams = body(await github.read(`orgs/${login}/teams?per_page=30`));
   if (!Array.isArray(teams)) throw unread("the Teams");
-  if (teams.length > 0)
+  const others = teams
+    .map(record)
+    .filter((entry) => entry.description !== foundingMark);
+  if (others.length > 0)
     throw refused(
       "teams-exist",
-      `${spelled} already has Teams (${teams.map((entry) => String(record(entry).slug)).join(", ")}). Founding creates its Team itself, because a Team that is there may already hold people. An Owner deletes them first.`,
+      `${spelled} already has Teams no founding created (${others.map((entry) => String(entry.slug)).join(", ")}). Founding creates its Teams itself, because a Team that is there may already hold people. An Owner deletes them first.`,
     );
   const owners = await github.owners(login);
   if (owners === "unavailable" || owners.length === 0)
@@ -377,10 +443,12 @@ async function observeOrganization(
     id,
     githubPlan: typeof name === "string" ? name : null,
     owners: [...owners].sort(),
+    repositories: own.map((entry) => String(entry.name)),
+    begun: own.length + teams.length > 0,
   };
 }
 
-const body = (answer: ReadAnswer): unknown =>
+export const body = (answer: ReadAnswer): unknown =>
   answer.kind === "read" ? answer.value : undefined;
 
 const exactVersion = /^v(\d+\.\d+\.\d+)$/;
@@ -436,6 +504,15 @@ async function publishedRelease(
   return { repository, version, tag: name, commit };
 }
 
+/** Git's id of a file's content. */
+export const gitBlobId = (content: string | Uint8Array): string => {
+  const bytes = Buffer.from(content);
+  return createHash("sha1")
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest("hex");
+};
+
 /** The root template's files at `commit`, each compared with Git's own id of
  * its content. */
 async function releaseFiles(
@@ -465,11 +542,8 @@ async function releaseFiles(
         throw unsupported(`${String(path)} is no plain file`);
       const blob = record(body(await github.read(`${base}/blobs/${sha}`)));
       const bytes = Buffer.from(String(blob.content), "base64");
-      const id = createHash("sha1")
-        .update(`blob ${bytes.length}\0`)
-        .update(bytes)
-        .digest("hex");
-      if (blob.encoding !== "base64" || id !== sha) throw unread();
+      if (blob.encoding !== "base64" || gitBlobId(bytes) !== sha)
+        throw unread();
       return [path, bytes.toString("utf8")] as const;
     }),
   );
@@ -635,7 +709,7 @@ function fillRoot(
   });
   edit(".github/CODEOWNERS", (text) =>
     text.split("\n").every((line) => line === "" || line.startsWith("#"))
-      ? `* @${login}/${team.slug}\n`
+      ? `* @${login}/${team.slug} @${login}/${steward.slug}\n`
       : null,
   );
   let placeholder: unknown;
@@ -698,7 +772,7 @@ async function foundRepositories(
     ports: PortPool;
     leases: readonly number[];
   }>,
-): Promise<Omit<FoundingRepository, "team">[]> {
+): Promise<FoundingRepository[]> {
   const { login, team, ports } = input;
   const texts = {
     canonical: files.get(organizationDocumentFiles.canonical) as string,
@@ -708,7 +782,7 @@ async function foundRepositories(
   const slots = list(record(JSON.parse(texts.modules)).module_slots).map(
     record,
   );
-  const repositories: Omit<FoundingRepository, "team">[] = [];
+  const repositories: FoundingRepository[] = [];
   const declared: SlotDeclaration[] = [];
   const held = [...input.leases, ...environmentPorts];
   for (const slot of slots) {
@@ -796,7 +870,9 @@ async function foundRepositories(
 /** `lazurio organization check` on the planned root, in a directory of its
  * own that is gone afterwards. Stricter than for a root people already work
  * in: a new one must run and leaves no finding, not even a warning. */
-async function checkRoot(files: Files): Promise<void> {
+export async function checkRoot(
+  files: ReadonlyMap<string, string>,
+): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
   try {
     for (const [path, content] of files) {

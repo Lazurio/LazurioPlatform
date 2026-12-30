@@ -1,29 +1,36 @@
 import { afterEach, expect, test } from "bun:test";
-import { createHash } from "node:crypto";
 import { mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ReadAnswer } from "../src/content/github";
 import type { MembershipAnswer } from "../src/content/role";
-import {
-  builtInMarketplace,
-  type MarketplaceCatalog,
-  type MarketplaceOffer,
-} from "../src/launchpad/marketplace";
+import type { MarketplaceCatalog } from "../src/launchpad/marketplace";
 import { runOrganizationCheck } from "../src/organizations/check-cli";
 import {
   CreateUsageError,
   runOrganizationCreateCommand,
 } from "../src/organizations/create-cli";
+import type { FoundingApplyHost } from "../src/organizations/founding-apply";
 import {
   type FoundingAnswer,
   type FoundingHost,
   type FoundingRequest,
   FoundingStop,
   planOrganizationFounding,
-  rootTemplate,
 } from "../src/organizations/founding-plan";
 import type { CliContext } from "../src/update/cli";
+import {
+  type Answers,
+  blobId,
+  commitOf,
+  registry,
+  release,
+  root,
+  rootCommit,
+  template,
+  templates,
+  unavailable,
+} from "./fixtures/founding-world";
 import {
   mkdirOwnedFixture as mkdir,
   writeOwnedFixture as writeFile,
@@ -45,162 +52,6 @@ async function temporary() {
   return directory;
 }
 
-const sha1 = (text: string) => createHash("sha1").update(text).digest("hex");
-const blobId = (text: string) =>
-  sha1(`blob ${Buffer.byteLength(text)}\0${text}`);
-const commitOf = (name: string) => sha1(`commit of ${name}`);
-
-const slot = (path: string, slug: string, more = {}) => ({
-  path,
-  slug,
-  category: "planning",
-  default_access: "expected",
-  required_roles: ["*"],
-  source_of_truth: "git-native",
-  status: "planned_slot",
-  ...more,
-});
-
-/** The root template as its release ships it. */
-const template = (): Record<string, string> => ({
-  ".github/CODEOWNERS": "# Nahraďte příklad týmem.\n# * @organizace/tym\n",
-  ".gitignore": "/workspace/\n/mission-control/\n",
-  "AGENTS.md":
-    "# [Název Organizace]\n\n[Co děláme\na pro koho.]\n\n## Hranice práce\n\n- [Které údaje kam patří.]\n",
-  "CLAUDE.md": "@AGENTS.md\n",
-  "README.md":
-    "# [Název Organizace]\n\nViz [pravidla](AGENTS.md).\n\n## Po založení\n\nTento oddíl smažte.\n\n1. **Název.** Nahraďte.\n",
-  "lazurio.organization.json": JSON.stringify({
-    schema_version: "lazurio.organization.v1",
-    kind: "template",
-    organization: {
-      slug: "vyplnit-github-login",
-      display_name: "<VYPLNIT_NAZEV_ORGANIZACE>",
-      forge_binding: {
-        forge: "github",
-        locator: "vyplnit-github-login",
-        binding_state: "unverified",
-      },
-      metadata: {},
-    },
-    root_repository: {
-      forge: "github",
-      locator: "vyplnit-github-login/vyplnit-github-login_GEN4",
-      default_branch: "main",
-      binding_state: "unverified",
-    },
-    manifests: { modules: "modules.manifest.json" },
-    teams: [
-      {
-        slug: "workspace",
-        display_name: "<VYPLNIT_DEFAULT_TEAM_NAME>",
-        default: true,
-      },
-    ],
-  }),
-  "modules.manifest.json": JSON.stringify({
-    company: "vyplnit-github-login",
-    github_org: "vyplnit-github-login",
-    module_slots: [
-      slot("workspace/knowledgebase", "knowledgebase", {
-        teams: ["workspace"],
-      }),
-      slot("infra", "infra", { default_access: "restricted" }),
-      slot("mission-control", "mission-control"),
-      slot("mission-control/db", "mission-control-data", {
-        source_of_truth: "repository-db:v3",
-      }),
-      slot("design-system", "design-system"),
-    ],
-  }),
-});
-
-const offer = (
-  module: string,
-  generation: string,
-  stack: string,
-): MarketplaceOffer => {
-  const [base] = builtInMarketplace.offers as [MarketplaceOffer];
-  const release = {
-    ...base.release,
-    version: "1.2.3",
-    tag: "v1.2.3",
-    generation,
-    stack,
-    commit: commitOf(module),
-  };
-  return {
-    ...base,
-    id: module,
-    module,
-    title: { cs: module, en: module },
-    repository: `ExampleTemplates/${module}`,
-    release,
-    releases: [release],
-  };
-};
-const registry = (): MarketplaceCatalog => ({
-  source: "registry",
-  commit: commitOf("registry"),
-  offers: [
-    offer("knowledgebase", "app/v2", "astro-starlight"),
-    offer("mission-control", "app/v3", "vite-react"),
-    offer("design-system", "app/v1", "astro"),
-  ],
-});
-
-type Answers = Record<string, unknown>;
-const unavailable = Symbol("unavailable");
-
-/** A published release whose annotated tag names `commit`. */
-const release = (base: string, tag: string, commit: string): Answers => ({
-  [`${base}/releases/tags/${tag}`]: {
-    tag_name: tag,
-    draft: false,
-    prerelease: false,
-  },
-  [`${base}/git/ref/tags/${tag}`]: {
-    object: { type: "tag", sha: sha1(commit) },
-  },
-  [`${base}/git/tags/${sha1(commit)}`]: {
-    object: { type: "commit", sha: commit },
-  },
-});
-const root = `repositories/${rootTemplate.id}`;
-const rootCommit = commitOf("root");
-
-function templates(files = template()): Answers {
-  const published = release(root, "v0.9.0", rootCommit);
-  return {
-    ...published,
-    [`${root}/releases/latest`]: published[`${root}/releases/tags/v0.9.0`],
-    [`${root}/git/trees/${rootCommit}?recursive=1`]: {
-      truncated: false,
-      tree: [
-        { path: ".github", mode: "040000", type: "tree", sha: sha1("tree") },
-        ...Object.entries(files).map(([path, text]) => ({
-          path,
-          mode: "100644",
-          type: "blob",
-          sha: blobId(text),
-        })),
-      ],
-    },
-    ...Object.fromEntries(
-      Object.values(files).map((text) => [
-        `${root}/git/blobs/${blobId(text)}`,
-        { encoding: "base64", content: Buffer.from(text).toString("base64") },
-      ]),
-    ),
-    ...Object.assign(
-      {},
-      ...registry().offers.map(({ module, repository }) =>
-        release(`repos/${repository}`, "v1.2.3", commitOf(module)),
-      ),
-    ),
-  };
-}
-
 /** An existing GitHub Organization without a repository or a Team. */
 const empty = (plan = "free"): Answers => ({
   "orgs/Acme-Example": {
@@ -210,7 +61,7 @@ const empty = (plan = "free"): Answers => ({
     total_private_repos: 0,
     plan: { name: plan },
   },
-  "orgs/Acme-Example/repos?per_page=30&type=all": [],
+  "orgs/Acme-Example/repos?per_page=20&type=all": [],
   "orgs/Acme-Example/teams?per_page=30": [],
 });
 
@@ -294,7 +145,7 @@ test("a login nobody has gets the whole plan and waits for an Owner", async () =
     githubPlan: null,
     owners: null,
   });
-  expect(answer.plan.rootBranch.enforced).toBeNull();
+  expect(answer.plan.rootRules.enforced).toBeNull();
   expect(answer.plan.ports).toEqual({ start: 24_000, end: 24_099 });
   expect(
     answer.plan.repositories.map(
@@ -346,7 +197,7 @@ test("a login nobody has gets the whole plan and waits for an Owner", async () =
     "# Acme Example\n\nViz [pravidla](AGENTS.md).\n",
   );
   expect(file(answer, ".github/CODEOWNERS")).toBe(
-    "* @Acme-Example/vyroba-a-servis\n",
+    "* @Acme-Example/vyroba-a-servis @Acme-Example/steward\n",
   );
   const manifest = JSON.parse(file(answer, "lazurio.organization.json"));
   expect(manifest).toMatchObject({
@@ -415,9 +266,9 @@ test("an empty Organization is ready, in GitHub's own spelling, with what its pl
     githubPlan: "free",
     owners: ["ada-ex", "bob-ex"],
   });
-  expect(free.plan.rootBranch.enforced).toBe(false);
+  expect(free.plan.rootRules.enforced).toBe(false);
   const paid = await plan({ answers: empty("team") });
-  expect(paid.plan.rootBranch.enforced).toBe(true);
+  expect(paid.plan.rootRules.enforced).toBe(true);
   expect(paid.digest).not.toBe(free.digest);
 });
 
@@ -447,7 +298,7 @@ test("an Organization that holds anything is refused, whoever asks", async () =>
         await stop({
           answers: {
             ...organization,
-            "orgs/Acme-Example/repos?per_page=30&type=all": [{ name }],
+            "orgs/Acme-Example/repos?per_page=20&type=all": [{ name }],
           },
           ...(membership === undefined ? {} : { membership }),
         }),
@@ -457,7 +308,7 @@ test("an Organization that holds anything is refused, whoever asks", async () =>
     await stop({
       answers: {
         ...organization,
-        "orgs/Acme-Example/repos?per_page=30&type=all": [{}],
+        "orgs/Acme-Example/repos?per_page=20&type=all": [{}],
       },
     }),
   ).toBe("refused organization-not-empty");
@@ -511,7 +362,7 @@ test("what GitHub does not say is unknown, never empty", async () => {
     [{ answers: organization, owners: [] }, "github-unavailable"],
     ...[undefined, unavailable].flatMap((answer) =>
       [
-        "orgs/Acme-Example/repos?per_page=30&type=all",
+        "orgs/Acme-Example/repos?per_page=20&type=all",
         "orgs/Acme-Example/teams?per_page=30",
       ].map((path): [Scenario, string] => [
         { answers: { ...organization, [path]: answer } },
@@ -785,7 +636,7 @@ const run = async (args: string[], scenario: Scenario = {}) =>
   runOrganizationCreateCommand(
     [...args, "--folder", await emptyFolder()],
     {} as CliContext,
-    host(scenario),
+    host(scenario) as FoundingApplyHost,
   );
 
 test("the command prints the plan or why there is none, and writes nothing", async () => {
@@ -798,7 +649,7 @@ test("the command prints the plan or why there is none, and writes nothing", asy
   for (const text of [
     "nothing was created",
     `v0.9.0 ${rootCommit}, release verified on GitHub`,
-    "Workspace (workspace), push",
+    "Workspace (workspace): push",
     "GitHub Free has no branch rules",
     "infra is not among them",
     "Digest: sha256:",
@@ -843,7 +694,11 @@ test("the command takes only what it understands", async () => {
     ["Acme-Example", "--plan", "--name", "A", "--folder", "here"],
   ])
     await expect(
-      runOrganizationCreateCommand(args, {} as CliContext, host({}, asked)),
+      runOrganizationCreateCommand(
+        args,
+        {} as CliContext,
+        host({}, asked) as FoundingApplyHost,
+      ),
     ).rejects.toBeInstanceOf(CreateUsageError);
   expect(asked).toEqual([]);
   expect(await stop({ request: { team: "A/B" } })).toBe(
