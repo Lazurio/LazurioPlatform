@@ -1165,6 +1165,16 @@ app is unknown it says "Připojené aplikace teď nelze ověřit." instead of
 counts the unknown apps by reason under "Not verified now" and never says
 "Connected: none." while one is unknown.
 
+**What a reading runs.** Agents run `lazurio integrations list` all the time, so a
+reading asks only for what its answer uses (`src/integrations/tools-source.ts`): where
+each tool is, the sign-in of the tools for one app that agents use here, Composio's
+sign-in, and Composio's version, for the notice of its update. It does not ask for the
+other tools' versions, nor prove that gh reaches GitHub over SSH: Settings → Tools,
+`lazurio doctor` and `lazurio tools list --sign-in` do. Composio is read as soon as its
+own sign-in is known, while the other tools may still answer. All processes of one
+reading, the tools' and Composio's together, are at most three at a time
+(`toolsReadAtOnce`), and a command's time limit starts when it gets its place.
+
 **The Composio organization during `lazurio update`.** The rule of an
 Organization's Environment reads the Folder's catalog for its Organization's
 name. `lazurio update` fast-forwards the Organization's root meanwhile (the
