@@ -20,7 +20,8 @@ GitHub is asked live, by GET only, as the account `gh` is signed in with.
 - **The app templates** the
   [Marketplace](marketplace.md#the-registry-lazuriomarketplace) offers now. The
   commit it records must be the commit of the published release on GitHub.
-- **The port ranges and leases** of the Organizations in this Folder.
+- **The port ranges and leases** of the Organizations in this Folder. Where
+  one cannot be read, there is no plan.
 
 What GitHub refuses, does not answer or shows only to an Owner is reported as
 unknown and there is no plan. Only an active Owner sees that an existing
@@ -43,7 +44,8 @@ Organization is empty. A repository that is seen refuses it for anyone.
 - The steps only an Owner can do, and the texts only a person can write.
 - A digest of all of it. The same input and state give the same digest.
 
-The planned root passes `lazurio organization check` before the plan is shown.
+The planned root passes `lazurio organization check` before the plan is shown,
+without a single finding. A warning is enough to refuse it.
 
 `--ports` changes the proposed range. The command sees the Organizations of
 this Environment only, so a person who has others confirms that none uses it.

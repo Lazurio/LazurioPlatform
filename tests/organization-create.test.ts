@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ReadAnswer } from "../src/content/github";
@@ -255,13 +255,20 @@ function host(scenario: Scenario, asked: string[] = []): FoundingHost {
   };
 }
 
+/** A Folder without an Organization. */
+async function emptyFolder() {
+  const folder = await temporary();
+  await mkdir(join(folder, "organizations"));
+  return folder;
+}
+
 async function plan(scenario: Scenario = {}, folder?: string) {
   return planOrganizationFounding(
     {
       login: "Acme-Example",
       name: "Acme Example",
       team: "Workspace",
-      folder: folder ?? (await temporary()),
+      folder: folder ?? (await emptyFolder()),
       ...scenario.request,
     },
     host(scenario),
@@ -615,6 +622,28 @@ test("a root template this Lazurio cannot fill in whole is refused", async () =>
     );
 });
 
+test("a root with an unfinished slot is refused, though the check only warns", async () => {
+  const planned = async (change: Record<string, unknown>) => {
+    const files = template();
+    const inventory = JSON.parse(files["modules.manifest.json"] as string);
+    Object.assign(
+      inventory.module_slots.find(
+        (entry: { path: string }) => entry.path === "infra",
+      ),
+      change,
+    );
+    return plan({
+      files: { ...files, "modules.manifest.json": JSON.stringify(inventory) },
+    });
+  };
+  await expect(planned({ status: "active" })).rejects.toThrow(
+    "slot_repository_missing modules.manifest.json/module_slots/1",
+  );
+  await expect(planned({ teams: ["nobody"] })).rejects.toThrow(
+    "slot_team_unknown modules.manifest.json/module_slots/1/teams/0",
+  );
+});
+
 test("the ports are the first range no Organization of the Folder uses", async () => {
   const folder = await temporary();
   const organization = async (name: string, document: unknown) => {
@@ -648,9 +677,72 @@ test("the ports are the first range no Organization of the Folder uses", async (
   expect(await stop({}, folder)).toBe("unknown ports-unknown");
 });
 
+test("ports that cannot be read are unknown, also for a chosen range", async () => {
+  const module = "organizations/Acme_GEN4/workspace/tool/lazurio.module.json";
+  const lease = JSON.stringify({ port_leases: [{ port: 24_010 }] });
+  const cases: [string, (folder: string) => Promise<unknown>][] = [
+    ["planned", (folder) => writeFile(join(folder, module), "{}")],
+    ["unknown", (folder) => writeFile(join(folder, module), "{")],
+    ["unknown", (folder) => writeFile(join(folder, module), "null")],
+    [
+      "unknown",
+      (folder) => writeFile(join(folder, module), '{"port_leases":{}}'),
+    ],
+    [
+      "unknown",
+      (folder) =>
+        writeFile(join(folder, module), '{"port_leases":[{"port":"24010"}]}'),
+    ],
+    // A link is not followed, so what is behind it is not known.
+    [
+      "unknown",
+      async (folder) => {
+        await writeFile(join(folder, "elsewhere.json"), lease);
+        await symlink(join(folder, "elsewhere.json"), join(folder, module));
+      },
+    ],
+    [
+      "unknown",
+      (folder) => symlink(folder, join(folder, "organizations/Linked_GEN4")),
+    ],
+    [
+      "unknown",
+      (folder) =>
+        symlink(
+          folder,
+          join(folder, "organizations/Acme_GEN4/workspace/linked"),
+        ),
+    ],
+    [
+      "unknown",
+      async (folder) => {
+        const workspace = join(folder, "organizations/Acme_GEN4/workspace");
+        await rm(workspace, { recursive: true });
+        await writeFile(workspace, "no directory");
+      },
+    ],
+    [
+      "unknown",
+      (folder) => rm(join(folder, "organizations"), { recursive: true }),
+    ],
+  ];
+  for (const [expected, change] of cases)
+    for (const request of [{}, { firstPort: 25_000 }]) {
+      const folder = await temporary();
+      await mkdir(dirname(join(folder, module)), { recursive: true });
+      await change(folder);
+      expect(await stop({ request }, folder)).toBe(
+        expected === "planned" ? expected : "unknown ports-unknown",
+      );
+    }
+  expect(await stop({}, join(await temporary(), "nowhere"))).toBe(
+    "unknown ports-unknown",
+  );
+});
+
 const run = async (args: string[], scenario: Scenario = {}) =>
   runOrganizationCreateCommand(
-    [...args, "--folder", await temporary()],
+    [...args, "--folder", await emptyFolder()],
     {} as CliContext,
     host(scenario),
   );

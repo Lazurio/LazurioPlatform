@@ -482,13 +482,16 @@ type Taken = Readonly<{
 }>;
 
 /** The ranges the Organizations of this Folder declare and the ports their
- * Modules lease. An Organization that cannot be read stops the plan. */
+ * Modules lease. A Folder, an Organization or a Module that cannot be read
+ * stops the plan: its ports are not known to be free. */
 async function takenPorts(folder: string): Promise<Taken> {
   const parent = join(folder, "organizations");
   const directories = await readdir(parent, { withFileTypes: true }).catch(
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === "ENOENT") return [];
-      throw unknown("ports-unknown", `${parent} cannot be read.`);
+    () => {
+      throw unknown(
+        "ports-unknown",
+        `${parent} cannot be read, so it is not known which port ranges are free. Name the Lazurio Folder with --folder.`,
+      );
     },
   );
   const pools: { directory: string; pool: PortPool }[] = [];
@@ -512,7 +515,13 @@ async function takenPorts(folder: string): Promise<Taken> {
       pools.push({ directory, pool: { start, end } });
     }
   }
-  return { pools, leases: await folderLeasePorts(folder, null) };
+  const leases = await folderLeasePorts(folder, null, (path) => {
+    throw unknown(
+      "ports-unknown",
+      `The ports ${path} leases cannot be read, so it is not known which ranges are free.`,
+    );
+  });
+  return { pools, leases };
 }
 
 function choosePorts(taken: Taken, first: number | undefined): PortPool {
@@ -768,7 +777,8 @@ async function foundRepositories(
 }
 
 /** `lazurio organization check` on the planned root, in a directory of its
- * own that is gone afterwards. */
+ * own that is gone afterwards. Stricter than for a root people already work
+ * in: a new one must run and leaves no finding, not even a warning. */
 async function checkRoot(files: Files): Promise<void> {
   const directory = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
   try {
@@ -779,13 +789,14 @@ async function checkRoot(files: Files): Promise<void> {
       });
       await writeFile(join(directory, path), content, { mode: 0o600 });
     }
-    const { findings } = await runOrganizationCheck(directory, false, {});
-    const errors = (findings ?? []).filter(
-      (finding) => finding.severity === "error",
+    const { executable, findings } = await runOrganizationCheck(
+      directory,
+      false,
+      {},
     );
-    if (findings === undefined || errors.length > 0)
+    if (!executable || findings === undefined || findings.length > 0)
       throw unsupported(
-        `the root would not pass lazurio organization check (${errors.map(({ code, path }) => `${code} ${path}`).join(", ")})`,
+        `the root would not pass lazurio organization check clean (${(findings ?? []).map(({ code, path, pointer = "" }) => `${code} ${path}${pointer}`).join(", ") || "it does not run"})`,
       );
   } finally {
     await rm(directory, { recursive: true, force: true });
