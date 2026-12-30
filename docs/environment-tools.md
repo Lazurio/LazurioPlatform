@@ -29,7 +29,8 @@ one installation (the exact scope is in "The standard path" below); the Machines
 starts no agent and returns the `lazurio doctor` and `lazurio tools status` readback,
 and the rolling-out Task Agent starts the repair of the rest with the user's
 mandate per the Folder manuals. Agents update user tools only on the user's
-explicit instruction. The Platform's part is the generated manual rule and section
+explicit instruction; Bun is the exception, which `lazurio update` keeps current by itself
+([below](#bun-belongs-to-lazurio-not-to-the-users-tools)). The Platform's part is the generated manual rule and section
 "Where the tools live" (template revision `base-instructions-7`) and
 `lazurio tools status|update`, a thin orchestration of the official installers that
 reports and, on instruction, runs them; it pins nothing but Lazurio's build of
@@ -71,31 +72,16 @@ The Platform's surface for the user's tools, implemented in `src/tools/`:
   `app-server-outdated`, and nothing is stopped or restarted (F29 addendum, issue
   #173).
 
-### The user's tools and Module runtimes ([F62](decisions.md#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch))
+### Bun belongs to Lazurio, not to the user's tools
 
-The Bun a Module's App pins in its `package.json` (`packageManager: bun@x.y.z`) is that
-App's runtime, not one of the user's tools (root decision 0171, addendum of
-2026-10-24): like T3 Code's own Node, it is not a second copy of a tool either. Every
-path that runs the App's code (its preparation, its start, its own server, its build in
-the foreground or the background, `lazurio module build`) runs exactly that version:
+An Environment has one Bun, `~/.local/bin/bun`. Every path that runs a Module's App
+(its preparation, start, own server and build) uses it, whatever version the App's
+`packageManager` names (root decision 0267; [F62](decisions.md#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch), addendum of 2026-12-29).
 
-- the user's Bun, `~/.local/bin/bun`, when it reports exactly that version;
-- otherwise that version from Lazurio's runtime cache,
-  `~/.local/share/lazurio/runtimes/bun/<version>/`, off the user's PATH;
-- otherwise that version fetched into the cache by Bun's own installer from Bun's
-  official npm distribution (`bun add --exact --ignore-scripts
-  @oven/bun-<target>@<version>` in a private directory with its own home and cache;
-  sha512 integrity before extraction, no install scripts, and the program must report
-  the pinned version before it is placed).
-
-What cannot be had is refused by name (`runtime-unavailable`, `runtime-integrity-failed`,
-`runtime-version-unknown`, `runtime-disk-full`, `runtime-unsupported-platform`), never run
-with another Bun. An App that pins none runs with the user's Bun, whichever version it is
-(F25). The user's tools are untouched: the cache is not on PATH, nothing is written into
-`~/.local/bin` or `~/.bun`, and `lazurio tools status` lists the user's tools only.
-`lazurio tools update bun` therefore changes only the user's own Bun: a pinned App keeps
-starting with its pin, and no guard refuses a newer Bun. The cache is not a second
-installation to repair or remove; an agent leaves it alone.
+`lazurio update` brings it to the version the active Lazurio release carries, without
+asking, with Bun's official installer for exactly that version
+([product update](update.md#the-environments-bun)). It is never lowered: a newer Bun of
+the user's stays. The other tools of this catalog keep waiting for the user's consent.
 
 ### Enabled tools of a Folder (decision 0162, F18)
 
@@ -128,7 +114,7 @@ offers, which the Folder never records.
 
 **The user's note** ([F18 addendum](decisions.md#f18--enabled-tools-of-the-environment)).
 A required or enabled tool may carry a note from the user: the intent with which
-they use it ("use it for the ClickUp and Gmail of Spectoda; send nothing without my
+they use it ("use it for the ClickUp and Gmail of Northwind; send nothing without my
 instruction"). It is stored under the optional key `toolNotes` (absent without a note)
 and quoted for agents in `manual/this-machine.md` under the tool, as a blockquote that
 cannot forge a heading, section or marker; `AGENTS.md` only says that a note exists. A
@@ -325,7 +311,7 @@ The Tools section itself is described in
 
 ### Curated installation and login (decision F19)
 
-For the `launchpad` tools (`gh`, `composio`, `wacli`) on Linux and macOS, x64 and
+For the `launchpad` tools (`gh`, `composio`, `wacli`) on Linux, x64 and
 arm64, and the sign-in of the AI CLIs `codex` and `claude` (F19's addendum of
 2026-10-15, below). CLI first; the Launchpad serves the same core. The tools set up by
 an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
@@ -343,8 +329,7 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   `COMPOSIO_INSTALL_PLUGINS=0 COMPOSIO_INSTALL_SHELL=none COMPOSIO_INSTALL_HELP=0
   COMPOSIO_GITHUB_OWNER=Lazurio COMPOSIO_GITHUB_REPO=composio
   COMPOSIO_INSTALL_VERSION=@composio/cli@0.4.3-lazurio.3` and the target's
-  `COMPOSIO_INSTALL_SHA256` (of the archive the installer downloads: on macOS an x64
-  process that Rosetta 2 translates gets the arm64 one, as its `detect_target` chooses;
+  `COMPOSIO_INSTALL_SHA256` (of the archive the installer downloads;
   bundle in `~/.composio`, link in `~/.local/bin`, no agent
   plugins, no shell files). The installer refuses any archive but the pinned one, and
   a missing checksum, before it extracts or replaces anything (`installer`: nothing
@@ -354,7 +339,7 @@ an agent (`gogcli`, `neon`) are refused with a pointer to `lazurio tools prompt
   (`already-installed`); a broken copy elsewhere on PATH is not shadowed
   (`install-failed` at `preflight`). Failures name the stage (`resolve`, `download`,
   `checksum`, `extract`, `place`, `installer`, `verify`) and point to the agent prompt;
-  an unsupported platform (Windows included) likewise. Exit 0 installed or already
+  an unsupported platform likewise. Exit 0 installed or already
   installed, 1 failed or unsupported, 2 usage or refused.
 - `tools login <tool> [--phone <+number>] [--ssh-key] [--device-code] [--json]` runs the tool's own
   sign-in in the foreground and shows its challenge: for gh the one-time code and
@@ -1002,9 +987,8 @@ Environment, the MCP gateway of its direct Integrations and custom MCP servers.
 Lazurio installs it, runs it as the Environment user's service on localhost only and
 connects Codex and Claude Code to it. The catalog tool is `executor`; it has Lazurio's
 own setup instead of F19's install and sign-in, which refuse it as `setup-executor`.
-Remote Environments on Linux only; on this computer it is the second wave
-(`unsupported`, `workstation`) until a pilot on macOS verifies the launchd service
-`executor install` writes there. The facts and every reason are in
+Executor runs only in Remote Environments on Linux. On a workstation it reports
+`unsupported` with the reason `workstation`. The facts and every reason are in
 [F44](decisions.md#f44--executor-in-every-remote-environment-installed-run-and-connected-to-the-agents-by-lazurio).
 
 - **The pin** (`src/executor/pin.ts`): Executor 1.6.10, `dist.integrity` (sha512) of
@@ -1022,21 +1006,23 @@ Remote Environments on Linux only; on this computer it is the second wave
   `npm-missing` or `node-missing`, before any download.
 - **Entry**: `~/.local/bin/executor` is Lazurio's marked wrapper; it sets
   `EXECUTOR_DISABLE_ANALYTICS=1` and `EXECUTOR_DISABLE_UPDATE_CHECK=1` for every run
-  and runs `~/.local/share/executor-cli/<version>/lib/node_modules/executor-<target>/bin/executor`
-  through Lazurio's launcher beside it (`lazurio-executor`, `src/executor/mcp-files.ts`).
+  and runs `~/.local/share/executor-cli/<version>/lib/node_modules/executor-<target>/bin/executor`.
   A link into `~/.local/share/executor-cli/` (the runbook's manual link, or one left
   dangling by a removed older pin) is replaced; any other entry is a conflict and is
   never touched, also a dangling link that leads anywhere else. A wrapper of a newer
   pin is never replaced.
-- **`executor mcp`** (`src/executor/mcp-bridge.ts`, F44's addendum of 2026-12-27): with
-  exactly that argument and the pinned version's daemon answering on `127.0.0.1:4789`,
+- **`executor mcp`** (`src/executor/mcp-bridge.ts`, F44's addendum of 2026-12-27):
+  the program, unless `EXECUTOR_MCP_BRIDGE=on lazurio executor setup` switched the bridge
+  on for this Environment (`off` switches it back, a setup without it keeps what is
+  there). The entry then runs Lazurio's launcher beside the program
+  (`lazurio-executor`, `src/executor/mcp-files.ts`): with exactly that argument and the pinned version's daemon answering on `127.0.0.1:4789`,
   the launcher runs a small bridge with the Bun inside the pinned program instead of
   loading all of Executor; in every other case, and in any doubt before the session
   starts, it runs the program with the caller's arguments. `ps` shows
   `executor --smol … lazurio-mcp-bridge.ts run <version> 4789`. A new pin records the
   program's own exchanges again (`tests/fixtures/executor-mcp-record.ts`) before the
   bridge is accepted for it. `EXECUTOR_MCP_BRIDGE=off` in the command's environment
-  runs the program instead.
+  runs the program for that session.
 - **Service** (`src/executor/service.ts`): Executor's own unit
   `sh.executor.daemon.service`, written by `executor install` (`127.0.0.1:4789`,
   data in `~/.executor`), and Lazurio's drop-in
@@ -1055,7 +1041,7 @@ Remote Environments on Linux only; on this computer it is the second wave
   not Lazurio's, never changed), `absent` (not installed), `unknown`. Running chats
   keep their tools; new chats see `executor`.
 - **States** (`src/executor/flow.ts`, `kind: "executor-status"` with `version`,
-  `installed`, `address`, `entry`, `mcp` (`bridge` or `program`), `service`, `settings`, `answering`, `linger`,
+  `installed`, `address`, `entry`, `mcp` (only with the bridge on: `bridge` or `outdated`), `service`, `settings`, `answering`, `linger`,
   `agents`): `running`, `not-installed`, `outdated`, `not-running`, `incomplete`,
   `conflict`, or `unsupported` with `reason` (`workstation`, `handover-unreadable`,
   `not-operator`); a setup that stopped adds `failure` (`stage`: `preflight`,
@@ -1233,7 +1219,7 @@ alternatives and its verification are [F73](decisions.md#f73--an-organizations-t
 | --- | --- | --- |
 | Standalone Lazurio CLI | Verify the release, stage and activate the selected artifact; no external Bun/Node prerequisite | Approve the release (`latest` or one exact tag) and target; Machines performs its infrastructure installation handover |
 | Git and GitHub CLI (`gh`) | Diagnose availability and required capabilities; propose explicit preparation of missing tools | Authorize package/system changes; authenticate as the intended user and grant actual repo access |
-| Module runtime (for example Bun) | Coordinate the module's declared preparation; run the Bun an App pins as its runtime, the user's when it is that version, else from Lazurio's runtime cache, else fetched and verified with Bun's own installer ([F62](decisions.md#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch)); refuse by name what cannot be had, without claiming readiness | Module owns exact dependency/runtime requirements (its `packageManager` pin) and preparation; the user's own Bun stays theirs |
+| Module runtime (for example Bun) | Coordinate the module's declared preparation; run it with the Environment's one Bun, which `lazurio update` keeps current (0267), without claiming readiness | Module owns its exact dependencies, preparation and the Bun of its production version (`packageManager`) |
 | Codex / Claude harness | Diagnose the selected harness, instruction loading and required capabilities; provide one Folder-owned instruction contract; in a Remote Environment start the user's Codex app-server daemon at boot (`lazurio-codex-app-server.service`, F29) and report it in `lazurio doctor` | Choose the harness, accounts/model access and consent; complete provider-native sign-in; install, update and configure Codex itself |
 | Environment browser (Remote Environment, F38, F39) | Run the virtual screen, the one Chromium with its persistent profile and the Lazurio extension, and the users' view (`lazurio browser serve`) as user units; open a thread's window (`lazurio browser window`); open a page as the Environment's default browser (`lazurio browser open`, root decision 0201 point 5); answer the view of a thread's tab behind the gateway; report it in `lazurio doctor` | Machines delivers Xvfb, Chrome for Testing through agent-browser and the `browser.` route with `entry.browser`, and registers `lazurio browser open` as the Environment user's default browser (`BROWSER`, `xdg-open`); the user signs in to websites in the view and decides what may be signed in there |
 | Computer Use (Remote Environment, [F59](decisions.md#f59--computer-use-on-a-remote-environment-the-cua-drivers-daemon-on-the-screen-one-mcp-server-computer-for-every-agent)) | Run the Cua Driver's daemon on the Environment's screen as the user unit `lazurio-computer.service`; give every agent its MCP proxy as the server `computer` (`codex mcp add`, `claude mcp add --scope user`, like Executor's) while the driver is there, and remove Lazurio's own entry while it is not; tell agents in the Folder that one agent works on the screen at a time; report it in `lazurio doctor` | Machines delivers the pinned driver as `~/.local/bin/cua-driver` (0.19.3, its resident toolchain) and the packages `at-spi2-core`, `dbus-user-session` and `libglib2.0-bin`; the user cannot watch the screen until the desktop view of the second wave (root 0191 point 8) |

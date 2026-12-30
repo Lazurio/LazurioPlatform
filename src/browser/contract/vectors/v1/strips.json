@@ -88,6 +88,11 @@
       "expect": "launchpad"
     },
     {
+      "name": "Lazurio Chat (Beta)'s one strip",
+      "call": "chatStrip",
+      "expect": "t3-chat"
+    },
+    {
       "name": "the prefixes of the other apps, bot- reserved for MausBot",
       "call": "stripPrefixes",
       "expect": {
@@ -110,6 +115,14 @@
       "call": "stripAppOf",
       "args": [
         "t3-thread"
+      ],
+      "expect": "t3code"
+    },
+    {
+      "name": "Lazurio Chat (Beta)'s strip is T3 Code's",
+      "call": "stripAppOf",
+      "args": [
+        "t3-chat"
       ],
       "expect": "t3code"
     },

@@ -168,15 +168,15 @@ import {
   type ToolGuideTargets,
 } from "./tools-view";
 import { createTour } from "./tour";
-import {
-  forgetStarted,
-  readMemory,
-  rememberClosed,
-  rememberLater,
-  rememberStarted,
-} from "./update-notice";
+import { forgetStarted, readMemory, rememberStarted } from "./update-notice";
 import type { PillStatus } from "./update-pill";
-import { type CardView, placement, updateCard } from "./update-view";
+import {
+  applyRefusal,
+  type CardView,
+  dismissCard,
+  placement,
+  updateCard,
+} from "./update-view";
 import { createVaultPagePanel } from "./vault-page-panel";
 import {
   bitwardenTarget,
@@ -2823,16 +2823,11 @@ async function applyProductUpdate(version: string) {
   renderUpdate();
   try {
     const { ok, value } = await post("/api/update/apply", { version });
-    const answer = value as { kind?: unknown; code?: unknown } | null;
-    if (!ok || answer?.kind !== "started") {
+    const refusal = applyRefusal(ok, value);
+    if (refusal !== null) {
       forgetStarted(updateStorage, Date.now());
-      // A stale click is answered by the fresh status; anything else is a
-      // failure the card shows with its code.
-      if (answer?.kind !== "stale")
-        updateRefused = {
-          version,
-          code: typeof answer?.code === "string" ? answer.code : "internal",
-        };
+      if (refusal.code !== null)
+        updateRefused = { version, code: refusal.code };
     }
   } catch {
     forgetStarted(updateStorage, Date.now());
@@ -2849,14 +2844,8 @@ updateAction.addEventListener("click", () => {
 function dismissUpdate() {
   const view = updateView;
   if (view === null) return;
-  const now = Date.now();
-  if (view.state === "available" && updateStatus?.latest)
-    rememberLater(updateStorage, updateStatus.latest, now);
-  else if (view.state === "done") forgetStarted(updateStorage, now);
-  else if (view.failure !== null) {
-    rememberClosed(updateStorage, view.failure, now);
-    updateRefused = null;
-  }
+  dismissCard(updateStorage, view, updateStatus?.latest ?? null, Date.now());
+  if (view.failure !== null) updateRefused = null;
   renderUpdate();
 }
 drawUpdate = renderUpdate;

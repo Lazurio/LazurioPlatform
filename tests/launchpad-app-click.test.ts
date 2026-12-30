@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +9,7 @@ import { presetProfile } from "../src/folder/presets";
 import { bootElementId } from "../src/launchpad/boot";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import { startLaunchpad } from "../src/launchpad/server";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 import { binding, handoverEntry } from "./fixtures/machine-bindings";
 import organization from "./fixtures/machine-context.json";
 import { freePort } from "./fixtures/ports";
@@ -27,23 +26,7 @@ import { freePort } from "./fixtures/ports";
 // as tests/public-vault.test.ts does; skipped where no Chrome is installed.
 // `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
-const posix = process.platform !== "win32";
+const chrome = testChrome();
 const uid = process.getuid?.() ?? -1;
 
 const host = "workspace.example.lazurio.io";
@@ -156,7 +139,7 @@ async function headlessChrome(executable: string) {
       "--disable-gpu",
       // The runners' Linux user namespaces refuse Chrome's own sandbox;
       // only this test's loopback pages are opened.
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
@@ -246,7 +229,7 @@ const look = (app: string) =>
   `({ ready: document.documentElement.hasAttribute("data-ready"), href: ${tab(app)}?.href ?? null })`;
 const click = (app: string) => `(${tab(app)}.click(), true)`;
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "a plain click on Chat or Automate follows the recorded origin and asks the Launchpad for no pairing",
   async () => {
     if (chrome === null) return;

@@ -199,6 +199,12 @@ export type BuddyBubbleSeams = Readonly<{
   draw: (model: BuddyBubbleModel | null) => void;
   /** Moves the focus to the launcher or into the frame. */
   focus: (target: "launcher" | "frame") => void;
+  /** Whether the host hides the whole element (the standard `hidden`), his
+   * window with it. Absent, never. */
+  hidden?: () => boolean;
+  /** His window came into view (true) or left it (false), told once per
+   * change, after it is drawn and the focus moved. */
+  opened?: (open: boolean) => void;
   /** Whether the person looks at this page now: the tab shows and it, or
    * Buddy's frame in it, has the focus. Absent, always. */
   viewing?: () => boolean;
@@ -275,6 +281,17 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   let shownSender: ReturnType<typeof createBuddyShownSender> | null = null;
   let layoutSender: ReturnType<typeof createBuddyLayoutSender> | null = null;
   let receiver: ReturnType<typeof createGuideReceiver> | null = null;
+
+  // Whether his window is in view, the panel or full screen, and what the
+  // page last heard about it (F60's addendum of 2026-12-27).
+  const inView = () => layout !== "closed" && !(seams.hidden?.() ?? false);
+  let toldOpen = false;
+  const tellOpen = (): void => {
+    const open = inView();
+    if (open === toldOpen) return;
+    toldOpen = open;
+    seams.opened?.(open);
+  };
 
   const remembered = (): BuddyWindowSize => {
     try {
@@ -404,6 +421,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     layout = next;
     draw();
     if (focus !== null) seams.focus(focus);
+    tellOpen();
   }
 
   /** An explanation the frame asked for: the window steps aside while it
@@ -486,6 +504,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       readMeeting();
       draw();
       sender?.changed();
+      tellOpen();
     },
     /** The launcher's click: opens the window in the remembered size, the
      * frame made the first time, or closes it. */
@@ -510,8 +529,17 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       if (layout === "closed" && waiting === 0) requestOpen();
       return true;
     },
-    /** The Launchpad lifts the launcher over its own dialog while the
-     * dialog shows where Buddy is (true), and lets it back (false). */
+    /** The page closes his window (F60's addendum of 2026-12-27): as the
+     * launcher's click closes it, but the focus is the page's to move. */
+    close(): void {
+      if (layout === "closed") return;
+      if (asked !== null)
+        asked = Object.freeze({ ...asked, restore: "closed" });
+      show("closed", null);
+    },
+    /** Whether his window is in view: it shows and the host does not hide
+     * the element. */
+    inView,
     /** Whether his window shows (the panel or full screen). */
     windowShown: (): boolean => layout !== "closed",
     /** The person looked at this page or away (focus, blur, the tab shown
@@ -519,6 +547,8 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     viewingChanged(): void {
       shownSender?.changed();
     },
+    /** The Launchpad lifts the launcher over its own dialog while the
+     * dialog shows where Buddy is (true), and lets it back (false). */
     spotlight(on: boolean): void {
       if (on === spot) return;
       spot = on;
@@ -586,6 +616,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       readMeeting();
       draw();
       sender?.changed();
+      tellOpen();
     },
     /** The guide shows a step (`stop` from 0) of an explanation. */
     guideShown(explainer: string, stop: number): void {
@@ -650,6 +681,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
           asked = Object.freeze({ ...asked, restore: "closed" });
       }
       draw();
+      tellOpen();
     },
     /** The person came back to this page (its tab shows or it has the focus
      * again), perhaps from Buddy's own page where they signed in: while

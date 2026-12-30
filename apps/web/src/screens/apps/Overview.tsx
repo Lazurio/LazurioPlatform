@@ -1,7 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { personalspaceRereadMs } from "@lazurio/platform/launchpad/catalog-view";
-import { messages } from "@lazurio/platform/launchpad/messages";
-import { currentEnvironment } from "@lazurio/platform/shell/contract";
 import { AsyncResult } from "effect/reactivity";
 import { useGT, useLocale } from "gt-react";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
@@ -17,29 +15,23 @@ import {
   CollapsibleTrigger,
 } from "~/components/ui/collapsible";
 import { Skeleton } from "~/components/ui/skeleton";
-import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
-import type { IconName } from "~/icons/paths";
 import { cn } from "~/lib/utils";
 import { AppCardItem, NewAppCard, Stone } from "./AppCard";
+import { AppsLink } from "./AppsLink";
 import type { AppsPage } from "./AppsScreen";
-import {
-  catalogAtom,
-  shellAtom,
-  sourcesAtom,
-  starRefusedAtom,
-  vaultListed,
-} from "./appsAtoms";
+import { catalogAtom, sourcesAtom, starRefusedAtom } from "./appsAtoms";
 import {
   type AppCard,
   type AppRow,
   type AppsGroup,
   type AppsSources,
+  appCopy,
   appsGroups,
   type Copy,
   groupFound,
 } from "./appsView";
-import { cardGrid, cardLook, focusRing } from "./look";
+import { cardGrid, focusRing, stoneSize } from "./look";
 
 /** Every application, in the Organization it belongs to. */
 export const Overview: AppsPage = ({ titleRef }) => {
@@ -53,17 +45,9 @@ export const Overview: AppsPage = ({ titleRef }) => {
   const list = useRef<HTMLDivElement>(null);
   usePersonalspaceReread(sources, retry);
 
-  const shell = sources?.shell ?? null;
-  const copy = messages(
-    locale,
-    shell === null ? null : (currentEnvironment(shell)?.kind ?? null),
-  );
-  const groups =
-    sources === null
-      ? []
-      : appsGroups(sources, copy).flatMap(
-          (group) => groupFound(group, search) ?? [],
-        );
+  const copy = appCopy(locale, sources?.shell ?? null);
+  const all = sources === null ? [] : appsGroups(sources, copy);
+  const groups = all.flatMap((group) => groupFound(group, search) ?? []);
   const searching = search.trim() !== "";
   // Before the first checkout only the account knows of any app.
   const waiting =
@@ -91,7 +75,6 @@ export const Overview: AppsPage = ({ titleRef }) => {
         />
       }
     >
-      <ExtraLinks />
       {refused ? (
         <Alert variant="error" size="compact" className="mt-5" role="alert">
           <AlertDescription>{copy.appsFavoriteFailed}</AlertDescription>
@@ -119,6 +102,7 @@ export const Overview: AppsPage = ({ titleRef }) => {
                 group={group}
                 sources={sources}
                 copy={copy}
+                named={all.length > 1}
                 searching={searching}
               />
             ))}
@@ -164,67 +148,16 @@ export function usePersonalspaceReread(
   }, [catalog, refresh]);
 }
 
-/** What belongs to the applications but is none. */
-function ExtraLinks() {
-  const gt = useGT();
-  const shell = AsyncResult.getOrElse(useAtomValue(shellAtom), () => null);
-  const automate =
-    shell === null ? null : (currentEnvironment(shell)?.apps.automate ?? null);
-  const look = cn(
-    "flex min-h-10 items-center gap-1.5 rounded-md text-xs hover:text-primary sm:min-h-9 sm:gap-2 sm:px-1 sm:text-sm",
-    focusRing,
-  );
-  const inside = (icon: IconName, text: string) => (
-    <>
-      <Icon name={icon} size={17} className="shrink-0 text-primary" />
-      {text}
-    </>
-  );
-  return (
-    <nav
-      aria-label={gt`More in Apps`}
-      className="mt-6 flex flex-wrap gap-x-3.5 border-y py-1.5 sm:gap-x-6 sm:py-2"
-    >
-      <PlaceLink at="templates" page="/marketplace" className={look}>
-        {inside("apps", gt`App templates`)}
-      </PlaceLink>
-      <PlaceLink at="skills" page="/" className={look}>
-        {inside("route", gt`Skills`)}
-      </PlaceLink>
-      <PlaceLink
-        at="preferences"
-        page="/settings/communication"
-        className={look}
-      >
-        {inside("personal", gt`Personal preferences`)}
-      </PlaceLink>
-      {vaultListed ? (
-        <PlaceLink at="vault" page="/vault" className={look}>
-          {inside("lock", gt`Vault`)}
-        </PlaceLink>
-      ) : null}
-      {automate === null ? null : (
-        <a
-          href={automate}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={look}
-        >
-          {inside("external", gt`Automations`)}
-          <span className="sr-only">{gt`(opens in a new tab)`}</span>
-        </a>
-      )}
-    </nav>
-  );
-}
-
 function Waiting() {
   const gt = useGT();
   return (
     <div role="status" className={cn(cardGrid, "animate-late")}>
       <span className="sr-only">{gt`Reading your apps…`}</span>
       {["a", "b", "c", "d", "e", "f"].map((key) => (
-        <Skeleton key={key} className="h-41 rounded-2xl" />
+        <Skeleton
+          key={key}
+          className="h-41 rounded-2xl panel:h-[60px] panel:rounded-[12px]"
+        />
       ))}
     </div>
   );
@@ -234,11 +167,14 @@ function Group({
   group,
   sources,
   copy,
+  named,
   searching,
 }: Readonly<{
   group: AppsGroup;
   sources: AppsSources;
   copy: Copy;
+  /** Whether the page shows its name. One Organization alone needs none. */
+  named: boolean;
   searching: boolean;
 }>) {
   const gt = useGT();
@@ -257,36 +193,22 @@ function Group({
     group.favorites.length === 0 &&
     group.sections.every((section) => section.title === null);
   const create =
-    group.offer === null ? null : (
-      <NewAppCard offer={group.offer} page={group.page} />
-    );
+    group.offer === null ? null : <NewAppCard offer={group.offer} />;
   // The new one ends the list of all, or stands alone.
   const last = group.sections.findLastIndex(
     (section) => section.key === "all" || section.key.startsWith("tab:"),
   );
   return (
     <section aria-labelledby={id} className="flex flex-col gap-6">
-      <div>
-        <h2 id={id} className="wrap-anywhere font-semibold text-lg leading-7">
-          {group.dashboard === null ? (
-            group.name
-          ) : (
-            <a
-              href={group.dashboard}
-              target="_blank"
-              rel="noopener"
-              title={copy.appsOrganizationDashboard}
-              className={cn("rounded-sm hover:underline", focusRing)}
-            >
-              {group.name}
-              <Icon
-                name="external"
-                size={14}
-                className="ms-1.5 inline align-baseline text-muted-foreground"
-              />
-              <span className="sr-only">{gt`(opens in a new tab)`}</span>
-            </a>
+      <div className={cn(!named && group.note === null && "sr-only")}>
+        <h2
+          id={id}
+          className={cn(
+            "wrap-anywhere font-semibold text-lg leading-7",
+            !named && "sr-only",
           )}
+        >
+          {group.name}
         </h2>
         {group.note === null ? null : (
           <p className="mt-1 text-muted-foreground text-sm">{group.note}</p>
@@ -320,11 +242,7 @@ function Group({
         <Cards title={null}>{create}</Cards>
       ) : null}
       {group.unavailable.length === 0 ? null : (
-        <Unavailable
-          key={String(searching)}
-          rows={group.unavailable}
-          open={searching}
-        />
+        <Unavailable rows={group.unavailable} searching={searching} />
       )}
     </section>
   );
@@ -357,17 +275,26 @@ function Cards({
   );
 }
 
-/** What cannot be opened here, each with its reason. */
+/** What cannot be opened here, each with its reason. The person can fold it;
+ * a search opens it for as long as it lasts. */
 function Unavailable({
   rows,
-  open,
-}: Readonly<{ rows: readonly AppRow[]; open: boolean }>) {
+  searching,
+}: Readonly<{ rows: readonly AppRow[]; searching: boolean }>) {
   const gt = useGT();
+  const [folded, setFolded] = useState(false);
   return (
-    <Collapsible defaultOpen={open} className="border-t pt-2">
+    <Collapsible
+      key={String(searching)}
+      defaultOpen={searching || !folded}
+      onOpenChange={(open) => {
+        if (!searching) setFolded(!open);
+      }}
+      className="mt-1.5 border-t pt-3.5"
+    >
       <CollapsibleTrigger
         className={cn(
-          "group flex min-h-10 items-center gap-2 rounded-md px-1 text-muted-foreground text-sm hover:text-foreground",
+          "group -ms-2.5 flex min-h-10.5 items-center gap-2 rounded-md px-2.5 text-muted-foreground text-sm hover:text-foreground",
           focusRing,
         )}
       >
@@ -377,39 +304,31 @@ function Unavailable({
         <Icon
           name="down"
           size={16}
-          className="transition-transform duration-200 group-data-panel-open:rotate-180 motion-reduce:transition-none"
+          className="transition-transform duration-200 not-group-data-panel-open:-rotate-90 motion-reduce:transition-none"
         />
       </CollapsibleTrigger>
-      <CollapsiblePanel>
-        <ul className="grid gap-3 pt-2 pb-1 @min-[46rem]:grid-cols-2">
+      <CollapsiblePanel className="-mx-2">
+        <ul className="grid pt-1.5 @min-[46rem]:grid-cols-3">
           {rows.map((row) => (
             <li
               key={row.key}
-              className={cn(
-                cardLook,
-                "min-h-0! flex-row gap-3 bg-transparent p-3.5!",
-              )}
+              className="relative flex min-w-0 items-center gap-3 rounded-xl px-2.75 py-3 has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-ring has-[a:focus-visible]:ring-inset has-[a]:hover:bg-accent/40"
             >
-              <Stone src={row.stone} className="size-9 opacity-60 grayscale" />
+              <Stone src={row.stone} className={stoneSize} />
               <div className="min-w-0">
-                <h4 className="wrap-anywhere font-medium text-sm">
-                  {row.info === null ? (
+                <h4 className="wrap-anywhere font-semibold text-[0.9375rem] leading-5">
+                  {row.at === null ? (
                     row.name
                   ) : (
-                    <a
-                      href={row.info}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={cn("rounded-sm hover:underline", focusRing)}
+                    <AppsLink
+                      at={row.at}
+                      className="outline-none after:absolute after:inset-0"
                     >
                       {row.name}
-                      <span className="sr-only">
-                        {gt`(opens in a new tab)`}
-                      </span>
-                    </a>
+                    </AppsLink>
                   )}
                 </h4>
-                <p className="wrap-anywhere mt-0.5 text-muted-foreground text-xs leading-4.5">
+                <p className="wrap-anywhere mt-0.5 text-[0.8125rem] text-muted-foreground leading-4.5">
                   {row.reason}
                 </p>
               </div>

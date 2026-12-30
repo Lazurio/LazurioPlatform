@@ -7,6 +7,7 @@ import {
   updateTargets,
 } from "../src/update/identity";
 import { artifactFile } from "../src/update/manifest";
+import { productCompileFlags } from "./compile-flags";
 
 /** One release executable, `lazurio-<target>`, with its identity embedded
  * (docs/update.md "Publishing"). Run by `.github/workflows/release.yml` on a
@@ -37,10 +38,8 @@ const build = Bun.spawn(
     process.execPath,
     "build",
     "src/cli.ts",
-    "--compile",
+    ...productCompileFlags,
     `--target=bun-${target}`,
-    "--no-compile-autoload-dotenv",
-    "--no-compile-autoload-bunfig",
     ...identityDefines({ version, commit, target }),
     "--outfile",
     outfile,

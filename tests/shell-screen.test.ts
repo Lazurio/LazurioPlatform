@@ -6,12 +6,18 @@ import {
   isDarkScheme,
   parseScreenHostMessage,
   parseScreenPageMessage,
+  type ScreenName,
   screenFrameSource,
   screenHostMessageOf,
   screenHostOrigins,
+  screenNames,
   screenPagePaths,
   screenPlace,
   screenText,
+  settingsSections,
+  settingsSectionsOf,
+  stepPagePaths,
+  stepUrl,
 } from "../src/shell/screen-protocol";
 
 // F36's addendum of 2026-12-26: a screen of the Platform inside Chat. The
@@ -70,12 +76,14 @@ describe("the screen protocol", () => {
       expect(screenPlace(wrong)).toBeNull();
   });
 
-  test("the page's messages: ready with its version, navigate with a place, close, changed and unavailable", () => {
+  test("the page's messages: ready with its version, navigate with a place, close, changed, its height and unavailable", () => {
     for (const message of [
       { type: "lazurio-screen:ready", version: 1 },
       { type: "lazurio-screen:navigate", at: "Smlouvy" },
       { type: "lazurio-screen:close" },
       { type: "lazurio-screen:changed" },
+      { type: "lazurio-screen:height", height: 1 },
+      { type: "lazurio-screen:height", height: 10_000 },
       { type: "lazurio-screen:unavailable" },
     ]) {
       expect(parseScreenPageMessage({ ...message, extra: "x" })).toEqual(
@@ -91,6 +99,11 @@ describe("the screen protocol", () => {
       { type: "lazurio-screen:ready" },
       { type: "lazurio-screen:navigate" },
       { type: "lazurio-screen:navigate", at: "a\nb" },
+      { type: "lazurio-screen:height" },
+      { type: "lazurio-screen:height", height: "148" },
+      { type: "lazurio-screen:height", height: 0 },
+      { type: "lazurio-screen:height", height: Number.NaN },
+      { type: "lazurio-screen:height", height: 10_001 },
       { type: "lazurio-screen:host", at: "", lang: "cs" },
     ])
       expect(parseScreenPageMessage(wrong)).toBeNull();
@@ -98,11 +111,12 @@ describe("the screen protocol", () => {
 
   test("the element's message: the place, the language, dark and known colour roles", () => {
     const message = screenHostMessageOf({
+      screen: "files",
       at: "Smlouvy/2026",
       lang: "cs",
       locale: "en",
       dark: true,
-      compose: false,
+      has: () => false,
       role: (name) =>
         name === "--foreground"
           ? " #fff "
@@ -139,17 +153,18 @@ describe("the screen protocol", () => {
     // unusable place is the screen's start.
     expect(
       screenHostMessageOf({
+        screen: "files",
         at: "a\nb",
         lang: null,
         locale: "en",
         dark: false,
-        compose: false,
+        has: () => false,
         role: () => "",
       }),
     ).toMatchObject({ at: "", lang: "en", theme: {} });
   });
 
-  test("compose: a text for a new conversation, only from a page whose app takes it", () => {
+  test("compose: a text for a new conversation", () => {
     const longest = "x".repeat(16_384);
     for (const text of ["a", " ", "Řádek\n\tdruhý 🙂", longest]) {
       expect(screenText(text)).toBe(text);
@@ -175,24 +190,56 @@ describe("the screen protocol", () => {
       expect(
         parseScreenPageMessage({ type: "lazurio-screen:compose", text }),
       ).toBeNull();
+  });
 
-    const says = (compose: boolean) =>
+  test("what the app says of itself: `true` for an attribute it has, nothing for one it has not", () => {
+    const says = (...flags: readonly string[]) =>
       screenHostMessageOf({
+        screen: "settings",
         at: null,
         lang: "cs",
         locale: "cs",
         dark: false,
-        compose,
+        has: (flag) => flags.includes(flag),
         role: () => "",
       });
-    expect(says(true).compose).toBe(true);
-    expect(parseScreenHostMessage(says(true))).toEqual(says(true));
-    expect(says(false)).not.toHaveProperty("compose");
-    // Anything but `true` is an app that does not take it.
-    for (const compose of [false, "true", 1, null])
-      expect(
-        parseScreenHostMessage({ ...says(false), compose }),
-      ).not.toHaveProperty("compose");
+    const plain = says();
+    for (const flag of ["compose", "phone", "fit"]) {
+      expect(says(flag)).toEqual({ ...plain, [flag]: true });
+      expect(parseScreenHostMessage(says(flag))).toEqual(says(flag));
+      expect(plain).not.toHaveProperty(flag);
+      // Anything but `true` is an app that does not say it.
+      for (const wrong of [false, "true", 1, null])
+        expect(parseScreenHostMessage({ ...plain, [flag]: wrong })).toEqual(
+          plain,
+        );
+    }
+    expect(says("compose", "phone")).toEqual({
+      ...plain,
+      compose: true,
+      phone: true,
+    });
+  });
+
+  test("only Settings hears that it is one part of a page of the app", () => {
+    const hears = (screen: ScreenName | null) => {
+      const { compose, phone, fit } = screenHostMessageOf({
+        screen,
+        at: null,
+        lang: "cs",
+        locale: "cs",
+        dark: false,
+        has: () => true,
+        role: () => "",
+      });
+      return { compose, phone, fit };
+    };
+    for (const screen of [...screenNames, null])
+      expect(hears(screen)).toEqual({
+        compose: true,
+        phone: true,
+        fit: screen === "settings" ? true : undefined,
+      });
   });
 
   test("each side hears only the other: its frame on the page's origin, its parent on the Chat's", () => {
@@ -231,6 +278,33 @@ describe("the screen protocol", () => {
     );
     expect(screenFrameSource(shellOf({}, null), chat, "files")).toBeNull();
     expect(screenFrameSource(null, chat, "files")).toBeNull();
+  });
+
+  test("a step has an address of its own, which says where and nothing else", () => {
+    expect(stepPagePaths).toEqual(["/step/connections", "/step/settings"]);
+    expect(stepUrl("connections", "again/linear/user/a b")).toBe(
+      "/step/connections?at=again%2Flinear%2Fuser%2Fa%20b",
+    );
+  });
+
+  test("Settings have skills only where there is an Organization, or the Environment is the person's own", () => {
+    const here = (kind: "work" | "personal", organizations: string[]) => {
+      const shell = shellOf();
+      return settingsSectionsOf({
+        ...shell,
+        environments: shell.environments.map((each) => ({
+          ...each,
+          kind,
+          organizations,
+        })),
+      });
+    };
+    expect(here("work", ["example"])).toEqual(settingsSections);
+    expect(here("personal", [])).toEqual(settingsSections);
+    const without = settingsSections.filter((name) => name !== "skills");
+    expect(here("work", [])).toEqual(without);
+    expect(settingsSectionsOf(shellOf({}, null))).toEqual(without);
+    expect(settingsSectionsOf(null)).toEqual(without);
   });
 
   test("dark is the element's computed color-scheme, the device's where it allows both", () => {

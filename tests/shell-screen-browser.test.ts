@@ -8,6 +8,7 @@ import {
   readFile,
   realpath,
   rm,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -18,8 +19,9 @@ import { executionOs } from "../src/folder/platform";
 import { presetProfile } from "../src/folder/presets";
 import { bootElementId } from "../src/launchpad/boot";
 import { startLaunchpad } from "../src/launchpad/server";
+import { webFilesPath } from "../src/launchpad/web-build";
 import { parseMachineContext } from "../src/machine/context";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 import {
   handoverEntry,
   organizationWithEntry,
@@ -38,26 +40,8 @@ import { readZip } from "./fixtures/zip-reader";
 // Skipped where no Chrome or no `openssl` is installed;
 // `LAZURIO_TEST_CHROME` names a Chrome.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
-const runs =
-  chrome !== null &&
-  Bun.which("openssl") !== null &&
-  process.platform !== "win32";
+const chrome = testChrome();
+const runs = chrome !== null && Bun.which("openssl") !== null;
 
 const host = "workspace.example.lazurio.io";
 const chat = `https://t3code.${host}`;
@@ -142,7 +126,7 @@ async function world() {
     undefined,
     undefined,
     undefined,
-    { home, platform: process.platform, folder: base },
+    { home, folder: base },
   );
 
   const shell = await Bun.build({
@@ -164,6 +148,8 @@ async function world() {
   const state = {
     signedIn: true,
     slow: false,
+    /** Whether the Launchpad does not answer behind the gateway. */
+    down: false,
     /** How long the gateway holds an answer, in ms. */
     held: (_path: string): number => 0,
     /** Resolves once the gateway may pass on the answer it already has. */
@@ -195,6 +181,8 @@ async function world() {
           status: 401,
           headers: { "content-security-policy": "frame-ancestors 'none'" },
         });
+      if (state.down)
+        return new Response("<h1>Bad gateway</h1>", { status: 502 });
       const headers = new Headers(request.headers);
       headers.set("host", `launchpad.${host}`);
       headers.set("cookie", cookie);
@@ -242,7 +230,7 @@ async function world() {
       // One DevTools session sees the frame too.
       "--disable-site-isolation-trials",
       "--disable-features=IsolateOrigins,site-per-process",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     {
@@ -303,6 +291,20 @@ async function world() {
       return evaluate(expression, executionContextId);
     },
     open: (url: string) => send("Page.navigate", { url }),
+    /** The colour that a person sees at a point of the window. */
+    async seen(x: number, y: number) {
+      const { data } = (await send("Page.captureScreenshot", {
+        clip: { x, y, width: 1, height: 1, scale: 1 },
+      })) as { data: string };
+      return evaluate(`fetch("data:image/png;base64,${data}")
+        .then((answer) => answer.blob())
+        .then(createImageBitmap)
+        .then((picture) => {
+          const canvas = new OffscreenCanvas(1, 1).getContext("2d");
+          canvas.drawImage(picture, 0, 0);
+          return canvas.getImageData(0, 0, 1, 1).data.join();
+        })`);
+    },
     /** Whether the browser may use what it loaded before. */
     async caches(allowed: boolean) {
       await send("Network.enable");
@@ -321,6 +323,14 @@ async function world() {
           autoRepeat: type === "rawKeyDown" && index > 0,
         });
     },
+    wheel: (x: number, y: number, down: number) =>
+      send("Input.dispatchMouseEvent", {
+        type: "mouseWheel",
+        x,
+        y,
+        deltaX: 0,
+        deltaY: down,
+      }),
     size: (width: number) =>
       send("Emulation.setDeviceMetricsOverride", {
         width,
@@ -402,7 +412,7 @@ test.skipIf(!runs)(
   "each folder is one step of Chat's own history, the frame stays and Chat keeps what is written in it",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page("document.getElementById('draft').value = 'a draft'");
     const steps = (await it.page("history.length")) as number;
     // A page that loaded again would lose this.
@@ -419,7 +429,7 @@ test.skipIf(!runs)(
       await it.page("history.forward()");
       await settles(place, inner);
       await it.page("history.go(-2)");
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
       expect(await it.page("location.search")).toBe("");
     }
     // Two folders, however often they were walked: no step of the frame's.
@@ -446,7 +456,9 @@ test.skipIf(!runs)(
     ).toEqual([true, "rgb(1, 2, 3)"]);
     await click(report);
     await settles(heading, report);
-    await it.page("location.reload()");
+    // The old page answers until the new one is there.
+    await it.page("window.reloading = true; location.reload()");
+    await settles(() => it.page("typeof window.reloading"), "undefined");
     await settles(heading, report);
     for (const width of [390, 1280]) {
       await it.size(width);
@@ -458,6 +470,97 @@ test.skipIf(!runs)(
     }
   },
   60_000,
+);
+
+test.skipIf(!runs)(
+  "what a screen has no room for is reached with the wheel",
+  async () => {
+    /** Whether the last thing on the screen lies under its edge. */
+    const more = () =>
+      it.frame(
+        "[...document.querySelectorAll('main *')].at(-1).getBoundingClientRect().bottom > innerHeight",
+      );
+    for (const path of ["apps", "connections", "files", "settings?at=agents"]) {
+      await it.open(`${chat}/${path}`);
+      await settles(
+        () => it.frame("document.querySelector('main') !== null"),
+        true,
+      );
+      await it.page(
+        "void (document.querySelector('lazurio-screen').style.height = '150px')",
+      );
+      await settles(more, true);
+      const middle = (await it.page(`(() => {
+        const { left, top, width } = document.querySelector("lazurio-screen").getBoundingClientRect();
+        return [left + width / 2, top + 75];
+      })()`)) as [number, number];
+      await settles(async () => {
+        await it.wheel(...middle, 5_000);
+        return more();
+      }, false);
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
+  "until a screen has Chat's look, a dark Chat shows through it and nothing light flashes",
+  async () => {
+    const code = Promise.withResolvers<void>();
+    it.state.late = async (path) => {
+      if (path.endsWith(".js") && path.startsWith(webFilesPath))
+        await code.promise;
+    };
+    await it.caches(false);
+    try {
+      await it.open(`${chat}/files`);
+      // The page and its stylesheet are there, the code that asks Chat is not.
+      await settles(
+        () => it.frame("getComputedStyle(document.body).overflow"),
+        "hidden",
+      );
+      expect(
+        await it.frame("document.documentElement.hasAttribute('data-dressed')"),
+      ).toBe(false);
+      const [inside, beside] = (await it.page(`(() => {
+        const { left, top, bottom } = document.querySelector("lazurio-screen").getBoundingClientRect();
+        return [[left + 20, top + 200], [left + 200, bottom + 10]];
+      })()`)) as [[number, number], [number, number]];
+      const around = await it.seen(...beside);
+      expect(await it.seen(...inside)).toBe(around as string);
+      code.resolve();
+      await settles(() => it.seen(...inside), "1,2,3,255");
+    } finally {
+      code.resolve();
+      it.state.late = async () => {};
+      await it.caches(true);
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
+  "a screen looks as on a phone and in the neutral look exactly while Chat says so",
+  async () => {
+    await it.open(`${chat}/settings?at=theme`);
+    const look = () =>
+      it.frame(`(() => {
+        const card = document.querySelector("[data-slot=settings-group]");
+        return [getComputedStyle(card).borderRadius, document.documentElement.hasAttribute("data-lazurio-neutral")];
+      })()`);
+    await settles(look, ["12px", false]);
+    await it.page(`(() => {
+      document.querySelector("lazurio-screen").toggleAttribute("phone", true);
+      document.documentElement.style.setProperty("--lazurio-button", "#dce7ff");
+    })()`);
+    await settles(look, ["23px", true]);
+    await it.page(`(() => {
+      document.querySelector("lazurio-screen").toggleAttribute("phone", false);
+      document.documentElement.style.removeProperty("--lazurio-button");
+    })()`);
+    await settles(look, ["12px", false]);
+  },
+  30_000,
 );
 
 test.skipIf(!runs)(
@@ -497,23 +600,25 @@ test.skipIf(!runs)(
       [inner, "příloha.bin"].sort(),
     );
 
-    const saved = async (name: string) => {
-      const path = join(it.downloads, name);
-      await settles(async () => existsSync(path), true);
-      return readFile(path);
-    };
+    // Chrome can create the destination before it finishes writing the bytes.
     await it.frame(
       'document.querySelector(\'a[href*="zip"], a[href*="ZIP"]\').click()',
     );
-    const { entries } = readZip(await saved(`${folder}.zip`));
-    const zipped = entries.find(({ name }) =>
-      name.endsWith(`${inner}/${report}`),
-    );
-    expect(Buffer.compare(zipped?.data ?? Buffer.of(), it.content)).toBe(0);
+    await settles(async () => {
+      const zip = await readFile(join(it.downloads, `${folder}.zip`));
+      const zipped = readZip(zip).entries.find(({ name }) =>
+        name.endsWith(`${inner}/${report}`),
+      );
+      return zipped && Buffer.compare(zipped.data, it.content);
+    }, 0);
     await click(inner);
     await settles(place, inner);
     await press(`document.querySelector('a[aria-label*="${report}"]')`);
-    expect(Buffer.compare(await saved(report), it.content)).toBe(0);
+    await settles(
+      async () =>
+        Buffer.compare(await readFile(join(it.downloads, report)), it.content),
+      0,
+    );
   },
   120_000,
 );
@@ -591,7 +696,7 @@ test.skipIf(!runs)(
   "while a folder is read, nothing acts on the one still shown",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const before = await readdir(it.documents);
     it.state.held = (path) => (path === "/api/files/list" ? 2_000 : 0);
     try {
@@ -603,7 +708,7 @@ test.skipIf(!runs)(
         () => it.frame(`${upload}.closest('[inert]') !== null`),
         true,
       );
-      expect(await place()).toBe("Soubory");
+      expect(await place()).toBe("Dokumenty");
       expect(
         await it.frame(`(() => {
           const dragged = new DataTransfer();
@@ -630,12 +735,101 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a long folder shows its first rows and then all of them, and read again it keeps the rows that say the same",
+  async () => {
+    const name = "dlouhá";
+    const long = join(it.documents, name);
+    await mkdir(long);
+    const then = new Date("2026-10-02T08:30:00.000Z");
+    for (let index = 0; index < 300; index += 1) {
+      const file = join(long, `${String(index).padStart(3, "0")}.txt`);
+      await writeFile(file, "x");
+      await utimes(file, then, then);
+    }
+    const rows = "[...document.querySelectorAll('li a span[title]')]";
+    const names = () =>
+      it.frame(`${rows}.map((row) => row.title).sort().join()`);
+    const all = (await readdir(long)).sort();
+    try {
+      await it.open(`${chat}/files`);
+      await settles(place, "Dokumenty");
+      // What stood on the page after each change of it: rows, and the count
+      // that the heading says.
+      await it.frame(`(() => {
+        const drawn = document.documentElement.dataset;
+        drawn.drawn = "";
+        new MutationObserver(() => {
+          if (document.querySelector('[aria-current=page]')?.textContent !== ${JSON.stringify(name)}) return;
+          const now = ${rows}.length + "/" + document.querySelector('h2 span')?.textContent + " ";
+          if (!drawn.drawn.endsWith(now)) drawn.drawn += now;
+        }).observe(document.getElementById('root'), { childList: true, subtree: true });
+      })()`);
+      await click(name);
+      await settles(names, all.join());
+      expect(await it.frame("document.documentElement.dataset.drawn")).toBe(
+        "100/300 300/300 ",
+      );
+
+      // A row in focus and a selection in another one outlive a new reading.
+      await it.frame(`(() => {
+        const drawn = ${rows};
+        for (const row of drawn) row.dataset.kept = "yes";
+        drawn[250].closest('a').focus();
+        getSelection().selectAllChildren(drawn[200]);
+      })()`);
+      const held = () =>
+        it.frame(
+          "[document.activeElement.textContent, getSelection().toString()]",
+        );
+      const before = await held();
+      await writeFile(join(long, all[7] as string), "changed");
+      await rm(join(long, all[8] as string));
+      await writeFile(join(long, "nový.txt"), "new");
+      await Bun.sleep(2_100);
+      await it.frame(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+      );
+      const now = (await readdir(long)).sort();
+      await settles(names, now.join());
+      expect(
+        await it.frame(`${rows}.filter((row) => row.dataset.kept).length`),
+      ).toBe(299);
+      expect(await held()).toEqual(before);
+
+      // The list follows the search, and comes back whole.
+      const search = (text: string) =>
+        it.frame(`(() => {
+          const field = document.querySelector('input[type=search]');
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, ${JSON.stringify(text)});
+          field.dispatchEvent(new Event('input', { bubbles: true }));
+          return field.value;
+        })()`);
+      expect(await search("29")).toBe("29");
+      await settles(names, now.filter((each) => each.includes("29")).join());
+      await search("nothing like this");
+      await settles(
+        () =>
+          it.frame(
+            "document.querySelector('section p[role=status]')?.textContent",
+          ),
+        "Žádný soubor neodpovídá hledání.",
+      );
+      await search("");
+      await settles(names, now.join());
+    } finally {
+      await rm(long, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
+
+test.skipIf(!runs)(
   "a download of a file that is gone leaves the screen and Chat's history as they were",
   async () => {
     const gone = join(it.documents, folder, "smazáno.txt");
     await writeFile(gone, "soon gone");
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await click(folder);
     await settles(place, folder);
     const steps = await it.page("history.length");
@@ -648,7 +842,7 @@ test.skipIf(!runs)(
     expect(await notice()).toBeNull();
     expect(await it.page("history.length")).toBe(steps);
     await it.page("history.back()");
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
   },
   60_000,
 );
@@ -660,7 +854,7 @@ test.skipIf(!runs)(
   "Escape and Tab leave the frame, and Escape something used does not",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page(
       "document.querySelector('lazurio-screen').shadowRoot.querySelector('iframe').focus()",
     );
@@ -717,7 +911,7 @@ test.skipIf(!runs)(
       const query = new URLSearchParams({ at: `${folder}/${name}` });
       await it.open(`${chat}/files?${query}`);
       await settles(heading, name);
-      const ask = `[...document.querySelectorAll("button")].find(button => button.textContent.includes("Zeptat se v chatu"))`;
+      const ask = `[...document.querySelectorAll("button")].find(button => button.textContent.includes("Zeptat se v Chatu"))`;
       expect(await it.frame(`Boolean(${ask})`)).toBe(false);
       await it.page(
         "document.querySelector('lazurio-screen').toggleAttribute('compose', true)",
@@ -741,7 +935,7 @@ test.skipIf(!runs)(
   "a text for a new conversation reaches only a Chat that takes one, as it was written",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const text = "Nová aplikace\n\tpro výjezdy <b>& lidi</b>";
     const hand = (value: string) =>
       it.frame(
@@ -759,7 +953,7 @@ test.skipIf(!runs)(
     await hand(text);
     await settles(() => it.page("heard"), [{ kind: "compose", text }]);
     // The place and the page in the frame stay as they were.
-    expect(await place()).toBe("Soubory");
+    expect(await place()).toBe("Dokumenty");
   },
   30_000,
 );
@@ -789,10 +983,97 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a screen that is one part of a page of Chat is as tall as what it shows, also when that changes",
+  async () => {
+    await it.open(`${chat}/settings?at=theme`);
+    await settles(
+      () => it.page("Boolean(document.querySelector('lazurio-screen'))"),
+      true,
+    );
+    await it.page(`(() => {
+      const screen = document.querySelector("lazurio-screen");
+      screen.style.height = "auto";
+      screen.toggleAttribute("fit", true);
+    })()`);
+    const tall = () =>
+      it.page("document.querySelector('lazurio-screen').offsetHeight");
+    const fits = () =>
+      settles(
+        async () =>
+          (await tall()) ===
+          (await it.frame(
+            "Math.ceil(document.querySelector('main')?.getBoundingClientRect().height)",
+          )),
+        true,
+      );
+    const stones = "[...document.querySelectorAll('[role=radio]')]";
+    await settles(() => it.frame(`${stones}.length > 1`), true);
+    await fits();
+    const before = (await tall()) as number;
+    await press(`${stones}.find((stone) => stone.ariaChecked !== "true")`);
+    await settles(
+      () => it.frame("document.querySelector('main [role=status]').innerText"),
+      "Uloženo.",
+    );
+    await fits();
+    expect(await tall()).toBeGreaterThan(before);
+    try {
+      await it.size(390);
+      await fits();
+    } finally {
+      await it.size(1280);
+    }
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
+  "a screen that cannot be one part of a page of Chat fills its place though Chat asks it to fit, and so do the words said instead of it",
+  async () => {
+    const fit = () =>
+      it.page(
+        "document.querySelector('lazurio-screen').toggleAttribute('fit', true)",
+      );
+    /** Whether a part of the element takes all of its place. */
+    const fills = (part: string) =>
+      it.page(`(() => {
+        const screen = document.querySelector("lazurio-screen");
+        const place = screen.getBoundingClientRect();
+        const found = screen.shadowRoot.querySelector("${part}").getBoundingClientRect();
+        return place.height > 0 && found.top === place.top && found.height === place.height;
+      })()`);
+    await it.open(`${chat}/files`);
+    await settles(place, "Dokumenty");
+    await fit();
+    expect(await fills("iframe")).toBe(true);
+
+    it.state.signedIn = false;
+    try {
+      await click(folder);
+      await settles(async () => (await notice()) !== null, true);
+      expect(await fills(".notice")).toBe(true);
+    } finally {
+      it.state.signedIn = true;
+    }
+
+    // One this release does not have is said as tall as its words, where
+    // Chat left the height to the screen.
+    await it.open(`${chat}/nothing-like-this`);
+    await settles(async () => (await notice()) !== null, true);
+    await it.page(
+      "void (document.querySelector('lazurio-screen').style.height = 'auto')",
+    );
+    await fit();
+    expect(await fills(".notice")).toBe(true);
+  },
+  30_000,
+);
+
+test.skipIf(!runs)(
   "a late answer does not bring back the theme that another tab has just replaced",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     await it.page(`(() => {
       window.themes = [];
       document.addEventListener("lazurio-theme", ({ detail }) => themes.push(detail.id));
@@ -847,7 +1128,7 @@ test.skipIf(!runs)(
   "a theme whose record another tab removed comes back with the page, though the document says the same",
   async () => {
     await it.open(`${chat}/files`);
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     const theme = () =>
       it.page(
         "document.documentElement.dataset.lazurioEnvironmentTheme ?? null",
@@ -909,7 +1190,7 @@ test.skipIf(!runs)(
     await it.page(
       "document.querySelector('lazurio-screen').shadowRoot.querySelector('button').click()",
     );
-    await settles(place, "Soubory");
+    await settles(place, "Dokumenty");
     expect(await notice()).toBeNull();
 
     // The session ends while the screen is open.
@@ -995,6 +1276,65 @@ test.skipIf(!runs)(
 );
 
 test.skipIf(!runs)(
+  "a list that cannot be read again stays with what was searched in it, says so, and is read by itself once the Launchpad answers",
+  async () => {
+    const said = "nemusí být aktuální";
+    const words = () => it.frame("document.body.innerText");
+    const says = async (text: string) => String(await words()).includes(text);
+    const returns = () =>
+      it.frame(
+        "document.dispatchEvent(new Event('visibilitychange', { bubbles: true }))",
+      );
+    const late = join(it.documents, folder, "mezitím.txt");
+    await it.open(`${chat}/files?${new URLSearchParams({ at: folder })}`);
+    await settles(place, folder);
+    await settles(() => it.frame(`${link(inner)} !== null`), true);
+    await it.frame(`(() => {
+      const field = document.querySelector('input[type=search]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(field, "e");
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.focus();
+    })()`);
+    const field = () =>
+      it.frame(
+        "document.activeElement.type === 'search' && document.activeElement.value",
+      );
+    it.state.down = true;
+    try {
+      await writeFile(late, "written meanwhile");
+      await Bun.sleep(2_100);
+      await returns();
+      await settles(() => says(said), true);
+      expect(await field()).toBe("e");
+      expect(await says("mezitím.txt")).toBe(false);
+
+      it.state.down = false;
+      await settles(() => says("mezitím.txt"), true, 30_000);
+      expect(await says(said)).toBe(false);
+      expect(await field()).toBe("e");
+
+      // A folder that is gone is no list to keep.
+      await rm(late);
+      await it.open(`${chat}/files`);
+      await mkdir(join(it.documents, "krátce"));
+      await writeFile(join(it.documents, "krátce", "tu.txt"), "here");
+      await it.open(`${chat}/files?at=${encodeURIComponent("krátce")}`);
+      await settles(() => says("tu.txt"), true);
+      await rm(join(it.documents, "krátce"), { recursive: true });
+      await Bun.sleep(2_100);
+      await returns();
+      await settles(() => says("Tato složka nebo soubor neexistuje."), true);
+      expect(await says("tu.txt")).toBe(false);
+    } finally {
+      it.state.down = false;
+      await rm(late, { force: true });
+      await rm(join(it.documents, "krátce"), { recursive: true, force: true });
+    }
+  },
+  90_000,
+);
+
+test.skipIf(!runs)(
   "a page that is slow to refuse and one whose file never comes are said within five seconds",
   async () => {
     const said = async (within: number) => {
@@ -1017,7 +1357,7 @@ test.skipIf(!runs)(
     try {
       const before = it.asked.length;
       await it.open(`${chat}/files`);
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
       const last = it.asked
         .slice(before)
         .filter((path) => path.includes("/web/") && path.endsWith(".js"))
@@ -1029,7 +1369,7 @@ test.skipIf(!runs)(
       expect(await said(8_000)).toBeLessThan(6_000);
       // Late is better than never.
       await settles(async () => (await notice()) === null, true);
-      await settles(place, "Soubory");
+      await settles(place, "Dokumenty");
     } finally {
       it.state.held = () => 0;
       await it.caches(true);

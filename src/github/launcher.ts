@@ -251,7 +251,7 @@ async function officialGh(
   real: string | undefined,
 ): Promise<string | undefined> {
   if (real !== undefined) return (await executable(real)) ? real : undefined;
-  const found = await resolveOnPath("gh", host.env.PATH, process.platform);
+  const found = await resolveOnPath("gh", host.env.PATH);
   return found === undefined || (await isLauncher(found)) ? undefined : found;
 }
 

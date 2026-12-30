@@ -1,7 +1,13 @@
 import { compareVersions } from "../update/version";
 import type { MessageKey } from "./messages";
-import type { UpdateMemory } from "./update-notice";
-import type { PillStatus } from "./update-pill";
+import {
+  forgetStarted,
+  type Preferences,
+  rememberClosed,
+  rememberLater,
+  type UpdateMemory,
+} from "./update-notice";
+import type { PillState, PillStatus } from "./update-pill";
 
 /** The one Lazurio update card of Apps (Lazurio/LazurioPlatform#1530):
  * pure, so it is testable without a DOM. Text comes from the messages;
@@ -23,6 +29,41 @@ export function checkAge(checkedAt: string, now: number): string {
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h`;
   return `${Math.floor(minutes / (24 * 60))} d`;
+}
+
+const states: Readonly<Record<PillState, true>> = {
+  idle: true,
+  checking: true,
+  available: true,
+  downloading: true,
+  activating: true,
+};
+
+/** `GET /api/update/status`; null for an answer this page does not know. */
+export function parsePillStatus(input: unknown): PillStatus | null {
+  if (typeof input !== "object" || input === null) return null;
+  const value = input as Record<keyof PillStatus, unknown>;
+  const text = (each: unknown) => each === null || typeof each === "string";
+  const { error } = value;
+  return value.kind === "update-pill" &&
+    typeof value.state === "string" &&
+    Object.hasOwn(states, value.state) &&
+    typeof value.running === "string" &&
+    text(value.active) &&
+    text(value.latest) &&
+    text(value.target) &&
+    text(value.notesUrl) &&
+    text(value.checkedAt) &&
+    text(value.action) &&
+    text(value.errorSource) &&
+    text(value.stateInvalid) &&
+    typeof value.stale === "boolean" &&
+    typeof value.restartRequired === "boolean" &&
+    (error === null ||
+      (typeof error === "object" &&
+        typeof (error as { code?: unknown } | undefined)?.code === "string"))
+    ? (input as PillStatus)
+    : null;
 }
 
 /** The four states a person reads, and a failed check, which is only ever
@@ -259,6 +300,34 @@ function cardOf(input: CardInput): CardView | null {
       code: fill(copy.updateCode, { code: status.error.code }),
     });
   return null;
+}
+
+/** What `/api/update/apply` said to a click: null when the update started,
+ * else why not. A stale click has no code: the fresh status answers it. */
+export function applyRefusal(
+  ok: boolean,
+  answer: unknown,
+): Readonly<{ code: string | null }> | null {
+  const { kind, code } = (answer ?? {}) as Readonly<{
+    kind?: unknown;
+    code?: unknown;
+  }>;
+  if (ok && kind === "started") return null;
+  if (kind === "stale") return { code: null };
+  return { code: typeof code === "string" ? code : "internal" };
+}
+
+/** Later or Close on the card: what this browser remembers of it. */
+export function dismissCard(
+  storage: () => Preferences,
+  view: CardView,
+  latest: string | null,
+  now: number,
+): void {
+  if (view.state === "available") {
+    if (latest !== null) rememberLater(storage, latest, now);
+  } else if (view.state === "done") forgetStarted(storage, now);
+  else if (view.failure !== null) rememberClosed(storage, view.failure, now);
 }
 
 /** Where the one card stands: in the column's foot while the column is

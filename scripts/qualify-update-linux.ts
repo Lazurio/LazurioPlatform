@@ -2,6 +2,7 @@ import { chmod, copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { identityDefines } from "../src/update/identity";
+import { bytecodeFlags, productCompileFlags } from "./compile-flags";
 import { createFixtureSigstore, writeFixtureRelease } from "./update-fixture";
 
 /** Builds the bundle that `scripts/qualify-update-linux.sh` runs ON a
@@ -59,15 +60,22 @@ if (git.exitCode !== 0 || !/^[0-9a-f]{40}$/.test(commit))
 
 // Exclusive: an existing directory is never adopted.
 await mkdir(out, { mode: 0o700 });
-const compile = (entry: string, outfile: string, defines: string[] = []) =>
+// The first installation represents a build from before bytecode.
+const compile = (
+  entry: string,
+  outfile: string,
+  defines: string[] = [],
+  bytecode = true,
+) =>
   run([
     process.execPath,
     "build",
     entry,
-    "--compile",
+    ...productCompileFlags.filter(
+      (flag) =>
+        bytecode || !(bytecodeFlags as readonly string[]).includes(flag),
+    ),
     `--target=bun-${target}`,
-    "--no-compile-autoload-dotenv",
-    "--no-compile-autoload-bunfig",
     ...defines,
     "--outfile",
     outfile,
@@ -90,6 +98,7 @@ try {
           trustedRoot: join(bundlePath, trustedRootName),
         },
       ),
+      version !== "1.0.0",
     );
     await writeFixtureRelease(tree, sigstore, {
       version,

@@ -1,6 +1,6 @@
 import { basename, dirname, join } from "node:path";
 import { downloadName } from "../../files/rules";
-import { type Hold, type Holds, noHolds } from "../contract/node";
+import { type Hold, type Holds, noHolds, serverRuns } from "../contract/node";
 import type {
   AwakeReason,
   GraceKind,
@@ -13,9 +13,11 @@ import {
   blockedNavigationError,
   browserBounds,
   browserTimes,
+  chatStrip,
   handOffAddress,
   navigableAddress,
   ownBrowserAddress,
+  type ServerProcess,
   stripAppOf,
 } from "../contract/pure";
 import type { CdpConnection, CdpEvent } from "./cdp";
@@ -77,8 +79,9 @@ import {
  * views ends after a grace. And when a tab sleeps (decision F57), held and
  * unused for the idle time, or under memory pressure: its remote tab closes
  * and the hub keeps its tombstone under the same id until someone views it
- * again. One hub per service; it reconnects whenever the browser goes
- * away. */
+ * again. A tab the running Lazurio Chat (Beta) controls its viewers only
+ * watch (F39's addendum of 2026-12-29). One hub per service; it reconnects
+ * whenever the browser goes away. */
 
 /** One person's socket on one tab. */
 export type Viewer = {
@@ -112,6 +115,12 @@ export type HubSeams = Readonly<{
   watchHolds?: (
     changed: () => void,
   ) => Readonly<{ retry: () => void; stop: () => void }>;
+  /** Whether the server a holder file names still runs (`serverRuns` of the
+   * contract, unless a test says otherwise). */
+  serverRuns?: (server: ServerProcess) => boolean;
+  /** Overridable for tests: how often the hub looks whether the Chat still
+   * runs while someone watches a tab it controls (`controlEveryMs`). */
+  controlEveryMs?: number;
   /** Writes the list of the browser's live page targets that the apps
    * reconcile their holds with (F47 point 4): one snapshot, `takenAt` being
    * the boot-clock time the hub began it. */
@@ -226,6 +235,23 @@ type Flow = {
   heldSince: number | null;
 };
 
+/** Asking a tab for its page's last state (`chromeFull`). */
+type Refresh = {
+  /** Chrome may have dropped what the page drew after the newest frame. */
+  missed: boolean;
+  timer: ReturnType<typeof setTimeout> | null;
+  /** When it was last asked: the next frame is the answer, and the one after
+   * it tells whether the page had stopped at all. */
+  at: number;
+  phase: "asked" | "answered" | "over";
+  /** How long the page has to be silent (`quietMs`): the last pauses between
+   * its changes, the least wait, and since when Chrome waits for nothing but
+   * the next change. */
+  pauses: number[];
+  wait: number;
+  since: number;
+};
+
 type Tab = {
   targetId: string;
   /** The tab's id as views, holder files and the lists name it: its target
@@ -251,13 +277,20 @@ type Tab = {
   flows: Map<Viewer, Flow>;
   /** Opens the gate when a viewer that holds it stalls (`stallMs`). */
   ackTimer: ReturnType<typeof setTimeout> | null;
+  /** The page's last state, when Chrome may have dropped it (`chromeFull`). */
+  refresh: Refresh;
   /** A screencast frame came since the tab was last watched: the first
    * screenshot, if it is slower, is older and is not shown. */
   live: boolean;
   selection: string;
   dialog: Extract<ServerMessage, { t: "dialog" }> | null;
+  /** The running Chat controlled it when the hub last looked, which is what
+   * its viewers know (`controlled`). */
+  control: boolean;
   lastActor: Viewer | null;
   resizeTimer: ReturnType<typeof setTimeout> | null;
+  /** Until the page's new size has stayed for `resizedMs`. */
+  resizedTimer: ReturnType<typeof setTimeout> | null;
   infoTimer: ReturnType<typeof setTimeout> | null;
   graceTimer: ReturnType<typeof setTimeout> | null;
   grace: Readonly<{ kind: GraceKind; endsAt: number }> | null;
@@ -416,6 +449,26 @@ const ackThreshold = 1 << 20;
  * stops the others' picture only briefly. */
 const frameWindow = 2;
 const stallMs = 2_000;
+/** What the page draws while Chrome waits for the acks of three frames,
+ * Chrome drops, and the acks alone never bring it: a page that stops
+ * changing then would stay on an old frame until it paints again. So once a
+ * frame came with that many unacknowledged (two as the hub counts them: an
+ * ack and a frame cross on the way) and acks bring no frame for a while,
+ * the screencast starts again, whose first frame is the page as it is. At
+ * most once in `refreshEveryMs`: the page is asked later, never not at all.
+ * The while is twice the longest of the page's last pauses between changes
+ * (`keptPauses`), within `quietMs`, and its least doubles each time a page
+ * went on after it: a page that changes a few times a second for ever is soon
+ * not restarted, which on a slow link would send its frames too early and add
+ * to the lag. A page silent for the longest starts from the shortest again. */
+const chromeFull = 2;
+const quietMs = Object.freeze({ shortest: 100, longest: 1_250 });
+const keptPauses = 4;
+const refreshEveryMs = 1_000;
+/** How long the page's size has to stay before the screencast starts again
+ * (`resized`). A frame of the new size, when Chrome drew one, mostly came
+ * within 100 ms (measured with Chrome for Testing 156). */
+const resizedMs = 200;
 /** Unacknowledged frames remembered per viewer: enough for any window, and
  * a bound for a viewer that never acknowledges. */
 const keptUnacked = 32;
@@ -506,6 +559,10 @@ export function clampSize(size: ViewSize): ViewSize {
  * events (F39's addendum of 2026-12-01). */
 const downloadSweepMs = 5_000;
 
+/** How often the hub looks whether the Chat still runs while someone watches
+ * a tab it controls: a server that is killed changes no file. */
+const controlEveryMs = 1_000;
+
 export class BrowserHub {
   private cdp: CdpConnection | null = null;
   /** The GitHub login of the browser's kept github.com sign-in at the last
@@ -536,6 +593,8 @@ export class BrowserHub {
   private snapshotAgain = false;
   private watcher: Readonly<{ retry: () => void; stop: () => void }> | null =
     null;
+  /** The next look at whether the Chat still runs (`followControl`). */
+  private controlTimer: ReturnType<typeof setTimeout> | null = null;
   /** Closes for everyone that wait for their grace (F47 point 6), kept apart
    * from the tabs so a reconnect to the browser does not lose them. */
   private readonly closing = new Map<
@@ -693,11 +752,15 @@ export class BrowserHub {
         () => void this.pressureBeat(),
         this.pressureEveryMs,
       );
-    void this.connect();
+    // The holds first: a page may open its tab as soon as the browser reports
+    // it, and one the Chat controls is so from the start.
+    void this.refreshHolds().then(() => this.connect());
   }
 
   stop(): void {
     this.stopped = true;
+    if (this.controlTimer !== null) clearTimeout(this.controlTimer);
+    this.controlTimer = null;
     if (this.sweepTimer !== null) clearTimeout(this.sweepTimer);
     this.sweepTimer = null;
     if (this.reconnectTimer !== null) clearTimeout(this.reconnectTimer);
@@ -714,7 +777,7 @@ export class BrowserHub {
     this.cdp?.close();
     this.cdp = null;
     for (const tab of this.tabs.values()) {
-      this.clearTimers(tab);
+      this.retireTab(tab);
       if (tab.fall !== null) clearTimeout(tab.fall.timer);
     }
     for (const sleeper of this.sleeping.values()) this.clearSleeper(sleeper);
@@ -880,7 +943,7 @@ export class BrowserHub {
             ? { kind: "agent", session }
             : opener(tab.opener),
         agents: this.agentsOf(tab),
-        holders: this.holdsOf(tab.id, tab.targetId),
+        holders: this.holdersOf(tab.id, tab.targetId),
         viewers: tab.viewers.size,
         closing: closing === undefined ? null : iso(closing.endsAt),
         grace:
@@ -904,7 +967,7 @@ export class BrowserHub {
         usedAt: iso(record.usedAt),
         opener: opener(record.opener),
         agents: [],
-        holders: this.holdsOf(record.id),
+        holders: this.holdersOf(record.id),
         viewers: sleeper.viewers.size,
         closing: closing === undefined ? null : iso(closing.endsAt),
         grace:
@@ -1197,7 +1260,11 @@ export class BrowserHub {
     }
     const tab = this.resolve(id);
     if (tab === undefined) return false;
+    // First, so the page offers no input it would not get. Looked at before
+    // the viewer joins: those already there are told of a change.
+    if (this.controlled(tab)) viewer.send({ t: "control", by: "chat" });
     tab.viewers.add(viewer);
+    this.followControl();
     tab.flows.set(viewer, { sent: 0, unacked: [], heldSince: null });
     tab.usedAt = Date.now();
     if (this.shown(viewer)) tab.viewedAt = tab.usedAt;
@@ -1300,8 +1367,11 @@ export class BrowserHub {
     if (message.t === "hello" || message.t === "size") {
       this.viewerSays(viewer, message);
       if (this.shown(viewer)) tab.viewedAt = Date.now();
-      if (viewer.resize) tab.lastActor = viewer;
-      this.scheduleResize(tab);
+      // The Chat sizes the window of a tab it controls.
+      if (!this.controlled(tab)) {
+        if (viewer.resize) tab.lastActor = viewer;
+        this.scheduleResize(tab);
+      }
       await this.updateScreencast(tab);
       return;
     }
@@ -1325,13 +1395,24 @@ export class BrowserHub {
       await new Promise((resolve) => setTimeout(resolve, 25));
     const cdp = this.cdp;
     if (cdp === null || tab.sessionId === null) return;
+    // Every message past this one acts in the tab, and a tab the Chat
+    // controls is only shown here. Refused here, not only by the page: one
+    // from before still sends its input.
+    if (this.controlled(tab)) return;
     const session = tab.sessionId;
     const targetId = tab.targetId;
-    const call = (method: string, params: Record<string, unknown> = {}) =>
-      cdp.send(method, params, session).catch((error: unknown) => {
+    // Asked again at every step: the Chat may take the tab over while a
+    // message waits for an answer of the browser.
+    const call = async (
+      method: string,
+      params: Record<string, unknown> = {},
+    ) => {
+      if (this.controlled(tab)) return null;
+      return cdp.send(method, params, session).catch((error: unknown) => {
         this.seams.log(`${method} failed: ${String(error)}`);
         return null;
       });
+    };
     switch (message.t) {
       case "mouse":
       case "key":
@@ -1406,6 +1487,8 @@ export class BrowserHub {
     let dispatched: Promise<unknown> = Promise.resolve();
     let after: (() => void) | null = null;
     try {
+      // The Chat took the tab over while this waited for its turn.
+      if (this.controlled(tab)) return;
       switch (message.t) {
         case "mouse": {
           this.acted(tab, viewer);
@@ -1507,6 +1590,9 @@ export class BrowserHub {
     }
     await dispatched;
     after?.();
+    // The Chat took the tab over while this looked for a control: its guard
+    // stays in no page the Chat controls.
+    if (this.controlled(tab)) this.pickers.disarm(tab);
   }
 
   /** A touch on a control with a pop-up: guarded at its start, shown if it
@@ -1551,31 +1637,50 @@ export class BrowserHub {
   }
 
   private showPicker(tab: Tab, viewer: Viewer, found: FoundPicker): void {
+    // The Chat took the tab over while the control was looked for.
+    if (this.controlled(tab)) return;
     viewer.send(this.pickers.show(tab.targetId, viewer, found));
   }
 
   /** The tab's document changed or it ended: its open pickers close. */
   private closePickers(tab: Tab, ended: boolean): void {
+    this.pickersClosed(tab, this.pickers.closeTab(tab.targetId, ended));
+  }
+
+  private pickersClosed(
+    tab: Tab,
+    closed: ReturnType<Pickers["closeOpen"]>,
+  ): void {
     tab.tap = null;
-    for (const { viewer, token } of this.pickers.closeTab(tab.targetId, ended))
+    for (const { viewer, token } of closed)
       if (tab.viewers.has(viewer as Viewer))
         (viewer as Viewer).send({ t: "picker-closed", token });
   }
 
   /** Gives the page the files a person uploaded (#973): to the input whose
    * chooser the token names, or, with a viewer's token, as that viewer's
-   * drop or paste. False when the token is unknown, the upload does not fit
-   * or the browser refused. A chooser's token is good once. */
+   * drop or paste. False when the token is unknown, the upload does not fit,
+   * the browser refused or the Chat controls the tab. A chooser's token is
+   * good once. */
   async upload(id: string, token: string, upload: Upload): Promise<boolean> {
     const tab = this.resolve(id);
     const cdp = this.cdp;
-    if (tab === undefined || cdp === null || tab.sessionId === null)
+    if (
+      tab === undefined ||
+      cdp === null ||
+      tab.sessionId === null ||
+      this.controlled(tab)
+    )
       return false;
-    const send = (
+    const send = async (
       method: string,
       params?: Readonly<Record<string, unknown>>,
       sessionId?: string,
-    ) => cdp.send(method, params, sessionId);
+    ) => {
+      // The files were written meanwhile.
+      if (this.controlled(tab)) throw new Error("the Chat controls the tab");
+      return cdp.send(method, params, sessionId);
+    };
     const root = this.seams.uploadDirectory;
     const log = (line: string) => this.seams.log(line);
     const chooser = this.fileChoosers.get(token);
@@ -1623,7 +1728,8 @@ export class BrowserHub {
   }
 
   /** A page or one of its frames asked for files (F39 point 7). Nobody
-   * views it: dropped, never Chrome's own window. No input (#973): nothing
+   * views it, or the Chat controls it and its panel gives the files: dropped
+   * here, never Chrome's own window. No input (#973): nothing
    * can take files, Chrome tells the page the choice was cancelled, and the
    * viewers are told why. Else the input's ask is read on the session the
    * chooser came on, which also answers it. */
@@ -1636,6 +1742,7 @@ export class BrowserHub {
       this.seams.log(`file chooser on ${tab.targetId} with no viewer`);
       return;
     }
+    if (this.controlled(tab)) return;
     const backendNodeId = p.backendNodeId;
     if (typeof backendNodeId !== "number") {
       this.seams.log(`file chooser without an input on ${tab.targetId}`);
@@ -1650,7 +1757,7 @@ export class BrowserHub {
       backendNodeId,
       p.mode,
     ).then((ask) => {
-      if (this.tabs.get(tab.targetId) !== tab) return;
+      if (this.tabs.get(tab.targetId) !== tab || this.controlled(tab)) return;
       const token = newToken();
       this.fileChoosers.set(token, {
         targetId: tab.targetId,
@@ -1850,7 +1957,7 @@ export class BrowserHub {
     // tombstone, which the reconnect settles (decision F57).
     for (const [targetId, tab] of [...this.tabs])
       if (tab.viewers.size === 0) {
-        this.clearTimers(tab);
+        this.retireTab(tab);
         this.tabs.delete(targetId);
         if (this.byId.get(tab.id) === targetId) this.byId.delete(tab.id);
       }
@@ -1963,11 +2070,22 @@ export class BrowserHub {
         lastFrame: null,
         flows: new Map(),
         ackTimer: null,
+        refresh: {
+          missed: false,
+          timer: null,
+          at: 0,
+          phase: "over",
+          pauses: [],
+          wait: quietMs.shortest,
+          since: 0,
+        },
         live: false,
         selection: "",
         dialog: null,
+        control: false,
         lastActor: null,
         resizeTimer: null,
+        resizedTimer: null,
         infoTimer: null,
         graceTimer: null,
         grace: null,
@@ -2124,7 +2242,12 @@ export class BrowserHub {
     });
     await this.meta(tab);
     if (tab.metaTimer === null && tab.watched)
-      tab.metaTimer = setInterval(() => void this.meta(tab), metaEveryMs);
+      tab.metaTimer = setInterval(() => {
+        void this.meta(tab);
+        // Nothing to do, unless Chrome refused to start it (a navigation
+        // that swaps the page's process).
+        void this.updateScreencast(tab);
+      }, metaEveryMs);
     await this.firstFrame(tab);
     await this.updateScreencast(tab);
   }
@@ -2140,7 +2263,10 @@ export class BrowserHub {
     tab.lastFrame = null;
     if (tab.resizeTimer !== null) clearTimeout(tab.resizeTimer);
     tab.resizeTimer = null;
+    if (tab.resizedTimer !== null) clearTimeout(tab.resizedTimer);
+    tab.resizedTimer = null;
     tab.failed.clear();
+    this.forgetRefresh(tab);
     if (cdp !== null && session !== null)
       void cdp.send("Network.disable", {}, session).catch(() => undefined);
     if (cdp === null || session === null || tab.screencast === null) return;
@@ -2244,7 +2370,8 @@ export class BrowserHub {
    * Standard's before any has. */
   private async firstFrame(tab: Tab): Promise<void> {
     const cdp = this.cdp;
-    if (cdp === null || tab.sessionId === null) return;
+    const session = tab.sessionId;
+    if (cdp === null || session === null || !tab.watched) return;
     const quality =
       screencastFor(tab.viewers)?.quality ?? pictureFrames.standard.quality;
     try {
@@ -2252,10 +2379,11 @@ export class BrowserHub {
         cdp.send(
           "Page.captureScreenshot",
           { format: "jpeg", quality },
-          tab.sessionId,
+          session,
         ),
-        cdp.send("Page.getLayoutMetrics", {}, tab.sessionId),
+        cdp.send("Page.getLayoutMetrics", {}, session),
       ]);
+      if (!tab.watched || this.cdp !== cdp || tab.sessionId !== session) return;
       const viewport = metrics.cssVisualViewport as
         | { clientWidth?: number; clientHeight?: number }
         | undefined;
@@ -2278,8 +2406,9 @@ export class BrowserHub {
   }
 
   /** (Re)starts the screencast that serves every viewer (`screencastFor`)
-   * whenever its size or its quality changes, once per change. */
-  private async updateScreencast(tab: Tab): Promise<void> {
+   * whenever its size or its quality changes, once per change, or `again` as
+   * it is (`refresh`). */
+  private async updateScreencast(tab: Tab, again = false): Promise<void> {
     const cdp = this.cdp;
     const session = tab.sessionId;
     if (cdp === null || session === null || !tab.watched) return;
@@ -2290,6 +2419,7 @@ export class BrowserHub {
     if (wanted === null) return;
     const before = tab.screencast;
     if (
+      !again &&
       before !== null &&
       before.width === wanted.width &&
       before.height === wanted.height &&
@@ -2330,6 +2460,17 @@ export class BrowserHub {
       bytes: encodeFrame({ ...header, seq: tab.seq }, jpeg),
     };
     for (const viewer of tab.viewers) this.offer(tab, viewer);
+  }
+
+  /** Whether a frame is, to the byte, the tab's newest one. */
+  private isNewest(tab: Tab, header: FrameHeader, jpeg: Uint8Array): boolean {
+    const newest = tab.lastFrame;
+    return (
+      newest !== null &&
+      Buffer.from(encodeFrame({ ...header, seq: newest.seq }, jpeg)).equals(
+        newest.bytes,
+      )
+    );
   }
 
   /** Sends a viewer the tab's newest frame when it does not have it yet and
@@ -2429,6 +2570,61 @@ export class BrowserHub {
       void cdp
         .send("Page.screencastFrameAck", { sessionId: ackSession }, session)
         .catch(() => undefined);
+    const { refresh } = tab;
+    refresh.since = now;
+    if (refresh.missed)
+      refresh.timer ??= setTimeout(
+        () => this.refresh(tab),
+        Math.max(
+          refresh.wait,
+          Math.min(2 * Math.max(0, ...refresh.pauses), quietMs.longest),
+          refresh.at + refreshEveryMs - now,
+        ),
+      );
+  }
+
+  /** The page as it is now: the same screencast, started again. */
+  private refresh(tab: Tab): void {
+    const { refresh } = tab;
+    this.forgetRefresh(tab);
+    if (!tab.watched) return;
+    refresh.at = Date.now();
+    refresh.phase = "asked";
+    void this.updateScreencast(tab, true);
+  }
+
+  /** No refresh waits any more: a frame came, or another screencast. */
+  private forgetRefresh(tab: Tab): void {
+    if (tab.refresh.timer !== null) clearTimeout(tab.refresh.timer);
+    tab.refresh.timer = null;
+    tab.refresh.missed = false;
+  }
+
+  /** A screencast frame came: whether it is a refresh's answer, and what it
+   * tells of the page's pace (`quietMs`). */
+  private refreshSeen(tab: Tab): boolean {
+    const { refresh } = tab;
+    this.forgetRefresh(tab);
+    refresh.missed = tab.owed >= chromeFull;
+    const now = Date.now();
+    const pause = now - refresh.since;
+    refresh.since = now;
+    if (refresh.phase === "asked") {
+      refresh.phase = "answered";
+      return true;
+    }
+    if (pause >= quietMs.longest) {
+      refresh.pauses = [];
+      refresh.wait = quietMs.shortest;
+    } else {
+      refresh.pauses.push(pause);
+      if (refresh.pauses.length > keptPauses) refresh.pauses.shift();
+      // It had not stopped: the refresh was not needed.
+      if (refresh.phase === "answered")
+        refresh.wait = Math.min(2 * refresh.wait, quietMs.longest);
+    }
+    refresh.phase = "over";
+    return false;
   }
 
   /** A new screencast, or none: Chrome forgets the acks it waited for. */
@@ -2437,6 +2633,7 @@ export class BrowserHub {
     tab.owed = 0;
     if (tab.ackTimer !== null) clearTimeout(tab.ackTimer);
     tab.ackTimer = null;
+    this.forgetRefresh(tab);
   }
 
   private pageEvent(tab: Tab, event: CdpEvent): void {
@@ -2450,20 +2647,25 @@ export class BrowserHub {
         tab.ackSession = Number(p.sessionId);
         tab.owed += 1;
         tab.live = true;
-        if (size !== null && tab.watched)
-          this.deliver(
-            tab,
-            {
-              width: size.width,
-              height: size.height,
-              deviceWidth: Number(metadata.deviceWidth),
-              deviceHeight: Number(metadata.deviceHeight),
-              offsetTop: Number(metadata.offsetTop ?? 0),
-              pageScaleFactor: Number(metadata.pageScaleFactor ?? 1),
-            },
-            jpeg,
-          );
+        const refreshed = this.refreshSeen(tab);
+        if (size !== null && tab.watched) {
+          const header = {
+            width: size.width,
+            height: size.height,
+            deviceWidth: Number(metadata.deviceWidth),
+            deviceHeight: Number(metadata.deviceHeight),
+            offsetTop: Number(metadata.offsetTop ?? 0),
+            pageScaleFactor: Number(metadata.pageScaleFactor ?? 1),
+          };
+          // A refresh that brought what the viewers have is not sent on.
+          if (!refreshed || !this.isNewest(tab, header, jpeg))
+            this.deliver(tab, header, jpeg);
+        }
         this.maybeAck(tab);
+        return;
+      }
+      case "Page.frameResized": {
+        this.resized(tab);
         return;
       }
       case "Network.loadingFailed": {
@@ -2757,7 +2959,7 @@ export class BrowserHub {
         for (const viewer of audience)
           viewer.send({
             t: "download-failed",
-            name: downloadName(begun.name, process.platform),
+            name: downloadName(begun.name),
           });
       return;
     }
@@ -2823,7 +3025,8 @@ export class BrowserHub {
     };
   }
 
-  /** F39 point 3: the window takes the last acting person's page area. */
+  /** F39 point 3: the window takes the last acting person's page area. Not
+   * the window of a tab the Chat controls: its panel sizes it. */
   private async resize(tab: Tab): Promise<void> {
     const cdp = this.cdp;
     const actor = tab.lastActor;
@@ -2856,8 +3059,9 @@ export class BrowserHub {
         this.seams.screen.height,
       );
       if (
-        Math.abs(width - bounds.width) <= 2 &&
-        Math.abs(height - bounds.height) <= 2
+        (Math.abs(width - bounds.width) <= 2 &&
+          Math.abs(height - bounds.height) <= 2) ||
+        this.controlled(tab)
       )
         return;
       await cdp.send("Browser.setWindowBounds", {
@@ -2867,6 +3071,21 @@ export class BrowserHub {
     } catch (error) {
       this.seams.log(`resize ${tab.targetId} failed: ${String(error)}`);
     }
+  }
+
+  /** The page has another size, whoever gave it: this hub's window, an agent,
+   * or the Chat that let the tab go. Chrome sometimes draws no frame after
+   * that, and a page at rest sends no other: a person would go on clicking in
+   * a picture of the old size, past what the page has there now. So once the
+   * size stays, the page is asked as it is, whether a frame came or not: one
+   * on the way may still show the size before. */
+  private resized(tab: Tab): void {
+    if (!tab.watched) return;
+    if (tab.resizedTimer !== null) clearTimeout(tab.resizedTimer);
+    tab.resizedTimer = setTimeout(() => {
+      tab.resizedTimer = null;
+      this.refresh(tab);
+    }, resizedMs);
   }
 
   // ---- Ids, holds and use (decision F57) -------------------------------------
@@ -2896,6 +3115,83 @@ export class BrowserHub {
         if (!found.some((other) => other.strip === hold.strip))
           found.push(hold);
     return found;
+  }
+
+  /** Those strips as the lists name them (`TabFacts.holders`). */
+  private holdersOf(...ids: readonly string[]): TabFacts["holders"] {
+    return this.holdsOf(...ids).map(({ strip, label }) => ({ strip, label }));
+  }
+
+  // ---- A tab the Chat controls (F39's addendum of 2026-12-29) ----------------
+
+  /** Whether the running Lazurio Chat (Beta) controls a tab: its holder file
+   * holds the page the Chat is attached to, and the server the file names
+   * runs and has taken it over. Of a Chat that does not run, or has not taken
+   * the tab over yet, it is the people's: this view is then their only way to
+   * it. A file that names no server, from a Chat before this, controls
+   * nothing. */
+  private chatControls(tab: Tab): boolean {
+    const runs = this.seams.serverRuns ?? serverRuns;
+    return this.holdsOf(tab.targetId).some(
+      ({ strip, server, free }) =>
+        strip === chatStrip &&
+        server !== undefined &&
+        free !== true &&
+        runs(server),
+    );
+  }
+
+  /** `chatControls` now, asked before everything that acts in a tab: from the
+   * holder files as last read and the process as it is. Its viewers are told
+   * when it changed since the hub last looked. */
+  private controlled(tab: Tab): boolean {
+    const control = this.chatControls(tab);
+    if (control === tab.control) return control;
+    tab.control = control;
+    if (control) this.dropActing(tab);
+    if (tab.viewers.size > 0)
+      this.seams.log(
+        control
+          ? `the Chat controls tab ${tab.id}: its viewers only watch it`
+          : `the Chat no longer controls tab ${tab.id}: its viewers may act in it`,
+      );
+    this.broadcast(tab, { t: "control", by: control ? "chat" : null });
+    // The page's open dialog again, now with its answers or without them: a
+    // page from before put it away with an answer that was refused.
+    if (tab.dialog !== null) this.broadcast(tab, tab.dialog);
+    this.followControl();
+    return control;
+  }
+
+  /** What its viewers had begun in a tab the Chat took over ends: nobody's
+   * size waits for its window, which takes one again with the first input
+   * after the Chat, and their open pickers and file choosers close. */
+  private dropActing(tab: Tab): void {
+    tab.lastActor = null;
+    this.pickers.disarm(tab);
+    this.pickersClosed(tab, this.pickers.closeOpen(tab.targetId));
+    for (const [token, chooser] of [...this.fileChoosers])
+      if (chooser.targetId === tab.targetId) {
+        this.fileChoosers.delete(token);
+        this.broadcast(tab, { t: "files-closed", token });
+      }
+  }
+
+  /** While someone watches a tab the Chat controls, looks every
+   * `controlEveryMs` whether it still does, so the page of a Chat that was
+   * killed lets its person in without their asking. */
+  private followControl(): void {
+    if (this.controlTimer !== null || this.stopped) return;
+    const watched = () =>
+      [...this.tabs.values()].filter(
+        (tab) => tab.control && tab.viewers.size > 0,
+      );
+    if (watched().length === 0) return;
+    this.controlTimer = setTimeout(() => {
+      this.controlTimer = null;
+      for (const tab of watched()) this.controlled(tab);
+      this.followControl();
+    }, this.seams.controlEveryMs ?? controlEveryMs);
   }
 
   /** The sessions whose agent works in a tab now: bound, daemon running. */
@@ -3169,6 +3465,7 @@ export class BrowserHub {
     const now = Date.now();
     for (const tab of [...this.tabs.values()]) {
       if (this.agentsOf(tab).length > 0) tab.agentAt = now;
+      this.controlled(tab);
       this.review(tab);
     }
     for (const sleeper of [...this.sleeping.values()]) {
@@ -3969,11 +4266,10 @@ export class BrowserHub {
       void this.ensureKeeper();
     }
     if (tab === undefined) return;
-    this.clearTimers(tab);
+    this.retireTab(tab);
     this.tabs.delete(targetId);
     if (this.byId.get(tab.id) === targetId) this.byId.delete(tab.id);
     this.publishTabs();
-    if (tab.sessionId !== null) this.bySession.delete(tab.sessionId);
     this.frames.removeTab(targetId);
     for (const [token, chooser] of this.fileChoosers)
       if (chooser.targetId === targetId) this.fileChoosers.delete(token);
@@ -3999,23 +4295,33 @@ export class BrowserHub {
     }
   }
 
-  private clearTimers(tab: Tab): void {
+  private retireTab(tab: Tab): void {
+    // A reply still on the way must not let watch set another timer or
+    // updateScreencast start the stream it stopped.
+    if (tab.sessionId !== null) this.bySession.delete(tab.sessionId);
+    tab.sessionId = null;
+    tab.watched = false;
+    tab.screencast = null;
     for (const timer of [
       tab.graceTimer,
       tab.resizeTimer,
+      tab.resizedTimer,
       tab.infoTimer,
       tab.selectionTimer,
       tab.pendingOpen?.timer ?? null,
       tab.ackTimer,
+      tab.refresh.timer,
     ])
       if (timer !== null) clearTimeout(timer);
     tab.graceTimer = null;
     tab.grace = null;
     tab.resizeTimer = null;
+    tab.resizedTimer = null;
     tab.infoTimer = null;
     tab.selectionTimer = null;
     tab.pendingOpen = null;
     tab.ackTimer = null;
+    tab.refresh.timer = null;
     if (tab.metaTimer !== null) clearInterval(tab.metaTimer);
     tab.metaTimer = null;
   }

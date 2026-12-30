@@ -58,6 +58,7 @@ import {
   type ClientMessage,
   decodeFrame,
   type FrameHeader,
+  onlyWatches,
   type Picture,
   type ServerMessage,
   type ViewSize,
@@ -70,7 +71,8 @@ import { type Words, words } from "./words";
 // person is a window into one remote tab. It opens a remote tab for `/`,
 // draws the tab's frames, sends the person's pointer, touch and keys
 // (input-map.ts), follows the tab in the bar, shows the tab's pop-ups over
-// the page, offers its new tabs and answers its dialogs and file choosers.
+// the page, offers its new tabs and answers its dialogs and file choosers. A
+// tab the Lazurio Chat controls it only shows, and says so.
 // The gateway admits the person; the script carries no credential and talks
 // only to its own origin (inside an app's frame it also tells that app where
 // the tab is, and asks it how the Environment is named).
@@ -238,6 +240,7 @@ const back = byId("back", HTMLButtonElement);
 const forward = byId("forward", HTMLButtonElement);
 const reload = byId("reload", HTMLButtonElement);
 const address = byId("address", HTMLInputElement);
+const watchingRow = byId("watching", HTMLDivElement);
 const notice = byId("notice", HTMLDivElement);
 const noticeText = byId("notice-text", HTMLSpanElement);
 const noticeOpen = byId("notice-open", HTMLButtonElement);
@@ -256,6 +259,8 @@ address.placeholder = say.address;
 address.setAttribute("aria-label", say.address);
 noticeOpen.textContent = say.open;
 banner.textContent = say.reconnecting;
+const watchingText = watchingRow.querySelector("span");
+if (watchingText !== null) watchingText.textContent = say.chatControls;
 
 type Info = Extract<ServerMessage, { t: "info" }>;
 type Dialog = Extract<ServerMessage, { t: "dialog" }>;
@@ -283,6 +288,9 @@ type ViewerOptions = Readonly<{
    * gave it. */
   resize: boolean;
   info: (info: Info) => void;
+  /** The tab is only shown here from now on, or is the person's again
+   * (`control`). */
+  watching: (watching: boolean) => void;
   /** The remote tab no longer exists. */
   closed: () => void;
   /** The remote viewport changed size (a pop-up's panel follows it). */
@@ -338,6 +346,8 @@ class Viewer {
   /** The Environment's browser reconnects (the hub said so): the view is
    * connected, but the tab is not loading anything meanwhile. */
   private browserReconnecting = false;
+  /** Lazurio Chat controls the tab (`control`): the view only shows it. */
+  private watching = false;
   private bitmap: ImageBitmap | null = null;
   private header: FrameHeader | null = null;
   /** The frames: the newest drawn while one decodes, each acknowledged once
@@ -401,6 +411,7 @@ class Viewer {
     parent.append(this.box);
     this.drop = new FileDrop({
       box: this.box,
+      takes: () => !this.watching,
       token: () => this.uploadToken,
       point: (event) => this.at(event, true),
       post: (token, form) => postFiles(this.id, token, form),
@@ -436,10 +447,12 @@ class Viewer {
   }
 
   /** Sends when connected; input while the socket is down is dropped (the
-   * remote page moves on, F39 failure modes). */
+   * remote page moves on, F39 failure modes), and so is everything that acts
+   * in a tab the view only shows. */
   send(message: ClientMessage): boolean {
     const socket = this.socket;
     if (socket === null || socket.readyState !== WebSocket.OPEN) return false;
+    if (this.watching && !onlyWatches(message)) return false;
     socket.send(JSON.stringify(message));
     return true;
   }
@@ -462,6 +475,9 @@ class Viewer {
     );
     socket.binaryType = "arraybuffer";
     this.socket = socket;
+    // Who controls the tab is the service's first word on every socket; any
+    // other word first says nobody does.
+    let first = true;
     socket.addEventListener("open", () => {
       if (this.socket !== socket) return;
       const size = this.size();
@@ -479,8 +495,10 @@ class Viewer {
     socket.addEventListener("message", (event: MessageEvent) => {
       if (this.socket !== socket) return;
       this.retryMs = firstRetryMs;
-      if (typeof event.data === "string") this.message(event.data);
-      else if (event.data instanceof ArrayBuffer) {
+      if (typeof event.data === "string") {
+        this.message(event.data, first);
+        first = false;
+      } else if (event.data instanceof ArrayBuffer) {
         const frame = decodeFrame(event.data);
         if (frame !== null) this.frames.push(frame);
       }
@@ -500,10 +518,14 @@ class Viewer {
     });
   }
 
-  private message(data: string): void {
+  private message(data: string, first: boolean): void {
     const message = serverMessage(data);
     if (message === null) return;
+    if (first && message.t !== "control") this.watch(false);
     switch (message.t) {
+      case "control":
+        this.watch(message.by !== null);
+        return;
       case "info":
         this.options.info(message);
         return;
@@ -569,6 +591,18 @@ class Viewer {
         this.options.closed();
         return;
     }
+  }
+
+  /** Only shows the tab from now on, or lets the person work in it again
+   * (F39's addendum of 2026-12-29). While it only shows it, the keys' field
+   * is off: the person's keys stay their own browser's and a tap opens no
+   * keyboard. The service refuses the rest too; an open dialog of the page
+   * it sends again after each change. */
+  private watch(watching: boolean): void {
+    if (watching === this.watching) return;
+    this.watching = watching;
+    this.keys.disabled = watching;
+    this.options.watching(watching);
   }
 
   private showStatus(): void {
@@ -1040,7 +1074,8 @@ class Viewer {
     dialog.showModal();
   }
 
-  /** A JavaScript dialog of the remote page, answered here (F39 point 7). */
+  /** A JavaScript dialog of the remote page, answered here (F39 point 7);
+   * in a tab the view only shows, only its words, over the page. */
   private showDialog(message: Dialog): void {
     this.closeDialog();
     const dialog = element("dialog", "modal");
@@ -1061,6 +1096,14 @@ class Viewer {
       );
     // The page's words as text, never as markup.
     else dialog.append(element("p", "message", message.message));
+    if (this.watching) {
+      dialog.append(element("p", "waiting", say.chatAnswers));
+      this.dialog = dialog;
+      this.box.append(dialog);
+      // Not `show()`, which would take the focus from where the person is.
+      dialog.open = true;
+      return;
+    }
     if (message.kind === "prompt") {
       const input = element("input", "field");
       input.type = "text";
@@ -1259,9 +1302,12 @@ class Viewer {
 // ---- The page's own tab --------------------------------------------------
 
 let main: Viewer | null = null;
-/** The remote tab's address as last reported, and whether it loads. */
+/** The remote tab's address as last reported, whether it loads, where its
+ * history goes, and whether the view only shows it (`control`). */
 let current = "";
 let loading = false;
+let canGo = { back: false, forward: false };
+let watching = false;
 /** The address bar: just focused (its text selected), typed in since, just
  * submitted. Until the person types, the tab's address replaces its text,
  * as in a browser's own bar. */
@@ -1285,8 +1331,8 @@ function showInfo(info: Info): void {
     address.value = shown(info.url);
     if (document.activeElement === address) address.select();
   }
-  back.disabled = !info.canGoBack;
-  forward.disabled = !info.canGoForward;
+  canGo = { back: info.canGoBack, forward: info.canGoForward };
+  showTools();
   loading = info.loading;
   reload.dataset.state = loading ? "stop" : "reload";
   label(reload, loading ? say.stop : say.reload);
@@ -1299,6 +1345,27 @@ function showInfo(info: Info): void {
   // page's own address says.
   const view = ownTabView(location.origin, main?.id ?? null, location.pathname);
   if (view !== null) tell(viewInfoMessage(view, info.url, info.title));
+}
+
+/** The bar's controls of the tab: none while the view only shows it, whose
+ * address can still be read and copied. */
+function showTools(): void {
+  back.disabled = watching || !canGo.back;
+  forward.disabled = watching || !canGo.forward;
+  reload.disabled = watching;
+  address.readOnly = watching;
+}
+
+/** The page's own tab is only shown here from now on, or the person's again
+ * (F39's addendum of 2026-12-29): the row under the bar says why nothing in
+ * the page answers them. What they were writing into the bar is given up. */
+function showWatching(now: boolean): void {
+  watching = now;
+  watchingRow.hidden = !now;
+  showTools();
+  if (!now) return;
+  edited = false;
+  address.value = shown(current);
 }
 
 function navigate(action: "back" | "forward" | "reload" | "stop"): void {
@@ -1632,8 +1699,16 @@ function openPopup(opened: string, url: string): void {
   if (cross !== null) close.append(cross.cloneNode(true));
   const head = element("div", "popup-head");
   head.append(title, close);
+  // Said in the pop-up too, whose tab may be controlled when the page's own
+  // is not.
+  const note = watchingRow.cloneNode(true) as HTMLDivElement;
+  note.removeAttribute("id");
+  note.hidden = true;
+  const said = element("div");
+  said.setAttribute("role", "status");
+  said.append(note);
   const body = element("div", "popup-body");
-  panel.append(head, body);
+  panel.append(head, said, body);
   popupLayer.append(panel);
   // The pop-up's own size, as its opener chose it; smaller only where the
   // page area is.
@@ -1643,7 +1718,8 @@ function openPopup(opened: string, url: string): void {
     const scale = Math.min(
       1,
       (room.width - 32) / wanted.width,
-      (room.height - 32 - head.offsetHeight) / wanted.height,
+      (room.height - 32 - head.offsetHeight - said.offsetHeight) /
+        wanted.height,
     );
     body.style.width = `${Math.max(1, Math.floor(wanted.width * scale))}px`;
     body.style.height = `${Math.max(1, Math.floor(wanted.height * scale))}px`;
@@ -1653,6 +1729,12 @@ function openPopup(opened: string, url: string): void {
     info: (info) => {
       title.textContent = hostOf(info.url);
       panel.setAttribute("aria-label", title.textContent);
+    },
+    watching: (now) => {
+      close.disabled = now;
+      note.hidden = !now;
+      panel.classList.toggle("watched", now);
+      fit();
     },
     closed: () => closePopup(id),
     viewport: (width, height) => {
@@ -1690,6 +1772,7 @@ function showEnd(text: string, action: string, act: () => void): HTMLElement {
 
 function tabClosed(): void {
   closeMenu(false);
+  showWatching(false);
   for (const control of [back, forward, reload, address, alone])
     control.disabled = true;
   showEnd(say.closed, say.openNewTab, () => location.assign("/"));
@@ -1731,6 +1814,7 @@ function open(id: string, fresh: boolean): void {
   main = new Viewer(id, area, {
     resize: true,
     info: showInfo,
+    watching: showWatching,
     closed: tabClosed,
   });
   area.append(popupLayer);

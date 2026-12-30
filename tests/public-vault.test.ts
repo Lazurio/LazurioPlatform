@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -47,7 +46,7 @@ import type { ToolRunner } from "../src/tools/status";
 import type { VaultUnsupportedReason } from "../src/vault/context";
 import type { VaultHost } from "../src/vault/flow";
 import { processVaultHost } from "../src/vault/host";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 import { ownContext } from "./fixtures/fake-vault";
 import { binding } from "./fixtures/machine-bindings";
 import services from "./fixtures/machine-context-services.json";
@@ -71,7 +70,6 @@ import {
 // Folder recorded as Work and as Team, without and with `vault`, and on four
 // controls that are not public. Example names only.
 
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
 const signedOut: ToolRunner = async () => ({
   exitCode: 1,
@@ -408,7 +406,7 @@ async function servedTry(preset: PresetName, withVault: boolean) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
     undefined,
     undefined,
     undefined,
@@ -474,7 +472,7 @@ const trezorApi: readonly (readonly ["GET" | "POST", string])[] = [
 ];
 
 for (const entry of tryCases)
-  test.skipIf(!posix || uid === 0)(
+  test.skipIf(uid === 0)(
     `hosted, ${entry.name}: Trezor ${entry.withVault ? "is there, its vault a Team one, its guide vault-agents" : "stays withheld: absent from the column, 404 as page and API"}`,
     async () => {
       const app = await servedTry(entry.preset, entry.withVault);
@@ -655,7 +653,7 @@ const controlVaults = [
 ] as const;
 
 for (const control of controlVaults)
-  test.skipIf(!posix || uid === 0)(
+  test.skipIf(uid === 0)(
     `control, ${control.name}: its vault is its preset's kind and listed as before`,
     async () => {
       const { parent, vaultHost } = await machineOf(
@@ -690,22 +688,7 @@ for (const control of controlVaults)
 // client (src/browser/people/cdp.ts); skipped where no Chrome is installed.
 // `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 
 /** How long the gateway's path holds `GET /api/entry` when it is slow:
  * longer than the page's one second and the stylesheet's two. */
@@ -765,7 +748,7 @@ async function servedWithoutBoot(
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
     undefined,
     undefined,
     undefined,
@@ -840,7 +823,7 @@ async function headlessChrome(executable: string) {
       "--disable-gpu",
       // The runners' Linux user namespaces refuse Chrome's own sandbox;
       // only this test's loopback pages are opened.
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
@@ -956,7 +939,7 @@ async function until(
   }
 }
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "without its boot document, try-01 without a vault keeps Trezor hidden while its entry is slow and when it fails; the same Environment not public shows it once its entry arrives",
   async () => {
     if (chrome === null) return;
@@ -1053,7 +1036,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
   90_000,
 );
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "without its boot document and without its script, try-01 without a vault shows no Trezor when the page reveals itself: its bundle missing, or JavaScript off",
   async () => {
     if (chrome === null) return;
@@ -1128,7 +1111,7 @@ test.skipIf(chrome === null || !posix || uid === 0)(
   90_000,
 );
 
-test.skipIf(!posix || uid === 0)(
+test.skipIf(uid === 0)(
   "a page served without its boot document has Trezor hidden as written, public or not, until its script decides",
   async () => {
     for (const input of [

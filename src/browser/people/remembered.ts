@@ -1,6 +1,6 @@
 import { isAbsolute, join } from "node:path";
-import type { TabOpener } from "../contract/platform";
-import { browserBounds, isStrip, targetIdOf } from "../contract/pure";
+import { openerOf, type TabOpener } from "../contract/platform";
+import { browserBounds, targetIdOf } from "../contract/pure";
 import { sleepableAddress } from "./sleep";
 
 /** Remembered tabs of the Environment browser (decision F57's addendum of
@@ -104,30 +104,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const time = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
-
-function openerOf(value: unknown): TabOpener {
-  const unknown = { kind: "unknown" } as const;
-  if (!isRecord(value)) return unknown;
-  switch (value.kind) {
-    case "view":
-      return { kind: "view" };
-    case "new-tab":
-      return {
-        kind: "new-tab",
-        strip: isStrip(value.strip) ? value.strip : null,
-      };
-    case "page": {
-      const id = targetIdOf(value.openerId);
-      return id === null ? unknown : { kind: "page", openerId: id };
-    }
-    case "agent":
-      return isStrip(value.session)
-        ? { kind: "agent", session: value.session }
-        : unknown;
-    default:
-      return unknown;
-  }
-}
 
 /** A record the hub may keep and read back, normalized; null for one it
  * may not. The hub checks a tab with it before it remembers it, so it never

@@ -263,7 +263,6 @@ async function servicesFolder() {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   // The services Environment's Organization, bound to the handover's owner
   // by its own slug, with one productionspace repository of its own, and a
@@ -365,7 +364,6 @@ test("the owner is the one Organization settings and Composio name (`selectOwner
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   for (const slug of ["first", "second"])
     await writeOrganization(folder, slug, {
@@ -393,7 +391,6 @@ async function emptyServicesFolder(withOrganizations = true) {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   });
   if (!withOrganizations)
     await rm(join(folder, "organizations"), { recursive: true, force: true });
@@ -581,137 +578,127 @@ test("Apps of Služby serveru whose Organization is not installed: the Organizat
   ).toEqual({ kind: "missing" });
 });
 
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
-
-posixTest(
-  "the Launchpad's catalog and `lazurio organization list --json` answer the same services; the page is served under a service's link",
-  async () => {
-    const folder = await servicesFolder();
-    const home = join(dirname(folder), "home");
-    await mkdir(home);
-    const app = await startLaunchpad(folder, undefined, undefined, undefined, {
-      serverServices: async () => served,
+test("the Launchpad's catalog and `lazurio organization list --json` answer the same services; the page is served under a service's link", async () => {
+  const folder = await servicesFolder();
+  const home = join(dirname(folder), "home");
+  await mkdir(home);
+  const app = await startLaunchpad(folder, undefined, undefined, undefined, {
+    serverServices: async () => served,
+  });
+  const session = new URL(app.url);
+  try {
+    const answer = await fetch(new URL("/api/catalog", session), {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: session.origin,
+        Authorization: `Bearer ${session.hash.slice(1)}`,
+      },
+      body: "{}",
     });
-    const session = new URL(app.url);
-    try {
-      const answer = await fetch(new URL("/api/catalog", session), {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Origin: session.origin,
-          Authorization: `Bearer ${session.hash.slice(1)}`,
-        },
-        body: "{}",
-      });
-      expect(answer.status).toBe(200);
-      const value = await answer.json();
-      const cli = await runCatalogCommand(
-        ["organization", "list", "--folder", folder, "--json"],
-        {
-          identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
-          platform: process.platform,
-          env: { HOME: home },
-          executable: join(home, "lazurio"),
-          hostedFolder: async () => undefined,
-        },
-        (path) => readFolderCatalog(path, undefined, async () => served),
-      );
-      expect(value).toEqual(JSON.parse(cli.text));
-      expect(
-        repositoriesOf(value as Catalog, "Example")?.map((entry) => entry.slug),
-      ).toEqual(["firmware", "Reports"]);
-      // A service's link and a service repository's page are pages of the
-      // Launchpad: the same document as its home, without the credential.
-      const home_ = await (await fetch(new URL("/", session.origin))).text();
-      for (const path of [
-        servicePath("reports"),
-        "/o/Example/productionspace/Reports",
-      ]) {
-        const page = await fetch(new URL(path, session.origin));
-        expect([path, page.status]).toEqual([path, 200]);
-        expect(await page.text()).toBe(home_);
-      }
-    } finally {
-      expect((await app.close()).kind).toBe("closed");
+    expect(answer.status).toBe(200);
+    const value = await answer.json();
+    const cli = await runCatalogCommand(
+      ["organization", "list", "--folder", folder, "--json"],
+      {
+        identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
+        platform: process.platform,
+        env: { HOME: home },
+        executable: join(home, "lazurio"),
+        hostedFolder: async () => undefined,
+      },
+      (path) => readFolderCatalog(path, undefined, async () => served),
+    );
+    expect(value).toEqual(JSON.parse(cli.text));
+    expect(
+      repositoriesOf(value as Catalog, "Example")?.map((entry) => entry.slug),
+    ).toEqual(["firmware", "Reports"]);
+    // A service's link and a service repository's page are pages of the
+    // Launchpad: the same document as its home, without the credential.
+    const home_ = await (await fetch(new URL("/", session.origin))).text();
+    for (const path of [
+      servicePath("reports"),
+      "/o/Example/productionspace/Reports",
+    ]) {
+      const page = await fetch(new URL(path, session.origin));
+      expect([path, page.status]).toEqual([path, 200]);
+      expect(await page.text()).toBe(home_);
     }
-  },
-  30_000,
-);
+  } finally {
+    expect((await app.close()).kind).toBe("closed");
+  }
+}, 30_000);
 
-posixTest(
-  "a Launchpad whose Folder holds no Organization answers Služby serveru's services group as `lazurio organization list --json` does, and nothing that acts on an installed Organization reaches it",
-  async () => {
-    const folder = await emptyServicesFolder();
-    const home = join(dirname(folder), "home");
-    await mkdir(home);
-    const app = await startLaunchpad(folder, undefined, undefined, undefined, {
-      serverServices: async () => served,
+test("a Launchpad whose Folder holds no Organization answers Služby serveru's services group as `lazurio organization list --json` does, and nothing that acts on an installed Organization reaches it", async () => {
+  const folder = await emptyServicesFolder();
+  const home = join(dirname(folder), "home");
+  await mkdir(home);
+  const app = await startLaunchpad(folder, undefined, undefined, undefined, {
+    serverServices: async () => served,
+  });
+  const session = new URL(app.url);
+  const headers = {
+    Origin: session.origin,
+    Authorization: `Bearer ${session.hash.slice(1)}`,
+  };
+  try {
+    const answer = await fetch(new URL("/api/catalog", session), {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: "{}",
     });
-    const session = new URL(app.url);
-    const headers = {
-      Origin: session.origin,
-      Authorization: `Bearer ${session.hash.slice(1)}`,
-    };
-    try {
-      const answer = await fetch(new URL("/api/catalog", session), {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...headers },
-        body: "{}",
-      });
-      expect(answer.status).toBe(200);
-      const value = (await answer.json()) as Catalog;
-      const cli = await runCatalogCommand(
-        ["organization", "list", "--folder", folder, "--json"],
-        {
-          identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
-          platform: process.platform,
-          env: { HOME: home },
-          executable: join(home, "lazurio"),
-          hostedFolder: async () => undefined,
-        },
-        (path) => readFolderCatalog(path, undefined, async () => served),
-      );
-      expect(value).toEqual(JSON.parse(cli.text));
-      expect(value.organizations).toEqual([]);
-      expect(value.serverServices?.organization).toBe("Example");
-      // The human table lists the installed Organizations only.
-      const table = await runCatalogCommand(
-        ["organization", "list", "--folder", folder],
-        {
-          identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
-          platform: process.platform,
-          env: { HOME: home },
-          executable: join(home, "lazurio"),
-          hostedFolder: async () => undefined,
-        },
-        (path) => readFolderCatalog(path, undefined, async () => served),
-      );
-      expect(table.text).toBe(
-        "No Organizations in this Folder's organizations/.",
-      );
-      // The Owner question reads the installed Organizations only: none.
-      expect(
-        await (
-          await fetch(new URL("/api/organizations/Example/owner", session), {
-            headers,
-          })
-        ).json(),
-      ).toEqual({ kind: "organization-owner", owner: false, member: false });
-      // Module start reads the Folder's own Organizations: none is Example.
-      expect(
-        await (
-          await fetch(
-            new URL("/api/modules/Example/mission-control/status", session),
-            { headers },
-          )
-        ).json(),
-      ).toMatchObject({ kind: "blocked", reason: "organization-unknown" });
-    } finally {
-      expect((await app.close()).kind).toBe("closed");
-    }
-  },
-  30_000,
-);
+    expect(answer.status).toBe(200);
+    const value = (await answer.json()) as Catalog;
+    const cli = await runCatalogCommand(
+      ["organization", "list", "--folder", folder, "--json"],
+      {
+        identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
+        platform: process.platform,
+        env: { HOME: home },
+        executable: join(home, "lazurio"),
+        hostedFolder: async () => undefined,
+      },
+      (path) => readFolderCatalog(path, undefined, async () => served),
+    );
+    expect(value).toEqual(JSON.parse(cli.text));
+    expect(value.organizations).toEqual([]);
+    expect(value.serverServices?.organization).toBe("Example");
+    // The human table lists the installed Organizations only.
+    const table = await runCatalogCommand(
+      ["organization", "list", "--folder", folder],
+      {
+        identity: { version: "1.0.0", commit: "0".repeat(40), target: "x" },
+        platform: process.platform,
+        env: { HOME: home },
+        executable: join(home, "lazurio"),
+        hostedFolder: async () => undefined,
+      },
+      (path) => readFolderCatalog(path, undefined, async () => served),
+    );
+    expect(table.text).toBe(
+      "No Organizations in this Folder's organizations/.",
+    );
+    // The Owner question reads the installed Organizations only: none.
+    expect(
+      await (
+        await fetch(new URL("/api/organizations/Example/owner", session), {
+          headers,
+        })
+      ).json(),
+    ).toEqual({ kind: "organization-owner", owner: false, member: false });
+    // Module start reads the Folder's own Organizations: none is Example.
+    expect(
+      await (
+        await fetch(
+          new URL("/api/modules/Example/mission-control/status", session),
+          { headers },
+        )
+      ).json(),
+    ).toMatchObject({ kind: "blocked", reason: "organization-unknown" });
+  } finally {
+    expect((await app.close()).kind).toBe("closed");
+  }
+}, 30_000);
 
 // ---- What the page shows ------------------------------------------------------
 

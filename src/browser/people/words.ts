@@ -52,6 +52,9 @@ export const en = {
     "This address is on the view of an Environment browser but links to no tab, so it does not open here.",
   addressRefusedScheme:
     "The Environment browser opens only http and https addresses here.",
+  chatControls:
+    "Lazurio Chat controls this page; this view only shows it. To click or type in it, use the Chat.",
+  chatAnswers: "Waiting for an answer in Lazurio Chat.",
   handOff: "This page opens only in your own browser.",
   openInYourBrowser: "Open in your browser",
   downloaded: "Downloaded to the Environment",
@@ -115,6 +118,9 @@ export const cs: Words = {
     "Tato adresa patří pohledu prohlížeče Prostředí, ale neodkazuje na žádnou záložku, takže se tu neotevře.",
   addressRefusedScheme:
     "Prohlížeč Prostředí tu otevírá jen adresy http a https.",
+  chatControls:
+    "Stránku ovládá Lazurio Chat, tady se jen zobrazuje. Klikat a psát v ní můžete v Chatu.",
+  chatAnswers: "Čeká na odpověď v Lazurio Chatu.",
   handOff: "Tato stránka se otevře jen ve vašem prohlížeči.",
   openInYourBrowser: "Otevřít ve vašem prohlížeči",
   downloaded: "Staženo do Prostředí",

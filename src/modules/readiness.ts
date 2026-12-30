@@ -9,6 +9,7 @@ import {
 import {
   committedTree,
   declaration,
+  declarationText,
   sourceReader,
   type TreeEntry,
 } from "./readiness-git";
@@ -39,6 +40,9 @@ export type Finding = Readonly<{
   id: string;
   level: FindingLevel;
   message: string;
+  /** With `source-incomplete`: every place the check could not read or
+   * decide. The message names the first five. */
+  places?: readonly string[];
 }>;
 
 /** What the application host must support before this Module can run there.
@@ -59,6 +63,12 @@ export type PortabilityNote = Readonly<{
   detail: string;
 }>;
 
+/** The Bun the app pins is not the one it runs on in this Environment (root
+ * decision 0267). Not a defect: it lowers no verdict. The pin names the Bun
+ * its production version is built and run with, so what was tried here was
+ * not that one. */
+export type BunWarning = Readonly<{ id: "bun-differs"; detail: string }>;
+
 export type Readiness = Readonly<{
   schema_version: "lazurio.module-readiness.v1";
   module: string | null;
@@ -68,6 +78,8 @@ export type Readiness = Readonly<{
   findings: readonly Finding[];
   hostConditions: readonly HostCondition[];
   portability: readonly PortabilityNote[];
+  /** Only where an Environment's own Bun is there to compare with. */
+  warnings: readonly BunWarning[];
 }>;
 
 /** Everything the assessment needs, read once from the checkout. */
@@ -156,8 +168,20 @@ export function generationOf(input: ReadinessInput): Generation {
 export function assessReadiness(input: ReadinessInput): Readiness {
   const findings: Finding[] = [];
   const hostConditions: HostCondition[] = [];
-  const add = (id: string, level: FindingLevel, message: string) =>
-    findings.push(Object.freeze({ id, level, message }));
+  const add = (
+    id: string,
+    level: FindingLevel,
+    message: string,
+    places?: readonly string[],
+  ) =>
+    findings.push(
+      Object.freeze({
+        id,
+        level,
+        message,
+        ...(places ? { places: Object.freeze(places) } : {}),
+      }),
+    );
   let moduleId: string | null = null;
   let company: string | null = null;
   let ports: readonly number[] = [];
@@ -426,7 +450,8 @@ export function assessReadiness(input: ReadinessInput): Readiness {
     add(
       "source-incomplete",
       level,
-      `Cannot verify ${names}. Check ${files}${unread.length > 5 ? ", …" : ""}.`,
+      `Cannot verify ${names}. Check ${files}${unread.length > 5 ? `, … (${unread.length} places, all of them under places in the --json output)` : ""}.`,
+      unread,
     );
   }
   return finish(
@@ -557,7 +582,28 @@ function finish(
     findings: Object.freeze(findings),
     hostConditions: Object.freeze(hostConditions),
     portability: Object.freeze(portability),
+    warnings: Object.freeze([]),
   });
+}
+
+/** What to say when the app pins another Bun than the Environment's. */
+export function bunWarnings(
+  input: ReadinessInput,
+  environmentBun: string | null,
+): readonly BunWarning[] {
+  const pin = input.app?.pkg?.packageManager;
+  const pinned =
+    typeof pin === "string"
+      ? /^bun@(\d+\.\d+\.\d+)$/.exec(pin)?.[1]
+      : undefined;
+  if (pinned === undefined || environmentBun === null) return [];
+  if (pinned === environmentBun) return [];
+  return [
+    Object.freeze({
+      id: "bun-differs",
+      detail: `package.json pins bun@${pinned}, which the production version runs on, while this Environment runs the app on ${environmentBun}. Set packageManager to "bun@${environmentBun}" (and @types/bun to ${environmentBun}), run bun install and commit both files.`,
+    }),
+  ];
 }
 
 // --- Reading the checkout -------------------------------------------------
@@ -661,6 +707,69 @@ function resolveImport(
     : "unknown";
 }
 
+/** Resolve what an Astro page imports by a name that the `paths` of the app's
+ * own `tsconfig.json` define, as Astro does. Only the committed JSON is read:
+ * no `extends`, no bundler configuration. Patterns that lead to different
+ * files, or list fallbacks, stay unresolved, so no precedence is assumed. */
+async function pathAliases(
+  directory: string,
+  tree: readonly TreeEntry[],
+  prefix: string,
+) {
+  const path = `${prefix}tsconfig.json`;
+  let options: { baseUrl?: unknown; paths?: unknown } | undefined;
+  try {
+    const text = await declarationText(directory, tree, path);
+    const { parseConfigFileTextToJson } = (await import("typescript")).default;
+    const { config, error } = parseConfigFileTextToJson(path, text);
+    if (!error) options = config?.compilerOptions;
+  } catch {
+    // Without a readable file the import stays unresolved.
+  }
+  const base = options?.baseUrl ?? ".";
+  const patterns = Object.entries(options?.paths ?? {});
+  return (
+    specifier: string,
+    files: ReadonlySet<string>,
+    irregular: ReadonlySet<string>,
+  ) => {
+    const found = new Set<string | null>();
+    for (const [pattern, targets] of patterns) {
+      const [head = "", tail] = pattern.split("*");
+      if (
+        tail === undefined
+          ? specifier !== pattern
+          : specifier.length < head.length + tail.length ||
+            !specifier.startsWith(head) ||
+            !specifier.endsWith(tail)
+      )
+        continue;
+      const rest = specifier.slice(
+        head.length,
+        specifier.length - (tail?.length ?? 0),
+      );
+      const target =
+        Array.isArray(targets) && targets.length === 1 && targets[0];
+      if (
+        typeof target !== "string" ||
+        typeof base !== "string" ||
+        [base, target].some((part) => /^(?:[\\/]|[a-z]:)/i.test(part))
+      )
+        return "unknown";
+      found.add(
+        resolveImport(
+          path,
+          `./${base}/${target.replace("*", () => rest)}`,
+          files,
+          irregular,
+        ),
+      );
+    }
+    const [target] = found;
+    return found.size === 1 && target !== undefined ? target : "unknown";
+  };
+}
+
 /** Read runtime roots and each wave of imports before spending the rest
  * of the same budget on optional evidence such as contract tests. */
 async function readSources(
@@ -668,7 +777,9 @@ async function readSources(
   tree: readonly TreeEntry[],
   prefix: string,
 ) {
-  const { inspectSyntax, sourceLine } = await import("./readiness-syntax");
+  const { inspectSyntax, isRegExp, sourceLine } = await import(
+    "./readiness-syntax"
+  );
   const { catalogReader } = await import("./readiness-catalog");
   const catalogs = catalogReader();
   const pageCode = new Map<string, string>();
@@ -708,7 +819,46 @@ async function readSources(
       unknown.add(`${path} (not a regular Git file)`);
   }
   const locations = new Map<string, string>();
+  type Scan = ReturnType<typeof inspectSyntax>;
+  const scans: { path: string; scan: Scan }[] = [];
+  const scripts: {
+    path: string;
+    name: string;
+    line: number;
+    frontmatter: Scan | undefined;
+  }[] = [];
+  const named: { path: string; specifier: string; line: number; scan: Scan }[] =
+    [];
+  let aliasTarget: Awaited<ReturnType<typeof pathAliases>> | undefined;
   let queue = [...runtime];
+  type ConstantValue = Parameters<typeof isRegExp>[0];
+  async function readScript(value: ConstantValue, source: Scan) {
+    const { constantScript } = await import("./readiness-page");
+    const script = constantScript(value, source.isGlobal);
+    if (!script) return false;
+    const path = source.file.fileName;
+    const line = sourceLine(source.file, value.getStart());
+    const scan = inspectSyntax(path, script.code, ENVIRONMENT_MARKERS, line);
+    for (const [kind, line] of scan.dependencies)
+      if (!locations.has(kind)) locations.set(kind, `${path}:${line}`);
+    for (const reason of scan.unknown) unknown.add(`${path} (${reason})`);
+    for (const [site] of scan.importSites.values())
+      if (site)
+        unknown.add(
+          `${path} (unresolved inline import at line ${sourceLine(scan.file, site.getStart())})`,
+        );
+    catalogs.add(`${path}\0${value.pos}`, scan);
+    return script.complete(scan.file);
+  }
+  function reach(path: string, target: string, scan?: Scan, specifier = "") {
+    const local = edges.get(path) ?? [];
+    local.push(target);
+    edges.set(path, local);
+    if (scan) catalogs.connect(target, scan, specifier);
+    if (runtime.has(target)) return;
+    runtime.add(target);
+    queue.push(target);
+  }
   while (queue.length || pages.length) {
     if (!queue.length) {
       for (const page of pages) {
@@ -727,7 +877,6 @@ async function readSources(
         unknown.add(`${path} (${reader.skipped.get(path)})`);
         continue;
       }
-      const local: string[] = [];
       if (path.endsWith(".astro")) pageInputs.add(path);
       function follow(
         imports: Iterable<string>,
@@ -750,8 +899,9 @@ async function readSources(
           }
           if (!/^\.{1,2}(?:\/|$)/.test(specifier)) {
             const alias = /^[@~#]\//.test(specifier);
-            if (kind === "processed" || (kind === "frontmatter" && alias))
-              unknown.add(`${path} (unresolved page import at line ${line})`);
+            const page =
+              kind === "processed" || (kind === "frontmatter" && alias);
+            if (page && scan) named.push({ path, specifier, line, scan });
             else if (alias) aliases.set(path, line);
             continue;
           }
@@ -764,14 +914,7 @@ async function readSources(
             unknown.add(
               `${path} → ${specifier.split(/[?#]/, 1)[0]} (unresolved or outside the Module)`,
             );
-          else if (target !== null) {
-            local.push(target);
-            edges.set(path, local);
-            if (scan) catalogs.connect(target, scan, specifier);
-            if (runtime.has(target)) continue;
-            runtime.add(target);
-            queue.push(target);
-          }
+          else if (target !== null) reach(path, target, scan, specifier);
         }
       }
       if (path.endsWith(".py")) {
@@ -788,7 +931,13 @@ async function readSources(
             )
           : [{ code: text, line: 1, kind: "source" }];
         if (page) pageCode.set(path, blocks.map((b) => b.code).join("\n"));
+        let frontmatter: Scan | undefined;
         for (const [index, block] of blocks.entries()) {
+          if (block.kind === "constant") {
+            const { code: name, line } = block;
+            scripts.push({ path, name, line, frontmatter });
+            continue;
+          }
           if (block.kind === "src") {
             follow([block.code], undefined, block.kind, block.line);
             continue;
@@ -799,6 +948,8 @@ async function readSources(
             ENVIRONMENT_MARKERS,
             block.line,
           );
+          if (block.kind === "frontmatter") frontmatter = scan;
+          scans.push({ path, scan });
           for (const [kind, line] of scan.dependencies)
             if (!locations.has(kind)) locations.set(kind, `${path}:${line}`);
           for (const reason of scan.unknown) unknown.add(`${path} (${reason})`);
@@ -810,6 +961,34 @@ async function readSources(
         unknown.add(`${path} (cannot parse source)`);
       }
     }
+    if (queue.length || pages.length || !named.length) continue;
+    aliasTarget ??= await pathAliases(directory, tree, prefix);
+    for (const { path, specifier, line, scan } of named.splice(0)) {
+      const target = aliasTarget(specifier, paths, irregular);
+      if (target === "unknown" || target === "ambiguous")
+        unknown.add(`${path} (unresolved page import at line ${line})`);
+      else if (target !== null) reach(path, target, scan, specifier);
+    }
+  }
+  // Every file is read now, so an imported constant can be looked up.
+  for (const { path, scan } of scans)
+    for (const { name, reason } of scan.importedPatterns) {
+      const found = catalogs.importedConstant(name);
+      if (!found || !isRegExp(found.value, found.scan.isGlobal))
+        unknown.add(`${path} (${reason})`);
+    }
+  // A script kept in a constant is inspected once, where it is written, like
+  // the body of any other inline script.
+  const read = new Map<ConstantValue, boolean>();
+  for (const { path, name, line, frontmatter } of scripts) {
+    const found = frontmatter && catalogs.pageConstant(frontmatter, name);
+    if (found && !read.has(found.value))
+      read.set(
+        found.value,
+        await readScript(found.value, found.scan).catch(() => false),
+      );
+    if (!found || !read.get(found.value))
+      unknown.add(`${path} (cannot determine page script at line ${line})`);
   }
   if (aliases.size) {
     for (const path of pageInputs) {

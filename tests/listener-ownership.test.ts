@@ -1,11 +1,8 @@
 import { expect, test } from "bun:test";
 import { createConnection } from "node:net";
-import { fileURLToPath } from "node:url";
-import { probeListenerHealth } from "../src/modules/health";
 import {
   compareListenerGroup,
   observeConnected,
-  observeListenerBindings,
   parseListenerBindings,
 } from "../src/modules/listener-ownership";
 
@@ -68,97 +65,28 @@ test("wildcard binding is not equivalent to declared loopback even for matching 
   ).toBe("binding-mismatch");
 });
 
-test.skipIf(process.platform !== "darwin")(
-  "native listener observation distinguishes own fixture group from unrelated group",
-  async () => {
-    const child = Bun.spawn(
-      [
-        process.execPath,
-        "--no-env-file",
-        fileURLToPath(new URL("fixtures/health-app.ts", import.meta.url)),
-      ],
-      {
-        cwd: "/",
-        env: {},
-        detached: true,
-        stdout: "pipe",
-        stderr: "ignore",
-      },
-    );
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const reader = child.stdout.getReader();
-      const chunk = await Promise.race([
-        reader.read(),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error("Fixture start timeout")),
-            3000,
-          );
-        }),
-      ]);
-      clearTimeout(timer);
-      reader.releaseLock();
-      const port = Number(new TextDecoder().decode(chunk.value).trim());
-      const observed = await observeListenerBindings(port);
-      expect(observed.kind).toBe("observed");
-      if (observed.kind !== "observed")
-        throw new Error("Native lsof evidence unavailable");
-      expect(
-        observed.bindings.some(
-          (item) => item.pid === child.pid && item.group === child.pid,
-        ),
-      ).toBe(true);
-      expect(compareListenerGroup(observed, "127.0.0.1", port, child.pid)).toBe(
-        "matches-process-group",
-      );
-      expect(
-        compareListenerGroup(observed, "127.0.0.1", port, child.pid + 1),
-      ).toBe("foreign-group");
-      // Refusing foreign ownership does not kill or alter the observed process.
-      expect(
-        await probeListenerHealth({
-          host: "127.0.0.1",
-          port,
-          protocol: "http",
-          health: { kind: "http", path: "/" },
-        }),
-      ).toEqual({ kind: "responding", status: 200 });
-    } finally {
-      clearTimeout(timer);
-      if (child.exitCode === null) child.kill("SIGKILL");
-      await child.exited;
+test("a connection on a port is seen while it is open, and none before or after it (root decision 0195 point 23)", async () => {
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    fetch: () => new Response("ok"),
+  });
+  const port = server.port as number;
+  let socket: ReturnType<typeof createConnection> | undefined;
+  try {
+    expect(await observeConnected(port)).toBe(false);
+    socket = createConnection({ host: "127.0.0.1", port });
+    await new Promise((resolve) => socket?.once("connect", resolve));
+    expect(await observeConnected(port)).toBe(true);
+    socket.destroy();
+    let connected = await observeConnected(port);
+    for (let tries = 0; connected !== false && tries < 40; tries++) {
+      await Bun.sleep(50);
+      connected = await observeConnected(port);
     }
-  },
-  10_000,
-);
-
-test.skipIf(!["darwin", "linux"].includes(process.platform))(
-  "a connection on a port is seen while it is open, and none before or after it (root decision 0195 point 23)",
-  async () => {
-    const server = Bun.serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: () => new Response("ok"),
-    });
-    const port = server.port as number;
-    let socket: ReturnType<typeof createConnection> | undefined;
-    try {
-      expect(await observeConnected(port)).toBe(false);
-      socket = createConnection({ host: "127.0.0.1", port });
-      await new Promise((resolve) => socket?.once("connect", resolve));
-      expect(await observeConnected(port)).toBe(true);
-      socket.destroy();
-      let connected = await observeConnected(port);
-      for (let tries = 0; connected !== false && tries < 40; tries++) {
-        await Bun.sleep(50);
-        connected = await observeConnected(port);
-      }
-      expect(connected).toBe(false);
-    } finally {
-      socket?.destroy();
-      server.stop(true);
-    }
-  },
-  10_000,
-);
+    expect(connected).toBe(false);
+  } finally {
+    socket?.destroy();
+    server.stop(true);
+  }
+}, 10_000);

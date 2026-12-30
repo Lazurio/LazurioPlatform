@@ -16,7 +16,7 @@ import { toolNoteProblem } from "./note";
 // whatever version runs now.
 export type ToolUpdater =
   | Readonly<{ kind: "self"; argv: readonly string[] }>
-  | Readonly<{ kind: "installer"; posix: string; windows: string }>
+  | Readonly<{ kind: "installer"; posix: string }>
   | Readonly<{ kind: "curated" }>
   | Readonly<{ kind: "none" }>;
 
@@ -95,8 +95,8 @@ export type ToolActivation = Readonly<{
    * an installation and a person's sign-in (the Environment vault, decision
    * F43): it replaces the two generic paragraphs. */
   task?: ToolText;
-  /** Where Lazurio offers the tool (`toolOffered`): `hosted-linux` only in a
-   * Remote Environment on Linux (the Environment vault, decision F43, and
+  /** Where Lazurio offers the tool (`toolOffered`): `hosted` only in a
+   * Remote Environment (the Environment vault, decision F43, and
    * Executor, F44; this computer is their second wave); `personal` only in
    * a person's own Environment, their computer or personal Remote
    * Environment, never a work one of an Organization (gogcli, root decision
@@ -107,7 +107,7 @@ export type ToolActivation = Readonly<{
   offered?: ToolOffer;
 }>;
 
-export type ToolOffer = "hosted-linux" | "personal";
+export type ToolOffer = "hosted" | "personal";
 
 export type ToolEntry = Readonly<{
   name: string;
@@ -178,8 +178,6 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
       // as an update: fetch to a private file, then run it.
       posix:
         'set -eu; f="$(mktemp)"; trap \'rm -f "$f"\' EXIT; curl -fsSL https://chatgpt.com/codex/install.sh -o "$f"; sh "$f"',
-      windows:
-        "$ErrorActionPreference = 'Stop'; $s = irm https://chatgpt.com/codex/install.ps1; iex $s",
     },
     // What confirms `lazurio tools login codex` (F19's addendum of
     // 2026-10-15): "Logged in using ChatGPT" (or "… an API key") exits 0,
@@ -269,7 +267,7 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
     activation: {
       tier: "required",
       setup: "launchpad",
-      offered: "hosted-linux",
+      offered: "hosted",
       task: {
         cs: "Úkol: zprovozni Executor tohoto Prostředí, nástroj `executor`: verzi, kterou připíná Lazurio, jeho službu jen na localhostu a MCP server `executor` v Codexu a Claude Code. Nejdřív zjisti skutečný stav příkazem `lazurio executor status --json`; co už funguje, neměň.",
         en: "Task: get this Environment's Executor working, the tool `executor`: the version Lazurio pins, its service on localhost only and the MCP server `executor` in Codex and Claude Code. First read the actual state with `lazurio executor status --json`; change nothing that already works.",
@@ -397,7 +395,7 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
     activation: {
       tier: "recommended",
       setup: "launchpad",
-      offered: "hosted-linux",
+      offered: "hosted",
       task: {
         cs: "Úkol: dokonči trezor tohoto Prostředí, nástroj `bitwarden` (příkaz `bw`): vlastní trezor Prostředí v Lazurio Vaultwardenu jeho sítě, na osobním Prostředí ve vlastním Bitwardenu jeho uživatele, s účtem Prostředí přihlášeným a odemčeným pro agenty. Nejdřív zjisti skutečný stav příkazem `lazurio vault status --json`; co už funguje, neměň.",
         en: "Task: finish this Environment's vault, the tool `bitwarden` (command `bw`): the Environment's own vault in its network's Lazurio Vaultwarden, or on a personal Environment in its user's own Bitwarden, with the Environment's account signed in and unlocked for agents. First read the actual state with `lazurio vault status --json`; change nothing that already works.",
@@ -460,8 +458,8 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
       tier: "optional",
       setup: "launchpad",
       installation: installation(
-        "Cílový stav: `wacli` ve standardní cestě `~/.local/bin/wacli`, z oficiálního zdroje https://github.com/openclaw/wacli (Homebrew tap `openclaw/tap/wacli` nebo předpřipravený archiv z GitHub Releases; link nebo wrapper v `~/.local/bin`). Uživatel spáruje CLI příkazem `wacli auth`: QR kód z terminálu naskenuje ve WhatsAppu na obrazovce Propojená zařízení; párování dělá jen on, svým telefonem. Relace je uložená v úložišti nástroje (Linux `~/.local/state/wacli`, jinde `~/.wacli`) a nikam se nekopíruje. Důkaz: `wacli --version` odpoví a `wacli auth status --json` hlásí přihlášený účet.",
-        "Target state: `wacli` in the standard path `~/.local/bin/wacli`, from the official source https://github.com/openclaw/wacli (the Homebrew tap `openclaw/tap/wacli` or a prebuilt archive from GitHub Releases; a link or wrapper in `~/.local/bin`). The user pairs the CLI with `wacli auth`: they scan the terminal QR code in WhatsApp on the Linked devices screen; only they pair, with their own phone. The session lives in the tool's store (Linux `~/.local/state/wacli`, elsewhere `~/.wacli`) and is copied nowhere. Proof: `wacli --version` answers and `wacli auth status --json` reports the signed-in account.",
+        "Cílový stav: `wacli` ve standardní cestě `~/.local/bin/wacli`, z oficiálního zdroje https://github.com/openclaw/wacli (předpřipravený archiv z GitHub Releases; link nebo wrapper v `~/.local/bin`). Uživatel spáruje CLI příkazem `wacli auth`: QR kód z terminálu naskenuje ve WhatsAppu na obrazovce Propojená zařízení; párování dělá jen on, svým telefonem. Relace je uložená v úložišti nástroje `~/.local/state/wacli` a nikam se nekopíruje. Důkaz: `wacli --version` odpoví a `wacli auth status --json` hlásí přihlášený účet.",
+        "Target state: `wacli` in the standard path `~/.local/bin/wacli`, from the official source https://github.com/openclaw/wacli (a prebuilt archive from GitHub Releases; a link or wrapper in `~/.local/bin`). The user pairs the CLI with `wacli auth`: they scan the terminal QR code in WhatsApp on the Linked devices screen; only they pair, with their own phone. The session lives in the tool's store `~/.local/state/wacli` and is copied nowhere. Proof: `wacli --version` answers and `wacli auth status --json` reports the signed-in account.",
       ),
       purpose: {
         cs: "WhatsApp CLI pro čtení a odesílání zpráv z WhatsApp účtu uživatele.",
@@ -496,8 +494,8 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
       // Environment does not offer gogcli; a personal one does.
       offered: "personal",
       installation: installation(
-        "Cílový stav: `gog` ve standardní cestě `~/.local/bin/gog`, z oficiálního zdroje https://github.com/openclaw/gogcli (Homebrew tap `openclaw/tap/gogcli` nebo binárka z vydání projektu; link nebo wrapper v `~/.local/bin`). Řekni uživateli předem a poctivě, co přihlášení obnáší: potřebuje vlastního OAuth klienta typu Desktop ve svém Google Cloud projektu, jehož staženým souborem se nástroj nastaví (`gog auth credentials set <soubor>`), a souhlas v prohlížeči, po kterém vloží zpět URL přesměrování (`gog auth add <email> --remote --step 1` a potom `--step 2`, nebo `--manual`). Soubor klienta i URL přesměrování s kódem jsou tajemství: předej je jen příkazu a nikde je neopakuj. Na headless Linuxu bez systémové klíčenky potřebuje souborový backend klíčenky heslo; to je tajemství držené v custody uživatele, nikdy ve skriptu, Gitu ani chatu; přesné nastavení backendu vezmi z dokumentace gogcli. Důkaz: `gog --version` odpoví a `gog auth list --check --json --no-input` skončí kódem 0 a jmenuje zamýšlený účet.",
-        "Target state: `gog` in the standard path `~/.local/bin/gog`, from the official source https://github.com/openclaw/gogcli (the Homebrew tap `openclaw/tap/gogcli` or a binary of the project's releases; a link or wrapper in `~/.local/bin`). Tell the user up front and honestly what the sign-in takes: their own Desktop OAuth client in their Google Cloud project, whose downloaded file configures the tool (`gog auth credentials set <file>`), and a browser consent after which they paste the redirect URL back (`gog auth add <email> --remote --step 1` and then `--step 2`, or `--manual`). The client file and the redirect URL with its code are secrets: pass them only to the command and repeat them nowhere. On a headless Linux without a system keyring the file keyring backend needs a password; it is a secret held in the user's custody, never in a script, Git or chat; take the exact backend settings from the gogcli documentation. Proof: `gog --version` answers and `gog auth list --check --json --no-input` exits 0 and names the intended account.",
+        "Cílový stav: `gog` ve standardní cestě `~/.local/bin/gog`, z oficiálního zdroje https://github.com/openclaw/gogcli (binárka z vydání projektu; link nebo wrapper v `~/.local/bin`). Řekni uživateli předem a poctivě, co přihlášení obnáší: potřebuje vlastního OAuth klienta typu Desktop ve svém Google Cloud projektu, jehož staženým souborem se nástroj nastaví (`gog auth credentials set <soubor>`), a souhlas v prohlížeči, po kterém vloží zpět URL přesměrování (`gog auth add <email> --remote --step 1` a potom `--step 2`, nebo `--manual`). Soubor klienta i URL přesměrování s kódem jsou tajemství: předej je jen příkazu a nikde je neopakuj. Na headless Linuxu bez systémové klíčenky potřebuje souborový backend klíčenky heslo; to je tajemství držené v custody uživatele, nikdy ve skriptu, Gitu ani chatu; přesné nastavení backendu vezmi z dokumentace gogcli. Důkaz: `gog --version` odpoví a `gog auth list --check --json --no-input` skončí kódem 0 a jmenuje zamýšlený účet.",
+        "Target state: `gog` in the standard path `~/.local/bin/gog`, from the official source https://github.com/openclaw/gogcli (a binary of the project's releases; a link or wrapper in `~/.local/bin`). Tell the user up front and honestly what the sign-in takes: their own Desktop OAuth client in their Google Cloud project, whose downloaded file configures the tool (`gog auth credentials set <file>`), and a browser consent after which they paste the redirect URL back (`gog auth add <email> --remote --step 1` and then `--step 2`, or `--manual`). The client file and the redirect URL with its code are secrets: pass them only to the command and repeat them nowhere. On a headless Linux without a system keyring the file keyring backend needs a password; it is a secret held in the user's custody, never in a script, Git or chat; take the exact backend settings from the gogcli documentation. Proof: `gog --version` answers and `gog auth list --check --json --no-input` exits 0 and names the intended account.",
       ),
       purpose: {
         cs: "Google Workspace (Gmail, Kalendář, Disk…) z příkazové řádky; alternativa pro uživatele, kteří nechtějí Composio.",
@@ -528,8 +526,8 @@ export const toolCatalog: readonly ToolEntry[] = Object.freeze([
       tier: "optional",
       setup: "agent",
       installation: installation(
-        "Cílový stav: `neon` (alias `neonctl`) ve standardní cestě `~/.local/bin/neon`, z oficiálního zdroje https://neon.com/docs/reference/cli-install: binárka z vydání `neondatabase/neon-pkgs`, Homebrew formule `neonctl`, nebo npm balíček nad Node.js uživatele. Jméno npm balíčku a požadovanou verzi Node.js ověř na té stránce před instalací: dokumentace a README repozitáře `neondatabase/neonctl` je v době zápisu uvádějí různě a Lazurio je neověřilo. Uživatel se přihlásí příkazem `neon login` (starší jméno `neon auth`), který otevírá okno prohlížeče k autorizaci; zda to jde dokončit v Prostředí bez prohlížeče, ověřeno není. Druhá dokumentovaná cesta je API klíč Neonu v proměnné `NEON_API_KEY`: je to tajemství v custody uživatele a nikdy se nepředává v argumentu příkazu, který skončí v historii nebo logu. Kam nástroj přihlášení ukládá, zjisti z `--config-dir` v dokumentaci; ten soubor nekopíruj. Důkaz: `neon --version` odpoví a `neon me -o json` skončí kódem 0 a jmenuje zamýšlený účet.",
-        "Target state: `neon` (alias `neonctl`) in the standard path `~/.local/bin/neon`, from the official source https://neon.com/docs/reference/cli-install: a binary of the `neondatabase/neon-pkgs` releases, the Homebrew formula `neonctl`, or the npm package on the user's Node.js. Verify the npm package name and the required Node.js version on that page before installing: the documentation and the README of the `neondatabase/neonctl` repository state them differently at the time of writing and Lazurio has not verified them. The user signs in with `neon login` (older name `neon auth`), which opens a browser window for authorization; whether it can be completed in an Environment without a browser is not verified. The other documented way is a Neon API key in the `NEON_API_KEY` variable: it is a secret in the user's custody and is never passed in a command argument that ends in history or a log. Find where the tool stores the sign-in from `--config-dir` in the documentation; do not copy that file. Proof: `neon --version` answers and `neon me -o json` exits 0 and names the intended account.",
+        "Cílový stav: `neon` (alias `neonctl`) ve standardní cestě `~/.local/bin/neon`, z oficiálního zdroje https://neon.com/docs/reference/cli-install: binárka z vydání `neondatabase/neon-pkgs` nebo npm balíček nad Node.js uživatele. Jméno npm balíčku a požadovanou verzi Node.js ověř na té stránce před instalací: dokumentace a README repozitáře `neondatabase/neonctl` je v době zápisu uvádějí různě a Lazurio je neověřilo. Uživatel se přihlásí příkazem `neon login` (starší jméno `neon auth`), který otevírá okno prohlížeče k autorizaci; zda to jde dokončit v Prostředí bez prohlížeče, ověřeno není. Druhá dokumentovaná cesta je API klíč Neonu v proměnné `NEON_API_KEY`: je to tajemství v custody uživatele a nikdy se nepředává v argumentu příkazu, který skončí v historii nebo logu. Kam nástroj přihlášení ukládá, zjisti z `--config-dir` v dokumentaci; ten soubor nekopíruj. Důkaz: `neon --version` odpoví a `neon me -o json` skončí kódem 0 a jmenuje zamýšlený účet.",
+        "Target state: `neon` (alias `neonctl`) in the standard path `~/.local/bin/neon`, from the official source https://neon.com/docs/reference/cli-install: a binary of the `neondatabase/neon-pkgs` releases or the npm package on the user's Node.js. Verify the npm package name and the required Node.js version on that page before installing: the documentation and the README of the `neondatabase/neonctl` repository state them differently at the time of writing and Lazurio has not verified them. The user signs in with `neon login` (older name `neon auth`), which opens a browser window for authorization; whether it can be completed in an Environment without a browser is not verified. The other documented way is a Neon API key in the `NEON_API_KEY` variable: it is a secret in the user's custody and is never passed in a command argument that ends in history or a log. Find where the tool stores the sign-in from `--config-dir` in the documentation; do not copy that file. Proof: `neon --version` answers and `neon me -o json` exits 0 and names the intended account.",
       ),
       purpose: {
         cs: "Neon CLI pro správu Postgres projektů, větví a databází v Neonu.",
@@ -553,9 +551,8 @@ export const vaultToolName = "bitwarden";
  * → executor), not by the curated install and sign-in of F19. */
 export const executorToolName = "executor";
 
-/** Whether Lazurio offers a tool in an Environment of this preset, on Linux
- * or elsewhere (`ToolActivation.offered`). A Remote Environment is always
- * Linux; `local` is the person's own computer. */
+/** Whether Lazurio offers a tool in an Environment of this preset
+ * (`ToolActivation.offered`); `local` has no handover. */
 /** The only catalog tool a Sensitive Environment offers: the Environment's
  * own vault. It writes nothing to GitHub (its instructions' `sensitiveWork`;
  * its network does not let it there either), so `gh` is not offered;
@@ -565,7 +562,7 @@ export const sensitiveTools: readonly string[] = Object.freeze(["bitwarden"]);
 
 export function toolOffered(
   entry: Pick<ActivatableTool, "activation"> & { name?: string },
-  environment: Readonly<{ preset: PresetName; linux: boolean }>,
+  environment: Readonly<{ preset: PresetName }>,
 ): boolean {
   // A Sensitive Environment (Machines plan LZD-0059) has no Integrations and
   // no external service: of the catalog only the tools it allows are
@@ -576,8 +573,7 @@ export function toolOffered(
   )
     return false;
   const offered = entry.activation.offered;
-  if (offered === "hosted-linux")
-    return environment.preset !== "local" && environment.linux;
+  if (offered === "hosted") return environment.preset !== "local";
   if (offered === "personal")
     return (
       environment.preset === "local" || environment.preset === "hosted-personal"

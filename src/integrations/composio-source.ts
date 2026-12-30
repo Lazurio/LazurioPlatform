@@ -290,7 +290,7 @@ export type ComposioNames = Readonly<{
 }>;
 
 /** At most `size` of the works at once; the others wait in turn. */
-function limit(size: number): ComposioNames["run"] {
+export function limit(size: number): <T>(work: () => Promise<T>) => Promise<T> {
   let running = 0;
   const waiting: (() => void)[] = [];
   return async (work) => {
@@ -298,7 +298,7 @@ function limit(size: number): ComposioNames["run"] {
       await new Promise<void>((resolve) => waiting.push(resolve));
     running += 1;
     try {
-      await work();
+      return await work();
     } finally {
       running -= 1;
       waiting.shift()?.();

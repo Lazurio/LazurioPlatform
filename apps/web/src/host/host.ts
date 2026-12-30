@@ -10,6 +10,7 @@ import {
 import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { composing } from "./keys";
+import { type Look, rememberLook } from "./look";
 
 // A screen's side of `<lazurio-screen>` (decision F36's addendum of
 // 2026-12-26), the same for every screen: it answers the element, takes
@@ -27,6 +28,14 @@ export const placeAtom = Atom.make<string | null>(null).pipe(
 export const composeAtom = Atom.make(false).pipe(
   Atom.keepAlive,
   Atom.withLabel("host:compose"),
+);
+
+/** Whether the screen is one part of a page of Chat: it draws no margins and
+ * no scrolling of its own and says how tall it is (`sayHeight`). Only a
+ * screen of `screenFits` ever hears it. */
+export const fitAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("host:fit"),
 );
 
 let origins: readonly string[] = [];
@@ -47,21 +56,58 @@ export function compose(text: string): void {
 }
 
 /** Says that the Environment's document tells every app something else since
- * this save: its theme or its language. Chat then takes it at once, not only
+ * this save: its theme, its language or that it is being updated. Chat then takes it at once, not only
  * when it is shown again. */
 export function environmentChanged(): void {
   post({ type: screenMessage.changed });
 }
 
+/** Says how tall `shown` is, and again whenever that changes: with `fitAtom`
+ * the frame is made as tall. Returns what ends it. */
+export function sayHeight(shown: HTMLElement): () => void {
+  const observer = new ResizeObserver(() =>
+    post({
+      type: screenMessage.height,
+      height: Math.ceil(shown.getBoundingClientRect().height),
+    }),
+  );
+  observer.observe(shown);
+  return () => observer.disconnect();
+}
+
+/** Whether this page was left to the element, which covers it and loads it
+ * anew once the person can come back: it never shows anything again. */
+export const leftAtom = Atom.make(false).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("host:left"),
+);
+
 /** What this page cannot say itself, the element says outside the frame:
  * the session ended, or the screen did not load. */
 export function leaveToHost(): void {
+  appAtomRegistry.set(leftAtom, true);
   post({ type: screenMessage.unavailable });
 }
 
-/** Chat's look: the same names mean the same in both stylesheets. */
-function wear({ dark, theme }: ScreenHostMessage) {
+/** The address of Chat's own page, which a new tab opens; null while no Chat
+ * is known. */
+export const chatAddress = (path: string): string | null =>
+  origins[0] === undefined ? null : origins[0] + path;
+
+/** Chat's look: the same names mean the same in both stylesheets. The
+ * attributes are what `styles.css` asks about Chat. */
+export function wear({
+  dark,
+  phone,
+  theme,
+}: Omit<Look, "lang"> & Pick<ScreenHostMessage, "phone">) {
   const root = document.documentElement;
+  root.toggleAttribute("data-dressed", true);
+  root.toggleAttribute("data-phone", phone === true);
+  root.toggleAttribute(
+    "data-lazurio-neutral",
+    theme["--lazurio-button"] !== undefined,
+  );
   root.classList.toggle("dark", dark);
   for (const role of screenThemeRoles) {
     const value = theme[role];
@@ -96,7 +142,9 @@ export function connectHost(
       return;
     }
     wear(message);
+    rememberLook(message);
     appAtomRegistry.set(composeAtom, message.compose === true);
+    appAtomRegistry.set(fitAtom, message.fit === true);
     document.documentElement.lang = message.lang;
     void speak(message.lang).then(() =>
       appAtomRegistry.set(placeAtom, message.at),

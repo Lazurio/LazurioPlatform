@@ -1,5 +1,7 @@
 import type { MessageKey } from "@lazurio/platform/launchpad/messages";
 import {
+  type BitwardenGuide,
+  bitwardenGuide,
   type VaultPageModel,
   type VaultPagePerson,
   type VaultPageView,
@@ -39,17 +41,44 @@ export const vaultWordKeys = [
   "vaultRowFailed",
   "vaultRowNeedsConnection",
   "vaultRowUnavailable",
+  "vaultBitwardenAdd",
+  "vaultBitwardenStore",
+  "vaultBitwardenCloud",
+  "vaultBitwardenAddressLoading",
+  "vaultBitwardenAddressSignIn",
+  "vaultBitwardenAddressFailed",
+  "vaultBitwardenAccount",
+  "vaultBitwardenServer",
+  "vaultBitwardenServerPicture",
+  "vaultBitwardenAddress",
+  "vaultBitwardenEmailPicture",
+  "vaultBitwardenSignIn",
+  "vaultBitwardenNetwork",
+  "toolsRefresh",
 ] as const satisfies readonly MessageKey[];
 
 export type VaultWords = Readonly<
   Record<(typeof vaultWordKeys)[number], string>
 >;
 
-/** The Launchpad's own view of the vault, in the words of this web. */
-export const vaultView = (
+/** The Launchpad's own view of the vault, in the words of this web, with the
+ * steps that add the vault to the person's Bitwarden where there are any. */
+export function vaultView(
   model: VaultPageModel,
   person: VaultPagePerson | null,
   words: VaultWords,
-): VaultPageView =>
+): VaultPageView & Readonly<{ guide: BitwardenGuide | null }> {
   // The rules read no other word: vaultView.test.ts goes through the states.
-  vaultPageView(model, person, words as Readonly<Record<MessageKey, string>>);
+  const copy = words as Readonly<Record<MessageKey, string>>;
+  const view = vaultPageView(model, person, copy);
+  return {
+    ...view,
+    guide: bitwardenGuide(
+      model,
+      // Both are read together: who the person is did not come.
+      person ?? { kind: "unknown", reason: "failed" },
+      copy,
+      view,
+    ),
+  };
+}

@@ -17,7 +17,6 @@ const preferences = {
     purpose: "human",
     locale: "cs",
     detail: "concise",
-    coordination: "direct",
   },
   customInstructions: "  Vlastní pracovní instrukce.\n",
 };

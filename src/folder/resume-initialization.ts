@@ -1,4 +1,3 @@
-import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import {
@@ -31,7 +30,6 @@ import {
   recordedOutputPaths,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { workspacePreset } from "./presets";
 import { desiredOutputs, outputDigests } from "./preview";
 import { readOwnedStateFile, readStateJson } from "./read-state";
@@ -41,6 +39,7 @@ import {
   parseInstructionManifest,
   stateFields,
 } from "./state";
+import { syncDirectory } from "./sync-directory";
 
 async function exists(path: string) {
   try {
@@ -128,8 +127,7 @@ export async function resumeInitialization(
       preferences.revision !== 1 ||
       preferences.customInstructions !== "" ||
       preferences.roleInstructions !== undefined ||
-      preferences.messagesWithoutApproval !== undefined ||
-      preferences.profile.os !== executionOs(process.platform)
+      preferences.messagesWithoutApproval !== undefined
     )
       throw new Error("Unsupported initialization preferences");
     // The same fail-closed Folder boundary the initializer applied, re-run
@@ -306,15 +304,7 @@ export async function resumeInitialization(
       folder,
       dirname(folder),
     ]) {
-      const handle = await open(
-        directory,
-        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-      );
-      try {
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
+      await syncDirectory(directory);
     }
     await assertHeld();
     if (handedLayout) await verifyHandoverLayout(folder, handedLayout);

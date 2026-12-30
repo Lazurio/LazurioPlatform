@@ -7,7 +7,7 @@ import { join } from "node:path";
 // bridge that stands in for it (decision F44, addendum of 2026-12-27): a
 // daemon of our own that answers by script, a harness of our own that talks
 // to the command over stdio, and a transcript of what each side saw. The
-// program's own transcripts are recorded in `executor-mcp-recorded.json` by
+// program's own transcripts are recorded in `executor-mcp-recorded.jsonl` by
 // `executor-mcp-record.ts`.
 
 type Json = Record<string, unknown>;
@@ -147,14 +147,6 @@ export function scriptedDaemon() {
         body: body.length > 10_000 ? { length: body.length } : message,
       });
       if (request.method === "GET") {
-        const last = request.headers.get("last-event-id");
-        if (last === "resume-7")
-          return say((send, end) => {
-            send(
-              `id: resume-8\n${event({ jsonrpc: "2.0", id: "resumable", result: { replayed: true } })}`,
-            );
-            end();
-          });
         if (getsRefused > 0) {
           getsRefused--;
           return new Response("later", { status: 503 });
@@ -346,11 +338,6 @@ export function scriptedDaemon() {
           return say((send, end) => {
             send(event({ jsonrpc: "2.0", method: "notifications/before" }));
             setTimeout(() => end(new Error("gone")), 50);
-          });
-        case "test/resume":
-          return say((send, end) => {
-            send("retry: 30\nid: resume-7\ndata:\n\n");
-            setTimeout(end, 20);
           });
         case "test/large":
           return say((send, end) => {
@@ -641,12 +628,6 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
     await h.until(() => d.standing.length === 1);
     await h.ask(2, "test/notify");
     await h.until(() => h.stdout.some((message) => message.id === 900));
-    close(h);
-  },
-  "a stream with event ids is resumed": async (h, d) => {
-    await open(h, d);
-    h.send({ id: "resumable", method: "test/resume" });
-    await h.until(() => h.stdout.some((message) => message.id === "resumable"));
     close(h);
   },
   "an answer that breaks off: the session goes on": async (h, d) => {

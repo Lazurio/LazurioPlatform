@@ -2,9 +2,7 @@
 
 This is a public technical contract, not a second task/status ledger. Scheduling,
 assignment and delivery status live in the owning Organization's Mission Control.
-The foundation delivers documentation and a bounded proof only. Every future slice
-must add evidence here or in its reviewed test/build instructions without claiming
-the other slices are complete.
+Each slice needs evidence here or in its reviewed test and build instructions.
 
 ## Ordered consumer slices
 
@@ -23,7 +21,7 @@ implemented by the document that records it.
    a Launchpad restart. Implemented 2026-09-19 as transient systemd user services and
    natively qualified on `linux-arm64` for survival, rediscovery, dependency exclusion
    and stop; two concurrent owners, `linux-x64` and survival across a product
-   activation remain ([module adoption](module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos)).
+   activation remain ([module adoption](module-adoption.md#application-lifetime)).
 3. **Verified update check.** Attestation verification, the version floor and the
    availability cache ([product update contract](update.md)).
 4. **Release workflow.** A real GitHub Release produced and attested by the real workflow.
@@ -34,7 +32,7 @@ implemented by the document that records it.
    the same `lazurio update` command. Qualified against the fixture origin with fake
    service-manager and child seams and by a compiled unsupervised Launchpad; the
    native click path on a supervised Linux Machine (unit start, journal readback,
-   restart, failed candidate) and macOS remain unproven. The same command refreshes
+   restart, failed candidate) remains unproven. The same command refreshes
    the Folder after the switch and when nothing is newer, and the pill shows nothing
    of it ([F17's addendum of 2026-10-30](decisions.md#f17--operator-tools-belong-to-the-operator-the-rollout-pins-the-baseline-and-repairs)):
    qualified with fixture executables and this checkout's own refresh. A released
@@ -55,9 +53,9 @@ implemented by the document that records it.
    ([workspace presets](workspace-presets.md)). Live Team-grant verification in the
    identity broker is an external dependency.
 
-Supported targets of this first hosted delivery are `linux-x64` and `darwin-arm64`;
+The supported target of this first hosted delivery is `linux-x64`;
 `linux-arm64` is built for the qualification VM and is not a support claim.
-Installation is per-user. Windows, musl and Intel macOS wait for a real user. The
+Installation is per-user and only on Linux (decision 0266). Musl waits for a real user. The
 [platform matrix](#platform-matrix-and-truth-labels) and the first usable transition
 gate below remain the general-availability target; the canary path is narrower and
 every canary record says so. Passing the canary qualifies none of the wider cells.
@@ -74,18 +72,18 @@ apply/restart or access mandate.
 
 | Slice | Prerequisite | Smallest real consumer and exit criterion |
 | --- | --- | --- |
-| 0 — Foundation review | Product intent and repository routing | Public architecture, explicit decision amendments, stack comparison, working standalone proof, independent review |
-| 1a — Distribution decisions | Reviewed foundation and accepted stack | **Accepted as decision F13 and the [product update contract](update.md):** HTTPS bootstrap, GitHub Releases as the only origin, Sigstore attestation of the exact-tag release workflow, a durable version floor, only the active version retained (no program rollback since 2026-09-28, [product update](update.md)), the narrow target list and the per-user layout. There are no product-held signing keys and no channels. Still open here: OS publisher signing (Apple Developer ID, notarization, Windows) before public release |
+| 0 — Foundation review | Product intent and repository routing | Public architecture, explicit decision amendments, standalone CLI and embedded assets, independent review |
+| 1a — Distribution decisions | Reviewed foundation and accepted stack | **Accepted as decision F13 and the [product update contract](update.md):** HTTPS bootstrap, GitHub Releases as the only origin, Sigstore attestation of the exact-tag release workflow, a durable version floor, only the active version retained (no program rollback since 2026-09-28, [product update](update.md)), the narrow target list and the per-user layout. There are no product-held signing keys and no channels |
 | 1b — Distribution implementation | Accepted slice 1a contracts | Clean machine runs full installed CLI + Launchpad without source; the evidence list of the product update contract (attested, tampered, wrong-identity, below-floor and offline cases, the native activation journey, one real release candidate) and artifact secret scan |
 | 2 — Environment generation | Slice 1 and ownership/schema contract | Folder Factory produces only owned Lazurio Folder files through the shared CLI/Launchpad core; the shared core applies locally through CLI or Launchpad, starts full app; unknown/edited paths preserved; rollback drill |
 | 3 — Profile capability | Slice 2 and accepted behavior schema | CLI and Launchpad use the same profile use case; deterministic generation, stale revision refusal, session pin/restart and upgrade preservation |
 | 4 — Environment purposes | Slices 2–3 and the validated hosted presets (`hosted-personal`, `hosted-organization-personal`, `hosted-organization-team`) | Personal, Organization-personal, team and Buddy acceptance with correct user or Team attribution, Owner, custody and unavailable-capability behavior |
 | 5 — Migration rehearsal | Relevant slices 1–4, legacy compatibility and restore mapping | Faithful dirty legacy source-working fixtures plus legacy shared-workshop convergence to a private or team workspace prove preservation, interrupted recovery and no-op unknown state |
-| 6 — Opt-in cohorts | Qualified consumer slices; rehearsal and explicit migration approval for migrating cohorts | Small native cohort on each supported OS, user completion evidence, observation and recovery; halt on data loss/identity ambiguity |
+| 6 — Opt-in cohorts | Qualified consumer slices; rehearsal and explicit migration approval for migrating cohorts | Small native cohort on Linux, user completion evidence, observation and recovery; halt on data loss/identity ambiguity |
 | 7 — General availability and retirement | Successful cohorts, public release approval | Published support matrix and release provenance; legacy install/update paths retired by declared criteria, backups retained by policy |
 
 Slice 1 included decision work, not only coding. Its trust, hosting and update
-decisions are now selected (F13); what remains of 1a is OS publisher signing.
+decisions are now selected (F13).
 Nothing here permits shipping an installer with invented trust roots: the only
 trust inputs are the ones the contract names. Slice 1 is complete only when both 1a and 1b pass; the owning distribution
 plan must record that ordering before implementation starts. Build/proof experiments
@@ -96,22 +94,15 @@ to serialize all development behind signing-account provisioning. Shared-core,
 Folder Factory and profile implementation may proceed against explicitly isolated
 synthetic fixtures before signed distribution is available. Settle the relevant
 ownership and schema contracts before implementing writes; retain parity, conflict,
-concurrency and recovery tests. This permission does not add installation or migration
-commands to the bounded proof by implication: use reviewed product implementation
-boundaries and keep the proof's evidence labels accurate.
+concurrency and recovery tests.
 
 Unsigned fixture evidence cannot complete public-release slices 1–3, qualify a public installer,
 authorize daily-Machine activation or waive any native platform/harness gate. Installer
 trust decisions in 1a (F13) are prerequisites for installer implementation and are
-accepted; OS publisher certificate availability is not a prerequisite for the
-controlled pilot or for unrelated core or generation tests.
+accepted.
 
-Matěj explicitly permits a controlled internal pilot with HTTPS initial
-bootstrap and subsequent release attestation verification before Apple Developer ID, notarization
-and Windows publisher signing are available. Record that limitation in pilot evidence.
 Do not disable OS protections, waive integrity/recovery tests or infer public release
-readiness. Later OS signing changes artifact bytes: qualify those final signed artifacts
-before promotion. Remaining technical distribution details are delegated for design and
+readiness. Remaining technical distribution details are delegated for design and
 verification; they must be documented, not repeatedly treated as pending founder choices.
 
 Fresh local cohorts qualify distribution, generation, profile and local-founder behavior;
@@ -130,12 +121,11 @@ fixes continue with their owners; selectively port proven contracts with provena
 | Installation | CLI, Folder Factory and real Launchpad run from an installed artifact in a fresh home without a Platform source checkout or Bun development tools | Missing dependency, bad signature/digest/platform, hostile archive, occupied Lazurio Folder: no partial activation |
 | Source / Folder Factory / local core boundary | Platform source builds a release; Folder Factory plans and generates owned output; the installed shared core locally applies the change through CLI or Launchpad | Active source checkout, remote source mutation of a Machine, or a second local writer fails the boundary review |
 | Managed-service independence | Self-hosted Platform forms a working Environment without HumanAndMachineEmpire, Account/Auth or Dashboard | Private service unavailability blocks local CLI, Launchpad or Folder generation |
-| macOS Folder compatibility aliases | A single real `<home>/Lazurio` is reached through both `<home>/Conglomerate` and `<home>/Conglomerate_GEN3` symlinks; repeated migration is a no-op and historical absolute paths still resolve | A populated second tree, wrong symlink target, active writer, dirty migration journal or occupied target blocks mutation; no trees are merged or overwritten |
 | Conglomerate projection | Whole-system view resolves Organization access from GitHub and Machine facts from their local owners, with freshness/unknown state visible | View grants access, becomes a parallel truth, crosses Personalspace/credentials/private content, or treats the fleet as a shared directory/Organization |
 | Shared core | CLI and UI produce equivalent validated operation plans and reason codes | UI cannot bypass validation/authority; unknown fields/enums/schema rejected |
 | In-place one-way conversion | Installed profile applied without legacy profile-branch checkout; Organization/Personalspace paths, content and Git/worktree functionality preserved; unique old product work archived before scoped retirement | Unknown files, dependent Git metadata or unattributed work block destructive cleanup; interrupted conversion repairs forward without requiring runnable legacy-installation rollback |
 | Migration entrypoint parity | Official installed CLI completes migration without running Launchpad, source checkout or separately installed Folder Factory; equivalent fixtures through CLI and Launchpad yield equivalent plans, checks, effects and recovery | Simultaneous CLI/Launchpad invocation cannot create two writers; interruption through either interface preserves the same recovery guarantees; Folder Factory never owns legacy Git preservation |
-| Profile | Two Machines of one user retain different profiles; local change does not sync; detail changes independently from delegation and locale; deterministic digest; upgrade retains selection | Manual output drift, stale revision, unsupported purpose/locale, concurrent mutation, missing harness capability |
+| Profile | Two Machines of one user retain different profiles; local change does not sync; detail changes independently from locale; deterministic digest; upgrade retains selection | Manual output drift, stale revision, unsupported purpose/locale, concurrent mutation, missing harness capability |
 | Public development | Source, build commands and sanitized evidence publicly reproducible | CI catches synthetic secret and `.env` in archive without printing values; placeholders stay valid |
 | Data preservation | Dirty index/worktree/untracked/ignored files, local refs/stashes and external linked worktrees match before/after | Disk full, permissions, interruption at every phase, path traversal, foreign Personalspace: stop safely |
 | Runtime | One selected version, managed process tree drained/restored through its owner | Port collision, stale locator, busy executable, active writer, failed healthcheck do not kill unrelated work |
@@ -149,23 +139,24 @@ fixes continue with their owners; selectively port proven contracts with provena
 
 ## Platform matrix and truth labels
 
-Launch acceptance includes four composed journeys: Windows local human, macOS local
-human, remote human on a virtual Machine, and Buddy on a virtual Machine. Exercise each
+Lazurio runs only in an Environment, which is a Linux virtual machine (decision 0266).
+Launch acceptance includes two composed journeys: a human working remotely in it, and
+Buddy in it. Exercise each
 in Czech and English using the same shared Folder foundation. Verify generated instruction
 and UI language, unchanged Organization/Personalspace paths and content, and actual
 execution-Machine OS detection rather than the connecting client's OS. Changing language
 does not relocate or translate user data. Record the selected virtual-Machine OS and
 qualified support; no unspecified OS/hosting combination is implicitly supported.
-These are future acceptance scenarios, not completed tests or four template forks.
+These are future acceptance scenarios, not completed tests or two template forks.
 
 This matrix is the general-availability target. The
 [nearest-pilot sequence](#nearest-pilot-sequence) deliberately qualifies a narrower set
-first (`linux-x64`, `darwin-arm64`, per-user install, `hosted-personal` and
+first (`linux-x64`, per-user install, `hosted-personal` and
 `hosted-organization-personal`, then `hosted-organization-team`). That narrowing orders the work; it does not retire a cell, a journey
 or a language from this matrix, and no canary result may be reported as matrix evidence
 beyond the cells it actually exercised.
 
-Target native acceptance: macOS arm64/x64, Linux glibc arm64/x64 and Windows x64/arm64.
+Target native acceptance: Linux glibc arm64/x64.
 Each cell is independently `not qualified`, `compiled`, `native tested` or `supported`.
 Optional musl and unsupported CPU/OS versions must not be silently treated as qualified.
 The release owner publishes exact minimum OS/ABI versions only from actual evidence.
@@ -176,10 +167,9 @@ acceptance should use Playwright against the real Launchpad; adding it to this t
 distribution experiment is not needed to claim a final browser acceptance gate.
 Test docs-like source text only where the text itself is the contractual output.
 
-On native Windows cover drive/UNC constraints, case-insensitive collision, path spaces,
-file handles, executable replacement, reparse points, Git worktrees and environment
-propagation into a clean process. On POSIX cover permissions, symlinks, process groups,
-cross-volume rename, signal interruption and credential-socket boundaries.
+Cover path spaces, permissions, symlinks, process groups, Git worktrees, environment
+propagation into a clean process, cross-volume rename, signal interruption and
+credential-socket boundaries.
 
 Native compiled smoke does not prove app compatibility, signed distribution,
 installer readiness, hosting isolation or migration safety. CI workflow presence
@@ -217,10 +207,10 @@ cannot pass these evals.
 
 ## First usable transition gate
 
-Before a real-root transition, an official installation must work natively on **macOS,
-Windows and Linux**, with the full CLI, real Launchpad and correctly generated base
-AGENTS.md. First supported agent environments are **Codex and Claude Code**. Each OS
-must have a declared supported architecture and actual cold-session harness evidence;
+Before a real-root transition, an official installation must work natively on **Linux**,
+with the full CLI, real Launchpad and correctly generated base
+AGENTS.md. First supported agent environments are **Codex and Claude Code**. Each
+supported architecture must be declared and have actual cold-session harness evidence;
 unavailable combinations stay unqualified and cannot be silently waived for the first
 transition claim. Additional architectures retain independent truth labels above.
 
@@ -229,7 +219,7 @@ and module, starts its declared App, shows readiness/status and stops only its o
 process tree. CLI must show equivalent results and useful denied/offline/invalid-manifest/
 failed-start errors. This scope does not promise every unspecified legacy UI feature.
 
-For each native OS and each initial harness, record exact installer artifact, OS/ABI,
+For each supported architecture and each initial harness, record exact installer artifact, OS/ABI,
 harness/model version and a cold-start task proving generated instruction discovery,
 a packaged skill invocation and correct Organization rule loading. The task must
 exercise behavior (scope selection, a bounded result and unauthorized-action refusal),

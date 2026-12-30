@@ -377,12 +377,12 @@ function spawnGroup(
   const child = spawn(executable, args, {
     env: { ...env },
     stdio: [input ? "pipe" : "ignore", "pipe", "pipe"],
-    detached: process.platform !== "win32",
+    detached: true,
     windowsHide: true,
   });
   const kill = () => {
     if (child.exitCode !== null || child.signalCode !== null) return;
-    if (process.platform !== "win32" && child.pid) {
+    if (child.pid) {
       try {
         process.kill(-child.pid, "SIGKILL");
         return;
@@ -512,8 +512,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
   const cleanups = new Set<Promise<void>>();
   let closed = false;
 
-  // The AI CLIs also get the account's name: Claude Code finds its sign-in
-  // in the macOS keychain by it (without it, it answers signed out).
+  // Give AI CLIs the same OS account name as the sign-in probe.
   const processEnv = (tool?: string): Record<string, string> => {
     const env: Record<string, string> = { NO_COLOR: "1" };
     if (environment.path) env.PATH = environment.path;
@@ -533,7 +532,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
     return env;
   };
   const locate = (entry: ToolEntry) =>
-    resolveOnPath(entry.command, environment.path, environment.platform);
+    resolveOnPath(entry.command, environment.path);
 
   async function probe(entry: ToolEntry, path: string): Promise<ToolSignIn> {
     const signInProbe = entry.signInProbe;
@@ -788,8 +787,8 @@ export function createLoginSessions(environment: LoginEnvironment) {
 
   async function sshContext(session: Session, gh: string): Promise<SshContext> {
     const [keygen, ssh] = await Promise.all([
-      resolveOnPath("ssh-keygen", environment.path, environment.platform),
-      resolveOnPath("ssh", environment.path, environment.platform),
+      resolveOnPath("ssh-keygen", environment.path),
+      resolveOnPath("ssh", environment.path),
     ]);
     return {
       home: environment.home ?? "",
@@ -835,7 +834,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
     // 2026-10-14), whatever became of the key: commits need it either way.
     // It asks the Team rule again right before it writes.
     const gitIdentity = await ensureGitIdentity({
-      git: await resolveOnPath("git", environment.path, environment.platform),
+      git: await resolveOnPath("git", environment.path),
       gh,
       account: signedIn.account,
       run: sessionRunner(session),

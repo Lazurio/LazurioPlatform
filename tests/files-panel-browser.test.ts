@@ -1,5 +1,4 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,8 +13,6 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -70,7 +67,7 @@ beforeAll(async () => {
       "--no-first-run",
       "--no-default-browser-check",
       "--disable-gpu",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
@@ -132,6 +129,21 @@ const inBrowser = (name: string, body: () => Promise<void>) =>
     },
     60_000,
   );
+
+inBrowser(
+  "a file name is literal text even when it contains markup",
+  async () => {
+    expect(
+      await run(`
+      await page.go("/files");
+      const [file] = page.entries(1);
+      file.name = "Notes <br> &amp; plans.txt";
+      await page.next().answer([file]);
+      const link = page.rows()[0].querySelector("a.files-name");
+      return [link.textContent, link.childElementCount];`),
+    ).toEqual(["Notes <br> &amp; plans.txt", 0]);
+  },
+);
 
 inBrowser(
   "an unchanged folder keeps its rows through Refresh, other pages and back",
@@ -416,3 +428,50 @@ inBrowser("a row that stayed follows how downloads work now", async () => {
         return seen;`),
   ).toEqual([false, "fetched", true]);
 });
+
+inBrowser(
+  "the grid keeps the list's rows and loads no file contents, even for images",
+  async () => {
+    expect(
+      await run(`
+        await page.go("/downloads");
+        await page.next().answer([
+          { ...page.entries(1)[0], name: "Fotografie.JPG" },
+          { ...page.entries(1)[0], name: "Výroční zpráva.pdf" },
+        ]);
+        const before = page.rows();
+        const grid = document.querySelector('#files-layout [data-layout="grid"]');
+        const list = document.querySelector('#files-layout [data-layout="list"]');
+        grid.click();
+        await page.painted();
+        const result = {
+          rows: page.rows().every((row, i) => row === before[i]),
+          display: getComputedStyle(page.list()).display,
+          icons: page.rows().map((row) => row.querySelector("[data-file]").dataset.file),
+          images: page.list().querySelectorAll("img").length,
+          requests: performance.getEntriesByType("resource")
+            .filter((entry) => entry.name.includes("/api/files/download") || entry.name.includes("Fotografie.JPG")).length,
+          reads: page.waiting(),
+          download: before[0].querySelector(".files-name").pathname,
+          selected: grid.getAttribute("aria-checked"),
+          saved: localStorage.getItem("lazurio.files.layout"),
+        };
+        grid.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+        return { ...result, focus: document.activeElement === list,
+          restored: list.getAttribute("aria-checked") };
+      `),
+    ).toEqual({
+      rows: true,
+      display: "grid",
+      icons: ["image", "pdf"],
+      images: 0,
+      requests: 0,
+      reads: 0,
+      download: "/downloads/Fotografie.JPG",
+      selected: "true",
+      saved: "grid",
+      focus: true,
+      restored: "true",
+    });
+  },
+);

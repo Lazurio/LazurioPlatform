@@ -13,6 +13,7 @@ import { navigate, placeAtom } from "~/host/host";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { AppView, BackToList } from "./AppView";
+import { Attempts } from "./Attempts";
 import {
   applicationsAtom,
   checkAgain,
@@ -28,9 +29,13 @@ import {
   missing,
   outdated,
   type Reading,
+  toolsPlace,
   troubles,
 } from "./connectionsView";
+import { InPlaceOutcome } from "./InPlaceNotes";
 import { ListView } from "./ListView";
+import { watchAttempts } from "./step/attempts";
+import { ToolsView } from "./ToolsView";
 
 /** How far a reading is. A failed one that is asked again is waited for. */
 const readingOf = (
@@ -59,8 +64,8 @@ const rowOf = (id: string) =>
 
 /** Connections: the apps this Environment's agents use (decision F42), over
  * the Launchpad's `/api/integrations`. The empty place is the list, `app/<id>`
- * one app. Whatever signs in, takes a key or disconnects is a step of the
- * Launchpad's own page in a tab of its own. */
+ * one app, `tools` the tools. Whatever signs in, takes a key or disconnects is a step in a tab of
+ * its own (`step/`, `OwnTab`). */
 export default function ConnectionsScreen() {
   const gt = useGT();
   const locale = useLocale() === "cs" ? "cs" : "en";
@@ -98,7 +103,13 @@ export default function ConnectionsScreen() {
     // the way back the app one came from.
     const from = connectionsPlace(before.current);
     if (before.current !== at) {
-      const found = from?.kind === "app" && at === "" ? rowOf(from.id) : null;
+      const id =
+        from?.kind === "app"
+          ? from.id
+          : from?.kind === "tools"
+            ? toolsPlace
+            : null;
+      const found = id !== null && at === "" ? rowOf(id) : null;
       // A row still being checked takes no focus.
       const row = found?.closest("[inert]") ? null : found;
       (row ?? title.current)?.focus({ preventScroll: true });
@@ -130,6 +141,12 @@ export default function ConnectionsScreen() {
     check();
   });
   useEffect(() => watchReturn(() => back()), []);
+  // A sign-in that ended while the person was at it in its own tab.
+  const ended = useEffectEvent(() => {
+    setReturned(Date.now());
+    check();
+  });
+  useEffect(() => watchAttempts(() => ended()), []);
 
   // The link that led away was out of reach while its state was read again:
   // the focus returns to it, or to where it was.
@@ -161,6 +178,7 @@ export default function ConnectionsScreen() {
     <Notice action={retry}>{gt`The connections could not be read.`}</Notice>
   );
 
+  if (place?.kind === "tools") return <ToolsView nameRef={title} />;
   if (place?.kind !== "list") {
     const entry =
       place === null || list === null ? null : entryOf(list, place.id);
@@ -173,14 +191,18 @@ export default function ConnectionsScreen() {
           nameRef={title}
           status={status}
           trouble={
-            unasked || (entry.kind === "app" && failed) ? (
-              <Troubles
-                failed={!unasked}
-                sources={[]}
-                applications={unasked}
-                retry={retry}
-              />
-            ) : null
+            <>
+              <InPlaceOutcome />
+              <Attempts only={entry.id} changed={check} />
+              {unasked || (entry.kind === "app" && failed) ? (
+                <Troubles
+                  failed={!unasked}
+                  sources={[]}
+                  applications={unasked}
+                  retry={retry}
+                />
+              ) : null}
+            </>
           }
         />
       );
@@ -244,6 +266,8 @@ export default function ConnectionsScreen() {
         {status}
       </p>
       <div className="mt-6 flex flex-1 flex-col">
+        <InPlaceOutcome />
+        <Attempts only={null} changed={check} />
         {overview === null || list === null ? (
           failed ? (
             unread

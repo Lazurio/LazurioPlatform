@@ -12,12 +12,14 @@ import { launchpadPageUrl, themeValue } from "./new-tab-protocol";
 // DOM, shared by the element, the pages and their tests.
 //
 //   element → page: {type: "lazurio-screen:hello"}
-//                   {type: "lazurio-screen:host", at, lang, dark, theme, compose?}
+//                   {type: "lazurio-screen:host", at, lang, dark, theme,
+//                    compose?, phone?, fit?}
 //   page → element: {type: "lazurio-screen:ready", version}
 //                   {type: "lazurio-screen:navigate", at}
 //                   {type: "lazurio-screen:close"}
 //                   {type: "lazurio-screen:compose", text}
 //                   {type: "lazurio-screen:changed"}
+//                   {type: "lazurio-screen:height", height}
 //                   {type: "lazurio-screen:unavailable"}
 //
 // `compose` asks the app to open a new conversation with a text ready in its
@@ -29,6 +31,9 @@ import { launchpadPageUrl, themeValue } from "./new-tab-protocol";
 // tells every app, its theme or its language. The element then reads that
 // document again, as it does when the app is shown again, and the app hears
 // of a new theme and language the way it always does.
+//
+// `height` says how tall what the page shows is. The element takes it only
+// where the app asked it to fit (`fit: true` of `host`).
 //
 // No message carries a session, a token, an address outside the screen or
 // anything of the app's own content.
@@ -45,10 +50,58 @@ export type ScreenName = (typeof screenNames)[number];
 export const screenNameOf = (value: unknown): ScreenName | null =>
   screenNames.find((name) => name === value) ?? null;
 
+/** The sections of the screen `settings`, by the place each one is. */
+export const settingsSections = [
+  "account",
+  "agents",
+  "devices",
+  "environment",
+  "skills",
+  "start",
+  "theme",
+  "vault",
+] as const;
+export type SettingsSectionName = (typeof settingsSections)[number];
+
+/** Those with something in them for the current Environment, for the app's
+ * own list: skills belong to an Organization or to the person of a Personal
+ * Environment. */
+export function settingsSectionsOf(
+  shell: Shell | null,
+): readonly SettingsSectionName[] {
+  const here = shell === null ? null : currentEnvironment(shell);
+  const skills =
+    here !== null &&
+    (here.kind === "personal" || here.organizations.length > 0);
+  return settingsSections.filter((name) => name !== "skills" || skills);
+}
+
 /** Where the Launchpad serves a screen. */
 export const screenPagePath = (name: ScreenName) => `/screen/${name}`;
 export const screenPagePaths: readonly string[] =
   screenNames.map(screenPagePath);
+
+/** The screens with a step page (F36's addendum of 2026-12-29): one sign-in,
+ * consent, key or removal of the screen, in a tab of its own and never in a
+ * frame. `at` says which one, as the screen's page reads it: never a secret
+ * and never how it went. */
+export const stepNames = [
+  "connections",
+  "settings",
+] as const satisfies readonly ScreenName[];
+export type StepName = (typeof stepNames)[number];
+
+/** Where the Launchpad serves a screen's step page. */
+export const stepPagePath = (name: StepName) => `/step/${name}`;
+export const stepPagePaths: readonly string[] = stepNames.map(stepPagePath);
+
+/** The address of one step. */
+export const stepUrl = (name: StepName, at: string) =>
+  `${stepPagePath(name)}?at=${encodeURIComponent(at)}`;
+
+/** The address of a page of the Launchpad's own that is meant itself: a
+ * plain one leads to its place in Chat (chat-pages.ts), and a query stays. */
+export const ownPage = (path: string) => `${path}?launchpad`;
 
 /** The protocol's version, which the page says with `ready`. An app's tab
  * keeps the element it loaded while the Launchpad may already serve the page
@@ -64,11 +117,39 @@ export const screenMessage = Object.freeze({
   close: "lazurio-screen:close",
   compose: "lazurio-screen:compose",
   changed: "lazurio-screen:changed",
+  height: "lazurio-screen:height",
   unavailable: "lazurio-screen:unavailable",
 });
 
 const maxPlace = 8192;
 const maxText = 16_384;
+const maxHeight = 10_000;
+
+/** What an app says of itself with an attribute that is there or not, and
+ * the element to its page with `true` or nothing:
+ *
+ * - `compose`: it opens a new conversation with a text it is given.
+ * - `phone`: it shows itself as on a phone. The page cannot tell it: its
+ *   frame is narrower than the window around the app.
+ * - `fit`: the screen is one part of a page of the app. It has no margins and
+ *   no scrolling of its own, and the element is as tall as what it shows.
+ *   Only Settings can be one (`screenFits`). */
+export const screenHostFlags = ["compose", "phone", "fit"] as const;
+export type ScreenHostFlag = (typeof screenHostFlags)[number];
+
+/** Whether the screen can be one part of a page of the app (`fit`): Settings,
+ * whose sections stand among the app's own. Any other fills the place it is
+ * given and scrolls by itself, as without the attribute, and its page never
+ * hears of it. */
+export const screenFits = (name: ScreenName | null): boolean =>
+  name === "settings";
+
+type ScreenHostFlags = Readonly<Partial<Record<ScreenHostFlag, true>>>;
+
+const hostFlags = (has: (flag: ScreenHostFlag) => boolean): ScreenHostFlags =>
+  Object.fromEntries(
+    screenHostFlags.filter(has).map((flag) => [flag, true as const]),
+  );
 
 /** What a screen takes over of Chat's look, by the names it has in both: the
  * screen is drawn with the same components and stylesheet as Chat
@@ -103,6 +184,7 @@ export const screenThemeRoles = [
   "--border",
   "--input",
   "--ring",
+  "--sidebar",
   "--info",
   "--info-foreground",
   "--success",
@@ -118,6 +200,9 @@ export const screenThemeRoles = [
   "--appearance-contrast-boost",
   "--appearance-contrast-border-boost",
   "--appearance-contrast-target",
+  // Lazurio's neutral look: absent where Chat wears another theme.
+  "--lazurio-button",
+  "--lazurio-button-hover",
   "font-size",
 ] as const;
 export type ScreenTheme = Readonly<
@@ -160,10 +245,8 @@ export type ScreenHostMessage = Readonly<{
   /** Whether the app shows itself dark. */
   dark: boolean;
   theme: ScreenTheme;
-  /** The app opens a new conversation with a text it is given. Absent where
-   * it does not. */
-  compose?: true;
-}>;
+}> &
+  ScreenHostFlags;
 
 export type ScreenPageMessage =
   | Readonly<{ type: typeof screenMessage.ready; version: number }>
@@ -171,6 +254,7 @@ export type ScreenPageMessage =
   | Readonly<{ type: typeof screenMessage.close }>
   | Readonly<{ type: typeof screenMessage.compose; text: string }>
   | Readonly<{ type: typeof screenMessage.changed }>
+  | Readonly<{ type: typeof screenMessage.height; height: number }>
   | Readonly<{ type: typeof screenMessage.unavailable }>;
 
 type Data = Readonly<Record<string, unknown>>;
@@ -199,6 +283,12 @@ export function parseScreenPageMessage(
     }
     case screenMessage.changed:
       return { type: screenMessage.changed };
+    case screenMessage.height: {
+      const { height } = value;
+      return typeof height === "number" && height > 0 && height <= maxHeight
+        ? { type: screenMessage.height, height }
+        : null;
+    }
     case screenMessage.unavailable:
       return { type: screenMessage.unavailable };
     default:
@@ -227,7 +317,7 @@ export function parseScreenHostMessage(
     lang,
     dark: value.dark,
     theme: screenTheme((role) => theme[role]),
-    ...(value.compose === true ? { compose: true } : {}),
+    ...hostFlags((flag) => value[flag] === true),
   };
 }
 
@@ -277,17 +367,19 @@ export const screenFrameSource = (
 ): URL | null => launchpadPageUrl(shell, base, screenPagePath(name));
 
 /** What the element says to its page: the place, the language, whether the
- * app is dark, its look as it holds on the element and whether it takes a
- * text for a new conversation. */
+ * app is dark, its look as it holds on the element and what the app says of
+ * itself (`screenHostFlags`). */
 export function screenHostMessageOf(
   input: Readonly<{
+    /** Null for a screen this release does not have. */
+    screen: ScreenName | null;
     at: string | null;
     lang: string | null;
     /** The shell document's language, when the element has no `lang`. */
     locale: "cs" | "en";
     dark: boolean;
-    /** Whether the element has `compose`. */
-    compose: boolean;
+    /** Whether the element has the attribute. */
+    has: (flag: ScreenHostFlag) => boolean;
     role: (name: string) => string;
   }>,
 ): ScreenHostMessage {
@@ -297,7 +389,9 @@ export function screenHostMessageOf(
     lang: surfaceLanguageOf(input.lang) ?? input.locale,
     dark: input.dark,
     theme: screenTheme(input.role),
-    ...(input.compose ? { compose: true } : {}),
+    ...hostFlags(
+      (flag) => input.has(flag) && (flag !== "fit" || screenFits(input.screen)),
+    ),
   };
 }
 

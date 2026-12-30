@@ -1,9 +1,5 @@
-import { vaultPath } from "@lazurio/platform/launchpad/routes";
 import type { VaultPageView } from "@lazurio/platform/launchpad/vault-page-view";
-import {
-  needTitle,
-  requestHref,
-} from "@lazurio/platform/launchpad/vault-requests-view";
+import { needTitle } from "@lazurio/platform/launchpad/vault-requests-view";
 import { useGT } from "gt-react";
 import { OwnTab } from "~/components/OwnTab";
 import {
@@ -12,10 +8,12 @@ import {
 } from "~/components/settings/settingsLayout";
 import { ReadingRow } from "../settings/ReadingRow";
 import { useReading } from "../settings/readings";
+import { vaultStepHref } from "./step/stepView";
 import { requestsAtom } from "./vaultAtoms";
 
-/** The state of the vault and what the person can do with it. Everything
- * that signs in, connects or shows a value has a tab of its own. */
+/** The state of the vault and what the person can do with it. The vault
+ * itself opens at its own address, and everything that connects, invites or
+ * takes a value is a step in a tab of its own. */
 export function VaultRows({ view }: Readonly<{ view: VaultPageView }>) {
   const gt = useGT();
   const { note, row, hint, actions, connect, invite, disconnect } = view;
@@ -52,7 +50,7 @@ export function VaultRows({ view }: Readonly<{ view: VaultPageView }>) {
               : gt`Agents then use the passwords you make available to them. They get an account of their own and do not see into yours.`
           }
           control={
-            <OwnTab size="sm" href={vaultPath}>
+            <OwnTab size="sm" href={vaultStepHref({ kind: "connect" })}>
               {gt`Connect`}
             </OwnTab>
           }
@@ -63,7 +61,7 @@ export function VaultRows({ view }: Readonly<{ view: VaultPageView }>) {
           title={gt`Do you want to see the agents' passwords in your Bitwarden too?`}
           description={gt`Bitwarden sends you an invitation.`}
           control={
-            <OwnTab size="sm" href={vaultPath}>
+            <OwnTab size="sm" href={vaultStepHref({ kind: "invite" })}>
               {gt`Invite me`}
             </OwnTab>
           }
@@ -74,7 +72,11 @@ export function VaultRows({ view }: Readonly<{ view: VaultPageView }>) {
           title={gt`Disconnect Bitwarden`}
           description={gt`The vault and the passwords in Bitwarden stay.`}
           control={
-            <OwnTab size="sm" variant="ghost" href={vaultPath}>
+            <OwnTab
+              size="sm"
+              variant="ghost"
+              href={vaultStepHref({ kind: "disconnect" })}
+            >
               {gt`Disconnect`}
             </OwnTab>
           }
@@ -105,7 +107,10 @@ export function VaultRequests() {
               title={needTitle(request.need)}
               description={request.why}
               control={
-                <OwnTab size="sm" href={requestHref(request)}>
+                <OwnTab
+                  size="sm"
+                  href={vaultStepHref({ kind: "request", id: request.id })}
+                >
                   {gt`Fill in`}
                 </OwnTab>
               }

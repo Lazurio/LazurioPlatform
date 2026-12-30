@@ -399,6 +399,23 @@ export const browserExtensionDigest = createHash("sha256")
   .digest("hex")
   .slice(0, 16);
 
+/** The version of the extension next to the profile, or null. */
+export async function writtenExtensionVersion(
+  home: string,
+): Promise<string | null> {
+  try {
+    const { version } = JSON.parse(
+      await readFile(
+        join(browserExtensionDirectory(home), "manifest.json"),
+        "utf8",
+      ),
+    ) as { version?: unknown };
+    return typeof version === "string" ? version : null;
+  } catch {
+    return null;
+  }
+}
+
 /** An earlier release's worker: `background.js` or `background-<digest>.js`. */
 const earlierWorker = /^background(?:-[0-9a-f]{12})?\.js$/;
 

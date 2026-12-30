@@ -28,8 +28,8 @@ Two defects found on the way and fixed in the same PR, after this log was taken:
 2. An unknown option (`machine folder-init --json`) ended in the same generic
    message. It is now a usage error: the `machine` help on stderr and exit 2.
 
-**Found on the first real canary (2026-09-22, Spectoda VM `matej`).** The real
-handover of an individual work VM carried `owner.team: "matej"`, because that
+**Found on the first real canary (2026-09-22, an individual work VM).** The real
+handover of an individual work VM carried `owner.team: "<operator>"`, because that
 Organization models individual work VMs as a GitHub Team named after the operator.
 `folder-init` derived `hosted-organization-team` from the presence of the Team
 (scenario B above) and the generated `AGENTS.md` wrongly said the OS account is

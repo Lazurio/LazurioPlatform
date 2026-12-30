@@ -327,6 +327,43 @@ export function catalogReader() {
     readers.set(target, list);
   }
 
+  function constantIn(scan: Scan, name: string, exported: boolean) {
+    const matches = scan.file.statements.flatMap((s) =>
+      ts.isVariableStatement(s) &&
+      s.declarationList.flags & ts.NodeFlags.Const &&
+      (!exported ||
+        s.modifiers?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword))
+        ? s.declarationList.declarations.filter(
+            (d) => ts.isIdentifier(d.name) && d.name.text === name,
+          )
+        : [],
+    );
+    const value = matches.length === 1 && matches[0]?.initializer;
+    if (value) return { value, scan };
+  }
+
+  /** The value of a constant another file of the Module exports. */
+  function importedConstant(name: ts.ImportSpecifier) {
+    if (name.isTypeOnly || name.parent.parent.isTypeOnly) return;
+    const target = targets.get(name.parent.parent.parent);
+    const scan = target && sources.get(target);
+    if (!scan) return;
+    return constantIn(scan, (name.propertyName ?? name.name).text, true);
+  }
+
+  /** The value of a constant an Astro template can name: declared at the top
+   * of its frontmatter or imported there. */
+  function pageConstant(frontmatter: Scan, name: string) {
+    for (const s of frontmatter.file.statements) {
+      const bindings =
+        ts.isImportDeclaration(s) && s.importClause?.namedBindings;
+      if (bindings && ts.isNamedImports(bindings))
+        for (const item of bindings.elements)
+          if (item.name.text === name) return importedConstant(item);
+    }
+    return constantIn(frontmatter, name, false);
+  }
+
   function finish(locations: Map<string, string>, unknown: Set<string>) {
     for (const [path, scan] of sources) {
       for (const [array, catalog] of scan.catalogs) {
@@ -348,7 +385,7 @@ export function catalogReader() {
       }
     }
   }
-  return { add, connect, finish };
+  return { add, connect, importedConstant, pageConstant, finish };
 }
 
 function inspect(

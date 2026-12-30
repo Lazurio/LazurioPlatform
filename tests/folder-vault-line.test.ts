@@ -54,7 +54,6 @@ import personal from "./fixtures/machine-context-personal.json";
 // no absence, and the line sends the agent to the status's reason. Invented
 // hosts and names only.
 
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
 type Locale = "cs" | "en";
 
@@ -173,7 +172,7 @@ function expectLineFollows(
   ]);
   const files = { agents: agents[0] ?? "", manual: manual[0] ?? "" };
   const expected = clausesFor(answer, locale);
-  for (const file of ["agents", "manual"] as const) {
+  for (const file of ["manual"] as const) {
     expect([
       label,
       locale,
@@ -325,7 +324,7 @@ async function remoteEnvironment(of: keyof typeof withoutVault) {
   };
 }
 
-test.skipIf(!posix || uid === 0)(
+test.skipIf(uid === 0)(
   "without a vault in the handover the line says there is none, as lazurio vault status does, and that secrets go where the Operator says",
   async () => {
     const environments = {
@@ -386,7 +385,7 @@ test.skipIf(!posix || uid === 0)(
   30_000,
 );
 
-test.skipIf(!posix || uid === 0)(
+test.skipIf(uid === 0)(
   "unsupported for another reason, an unreadable handover or connection record, proves no absence: the line sends the agent to the status's reason",
   async () => {
     const environments = {
@@ -460,99 +459,93 @@ test.skipIf(!posix || uid === 0)(
   30_000,
 );
 
-test.skipIf(!posix)(
-  "with a vault in the handover the line follows lazurio vault status while the vault waits for a person, connects and locks",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-line-")));
-    const home = join(parent, "home");
-    const vault = await startFakeVault(home);
-    try {
-      // A work Environment whose handover names its own vault.
-      const document = {
-        ...organization,
-        owner: withoutTeam,
-        network: {
-          ...organization.network,
-          headscale_server_url: "https://headscale.example.lazurio.io",
-        },
-        entry: handoverEntry("workspace.example.lazurio.io"),
-        vault: vaultMember(workAccount, "Example Pracovní workspace"),
-      };
-      const handover = parseMachineContext(
-        Buffer.from(JSON.stringify(document)),
-      );
-      const zip = zipOf("bw", fakeBw);
-      const pin = fakePin(zip);
-      const context = cli(
-        fakeHost({
-          home,
-          vault,
-          pin,
-          download: fakeRelease(pin, zip).fetch,
-          context: async () => ownContext(handover, "work"),
-        }),
-      );
-      const follows = (label: string, answer: Answer) => {
-        for (const locale of ["cs", "en"] as const)
-          expectLineFollows(
-            label,
-            folderOf("hosted-organization-personal", document, locale),
-            answer,
-            locale,
-          );
-      };
+test("with a vault in the handover the line follows lazurio vault status while the vault waits for a person, connects and locks", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-line-")));
+  const home = join(parent, "home");
+  const vault = await startFakeVault(home);
+  try {
+    // A work Environment whose handover names its own vault.
+    const document = {
+      ...organization,
+      owner: withoutTeam,
+      network: {
+        ...organization.network,
+        headscale_server_url: "https://headscale.example.lazurio.io",
+      },
+      entry: handoverEntry("workspace.example.lazurio.io"),
+      vault: vaultMember(workAccount, "Example Pracovní workspace"),
+    };
+    const handover = parseMachineContext(Buffer.from(JSON.stringify(document)));
+    const zip = zipOf("bw", fakeBw);
+    const pin = fakePin(zip);
+    const context = cli(
+      fakeHost({
+        home,
+        vault,
+        pin,
+        download: fakeRelease(pin, zip).fetch,
+        context: async () => ownContext(handover, "work"),
+      }),
+    );
+    const follows = (label: string, answer: Answer) => {
+      for (const locale of ["cs", "en"] as const)
+        expectLineFollows(
+          label,
+          folderOf("hosted-organization-personal", document, locale),
+          answer,
+          locale,
+        );
+    };
 
-      // Not set up yet, then not allowed by the network yet: the vault
-      // waits for a person, and no session is handed out.
-      const fresh = await vaultAnswer(context);
-      expect(fresh.answer).toMatchObject({ state: "not-set-up" });
-      expect(fresh.env).toBe(2);
-      follows("not set up", fresh.answer);
-      const refused = await runVaultCommand(["setup", "--json"], context);
-      expect(refused.code).toBe(2);
-      const notAllowed = JSON.parse(refused.stdout ?? "") as Answer;
-      expect(notAllowed).toMatchObject({ state: "not-allowed" });
-      follows("not allowed", notAllowed);
+    // Not set up yet, then not allowed by the network yet: the vault
+    // waits for a person, and no session is handed out.
+    const fresh = await vaultAnswer(context);
+    expect(fresh.answer).toMatchObject({ state: "not-set-up" });
+    expect(fresh.env).toBe(2);
+    follows("not set up", fresh.answer);
+    const refused = await runVaultCommand(["setup", "--json"], context);
+    expect(refused.code).toBe(2);
+    const notAllowed = JSON.parse(refused.stdout ?? "") as Answer;
+    expect(notAllowed).toMatchObject({ state: "not-allowed" });
+    follows("not allowed", notAllowed);
 
-      // The network allows the account: connected, and lazurio vault env
-      // hands out the session the line tells agents to start with.
-      vault.allow(workAccount);
-      expect((await runVaultCommand(["setup"], context)).code).toBe(0);
-      const connected = await vaultAnswer(context);
-      expect(connected.answer).toMatchObject({ state: "connected" });
-      expect(connected.answer.locked).toBeUndefined();
-      expect(connected.text).toStartWith("Connected:");
-      expect(connected.env).toBe(0);
-      follows("connected", connected.answer);
+    // The network allows the account: connected, and lazurio vault env
+    // hands out the session the line tells agents to start with.
+    vault.allow(workAccount);
+    expect((await runVaultCommand(["setup"], context)).code).toBe(0);
+    const connected = await vaultAnswer(context);
+    expect(connected.answer).toMatchObject({ state: "connected" });
+    expect(connected.answer.locked).toBeUndefined();
+    expect(connected.text).toStartWith("Connected:");
+    expect(connected.env).toBe(0);
+    follows("connected", connected.answer);
 
-      // The session is no longer the unlocked one (a `bw lock` agents never
-      // run): connected and locked, and the line's step, lazurio vault env
-      // run again, unlocks it.
-      const paths = vaultPaths(
-        stateDirectory(home, "vaultwarden.example.lazurio.io", workAccount),
-      );
-      await rm(join(paths.data, "fake", "session"));
-      const locked = JSON.parse(
-        (await runVaultCommand(["status", "--json"], context)).stdout ?? "",
-      ) as Answer;
-      expect(locked).toMatchObject({ state: "connected", locked: true });
-      expect((await runVaultCommand(["status"], context)).stdout).toContain(
-        "(locked: lazurio vault refresh unlocks it)",
-      );
-      follows("locked", locked);
-      expect((await runVaultCommand(["env"], context)).code).toBe(0);
-      const unlocked = JSON.parse(
-        (await runVaultCommand(["status", "--json"], context)).stdout ?? "",
-      ) as Answer;
-      expect(unlocked).toMatchObject({ state: "connected" });
-      expect(unlocked.locked).toBeUndefined();
-    } finally {
-      await vault.stop();
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-  60_000,
-);
+    // The session is no longer the unlocked one (a `bw lock` agents never
+    // run): connected and locked, and the line's step, lazurio vault env
+    // run again, unlocks it.
+    const paths = vaultPaths(
+      stateDirectory(home, "vaultwarden.example.lazurio.io", workAccount),
+    );
+    await rm(join(paths.data, "fake", "session"));
+    const locked = JSON.parse(
+      (await runVaultCommand(["status", "--json"], context)).stdout ?? "",
+    ) as Answer;
+    expect(locked).toMatchObject({ state: "connected", locked: true });
+    expect((await runVaultCommand(["status"], context)).stdout).toContain(
+      "(locked: lazurio vault refresh unlocks it)",
+    );
+    follows("locked", locked);
+    expect((await runVaultCommand(["env"], context)).code).toBe(0);
+    const unlocked = JSON.parse(
+      (await runVaultCommand(["status", "--json"], context)).stdout ?? "",
+    ) as Answer;
+    expect(unlocked).toMatchObject({ state: "connected" });
+    expect(unlocked.locked).toBeUndefined();
+  } finally {
+    await vault.stop();
+    await rm(parent, { recursive: true, force: true });
+  }
+}, 60_000);
 
 test("no generated Folder of a Remote Environment claims the vault is signed in or absent but for no-vault and no-tailnet, in either language", () => {
   for (const [name, machine] of Object.entries(bindings)) {
@@ -574,6 +567,11 @@ test("no generated Folder of a Remote Environment claims the vault is signed in 
           1,
         ]);
         const line = lines[0] ?? "";
+        if (path === "AGENTS.md") {
+          expect(line).not.toContain(words[locale].claimed);
+          expect(line).toContain("manual/this-machine.md");
+          continue;
+        }
         expect([
           name,
           locale,

@@ -1,4 +1,3 @@
-import { constants } from "node:fs";
 import { lstat, mkdir, open } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -22,7 +21,6 @@ import {
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { derivePreset, type PresetName } from "./presets";
 import { readFolderState, readOwnedStateFile } from "./read-state";
 import {
@@ -31,6 +29,7 @@ import {
   personalChatgptApps,
   toolNotes,
 } from "./state";
+import { syncDirectory } from "./sync-directory";
 import {
   type FileIdentity,
   transactionSchemaVersion,
@@ -217,8 +216,6 @@ export async function prepareFolderChangeLocked(
   if (stateRoot.dev !== root.dev)
     throw new Error("Cross-filesystem preparation is unsupported");
   const state = await readFolderState(stateDirectory);
-  if (state.preferences.profile.os !== executionOs(process.platform))
-    throw new Error("Stored profile does not match execution Machine");
   const plan = await planRequestedChange(state, request, (path) =>
     inspectOutput(folder, path),
   );
@@ -356,18 +353,6 @@ async function writeNew(path: string, content: string) {
     await file.writeFile(content, "utf8");
     await file.sync();
     return await file.stat();
-  } finally {
-    await file.close();
-  }
-}
-
-async function syncDirectory(path: string) {
-  const file = await open(
-    path,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await file.sync();
   } finally {
     await file.close();
   }

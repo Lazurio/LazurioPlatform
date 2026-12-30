@@ -69,7 +69,7 @@ export type ExecutorHost = Readonly<{
   healthDeadlineMs?: number | undefined;
 }>;
 
-/** A workstation (macOS, or no Machine handover: the second wave), a
+/** A workstation (no Machine handover), a
  * handover that cannot be read, or a process that is not the handover's
  * declared operator. */
 export type ExecutorUnsupportedReason =
@@ -133,10 +133,9 @@ export type ExecutorFacts = Readonly<{
   /** Always the loopback address: the service listens nowhere else. */
   address: string;
   entry: "lazurio" | "missing" | "conflict";
-  /** What `executor mcp` runs while the daemon answers: the small bridge, or
-   * the whole program (an entry of an earlier release, a launcher that could
-   * not be written). Both work, so it changes no state. */
-  mcp: "bridge" | "program";
+  /** Only where the MCP bridge is switched on: whether its files are this
+   * release's. An outdated one works, so it changes no state. */
+  mcp?: "bridge" | "outdated";
   service: ExecutorService;
   /** Lazurio's drop-in of the service. */
   settings: "current" | "missing" | "different";
@@ -237,7 +236,7 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
   let installed: string | null = null;
   let binary: string | null =
     target === undefined ? null : pinnedBinary(host.root, target, pin);
-  let mcp: ExecutorFacts["mcp"] = "program";
+  let mcp: ExecutorFacts["mcp"];
   if (
     entry.kind === "lazurio" &&
     entry.version !== null &&
@@ -249,12 +248,12 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
     installed = entry.version;
     binary = entry.binary;
     // The files of a newer release are that release's to judge.
-    if (
-      entry.launcher &&
-      (older(pin.version, entry.version) ||
-        (await mcpFilesCurrent(entry.version, entry.binary)))
-    )
-      mcp = "bridge";
+    if (entry.launcher)
+      mcp =
+        older(pin.version, entry.version) ||
+        (await mcpFilesCurrent(entry.version, entry.binary))
+          ? "bridge"
+          : "outdated";
   }
   const service =
     binary === null
@@ -270,7 +269,6 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
   const agents = await observeAgents({
     home: host.home,
     path: host.path,
-    platform: host.platform,
     env: host.env,
     run: host.run,
     entry: join(host.bin, "executor"),
@@ -285,7 +283,7 @@ async function observe(host: ExecutorHost): Promise<ExecutorFacts> {
         : entry.kind === "lazurio" && installed !== null
           ? ("lazurio" as const)
           : ("missing" as const),
-    mcp,
+    ...(mcp === undefined ? {} : { mcp }),
     service: serviceWord(service),
     settings: service?.settings ?? "missing",
     answering: service?.answering ?? false,
@@ -376,6 +374,7 @@ export async function executorSetup(
       arch: host.arch,
       run: host.run,
       fetch: host.fetch,
+      mcpBridge: host.env.EXECUTOR_MCP_BRIDGE,
       pin,
     });
     switch (installed.kind) {
@@ -412,7 +411,6 @@ export async function executorSetup(
     const agents = await ensureAgents({
       home: host.home,
       path: host.path,
-      platform: host.platform,
       env: host.env,
       run: host.run,
       entry: join(host.bin, "executor"),

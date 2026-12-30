@@ -84,7 +84,7 @@ Launchpad, T3 Code and modules of this Remote Environment).
 Output contains private Environment/Organization context; do not publish it.
 The declaration grants no permissions, provider identity or access.
 machine folder-init [--preset <name>] [--locale <cs|en>]
-  [--detail <concise|technical>] [--coordination <direct|coordinator>]
+  [--detail <concise|technical>]
 Initialize the declared operator's standard Lazurio Folder from the handover.
 On a free Environment (an auth-sourced handover, root decision 0216) the
 operator is the person its assignment receipt /etc/lazurio/assignment.json
@@ -224,7 +224,6 @@ changed: the same command may simply be run again. Any other failure answers
 const choices = {
   locale: ["cs", "en"],
   detail: ["concise", "technical"],
-  coordination: ["direct", "coordinator"],
 } as const;
 
 // A wrong invocation, before any filesystem access: the CLI prints the help
@@ -235,7 +234,6 @@ const machineOptions = {
   preset: { type: "string" },
   locale: { type: "string" },
   detail: { type: "string" },
-  coordination: { type: "string" },
   source: { type: "string" },
   lease: { type: "string" },
   subject: { type: "string" },
@@ -339,7 +337,6 @@ export function parseMachineArguments(args: string[]) {
     preset,
     locale: value("locale") as "cs" | "en" | undefined,
     detail: value("detail") as "concise" | "technical" | undefined,
-    coordination: value("coordination") as "direct" | "coordinator" | undefined,
     ...(values.source === undefined ? {} : { source: values.source }),
     ...(values.lease === undefined ? {} : { lease: values.lease }),
     ...(values.subject === undefined ? {} : { subject: values.subject }),
@@ -604,7 +601,6 @@ export type FolderInitChoices = Readonly<{
   preset: PresetName | undefined;
   locale: "cs" | "en" | undefined;
   detail: "concise" | "technical" | undefined;
-  coordination: "direct" | "coordinator" | undefined;
 }>;
 
 // folder-init after the handover and the operator are bound. The preset is
@@ -673,9 +669,6 @@ export async function initializeMachineFolder(
   const profile = presetProfile(preset, executionOs(process.platform), {
     ...(choices.locale === undefined ? {} : { locale: choices.locale }),
     ...(choices.detail === undefined ? {} : { detail: choices.detail }),
-    ...(choices.coordination === undefined
-      ? {}
-      : { coordination: choices.coordination }),
   });
   if (assigned)
     await createAssignedFolderLayout(

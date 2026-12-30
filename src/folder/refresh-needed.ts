@@ -145,8 +145,6 @@ function commandOf(
           profile.locale,
           "--detail",
           profile.detail,
-          "--coordination",
-          profile.coordination,
         ],
   );
 }

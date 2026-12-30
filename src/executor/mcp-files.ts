@@ -38,8 +38,8 @@ export const programOf = (command: string) =>
  * there; everything else, and any failure of that question, runs the program
  * with the caller's arguments, as the entry did before. The question reads
  * nothing of stdin, so the program finds it untouched. Any `EXECUTOR_*`
- * variable the bridge does not know also runs the program, which is how the
- * bridge is switched off without a release (`EXECUTOR_MCP_BRIDGE=off`). */
+ * variable the bridge does not know also runs the program,
+ * `EXECUTOR_MCP_BRIDGE=off` for one session among them. */
 export function mcpLauncherText(
   version: string,
   binary: string,

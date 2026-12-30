@@ -65,9 +65,22 @@ describe("a place of New app", () => {
       "deals",
     );
   });
+  test("names nobody where an address of the Marketplace leads", () => {
+    expect(newAppPlace("templates")).toEqual({
+      target: null,
+      step: "way",
+      template: null,
+    });
+    expect(newAppPlace("templates/deals")).toEqual({
+      target: null,
+      step: "template",
+      template: "deals",
+    });
+  });
   test("is not any other place of Apps", () => {
     for (const at of [
       "",
+      "templates/deals/more",
       "new",
       "new/",
       "newest/example",
@@ -88,6 +101,8 @@ describe("whom a new application is for", () => {
     const groups = [group(null), personal, organization];
     expect(offering(groups, "example")?.group).toBe(organization);
     expect(offering(groups, "~")?.group).toBe(personal);
+    // Without a target, the first that takes one.
+    expect(offering(groups, null)?.group).toBe(personal);
   });
   test("is nobody who does not offer it", () => {
     expect(offering([group(null)], "example")).toBeNull();

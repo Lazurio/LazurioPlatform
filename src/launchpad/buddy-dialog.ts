@@ -18,6 +18,7 @@ import {
   withForm,
   withYourName,
 } from "./buddy-view";
+import { element, svg as icon } from "./elements";
 import type { MessageKey } from "./messages";
 
 type Copy = Readonly<Record<MessageKey, string>>;
@@ -34,27 +35,6 @@ type Copy = Readonly<Record<MessageKey, string>>;
 // with the person's confirmation, which ends the meeting: the dialog closes
 // and his window opens. He needs no sign-in of his own. Every value is
 // drawn with textContent.
-
-const element = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className = "",
-  text?: string,
-): HTMLElementTagNameMap[K] => {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-};
-
-const icon = (name: string) => {
-  const node = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  node.setAttribute("class", "icon");
-  node.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  use.setAttribute("href", `#i-${name}`);
-  node.append(use);
-  return node;
-};
 
 const spinner = () => {
   const node = element("span", "spinner");

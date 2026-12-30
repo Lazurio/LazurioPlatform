@@ -27,7 +27,7 @@ import { type KindLocale, kindName, shownKind } from "./kind-name";
 // with Lazurio as a window into theirs (on your own computer, where the
 // agents work too, one device, yours); the way from the Osobní to the
 // Pracovní Prostředí is one straight solid arrow, pointing from the first to
-// the second; three kinds of Environment; at most three words a label.
+// the second; three kind labels in the current shell; at most three words a label.
 
 type Words = Readonly<Record<KindLocale, string>>;
 type Point = readonly [number, number];
@@ -598,7 +598,7 @@ const scenes: Readonly<Record<string, Scene>> = {
 export const sceneIds: readonly string[] = Object.freeze(Object.keys(scenes));
 
 /** How the scene of a principle names the agents' computer in an Environment
- * of `kind`: its kind (an automated Environment is a work one), on your own
+ * of `kind`: its label (still Work for Autonomous), on your own
  * computer "váš počítač", else the plain word. */
 function computerLabel(
   kind: ShellEnvironmentKind | null,

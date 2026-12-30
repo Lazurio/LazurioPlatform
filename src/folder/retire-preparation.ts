@@ -1,13 +1,11 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { mkdir, open, readdir, rename } from "node:fs/promises";
+import { mkdir, readdir, rename } from "node:fs/promises";
 import { join } from "node:path";
 import { planProfileChange } from "./change-profile";
 import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
 import { changedOutputPaths, recordedOutputPaths, stagedName } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import {
   inspectStateLayout,
   readOwnedOutput,
@@ -21,6 +19,7 @@ import {
   parseInstructionManifest,
   stateFields,
 } from "./state";
+import { syncDirectory } from "./sync-directory";
 import {
   parsePreviousIdentities,
   transactionSchemaVersion,
@@ -93,11 +92,8 @@ export async function retireIncompletePreparation(
         throw new Error("Unsupported transaction schema");
       const preferences = parseFolderPreferences(before.preferences);
       const manifest = parseInstructionManifest(before.manifest);
-      if (
-        preferences.revision !== expectedRevision ||
-        preferences.profile.os !== executionOs(process.platform)
-      )
-        throw new Error("Recovery revision or OS mismatch");
+      if (preferences.revision !== expectedRevision)
+        throw new Error("Recovery revision mismatch");
       const recordedIdentities = parsePreviousIdentities(
         before.outputIdentities,
         manifest.outputs,
@@ -177,15 +173,7 @@ export async function retireIncompletePreparation(
       await checkpoint();
     }
     for (const directory of [history, state]) {
-      const handle = await open(
-        directory,
-        constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-      );
-      try {
-        await handle.sync();
-      } finally {
-        await handle.close();
-      }
+      await syncDirectory(directory);
     }
     await validate(archive);
     await assertHeld();

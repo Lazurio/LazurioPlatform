@@ -60,6 +60,12 @@ slot). They are noted for every app that is read, a tool of the Environment
 (`"application": false`) included. They do not lower the verdict, and none
 found is no proof: whether the data stay in `<module>-data` is the review's.
 
+**A warning** (`warnings` in the JSON, `warn` in the text) says that the Bun
+the App pins is not the Environment's Bun, on which it runs here (decision
+0267): what was tried here is then not what the production version runs on. It
+names the two values to set and does not lower the verdict. Where there is no
+`~/.local/bin/bun`, as in CI, there is nothing to compare with.
+
 ## Before people see it
 
 None of the three parts says whether a person finds their way in the
@@ -387,6 +393,9 @@ tests and other evidence use the remaining bytes. A file over 1 MiB needs to
 be smaller. Splitting a file cannot fix a total over 4 MiB. A read error,
 unresolved source import or undecidable use is `source-incomplete`. It blocks
 a trial when runtime evidence is missing, even alongside a known dependency.
+The message names the first five places and, when there are more, their number.
+`--json` lists every one of them in the finding's `places`, so a real
+dependency cannot hide behind them.
 Missing evidence for contract tests alone still affects only live use.
 
 ### Client scripts in static Astro pages
@@ -406,7 +415,8 @@ and use it in `src/pages/index.astro`:
 
 The check follows this import whether the build puts the code in HTML or a
 separate bundle. It reads ordinary `.astro` frontmatter and script bodies
-separately, follows relative imports and a processed script's literal relative
+separately (a `---` line inside a string or a comment does not end the
+frontmatter, so a page may show an example of Astro code), follows relative imports and a processed script's literal relative
 `src`, and counts shared files once. Each template consumes its full Git size
 within the same limits. An unrelated development helper can stay supplementary.
 A route like `src/pages/docs/index.astro` is a page even when its URL includes
@@ -415,13 +425,47 @@ and `greeting.js` match an import, the check reports the ambiguous import and
 its line. Use an explicit filename to identify the intended source.
 Passing an Environment marker to an unknown handler still blocks the check.
 
-Use relative source paths for processed client imports. A dynamic script
+A small script that has to run before the page is drawn is often kept in a
+constant. The check reads its text as an inline script:
+
+```astro
+---
+import { THEME_SCRIPT } from "../lib/theme";
+const here = `var here = ${JSON.stringify(Astro.url.pathname)};`;
+---
+<script is:inline set:html={THEME_SCRIPT} />
+<script is:inline set:html={here} />
+```
+
+The constant is a string or a template string at the top of the frontmatter,
+or one that another file of the Module exports under that name. It takes in
+data only as `${JSON.stringify(value)}` outside quotes. The check treats such
+a value as unknown, so a script that runs it as a program is refused. If the
+template uses the constant's name for anything but a whole attribute value,
+for example as a parameter, the script stays unresolved.
+
+Use relative source paths for processed client imports, or a name that
+`paths` in the app's own committed `tsconfig.json` leads to exactly one file
+of the Module. The check reads neither `extends` nor the bundler
+configuration, and it does not choose between fallbacks or between patterns
+that lead to different files. A dynamic script
 source, a client alias the reader cannot resolve or an import in an
 `is:inline` script whose URL depends on the page needs more evidence.
 The reader does not run Astro, a build or project plugins. It cannot certify
 generated markup or other template languages. Compare the browser inputs and
 the complete output of a separate build against the same commit when checking
 coverage. An output manifest alone cannot establish that coverage.
+
+### Regular expressions and programs
+
+`exec` runs a program or matches a text. It is a match when the receiver is a
+regular expression literal or `new RegExp(…)`, a local constant holding one, a
+constant that another file of the Module exports (`import { WORD } from
+"./patterns"`), or a parameter or variable declared as `RegExp`. The check
+relies on the declared type because the Module's own strict type check holds
+callers to it. A cast at the call, a local type named `RegExp`, a re-export or
+an import from a package proves nothing, and the place stays
+`cannot determine the executable`.
 
 ### Display and use
 

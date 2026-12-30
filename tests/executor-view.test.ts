@@ -22,7 +22,6 @@ const running: ExecutorStatus = {
   installed: "1.6.10",
   address: "127.0.0.1:4789",
   entry: "lazurio",
-  mcp: "bridge",
   service: "running",
   settings: "current",
   answering: true,

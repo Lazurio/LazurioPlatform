@@ -2,8 +2,7 @@ import type { ComponentProps } from "react";
 import { navigate } from "./host";
 
 /** A link to another place of the screen: Chat goes there and changes its
- * address. `page` is the Launchpad's own page of the same thing, which a new
- * tab opens. */
+ * address. `page` is where a new tab shows the same thing. */
 export function PlaceLink({
   at,
   page,

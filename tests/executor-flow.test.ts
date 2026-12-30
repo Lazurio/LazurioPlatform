@@ -56,7 +56,6 @@ test("setup from nothing installs the pin, starts the service and connects both 
       installed: fakeVersion,
       address: "127.0.0.1:4789",
       entry: "lazurio",
-      mcp: "bridge",
       service: "running",
       settings: "current",
       answering: true,
@@ -160,7 +159,6 @@ test("conflicts are reported and left alone: a foreign entry stops before anythi
     expect(await executorSetup(world.host)).toMatchObject({
       state: "conflict",
       entry: "lazurio",
-      mcp: "bridge",
       service: "running",
       answering: true,
       agents: { codex: "registered", claude: "conflict" },
@@ -267,7 +265,6 @@ test("the row's state from the facts", () => {
     installed: "1.6.10",
     address: "127.0.0.1:4789",
     entry: "lazurio",
-    mcp: "bridge",
     service: "running",
     settings: "current",
     answering: true,

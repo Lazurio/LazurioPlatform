@@ -1,8 +1,9 @@
-import { constants, type Stats } from "node:fs";
-import { lstat, mkdir, open } from "node:fs/promises";
+import type { Stats } from "node:fs";
+import { lstat, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { type FolderFilePath, outputDirectories } from "./outputs";
 import { checkoutDirectoryRefusal } from "./owned-directory";
+import { syncDirectory } from "./sync-directory";
 
 // The directories an output lies in, made present right before the output is
 // written (decision F14, addendum of 2026-10-14). A missing one is created
@@ -81,16 +82,4 @@ export function outputDirectoriesInnermostFirst(
   return [...new Set(paths.flatMap(outputDirectories))].sort(
     (a, b) => b.split("/").length - a.split("/").length,
   );
-}
-
-async function syncDirectory(directory: string) {
-  const handle = await open(
-    directory,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
 }

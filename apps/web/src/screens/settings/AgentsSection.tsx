@@ -1,10 +1,4 @@
 import type { FolderProfile } from "@lazurio/platform/folder/profile";
-import {
-  messageApprovalHeld,
-  parseMessageApproval,
-} from "@lazurio/platform/launchpad/message-approval-panel";
-import { parseOwnInstructionsView } from "@lazurio/platform/launchpad/own-instructions-view";
-import { settingsPath } from "@lazurio/platform/launchpad/routes";
 import { useGT } from "gt-react";
 import { OwnTab } from "~/components/OwnTab";
 import {
@@ -18,7 +12,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { voiceProblem } from "./agentsView";
+import { approvalOf, voiceProblem } from "./agentsView";
+import { useApprovalWords } from "./approvalWords";
 import { useHere } from "./environmentAtoms";
 import { OwnInstructions } from "./OwnInstructions";
 import { profileAtom } from "./profileAtoms";
@@ -26,6 +21,7 @@ import type { Profile } from "./profileView";
 import { ReadingRow } from "./ReadingRow";
 import { type Reading, useReading } from "./readings";
 import { type Saving, useSaving } from "./saving";
+import { stepHref } from "./step/stepView";
 import { Said, TextForm, useText } from "./TextForm";
 
 /** How agents write and work with the person in this Environment. A choice
@@ -55,7 +51,7 @@ function Profiled({
       <Voice key={reading.value.voice.locale} saving={saving} />
       <MessageApproval saving={saving} />
       <OwnInstructions saving={saving} />
-      <p className="px-3 text-xs text-muted-foreground sm:px-4">
+      <p className="px-4 text-xs text-muted-foreground phone:px-4.5 phone:text-sm">
         {gt`Applies to new conversations. Permissions and open threads stay as they are.`}
       </p>
     </>
@@ -64,7 +60,7 @@ function Profiled({
 
 type Part = Readonly<{ saving: Saving }>;
 
-type Chosen = Pick<FolderProfile, "locale" | "detail" | "coordination">;
+type Chosen = Pick<FolderProfile, "locale" | "detail">;
 
 function Choices({
   reading,
@@ -145,12 +141,6 @@ function Choices({
         gt`How closely agents explain their work.`,
         { concise: gt`Concise`, technical: gt`Technical` },
       )}
-      {choice(
-        "coordination",
-        gt`Coordination`,
-        gt`Direct work: the agent does the task alone. Coordinator: it may hand parts of the work to other agents, checks the result and finishes the job.`,
-        { direct: gt`Direct work`, coordinator: gt`Coordinator` },
-      )}
     </SettingsSection>
   );
 }
@@ -196,29 +186,20 @@ function Voice({ saving }: Part) {
 }
 
 /** Whether agents may send a message without showing it first. Letting them
- * is a consent, so the switch is on the Launchpad's page alone. */
+ * is a consent, so it is given on its step page alone. */
 function MessageApproval({ saving }: Part) {
   const gt = useGT();
-  const { ownInstructions } = saving.profile;
-  const required = parseMessageApproval(ownInstructions);
-  if (required === null) return null;
-  const buddy =
-    parseOwnInstructionsView(ownInstructions)?.rolesAllowed === true;
-  const state = required
-    ? gt`On: before an agent sends someone a message for you, it shows you the wording and waits for your approval.`
-    : messageApprovalHeld(ownInstructions)
-      ? gt`Off, but not in effect yet: the whole instructions for agents are too long, so agents still wait for your approval. Shorten your own instructions, the tone or the notes on tools.`
-      : gt`Off: agents may send messages to people without asking. This allows no merge, form, payment or access, and a stricter rule of the Organization comes first.`;
+  const words = useApprovalWords();
+  const approval = approvalOf(saving.profile.ownInstructions);
+  if (approval === null) return null;
   return (
     <SettingsSection title={gt`Messages to people`}>
       <SettingsRow
         title={gt`Approve before sending`}
-        description={
-          buddy ? `${state} ${gt`The same holds for Buddy.`}` : state
-        }
+        description={words(approval)}
         control={
-          <OwnTab size="sm" href={settingsPath("communication")}>
-            {gt`Change in Lazurio`}
+          <OwnTab size="sm" href={stepHref("messages")}>
+            {gt`Change`}
           </OwnTab>
         }
       />

@@ -87,8 +87,10 @@ export const listPath = (
   place: FilesPlace = "documents",
 ) => `/api/files/list?${query(path, place)}`;
 /** The same listing with what each folder in it holds. */
-export const countedListPath = (path: readonly string[]) =>
-  `${listPath(path)}&contents=1`;
+export const countedListPath = (
+  path: readonly string[],
+  place: FilesPlace = "documents",
+) => `${listPath(path, place)}&contents=1`;
 export const downloadPath = (
   path: readonly string[],
   place: FilesPlace = "documents",
@@ -158,6 +160,75 @@ export function modifiedFormat(
     ...(timeZone === undefined ? {} : { timeZone }),
   });
   return (iso) => format.format(new Date(iso));
+}
+
+/** How the folder is drawn: rows, or a grid of coloured icons. */
+export type FilesLayout = "list" | "grid";
+/** Where this browser keeps the person's choice of layout. */
+export const filesLayoutKey = "lazurio.files.layout";
+/** A stored layout, or the list where nothing (valid) is stored. */
+export const parseFilesLayout = (value: string | null): FilesLayout =>
+  value === "grid" ? "grid" : "list";
+
+/** What a file is, as its icon and colour say it: by extension only. */
+export type FileKind =
+  | "pdf"
+  | "document"
+  | "spreadsheet"
+  | "presentation"
+  | "image"
+  | "video"
+  | "audio"
+  | "archive"
+  | "text"
+  | "other";
+
+const kinds: Readonly<Record<string, FileKind>> = {
+  pdf: "pdf",
+  doc: "document",
+  docx: "document",
+  odt: "document",
+  rtf: "document",
+  pages: "document",
+  xls: "spreadsheet",
+  xlsx: "spreadsheet",
+  ods: "spreadsheet",
+  csv: "spreadsheet",
+  numbers: "spreadsheet",
+  ppt: "presentation",
+  pptx: "presentation",
+  odp: "presentation",
+  key: "presentation",
+  png: "image",
+  jpg: "image",
+  jpeg: "image",
+  gif: "image",
+  webp: "image",
+  heic: "image",
+  svg: "image",
+  mp4: "video",
+  mov: "video",
+  webm: "video",
+  mp3: "audio",
+  m4a: "audio",
+  wav: "audio",
+  zip: "archive",
+  txt: "text",
+  md: "text",
+  json: "text",
+};
+
+/** The lower-case extension of a name, `""` without one (or a dotfile). */
+export function fileExtension(name: string): string {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? name.slice(dot + 1).toLowerCase() : "";
+}
+
+export function fileKind(name: string): FileKind {
+  const extension = fileExtension(name);
+  return Object.hasOwn(kinds, extension)
+    ? (kinds[extension] ?? "other")
+    : "other";
 }
 
 export type FilesCrumb = Readonly<{

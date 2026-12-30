@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // Buddy's frame and whether his window shows it, in a real browser (F60's
 // addendum of 2026-11-20). The frame stays alive inside a closed window
@@ -20,23 +19,7 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // this repository's own client, as tests/launchpad-app-click.test.ts does;
 // skipped where no Chrome is installed. `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
-const posix = process.platform !== "win32";
+const chrome = testChrome();
 const uid = process.getuid?.() ?? -1;
 
 const buddyOrigin = "https://buddy.example.lazurio.io";
@@ -106,7 +89,7 @@ async function headlessChrome(executable: string) {
       "--disable-features=IsolateOrigins,site-per-process",
       // The runners' Linux user namespaces refuse Chrome's own sandbox;
       // only this test's loopback page and its stand-in frame are opened.
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
@@ -191,7 +174,7 @@ const state = () =>
   `({ frames: buddyTest.frames(), received: [...buddyTest.received], playing: buddyTest.playing() })`;
 type State = { frames: number; received: string[]; playing: string | null };
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "the frame hears whether the window shows it, in order, and stays alive in a closed window",
   async () => {
     if (chrome === null) return;

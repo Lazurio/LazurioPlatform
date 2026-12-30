@@ -6,7 +6,7 @@
   "license": "Elastic-2.0",
   "scripts": {
     "build": "bun build.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "bun ../../node_modules/typescript7/bin/tsc --noEmit",
     "i18n:generate": "gt generate",
     "i18n:check": "gt generate --check"
   },
@@ -14,8 +14,8 @@
     "@base-ui/react": "1.9.0",
     "@effect/atom-react": "4.2.0",
     "class-variance-authority": "0.7.1",
-    "effect": "4.2.0",
-    "gt-react": "12.0.0-samsara.21",
+    "effect": "4.2.2",
+    "gt-react": "12.0.0",
     "lucide-react": "0.564.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
@@ -26,7 +26,7 @@
     "@tailwindcss/oxide": "4.3.3",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
-    "gt": "12.0.0-samsara.21",
+    "gt": "12.0.0",
     "tailwindcss": "4.3.3"
   }
 }

@@ -81,18 +81,18 @@ const newer = (version: string, than: string) => {
 
 /** Whether the Launchpad's start sets Executor up: where Lazurio's setup
  * moves it on (`not-installed`, `outdated`, `not-running`, `incomplete`), and
- * where it runs with the entry of an earlier release, whose `executor mcp`
- * still loads the whole program: that setup writes the launcher and the entry
- * and leaves the running service alone. Not when it conflicts (never
- * touched), is not Lazurio's to set up here, or when the wrapper of a newer
- * pin is there (a newer release's to look after). */
+ * where it runs with an MCP bridge of an earlier release: that setup writes
+ * the bridge's files and leaves the running service alone. Not when it runs
+ * otherwise, conflicts (never touched), is not Lazurio's to set up here, or
+ * when the wrapper of a newer pin is there (a newer release's to look
+ * after). */
 export function setUpAtStart(status: ExecutorStatus): boolean {
   switch (status.state) {
     case "unsupported":
     case "conflict":
       return false;
     case "running":
-      return status.mcp === "program" && status.installed === status.version;
+      return status.mcp === "outdated";
     case "not-installed":
     case "outdated":
     case "not-running":

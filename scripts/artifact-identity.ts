@@ -1,13 +1,6 @@
 import { createHash } from "node:crypto";
 
-export const artifactTargets = [
-  "darwin-arm64",
-  "darwin-x64",
-  "linux-arm64",
-  "linux-x64",
-  "windows-arm64",
-  "windows-x64",
-] as const;
+export const artifactTargets = ["linux-arm64", "linux-x64"] as const;
 
 export type SupportedSchemas = Readonly<{
   preferences: readonly number[];

@@ -1,10 +1,9 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // F60's addendum of 2026-12-09, through the view in a real Chrome: where
 // the page does not reach Buddy's origin, nothing of his is on the page,
@@ -15,23 +14,7 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // it is failed or fulfilled by the test (a picture, or his page). Skipped
 // where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
-const posix = process.platform !== "win32";
+const chrome = testChrome();
 const uid = process.getuid?.() ?? -1;
 const buddyOrigin = "https://buddy.example.lazurio.io";
 // A one-pixel PNG for his picture.
@@ -78,7 +61,7 @@ async function headlessChrome(executable: string, reaches: () => boolean) {
       "--disable-gpu",
       "--disable-site-isolation-trials",
       "--disable-features=IsolateOrigins,site-per-process",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
@@ -179,7 +162,7 @@ async function until(
   }
 }
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "unreached, nothing of Buddy is on the page; reached and back on the page, his launcher appears and opens his frame; lost again, the next click takes the bubble away",
   async () => {
     if (chrome === null) return;

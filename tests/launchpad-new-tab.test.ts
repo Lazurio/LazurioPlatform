@@ -1792,184 +1792,177 @@ test("the overview says the Launchpad's hold as the Launchpad last wrote it, bef
 
 const { team: _team, ...withoutTeamOwner } = organizationContext.owner;
 
-test.skipIf(process.platform === "win32")(
-  "hosted: Nová karta's routes behind the gateway's admission, and the Launchpad's holder runs from its start to its close",
-  async () => {
-    const hub = standardHub([fact(1)]);
-    const parent = await temporary("launchpad-new-tab-");
-    const folder = join(parent, "Lazurio");
-    await mkdir(folder, { mode: 0o700 });
-    await mkdir(join(folder, "organizations"), { mode: 0o755 });
-    await mkdir(join(folder, "personalspace"), { mode: 0o700 });
-    const runtime = join(parent, "run");
-    // The view service made the directory of its list before the Launchpad
-    // started, so the Launchpad watches it from the start.
-    await mkdir(join(runtime, "lazurio-browser"), {
-      recursive: true,
-      mode: 0o700,
-    });
-    const preset = "hosted-organization-personal";
-    const listenPort = freePort();
-    const machineHost = "workspace.example.lazurio.io";
-    const handover = {
-      ...entries.organization,
-      launchpad: { ...entries.organization.launchpad, listen_port: listenPort },
-    };
-    await initializeHandoverFolder(folder, {
-      preset,
-      machine: binding({
-        ...organizationContext,
-        owner: withoutTeamOwner,
-        entry: withBrowser(handover, machineHost, hub.entry.listenPort),
+test("hosted: Nová karta's routes behind the gateway's admission, and the Launchpad's holder runs from its start to its close", async () => {
+  const hub = standardHub([fact(1)]);
+  const parent = await temporary("launchpad-new-tab-");
+  const folder = join(parent, "Lazurio");
+  await mkdir(folder, { mode: 0o700 });
+  await mkdir(join(folder, "organizations"), { mode: 0o755 });
+  await mkdir(join(folder, "personalspace"), { mode: 0o700 });
+  const runtime = join(parent, "run");
+  // The view service made the directory of its list before the Launchpad
+  // started, so the Launchpad watches it from the start.
+  await mkdir(join(runtime, "lazurio-browser"), {
+    recursive: true,
+    mode: 0o700,
+  });
+  const preset = "hosted-organization-personal";
+  const listenPort = freePort();
+  const machineHost = "workspace.example.lazurio.io";
+  const handover = {
+    ...entries.organization,
+    launchpad: { ...entries.organization.launchpad, listen_port: listenPort },
+  };
+  await initializeHandoverFolder(folder, {
+    preset,
+    machine: binding({
+      ...organizationContext,
+      owner: withoutTeamOwner,
+      entry: withBrowser(handover, machineHost, hub.entry.listenPort),
+    }),
+    profile: presetProfile(preset, executionOs(process.platform)),
+  });
+  const fetcher: AuthFetcher = async (_url, init) =>
+    new Headers(init.headers).get("cookie") ===
+    "__Secure-lazurio-workspace=valid"
+      ? new Response("ok")
+      : new Response("no", { status: 401 });
+  const moduleHost: ModuleHost = {
+    platform: "linux",
+    home: parent,
+    path: "/usr/bin:/bin",
+    runtimeDirectory: "/run/user/1000",
+    platformExecutable: process.execPath,
+    runnerKind: async () => "systemd-user",
+    createRunner: (_kind, organizationDirectory) =>
+      createSystemdUserRunner({
+        organizationDirectory,
+        runtimeDirectory: "/run/user/1000",
+        run: listingManager([]),
       }),
-      profile: presetProfile(preset, executionOs(process.platform)),
-    });
-    const fetcher: AuthFetcher = async (_url, init) =>
-      new Headers(init.headers).get("cookie") ===
-      "__Secure-lazurio-workspace=valid"
-        ? new Response("ok")
-        : new Response("no", { status: 401 });
-    const moduleHost: ModuleHost = {
-      platform: "linux",
+    readJournal: async () => ({ kind: "unavailable" }),
+  };
+  const newTabHost = fakeHost(runtime, {
+    memory: { "lazurio-browser.service": "2000000000" },
+    clock: () => at(100),
+  });
+  const app = await startLaunchpad(
+    folder,
+    undefined,
+    undefined,
+    undefined,
+    { fetcher },
+    {
+      path: parent,
       home: parent,
-      path: "/usr/bin:/bin",
-      runtimeDirectory: "/run/user/1000",
-      platformExecutable: process.execPath,
-      runnerKind: async () => "systemd-user",
-      createRunner: (_kind, organizationDirectory) =>
-        createSystemdUserRunner({
-          organizationDirectory,
-          runtimeDirectory: "/run/user/1000",
-          run: listingManager([]),
-        }),
-      readJournal: async () => ({ kind: "unavailable" }),
-    };
-    const newTabHost = fakeHost(runtime, {
-      memory: { "lazurio-browser.service": "2000000000" },
-      clock: () => at(100),
+      platform: process.platform,
+      run: async () => "timeout",
+    },
+    {},
+    undefined,
+    moduleHost,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    newTabHost,
+  );
+  let closed = false;
+  cleanups.push(async () => {
+    if (!closed) await app.close();
+  });
+  const base = `http://127.0.0.1:${listenPort}`;
+  const valid = {
+    host: `launchpad.${machineHost}`,
+    cookie: "__Secure-lazurio-workspace=valid",
+  };
+  const sameOrigin = {
+    ...valid,
+    origin: `https://launchpad.${machineHost}`,
+    "sec-fetch-site": "same-origin",
+    "content-type": "application/json",
+  };
+  const overview = await fetch(`${base}/api/new-tab/overview`, {
+    headers: valid,
+  });
+  expect(overview.status).toBe(200);
+  expect(await overview.json()).toMatchObject({
+    hub: "connected",
+    tabs: [{ id: id(1), who: {}, heap: { used: 1_000, total: 2_000 } }],
+    memory: { browser: 2_000_000_000 },
+    modules: [],
+  });
+  // Without the session, nothing; a write needs the same-origin proof.
+  expect(
+    (
+      await fetch(`${base}/api/new-tab/overview`, {
+        headers: { host: valid.host },
+      })
+    ).status,
+  ).toBe(401);
+  const open = (headers: Record<string, string>) =>
+    fetch(`${base}/api/new-tab/open`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        url: "https://example.com/",
+        strip: "launchpad",
+      }),
     });
-    const app = await startLaunchpad(
-      folder,
-      undefined,
-      undefined,
-      undefined,
-      { fetcher },
-      {
-        path: parent,
-        home: parent,
-        platform: process.platform,
-        run: async () => "timeout",
-      },
-      {},
-      undefined,
-      moduleHost,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      newTabHost,
-    );
-    let closed = false;
-    cleanups.push(async () => {
-      if (!closed) await app.close();
-    });
-    const base = `http://127.0.0.1:${listenPort}`;
-    const valid = {
-      host: `launchpad.${machineHost}`,
-      cookie: "__Secure-lazurio-workspace=valid",
-    };
-    const sameOrigin = {
-      ...valid,
-      origin: `https://launchpad.${machineHost}`,
-      "sec-fetch-site": "same-origin",
-      "content-type": "application/json",
-    };
-    const overview = await fetch(`${base}/api/new-tab/overview`, {
-      headers: valid,
-    });
-    expect(overview.status).toBe(200);
-    expect(await overview.json()).toMatchObject({
-      hub: "connected",
-      tabs: [{ id: id(1), who: {}, heap: { used: 1_000, total: 2_000 } }],
-      memory: { browser: 2_000_000_000 },
-      modules: [],
-    });
-    // Without the session, nothing; a write needs the same-origin proof.
-    expect(
-      (
-        await fetch(`${base}/api/new-tab/overview`, {
-          headers: { host: valid.host },
-        })
-      ).status,
-    ).toBe(401);
-    const open = (headers: Record<string, string>) =>
-      fetch(`${base}/api/new-tab/open`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          url: "https://example.com/",
-          strip: "launchpad",
-        }),
-      });
-    expect(
-      (await open({ ...valid, "content-type": "application/json" })).status,
-    ).toBe(401);
-    expect(hub.seen.filter((request) => request.method === "POST")).toEqual([]);
-    const file = join(runtime, "lazurio-browser", "holders", "launchpad.json");
-    const listPath = join(runtime, "lazurio-browser", "tabs.json");
-    // A file that holds nothing is removed (F50 point 1): no file, no hold.
-    const held = async () => {
-      const text = await readFile(file, "utf8").catch(() => null);
-      return text === null ? [] : parseHolder("launchpad.json", text)?.tabs;
-    };
-    const opened = await open(sameOrigin);
-    expect(opened.status).toBe(201);
-    const first = ((await opened.json()) as { tab: string }).tab;
-    expect(await held()).toEqual([first]);
-    // Started with the Launchpad: the hub's next list reaches it.
-    await writeLiveTabs(listPath, [], at(150));
-    await until(async () => (await held())?.length === 0);
-    const second = ((await (await open(sameOrigin)).json()) as { tab: string })
-      .tab;
-    expect(await held()).toEqual([second]);
-    // Stopped with it: nothing is read or written any more.
-    await app.close();
-    closed = true;
-    await writeLiveTabs(listPath, [], at(200));
-    await settle(300);
-    expect(await held()).toEqual([second]);
-  },
-);
+  expect(
+    (await open({ ...valid, "content-type": "application/json" })).status,
+  ).toBe(401);
+  expect(hub.seen.filter((request) => request.method === "POST")).toEqual([]);
+  const file = join(runtime, "lazurio-browser", "holders", "launchpad.json");
+  const listPath = join(runtime, "lazurio-browser", "tabs.json");
+  // A file that holds nothing is removed (F50 point 1): no file, no hold.
+  const held = async () => {
+    const text = await readFile(file, "utf8").catch(() => null);
+    return text === null ? [] : parseHolder("launchpad.json", text)?.tabs;
+  };
+  const opened = await open(sameOrigin);
+  expect(opened.status).toBe(201);
+  const first = ((await opened.json()) as { tab: string }).tab;
+  expect(await held()).toEqual([first]);
+  // Started with the Launchpad: the hub's next list reaches it.
+  await writeLiveTabs(listPath, [], at(150));
+  await until(async () => (await held())?.length === 0);
+  const second = ((await (await open(sameOrigin)).json()) as { tab: string })
+    .tab;
+  expect(await held()).toEqual([second]);
+  // Stopped with it: nothing is read or written any more.
+  await app.close();
+  closed = true;
+  await writeLiveTabs(listPath, [], at(200));
+  await settle(300);
+  expect(await held()).toEqual([second]);
+});
 
-test.skipIf(process.platform === "win32")(
-  "a workstation's Launchpad has no browser: Nová karta's routes are not found",
-  async () => {
-    const parent = await temporary("launchpad-new-tab-local-");
-    const folder = join(parent, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "en",
-      detail: "concise",
-      coordination: "direct",
-    });
-    const app = await startLaunchpad(folder);
-    cleanups.push(() => app.close());
-    const url = new URL(app.url);
-    const answer = await fetch(new URL("/api/new-tab/overview", url), {
-      headers: { Authorization: `Bearer ${url.hash.slice(1)}` },
-    });
-    expect([answer.status, await answer.json()]).toEqual([
-      404,
-      { error: "no-browser" },
-    ]);
-  },
-);
+test("a workstation's Launchpad has no browser: Nová karta's routes are not found", async () => {
+  const parent = await temporary("launchpad-new-tab-local-");
+  const folder = join(parent, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "en",
+    detail: "concise",
+  });
+  const app = await startLaunchpad(folder);
+  cleanups.push(() => app.close());
+  const url = new URL(app.url);
+  const answer = await fetch(new URL("/api/new-tab/overview", url), {
+    headers: { Authorization: `Bearer ${url.hash.slice(1)}` },
+  });
+  expect([answer.status, await answer.json()]).toEqual([
+    404,
+    { error: "no-browser" },
+  ]);
+});
 
 test("one overview reads the catalog once, however many Modules run, and names them all by that reading; the next overview reads again, and a catalog that cannot be read leaves only the Modules unknown", async () => {
   const hub = standardHub([fact(1)]);

@@ -1,3 +1,4 @@
+import { chatRelease } from "../chat/release";
 import { chatServiceBaseDir } from "../chat/service-home";
 import {
   buddyWindowOrigin,
@@ -179,11 +180,7 @@ export async function mintChatPairing(
   environment: ToolsEnvironment,
   person: AdmittedPerson = nobody,
 ): Promise<ChatPairing | ChatPairingBlocked> {
-  const launcher = await resolveOnPath(
-    chatPairing.command,
-    environment.path,
-    environment.platform,
-  );
+  const launcher = await resolveOnPath(chatPairing.command, environment.path);
   if (launcher === undefined)
     return Object.freeze({ kind: "blocked", reason: "t3-launcher-missing" });
   const failed = Object.freeze({
@@ -260,16 +257,14 @@ function pairingOf(stdout: string): ChatPairing | null {
 // failure, a vanilla upstream build or an unknown shape is no, so the
 // clipboard is the fallback, never the guess.
 
-/** A Lazurio T3 Code fork release, per channel (`X.Y.Z-lazurio.N` stable,
- * `X.Y.Z-preview.YYYYMMDD.N` preview, the fork's release runbook). */
-const forkVersion =
-  /^v?\d{1,6}\.\d{1,6}\.\d{1,6}-(?:lazurio\.\d{1,6}|preview\.\d{8}\.\d{1,6})$/;
+/** A preview of Lazurio's T3 Code fork (its release runbook). */
+const previewVersion = /^v?\d{1,6}\.\d{1,6}\.\d{1,6}-preview\.\d{8}\.\d{1,6}$/;
 
-/** Whether a T3 Code version is a Lazurio fork release, whose Chat takes a
- * prepared prompt by link. A vanilla upstream version and any other shape
- * are no. */
+/** Whether a T3 Code version is a release or a preview of Lazurio's, whose
+ * Chat takes a prepared prompt by link. A vanilla upstream version and any
+ * other shape are no. */
 export function chatTakesPromptsAt(version: string): boolean {
-  return forkVersion.test(version);
+  return chatRelease(version) !== null || previewVersion.test(version);
 }
 
 /** The version `t3 --version` prints (`t3 v0.1.2-lazurio.3`): its one token
@@ -278,7 +273,7 @@ export function t3Version(stdout: string): string | null {
   const tokens = stdout
     .split(/\s+/)
     .filter(
-      (token) => forkVersion.test(token) || /^v?\d+\.\d+\.\d+$/.test(token),
+      (token) => chatTakesPromptsAt(token) || /^v?\d+\.\d+\.\d+$/.test(token),
     );
   return tokens.length === 1 ? (tokens[0] as string).replace(/^v/, "") : null;
 }
@@ -294,11 +289,7 @@ export function createChatPromptCheck(
   let known: Readonly<{ accepted: boolean; until: number }> | null = null;
   let asking: Promise<boolean> | null = null;
   async function ask(): Promise<boolean> {
-    const launcher = await resolveOnPath(
-      chatPairing.command,
-      environment.path,
-      environment.platform,
-    );
+    const launcher = await resolveOnPath(chatPairing.command, environment.path);
     if (launcher === undefined || !environment.home) return false;
     const env: Record<string, string> = { HOME: environment.home };
     if (environment.path) env.PATH = environment.path;

@@ -76,32 +76,23 @@ required; restoring a runnable legacy checkout does not. See the migration contr
 **Direction accepted in the request:** a public TypeScript Platform repository containing
 CLI, Launchpad, Lazurio Folder Factory and shared contracts. Folder Factory owns only the
 generation/reconciliation capability; it is not the whole product or a Machine-level
-authority. Local and hosted environments, Buddy and AI Colleagues consume installed
-Platform releases.
+authority. Environments run installed Platform releases on Linux (0266).
 **Confirmed stack and installation direction:** develop the CLI and shared core in
 strict TypeScript with pinned Bun tooling. Distribute a standalone executable containing
 its required runtime; users do not need a separately installed Bun, Node or npm. First
 installation starts with a terminal command and a thin bootstrap that verifies and
 installs Lazurio; environment setup belongs to the shared core. HTTPS delivery from
 the official source followed by verification of the release attestation is accepted
-(F13; this replaces the earlier selection of TUF). A controlled internal
-pilot may precede Apple Developer ID, notarization and Windows publisher signing;
-these remain mandatory before public release. Remaining technical details are delegated
-to the implementer to specify and verify, without disabling OS protections.
-React/Vite for the real Launchpad remains under consideration;
-the proof's tiny native HTML surface is not a final UI framework selection.
+(F13). Keep OS protections enabled during implementation and verification.
 
-Baseline incremental cleanup of the legacy source-working directory retains deployment coupling.
-It remains the maintenance path for existing users, but cannot be the final daily
-installation model. A wholesale source copy reproduces hidden assumptions and
+A wholesale source copy reproduces hidden assumptions and
 licenses without review. Reuse behavior, fixtures and proven contracts selectively.
 A new service per subsystem increases lifecycle and recovery complexity without
 an independent consumer; reject that split at foundation stage.
 
 An npm distribution could reuse current tooling but still requires correct runtime
 and asset resolution. Standalone packaging reduces end-user runtime setup, at the
-cost of larger OS/CPU artifacts and native signing/upgrade work. The bounded
-[stack proof](stack-evidence.md) qualifies the choice only for its tested behavior.
+cost of larger OS/CPU artifacts and native signing/upgrade work.
 Do not maintain npm and standalone as two independently implemented update paths.
 If a package-manager shim is later needed, it must select the same verified release.
 
@@ -317,6 +308,9 @@ open source. Human and Machine s.r.o. is the named licensor; accepting outside c
 or relicensing additionally requires verified inbound rights.
 
 ## F6 — Two priority local entry journeys
+
+> **Superseded on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** Lazurio is not installed on a person's
+> computer, so neither local entry journey is a goal. The text below is history.
 
 **Accepted product requirement:** maker profile adoption in an existing harness and
 technical founder local preparation are both priority first-version journeys. A founder
@@ -864,15 +858,14 @@ and 7, HumanAndMachines/Lazurio#625; plan DEV-6656); implemented here for v0.1.1
 cores; it is no longer true of the commands. Root decision 0212 point 3: one `lazurio
 update`, with the same meaning on a computer and on an Environment, brings everything
 the user owns up to date, and agents run it before every task. Contract:
-[product update, One `lazurio update`](update.md#one-lazurio-update-content-tools-builds-and-lazurio-itself)
+[product update, One `lazurio update`](update.md#one-lazurio-update-content-builds-and-lazurio-itself)
 and [content synchronization, When it runs](content-sync.md#when-it-runs).
 
-1. **One composition, four parts.** `updateEverything` (`src/update/everything.ts`) runs
-   the content (`syncContent`, every Organization the Environment holds), the tools (the
-   Bun the apps of the module checkouts the content moved pin, point 7), the builds
+1. **One composition, three parts.** `updateEverything` (`src/update/everything.ts`) runs
+   the content (`syncContent`, every Organization the Environment holds), the builds
    (`refreshBuilt`: every built app with a build state whose checkout moved past its
    build, built in the foreground and swapped in, decision F58) and Lazurio itself
-   (`performUpdate`), and answers an item per repository, pinned Bun, built app and the
+   (`performUpdate`), and answers an item per repository, built app and the
    product. Plain `lazurio update` runs it; `--version` and `--check` stay Lazurio's only,
    and so does the pill.
 2. **Each core keeps its lock, outcome and failure isolation.** A part that fails or
@@ -888,8 +881,7 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
    to be confirmed in review.
 4. **Builds of what someone opened.** An app nobody opened gets no first build from an
    update (its first Open builds it), and a commit whose build failed is not built again
-   (an explicit `lazurio module build` is), unless its pinned Bun could not be fetched,
-   which may pass by itself (decision F62 point 7, as the builder does). Beside a
+   (an explicit `lazurio module build` is). Beside a
    session's apps (a computer's Launchpad on macOS), whose dependency trees their
    Launchpad owns until it ends, the CLI builds nothing: the Launchpad's watcher builds
    and swaps what the content brought.
@@ -904,51 +896,9 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
    checkout or root the last round left blocked, never before the answer. The build
    watcher builds and swaps. The background never updates Lazurio itself (point 4), and
    the pipeline keeps owning the minimum version (point 5).
-7. **The tools part: the Bun the moved modules pin (DEV-6682, decision F62 point 9).**
-   Agreed with the DEV-6682 thread, which approved this part and decided its two open
-   points (one answer about the network per run, and a cache lookup after the stop) on
-   2026-10-25. After the content, before any build:
-   - **The pins.** Those of every app the module checkouts the content fast-forwarded in
-     this run declare, as the commits it brought declare them (`runtimePins` of the
-     module core: the catalog, then `readPinnedBun` of each app's package), each once,
-     in order. A root, a data mount or a module that did not move adds none; when
-     nothing moved nothing is read.
-   - **The pre-warm.** `prewarmModuleRuntimes` with the module core's own resolver
-     (`resolveBun`, `createModuleBunResolver({ home, userBun, path, tmpdir })`), the one
-     its builds use, so they share its fetches under way and its cache. It is called
-     once per pin, so each pin's answer is a line as soon as it is known (a `fetching`
-     step, then the item).
-   - **Offline.** The first `runtime-unavailable` ends the fetches for the run: that pin
-     is `refused` with it. Each pin after it is only looked up without the network (the
-     resolver's `fetch: false`): `cached` when the user's Bun or the cache has it,
-     otherwise `not-fetched` with `runtime-unavailable`, never tried.
-   - **One run, one answer about the network.** That `runtime-unavailable`, and no other
-     reason, is held in memory for the rest of that `lazurio update` run only and handed
-     to its builds (`refreshBuilt`'s `registryUnavailable`). A build of that run whose pin
-     is neither the user's Bun nor in the cache refuses at once with `runtime-unavailable`,
-     after a local lookup only, and builds nothing; the next run builds it (point 4). A pin
-     that is there builds as always. A person's start, Open or build and the Launchpad's
-     sweep are never told: they still ask the registry themselves.
-   - **Other refusals** are `refused` items with their reason, and the pre-warm goes on;
-     `runtime-integrity-failed` (a download that did not verify, or a program that
-     reports another version) is `warning: true`.
-   - **The user's Bun.** A pin of exactly the user's Bun needs nothing: `cached`,
-     nothing fetched, as `prewarmModuleRuntimes` answers it.
-   - **Never a failed update.** Its items are findings; the exit status stays the
-     product's, and pins that cannot be read are one `failed` item of the part, after the
-     pins that were read are pre-warmed. Only a package that was read and pins nothing
-     adds nothing; a package.json missing, unreadable or pinning something other than an
-     exact Bun, and a moved module the catalog does not declare, count as unreadable
-     (the review of #622), so an update never looks clean while it skipped one.
-   - **Only what moved.** Apps with a build state whose checkout did not move are not
-     pre-warmed, even when their pin is not cached: a pin changes only with a commit,
-     and the builds' own preparation resolves each app's pin through the same resolver
-     before its build script runs (F62 point 6), so no build ever runs without its Bun.
-     An app whose build is current needs no Bun of its own until it starts its own
-     server.
-   - **On a computer's session Launchpad** the CLI builds nothing (point 4), but its
-     tools part fetches into the cache the Launchpad's watcher then reads; a build that
-     starts during the fetch waits for it under the version's exclusion (F62 point 3).
+7. **The tools part** fetched the Bun the moved modules pin before any build (DEV-6682).
+   *Withdrawn on 2026-12-29 by root decision 0267 (F62's addendum):* an Environment has one
+   Bun, which the product part moves after Lazurio itself.
 
 | Alternative | Trade-off / disposition |
 | --- | --- |
@@ -961,38 +911,16 @@ and [content synchronization, When it runs](content-sync.md#when-it-runs).
 | Change the JSON to a new top-level shape | Every reader of `lazurio update --json` (the Launchpad's activators, scripts, agents) reads the product's answer; `items` beside it keeps them; rejected |
 | The Aktualizovat button starts the CLI in a transient unit and reads its progress from a file | Survives the restart, but adds a progress file and protocol; the Launchpad already runs both cores in its process, and the product's own unit already outlives the restart; rejected |
 | Synchronize at every Open, without a debounce | The gateway asks `ensure` at every navigation; a burst would be a fetch per request; rejected for once per 5 minutes per module |
-| Pre-warm the pin of every app with a build state, or of every app, at each update | Agents run the update before every task; about 70 MB per version nothing in the run needs, and the builds resolve their own pins anyway; rejected for the apps of what moved |
-| One `prewarmModuleRuntimes` call with every pin | Its answer comes when all pins are done, so a page would show the first pin under way while the last fetches, and stopping after the first `runtime-unavailable` would need a wrapper around the resolver; rejected for one call per pin |
-| Keep fetching the other pins when one is `runtime-unavailable` | Offline, every pin waits for the registry in turn, up to the 5-minute bound each; rejected with the DEV-6682 thread for the first one ending the pre-warm |
-| Let the run's builds ask the registry themselves after the pre-warm found it silent | Where the network drops packets, each build waits up to the fetch bound for an answer the run already has; rejected with the DEV-6682 thread for one answer per run |
-| Keep the offline answer across runs (a file, or the Launchpad's memory) | A network that is back would still be refused until something forgot the answer; rejected for memory of one run |
-| Report every pin after the stop `not-fetched` without looking | A pin the user's Bun or the cache already has would read as missing; rejected with the DEV-6682 thread for a lookup without the network |
-| A failed pre-warm fails the update | A Bun that cannot be had is a finding of the apps that pin it, which their start or build names as well; agents run the update before every task; rejected |
 
 Tests: `tests/update-everything.test.ts` (the order and each line's steps; a failing
 product keeping the content's answers and the reverse; the wait for a busy content lock;
-the tools part with the resolver a start uses and a fake installer: a pin not cached
-fetched before the build, only for the checkouts that moved, then from the cache; offline
-stopping at the first `runtime-unavailable`, the rest looked up without the network
-(`cached` or `not-fetched`); the builds of that run told so, by `runtime-unavailable`
-alone and never in the next run; each other refusal an item and integrity a warning; the
-user's own Bun not fetched; an update that never fails because of tools, pins that cannot
-be read making one failed item after the others are pre-warmed; the job that a second
-start joins; the CLI's words; the Open: exactly that module,
+the job that a second start joins; the CLI's words; the Open: exactly that module,
 debounced per module, never blocking, never for a blocked checkout or root; the module
 an answer names), `tests/module-built.test.ts` (on real git and real builds: `lazurio
 update --json` with no newer Lazurio and a module behind fast-forwards it, lists every
 item with Lazurio last, and the Launchpad swaps in the new build; the Launchpad's own run
 builds and swaps at once, does not build a failed commit again and gives an app nobody
-opened no first build; a failing Lazurio still answers the content; the tools part fetching
-the Bun a moved module's new commit pins before its build, which runs with it; offline,
-the run's build refusing at once with no second attempt at the registry, a person's build
-still asking it, a later run building it, and a pin in the cache building under the
-offline answer; `runtimePins` reading each pin once, a package without one adding nothing,
-and a pin that cannot be read or a moved module not declared counted),
-`tests/bun-runtime.test.ts` (the lookup without the network: the user's
-Bun or the cache, otherwise `runtime-unavailable` at once, never the installer, no wait
-for a fetch under way) and
+opened no first build; a failing Lazurio still answers the content),
 `tests/launchpad-update.test.ts` (the routes behind the admission, a joined second
 click, Lazurio last through the pill; the pill's part when nothing is newer or the check
 fails). Risks: the Launchpad's job goes with the restart Lazurio's activation causes, so
@@ -1952,8 +1880,12 @@ shipped at the time.
   the plan goes on in others (2026-10-31, decision 0218). The sidecar
   `<PLAN>-<slug>.worktree.json` (schema `companiesascode.worktree.v1`, decision 0049) records
   the plan, the pull request and the agent session, so accumulated worktrees can be traced and
-  cleaned up (2026-10-02). Someone else's pull request is reviewed in a detached checkout of its
-  exact head (2026-11-02).
+  cleaned up (2026-10-02). By 0049 as amended on 2026-12-29 it ends without a replacement in the
+  Folder and in an Organization with a `_GEN4` root, where the Draft pull request says whose work
+  it is and where it came from. It stays in an Organization with a `_GEN3` root until the
+  conversion, and in a repository whose own check still reads it, today Lazurio Dashboard. The
+  generated texts follow separately. Someone else's pull request is reviewed in a detached
+  checkout of its exact head (2026-11-02).
 - **Threads do not coordinate with each other (Matěj, 2026-10-31; decision 0218;
   `threadsRule`).** No thread sends another a message unless the user explicitly asks for direct
   coordination, and what needs an order or a dependency goes on GitHub as a dependency, a hold
@@ -1976,7 +1908,8 @@ shipped at the time.
   questions and says „publikuj“, or Buddy for them with his mark. When work is published is the
   Publication block's to say, the same for work he hands over. His own role and rules are his
   folder's `AGENTS.md` (`src/folder/buddy-gen4.ts`): he rests an irreversible step only on a
-  consent that named it.
+  consent that named it. It also tells him to begin every brief and message to a thread with
+  that mark, the user's name filled in from his persona.
 
 ### F14: Git, GitHub, forks and safe habits
 
@@ -2037,6 +1970,8 @@ one Machine).
   Control. Creating an issue is not a Publication that needs the user's mandate. `AGENTS.md`
   states this rule and the next one each in a short paragraph, and `manual/working-here.md` each
   in full, in its own section.
+  Since 2026-12-27 (0163) it assigns one where the Organization's `AGENTS.md` hands work over
+  that way, to one assignee.
 - **Take review findings with judgment (2026-09-28, decision 0163).** A real defect found in
   review is fixed at once. Trivia, speculation about a future change or a widening of the scope
   gets a factual objection on the pull request and a request for a verdict on the unchanged
@@ -2076,8 +2011,9 @@ one Machine).
      empty list, not an error. When the lookup still finds nobody, the agent files the issue
      without a mention and tells the user to pass the link to whoever manages the Organization;
      it never guesses. A mention, not an assignment: the issue mandate of decision 0163 still
-     forbids assigning except to escalate a missing right. The agent tells the user the issue's
-     URL and whom it mentioned. A change already in a worktree goes into the issue as a diff.
+     forbids assigning except to escalate a missing right (and since 2026-12-27 to hand work
+     over, above). The agent tells the user the issue's URL and whom it mentioned. A change
+     already in a worktree goes into the issue as a diff.
   4. **Never around the rights:** no fork, no push to another repository or under another
      identity.
   5. **The Team preset** follows the same rule: the Team's grant may be read only too (the
@@ -2111,8 +2047,8 @@ one Machine).
     asks in text with numbered options and says that it waits and what is on hold;
   - a subagent, a Lazurio MausBot bot or an automated reviewer has no person in its session: it
     does not use the tool and passes the question in its output to whoever gave it the work.
-- **Wording shared across channels (0211, 2026-12-24).** The working agent, Buddy, AI Employee
-  and connected computer share `questionWording` outside the customizable voice. A decision
+- **Wording shared across channels (0211, 2026-12-24).** The working agent, Buddy and
+  connected computer share `questionWording` outside the customizable voice. A decision
   must make sense without earlier messages, even when relayed. Give the situation, the reason
   for asking, the choice and its practical effects in plain language. Explain any recommendation.
   Omit pull request and issue links and numbers from the introduction, question and options.
@@ -2620,9 +2556,9 @@ Decided by Matěj on 2026-11-06 in the question tool, on the proposal of 2026-10
     `hosted-organization-steward` a bot sends a message without an approved wording only within a
     mandate a person explicitly recorded for messages; mandates recorded before stay valid and a
     general permission in advance is not enough. Everything else waits for the approval of the
-    wording. A bot never records, widens or renews a mandate itself. `AGENTS.md` and the AI
-    Employee's Buddy file say it (`messagesMandate`), the manual with what a mandate is and is
-    not. Where a mandate may be recorded, turning on replies without approval in a channel's
+    wording. A bot never records, widens or renews a mandate itself. `AGENTS.md`
+    says it (`messagesMandate`), the manual with what a mandate is and is not. Where a mandate
+    may be recorded, turning on replies without approval in a channel's
     settings included, is this implementation's reading of the decision (0233, the addendum of
     2026-12-26).
   - **The consent given in advance leaves messages out (2026-12-26, #1715).** `AGENTS.md` said
@@ -3000,6 +2936,10 @@ personal account left there, is the F19 addendum "gh on a Team Environment".
 
 ## F16 — One network per Organization: every Machine is reached the same way, and the Conglomerate graph is the truth agents move along
 
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** A laptop is never a Machine that carries an
+> Environment, and there is no Local Environment. What this record says about work
+> laptops, the `local` preset and the Local Environment is history.
+
 **Matěj's decision 2026-09-25, direction; not implemented.** Recorded from
 Matěj's own words, because it reframes F11 and the root-repository migration.
 
@@ -3066,6 +3006,8 @@ VM exists before any person signs in; on a laptop the Dashboard serves it after 
 Account sign-in and the Launchpad writes it into the Folder. Both end in the same Folder
 state, so the Dashboard changes preset and profile everywhere through the one typed
 request with an expected revision (F10), and `folder-refresh` re-renders.
+*The coordination axis was removed on 2026-12-28 (F56 addendum (2), its addendum of that
+day).*
 
 **What this replaces.** The legacy root repository is decomposed by owner rather than
 migrated as files: Launchpad, Guide, templates and scripts → the Platform executable;
@@ -3576,7 +3518,7 @@ returns the warning `shared-environment-sign-ins`.
 the Operator's note, sign-in state and one-click changes.**
 
 *The operator's note.* An operator who installs a tool with an intent ("use it for the
-ClickUp and Gmail of Spectoda; send nothing without my instruction") writes that intent
+ClickUp and Gmail of Northwind; send nothing without my instruction") writes that intent
 once, and agents read it in the Lazurio Folder. It is stored in
 `.lazurio/preferences.json` under a second optional top-level key, `toolNotes`: an
 object from a catalog tool name to the note. Only an activatable tool that is required
@@ -3967,6 +3909,8 @@ prompt gh`, not rendered into the Folder) states this target state for an agent.
 `usage` text rendered into the Folder instructions is unchanged in this revision.
 
 ### F19: gh on a Team Environment (addendum of 2026-09-28)
+
+> The [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment) supersedes the list of kinds below.
 
 There are three kinds of Environment: Personal, Work (one operator) and Work Team
 (shared by several operators). "A Team VM is to work out of the box with the signed-in
@@ -4859,6 +4803,10 @@ Not in this addendum:
 
 ## F20 — One-command first installation; the downloaded executable verifies its own release
 
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** The one command installs Lazurio in an
+> Environment, a Linux virtual machine. macOS and a customer's laptop are no longer its
+> targets; the macOS build is to be removed.
+
 **Matěj's decision 2026-09-28, implemented in this revision for Linux and macOS.**
 Recorded from Matěj's words: "with one command I am able to install the
 lazurio platform (CLI and Launchpad) on a customer's new laptop". The first
@@ -5383,6 +5331,9 @@ and the operator saw only `operation-failed`. Both are fixed with the decision.
    is exactly that version, otherwise Lazurio's runtime cache, otherwise a verified fetch
    with Bun's own installer, never another version.
    `preparation-toolchain-mismatch` stays as the final check of the selected executable.
+   *Amended again on 2026-12-29 by root decision 0267 (F62's addendum):* every package is
+   installed and run with the Environment's Bun, whatever it pins, and
+   `preparation-toolchain-mismatch` is gone.
 4. **The catalog tells the truth.** `executable` means that a start of the default app
    can proceed as far as is known without running anything: after the declarations and
    the Organization's admission, the preparation in effect is inspected read-only
@@ -5429,7 +5380,8 @@ and the operator saw only `operation-failed`. Both are fixed with the decision.
    *Amended by [F62](#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch):* a start, a preparation or a build also
    answers the refusals of the pinned Bun (`runtime-unavailable`,
    `runtime-integrity-failed`, `runtime-version-unknown`, `runtime-disk-full`,
-   `runtime-unsupported-platform`), named by the package that pins it.
+   `runtime-unsupported-platform`), named by the package that pins it. *Gone with
+   F62's addendum of 2026-12-29.*
 
 6. **Application packages of one module do not overlap under the default.** The
    default install writes the application directory's `node_modules`, beneath any other
@@ -5762,8 +5714,8 @@ only to the operator's own processes.
    module creation, the Personalspace bootstrap, `repository-db init`); gh and every
    sign-in probe (`ToolsEnvironment.network`); an Organization tool's official
    installer; a module's preparation (the install, the check and the prepare script)
-   and the `bun install` of `lazurio module create`; and Bun's installer fetching an
-   App's pinned Bun (F62).
+   and the `bun install` of `lazurio module create`; and Bun's official installer moving
+   the Environment's Bun (F62's addendum of 2026-12-29).
 9. **Where they do not.** The started application keeps exactly point 1's
    environment: Bun's `fetch` sends even a request to `127.0.0.1` through
    `HTTP_PROXY` unless `no_proxy` names loopback (observed with Bun 1.4.4), so an
@@ -5781,6 +5733,9 @@ only to the operator's own processes.
 | The standard names, as the Platform's process has them, to the operator's tools and a module's preparation (selected) | Works where `gh` and `git` already work in the operator's shell; no new setting; nothing changes without a proxy |
 
 ## F27 — The Steward preset for the Automated Environment
+
+> For the current kind and name see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+> The Steward preset and its onboarding are unchanged.
 
 **Proposed 2026-09-30 (upstream decision 0169; plan DEV-6632, milestone M2); implemented
 locally; derived from the handover since the re-pin to Machines #277 (amendment below).** A fifth [workspace preset](workspace-presets.md) (F10),
@@ -5854,6 +5809,9 @@ explicitly by the operator, so nothing is switched silently.
 | `folder-refresh --preset <derived>` (selected) | One explicit option on the existing refresh, same planner and transaction; takes only the derived preset |
 
 ### Addendum 2026-10-30 (Matěj): the Automated Environment has the onboarding of a Work Environment
+
+> For the current kind and name see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+> The Steward preset and its onboarding are unchanged.
 
 **Decided by Matěj (Organization Admin) on 2026-10-30 (plan DEV-6665). It changes root
 decision 0188 point 3 for the Automated Environment through root decision 0188's
@@ -6044,6 +6002,8 @@ manual's handoff block now has the agent say "Připravil jsem vám pull request"
 agents, and the prompts a person hands to an agent in their own words, keep ty; English is
 unchanged. Template revision `base-instructions-48`.
 
+> For the current Czech names see the [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment).
+
 **Addendum 2026-10-15 (Matěj, Organization Admin; root decision 0170 with its addendum of
 2026-10-15): in Czech the place people work in is „Prostředí“.** This replaces point 1 and
 the 2026-10-05 addendum for Czech; English is unchanged (Environment, Remote Environment).
@@ -6078,6 +6038,12 @@ wording itself is held by the brand voice page of design-system-lazurio
 aplikace“).
 
 ### F28 addendum of 2026-10-18: three kinds of Environment, and your computer without a kind
+
+> **Amended on 2026-12-29 by [0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio).** Lazurio is not installed on the person's own
+> computer. "Your computer" stays the name of the computer a person holds, not of a place
+> where Lazurio runs.
+
+> The [F28 addendum of 2026-12-12](#f28-addendum-of-2026-12-12-the-autonomous-environment) supersedes the list of kinds below.
 
 **Decided by Matěj (Organization Admin) on 2026-10-18 (root decision 0207, its addendum of
 2026-10-18; plan DEV-6612, after the Lazurio prototype at
@@ -6186,6 +6152,27 @@ and in headless Chrome (root decision 0178) against the preview, which takes `te
 `automated` after its mode for a Team or an Automated Environment, in both languages:
 the picker, Obecné and Toto Prostředí on a work, a Team, an Automated and a personal
 Environment and on a computer. These are no rendered-page CI gates.
+
+### F28 addendum of 2026-12-12: the Autonomous Environment
+
+**Decided 2026-12-12, confirmed 2026-12-27.** The [full amendment to 0207](decision-register.md#0207--environment-kinds-and-the-personal-product-buddy)
+also covers 0156, 0169, 0170 and Server services under 0209. It supersedes the
+classification in F27 and the older F28 addenda. Use Personal, Work, Team and
+Autonomous Environment (Osobní, Pracovní, Týmové and Autonomní Prostředí).
+The user's own computer still has no kind.
+
+A Work Environment is assigned to one person. Automations can run there without
+changing its kind. In an Autonomous Environment the Organization entrusts work
+to an agent, for example the Organization's Henry. A designated Organization
+Owner or Organization Admin answers for it. Server services are part of the
+Organization's server and take no Environment slot. Access rules stay unchanged.
+
+**Implementation.** The Folder instructions and manual use the new names.
+The interface can still show the same Autonomous Environment as “Work Environment
+with automations” (Pracovní Prostředí s automatizacemi). This amendment leaves
+the shell, presets, identifiers such as `automated` and `automation`, and
+onboarding unchanged. For GitHub identity and entry see
+[0254, points 13 and 15](decision-register.md#0254--sign-in-and-access-the-passport-each-organizations-door-and-what-follows).
 
 ## F29 — Entry units of a Remote Environment: the Launchpad, T3 Code and the operator's Codex app-server
 
@@ -7395,9 +7382,9 @@ each of its origins.
    box-sizing: border-box; padding-left: var(--lazurio-rail-width, 0px); }`. Without
    the script the elements stay undefined and the width is 0. A host can take a click
    over: the elements send the cancelable, composed events `lazurio-navigate` (a link on
-   the document's own origin) and `lazurio-app` (a switch tab). The Launchpad uses them
-   to move without a reload and to pair the browser with T3 Code and MausBot on the way,
-   as its Chat and MausBot entries did.
+   the document's own origin) and `lazurio-app` (a switch tab). The Launchpad handles links
+   on its own origin without a reload. Links to Chat and Automate follow their
+   [recorded origins](#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs).
 6. **Vendoring.** The design system's `tokens.css` and the logo symbol are byte-for-byte
    copies at a pinned commit of `HumanAndMachine-ai/design-system-lazurio`. The brand
    fonts (Inter Tight, Geist Mono; Latin and Latin Extended; SIL OFL 1.1) are copies
@@ -7444,7 +7431,7 @@ each of its origins.
    open in the target shell.
 
 **Functional now:** the rail of this Environment, the Dashboard and account links, the
-gear into Settings, the jump list, the switch with pairing, the Apps home and column,
+gear into Settings, the jump list, the app switch, the Apps home and column,
 tiles that open apps, the module overview with its lifecycle, Settings and Files in the
 frame, both routes and their admission. **Facade until its source exists:** other
 Environments in the rail and their folders (the Dashboard fills them through the
@@ -8480,9 +8467,8 @@ builds that section, which the root addendum lets ship before the tile.
    never a copy of that app's interface.
    - **Chat and Automate** come from the switch in the column head: `switchTabs` over
      this Environment's shell document. The person's account never changes this
-     Environment's own apps (F37 point 4). A start has its tab's address and name, and a
-     plain click sends the same `lazurio-app` event as the tab, so the page pairs the
-     browser with T3 Code or MausBot on the way, exactly as for the tab.
+     Environment's own apps (F37 point 4). A start has its tab's address and name.
+     A plain click sends the same `lazurio-app` event and follows the same link.
    - **Integrace and Soubory** are the column's items: the routes `/integrations` and
      `/files` (`integrationsPath`, `filesUrlPath`), opened within the page, named by the
      same message keys as the items (`integrationsTitle`, `filesTitle`). So a later
@@ -8520,9 +8506,9 @@ items in `index.html`; and the Apps home's parts in order, the starts after the 
 sentence and after the whole grid, also with a favourite. No starts appear for a
 personal space blocked for any reason, while the first run's line shows, or in an
 Organization. In Chrome (1440 and 900 px, Czech and English) against fixture Folders: a
-personal Remote Environment with and without modules, with MausBot (both apps opened
-through their pairing, `/pair#token=…` and `/pair#code=…`) and without it (Automate
-muted, a click goes nowhere); a workstation with Chat and Automate muted; another
+personal Remote Environment with and without modules, with MausBot (both apps opened)
+and without it (Automate muted, a click goes nowhere), a workstation with Chat
+and Automate muted, another
 account's Personalspace and the first paint before GitHub answered, both without the
 section; Integrace and Soubory opened their pages. These are no rendered-page CI gates
 (root decision 0178).
@@ -8603,7 +8589,7 @@ a workstation with and without its token; a work Environment never serves it);
 `tests/launchpad-chat.test.ts` (the link). In Chrome (1440 and 900 px, Czech and English)
 against fixture Folders with a stub GitHub: a personal Remote Environment held with no
 module (Workspace "zatím žádné moduly", the tile its only tile, the starts after it) and
-with modules (the tile last), the tile opening Chat in a new tab through the pairing with
+with modules (the tile last), the tile opening Chat in a new tab with
 `lazurio-prompt=new-personal-module&lazurio-org=<login>` and nothing copied; another
 account's Personalspace, with and without modules, with its status line and no tile; a
 workstation held, with and without a module, the tile copying the prompt and opening no
@@ -9435,57 +9421,30 @@ Environment (Ring 0, point 12) or with the forks' parts.
 
 ### F36 addendum of 2026-10-22: Automate pairs itself as Chat does
 
-**Decided by Matěj (Organization Admin) on 2026-10-22 (plan DEV-6632).** Every click on
-Automate landed on MausBot's `/pair` page, "This browser is already connected. Open the
-app", and a browser that opened MausBot's origin directly (a bookmark, the switch from
-T3 Code, the Environment browser) without a session got the empty pairing form, a dead
-end. Point 5 kept pairing on the way through the switch; Chat stopped depending on it
-when T3 Code began to pair itself (the decision of 2026-10-17,
-[Chat entry](launchpad-development.md#chat-entry)). Automate now follows the same model.
+**Decided by Matěj (Organization Admin) on 2026-10-22 (plan DEV-6632).** MausBot
+pairs the browser on its own origin so a bookmark, the Environment browser and a
+switch from Chat all work alike. A browser with a session opens the app directly.
 
-1. **The route.** `GET /.lazurio/mausbot/pairing` answers `200` with exactly
-   `{"kind":"mausbot-pairing","code":"XXXX-XXXX-XXXX"}` and `Cache-Control: no-store`.
-   The code is minted as the click's is: MausBot's own `POST /api/auth/pairing` on its
-   recorded loopback port, by one function for both (`mintMausbotPairing`). It is never
-   logged, never in an error and never in a URL.
-2. **The guards are the chat self-pairing's.** Only a page's own script fetch
-   (`isOwnScriptFetch`, the rule of `GET /.lazurio/chat/pairing`), behind the same
-   admission; anything else is `403` with nothing minted. A query is `400`; any method
-   but `GET`, `HEAD` included, is `405`; `409` names `mausbot-unreachable` or
-   `mausbot-pairing-failed` as the click does; `404` without a recorded MausBot; Recovery
-   mode answers with its plain page.
-3. **MausBot redeems the code itself.** Its web client (Lazurio/OpenMausBot, branch
-   `lazurio/pair-straight-in`) asks the route on its own origin whenever it has no
-   session. The gateway already forwards every `GET` and `HEAD` of `/.lazurio/*` on
-   MausBot's origin to the Launchpad after its admission, with the Launchpad's Host and
-   only the session cookie, so Machines does not change.
-4. **The click stays.** Automate's click still pairs on the way: older MausBot builds
-   need it, and with the fork's change a paired browser passes straight through it. It
-   can go once every Environment's MausBot pairs itself, as Chat's can. *(Ended by the
-   [addendum of 2026-10-31](#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs):
-   the click no longer pairs.)*
+1. Without a session, MausBot requests `GET /.lazurio/mausbot/pairing` on its own
+   origin and redeems the code itself. The gateway forwards the request to the
+   Launchpad after [admission](hosted-entry.md#the-t3-code-link-chat).
+2. As for [Chat](launchpad-development.md#chat-entry), the Launchpad only
+   accepts a same-origin script fetch (`isOwnScriptFetch`).
+   `mintMausbotPairing` calls MausBot's `POST /api/auth/pairing` on its recorded
+   loopback port. The code travels only in the uncached response body. Keep it
+   out of logs, errors and URLs. The [route contract](launchpad-development.md#lazurio-mausbot-entry)
+   specifies the response, refusals and Recovery mode.
 
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Auto-submit the prefilled `/pair` form in the fork | Pairs only the browsers that came through the click; every other way in still ends on the form |
-| A gateway-side pairing in Machines | A second minting place outside the Launchpad and a Machines release for something the forwarded namespace already carries |
-| The T3 Code model: the app asks the Launchpad on its own origin (selected) | One model for both apps; the fork change is MausBot's client only; the route is harmless before the fork's release, because nobody calls it |
-
-**Honest limits.** Before the MausBot release with the fork's change, nothing calls the
-route and Automate behaves as before. Verified by `tests/launchpad-mausbot.test.ts` and
-`tests/launchpad-recovery-page.test.ts`; a real gateway and a real Lazurio MausBot were
-not exercised in this change.
+This keeps one place for issuing codes. A second issuer in the gateway would
+duplicate it, and filling a form from a link would miss direct visits.
+`tests/launchpad-mausbot.test.ts` and `tests/launchpad-recovery-page.test.ts`
+cover the Platform side. They do not exercise a live gateway or MausBot.
 
 ### F36 addendum of 2026-10-31: the click into Chat and Automate no longer pairs
 
-**Decided by Matěj (Organization Admin) on 2026-10-31.** A click from the Launchpad into
-T3 Code took long: the page asked the Launchpad for a pairing, followed the link with
-the token, T3 Code paired the browser, and the whole page flashed three times. Once
-every Environment runs a T3 Code and a MausBot that pair themselves, the click stops
-pairing, for the speed of loading and switching. This ends point 4 of the addendum of
-2026-10-22 ("the click stays") and the click's pairing on the way that the decision of
-2026-10-17 ([Chat entry](launchpad-development.md#chat-entry)) kept for older T3 Code
-builds; the self-pairings themselves stay as they are.
+**Decided by Matěj (Organization Admin) on 2026-10-31.** Let each app check
+its session on arrival. This avoids an extra round trip and a flash of the
+pairing page on every switch.
 
 1. **The click follows the plain origin.** Chat's and Automate's links (the switch's
    tabs, the personal space's starts, Začínáme) are `t3codeOrigin` and `mausbotOrigin`
@@ -9497,32 +9456,20 @@ builds; the self-pairings themselves stay as they are.
    `#lazurio-prompt=<id>&lazurio-org=<login>` in the fragment, no token. The T3 Code
    fork keeps the link in the tab across its own pairing and reload
    (`captureLazurioPromptLink`).
-3. **The routes go.** `POST /api/chat/pair` and `POST /api/mausbot/pair` are removed and
-   answer as every unknown route does (`404`). The self-pairing routes, their minting
-   (`mintChatPairing`, `mintMausbotPairing`), Buddy's origin and the operator or
-   standard pairing are unchanged. `lazurio chat link` prints the plain T3 Code origin
-   and mints nothing (`pairing: false`, reason `t3-pairs-itself`; `--plain` is accepted
-   and changes nothing; the exit codes and the `--json` keys stay).
-4. **The version floor.** T3 Code pairs itself from `0.1.0-lazurio.3` (Lazurio/t3code#84)
-   and MausBot from `0.1.115-lazurio.7` (DEV-6673 M2). Below that, a click lands on the
-   app's own pairing page (T3 Code's, or MausBot's empty form) and the user has to pair
-   by hand. A Platform release with this change must therefore not reach an Environment
-   whose T3 Code or MausBot is below its floor: the release's rollout rules carry both
-   versions, and lanes still on older pins move T3 Code, MausBot and the Platform
-   together.
-
-| Alternative | Trade-off / disposition |
-| --- | --- |
-| Keep the click's pairing (until now) | Harmless for a paired browser in function, but a round trip and the app's pairing page on every switch, the slowness the Admin reported |
-| Pair only when the app says it has no session | Needs a question to the other origin before the navigation, a second mechanism for what the app already does itself |
-| Follow the plain origin, the app pairs itself (selected) | One way of pairing for every way in; nothing on the way; needs the version floor in the rollout |
+3. **The CLI.** [`lazurio chat link`](launchpad-development.md#chat-entry)
+   returns the same plain Chat origin without issuing a credential.
+4. **The version floor.** The minimum versions for browser self-pairing are
+   `0.1.0-lazurio.3` for Lazurio Chat (Alpha) (Lazurio/t3code#84) and
+   `0.1.115-lazurio.7` for MausBot (DEV-6673 M2). Earlier builds can leave
+   the browser on the pairing form. Enforce both floors in the rollout rules
+   and upgrade older pins together with the Platform. Compare Chat versions
+   only within the [selected distribution](update.md#chat-distributions).
 
 **Honest limits.** Verified by `tests/launchpad-app-click.test.ts` (a real page in
 headless Chrome: a plain click on Chat and on Automate lands on the plain origin and no
 pairing route is asked), `tests/launchpad-chat.test.ts`, `tests/launchpad-mausbot.test.ts`
 and `tests/chat-link-cli.test.ts`. A real gateway, a real T3 Code and a real MausBot were
-not exercised in this change. Machines' qualification item for `lazurio chat link`
-still expects a pairing link and follows in Machines.
+not exercised in this change.
 
 ### F36 addendum of 2026-11-05: a new module explains itself, a member asks the Organization Admin, access is checked at once
 
@@ -9972,6 +9919,12 @@ stand on it (Verified, below).
    one of `screenNames`, `at` a place inside it: one string whose meaning only the screen
    knows, the empty one its start. The event `lazurio-screen` says where the screen wants to
    go (`{kind: "navigate", at}`) or that Escape was not used in it (`{kind: "close"}`).
+   The host says the rest by attributes that are there or not: `compose` (point 3); `phone`,
+   that Chat shows itself as on a phone, which a frame narrower than its window cannot tell
+   by itself; and `fit`, that the screen is one part of a page of Chat. With `fit` the page
+   draws no margins and no scrolling and says how tall it is, and the element is as tall.
+   Only `settings` can be such a part, one section of it among Chat's own. Any other screen
+   fills its place and scrolls by itself, with `fit` as without.
 2. **Chat owns the address, the history and the way back.** The page never touches either.
    It asks, Chat changes its own address and sets `at` again. A folder is therefore one step
    of one history, and a reload, a copied link and Back work as everywhere else in Chat.
@@ -9979,10 +9932,11 @@ stand on it (Verified, below).
    Launchpad same-origin. No message carries a session, a token, an address outside the
    screen or anything of a conversation. Chat hands over the language, whether it is dark
    and its colours under the names both have (`screenThemeRoles`), each checked before it is
-   used. One text may go the other way (approved by an owner on 2026-12-27): where the host
-   declares `compose`, the screen may hand it a text of at most 16,384 characters, which
-   Chat puts unsent into the field of a new conversation (`{kind: "compose", text}`); the
-   person sends it.
+   used. Until the page has them it draws no ground of its own, so that Chat shows through
+   and a dark one never flashes white. One text may go the other way (approved by an owner on
+   2026-12-27): where the host declares `compose`, the screen may hand it a text of at most
+   16,384 characters, which Chat puts unsent into the field of a new conversation
+   (`{kind: "compose", text}`); the person sends it.
 4. **Only the Environment's own Chat may place a screen.** The page's `frame-ancestors`
    names that origin alone, and the page answers only it. The page and its files exist only
    where the handover permits Chat's own panel (the addendum of 2026-12-23), elsewhere they
@@ -10021,6 +9975,247 @@ Launchpad on two origins, by unit tests (`tests/shell-screen.test.ts`,
 `tests/launchpad-web.test.ts`) and in the consumer (Lazurio/lazurio-chat#41). Not verified
 yet, and needed before a release: Safari on a Mac and an iPhone, Lazurio App, and the real
 gateway of an Environment.
+
+### F36 addendum of 2026-12-27: no other origin frames the Launchpad's own pages
+
+Point 4 of the addendum above says who may place a screen, and F47 point 1 who may place
+Nová karta. The Launchpad's other pages behind the gateway (Apps, Files, Settings,
+Integrations, Trezor) said nothing. Another site gets no session in a frame, the gateway's
+cookie is `SameSite=Lax`. A page on another host under the same registrable domain does,
+an application of any other Environment included: it could place the signed-in Launchpad in a
+frame and lead a click into it.
+
+Everything a hosted Launchpad answers therefore carries `Content-Security-Policy:
+frame-ancestors 'self'`, Recovery mode included. `/new-tab` and `/screen/*` replace it with
+their own lists, a downloaded file with its `sandbox`. No app of the Environment framed any
+other page: Chat, Automate and Buddy place Nová karta, Chat also a screen, and the view of a
+remote tab is on the browser's host with its own list (F39 point 8). The Launchpad on a
+person's own computer serves its pages as before; they do nothing without its token.
+
+Verified by `tests/launchpad-hosted.test.ts` and `tests/launchpad-recovery-page.test.ts`.
+
+### F36 addendum of 2026-12-29: the product's name switches between Lazurio Chat and Lazurio Bots
+
+An owner decided on 2026-12-27 that MausBot is called Lazurio Bots beside the new Chat,
+because "Automations" are T3 Code's scheduled tasks there, and on 2026-12-29 that a person
+opens it from the name Lazurio Chat instead of a row of the panel. The way back is the same
+on the Bots' own address. It holds only where the document has `chatPanel` (the addendum of
+2026-12-23); anywhere else no page and no word changes, "Automate" included.
+
+1. **`<lazurio-product active="chat|automate" lang>`** (interface v1, additive) draws the
+   mark and the name of the product the page is. Where the current Environment has the other
+   one too, the name is a button with a menu of both: the current one, marked, leads to `/` of
+   its own origin and announces `lazurio-navigate`; the other one is a plain link to its own
+   address in the same tab. Without the other one the name alone is that link to `/`. The
+   host says where the person is and places the element; what it offers and where it leads
+   is the shell's.
+2. **It looks like the name it replaces.** The size is in the host's `rem`, the typeface is
+   inherited and the colours are the roles, so Chat's header moves nothing but the arrow. In
+   a narrow column the name is cut before the arrow.
+3. **It reads the page's document only.** It names no other Environment and nothing of the
+   account, so unlike `<lazurio-tools>` and `<lazurio-profile>` it does not wait for the
+   account and keeps what it shows while a read fails.
+4. **`<lazurio-tools product>`**, an attribute that is there or not, says the host has the
+   switch. The rows then leave out Automate. The tiles keep it as Lazurio Bots, because a
+   phone has no such header. A host without the attribute, such as an older Chat, keeps
+   Automate in both.
+5. **`<lazurio-column-head active="automate">` draws the switch itself**, above the picker,
+   in place of Chat · Apps · Automate, so MausBot needs no release of its own. Its gear and
+   its setup prompt lead to that Chat's Settings (`/settings/lazurio/environment` and
+   `/settings/lazurio/start` on the origin of `apps.chat`). A `settings` the host sets still
+   wins. Apps and an older Chat keep their head.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Chat draws the menu itself | The second side would need the same in the MausBot fork, with its own rule for who has Bots; rejected (point 5 of F36) |
+| Both links always, the missing one disabled | An offer of something the person cannot use; rejected |
+| Renaming Automate everywhere | People with the older Chat would lose a name they know; rejected |
+
+**Honest limits.** On the Bots' page the shell still leads to the Launchpad in three places:
+the list of Environments and the rail, for an Environment without Bots; the meeting with
+Buddy in his bubble; and Nová karta, which is the Launchpad's page in a frame. MausBot's own
+sign-in card for AI also leads to the Launchpad's Začínáme. None of them changes here.
+
+Verified in a real browser on two origins by `tests/shell-product-browser.test.ts`, by unit
+tests (`tests/shell-panel.test.ts`, `tests/shell-interface.test.ts`) and in the consumer.
+
+### F36 addendum of 2026-12-29: the Platform's screens in Lazurio Bots too
+
+Root decision [0268](decision-register.md#0268--lazurio-bots-follows-openmausbot-as-lazurio-chat-follows-t3-code)
+makes Lazurio Bots a second host of the same screens as Lazurio Chat (Beta). Direction decided,
+nothing of it is built yet.
+
+1. **One screen, two hosts.** Apps, Files, Integrations, Requests, the vault and the Environment's
+   settings are mounted in Bots from the same source and by the same contract as in Chat (the
+   addendum of 2026-12-26). A screen that needs something of the host asks for it through that
+   contract. It never asks which product it is in.
+2. **Bots draw what is a bot's.** The list of bots, their conversations, teams, routines and the
+   settings of one bot stay upstream's. They link to an Environment's setting and never repeat it.
+3. **The document decides the first screen.** `shell.json` says which product an Environment opens
+   in. An Autonomous one opens in Bots where it has them, every other in Chat. The switch in the
+   product's name (the addendum above) leads to the other one.
+4. **The Environment browser** is the one panel for both, with the tabs of the open bot or Chat.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Bots keep upstream's own screens for integrations and settings | Two places for one setting, and they would differ; rejected |
+| A frame of Chat's pages inside Bots | No other origin frames these pages (the addendum of 2026-12-27); rejected |
+
+### F36 addendum of 2026-12-29: a step of a screen has a page of its own, not the Launchpad's old one
+
+Approved by an owner on 2026-12-29: a person who works in the new Chat never has to come to
+the old Launchpad, as they did when connecting an app. Point 6 of the addendum of 2026-12-26
+holds: a sign-in, a consent, a key or a password and a removal get a tab of their own, never
+the frame. This changes only what is in that tab.
+
+1. **A step page shows one step and nothing else.** The Launchpad serves it at
+   `/step/<screen>?at=<step>` from the same package, components and API as the screens, only
+   where it serves them (elsewhere 404), and behind the same admission. At the top it says
+   which Environment it is and what is done there.
+2. **Nobody frames it** (`frame-ancestors 'none'`), and the page itself does nothing in a
+   frame. Its other headers are a screen's; it may itself show one other origin, the
+   Environment browser's, for a sign-in that has to run there.
+3. **Nothing about the step leaves it.** The address says which step it is, never a secret
+   and never how it went. A sign-in started by the page (`return: "step"`) comes back from the
+   service through the Launchpad's callback and a redirect to the page, so that neither a code
+   nor a refusal stays in the address or the history. The page asks the Launchpad how it went.
+4. **It wears what Chat wears.** The frame and the step page share an origin, so the frame
+   keeps the last language, darkness and colours Chat said in the browser's storage, and the
+   page checks them as a message of Chat is checked. Without them it takes the Environment's
+   language and the device's darkness.
+5. **Both ends say the result.** The page says it and closes itself where the browser allows
+   that. The screen in Chat follows the sign-ins this browser began and says what became of
+   them also when the page was closed or the service leads nowhere back, as Composio's does.
+   For that the shared storage keeps the app and the sign-in's handle, which only an admitted
+   person can use, and never a result.
+6. **A person's press goes straight to the service** where there is nothing to fill in or to
+   decide. The tab is opened by that press and moves on by itself, so no browser blocks it. A
+   newer sign-in of the same app ends the one before it.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The steps inside the frame | The person cannot see whose page takes their key, and a service refuses to be framed; rejected with point 6 of 2026-12-26 |
+| Restyling the old pages | They show the whole Launchpad around one step, and leaving it leads further into it; rejected |
+| A window opened by a script | Browsers block it, and Lazurio App has no such window; rejected |
+
+What Connections does so: signing in to an app, directly or through Composio, and to a tool,
+an Application or an own MCP server; adding, changing and removing such a server, whose keys
+are typed there and go to the Launchpad once; and disconnecting an account. An own server
+whose first sign-in was not finished can be signed in to again; before, it had to be removed.
+What no person does by hand stays an agent's: a tool that an agent sets up, and what only an
+Admin makes available, open as a prepared text for a new conversation.
+
+What Settings do so: signing in to an AI provider, in the Environment browser or by a code;
+allowing agents to send people messages without approval, which its page explains first and
+never offers as switched on; pairing a phone, with the restart of Codex it may need; adding the
+key of a device; connecting a computer; and removing a phone, a key or a computer for agents.
+The page that connects a computer is also what the agent on that computer reads: the prompt
+leads to it, and it has the form and the settings under the names the prompt uses, as the
+Launchpad's page of SSH does (F49). GitHub is the tool's step of Connections, not a second one. What is
+not sensitive is done right in the section: Buddy's name and how he speaks to the person, the
+content of the Environment with its automatic start, and the facts for support. Only Recovery
+still leads to the Launchpad's own page, because it is there for when Chat does not run. A step
+that changed something says so to the other tabs of the browser, and what they show from the
+Launchpad is read again at once.
+
+**The vault** has four such steps, at `/step/settings?at=vault/…`: `connect` (the person's own
+Bitwarden), `invite`, `disconnect` and `request/<id>` (an agent's secret request, F54). They
+follow the rules and the API of the Launchpad's page of the vault, so root decisions 0198 and
+0203, F53 and F54 hold unchanged. What a person types stays in the input alone, goes once in the
+body of one request, and no field is filled in beforehand. The keys and the password of the
+agents' account leave the page as they are sent, also when they are refused; a request's values
+stay after a refusal, as on the old page, and go once they are saved. The vault itself opens at
+its own address, as before, and the steps for the Bitwarden extension take no secret, so they are
+in the frame.
+
+The old pages stay as they are for every Environment without the new Chat. Verified in a real
+browser by `tests/connections-step-browser.test.ts` and
+`tests/connections-manage-browser.test.ts` over a hosted Launchpad on two origins with
+stand-ins for the services, by `tests/settings-step-browser.test.ts` and
+`tests/settings-devices-browser.test.ts` the same way, by `tests/vault-step-browser.test.ts`
+with a stand-in for Bitwarden, and by `tests/launchpad-web.test.ts` and
+`tests/integrations-routes.test.ts`. Not verified: real accounts of the services and of
+Bitwarden, Safari and Lazurio App.
+
+### F36 addendum of 2026-12-29: Chat's panel announces a newer Lazurio
+
+The new Chat has no card of the update that Apps has at the foot of its column, so a person who
+never leaves Chat did not learn of a newer version. `<lazurio-profile>` now says so.
+
+1. **One optional member.** `updateTo` of `lazurio.shell.v1` is the version the current
+   Environment can be updated to now, and nothing else. A Launchpad sends it only with
+   `chatPanel`, never on a public Environment, and only while its pill has an update to start:
+   not while one runs, where the state cannot be read or where a new installation is needed. A
+   version longer than the document takes (64 characters) is left out, so it costs only the
+   notice. It comes from the disk and the update's unit as the pill does, never the network, and
+   the shell reads its document no more often than before: at load and when the page is shown
+   again.
+2. **A card above the profile**, in its `row` layout, says "See the update" and the version. It
+   leads to the Environment's Settings, where the update is, and starts nothing: Chat's origin
+   passes only reads to the Launchpad. Once in 9 seconds it lights up briefly, never under the
+   pointer or the focus, with reduced motion or in a narrow window.
+3. **Later** leaves a dot at the profile, which names the version. The menu of the profile leads
+   to the same place either way, also from a phone's header, where there is no card. The browser
+   remembers the version on Chat's origin, so a later one announces itself again. Later in
+   Settings is remembered apart, on the Launchpad's origin.
+4. **Only the elements draw it**, so no Chat has to change. What Chat draws itself, such as the
+   phone's own button to the menu, has no dot.
+5. **Its whole width.** Chat keeps a control of its own beside the profile, and the card was
+   narrower by it. A host may say how much room that is in the property
+   `--lazurio-profile-aside`, and the card takes it too. Unset, nothing changes.
+
+Verified in a real browser by `tests/shell-product-browser.test.ts`, on a running Launchpad by
+`tests/shell-panel-permission.test.ts` and by `tests/shell-panel.test.ts` and
+`tests/update-pill.test.ts`. Not verified: a real update, the real gateway, Safari and Lazurio
+App.
+
+### F36 addendum of 2026-12-29: an old address of the Launchpad leads to its place in Chat
+
+By the same approval. Bookmarks, messages, agents and the apps around Chat hold addresses of
+the Launchpad's own pages. Where Chat has the same thing, such an address now opens it there.
+
+1. **The Launchpad's server redirects** (302, never stored) after its admission, only where the
+   handover permits Chat's left panel, as for the screens, and never on a public Environment.
+   Elsewhere nothing changes.
+2. **Only while Chat answers this person.** The server asks Chat for its description
+   (`/.well-known/t3/environment`) through the gateway, with the person's own session and for
+   1.5 s at most. Anything else than that description leaves the Launchpad's own page, so
+   nobody ends at a dead address. Nothing is remembered.
+3. **One pure rule says where** (`src/launchpad/chat-pages.ts`), and only for what Chat has:
+   Apps and an application's page, templates and one of them, Files with the Downloads,
+   Connections with one app of them and the Tools, the vault and the sections of Settings. The
+   address of one template names nobody, so its page is for the first one a new application may
+   belong to, and says for whom. The form of an own MCP server and an agent's request for a
+   secret lead to their step pages. The address of a file (F35) stays its download, which an
+   agent hands over as a result; a folder's leads to Files. What has no place as exact stays:
+   Recovery, being there for when Chat does not run, the memory map, a service's page and any
+   address the Launchpad does not know.
+4. **Only a page of a whole tab with nothing asked of it.** A frame, the API and an address with
+   a query stay. A query is also how Chat says that it means the Launchpad's own
+   page (`ownPage`): its links to what only that page can do, and a screen that did not load.
+   Where the navigation came from cannot decide. The worker of the offline guide (F41) passes
+   on every navigation as the Launchpad's own, also a typed one.
+5. **Lazurio App follows the browser from 0.1.16.** Agent Desktop can then offer the same
+   Environment from Chat or the Launchpad. Older versions, including the 0.1.16 nightly,
+   and unrecognized App versions keep the old pages.
+6. **What only an old page can do has a link in Chat.** Its menu is out of reach once its
+   addresses lead to Chat. Settings → Environment lead, on a personal Environment, to the
+   memory map; Tools to the versions, places and notes for agents. Each says `ownPage`, and a
+   test of each screen holds the list. The tour has no link on purpose: it shows the old
+   interface. The update of Lazurio needs none: Settings → Environment do it themselves
+   (`docs/update.md` "Surfaces").
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Change every link where it is written | Saved and sent addresses stay, and so do those of agents, Lazurio Bots and other Environments; rejected as the only way |
+| The page redirects itself by a script | The old page shows first, and each of its frames and modules would have to know when not to; rejected |
+| Keep in the Launchpad whether Chat runs | A state that is wrong just when it matters; rejected |
+
+A fragment reaches no server, so "Meet Buddy" of his bubble opens the start of Settings, where
+that step is, and not the dialog itself. The old page drops the query from its address, so a
+reload of it leads to Chat. Verified by `tests/launchpad-chat-pages.test.ts` and in a real
+browser, with the offline guide's worker and without it, by `tests/chat-pages-browser.test.ts`.
+Not verified: Safari, Firefox and an Environment's real gateway.
 
 ## F37 — The viewer's Environments in the shell: `/.lazurio/account.json`, answered by the Environment's gateway with the person's own token (direction decided)
 
@@ -11355,7 +11550,8 @@ takes it.
    - **Refused, with nothing changed**, when the browser has no such tab, when the calling
      session is bound to another open window it would leave (`session-busy`: take it into
      another `--session`, or let go of that window first), or when a holder's daemon does not
-     shut down (`holder-busy`).
+     shut down (`holder-busy`). Since 2026-12-29 also when the running Lazurio Chat (Beta) has
+     the tab (`tab-of-chat`, without `--confirm` too; F39's addendum of that day).
    - **A binding an earlier `window` left unverified (C19) is never the session's window**,
      even when it names the tab: it may name another agent's tab. Without `--confirm`, `take`
      refuses as `window` does (`binding-unverified`); with it, the binding is settled first
@@ -11425,6 +11621,217 @@ refused; `take` described, confirmed, already held and refused; the earlier hold
 the vectors of `cli.json` and `unverified-binding.json`, and live on a separate Chromium with
 agent-browser 0.37.0-lazurio.1 and the 0.43.0 candidate (pull request #993).
 
+**Addendum 2026-12-29: the standard Chrome of Ubuntu instead of Chrome for Testing**
+(decided by the product owner on 2026-12-29, to meet point 2 of root decision 0191's amendment of the
+same day, plan LZD-0025 step B14). Point 1 runs the newest Chrome for Testing that agent-browser
+installed. That is Google's build for automated tests. It does not update itself, and it names itself
+to sites as `Chromium`, without `Google Chrome`. On 2026-12-29 the newest one on the Environment that
+was checked was 156, a stable release of 27 October, while the stable Chrome was 159. The Environment
+browser becomes the `google-chrome-stable` package from Google's repository for Ubuntu, updated with
+the system. It stays visible on the screen `:1`, one per Environment, with the same profile and
+sign-ins. It is decided, not yet built, and starts on a trial Environment.
+
+A trial on 2026-12-29 compared the two in a container of its own (Ubuntu 24.04, empty profiles, a
+local page), with most of the flags of `lazurio-browser.service`:
+
+| | Chrome for Testing 156 | Chrome 159 from the package |
+| --- | --- | --- |
+| Its names in `Sec-CH-UA` | `Chromium` | `Google Chrome`, `Chromium` |
+| DevTools on the loopback port, with a profile directory of its own | Yes | Yes |
+| An extension given by `--load-extension` | Loads | Ignored |
+| An extension installed by managed policy from a local address | Not tried | Loads within two seconds |
+| Managed policy | `/etc/opt/chrome_for_testing/policies/managed` | `/etc/opt/chrome/policies/managed` |
+
+A cookie, `localStorage` and an IndexedDB record written by 156 were still there in 159 over the same
+profile, and again after going back to 156.
+
+What the change needs:
+
+1. **The Lazurio extension comes by managed policy,** packed and signed, instead of by a flag.
+2. **Machines installs the package and writes the policy into its directory,** the blocked pages of a
+   Lazurio account (#504) included. Ubuntu already ships the AppArmor profile for the package's path.
+3. **A new version takes effect when the browser restarts,** which closes the windows of all threads.
+   The restart belongs to a maintenance window, and doctor says when the running version is old
+   ([#978](https://github.com/Lazurio/LazurioPlatform/issues/978)).
+4. **The profile is backed up before the first change of the build.** It holds the sign-ins of the
+   whole Environment.
+
+Not tried: the Lazurio extension itself, a real profile, the sandbox (the container ran without it),
+an update under a running browser, and the view, Lazurio Chat and agent-browser on Chrome 159.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep Chrome for Testing and update it with each release of agent-browser (#978) | It stays a build for tests, and its security fixes wait for a release of ours |
+| Ubuntu's `chromium-browser` | The package only installs a snap, which has a confinement and updates of its own |
+| T3 Code's own browser | It is hidden (`chrome-headless-shell`) and has to be made to look like an ordinary Chrome |
+
+**Addendum 2026-12-29: Chrome stays in its unit, so its memory limit holds.** Root decision 0195
+point 22 gives the browser a limit, set on `lazurio-browser.service` (the addendum of 2026-10-20). The
+measurement for it used a stand-in for Chrome. The real one asks the user manager at its start for a
+scope of its own, `app-org.chromium.Chromium-<pid>.scope`, and moves there, where nothing of the unit
+reaches it. Measured in a virtual machine of its own (Ubuntu 24.04, systemd 255, the unit as
+rendered):
+
+| | Chrome for Testing 156 | Chrome for Testing 159 |
+| --- | --- | --- |
+| Processes outside the unit before | The main process, 1 of 17 | 13 of 15, every tab among them |
+| Processes outside the unit with the drop-in below | None of 15 | None of 15 |
+
+With 156 the tabs stayed in the unit, so the limit still held most of the browser. With 159 it holds
+none of a tab's memory, the tab-sleep rule reads the pressure of an almost empty group (F57) and
+Přehled shows almost no memory for the browser. An Environment that installs Chrome for Testing now
+gets 159.
+
+1. **The user manager refuses that scope.** `install` and `update` write
+   `app-org.chromium.Chromium-.scope.d/50-lazurio.conf` beside the units: `[Unit]` and
+   `RefuseManualStart=yes`. Chrome logs the refusal and stays where it was started. A stop and a
+   restart of the unit then reach the whole browser too.
+2. **It holds from the browser's next start.** A changed drop-in brings a `daemon-reload`, never a
+   restart.
+3. **An isolated browser of an agent stays in the agent's group.** It asks for the same name. With
+   159 it left the agents' slice and the limit T3 Code sets there; now it stays. Either way it ends
+   with its agent.
+4. **Doctor says when the browser is outside its unit** (`warn browser-outside-unit`), should a later
+   Chrome find another way out.
+
+With the drop-in and a limit of 900 MiB, a page of 156 that filled the memory ended in 4 s; the
+browser's main process stayed and the unit did not restart. On 159 the same held at 1500 MiB.
+
+Not taken: a slice of its own for the browser. The limit held there as well, but the slice is one more
+unit and it moves the group whose pressure and memory the view and Přehled read. Cutting the browser
+off the session bus would stop much more than this one request.
+
+Verified by `tests/environment-browser.test.ts` (the drop-in, a reload without a restart, doctor's
+finding) and in that virtual machine with this installer.
+
+**Addendum 2026-12-29: the ordinary Chrome's unit, extension and policies.** This is the Platform's
+part of the addendum on the standard Chrome of Ubuntu above; here that build is called the ordinary
+Chrome. No Environment runs it yet: Machines first installs the package and writes the policies, on a
+trial Environment. Everywhere else the browser stays Chrome for Testing and its unit does not change.
+
+1. **The unit says which build runs.** The ordinary Chrome's unit has a first line of its own, and
+   nothing else records the build. `install` and `update` keep the build they find. An earlier
+   Platform does not know that line and leaves the unit alone. That is on purpose: after a return to
+   such a version it would otherwise start an older Chrome over this profile.
+2. **It runs `/opt/google/chrome/chrome`,** not the package's wrapper, so Chrome is the unit's main
+   process. The flags are the same, without the two that load an unpacked extension. The drop-in that
+   keeps Chrome in its unit is written for the ordinary Chrome's scope too
+   (`app-com.google.Chrome-.scope.d`).
+3. **A stop asks only the main process and waits for the others,** 8 s at most. A stop that signals
+   all of them at once made this Chrome lose the cookies and the storage of its last seconds in 3 of
+   3 trials. With the wait it lost nothing in 5 of 5, and a restart took about 0.2 s.
+4. **The Platform packs and signs the extension** next to the profile
+   (`src/browser/people/extension-package.ts`): a CRX3 package and an `update.xml` that names its
+   version. The signing key comes from a public text, on purpose. Chrome names a packaged extension
+   by its key, so a key that never changes keeps the one id that the policy names. It protects
+   nothing, and nothing relies on it: whoever can write into that folder runs as the Environment's
+   operator and drives the whole browser over DevTools. A website that offered a package with the
+   same id and a higher version got it saved as a download, never installed. The version is the time
+   of packing and always above that of the package before, whatever the clock says: Chrome takes only
+   a higher one, also when a release goes back to earlier content. The extension asks for a new
+   version at every start of the browser; new content ran 1 to 3 s after a restart. Doctor's check of
+   payment cards says when Chrome runs another version than the packed one
+   (`browser-extension-outdated`).
+5. **Machines writes two files into `/etc/opt/chrome/policies/managed/`:**
+   `lazurio-environment-browser.json` with the blocked pages, as for Chrome for Testing, and
+   `lazurio-environment-browser-extension.json` (`packagedExtensionPolicy`) with these policies:
+
+   | Policy | What it is for |
+   | --- | --- |
+   | `ExtensionSettings` for the extension's id: `force_installed`, the local `update.xml` as `update_url`, `override_update_url` | Installs the extension and takes its new versions from that file only. `ExtensionInstallForcelist` would install it once and keep that version |
+   | `ChromeVariations: 1` | Leaves out Google's experiments except critical fixes, so Chrome changes only with its version. 225 of them were on without it, 5 with it |
+   | `DeveloperToolsAvailability: 1` | Lets DevTools reach an extension that a policy installed. Doctor's check of payment cards asks it |
+   | `CommandLineFlagSecurityWarningsEnabled: false` | Keeps away the bar that the flag of the Environment's local entry (`--host-resolver-rules`) brings |
+
+6. **Doctor says when the running Chrome is old.** `browser-restart-due` is a Chrome built more than
+   35 days ago with a newer one on disk, `browser-updates-missing` one without. The age is that of the
+   program's file, which Linux keeps for a running process after an update replaced it. Chrome for
+   Testing is not reported: nothing here updates it, and this change ends it.
+7. **Doctor asks the extension only once Chrome has installed its worker**
+   (`ServiceWorker.workerVersionUpdated`). For payment cards it asks the worker for a setting of
+   Chrome. Asked while Chrome was still installing the worker, right after a start of the browser,
+   that question got no answer, and the extension then had no worker until the next start: 16 of 30
+   times on a busy machine. With the wait it was answered 47 of 47 times.
+
+**Set aside:** the policy `BrowserSignin: 0`, which keeps the Google accounts of websites out of the
+browser itself. The accounts stay signed in with it, but a later return to a build without it signs
+out every one added meanwhile.
+
+Measured on 2026-12-29 in a virtual machine of its own (Ubuntu 24.04, systemd 255,
+`google-chrome-stable` 159.0.8154.112, synthetic sign-ins and a stand-in for Google's sign-in
+service). Verified by `tests/environment-browser-ordinary.test.ts` and
+`tests/browser-payment-cards.test.ts`.
+
+**Addendum 2026-12-29: the change of the browser's build and the way back.** `lazurio browser build`
+says which Chrome the Environment browser is and what a change needs, and with `--confirm` it makes
+the change (`src/browser/build.ts`). Nothing else does, neither a release nor the package's
+installation nor `lazurio update`, because the change closes the windows of all people and agents.
+Machines runs it in a maintenance window, at the end of an apply.
+
+1. **The order keeps the sign-ins.** The browser closes on `Browser.close`: Chrome for Testing 156 to
+   158 ended by a signal loses about the last 30 s of cookies and storage. The whole profile is copied
+   next to itself and the copy compared byte by byte. The other build then starts over the profile,
+   and the copy stays untouched. `install` and `update` wait meanwhile (`lockBrowser`), since an
+   agent's `lazurio update` would start the browser in the middle of the copy.
+2. **The checks come before the change counts.** The browser answers and runs in its unit, has this
+   release's extension, does not open a page of a Lazurio account and still has every lasting cookie.
+   Cookies are compared by name, domain and path, and only 15 s after the other checks, because
+   Chrome looks at its Google accounts after its start. The report never names one. A browser that does
+   not pass gets one more start: a profile that comes back from Chrome for Testing has lost the
+   packaged extension there, and the ordinary Chrome then puts its installation off to the next start.
+3. **When a check does not hold, the copy goes back first and the earlier unit second.** An older
+   Chrome must never open a profile that a newer one changed. The trial in the first addendum of this
+   day found the cookies, `localStorage` and IndexedDB of 159 again in 156. That is right, and not the
+   whole of it. 156 cannot read the file `Web Data` of 157 and later and starts a new, empty one. The
+   saved addresses, cards and search engines are gone, and so is the browser's own record of its
+   Google accounts. Chrome then signs those accounts out at Google, where a copy of the profile does
+   not bring them back. So before every start the command compares the whole version on disk with the
+   one that last opened the profile and refuses an older one (`older-than-profile`), also when it
+   would only start the same build again. Chrome for Testing of the ordinary Chrome's version may take
+   the profile over. The way to an older one is the copy, by hand
+   ([steps](environment-browser.md#back-to-the-earlier-chrome)).
+4. **The copy holds every sign-in of the Environment.** It lies next to the profile, so it has the
+   same readers and is wiped with the browser's folder at a hand-over (0191 point 10). `install` and
+   `update` remove it after 7 days, and doctor says when one is still there after 14
+   (`browser-profile-copy-left`).
+5. **A change that was cut off leaves nothing to repair.** At every moment the profile is whole and
+   the unit names a Chrome that may open it. `lazurio update` starts it, and the same command again
+   ends the change.
+6. **The same command starts a newer version of the same Chrome** (`updated`). The system replaces the
+   program on disk, and the running browser stays on the old one until it starts again. The command
+   closes the browser, starts the new version and checks it. It makes no copy: Chrome takes every new
+   version this way, and the package's earlier program is gone by then, so a copy would have no
+   Chrome to go back to. One command is thus the whole step of a maintenance window, whether it finds
+   a change to make, a newer version, a change that was cut off or nothing to do.
+
+Measured in the virtual machine of the addendum above, with real browsers:
+
+| What was tried | What happened |
+| --- | --- |
+| The change from 156 with a profile of 610 MB, 4 times | About 20 s, 15 of them the wait before the last check. Every lasting cookie, `localStorage`, IndexedDB, cached files, a service worker and a saved password stayed |
+| Something written right before the browser closed, on 156, 157 and 158, 3 times each | The cookie, the `localStorage` and the IndexedDB were in the ordinary Chrome every time |
+| A page that asks before it is left, and one with an open dialog | Neither held the change up |
+| An account of a stand-in for Google's sign-in service, through a change, a return and a second change | It stayed signed in, and no sign-out reached the service |
+| The process killed at 10 places of a change and 7 of a return | The browser started again with every sign-in, and the same command ended the change |
+| The machine reset without a warning at 9 of those places | The same |
+| Four checks that do not hold: cookies missing, Chrome that cannot start, either policy gone | The earlier browser came back with every sign-in, after 7 s with the cookies missing and after 83 to 88 s otherwise |
+| `lazurio update` in the middle of the copy | It waits, or ends with `lock` after 30 s; the browser stays closed until the change starts it |
+| The package updated from 158 to 159 under the running browser, then this command | 159 ran after about 3 s, with every sign-in and with what was written right before the browser closed |
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| The change as a part of `lazurio update` | Agents run it when they start their work, and it would close everyone's windows then |
+| A file that records how far a change got | The unit and the profile already say it, and a second record could say something else |
+| Going back over the live profile, then restoring the sign-ins from the copy | Google has already ended those sessions |
+
+Verified by `tests/environment-browser-build.test.ts`, `tests/environment-browser-ordinary.test.ts`
+and `tests/path-exchange.test.ts`, and in that virtual machine with these commands. Not tried yet: a
+real Google account and an extension that a person added from the Web Store.
+
 ## F39 — The people's view of the Environment browser: one tab of a person is one remote tab
 
 For the boundary between remote tabs and the person’s browser,
@@ -11484,6 +11891,9 @@ F38 points 1, 5 and 6 as stated below; points 2–4 and 7 stand.
      (Lazurio/t3code); until then it gets the same one-click bar.
 5. **Co-control** (0191 point 13). Agent and person click and type in the same tab at
    once. The view never locks out the agent and offers no "take over".
+
+   *The addendum of 2026-12-29 below ends this for the tabs of Lazurio Chat (Beta). In any
+   other tab the agent stops and waits while a person works in it.*
 6. **Input** (0191 point 15).
    - **Keys** are sent with the person's `key` and `code` and the Windows virtual-key
      code the person's browser reports, so `.`, `-` and `'` arrive unchanged
@@ -11860,6 +12270,28 @@ end.
      stalled Chrome waits, as nobody would see what it draws. A hung or sleeping page therefore
      stops the others' picture for at most 2 s. A page from before this point (open across an
      update) says no `acks` in its `hello` and is held by the 1 MiB guard alone, as before.
+   - **Refresh a page that may have stopped on an old frame** *(added 2026-12-27)*. What a page draws
+     while Chrome waits for the acks of three frames, Chrome drops, and a later ack does not
+     bring it. A page that had stopped by then left the person on an old frame until it painted
+     again. When a frame came with others unacknowledged and the acks then bring no frame after
+     a pause of at least 100 ms, the hub restarts the screencast to get the current picture. A
+     picture the viewers have already is not sent. It asks at most once a second, later rather
+     than not at all, and a frame that comes first makes it needless. A page that changes a few
+     times a second for ever is soon not restarted: the hub waits twice the longest of the last
+     four pauses between the page's changes, and at least twice as long as before each time the
+     page went on after a restart, up to 1.25 s, until the page is silent that long (with 100 ms
+     alone, a page that changes five times a second lagged 0.3 s more at 1 Mbit/s). A screencast
+     Chrome refuses to start is retried at the next 2 s check while the tab is still watched.
+     Closing the tab cancels retries and discards any first screenshot still on the way.
+   - **Refresh a page that took another size** *(added 2026-12-29)*. After a page's size changed,
+     Chrome sometimes draws no frame, and a page at rest sends no other. The person then aims at a
+     picture of the old size, and a click misses or lands on something else. Chrome reports each
+     change (`Page.frameResized`), whoever made it: the view's own window, an agent, or a Lazurio
+     Chat (Beta) that ended, whose tabs go back to their window's size. Once the size has stayed
+     for 200 ms, the hub restarts the screencast, also when a frame came meanwhile, because it can
+     still show the size before. A picture the viewers have already is not sent. Measured on
+     2026-12-29 with Chrome for Testing 156 and a page at rest: 3 of 16 changes brought no frame,
+     and the restart brought it within 15 ms each time.
    - **The numbers, measured** on 2026-10-13 with the harness of #370: the real view service
      and Chrome for Testing 155, the person's Chrome reaching the view through a TCP proxy
      that carries the service-to-person direction at 125 000 B/s (1 Mbit/s) through a 64 KiB
@@ -12710,6 +13142,72 @@ headless Chrome for Testing 156: Czech gives `navigator.language` `cs-CZ`, `Euro
 Czech dates and `Accept-Language: cs-CZ,cs;q=0.9`; English gives `en-US`, `UTC` and
 `en-US,en;q=0.9`.
 
+**Addendum 2026-12-29: one in control at a time, and the view only shows a tab of the Chat**
+(decided by the product owner on 2026-12-29, root decision 0191's amendment of the same day, plan
+LZD-0025 step B14). Lazurio Chat (Beta) keeps upstream's panel, where one controls a tab at a time: a
+person takes control of an agent's tab and hands it back. Point 5 let both type at once. The two
+rules met in one tab whenever a person opened a tab of the Chat in the view. This addendum changes
+point 5 for these tabs and point 3 with it. The Platform's part is built. It takes effect in an
+Environment once the Chat there names its server in its holder file; until then the view works as
+before.
+
+1. **The Chat's tabs are those in its holder file** (`t3-chat.json`, C5). The hub reads it already.
+2. **While the Chat's server runs, the view only shows them.** The hub takes no pointer, key, touch,
+   paste, file, address or dialog answer from a viewer for such a tab, and leaves its window's size
+   alone ([#1803](https://github.com/Lazurio/LazurioPlatform/issues/1803)). It refuses them where it
+   handles them, so hidden buttons are not what holds the rule. The page says that the tab is
+   controlled in the Chat. `lazurio browser take` refuses such a tab as well.
+3. **While it does not run, the view works as before.** A person can then finish a form there or
+   answer a dialog that waits in the tab. The hub therefore needs to know whether the server runs.
+   A list of tabs in the holder file does not tell it, because the file outlives the server (F47's
+   addendum of the same day).
+4. **Every other tab stays as it is.** Agents outside the Chat, MausBot and ChatGPT Desktop work
+   through the view and agent-browser. The agent stops and waits while a person works in its tab,
+   as its manual says. The view gets no lock and no control to take.
+
+**How the hub knows whether the server runs.** The Chat writes two more members into its holder file
+(C5): `server`, the process id of its server and when that process started, and `free`, the tabs that
+a server which was started again has not taken over yet. The Chat controls a tab while its file lists
+it, `free` does not, and the process with that id is the one that started then.
+
+- The hub asks this before every step that acts in a tab, not once per message. A message that waits
+  for its turn or for an answer of the browser is refused too, and no timer decides who may type.
+- While someone watches such a tab, the hub also asks once a second. A server that was killed changes
+  no file, and its person gets the tab without reloading the page.
+- A tab the Chat let go returns to its window's size and then takes the person's. The hub asks for its
+  picture again after both (the addendum of 2026-10-13), so the first click lands where they see it.
+- `lazurio browser take` asks the same, and refuses a tab in `free` too, because the server is about
+  to take it over.
+- A file without `server` controls nothing, so the Platform and the Chat can be released in either
+  order.
+
+**Known limits.**
+
+- A server that hangs still runs. The view only shows its tabs until it ends or is restarted; Přehled
+  can still close them for everyone.
+- The hub reads a changed file after 0.1 s (C14). Until then the view still takes input for a tab the
+  Chat has just taken over.
+- What a person had begun in the page by then stays as it is: a key they hold is not let go there, and
+  a file they were dragging over it is not taken back.
+
+**Considered and set aside:**
+
+| Option | Why not |
+| --- | --- |
+| Keep typing at once, also in the Chat | The Chat would have to change upstream's control, and every new version of it would bring the clash back |
+| Build taking control into the view too | A second mechanism beside upstream's, for tabs where the agent's rule is enough |
+| Hide the view's controls and take the input anyway | A stale page or another client would still type into a tab someone else controls |
+| Remove the view | Nothing would be left to reach the browser with when the Chat does not run, and MausBot and ChatGPT Desktop have no other way. Its service also keeps downloads, watches memory and removes Lazurio's sign-ins |
+| Ask systemd whether the Chat runs | Lazurio Chat (Alpha) and (Beta) are both `t3code.service`, and a unit that runs does not say which tabs its server has taken over |
+| Only the server's process id | After a restart another process can have it |
+| A time that the server keeps renewing in its file | A busy server would lose its tabs, and a killed one would keep them until the time ran out |
+| A socket or a lock file of the Chat | One more thing for both sides to keep in step, when the file they share can say it |
+
+Tests: `tests/environment-browser-view.test.ts` and `tests/environment-browser-view-pickers.test.ts`
+(the hub, also with messages of a page from before), `tests/environment-browser-view-chat.test.ts`
+(the page in a real browser), `tests/environment-browser.test.ts` (`take`, the agents' manual) and
+the contract's vectors (`strips.json`, `holder-files.json`).
+
 ## F40 — Lazurio-account entry, approved devices and internal Environment sharing
 
 Accepted direction, 2026-10-06, root decision 0192. The complete public
@@ -12924,6 +13422,18 @@ The worker, its cache, the registration, the update contract and `OfflineGuideIn
 are unchanged; the page's bytes change, so every installed worker takes the new page
 with its next update check. Tests: `tests/shell-offline-guide.test.ts`,
 `tests/launchpad-offline-guide.test.ts` and `scripts/smoke-offline-guide.ts`.
+
+**Addendum 2026-12-30: Lazurio App gets no guide.** The App is a node of the tailnet
+itself, its person needs no Tailscale. When an Environment does not answer, the App says
+so and opens it by itself once it does. A worker's guide took the place of that error, so
+the App showed "Turn on Tailscale and choose the network" to somebody who had nothing to
+turn on, held the page for a loaded one and stopped trying. The Launchpad therefore
+answers the App (the token `LazurioApp/` in its User-Agent, any version) as an
+Environment without a guide (point 3): the document says nothing, the page is not there
+and the worker's address serves the retiring worker. A worker an earlier release gave the
+App goes with the first page that loads. Browsers keep the guide as it was. Tests:
+`tests/launchpad-offline-guide.test.ts`; run in the App's Electron, a guide before the
+change is the App's own network error after it, also with the earlier worker installed.
 
 ## F42 — Integrace: one catalog for the Environment, one path per app, Executor's API behind the Launchpad
 
@@ -13702,8 +14212,8 @@ refuses a name written as the Organization's is ("Lazurio Example Organization")
   spaces, punctuation and underscores do not count, so every name Composio allows for
   the Organization matches it (`LazurioExampleOrganization`,
   `lazurio_example_organization` and `lazurioexampleorganization` all match "Lazurio
-  Example Organization"), and the existing `humanandmachine`, `spectoda` and `lumbio`
-  keep matching. No organization in Composio can hold punctuation. A name that had to
+  Example Organization"), and the existing names written as one lower-case word, such as
+  `humanandmachine`, keep matching. No organization in Composio can hold punctuation. A name that had to
   start with `Org` is also compared in that form, and the two forms together are two of
   the name. A display name with no letter or digit Composio could write is `unverified`,
   as an unreadable one is.
@@ -14949,10 +15459,17 @@ Executor.** The program's `mcp` command owns no data: it forwards JSON-RPC betwe
 stdio and the daemon's `/mcp` (read from v1.6.10, `runMcpHttpBridge` over the MCP SDK
 1.29.0). Every agent session nevertheless started the whole 131 MB program for it,
 about 150 MB of private memory and a third of a second before the harness could ask
-the model. The harnesses' entries stay `~/.local/bin/executor mcp` (point 5); only
-what that command runs changes.
+the model. A small bridge can stand in for it. It is switched off until an Environment
+switches it on; the harnesses' entries stay `~/.local/bin/executor mcp` (point 5).
 
-1. **Three files, one of them npm's.** Beside the pinned program Lazurio writes
+0. **The switch.** `EXECUTOR_MCP_BRIDGE=on lazurio executor setup` switches it on for
+   the Environment, `off` back; a setup without the variable, the Launchpad's and an
+   update's included, keeps what is there, which the entry itself records. Off, setup
+   writes the entry, the files and the status of releases before this addendum, byte
+   for byte. New sessions follow the switch, running ones stay as they started. In the
+   environment of `executor mcp` itself, `off` runs the program for that session.
+   Whether the bridge becomes the default is decided after its use on one Environment.
+1. **Three files, one of them npm's.** Switched on, beside the pinned program Lazurio writes
    `lazurio-executor`, a shell launcher, and `lazurio-mcp-bridge.ts`, the bridge
    (`src/executor/mcp-files.ts`, `src/executor/mcp-bridge.ts`). The program itself is
    never changed. The entry of point 3 runs the launcher.
@@ -14966,17 +15483,16 @@ what that command runs changes.
    its crash or absence included, runs the program with the caller's arguments. A
    stopped daemon is therefore still started by the program, as before, also when it
    stops between the question and the start: the bridge then starts the program before
-   it has read anything of stdin. Any `EXECUTOR_*` name the bridge does not know is
-   also the switch: `EXECUTOR_MCP_BRIDGE=off` in the environment of the command runs
-   the program, with no release. Claude Code passes its own environment on; Codex
-   needs it in the `env` of its entry, which Lazurio then leaves alone as the user's.
+   it has read anything of stdin.
 3. **What the bridge does.** What the program does, step by step: the same requests
    and headers, no `DELETE` at the end, the same reconnection of the server's stream,
    the same end when a message cannot be delivered (an expired session, a restarted
    daemon) and the same exit codes. Two deliberate differences. A call that stays
    silent for more than five minutes is still answered; the program's fetch gives up
-   after five minutes, and with the daemon of 1.6.10 that ends the whole session. And the connection goes to
-   `127.0.0.1`, never to what `localhost` resolves to, and follows no redirect.
+   after five minutes, and with the daemon of 1.6.10 that ends the whole session. And
+   the connection goes to `127.0.0.1`, never to what `localhost` resolves to, and
+   follows no redirect. Resuming a stream by event ids is left out: the pinned daemon
+   has no event store and never sends one.
 4. **The credential** is read where the program reads it, when the session starts, and
    sent only to that address. It is in no argument, output or file of Lazurio's.
 5. **The runtime** is the Bun inside the pinned program (`BUN_BE_BUN=1`, a documented
@@ -14987,9 +15503,9 @@ what that command runs changes.
    the release. A pin whose program could not do this would answer no `ready` and run
    as before.
 6. **Upgrade and return.** The entry keeps its exact text and names the launcher
-   instead of the program. An entry of an earlier release is recognised; the
-   Launchpad's start replaces it once, also where Executor is `running` (the status
-   says `mcp: "program"`), without touching the service, the agents or the program. An
+   instead of the program. Where the bridge is on, the status has `mcp`: `bridge`, or
+   `outdated` when its files are of an earlier release, which the Launchpad's start
+   renews without touching the service, the agents or the program. An
    earlier release still reads the version from the new entry: with its own pin it
    reports `incomplete` and its setup writes the entry that runs the program; with a
    newer pin installed it changes nothing (point 3), but reports `incomplete` instead
@@ -15010,12 +15526,12 @@ what that command runs changes.
 | The MCP SDK's transports, bundled | 140 KB of generated code, twice the private memory (22 against 12 MB) and about 20 ms more; its message check and event reader are compared with the bridge's instead |
 | One process that asks and then becomes the program | The program's Bun has no `execve`; a parent that stays, or a call through `bun:ffi`; rejected for a second short process |
 
-Verified by tests: the bridge against the program's recorded transcripts of 18
+Verified by tests: the bridge against the program's recorded transcripts of 17
 exchanges and 8 random sessions (calls at once, cancelled at any moment, bytes cut
 anywhere), both sides of each, every condition of point 2, a redirect, the process and
-its end with a killed harness (`tests/executor-mcp-bridge.test.ts`); the entry's upgrade
-and its failure (`tests/executor-install.test.ts`, `tests/launchpad-executor.test.ts`,
-`tests/executor-converge.test.ts`). Not run with a person's connected Integrations.
+its end with a killed harness (`tests/executor-mcp-bridge.test.ts`); the switch,
+the renewal and a failure to write (`tests/executor-install.test.ts`,
+`tests/launchpad-executor.test.ts`). Not run with a person's connected Integrations.
 
 **Addendum 2026-11-18 (plan LZD-0033 R11a): the person's memory, GBrain, is a
 Lazurio tool of every Personal Environment, on Executor's model.** Matěj
@@ -15293,6 +15809,54 @@ did not reach it. What follows is Executor's pattern, applied to the memory.
       archive wrote before stay until the person decides; removing them is
       a separate, irreversible step.
 
+**Addendum 2026-12-27 to point 1 (root decisions 0046 and 0169): a
+coordinator's own Brain.** Matěj decided on 2026-12-27 that the coordinator of
+an Organization's Environment has a Brain of its own from the start.
+`lazurio brain` therefore also runs there, and nothing else about the Brain
+moves out of the Personal Environment.
+
+- **Switched on by the coordinator's folder.** `~/Koordinator/coordinator.json`
+  names the vault under the member `personal.gen3.json` uses,
+  `gbrain.repository.github_repo`. It must be a private repository of the
+  Environment's Organization, never the root repository its handover names. No
+  file, or a file that names no vault, leaves the answer `not-personal` as it
+  was. A file that names a vault which cannot be used answers
+  `coordinator-vault`, so a mistake is not taken for a Brain that is off.
+  Taking the file away ends Lazurio's care and removes nothing: the server runs
+  on until a person stops it.
+- **Where.** Only an Environment that one account works in (the assignments
+  `operator` and `automation`). A Team, services, Sensitive or public
+  Environment, one whose handover states no assignment and a person's own
+  computer stay as they were, whatever that file says.
+- **The vault** is a checkout in the coordinator's folder
+  (`~/Koordinator/gbrain`), read and decided on as a person's. A Personalspace
+  is never read for it.
+- **No turn is waited for.** Point 6 waits for Buddy, and there is none. An
+  agent whose call meets a restart gets an error and calls again, as every
+  agent but Buddy does in a Personal Environment.
+- **The Folder's text does not change.** `personalMemoryHere` stays its only
+  gate, so the other agents of that Environment keep the rule that gbrain waits
+  for the user's instruction. They can reach the server Brain in Executor:
+  that the coordinator alone uses it is an instruction, not a permission.
+- **Apps → Brain** stays a page of a Personal Environment.
+
+**Addendum 2026-12-28 to point 1 (decided, not yet deployed).** For the Chat
+Coordinator (0169), this supersedes the limits in “Where” and “Apps → Brain”
+above. The Brain extends to Team Environments as well as Work and Autonomous
+Environments. In a Work Environment the person and the Organization Admin
+can see its map in Apps. See 0046 for the private GitHub repository and what
+it holds, and 0233 for access to work notes and the conditions for rollout.
+The rule for other agents stays the same.
+
+**Addendum 2026-12-29 to point 1 (decided, not yet deployed).** The coordinator
+of an Organization's Environment has no Brain of its own any more, which ends
+the two addenda above. An Organization has one Brain, its repository `brain`,
+which its Environments read (root decision 0046). The code of the addendum of
+2026-12-27 (`src/brain/coordinator.ts`) stays until that Brain replaces it: it
+does nothing without `~/Koordinator/coordinator.json`. The next design has to
+settle where the vault's name comes from, how every agent of the Environment
+reads it and how a write is refused until a person approved the exact words.
+
 | Alternative | Trade-off / disposition |
 | --- | --- |
 | Machines keep managing GBrain | Machines manage it only on free Environments; the interim installs on paid ones had no manager and no updates; rejected |
@@ -15306,6 +15870,7 @@ Verified by tests:
 - the keys against a stand-in of the admin API (`tests/brain-keys.test.ts`);
 - setup, including the handover mark and the conversation archive switched off: before a new brain's first start, with a short stop only while Buddy is idle, refused and tried again, and carried with copies (`tests/brain-setup.test.ts`);
 - the vault's decision, rebuild and way back (`tests/brain-vault.test.ts`);
+- a coordinator's Brain: every kind of Environment with and without its file, a refused vault, and its own vault instead of a Personalspace's (`tests/brain-coordinator.test.ts`, `tests/brain-vault.test.ts`);
 - the takeover with and without consent, the move, a refused pin, a server that does not stop, a stopped and an interrupted move, and `take-over` printing no key or path (`tests/brain-move.test.ts`);
 - the Launchpad's child process and the server Brain (`tests/brain-at-start.test.ts`);
 - the doctor check (`tests/doctor.test.ts`);
@@ -16347,16 +16912,9 @@ browser.
    - or a finding in plain words: unfinished work or another branch in the main version,
      GitHub refusing or silent, a build that failed while the previous one keeps running.
 
-   A Bun a moved module pins (decision F62, the tools part of F9's second amendment) is a
-   row of its own named "Bun", after the modules and before Lazurio: "Stahuje se verze
-   1.4.3" while it is made available, "Stažena verze 1.4.3" once it is fetched, or a finding
-   in plain words: it could not be fetched now (offline, or not tried after that), the
-   download failed its check and is not used, the disk has no room, or it could not be
-   prepared. A Bun that was there already (the user's own, or the cache's) needed nothing
-   and has no row. When the pins of the moved modules could not all be read (the tools
-   part's one `failed` item), one more "Bun" row says so, after the pins' rows: "U některých
-   aplikací se nepodařilo zjistit, jakou verzi potřebují", naming no pin or path, so a run
-   whose moved app nobody opened never looks clean (the review of #624). An Organization
+   The Environment's Bun (F62's addendum of 2026-12-29) is a row of its own named "Bun",
+   just before Lazurio's, only when it moved or could not be moved, with the version the apps run
+   on. An Organization
    root shows only when it is a finding, under the Organization's name; an absent
    repository shows nothing. Another update holding the content is one sentence for
    the run. No code, path or reason id is ever shown.
@@ -16389,16 +16947,11 @@ Tests: `tests/new-tab-view.test.ts` (the answer read field by field; a module th
 checking, a newer version found and fetched, building and done, named from the catalog;
 up to date, a data mount folded into its module, an unknown module by its id, an absent one
 left out; the findings in Czech and English; Lazurio started, then updated once the
-restarted Launchpad runs that version; joining a run under way; a pinned Bun fetching and
-fetched between the modules and Lazurio, one there already without a row, and each Bun
-that could not be had in words without a code; the real job answer of a run whose moved
-module's pin cannot be read, through `parseUpdateJob` and `updateView`, showing that
-finding) and, for the routes,
+restarted Launchpad runs that version; joining a run under way; the Environment's Bun
+moved, failed with one there, missing, and no row when nothing moved) and, for the routes,
 `tests/launchpad-update.test.ts` (F9's second amendment). The page itself is checked in a
 browser (root decision 0178): the button in Spuštěné Moduly, the rows, a second click
-joining, and in the preview (`scripts/preview-new-tab.ts`) the Bun row fetching while
-Deals waits, then fetched before Deals builds, and the finding for a pin that could not be
-read.
+joining, and in the preview (`scripts/preview-new-tab.ts`) the Bun row.
 
 **Addendum 2026-11-12: the disk and the processor in Přehled (Matěj, point 7).** Matěj
 2026-11-12: "it makes sense for the disk to be there too, and possibly CPU use". An Environment
@@ -16545,6 +17098,31 @@ full-screen one.
 | No right panel in Buddy GEN4's window | The person asked for it in the full-screen window, for the browser and the terminal |
 | The panels in the small window too | The person declined them there: too little room to show well |
 | Name every sibling `https://*.<base>.lazurio.io` | Broader than needed; Nová karta writes, unlike a view, which only shows |
+
+### F47 addendum of 2026-12-29: the tabs of Lazurio Chat (Beta)
+
+**Decided by the product owner on 2026-12-29** (root decision 0191's amendment of the same day, plan
+LZD-0025 step B14); not yet built unless said otherwise. Nová karta and several places that hold one tab
+stay for the Launchpad, for Lazurio Chat (Alpha) and for MausBot. For Lazurio Chat (Beta) these
+hold instead:
+
+1. **Its new tab is upstream's,** and × ends the tab for everyone. It does not release it for one
+   place only (points 1 and 5). This is how it works already.
+2. **A tab ends with its thread.** Archiving or deleting the thread ends its tabs
+   (Lazurio/lazurio-chat#115; deleting works already).
+3. **A restart of the Chat's server ends none of them.** Point 4 says that holder files outlive a
+   restart of the apps. `t3-chat.json` does not yet: the server empties it when it stops and, after
+   a crash, when it starts again. From now on it leaves the file alone when it stops. When it
+   starts, it keeps the tabs that `tabs.json` still lists (C6) and gives each back to its thread
+   with the page as it was. It lets go of those whose thread is archived or gone. Where it keeps
+   which thread a tab belongs to is its own matter.
+4. **A tab that the browser lost stays lost.** After a restart of the browser, or when the memory
+   budget ended the page, the panel says so and offers to open the address again. It repeats
+   nothing that the agent did there.
+
+A trial on a separate Chrome on 2026-12-29 showed the browser's part of point 3. A page kept a
+half-written form while its client's connection was cut, and a new connection found it and went on
+in it. The Chat's part has not been tried.
 
 ## F48 — One shared GitHub App sign-in in a Work Environment (pilot)
 
@@ -20933,6 +21511,13 @@ removed sentences, ids and keys gone), `tests/start-view.test.ts`,
 `tests/environment-wording.test.ts`, and in headless Chrome against the hosted and
 personal previews (root decision 0178).
 
+**Addendum of 2026-12-28.** The coordination choice is removed: Obecné has no such row,
+its guide no such step and the page no mark `general-coordination`. One rule in the
+generated `AGENTS.md` replaces it (`base-instructions-226`): a Chat finishes its own task,
+may use subagents and starts no new Chats unless the user asks for it there; a person or
+Buddy starts them and, where one runs, the Chat Coordinator. A `coordination` recorded
+before is read and dropped.
+
 ### F56 addendum (3) of 2026-10-19: the six principles in motion
 
 **Decided by Matěj (Organization Admin) with F56 (root decision 0180's addendum of
@@ -21776,7 +22361,9 @@ build` / `vite build` writes. Measured on the reference Environment: an Astro mo
    health path) and no runtime `secrets`/`optional_secrets`: nothing of a static app
    runs on the server, and a secret built into public files would be published. An app
    without `build_output` runs its development script, as before.
-2. **The build key** is the module checkout's `HEAD` commit, read with git. **Changed
+2. **The build key** is the module checkout's `HEAD` commit, read with git (*since
+   2026-12-29 together with the version of the Environment's Bun, here and for an own
+   server, F62's addendum*). **Changed
    from the brief:** a static build reads more than its module: the repository database
    the Organization declares below the module (`workspace/<module>/db`, its own Git
    checkout, pulled on its own) and the sibling slots it requires
@@ -23254,6 +23841,45 @@ who opens a Module's page straight from a link.
   decided with B5.
 - Not yet checked live.
 
+### F60 addendum of 2026-12-27: a page knows Buddy's window and closes it
+
+**Why.** A Chat page is to show a second figure with its own window beside Buddy, with at most one
+of the two windows open. Interface v1 said nothing about Buddy's window, so the page looked for the
+launcher's button in the element's shadow root and clicked it (Lazurio/lazurio-chat#73). What the
+bubble draws is not promised (point 6), so any redrawing of the button would break that page.
+
+- **Interface v1 grows** by the property `open` of `<lazurio-buddy>` (`elementProperties` in
+  `interface.ts`) and the event `lazurio-buddy` with `detail: {open}`. Nothing promised is renamed
+  or removed, so the version stays 1. A page meets older v1 scripts too and checks
+  `"open" in element`.
+- **`open`** is true while the window is in view, the panel or full screen. It is false without
+  Buddy and while the host's `hidden` hides the element, and turns true again with the element
+  where the window stayed open.
+- **`open = false`** closes the window as every other close does, the frame and what is written in
+  it kept, but moves no focus: the page has just moved it or is about to. Where the focus was
+  inside the window, the browser returns it to where it was before the window opened.
+- **`open = true`** is the launcher's click with everything it does, the check of his origin
+  included (the addendum of 2026-12-09), so the window may open a moment later or not at all. The
+  browser's question about notices needs the person's gesture, so it is left for the next click
+  where the page sets `open` without one. Without Buddy, or `hidden`, nothing happens.
+- **The same value** does nothing. A window whose check is still under way is not open yet, so
+  `open = false` does not call it off; the event says when it opens.
+- **The event** bubbles, is composed and not cancelable. It follows every change of `open`, after
+  the window is drawn and the focus moved, whoever caused it. The way between the panel and full
+  screen changes nothing. A window that steps aside for an explanation leaves and returns, so it
+  is told twice.
+- **Unchanged:** how the bubble looks, where it stands, his sign and the protocol
+  `lazurio.buddy.*` v1. The frame still never opens the window.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Methods `show()` and `close()` with an attribute for the state | Three names for one fact, and an attribute a host could set would be a second way to open; rejected for one property |
+| A cancelable event before the window opens | The page would decide over the person's click on Buddy; it only needs to know; rejected |
+
+**Verified by** `tests/shell-buddy.test.ts` (when the page hears it and what closing leaves),
+`tests/shell-buddy-window-browser.test.ts` (the real element of the built shell in headless Chrome)
+and `tests/shell-interface.test.ts` (the promised names).
+
 ## F61 — Buddy's chat is a thread of the Environment's shared T3 Code
 
 **Decided by Matěj (Organization Admin) on 2026-10-22, amended with root decision 0210 on
@@ -23280,6 +23906,12 @@ picks the provider, model and effort there as in Chat.
 origins), and `tests/shell-buddy.test.ts`.
 
 ## F62 — The Bun an App pins is its runtime: the user's Bun when it is that version, else the runtime cache, else a verified fetch
+
+> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with).** In an
+> Environment every App runs on the Environment's one Bun, and `packageManager` names the Bun of a
+> release. The cache, the fetch and their refusals are gone. What runs is in the
+> [addendum](#addendum-of-2026-12-29-the-environments-one-bun-moved-by-lazurio-update); the text
+> below describes what ran until then.
 
 **Decided on 2026-10-24 (root decision 0171, addendum of 2026-10-24,
 HumanAndMachines/Lazurio#624, in review; root decision 0161, addendum of the same day;
@@ -23458,6 +24090,51 @@ package). Template revision `base-instructions-73` (the generated manual's modul
 and "Where the tools live"). The opt-in case (`LAZURIO_TEST_NETWORK=1`) fetched Bun 1.4.3
 from npm on macOS ARM64 with a user's Bun 1.4.2 in 18.4 s, and the fetched program, a
 nested `bun` and `bunx` all ran as 1.4.3; the second resolution came from the cache.
+
+### Addendum of 2026-12-29: the Environment's one Bun, moved by `lazurio update`
+
+**Root decision 0267 (the product owner, 2026-12-29). It replaces points 1 to 10 above in an
+Environment; they describe what ran until this release.**
+
+1. **One Bun.** An App's preparation, start, build and own server run with
+   `~/.local/bin/bun`, whatever its `packageManager` names. Resolving a pin, the cache under
+   `~/.local/share/lazurio/runtimes/bun`, its locks, the fetch, the pre-warm and the
+   refusals `runtime-*` and `preparation-toolchain-mismatch` are deleted, with nothing in
+   their place. Without a Bun that runs, a start is `toolchain-missing`.
+2. **`lazurio update` moves it** to the Bun the active release carries, with Bun's official
+   installer for that version, never down and never at the price of the update
+   ([product update](update.md#the-environments-bun)). This amends root decision 0161: Bun
+   no longer waits for the user's consent, the other tools do.
+3. **Running Apps follow as after a pulled commit (F58).** The version of Bun is part of a
+   build's key: the Launchpad's sweep builds each opened app with the new Bun and swaps it,
+   and a failure keeps the previous build running and is shown at the app. An own server
+   whose process is on a replaced Bun is restarted with its new build. A development script,
+   which no swap replaces, is restarted on its own once its process is on a replaced Bun
+   (`/proc/<pid>/exe`), and never when the Environment's Bun does not run. Every built app is
+   built once more by the first release with this key.
+4. **The pin** stays exact and names the Bun of the production version. `lazurio module
+   readiness` warns in an Environment when it differs from the Bun there. `lazurio module
+   setup` is to say the same once it exists (#423).
+5. **The former cache** is removed by `lazurio update` once no process runs from it.
+6. **A release with an old or affected Bun is refused** unless its pull request says why it
+   may go out ([the Bun it carries](release-cycle.md#qualification-and-the-canary)).
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Keep the cache for Apps that pin another version | Two rules for which Bun runs, and the versions keep aging in every repository; rejected by 0267 |
+| Restart every app from the update itself | The CLI would stop apps before knowing whether they build, and would repeat F58's swap; rejected for the build key and the sweep |
+| Compare the running process's version instead of its program file | A process does not say its version, and asking the file answers for the new one; rejected for the kernel's own answer |
+| Install Bun from npm, as the cache did | Not Bun's documented way for the standard place, and it needs a Bun to run; rejected |
+
+Honest limits: the update *to* the first release with this step is run by the one before it,
+so Bun moves at the next `lazurio update`. A restarted own server or development script has a
+gap of a few seconds, and what it held only in memory is lost. An app whose server does not
+start on the new Bun ends and says so at its tile. An update killed during the download can
+leave a directory `~/.local/bin/.lazurio-bun-*`.
+
+Tests: `tests/environment-bun.test.ts`, `tests/module-built.test.ts` (every app on the one
+Bun, and its move), `tests/built-builds.test.ts` (the key), `tests/module-readiness.test.ts`
+(the warning), `tests/release-bun.test.ts`.
 
 ## F63 — Buddy's state: read fresh from the shared T3 Code's unit
 
@@ -24065,6 +24742,11 @@ Open questions for the decision:
 
 ## F69 — Stack profiles: the exact tools a Module is built with, changed only by a generation transition or a profile release
 
+> **Amended on 2026-12-29 by [0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with).** Bun is no
+> part of a stack profile, and a new Module starts with the Bun Lazurio carries (the
+> [addendum](#addendum-of-2026-12-29-bun-is-no-part-of-a-profile)). The other tools keep their
+> exact versions and the two kinds of change below.
+
 **Decided by Matěj (Operator) on 2026-11-03 (plan DEV-6593, task-2026-11-03-941;
 the Marketplace template contract of the same day, point 7). Implemented for
 `lazurio module create`; the profile `app-database` has no template yet.** Templates
@@ -24093,7 +24775,7 @@ templates and generated Modules refer to.
 3. **Zod is the one source of the shape of a Module's data** from `app/v3` up. The
    types come from it and the JSON Schema for repository-db and CI is generated from
    it; no hand-written data types. The Platform's own contracts keep JSON Schema with
-   Ajv ([stack evidence](stack-evidence.md)).
+   Ajv.
 4. **TypeScript 7 for applications, TypeScript 6 for Astro.** `astro check` needs
    TypeScript's API, which 7.0 does not have; `content` moves to 7 by a release once
    Astro supports it.
@@ -24112,7 +24794,7 @@ templates and generated Modules refer to.
    it by its own pull request (merging the template's tag, or changing its pins),
    never by an overwrite.
 7. **`lazurio module create` follows the current release** in the same pull request:
-   `stackProfilesRelease`, `scaffoldBunVersion` and the templates. This amends F52
+   `stackProfilesRelease` and the templates. This amends F52
    and its addendum of 2026-10-14:
    - A new Module pins the profiles' Bun, no longer this repository's own
      `packageManager` (this repository stays on its pins).
@@ -24289,6 +24971,15 @@ in production nothing changes. No template changes besides its pin.
 `defaultScaffoldVersions.moduleKit` `0.10.0`. `2027.05` is taken, so this
 release is `2027.06`. The table of `2027.05` stays in
 [stack-profiles.md](stack-profiles.md#202705).
+
+### Addendum of 2026-12-29: Bun is no part of a profile
+
+Root decision 0267. The profiles no longer name a Bun: `lazurio module create` writes the
+one the Lazurio that runs it carries into `packageManager` and `@types/bun`, and the Module
+moves it with its own changes. The other tools keep their exact versions and the two kinds
+of change; the current release stays `2027.06`, and an existing Module changes nothing for
+this.
+
 ## F70 — A source Environment's routes come from its home access service: its own key, registered; targets pinned and with their deadline
 
 **Proposed 2026-11-03 (root decision 0224, plan DEV-6687 M7 step 4; Lazurio/LazurioPlatform#766).
@@ -25582,6 +26273,8 @@ removing `apps/web`, the routes in `src/launchpad/web.ts` and the workspace.
 
 ### F76 addendum of 2026-12-27: the skills agents find here, read by the Launchpad
 
+Points 1, 3 and 5 are replaced by the addendum of 2026-12-29 below.
+
 The target design has a page Skills in Apps: what the person's agents can do, by the module or
 the Organization it belongs to. Nothing answered that question: the harnesses read their skills
 from files, and the Launchpad knew only those it writes itself. An owner asked for the API to
@@ -25638,3 +26331,253 @@ Verified by `tests/launchpad-skills.test.ts` over a real Folder, by
 `tests/launchpad-web.test.ts` for whom and where they answer, by
 `apps/web/src/screens/apps/skillsView.test.ts` and in Chromium by
 `tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: skills are an Organization's, and stand in Settings
+
+Decision [0249](decision-register.md), point 11, as amended on 2026-12-29: a skill of an
+Organization lives in one place, the Organization's root repository. Whoever reads the
+repository has the skill, whoever writes into it may change it, and a change is reviewed as
+any other. An owner decided the same day that the skills leave Apps for Settings, and that
+Apps hold only the applications, their search and New app. This replaces points 1, 3 and 5 of
+the addendum of 2026-12-27; points 2 and 4 hold.
+
+1. **`GET /api/skills`** lists the Organizations of this Folder, each with the skills of its
+   root checkout, and in a Personal Environment the person's own, from their verified
+   Personalspace: the decision speaks of an Organization, and these belong to none. Skills of
+   a module, of a shared Module and of Lazurio's Folder are not listed. A group has `kind`
+   (`organization` or `personal`), `root`, `name`, `avatar` (the Organization's picture on
+   GitHub, as the shell's document names it), `skills`, `unread` and `listed`, which is `false`
+   where not even the names could be read. An Organization without a skill is there too, so
+   that the first one has where to start; a checkout GitHub refused is not.
+2. **`GET /api/skills/document?path=<path>`** answers without `managed`: nothing Lazurio writes
+   is among them.
+3. **`GET /api/skills/write?root=<root>`** answers `{ kind: "skills-write", write }`: GitHub's
+   own `permissions.push` on the Organization's root repository, by the question that already
+   decides about a Module Maintainer (`module-maintainer.ts`), asked once per repository and
+   kept as long. The repository is the one the last synchronization read of the
+   Organization's declaration. No record, no answer, another owner and a Team Environment are
+   no. It decides what the page offers and grants nothing.
+4. **The section Skills of Settings** is one searched list per Organization. A skill opens in a
+   window with its text. "Use in Chat", "Change with an agent" and "New skill" prepare a message
+   that is not sent; the last two name the root repository and its review. Whoever may not
+   write, or where that is not known, is offered "Suggest a change" alone.
+5. **The shell says which sections there are**: `settingsSections` of the class of
+   `<lazurio-screen>`, so that Chat lists Skills only over a Platform that draws them, and only
+   where the Environment has an Organization or is the person's own.
+6. **Two origins more for the pictures** of the screen Settings: `github.com`, whose address of
+   an avatar the shell's document already has, and `avatars.githubusercontent.com`, where it
+   redirects. No referrer is sent, and without the picture the section shows a sign.
+7. **The old places in Apps stay**: `skills` and `preferences` say that they are in Settings and
+   lead there, `templates` is the choice in New app, which now shows the pictures of a template
+   and what it can do.
+8. **The heading of an Organization is its name alone.** It is shown where the page has more
+   than one Organization and left to the screen reader where it has one. The link to the
+   Dashboard came here from the Launchpad's own page, which keeps it (F36's addendum of
+   2026-10-06, point 8). An owner called it a mistake on 2026-12-30: the prototype has none. In
+   Chat the way to the Dashboard is the switcher of Organizations and Environments.
+
+Writing a skill in the window and sending it for review from there is a next step, not part of
+this one.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| The right to write as a field of the list | One read. The list would wait for GitHub, once per Organization; rejected |
+| The remote of the checkout as the repository | Works before the first synchronization. A checkout may point elsewhere than the Organization declares; rejected |
+| Chat asks the Launchpad which sections there are | No property of the element. Chat reads the Launchpad only through the shell; rejected |
+
+Verified by `tests/launchpad-skills.test.ts`, `tests/module-maintainer.test.ts`,
+`tests/launchpad-web.test.ts`, `tests/shell-screen.test.ts`,
+`apps/web/src/screens/settings/skillsView.test.ts` and in Chromium by
+`tests/apps-screen-browser.test.ts`.
+
+### F76 addendum of 2026-12-29: an application has its page in Apps
+
+An owner decided the same day that a person who works in the new Chat need not come to the old
+Launchpad at all. The menu of an application still led to the Launchpad's page of a module, and
+so did a link opened in a new tab.
+
+1. **A place of the screen is the Launchpad's own path**: `app/<organization>/<module>`, and
+   likewise a shared application and a repository with services. What is there is decided by the
+   rule the old page uses (`catalogSelection`), so nothing is named twice.
+2. **The page has what the old one has**: what the app does, its version, how it is and why, what
+   starts and stops it, its development version where a build failed (F58), its repository and
+   its log. All of it comes from the same API and the same pure rules (`module-view.ts`,
+   `catalog-view.ts`). Where something is wrong, "Fix it with an agent" prepares a message with
+   the reason; nothing is sent.
+3. **Apps say Application and the app's repository**, never module. The words are an overlay of
+   the Launchpad's catalog (`src/launchpad/app-words.ts`) under the same keys, so a rule that
+   gives a reason gives it to both. Commands, files and identifiers keep their names, and so
+   does a brief to an agent, whose skill is named so.
+4. **A link that another tab may open leads to Chat** (`/lazurio/apps?at=…`). A test asks every
+   card, row, menu and page of the screen that none leads to a page of the Launchpad.
+5. **The Dashboard comes back to `/screen/apps`.** It accepts only the Launchpad's origin, and
+   that page, opened on its own, goes on to Chat.
+
+A page of a service opens in the Environment's browser through an agent. Opening it there
+directly, as the old page does, is a next step.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Restyle the old module page | One page. It stays what people without the new Chat have, and they see no change; rejected |
+| Change the words of the catalog | No overlay. The old pages would speak of applications between menus that speak of modules; rejected |
+| A dialog over the cards | No new place. A person could not return to it or send its address; rejected |
+
+Verified by `apps/web/src/screens/apps/appPage.test.ts`, `tests/app-words.test.ts` and in
+Chromium by `tests/apps-screen-browser.test.ts`.
+
+## F77 — The workshop: a working copy for each task, and a status that measures before anything deletes
+
+**Proposed 2026-12-29 by the implementing agent for root decision 0242** (its amendment of the
+same day: the workshop). Nothing starts the clean-up on its own yet, and the rules agents read do
+not name the workshop yet (0049, "The place of worktrees"), so it holds only what somebody made
+there by the command.
+
+1. **The place is `<Folder>/workshop/<task>/<repository>`**, private to the account. A marker,
+   `.lazurio-workshop.json`, says that Lazurio created it; a folder of that name without the
+   marker is somebody else's and is neither used nor read. `.lazurio-task.json` keeps the T3 Code
+   threads a task was created from, for the later question whether its Chat is running. It is
+   written before the first copy is made. A task whose record is missing or damaged stays, and a
+   later create does not replace the record: nobody would know that an earlier Chat is missing.
+2. **`lazurio workshop create <checkout> --task <name>`** makes a Git worktree of a primary
+   checkout. A branch that is on GitHub is continued from there, so a cleaned task goes on; a new
+   one starts from the default branch GitHub names. A branch with commits GitHub lacks is taken as
+   it is, and one that is only behind is fast-forwarded. There is no reset and no force. A path
+   that merely lies inside another repository is refused, because its copy would be of the wrong
+   one.
+3. **`lazurio workshop status`** says what the clean-up would do. A merged task is one whose
+   every checkout stands exactly on the head of a merged pull request, has no change, no ignored
+   file of its own, no other branch or stash of a clone that GitHub lacks, and no loose file beside
+   it; any other goes after 7 days without a change. What would be lost is counted: changed files,
+   ignored files, commits no remote branch holds, stashes of a clone, loose files. An ignored folder
+   counts unless its name is one that an installation, a build or a test run makes again
+   (`node_modules`, `dist`, `.cache` and the like; the list is `isRemade`).
+4. **What keeps a task:** a Chat that asked for its copy and is running or could not be asked; an
+   enabled scheduled task of the Chat that names it or goes on in one of its threads; a process of the account that stands in it, runs from it, has a file of
+   it open or names it in its command; a user unit, timer or crontab line that names it; a Git lock;
+   a document or video outside a code checkout; another file system mounted inside; and anything
+   that could not be read or that Git did not answer. A unit, their folder or a crontab that cannot
+   be read keeps every task, because nobody knows what it refers to; no crontab is an answer. A symbolic link in a task is never followed. Among the
+   units a linked unit or drop-in folder is read as systemd reads it, and where the link leads counts
+   as a reference. When GitHub
+   does not answer, nothing counts as merged. Looking at a copy takes no optional Git lock, so it
+   does not count as work.
+5. **The Organization's setting** is `settings.workshop` of its `lazurio.organization.json`:
+   `clean_up` (boolean) and `idle_days` (1 to 365), each optional; what is absent is Lazurio's own, on
+   and 7 days. It reaches an Environment as every other setting (F45) and governs the Organization's
+   Environments only. The status measures by the period and says when the clean-up is turned off;
+   merged work does not wait for the period. An Organization writes it only once all its Environments
+   and its Dashboard know it, because to an older reader the whole section is invalid and it keeps
+   the settings it applied last.
+6. **`--existing`** measures the worktrees in the Organizations' `.worktrees/` by the same rules, to
+   learn how people work before the clean-up is turned on. The clean-up will not touch them.
+
+The Chat is asked through T3 Code's own command (`t3 thread read`) and API
+(`scheduledTasks.subscribe`), with a session that may only read, lives two minutes and is revoked
+after the look; its database is never opened. A state this version does not know counts as running,
+an answer it does not understand as unknown, and a Chat that does not answer about its tasks keeps
+every task. The last change of a Chat's thread counts as activity. An Environment without T3 Code has
+no Chat to ask. A client that is not T3 Code (a desktop application over SSH) is seen by its processes and by
+the files it changes.
+
+**The clean-up is `lazurio workshop clean`**, the only code that deletes in the workshop
+(`src/workshop/clean.ts`). It has no option to force a task out or to choose another period. One runs
+at a time. For each task the status would delete, it
+
+1. takes the lock that `create` takes too and asks everything once more: files, Git, processes,
+   units, the Chat and its tasks (merged pull requests are asked once in a run; a merge stays true);
+2. renames the task aside, so that nobody enters it by its path, and looks again at what could have
+   slipped in: a process inside, a mount, a file changed since step 1. Any of them brings it back;
+3. writes the record (`workshop/.lazurio-cleaned.jsonl`: time, task, size, why, how much was lost and
+   which worktrees they were; not a copy). Without the record nothing is deleted;
+4. renames it once more to say that it was decided and looks for a process, a mount or a newer
+   file; whoever is inside keeps a working copy, because its worktrees are still listed. Then it
+   takes exactly its worktrees off their repositories' lists, never a branch, and asks Git whether
+   they are off. A repository that is gone has no list; one that cannot be reached, or whose list
+   cannot be read whole, leaves the task not finished. It looks a last time and deletes the task.
+   Links are removed, not followed.
+
+A clean-up cut off before step 4 leaves `.checking-<task>.<id>`, which the next one puts back and
+judges anew. Whatever stops step 4, also Git that does not answer or somebody who went in, leaves
+`.removing-<task>.<id>`; the next one goes through the whole step again by the record, and without
+its record leaves it. Until then the task is named as not finished, never as deleted. Somebody who goes in after the
+worktrees were taken off keeps the files, but Git no longer works in them. A process that opens a
+file by another way in the moment between the last look and the deletion loses it; the lock, the rename and the rest of a Chat
+make that moment short, not impossible. A folder of the same disk mounted inside a task looks like
+any other folder, so mounts are read from the kernel's list. A clone in a task stays while a worktree
+made from it lies elsewhere, and while its list of them cannot be read. The status ends with what was deleted lately.
+
+**Before it starts on its own:** measuring at other Organizations and a trial in which a tester tries
+to make it delete live work or leave the workshop. Processes that do not let the account read them
+(the service manager, an SSH or GPG agent) are listed, not guessed at.
+
+**Measured 2026-12-29** on one hosted Work Environment with `--existing`: 193 worktrees, 21.9 GiB;
+53 would go, 3.2 GiB, 23 of them with something that is nowhere else. All 53 were compared with
+`git status`, `du`, `find`, `fuser` and the pull requests themselves and agreed. The first published
+run said 111 and 23: it took a folder that holds several worktrees one level deeper for a single
+one, so that one recent file kept them all. The Environment had been cleaned by hand the day before,
+so this says little about the space to gain.
+
+| Alternative (0257) | Trade-off / disposition |
+| --- | --- |
+| T3 Code's own clean-up of worktrees | Exists. It knows only the worktrees T3 made for a thread, and Lazurio's threads have none; its checks were the model |
+| `systemd-tmpfiles` with an age | Standard and installed. It knows ages, not merged pull requests, unpushed commits or a unit that refers to a path; rejected |
+| `git worktree prune`, `git maintenance` | Remove records of copies that are already gone, never a copy; `worktree add` and `worktree remove` are used |
+| A full clone for each task | Independent of the primary checkout. Every task would hold the whole history; rejected |
+
+Verified by `tests/workshop.test.ts` and `tests/workshop-clean.test.ts` on real Git repositories and by `tests/t3-links-rpc.test.ts`.
+
+## F78 — What has to keep running: installed from a repository, listed by the service manager itself
+
+**Proposed 2026-12-29 by the implementing agent for root decision 0242** (its amendment of the
+same day: helper scripts). Scripts that run regularly had their only copy in somebody's Documents
+or in a worktree, and stopped with the first clean-up of that folder. The rules agents read do not
+name the command yet, and nothing is moved to it by this decision.
+
+1. **The original is a folder of a repository** in the Folder, with `lazurio.service.json`: its
+   name, one line of description, the program with its arguments and, for a regular run, a systemd
+   calendar expression. Without one the program keeps running. The file is taken whole or not at
+   all: a key this version does not know may be a condition it would not keep.
+2. **`lazurio service install <folder>`** installs what is published on the repository's default
+   branch, asked of GitHub at that moment. Local changes, another branch and a worktree are never a
+   source. The committed bytes are compared after they are written. A link, a submodule, over 500
+   files or over 50 MB is refused.
+3. **The copy is `<Folder>/services/<name>`**, read-only, so a program that keeps its data beside
+   itself fails on its first run instead of losing them later. Its data belong in the directory
+   named by `LAZURIO_SERVICE_DATA`, under `~/.local/state/lazurio/services`, which no command of
+   this group deletes.
+4. **The list is the units.** Each service is a systemd user unit `lazurio-service-<name>`, with a
+   timer when it has a schedule, and the unit records the Folder, checkout, folder, branch and
+   commit it came from. There is no second list that could disagree with what runs, and it outlives
+   the copies: `lazurio service restore` brings a deleted copy back at the commit it had. A unit
+   without Lazurio's first line is somebody else's.
+5. **Nothing updates on its own.** `install` again brings the newest published version and `list`
+   says when the checkout knows one. The person who installs a service decides what runs here; a
+   merge in a repository must not become a command in every Environment (the reason F73 keeps
+   commands out of the Organization's settings).
+6. **A copy changed by hand is never overwritten or deleted.** `install` and `restore` name it and
+   `remove` leaves it.
+7. **An installation is recorded before its first change** and the record goes only after systemd
+   runs the result. A run that stopped in between, or that systemd refused, is therefore known:
+   `list` says so, `install` and `restore` finish it, with a reload and a restart, even when the
+   source moved on in the meantime. The record also names the two temporary folders the
+   installation may use beside the copies. Only those are ever cleared.
+8. **It runs as the person**, with their rights, as an agent does in the Environment (0172). The
+   limits of a declaration protect the machine from a program that grew; they are not a sandbox.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Plain systemd units written by each agent | What there was: nobody knows where the original is, and the unit points at a folder that somebody deletes |
+| `systemctl --user link` to the file in the checkout | Follows whatever branch and local change the checkout has; rejected |
+| The Chat's scheduled tasks | They start an agent and cost a turn; a script every minute is not one |
+| Declared in the Organization's settings and installed everywhere | Every write to the Organization's repository becomes a command in all its Environments; rejected as in F73 |
+| A registry file of installed services | A second authority beside systemd; rejected |
+
+**Verification.** `tests/service.test.ts` with real Git repositories and a stand-in for systemd:
+installed bytes and rights, nothing local installed, a newer version only when asked, restored
+after the whole folder was deleted, at the version it had, a hand-made change kept through
+install, restore and remove, data kept, a timer turned into a running program and back, somebody
+else's unit and folder left alone, an update stopped between the copy and the units and one refused
+by systemd at each step finished by the next command, other people's files with similar names kept,
+GitHub not answering. On a real systemd user manager (Linux x64, 2026-12-29): a timed, a running and a failing
+service installed, listed, their copies deleted and restored, and removed; `%` and `$` in arguments
+arrived as written. Not verified: a service in an installed release, and another architecture.

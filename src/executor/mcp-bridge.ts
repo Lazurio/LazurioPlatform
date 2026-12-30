@@ -38,6 +38,7 @@ function plainEnvironment(): boolean {
     "EXECUTOR_DISABLE_INTEGRATIONS_FETCH",
   ];
   for (const [name, value] of Object.entries(process.env)) {
+    if (name === "EXECUTOR_MCP_BRIDGE" && value === "on") continue;
     if (name.startsWith("EXECUTOR_") && !known.includes(name)) return false;
     // Bun's fetch would send even a loopback request to a proxy.
     if (/^(http|https|all)_proxy$/i.test(name) && value !== "") return false;
@@ -172,27 +173,23 @@ function parseMessage(text: string): Readonly<{ kind: Kind; message: Json }> {
   return { kind, message: message as Json };
 }
 
-type StreamEvent = Readonly<{
-  id: string | undefined;
-  type: string | undefined;
-  data: string;
-}>;
+type StreamEvent = Readonly<{ type: string | undefined; data: string }>;
 
 /** Server-sent events as `eventsource-parser` reads them: a line ends with
  * LF, CR or CRLF, an event with an empty line; the pieces of a long line are
- * joined once. */
+ * joined once. `id` and `retry` are left out: the pinned daemon keeps no
+ * events to resume from (no `eventStore`, `apps/local/src/mcp.ts`), so it
+ * never sends them. */
 function eventReader(
   onEvent: (event: StreamEvent) => void,
-  onRetry: (milliseconds: number) => void,
 ): (chunk: string) => void {
   let pieces: string[] = [];
-  let id: string | undefined;
   let type: string | undefined;
   let data: string | undefined;
   const line = (text: string) => {
     if (text === "") {
-      if (data !== undefined) onEvent({ id, type, data });
-      id = type = data = undefined;
+      if (data !== undefined) onEvent({ type, data });
+      type = data = undefined;
       return;
     }
     const colon = text.indexOf(":");
@@ -205,8 +202,6 @@ function eventReader(
     if (field === "data")
       data = data === undefined ? value : `${data}\n${value}`;
     else if (field === "event") type = value || undefined;
-    else if (field === "id" && !value.includes("\0")) id = value;
-    else if (field === "retry" && /^\d+$/.test(value)) onRetry(Number(value));
   };
   return (chunk) => {
     pieces.push(chunk);
@@ -239,7 +234,6 @@ function bridge(daemon: Daemon, port: string): Promise<number> {
   const url = `http://127.0.0.1:${port}/mcp`;
   const stop = new AbortController();
   let session: string | undefined;
-  let retryMs: number | undefined;
   let reconnection: ReturnType<typeof setTimeout> | undefined;
   const { promise, resolve: finished } = Promise.withResolvers<number>();
 
@@ -286,13 +280,9 @@ function bridge(daemon: Daemon, port: string): Promise<number> {
     });
   };
 
-  type Resume = Readonly<{ lastEventId: string | undefined }>;
-  const listen = async ({ lastEventId }: Resume): Promise<void> => {
+  const listen = async (): Promise<void> => {
     try {
-      const response = await request("GET", {
-        accept: "text/event-stream",
-        ...(lastEventId === undefined ? {} : { "last-event-id": lastEventId }),
-      });
+      const response = await request("GET", { accept: "text/event-stream" });
       if (response.ok) {
         void stream(response, true);
         return;
@@ -306,7 +296,7 @@ function bridge(daemon: Daemon, port: string): Promise<number> {
       throw error;
     }
   };
-  const reconnect = (resume: Resume, attempt: number) => {
+  const reconnect = (attempt: number) => {
     if (stop.signal.aborted) return;
     if (attempt >= 2) {
       report(
@@ -317,33 +307,23 @@ function bridge(daemon: Daemon, port: string): Promise<number> {
     }
     reconnection = setTimeout(
       () => {
-        listen(resume).catch(() => reconnect(resume, attempt + 1));
+        listen().catch(() => reconnect(attempt + 1));
       },
-      retryMs ?? 1000 * 1.5 ** attempt,
+      1000 * 1.5 ** attempt,
     );
   };
   /** One event stream: the answer of a request, or (`standing`) the server's
    * own messages, which is opened again when it ends. */
   const stream = async (response: Response, standing: boolean) => {
-    let lastEventId: string | undefined;
-    let answered = false;
-    const feed = eventReader(
-      (event) => {
-        if (event.id) lastEventId = event.id;
-        if (event.data === "") return;
-        if (event.type !== undefined && event.type !== "message") return;
-        try {
-          const { kind, message } = parseMessage(event.data);
-          if (kind === "result") answered = true;
-          toClient(message);
-        } catch (error) {
-          report("daemon transport error", error);
-        }
-      },
-      (milliseconds) => {
-        retryMs = milliseconds;
-      },
-    );
+    const feed = eventReader((event) => {
+      if (event.data === "") return;
+      if (event.type !== undefined && event.type !== "message") return;
+      try {
+        toClient(parseMessage(event.data).message);
+      } catch (error) {
+        report("daemon transport error", error);
+      }
+    });
     try {
       const decoder = new TextDecoder();
       if (response.body !== null)
@@ -355,8 +335,7 @@ function bridge(daemon: Daemon, port: string): Promise<number> {
         `SSE stream disconnected: ${String(error)}`,
       );
     }
-    if ((standing || lastEventId !== undefined) && !answered)
-      reconnect({ lastEventId }, 0);
+    if (standing) reconnect(0);
   };
 
   const toDaemon = async (kind: Kind, message: Json): Promise<void> => {
@@ -376,7 +355,7 @@ function bridge(daemon: Daemon, port: string): Promise<number> {
     if (response.status === 202) {
       await response.body?.cancel();
       if (message.method === "notifications/initialized")
-        listen({ lastEventId: undefined }).catch(() => undefined);
+        listen().catch(() => undefined);
       return;
     }
     const type = response.headers.get("content-type");

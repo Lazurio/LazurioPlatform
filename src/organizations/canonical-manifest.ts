@@ -1,5 +1,6 @@
 import { array, object, text } from "../modules/manifest";
 import { snapshotOrganizationDocument } from "./document-hash";
+import { rootGeneration } from "./root-generation";
 
 const positiveId = /^[1-9][0-9]{0,19}$/;
 const login = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
@@ -39,6 +40,7 @@ function exactText(value: unknown) {
   return result;
 }
 function binding(input: unknown, repository: boolean) {
+  const place = repository ? "root_repository" : "organization.forge_binding";
   const id = repository ? "repository_id" : "organization_id";
   const value = object(
     input,
@@ -59,8 +61,16 @@ function binding(input: unknown, repository: boolean) {
     value.locator,
     repository ? /^(?!.*\.git$)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ : login,
   );
-  if (value.binding_state === "verified") text(value[id], positiveId);
-  else if (value.binding_state !== "unverified" || Object.hasOwn(value, id))
+  if (value.binding_state === "verified") {
+    if (!Object.hasOwn(value, id))
+      throw new Error(
+        `${place}.binding_state is "verified" but ${place}.${id} is missing`,
+      );
+    if (typeof value[id] !== "string" || !positiveId.test(value[id]))
+      throw new Error(
+        `${place}.binding_state is "verified" but ${place}.${id} is not GitHub's numeric ID written as a string`,
+      );
+  } else if (value.binding_state !== "unverified" || Object.hasOwn(value, id))
     throw new Error("Invalid Organization binding state");
   return value;
 }
@@ -73,10 +83,21 @@ function binding(input: unknown, repository: boolean) {
 // `organizationSettings` (./organization-settings), never directly.
 export function parseCanonicalOrganization(input: unknown) {
   // Reject executable/lossy values before cloning Organization-owned extension data.
+  const snapshot = snapshotOrganizationDocument(input);
+  // `extensions` holds only what the GEN3 projection has no other place for,
+  // so a GEN4 root leaves it out (LZD-0101); a GEN3 root still declares it.
+  const gen3 = rootGeneration(snapshot) === "gen3";
   const value = object(
-    snapshotOrganizationDocument(input),
-    ["schema_version", "kind", "organization", "manifests", "extensions"],
+    snapshot,
     [
+      "schema_version",
+      "kind",
+      "organization",
+      "manifests",
+      ...(gen3 ? ["extensions"] : []),
+    ],
+    [
+      ...(gen3 ? [] : ["extensions"]),
       // The compatibility projection's contract (company.gen3.json and its
       // digest) is optional since LZD-0041 phase A: older readers (Core, a
       // Platform up to 0.1.23) still need it, so `module create` keeps
@@ -132,11 +153,16 @@ export function parseCanonicalOrganization(input: unknown) {
   }
   if (object(value.manifests, ["modules"]).modules !== "modules.manifest.json")
     throw new Error("Unsupported modules pointer");
-  const extensions = object(value.extensions, ["legacy"]);
-  if (
-    legacyReserved.some((key) => Object.hasOwn(record(extensions.legacy), key))
-  )
-    throw new Error("Organization extension collision");
+  if (Object.hasOwn(value, "extensions")) {
+    const extensions = gen3
+      ? object(value.extensions, ["legacy"])
+      : object(value.extensions, [], ["legacy"]);
+    if (Object.hasOwn(extensions, "legacy")) {
+      const legacy = record(extensions.legacy);
+      if (legacyReserved.some((key) => Object.hasOwn(legacy, key)))
+        throw new Error("Organization extension collision");
+    }
+  }
   if (value.compatibility !== undefined) {
     const projection = object(
       object(value.compatibility, ["legacy_projection"]).legacy_projection,

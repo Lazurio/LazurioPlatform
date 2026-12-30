@@ -3,7 +3,38 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { browserSocketUrl } from "../src/browser/people/cdp";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
+
+test("an explicit Chrome path wins verbatim, even when it cannot be found", () => {
+  for (const path of ["/custom/chrome", "/missing", " "]) {
+    expect(
+      testChrome(path, () => {
+        throw new Error("unexpected PATH lookup");
+      }),
+    ).toBe(path);
+  }
+});
+
+test("an empty override uses the first installed browser, or none", () => {
+  const commands = [
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+  ];
+  for (let first = 0; first <= commands.length; first++) {
+    const installed = commands.slice(first);
+    const asked: string[] = [];
+    const chrome = testChrome("", (name) => {
+      asked.push(name);
+      return installed.includes(name) ? `/bin/${name}` : null;
+    });
+    expect(chrome).toBe(
+      first === commands.length ? null : `/bin/${commands[first]}`,
+    );
+    expect(asked).toEqual(commands.slice(0, first + 1));
+  }
+});
 
 // The browser tests' wait for a Chrome they started (issue #1545): Chrome
 // writes DevToolsActivePort once its port is bound, and a loaded one answers

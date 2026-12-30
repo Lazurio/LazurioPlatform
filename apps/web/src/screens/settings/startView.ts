@@ -8,38 +8,9 @@ import type {
   VaultPageModel,
   VaultPagePerson,
 } from "@lazurio/platform/launchpad/vault-page-view";
-import type { Shell, ShellSetup } from "@lazurio/platform/shell/contract";
+import type { Shell } from "@lazurio/platform/shell/contract";
 import type { SshAccessOverview } from "@lazurio/platform/ssh-access/access";
-
-/** `unknown` is said as such: a step nothing could read is never done. */
-export type StepState = "done" | "missing" | "failed" | "unknown";
-export type Basic = "buddy" | "ai" | "github" | "content";
-
-/** The basics of this Environment in the order of Začínáme (first-run.ts);
- * null where the document names none: the Environment has none, or its
- * Launchpad could not tell. */
-export function basicSteps(
-  setup: ShellSetup | undefined,
-): readonly Readonly<{ step: Basic; state: StepState }>[] | null {
-  if (setup === undefined) return null;
-  const { buddy, ai, github, content } = setup;
-  const step = (name: Basic, said: (typeof setup)[Basic]) => ({
-    step: name,
-    state:
-      said === undefined
-        ? ("unknown" as const)
-        : said === "ready" || said === "connected"
-          ? ("done" as const)
-          : said,
-  });
-  return [
-    // Absent: no Buddy here, so no step of his.
-    ...(buddy === undefined ? [] : [step("buddy", buddy)]),
-    step("ai", ai),
-    step("github", github),
-    step("content", content),
-  ];
-}
+import type { StepState } from "./firstSteps";
 
 /** The step of the vault; null where the Environment has none on purpose or
  * not yet, so there is nothing for the person to finish. */

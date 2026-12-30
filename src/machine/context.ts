@@ -19,8 +19,9 @@ import schema from "./lazurio-machine.v1.schema.json";
 // The pinned schema validates the whole document after the read-only F32
 // projection. No coercion, defaults, reference downloads or extra properties.
 // Exactly one branch applies, distinguished by machine.kind: an Organization
-// workspace VM on a virtualization host, or the one hosted personal VM of a
-// person on a provider estate. Owner and host kinds never mix across branches.
+// workspace VM on a virtualization host or provider estate, or the one hosted
+// personal VM of a person on a provider estate. Ownership stays independent
+// of the Organization VM's placement (decision 0263).
 type MachineOperator = Readonly<{
   os_user: string;
   home: string;
@@ -142,7 +143,7 @@ export type MachineEntry = Readonly<{
   buddy?: Readonly<{
     generation: 4;
     folder: string;
-    profile: "buddy" | "employee";
+    profile: "buddy";
     external_origin?: string;
   }>;
 }>;
@@ -172,13 +173,21 @@ type MachineInstalled = Readonly<{
   deployment_head: string;
   recorded_at: string;
 }>;
+type ProviderEstate = Readonly<{
+  kind: "provider-estate";
+  estate_id: string;
+  custody_repository: string;
+  record_path: string;
+}>;
 export type OrganizationWorkspaceContext = Readonly<{
   schema_version: "lazurio.machine.v1";
   machine: Readonly<{
     id: string;
     kind: "workspace-vm";
     name: string;
-    vmid: number;
+    // Required on Proxmox, absent on a standalone VM; the wire schema
+    // enforces the pair with host.kind.
+    vmid?: number;
   }>;
   owner: Readonly<{
     kind: "organization";
@@ -192,12 +201,14 @@ export type OrganizationWorkspaceContext = Readonly<{
     assignment?: OrganizationAssignment;
   }>;
   operator: MachineOperator;
-  host: Readonly<{
-    kind: "virtualization-host";
-    machine_id: string;
-    custody_repository: string;
-    provider: string;
-  }>;
+  host:
+    | Readonly<{
+        kind: "virtualization-host";
+        machine_id: string;
+        custody_repository: string;
+        provider: string;
+      }>
+    | ProviderEstate;
   network?: MachineNetwork;
   relationships?: MachineRelationships<"work">;
   access_service?: MachineAccessService;
@@ -240,12 +251,7 @@ export type PersonalMachineContext = Readonly<{
       }>
     | Readonly<{ kind: "account" } & MachineAccount>;
   operator: MachineOperator;
-  host: Readonly<{
-    kind: "provider-estate";
-    estate_id: string;
-    custody_repository: string;
-    record_path: string;
-  }>;
+  host: ProviderEstate;
   network: MachineNetwork;
   relationships?: MachineRelationships<"personal">;
   access_service?: MachineAccessService;
@@ -264,18 +270,32 @@ export type MachineContext =
 // turns the latter into a context, once the receipt names a person.
 export type MachineHandover = MachineContext | AuthSourcedHandover;
 
-const ajv = new Ajv2020({ strict: true });
-const validate = ajv.compile<MachineHandover>(schema);
-// The wire schema's own rules for the members an assignment receipt fills
-// in, which a resolved context is held to again: its person is no wire
-// shape (`MachineAccount`), so the whole document is not.
-function wireRule(name: "entry" | "operator") {
-  const rule = ajv.getSchema(`${schema.$id}#/$defs/${name}`);
-  if (rule === undefined) throw new Error("Vendored schema rule missing");
-  return rule;
+// Compiled on the first handover this process reads and kept for the next: the
+// schema is large, and a command that reads no handover must not pay for it at
+// start. A rule that cannot be compiled refuses the handover, never accepts it,
+// and is not kept: the next read compiles again.
+function compileRules() {
+  const ajv = new Ajv2020({ strict: true });
+  const handover = ajv.compile<MachineHandover>(schema);
+  // The wire schema's own rules for the members an assignment receipt fills
+  // in, which a resolved context is held to again: its person is no wire
+  // shape (`MachineAccount`), so the whole document is not.
+  const wireRule = (name: "entry" | "operator") => {
+    const rule = ajv.getSchema(`${schema.$id}#/$defs/${name}`);
+    if (rule === undefined) throw new Error("Vendored schema rule missing");
+    return rule;
+  };
+  return {
+    handover,
+    entry: wireRule("entry"),
+    operator: wireRule("operator"),
+  };
 }
-const validEntry = wireRule("entry");
-const validOperator = wireRule("operator");
+let compiled: ReturnType<typeof compileRules> | undefined;
+function rules() {
+  compiled ??= compileRules();
+  return compiled;
+}
 export const machineContextPath = "/etc/lazurio/lazurio.machine.json";
 
 export class MachineContextError extends Error {
@@ -332,6 +352,7 @@ export function parseMachineHandover(bytes: Uint8Array): MachineHandover {
       new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes),
     );
     let input: MachineHandover;
+    const validate = rules().handover;
     if (validate(raw)) input = raw;
     else {
       const projected = projectHandoverServices(raw);
@@ -394,8 +415,8 @@ export function assignedMachineContext(
   }
   if (
     isAuthSourced(resolved) ||
-    !validOperator(resolved.operator) ||
-    (resolved.entry !== undefined && !validEntry(resolved.entry))
+    !rules().operator(resolved.operator) ||
+    (resolved.entry !== undefined && !rules().entry(resolved.entry))
   )
     throw new MachineContextError("machine-context-invalid");
   freeze(resolved);

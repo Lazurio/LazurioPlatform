@@ -4,8 +4,7 @@ import { isAbsolute, join, relative } from "node:path";
 // The way from an app's package to its declared build output (decision F58).
 // `build_output` is a path of plain relative segments (never `.`, `..`,
 // absolute or with a backslash), so it can leave the package only through a
-// link on the way: a symlink, or on Windows a junction, which Node reports as
-// a symbolic link. A build removes the output before its script runs and
+// link on the way: a symlink. A build removes the output before its script runs and
 // copies it into the cache after; through such a link the removal would
 // delete, and the copy would take, files outside the checkout.
 

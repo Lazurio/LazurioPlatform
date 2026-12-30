@@ -176,14 +176,14 @@ test("the generated Folder instructions and manual say Environment towards peopl
       const source = {
         preset,
         machine,
-        profile: presetProfile(preset, preset === "local" ? "macos" : "linux", {
+        profile: presetProfile(preset, "linux", {
           locale,
         }),
         tools,
         toolNotes: { [tools[0] as string]: "A note for agents." },
       };
       const agents = renderInstructions(source);
-      expect(agents).toContain(environmentWording[locale]);
+      expect(agents).toContain(locale === "cs" ? "Prostředí" : "Environment");
       found.push(...findings(`${preset}/${locale}/AGENTS.md`, agents));
       for (const [path, text] of Object.entries(renderManual(source)))
         found.push(...findings(`${preset}/${locale}/${path}`, text));

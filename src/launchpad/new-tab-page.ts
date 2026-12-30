@@ -19,6 +19,7 @@ import {
 } from "../shell/new-tab-protocol";
 import { bootElementId, parseBoot } from "./boot";
 import { parseCatalog } from "./catalog-view";
+import { element, svg as icon } from "./elements";
 import {
   actionFailure,
   afterRestart,
@@ -178,27 +179,6 @@ let updateJob: UpdateJob | null = null;
 let updateStarting = false;
 
 // ---- Drawing ----------------------------------------------------------------
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
-
-function icon(name: string): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("class", "icon");
-  svg.setAttribute("aria-hidden", "true");
-  const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
-  use.setAttribute("href", `#i-${name}`);
-  svg.append(use);
-  return svg;
-}
 
 function relabel() {
   document.documentElement.lang = locale;

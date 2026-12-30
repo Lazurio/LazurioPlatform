@@ -459,7 +459,7 @@ async function machine(
   };
 }
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "the receipt is read beside the handover under the same custody, and only for an auth-sourced handover",
   async () => {
     const free = await machine(personalHandover);
@@ -542,7 +542,6 @@ const initChoices = {
   preset: undefined,
   locale: "en",
   detail: undefined,
-  coordination: undefined,
 } as const;
 
 /** Every entry under `root`, by `lstat`, never following a link: what a
@@ -562,7 +561,7 @@ async function tree(root: string): Promise<string[]> {
   return found;
 }
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "folder-init creates the person's Folder, its layout included, with the preset the receipt's kind derives",
   async () => {
     const parent = await realpath(
@@ -617,7 +616,7 @@ test.skipIf(process.platform === "win32" || uid === 0)(
   },
 );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "a free Environment's layout is created only after its preset and every existing entry passed, never through a link, and a refusal writes nothing",
   async () => {
     const parent = await realpath(
@@ -862,7 +861,7 @@ test("a personal owner is the receipt's Lazurio account: its username is never t
     expect(withheld).toContain(value);
 });
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "the personal Folder names its owner by username and verified GitHub account, and a later relink is recorded by folder-refresh",
   async () => {
     const parent = await realpath(
@@ -918,7 +917,7 @@ const workBinding = (bound: AssignmentReceipt) =>
     "c".repeat(64),
   );
 
-test.skipIf(process.platform === "win32" || uid === 0)(
+test.skipIf(uid === 0)(
   "a work assignee without a GitHub account gets their Folder, and a later link or unlink is recorded by folder-refresh",
   async () => {
     const parent = await realpath(

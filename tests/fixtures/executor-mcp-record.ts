@@ -17,7 +17,7 @@ import { digest, play, randomSession, scenarios, seeds } from "./executor-mcp";
 
 const [program, check] = process.argv.slice(2);
 if (program === undefined) throw new Error("which program?");
-const file = join(import.meta.dir, "executor-mcp-recorded.json");
+const file = join(import.meta.dir, "executor-mcp-recorded.jsonl");
 const exchanges: Record<string, unknown> = {};
 for (const [name, scenario] of Object.entries(scenarios)) {
   const { transcript } = await play([program, "mcp"], scenario);
@@ -34,13 +34,20 @@ for (const seed of seeds) {
   random[seed] = digest(transcript);
   console.log(`${transcript.exit}\trandom session ${seed}`);
 }
-const text = `${JSON.stringify({ exchanges, random }, null, 2)}\n`;
+const text = [
+  ...Object.entries(exchanges),
+  ...Object.entries(random).map(([seed, sum]) => [`random ${seed}`, sum]),
+]
+  .map((line) => `${JSON.stringify(line)}\n`)
+  .join("");
 if (check !== "--check") await writeFile(file, text);
-else if (text !== (await readFile(file, "utf8"))) {
-  const recorded = JSON.parse(await readFile(file, "utf8"));
-  for (const [group, found] of Object.entries({ exchanges, random }))
-    for (const [name, value] of Object.entries(found))
-      if (JSON.stringify(value) !== JSON.stringify(recorded[group]?.[name]))
-        console.error(`differs: ${group} ${name}: ${JSON.stringify(value)}`);
-  process.exit(1);
+else {
+  const recorded = (await readFile(file, "utf8")).split("\n");
+  const differs = text
+    .split("\n")
+    .filter((line, index) => line !== recorded[index]);
+  for (const line of differs) console.error(`differs: ${line}`);
+  process.exit(
+    differs.length === 0 && text.split("\n").length === recorded.length ? 0 : 1,
+  );
 }

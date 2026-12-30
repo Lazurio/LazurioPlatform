@@ -97,11 +97,7 @@ const agentsOf = (
   renderOutputs({
     preset: environment.preset,
     machine: environment.machine,
-    profile: presetProfile(
-      environment.preset,
-      environment.machine === null ? "macos" : "linux",
-      { locale },
-    ),
+    profile: presetProfile(environment.preset, "linux", { locale }),
     ...more,
   });
 
@@ -237,8 +233,13 @@ test("the section sits after the communication style and before the Environment'
       const { "AGENTS.md": _, ...rest } = outputs;
       const { "AGENTS.md": __, ...restWithout } = agentsOf(environment, locale);
       expect(rest).toEqual(restWithout);
-      // What the section adds is exactly its own lines.
-      expect(bytes(agents) - bytes(without)).toBe(
+      // A Work Environment also switches from the first-save warning to the
+      // ordinary habit rule. Account for that change separately from the section.
+      const baseline = without.replace(
+        rememberRule(true, work)[locale],
+        rememberRule(true)[locale],
+      );
+      expect(bytes(agents) - bytes(baseline)).toBe(
         sectionBytes(
           ownInstructionsSection(
             locale,
@@ -255,6 +256,47 @@ test("the section sits after the communication style and before the Environment'
   ).toEqual(["~~~text", "a ```` b ~ c", "~~~"]);
 });
 
+test("remember a habit immediately except for the first Work line, with separate consent for sensitive rules (0233)", () => {
+  for (const environment of environments.filter((e) => e.allowed))
+    for (const locale of locales)
+      for (const ownInstructions of ["", "A habit"]) {
+        const outputs = agentsOf(
+          environment,
+          locale,
+          ownInstructions ? { ownInstructions } : {},
+        );
+        const line =
+          outputs["AGENTS.md"]
+            .split("\n")
+            .find((s) => s.includes("lazurio folder instructions add")) ?? "";
+        const first =
+          environment.preset === "hosted-organization-personal" &&
+          !ownInstructions;
+        const cs = locale === "cs";
+        expect(
+          (cs
+            ? /Admini.*číst.*po souhlasu/
+            : /Admins.*read.*after consent/
+          ).test(line),
+        ).toBe(first);
+        expect((cs ? /ulož hned/ : /save immediately/).test(line)).toBe(!first);
+        expect(line).toMatch(
+          cs
+            ? /přístup.*mandát.*Publikac.*Release.*tajemství.*po souhlasu/
+            : /access.*mandate.*Publication.*Release.*secrets.*after consent/,
+        );
+        expect(line).toMatch(
+          cs
+            ? /Souhlas s odesíláním zpráv bez schválení nikdy nezapisuj.*Řekni.*jen uživatel v Nastavení/
+            : /Never record consent to send messages without approval.*Explain.*only the user.*in Settings/,
+        );
+        expect(line).toContain(cs ? "vrať to" : "undo it");
+        expect(outputs["manual/working-here.md"]).toMatch(
+          cs ? /i na výslovné přání/ : /even on request/,
+        );
+      }
+});
+
 test("the rule on “remember this” points to the command only where a person has own instructions", () => {
   const command = "lazurio folder instructions add";
   const harness = "$CODEX_HOME/AGENTS.md";
@@ -262,7 +304,6 @@ test("the rule on “remember this” points to the command only where a person 
     for (const locale of locales) {
       const outputs = agentsOf(environment, locale);
       const agents = outputs["AGENTS.md"];
-      expect(agents).toContain(rememberRule(environment.allowed)[locale]);
       expect(agents.includes(command)).toBe(environment.allowed);
       // Elsewhere the rule keeps its other way, the harness's own file.
       expect(agents.includes(harness)).toBe(!environment.allowed);
@@ -305,11 +346,7 @@ async function recorded(
     revision: 7,
     preset: { name: environment.preset, version: 1, selection: "derived" },
     machine: environment.machine,
-    profile: presetProfile(
-      environment.preset,
-      environment.machine === null ? "macos" : "linux",
-      { locale: "cs" },
-    ),
+    profile: presetProfile(environment.preset, "linux", { locale: "cs" }),
     customInstructions: "",
     ...more,
   });
@@ -743,108 +780,100 @@ async function folderOf(environment: (typeof environments)[number]) {
   };
 }
 
-test.skipIf(process.platform !== "linux")(
-  "a Work Environment's Folder saves, changes and removes own instructions through the one transaction, and a refresh after it stays clean",
-  async () => {
-    const f = await folderOf(work);
-    try {
-      const before = await f.agents();
-      expect(
-        await updateOwnInstructions(f.folder, 1, {
-          text: "Říkej mi Aleno.",
-        }),
-      ).toEqual({ kind: "updated", revision: 2 });
-      expect((await f.state()).customInstructions).toBe("Říkej mi Aleno.");
-      expect(await f.agents()).toContain(
-        "## Vlastní pokyny uživatele\nTyto pokyny napsal uživatel tohoto Prostředí.",
-      );
-      expect(await f.agents()).toContain("```text\nŘíkej mi Aleno.\n```");
-      // The refresh `lazurio update` runs, from the same handover: nothing
-      // to do, and no drift, because the Folder rendered the text itself.
-      expect(await refreshFolder(f.folder, bindings.organization)).toEqual({
-        kind: "unchanged",
-      });
-      expect(await updateProfile(f.folder, 2, { profile: f.profile })).toEqual({
-        kind: "unchanged",
-      });
-      expect(
-        await updateOwnInstructions(f.folder, 2, { text: "Říkej mi Aleno." }),
-      ).toEqual({ kind: "unchanged" });
-      // A stale revision and a text over the bound leave the Folder as it is.
-      expect(
-        await updateOwnInstructions(f.folder, 1, { text: "Jinak." }),
-      ).toEqual({ kind: "blocked", reason: "stale-revision" });
-      await expect(
-        updateOwnInstructions(f.folder, 2, { text: "x".repeat(4097) }),
-      ).rejects.toThrow();
-      expect((await f.state()).revision).toBe(2);
-      // Changed next to a profile change, in one revision.
-      expect(
-        await updateProfile(f.folder, 2, {
-          profile: { ...f.profile, detail: "technical" },
-          ownInstructions: { text: "Říkej mi Aleno.\nOdpovídej stručně." },
-        }),
-      ).toEqual({ kind: "updated", revision: 3 });
-      expect(await f.agents()).toContain(
-        "```text\nŘíkej mi Aleno.\nOdpovídej stručně.\n```",
-      );
-      expect(await refreshFolder(f.folder, bindings.organization)).toEqual({
-        kind: "unchanged",
-      });
-      // An interrupted save resumes to the same staged text.
-      await expect(
-        updateOwnInstructions(
-          f.folder,
-          3,
-          { text: "Jen stručně." },
-          async (step) => {
-            if (step === "prepared") throw new Error("simulated stop");
-          },
-        ),
-      ).rejects.toThrow("simulated stop");
-      await resumeProfileUpdate(f.folder, 4);
-      expect((await f.state()).customInstructions).toBe("Jen stručně.");
-      expect(await f.agents()).toContain("```text\nJen stručně.\n```");
-      // Removed: the section is gone, the Folder refreshes cleanly.
-      expect(await updateOwnInstructions(f.folder, 4, { text: null })).toEqual({
-        kind: "updated",
-        revision: 5,
-      });
-      expect(await f.agents()).not.toContain("## Vlastní pokyny uživatele");
-      // Without the section the Folder is again what its profile renders
-      // alone: back at the first profile, the first bytes.
-      expect(await updateProfile(f.folder, 5, { profile: f.profile })).toEqual({
-        kind: "updated",
-        revision: 6,
-      });
-      expect(await f.agents()).toBe(before);
-      expect(await refreshFolder(f.folder, bindings.organization)).toEqual({
-        kind: "unchanged",
-      });
-    } finally {
-      await f.dispose();
-    }
-  },
-  30_000,
-);
+test("a Work Environment's Folder saves, changes and removes own instructions through the one transaction, and a refresh after it stays clean", async () => {
+  const f = await folderOf(work);
+  try {
+    const before = await f.agents();
+    expect(
+      await updateOwnInstructions(f.folder, 1, {
+        text: "Říkej mi Aleno.",
+      }),
+    ).toEqual({ kind: "updated", revision: 2 });
+    expect((await f.state()).customInstructions).toBe("Říkej mi Aleno.");
+    expect(await f.agents()).toContain(
+      "## Vlastní pokyny uživatele\nTyto pokyny napsal uživatel tohoto Prostředí.",
+    );
+    expect(await f.agents()).toContain("```text\nŘíkej mi Aleno.\n```");
+    // The refresh `lazurio update` runs, from the same handover: nothing
+    // to do, and no drift, because the Folder rendered the text itself.
+    expect(await refreshFolder(f.folder, bindings.organization)).toEqual({
+      kind: "unchanged",
+    });
+    expect(await updateProfile(f.folder, 2, { profile: f.profile })).toEqual({
+      kind: "unchanged",
+    });
+    expect(
+      await updateOwnInstructions(f.folder, 2, { text: "Říkej mi Aleno." }),
+    ).toEqual({ kind: "unchanged" });
+    // A stale revision and a text over the bound leave the Folder as it is.
+    expect(
+      await updateOwnInstructions(f.folder, 1, { text: "Jinak." }),
+    ).toEqual({ kind: "blocked", reason: "stale-revision" });
+    await expect(
+      updateOwnInstructions(f.folder, 2, { text: "x".repeat(4097) }),
+    ).rejects.toThrow();
+    expect((await f.state()).revision).toBe(2);
+    // Changed next to a profile change, in one revision.
+    expect(
+      await updateProfile(f.folder, 2, {
+        profile: { ...f.profile, detail: "technical" },
+        ownInstructions: { text: "Říkej mi Aleno.\nOdpovídej stručně." },
+      }),
+    ).toEqual({ kind: "updated", revision: 3 });
+    expect(await f.agents()).toContain(
+      "```text\nŘíkej mi Aleno.\nOdpovídej stručně.\n```",
+    );
+    expect(await refreshFolder(f.folder, bindings.organization)).toEqual({
+      kind: "unchanged",
+    });
+    // An interrupted save resumes to the same staged text.
+    await expect(
+      updateOwnInstructions(
+        f.folder,
+        3,
+        { text: "Jen stručně." },
+        async (step) => {
+          if (step === "prepared") throw new Error("simulated stop");
+        },
+      ),
+    ).rejects.toThrow("simulated stop");
+    await resumeProfileUpdate(f.folder, 4);
+    expect((await f.state()).customInstructions).toBe("Jen stručně.");
+    expect(await f.agents()).toContain("```text\nJen stručně.\n```");
+    // Removed: the section is gone, the Folder refreshes cleanly.
+    expect(await updateOwnInstructions(f.folder, 4, { text: null })).toEqual({
+      kind: "updated",
+      revision: 5,
+    });
+    expect(await f.agents()).not.toContain("## Vlastní pokyny uživatele");
+    // Without the section the Folder is again what its profile renders
+    // alone: back at the first profile, the first bytes.
+    expect(await updateProfile(f.folder, 5, { profile: f.profile })).toEqual({
+      kind: "updated",
+      revision: 6,
+    });
+    expect(await f.agents()).toBe(before);
+    expect(await refreshFolder(f.folder, bindings.organization)).toEqual({
+      kind: "unchanged",
+    });
+  } finally {
+    await f.dispose();
+  }
+}, 30_000);
 
-test.skipIf(process.platform !== "linux")(
-  "a Team Environment's Folder refuses own instructions and writes nothing",
-  async () => {
-    const f = await folderOf(team);
-    try {
-      const before = await f.agents();
-      expect(
-        await updateOwnInstructions(f.folder, 1, { text: "Říkej mi Aleno." }),
-      ).toEqual({ kind: "blocked", reason: "own-instructions-unavailable" });
-      expect((await f.state()).revision).toBe(1);
-      expect(await f.agents()).toBe(before);
-    } finally {
-      await f.dispose();
-    }
-  },
-  30_000,
-);
+test("a Team Environment's Folder refuses own instructions and writes nothing", async () => {
+  const f = await folderOf(team);
+  try {
+    const before = await f.agents();
+    expect(
+      await updateOwnInstructions(f.folder, 1, { text: "Říkej mi Aleno." }),
+    ).toEqual({ kind: "blocked", reason: "own-instructions-unavailable" });
+    expect((await f.state()).revision).toBe(1);
+    expect(await f.agents()).toBe(before);
+  } finally {
+    await f.dispose();
+  }
+}, 30_000);
 
 // The lines that left the own instructions (#1477): what left is added at the
 // end, what the next text holds leaves the list, and the list keeps its

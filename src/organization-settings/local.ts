@@ -31,7 +31,7 @@ export type GitReader = (
 export function operatorGit(tools: ToolsEnvironment): GitReader {
   let located: Promise<string | undefined> | undefined;
   return async (directory, args) => {
-    located ??= resolveOnPath("git", tools.path, tools.platform);
+    located ??= resolveOnPath("git", tools.path);
     const git = await located;
     if (git === undefined) return null;
     try {

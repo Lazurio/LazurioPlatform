@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, rename, unlink } from "node:fs/promises";
+import { lstat, mkdir, readdir, rename, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
@@ -16,7 +15,6 @@ import {
   stagedName,
 } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { renderOutputs } from "./preview";
 import {
   inspectStateLayout,
@@ -25,6 +23,7 @@ import {
 } from "./read-state";
 import { instructionSource } from "./render";
 import { parseFolderPreferences, parseInstructionManifest } from "./state";
+import { syncDirectory } from "./sync-directory";
 import { validatePreparation } from "./validate-preparation";
 
 type StateName = "preferences.json" | "instructions.json";
@@ -189,8 +188,6 @@ async function inspectProgress(folder: string, archivedRevision?: number) {
     marker,
     stagedContents,
   );
-  if (preferences.profile.os !== executionOs(process.platform))
-    throw new Error("Transaction execution OS mismatch");
   // A generated output is compared by its digest: the one the previous
   // manifest records before the replacement (after a template upgrade this
   // product cannot render those bytes again), the planned one after it. An
@@ -394,16 +391,4 @@ function normalize(name: ReplacedName, content: string) {
   if (name === "instructions.json")
     return JSON.stringify(parseInstructionManifest(JSON.parse(content)));
   return createHash("sha256").update(content).digest("hex");
-}
-
-async function syncDirectory(directory: string) {
-  const handle = await open(
-    directory,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
 }

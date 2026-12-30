@@ -89,7 +89,10 @@ export function parseExecutorStatus(input: unknown): ExecutorStatus | null {
     !(value.installed === null || version(value.installed)) ||
     value.address !== "127.0.0.1:4789" ||
     !oneOf(["lazurio", "missing", "conflict"] as const)(value.entry) ||
-    !oneOf(["bridge", "program"] as const)(value.mcp) ||
+    !(
+      value.mcp === undefined ||
+      oneOf(["bridge", "outdated"] as const)(value.mcp)
+    ) ||
     !oneOf(services)(value.service) ||
     !oneOf(["current", "missing", "different"] as const)(value.settings) ||
     typeof value.answering !== "boolean" ||
@@ -112,7 +115,7 @@ export function parseExecutorStatus(input: unknown): ExecutorStatus | null {
     installed: value.installed,
     address: value.address,
     entry: value.entry,
-    mcp: value.mcp,
+    ...(value.mcp === undefined ? {} : { mcp: value.mcp }),
     service: value.service,
     settings: value.settings,
     answering: value.answering,

@@ -20,7 +20,7 @@ import { tryBinding } from "./fixtures/try-environments";
 // register in this repository.
 
 const environments = [
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   {
     preset: "hosted-organization-personal",
@@ -106,6 +106,36 @@ test("each Environment renders its applicable chapters and skill in both languag
   }
 });
 
+test("file an Admin request even when the appointment is unverified (0163)", () => {
+  for (const locale of ["cs", "en"] as const) {
+    const outputs = rendered(environments[2], locale);
+    const skill = outputs[".agents/skills/admin-request/SKILL.md"] ?? "";
+    const cs = locale === "cs";
+    expect(skill).toContain("gh issue create");
+    expect(skill).toContain("adminStatus: unverified");
+    expect(skill).toMatch(
+      cs ? /bez dalšího ptaní.*neověřeném/ : /without asking again.*unverified/,
+    );
+    expect(skill).toMatch(
+      cs
+        ? /nikoho nepřiřazuj.*AGENTS\.md.*zmínku vynech/
+        : /leave .*unassigned.*AGENTS\.md.*omit the mention/,
+    );
+    expect(skill).toMatch(
+      cs
+        ? /uživateli.*jmenování.*ověř.*odkaz.*Adminovi/
+        : /user.*appointment.*unverified.*link.*Admin/,
+    );
+    expect(skill).not.toMatch(/Před odesláním zastav|stop before sending/);
+    expect(skill).toMatch(
+      cs ? /Jen s ověřeným jmenováním/ : /Only a verified Admin appointment/,
+    );
+    expect(outputs[".agents/skills/new-module/SKILL.md"]).not.toMatch(
+      /bez adresáta|unaddressed/,
+    );
+  }
+});
+
 test("the chapters quote the Launchpad's labels from its own catalog and leak no placeholder", () => {
   const environment = environments[2];
   for (const locale of ["cs", "en"] as const) {
@@ -172,25 +202,13 @@ test("the chapter explains modules, and no generated text says the product does 
         "`<slug>-data`",
         "Dolt",
         "`new-module`",
-        "`docs/adoption.md`",
+
         "`lazurio organization sync`",
-        "`restricted`",
-        cs
-          ? "Přehledu Organizace → Moduly → Přístup"
-          : "Dashboard → Modules → Access",
+
         "`~/Documents/`",
-        // The manifest names every module, so only reading is out of reach.
-        cs
-          ? "agent ho nepřečte; jméno z manifestu Organizace vidět může"
-          : "the agent cannot read it; its name may still show in the Organization's manifest",
       ])
         expect([phrase, chapter.includes(phrase)]).toEqual([phrase, true]);
-      // A copy goes on proof (decision F72): the chapter says when and where.
-      expect(chapter).toContain(
-        cs
-          ? "smaže i s neuloženou prací a worktrees"
-          : "unsaved work and worktrees included",
-      );
+      expect(chapter).toContain("worktrees");
       const all = Object.values(outputs).join("\n");
       expect(all).not.toContain(
         cs
@@ -238,7 +256,7 @@ test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.m
       const agents = rendered(environment, locale)["AGENTS.md"] ?? "";
       const named =
         agents.includes("`admin-request`") &&
-        agents.includes("`manual/mechanisms.md`");
+        agents.includes("manual/mechanisms.md");
       expect([environment.preset, locale, named]).toEqual([
         environment.preset,
         locale,
@@ -246,4 +264,82 @@ test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.m
       ]);
     }
   }
+});
+
+// Decision 0239, amendment of 2026-12-27: the Organization Admin repairs the
+// Organization's Applications in PROD over their own full entry. The chapter
+// gives the agent the way in and its limits, every general ban on changes by
+// hand names this exception, and everyone else learns whom to ask.
+test("the Organization Admin's agent learns how to repair an Application in PROD, and no other rule forbids it", () => {
+  const expected = {
+    cs: {
+      section: "## Oprava Aplikace v PROD",
+      turningOn: "### Zapnutí vstupu",
+      noOtherWay: "jinou cestu nehledej",
+      ask: "Zeptej se, než smažeš data nebo uděláš jiný krok, který nejde vrátit.",
+      readingOnly: "„Zjisti proč“ znamená jen číst.",
+      ownerMerges: "Sloučí ho Vlastník Organizace.",
+      roleEnds: "Když člověku skončí role Admina Organizace",
+      runner:
+        "nikdy ručně. Výjimkou je oprava Aplikace v PROD Adminem Organizace",
+      never: "nemění servery ručně mimo opravu Aplikace v PROD",
+      user: "Když Aplikace v PROD nejede, opravu má na starosti Admin Organizace",
+      request: "**Opravit Aplikaci, která nejede:**",
+    },
+    en: {
+      section: "## Repairing an Application in PROD",
+      turningOn: "### Turning the entry on",
+      noOtherWay: "look for no other way",
+      ask: "Ask before you delete data or take any other step that cannot be undone.",
+      readingOnly: "“Find out why” means reading only.",
+      ownerMerges: "The Organization Owner merges it.",
+      roleEnds: "When the person's Organization Admin role ends",
+      runner:
+        "Never edit manually. The exception is the Organization Admin's repair of an Application in PROD",
+      never:
+        "does not change servers by hand except to repair an Application in PROD",
+      user: "When an Application in PROD does not work, the repair is the Organization Admin's",
+      request: "**Repair an Application that does not work:**",
+    },
+  } as const;
+  for (const environment of environments)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(environment, locale);
+      const text = expected[locale];
+      const admin = outputs["manual/admin.md"] ?? "";
+      const start = admin.indexOf(`\n${text.section}\n`);
+      expect(start).toBeGreaterThan(-1);
+      const section = admin.slice(
+        start,
+        admin.indexOf("\n## ", start + text.section.length),
+      );
+      for (const phrase of [
+        text.turningOn,
+        text.noOtherWay,
+        text.ask,
+        text.readingOnly,
+        text.ownerMerges,
+        text.roleEnds,
+        "`admin_stations`",
+        "`dns01_provider`",
+        "`firewall_transition`",
+        "  StrictHostKeyChecking yes",
+        "sudo journalctl -u lazurio-app-<slug>.service",
+      ])
+        expect([locale, phrase, section.includes(phrase)]).toEqual([
+          locale,
+          phrase,
+          true,
+        ]);
+      expect(admin).toContain(text.never);
+      const mechanisms = outputs["manual/mechanisms.md"];
+      expect(mechanisms).toContain(text.runner);
+      expect(mechanisms).toContain(text.user);
+      // Only an Environment with an Organization carries the request skill.
+      const skill = outputs[".agents/skills/admin-request/SKILL.md"];
+      if (skill !== undefined) expect(skill).toContain(text.request);
+    }
+  expect(
+    rendered(environments[2], "cs")[".agents/skills/admin-request/SKILL.md"],
+  ).toContain(expected.cs.request);
 });

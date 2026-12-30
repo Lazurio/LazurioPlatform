@@ -1,3 +1,4 @@
+import type { CatalogIcon } from "@lazurio/platform/integrations/catalog-schema";
 import { monogram } from "@lazurio/platform/launchpad/integrations-view";
 import { Icon } from "~/icons/Icon";
 import type { IconName } from "~/icons/paths";
@@ -16,8 +17,12 @@ const ownIcons: Readonly<Partial<Record<Entry["kind"], IconName>>> = {
 export function ServiceMark({
   entry,
   className,
-}: Readonly<{ entry: Entry; className?: string }>) {
-  const icon = entry.kind === "app" ? entry.icon : null;
+}: Readonly<{
+  entry: Pick<Entry, "kind" | "name"> &
+    Readonly<{ icon?: CatalogIcon | null | undefined }>;
+  className?: string;
+}>) {
+  const icon = entry.icon ?? null;
   const own = ownIcons[entry.kind];
   return (
     <span

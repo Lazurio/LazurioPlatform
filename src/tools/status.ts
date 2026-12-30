@@ -66,7 +66,7 @@ export const runTool: ToolRunner = async (command, timeoutMs, env, options) => {
     env: { ...env },
     ...(options?.cwd === undefined ? {} : { cwd: options.cwd }),
     stdio: [input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
-    detached: process.platform !== "win32",
+    detached: true,
     windowsHide: true,
   });
   if (input !== undefined && child.stdin !== null) {
@@ -76,7 +76,7 @@ export const runTool: ToolRunner = async (command, timeoutMs, env, options) => {
     child.stdin.end(input);
   }
   const killAll = () => {
-    if (process.platform !== "win32" && child.pid) {
+    if (child.pid) {
       try {
         process.kill(-child.pid, "SIGKILL");
         return;
@@ -138,7 +138,6 @@ export type ToolStatus = Readonly<{
 export type ToolsStatusInput = Readonly<{
   path: string | undefined;
   home: string | undefined;
-  platform: string;
   run: ToolRunner;
   catalog?: readonly ToolEntry[] | undefined;
 }>;
@@ -150,25 +149,20 @@ export type ToolsStatusResult = Readonly<{
 
 const versionTimeoutMs = 15_000;
 
-// The first executable of that name on PATH, in PATH order; on Windows also
-// the PATHEXT-style suffixes a shell would try.
+// The first executable of that name on PATH, in PATH order.
 export async function resolveOnPath(
   command: string,
   path: string | undefined,
-  platform: string,
 ): Promise<string | undefined> {
-  const suffixes = platform === "win32" ? ["", ".exe", ".cmd", ".bat"] : [""];
   for (const directory of (path ?? "").split(delimiter)) {
     if (!directory) continue;
-    for (const suffix of suffixes) {
-      const candidate = join(directory, `${command}${suffix}`);
-      try {
-        const info = await stat(candidate);
-        if (!info.isFile()) continue;
-        if (platform !== "win32") await access(candidate, constants.X_OK);
-        return candidate;
-      } catch {}
-    }
+    const candidate = join(directory, command);
+    try {
+      const info = await stat(candidate);
+      if (!info.isFile()) continue;
+      await access(candidate, constants.X_OK);
+      return candidate;
+    } catch {}
   }
   return undefined;
 }
@@ -188,10 +182,12 @@ export function versionOf(output: string): string | undefined {
 }
 
 /** One catalog tool as `toolsStatus` finds it: where it is on PATH and the
- * version its own command reports. Never throws. */
+ * version its own command reports. With `version: false` only where it is:
+ * nothing runs, for a reader that has no use for the version. Never throws. */
 export async function toolStatus(
   entry: ToolEntry,
   input: Omit<ToolsStatusInput, "catalog">,
+  options: Readonly<{ version?: boolean }> = {},
 ): Promise<ToolStatus> {
   const base = {
     name: entry.name,
@@ -199,24 +195,17 @@ export async function toolStatus(
     updater: entry.updater.kind,
     source: entry.source,
   } as const;
-  const path = await resolveOnPath(entry.command, input.path, input.platform);
+  const path = await resolveOnPath(entry.command, input.path);
   if (!path) return { ...base, installed: false };
   let resolved = path;
   try {
     resolved = await realpath(path);
   } catch {}
-  // Exactly ~/.local/bin/<command> (plus a Windows launcher suffix), never a
-  // deeper path that merely starts with it.
+  // Exactly ~/.local/bin/<command> never a deeper path that merely starts with it.
   const standardEntry = input.home
     ? join(input.home, ".local", "bin", entry.command)
     : undefined;
-  const standardPath =
-    standardEntry !== undefined &&
-    (input.platform === "win32"
-      ? ["", ".exe", ".cmd", ".bat"].some(
-          (suffix) => path === `${standardEntry}${suffix}`,
-        )
-      : path === standardEntry);
+  const standardPath = path === standardEntry;
   const found = {
     ...base,
     installed: true,
@@ -224,6 +213,7 @@ export async function toolStatus(
     realPath: resolved,
     standardPath,
   } as const;
+  if (options.version === false) return found;
   const env: Record<string, string> = {};
   if (input.path) env.PATH = input.path;
   if (input.home) env.HOME = input.home;
@@ -352,13 +342,14 @@ export type ToolsSignInInput = Readonly<{
    * nothing else of its environment reaches a probe. */
   xdg?: Readonly<Record<string, string>> | undefined;
   network?: Readonly<Record<string, string>> | undefined;
-  /** Where `ssh` and `ssh-keygen` are looked up on `path` (this process's
-   * when absent). */
-  platform?: string | undefined;
   run: ToolRunner;
   /** gh's SSH proofs kept by the process that reads (the Launchpad,
    * `createSshProofs`); without them every reading proves again. */
   sshProofs?: SshProofs | undefined;
+  /** False: gh's sign-in alone, without whether this Environment reaches
+   * GitHub over SSH (`ssh` absent), for a reader that has no use for it: the
+   * proof is several requests one after another. By default it is proved. */
+  ssh?: boolean | undefined;
 }>;
 
 const signInTimeoutMs = 10_000;
@@ -512,10 +503,10 @@ export async function toolsSignIn(
         // would only ask GitHub's API again (#1223).
         if (signIn.state !== "signed-in" || signIn.limit !== undefined)
           return signIn;
-        const platform = input.platform ?? process.platform;
+        if (input.ssh === false) return signIn;
         const [keygen, sshCommand] = await Promise.all([
-          resolveOnPath("ssh-keygen", input.path, platform),
-          resolveOnPath("ssh", input.path, platform),
+          resolveOnPath("ssh-keygen", input.path),
+          resolveOnPath("ssh", input.path),
         ]);
         const ssh = await sshStatus({
           home: input.home,

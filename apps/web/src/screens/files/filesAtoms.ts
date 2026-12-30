@@ -8,59 +8,73 @@ import {
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { placeAtom } from "~/host/host";
+import { leftAtom, placeAtom } from "~/host/host";
 import { askLaunchpad, launchpadAtom, reading } from "~/host/launchpad";
 import {
+  above,
   type FilesOrder,
   type FilesView,
   fileType,
-  folderOf,
   placeOf,
+  type Spot,
+  spotOf,
 } from "./filesView";
 
 /** A folder as it was last read. */
 export type FolderRead = Readonly<{
   at: string;
-  folder: readonly string[];
+  spot: Spot;
   state: FilesState;
+  /** That the last reading failed: the state is what one before it said, or
+   * that there is none. */
+  failed?: true;
 }>;
+
+const documents: Spot = { root: "documents", path: [] };
 
 async function readFolder(
   at: string,
   signal: AbortSignal,
 ): Promise<FolderRead> {
-  const folder = folderOf(at);
-  if (folder === null) return { at, folder: [], state: { kind: "missing" } };
-  const response = await askLaunchpad(countedListPath(folder), { signal });
-  return {
-    at,
-    folder,
-    state: filesState(folder, response.ok, await response.json()),
-  };
+  const spot = spotOf(at);
+  if (spot === null) return { at, spot: documents, state: { kind: "missing" } };
+  const response = await askLaunchpad(countedListPath(spot.path, spot.root), {
+    signal,
+  });
+  // A refusal still clears the list when its body is empty or cut short.
+  const refused = response.status >= 400 && response.status < 500;
+  const body = await response.json().catch(() => null);
+  const state = filesState(spot.path, response.ok, body);
+  if (state.kind === "failed" && !refused)
+    throw new Error("The folder was not read");
+  return { at, spot, state };
 }
 
-/** A folder of the Documents. */
+/** A folder of the Documents or of the Downloads. */
 export const folderAtom = Atom.family((at: string) =>
-  launchpadAtom(`files:folder:${at}`, (signal) =>
-    readFolder(at, signal).catch(
-      (): FolderRead => ({
-        at,
-        folder: folderOf(at) ?? [],
-        state: { kind: "failed" },
-      }),
-    ),
-  ),
+  launchpadAtom(`files:folder:${at}`, (signal) => readFolder(at, signal)),
 );
 
 /** The folder Chat's place names; while it is being read, the one shown
- * before it. */
+ * before it. A list stays when reading it again fails, unless the person was
+ * turned away. */
 export const shownFolderAtom = Atom.make((get): FolderRead | null => {
   const at = get(placeAtom);
   if (at === null) return null;
   const result = get(folderAtom(at));
-  return AsyncResult.isSuccess(result)
-    ? result.value
-    : Option.getOrNull(get.self<FolderRead | null>());
+  const read = Option.getOrNull(AsyncResult.value(result));
+  const unread: FolderRead = {
+    at,
+    spot: spotOf(at) ?? documents,
+    state: { kind: "failed" },
+  };
+  if (get(leftAtom)) return unread;
+  if (AsyncResult.isFailure(result))
+    return {
+      ...(read?.state.kind === "loaded" ? read : unread),
+      failed: true,
+    };
+  return read ?? Option.getOrNull(get.self<FolderRead | null>());
 }).pipe(Atom.withLabel("files:shown"));
 
 /** How folders are ordered, for as long as the screen is open. */
@@ -92,12 +106,13 @@ export const viewAtom = Atom.writable<FilesView, FilesView>(
  * is not there. */
 export const listedFileAtom = Atom.family((at: string) =>
   Atom.make((get): FilesEntry | null | undefined => {
-    const path = folderOf(at) ?? [];
-    const beside = get(folderAtom(placeOf(path.slice(0, -1))));
-    if (!AsyncResult.isSuccess(beside)) return null;
-    const { state } = beside.value;
+    const spot = spotOf(at) ?? documents;
+    const beside = get(folderAtom(placeOf(above(spot))));
+    const read = Option.getOrNull(AsyncResult.value(beside));
+    if (read === null) return AsyncResult.isFailure(beside) ? undefined : null;
+    const { state } = read;
     return state.kind === "loaded"
-      ? state.listing.entries.find(({ name }) => name === path.at(-1))
+      ? state.listing.entries.find(({ name }) => name === spot.path.at(-1))
       : undefined;
   }).pipe(Atom.withLabel(`files:file:${at}`)),
 );
@@ -128,11 +143,12 @@ async function readPreview(
   at: string,
   signal: AbortSignal,
 ): Promise<FilePreview> {
-  const path = folderOf(at);
-  if (path === null) return { kind: "none" };
+  const spot = spotOf(at);
+  if (spot === null) return { kind: "none" };
+  const { path } = spot;
   const image = imageTypes.has(fileType(path.at(-1) ?? ""));
   const limit = image ? previewedImage : previewedText;
-  const response = await askLaunchpad(downloadPath(path), {
+  const response = await askLaunchpad(downloadPath(path, spot.root), {
     headers: { Range: `bytes=0-${limit - 1}` },
     signal,
   });

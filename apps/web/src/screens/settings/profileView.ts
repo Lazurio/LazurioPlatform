@@ -2,7 +2,11 @@ import {
   type FolderProfile,
   parseFolderProfile,
 } from "@lazurio/platform/folder/profile";
-import type { VoiceView } from "@lazurio/platform/launchpad/voice-panel";
+import type { MachineView } from "@lazurio/platform/launchpad/machine-view";
+import {
+  type VoiceView,
+  voiceForEditor,
+} from "@lazurio/platform/launchpad/voice-panel";
 
 /** What `POST /api/profile` says of this Environment that Settings show. */
 export type Profile = Readonly<{
@@ -13,6 +17,8 @@ export type Profile = Readonly<{
   preset: string | null;
   /** The Environment's technical name; null where none is recorded. */
   machine: string | null;
+  /** Its record, whole, as the Launchpad's own rules take it. */
+  binding: MachineView | null;
   voice: VoiceView;
   /** The person's own instructions, for `parseOwnInstructionsView` and
    * `parseMessageApproval`. */
@@ -48,13 +54,17 @@ export function parseProfile(value: unknown): Profile | null {
         isRecord(machine) && typeof machine.name === "string"
           ? machine.name
           : null,
-      voice: {
+      binding:
+        isRecord(machine) && isRecord(machine.owner)
+          ? (machine as MachineView)
+          : null,
+      voice: voiceForEditor({
         locale: voice.locale,
         mode: voice.mode,
         text: voice.text,
         defaultText: voice.defaultText,
         maxBytes: voice.maxBytes,
-      },
+      }),
       ownInstructions: value.ownInstructions,
     };
   } catch {

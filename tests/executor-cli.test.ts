@@ -99,7 +99,7 @@ test("setup exits 2 where a person must act and 1 where it did not finish", asyn
     expect(output).toEqual({
       code: 2,
       stdout:
-        "Not available: Lazurio sets Executor up only in a Remote Environment on Linux for now; on this computer it comes once its macOS service is verified.",
+        "Not available: Lazurio sets Executor up only in a Remote Environment.",
     });
   } finally {
     await unsupported.close();
@@ -142,7 +142,6 @@ test("the status text speaks of conflicts of an agent and of a stopped setup wit
     installed: "1.6.10",
     address: "127.0.0.1:4789",
     entry: "lazurio" as const,
-    mcp: "bridge" as const,
     service: "running" as const,
     settings: "current" as const,
     answering: true,

@@ -6,7 +6,14 @@ import {
   zipPath,
 } from "@lazurio/platform/launchpad/files-view";
 import { part, plural, useGT, useLocale } from "gt-react";
-import { useId, useRef, useState } from "react";
+import {
+  memo,
+  useDeferredValue,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { SectionLabel } from "~/components/Page";
 import { SearchField } from "~/components/SearchField";
 import { Button } from "~/components/ui/button";
@@ -25,15 +32,29 @@ import { FileGlyph, FileType, FolderGlyph } from "./FileGlyphs";
 import { PathLink } from "./FilesPath";
 import { orderAtom, viewAtom } from "./filesAtoms";
 import {
+  above,
   type FilesOrder,
   type FilesView,
   filesShown,
   fileType,
+  inside,
   localeOf,
   placeOf,
-  shortTime,
+  type Spot,
+  shortTimes,
+  spotOf,
 } from "./filesView";
 import { upload } from "./uploadAtoms";
+
+/** The rows of folders and of files a folder shows at once when it opens: more
+ * than a screen holds. */
+const firstRows = 100;
+
+/* What stands over the files is small, so that the files stay the main thing. A
+   finger gets more room. The width does not tell: beside Chat the frame is
+   narrow on a computer too. */
+const small = "h-8 text-xs pointer-coarse:h-9 sm:text-xs";
+const viewSize = "h-7 w-8 px-0 pointer-coarse:h-8 pointer-coarse:w-9";
 
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
@@ -44,7 +65,7 @@ export function FolderView({
   folder,
   entries,
 }: Readonly<{
-  folder: readonly string[];
+  folder: Spot;
   entries: readonly FilesEntry[];
 }>) {
   const gt = useGT();
@@ -55,35 +76,70 @@ export function FolderView({
   const [view, setView] = useAtom(viewAtom);
   const input = useRef<HTMLInputElement>(null);
   const ids = useId();
-  const shown = filesShown(entries, { search, type, order }, locale);
+  // The field answers each key at once; a long list follows it.
+  const found = useDeferredValue(search);
+  const shown = useMemo(
+    () => filesShown(entries, { search: found, type, order }, locale),
+    [entries, found, type, order, locale],
+  );
+  // A folder just opened draws its first rows, and then all of them.
+  const rows = useDeferredValue(Number.POSITIVE_INFINITY, firstRows);
   const orders: Readonly<Record<FilesOrder, string>> = {
     recent: gt`Last modified`,
     name: gt`Name`,
   };
-  const now = new Date();
   const list = view === "list";
-  /** What a folder holds: its files, else its folders. */
-  const holds = (contents: FilesEntry["contents"]): string => {
-    if (!contents) return "";
-    const { files, folders } = contents;
-    if (files > 0)
-      return gt`${plural(
-        { files },
-        {
-          one: part`${{ files }} file`,
-          other: part`${{ files }} files`,
-        },
-      )}`;
-    if (folders > 0)
-      return gt`${plural(
-        { folders },
-        {
-          one: part`${{ folders }} folder`,
-          other: part`${{ folders }} folders`,
-        },
-      )}`;
-    return gt`Empty`;
-  };
+  const items = useMemo(() => {
+    /** What a folder holds: its files, else its folders. */
+    const holds = (contents: FilesEntry["contents"]): string => {
+      if (!contents) return "";
+      const { files, folders } = contents;
+      if (files > 0)
+        return gt`${plural(
+          { files },
+          {
+            one: part`${{ files }} file`,
+            other: part`${{ files }} files`,
+          },
+        )}`;
+      if (folders > 0)
+        return gt`${plural(
+          { folders },
+          {
+            one: part`${{ folders }} folder`,
+            other: part`${{ folders }} folders`,
+          },
+        )}`;
+      return gt`Empty`;
+    };
+    const changed = shortTimes(locale, new Date());
+    return {
+      folders: shown.folders
+        .slice(0, rows)
+        .map((entry) => (
+          <FolderItem
+            key={entry.name}
+            at={placeOf(inside(folder, entry.name))}
+            name={entry.name}
+            about={[holds(entry.contents), changed(entry.modifiedAt)]
+              .filter(Boolean)
+              .join(" · ")}
+            list={list}
+          />
+        )),
+      files: shown.files
+        .slice(0, rows)
+        .map((entry) => (
+          <FileItem
+            key={entry.name}
+            at={placeOf(inside(folder, entry.name))}
+            name={entry.name}
+            about={`${formatSize(entry.size ?? 0, locale)} · ${changed(entry.modifiedAt)}`}
+            list={list}
+          />
+        )),
+    };
+  }, [shown, rows, folder, list, locale, gt]);
 
   return (
     <div className="@container flex flex-col gap-4.5">
@@ -92,7 +148,7 @@ export function FolderView({
           label={gt`Search this folder`}
           value={search}
           onChange={setSearch}
-          className="flex-1 max-sm:basis-full"
+          className="h-8 flex-1 rounded-lg max-sm:basis-full"
         />
         <Select
           items={orders}
@@ -101,7 +157,7 @@ export function FolderView({
         >
           <SelectTrigger
             aria-label={gt`Sort by`}
-            className="w-auto max-sm:flex-1"
+            className="min-h-8 w-auto text-xs pointer-coarse:min-h-9 pointer-coarse:text-base sm:text-xs"
           >
             <SelectValue />
           </SelectTrigger>
@@ -119,19 +175,12 @@ export function FolderView({
           onValueChange={([value]) => {
             if (value !== undefined) setView(value as FilesView);
           }}
+          className="ms-auto"
         >
-          <Toggle
-            value="grid"
-            aria-label={gt`Grid`}
-            className="h-8 w-9 px-0 sm:h-7 sm:w-8"
-          >
+          <Toggle value="grid" aria-label={gt`Grid`} className={viewSize}>
             <Icon name="apps" />
           </Toggle>
-          <Toggle
-            value="list"
-            aria-label={gt`List`}
-            className="h-8 w-9 px-0 sm:h-7 sm:w-8"
-          >
+          <Toggle value="list" aria-label={gt`List`} className={viewSize}>
             <Icon name="menu" />
           </Toggle>
         </ToggleGroup>
@@ -148,29 +197,7 @@ export function FolderView({
               list ? listOf : `${gridOf} @max-[20rem]:grid-cols-1`,
             )}
           >
-            {shown.folders.map((entry) => (
-              <li key={entry.name} className="min-w-0">
-                <PathLink
-                  path={[...folder, entry.name]}
-                  className={cn(
-                    "flex min-h-14 min-w-0 items-center gap-2.5 px-3 py-2 hover:bg-accent/50",
-                    focusRing,
-                    !list && "h-full rounded-lg border bg-card",
-                  )}
-                >
-                  <FolderGlyph />
-                  <EntryName
-                    name={entry.name}
-                    about={[
-                      holds(entry.contents),
-                      shortTime(entry.modifiedAt, locale, now),
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  />
-                </PathLink>
-              </li>
-            ))}
+            {items.folders}
           </ul>
         </section>
       )}
@@ -182,36 +209,49 @@ export function FolderView({
         <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2.5">
           {shown.types.length === 0 ? null : (
             <ToggleGroup
-              variant="outline"
+              variant="default"
               aria-label={gt`File type`}
               value={[shown.type || "all"]}
               onValueChange={([value]) =>
                 setType(value === undefined || value === "all" ? "" : value)
               }
-              className="flex-wrap gap-1.5 *:rounded-lg! *:border!"
+              className="flex-wrap gap-1.5"
             >
               {["all", ...shown.types].map((each) => (
                 <Toggle
                   key={each}
                   value={each}
-                  className="px-2.5 text-[0.8125rem] data-pressed:border-foreground/40! sm:text-xs"
+                  className={cn(
+                    "border-border bg-popover px-2.5 data-pressed:border-muted-foreground data-pressed:bg-foreground/4",
+                    small,
+                  )}
                 >
                   {each === "all" ? gt`All` : each}
                 </Toggle>
               ))}
             </ToggleGroup>
           )}
-          <div className="ms-auto flex flex-wrap gap-1.5 max-sm:w-full max-sm:*:flex-1">
+          <div className="ms-auto flex flex-wrap gap-1.5">
             <Button
               variant="outline"
+              className={small}
               render={
-                <DownloadLink at={placeOf(folder)} href={zipPath(folder)}>
+                <DownloadLink
+                  at={placeOf(folder)}
+                  href={zipPath(folder.path, folder.root)}
+                >
                   <Icon name="download" />
                   {gt`Download as ZIP`}
                 </DownloadLink>
               }
             />
-            <Button onClick={() => input.current?.click()}>
+            <Button
+              className={cn(
+                "border-foreground bg-foreground text-background shadow-none [:hover,[data-pressed]]:bg-foreground/90",
+                small,
+              )}
+              onClick={() => input.current?.click()}
+            >
               <Icon name="up" />
               {gt`Upload files`}
             </Button>
@@ -229,23 +269,15 @@ export function FolderView({
         </div>
         {shown.files.length === 0 ? (
           <p role="status" className="mt-4 text-muted-foreground text-sm">
-            {search.trim() !== ""
+            {found.trim() !== ""
               ? gt`No file matches the search.`
-              : folder.length > 0 && entries.length === 0
+              : folder.path.length > 0 && entries.length === 0
                 ? gt`This folder is empty.`
                 : gt`No files yet.`}
           </p>
         ) : (
           <ul className={cn("mt-3", list ? listOf : `${gridOf} gap-y-5`)}>
-            {shown.files.map((entry) => (
-              <FileItem
-                key={entry.name}
-                path={[...folder, entry.name]}
-                name={entry.name}
-                about={`${formatSize(entry.size ?? 0, locale)} · ${shortTime(entry.modifiedAt, locale, now)}`}
-                list={list}
-              />
-            ))}
+            {items.files}
           </ul>
         )}
       </section>
@@ -275,23 +307,48 @@ function EntryName({
   );
 }
 
-function FileItem({
-  path,
-  name,
-  about,
-  list,
-}: Readonly<{
-  path: readonly string[];
+type ItemProps = Readonly<{
+  at: string;
   name: string;
   about: string;
   list: boolean;
-}>) {
+}>;
+
+// A row is given only text, so one that says the same is not drawn again when
+// the folder is read anew or another key is pressed in the search.
+
+const FolderItem = memo(function FolderItem({
+  at,
+  name,
+  about,
+  list,
+}: ItemProps) {
+  return (
+    <li className="min-w-0">
+      <PathLink
+        at={at}
+        className={cn(
+          "flex min-h-14 min-w-0 items-center gap-2.5 px-3 py-2 hover:bg-accent/50",
+          focusRing,
+          !list && "h-full rounded-lg border bg-card",
+        )}
+      >
+        <FolderGlyph />
+        <EntryName name={name} about={about} />
+      </PathLink>
+    </li>
+  );
+});
+
+const FileItem = memo(function FileItem({ at, name, about, list }: ItemProps) {
   const gt = useGT();
+  const spot = spotOf(at);
   const type = fileType(name);
+  if (spot === null) return null;
   return (
     <li className="group relative min-w-0">
       <PathLink
-        path={path}
+        at={at}
         className={cn(
           "min-w-0",
           focusRing,
@@ -318,8 +375,8 @@ function FileItem({
         )}
         render={
           <DownloadLink
-            at={placeOf(path.slice(0, -1))}
-            href={downloadPath(path)}
+            at={placeOf(above(spot))}
+            href={downloadPath(spot.path, spot.root)}
             aria-label={gt`Download ${{ name }}`}
             title={gt`Download`}
           >
@@ -329,4 +386,4 @@ function FileItem({
       />
     </li>
   );
-}
+});

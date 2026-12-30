@@ -135,7 +135,7 @@ test("installs exactly the pinned tarballs, verified before npm runs, npm offlin
     // The entry is the wrapper; any run of it has both switches off, also
     // when the caller's environment says otherwise.
     expect(await readFile(entryOf(world), "utf8")).toBe(
-      executorWrapper(fakeVersion, mcpLauncher(binaryOf(world))),
+      executorWrapper(fakeVersion, binaryOf(world)),
     );
     expect((await stat(entryOf(world))).mode & 0o777).toBe(0o755);
     const run = await runTool([entryOf(world), "--version"], 10_000, {
@@ -321,7 +321,7 @@ test("a dangling link is replaced only when it leads into Executor's version roo
       });
       expect((await lstat(entry)).isSymbolicLink()).toBe(false);
       expect(await readFile(entry, "utf8")).toBe(
-        executorWrapper(fakeVersion, mcpLauncher(binaryOf(world))),
+        executorWrapper(fakeVersion, binaryOf(world)),
       );
       await rm(entry);
     }
@@ -351,7 +351,7 @@ test("the runbook's manual installation is adopted: its link becomes the wrapper
       entry: "written",
     });
     expect(await readFile(entryOf(world), "utf8")).toBe(
-      executorWrapper(fakeVersion, mcpLauncher(binaryOf(world))),
+      executorWrapper(fakeVersion, binaryOf(world)),
     );
     const names = (await readdir(world.host.root)).sort();
     expect(names).toHaveLength(2);
@@ -382,55 +382,56 @@ test("a second run finds the pin in place: nothing is downloaded, run through np
   }
 }, 20_000);
 
-test("the entry of an earlier release, which runs the program itself, is recognised and moves to the launcher; so do damaged files of it", async () => {
+test("the MCP bridge is off until switched on, stays as it was switched, and its damaged files are written again", async () => {
   const world = await executorWorld();
   try {
-    await installPinnedExecutor(inputOf(world));
     const binary = binaryOf(world);
-    // As every release before the launcher wrote it.
-    await writeExecutable(
-      entryOf(world),
-      `#!/bin/sh
+    const files = async () => (await readdir(join(binary, ".."))).sort();
+    const entry = () => readFile(entryOf(world), "utf8");
+    // Byte for byte what releases before the bridge wrote, and no other file.
+    const before = `#!/bin/sh
 # lazurio-executor ${fakeVersion}: Executor pinned by Lazurio for this Environment (decision F44).
 # No usage report and no check for a newer version from any run: Lazurio pins the version.
 EXECUTOR_DISABLE_ANALYTICS=1
 EXECUTOR_DISABLE_UPDATE_CHECK=1
 export EXECUTOR_DISABLE_ANALYTICS EXECUTOR_DISABLE_UPDATE_CHECK
 exec '${binary}' "$@"
-`,
-    );
-    expect(await inspectEntry(world.host.bin, world.host.root)).toEqual({
-      kind: "lazurio",
-      version: fakeVersion,
-      binary,
-      launcher: false,
-    });
+`;
+    const set = (mcpBridge?: string) =>
+      installPinnedExecutor({ ...inputOf(world), mcpBridge });
+    for (const value of [undefined, "", "1", "off"]) {
+      await set(value);
+      expect(await entry()).toBe(before);
+    }
+    expect(await files()).toEqual(["executor"]);
     world.registry.requests.length = 0;
     const moved = { kind: "present", binary, entry: "written" };
-    expect(await installPinnedExecutor(inputOf(world))).toMatchObject(moved);
-    expect(await inspectEntry(world.host.bin, world.host.root)).toEqual({
-      kind: "lazurio",
-      version: fakeVersion,
-      binary,
-      launcher: true,
-    });
+    expect(await set("on")).toMatchObject(moved);
+    const on = executorWrapper(fakeVersion, mcpLauncher(binary));
+    expect(await entry()).toBe(on);
+    expect(await set()).toMatchObject({ entry: "present" });
     for (const damage of [
       () => rm(mcpLauncher(binary)),
       () => chmod(mcpLauncher(binary), 0o644),
       () => writeFile(join(binary, "..", "lazurio-mcp-bridge.ts"), "old"),
     ]) {
       await damage();
-      expect(await installPinnedExecutor(inputOf(world))).toMatchObject(moved);
-      expect(await installPinnedExecutor(inputOf(world))).toMatchObject({
-        entry: "present",
-      });
+      expect(await set()).toMatchObject(moved);
+      expect(await set()).toMatchObject({ entry: "present" });
     }
     expect(world.registry.requests).toEqual([]);
-    expect((await readdir(join(binary, ".."))).sort()).toEqual([
+    expect(await files()).toEqual([
       "executor",
       "lazurio-executor",
       "lazurio-mcp-bridge.ts",
     ]);
+    // The same version installed again: the entry never names absent files.
+    await rm(binary);
+    expect(await set()).toMatchObject({ kind: "installed", entry: "present" });
+    expect(await entry()).toBe(on);
+    expect(await set("off")).toMatchObject(moved);
+    expect(await entry()).toBe(before);
+    expect(await set()).toMatchObject({ entry: "present" });
   } finally {
     await world.close();
   }
@@ -439,7 +440,7 @@ exec '${binary}' "$@"
 test("where the launcher cannot be written, the entry runs the program itself", async () => {
   const world = await executorWorld();
   try {
-    await installPinnedExecutor(inputOf(world));
+    await installPinnedExecutor({ ...inputOf(world), mcpBridge: "on" });
     const binary = binaryOf(world);
     await rm(mcpLauncher(binary));
     await mkdir(join(mcpLauncher(binary), "in the way"), { recursive: true });

@@ -932,55 +932,52 @@ test("install reads Executor's state on a supervised hosted base, never sets it 
   }
 }, 60_000);
 
-test.skipIf(process.platform === "win32")(
-  "the offline update without --service on a supervised hosted base converges the Codex unit and restarts only the Launchpad",
-  async () => {
-    const { input, commands } = await scene();
-    const folder = join(root, "Lazurio");
-    await mkdir(folder);
-    const units = join(root, "config/systemd/user");
-    // Switched before this release: the Launchpad unit only.
-    await performInstall({ ...input, service: { folder } });
-    expect(await readdir(units)).toEqual([launchpadUnit]);
-    // The restarted Launchpad reports the new version on its health socket.
-    const health = Bun.serve({
-      unix: layout(input.base).healthSocket,
-      fetch: () => Response.json({ version: "1.1.0" }),
+test("the offline update without --service on a supervised hosted base converges the Codex unit and restarts only the Launchpad", async () => {
+  const { input, commands } = await scene();
+  const folder = join(root, "Lazurio");
+  await mkdir(folder);
+  const units = join(root, "config/systemd/user");
+  // Switched before this release: the Launchpad unit only.
+  await performInstall({ ...input, service: { folder } });
+  expect(await readdir(units)).toEqual([launchpadUnit]);
+  // The restarted Launchpad reports the new version on its health socket.
+  const health = Bun.serve({
+    unix: layout(input.base).healthSocket,
+    fetch: () => Response.json({ version: "1.1.0" }),
+  });
+  try {
+    const file = join(root, "Downloads", "lazurio-1.1.0");
+    await writeFile(file, executable("1.1.0"), { mode: 0o755 });
+    commands.length = 0;
+    expect(
+      await performInstall({
+        ...input,
+        executable: file,
+        identity: { version: "1.1.0", commit: commitOf("1.1.0"), target },
+        hosted: hostedOperator,
+      }),
+    ).toMatchObject({
+      kind: "updated",
+      from: "1.0.0",
+      to: "1.1.0",
+      restartRequired: false,
+      serviceInstalled: false,
+      codexAppServer: { state: "enabled" },
     });
-    try {
-      const file = join(root, "Downloads", "lazurio-1.1.0");
-      await writeFile(file, executable("1.1.0"), { mode: 0o755 });
-      commands.length = 0;
-      expect(
-        await performInstall({
-          ...input,
-          executable: file,
-          identity: { version: "1.1.0", commit: commitOf("1.1.0"), target },
-          hosted: hostedOperator,
-        }),
-      ).toMatchObject({
-        kind: "updated",
-        from: "1.0.0",
-        to: "1.1.0",
-        restartRequired: false,
-        serviceInstalled: false,
-        codexAppServer: { state: "enabled" },
-      });
-    } finally {
-      health.stop(true);
-    }
-    expect(await readFile(join(units, codexAppServerUnit), "utf8")).toBe(
-      renderCodexAppServerUnit(),
-    );
-    expect(commands).toEqual([
-      ["systemctl", "--user", "reset-failed", launchpadUnit],
-      ["systemctl", "--user", "restart", launchpadUnit],
-      ["systemctl", "--user", "daemon-reload"],
-      ["systemctl", "--user", "enable", codexAppServerUnit],
-      ["systemctl", "--user", "start", codexAppServerUnit],
-    ]);
-  },
-);
+  } finally {
+    health.stop(true);
+  }
+  expect(await readFile(join(units, codexAppServerUnit), "utf8")).toBe(
+    renderCodexAppServerUnit(),
+  );
+  expect(commands).toEqual([
+    ["systemctl", "--user", "reset-failed", launchpadUnit],
+    ["systemctl", "--user", "restart", launchpadUnit],
+    ["systemctl", "--user", "daemon-reload"],
+    ["systemctl", "--user", "enable", codexAppServerUnit],
+    ["systemctl", "--user", "start", codexAppServerUnit],
+  ]);
+});
 
 test("a Codex app-server unit the installer did not write is left unchanged and the installation still succeeds", async () => {
   const { input, commands } = await scene();
@@ -1207,6 +1204,8 @@ test("on a supervised hosted base whose handover routes the browser's view, inst
     [
       codexAppServerUnit,
       launchpadUnit,
+      "app-com.google.Chrome-.scope.d",
+      "app-org.chromium.Chromium-.scope.d",
       "lazurio-browser-view.service",
       "lazurio-browser.service",
       "lazurio-computer.service",

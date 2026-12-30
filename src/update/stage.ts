@@ -10,7 +10,11 @@ import {
   versionDirectory,
   versionExecutable,
 } from "./layout";
-import { type ProcessRunner, requireSelfCheck } from "./self-check";
+import {
+  type ProcessRunner,
+  type ProductCarries,
+  requireSelfCheck,
+} from "./self-check";
 
 /** Stage (docs/update.md "Activation", steps 1 and 2): verified bytes become
  * `versions/<version>/lazurio` by one rename of a complete directory, and the
@@ -82,7 +86,7 @@ export async function selfCheckStaged(input: {
   removeOnFailure: boolean;
   timeoutMs?: number | undefined;
   run?: ProcessRunner | undefined;
-}): Promise<string | null> {
+}): Promise<ProductCarries> {
   try {
     return await requireSelfCheck({
       executable: versionExecutable(input.base, input.expected.version),

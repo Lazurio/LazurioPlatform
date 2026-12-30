@@ -71,7 +71,7 @@ request what it could not verify.
 | Organization Module | `organizations/<Organization>/workspace/<module>/` | `<GitHub Organization>/<module>` |
 | Organization-level application | `organizations/<Organization>/mission-control/`, `…/design-system/` | a repository of the Organization; a Module only when it carries `lazurio.module.json` ([F24](decisions.md#f24--an-organizations-root-level-applications-are-modules-of-the-catalog)) |
 | Personal Module | `personalspace/<login>_GEN3/workspace/<module>/` | `<login>/<module>` on the person's own GitHub account, private, without an Organization or Teams ([F52](decisions.md#f52--one-module-generator-in-the-platform-a-persons-own-modules-in-their-personalspace)) |
-| Shared Module (formerly guest Module) | `organizations/<host>/workspace/<HomeOrganization>_GEN3/<repository>/` | the home Organization's; the host keeps it current and never runs it (decision [0221](decision-register.md#0221--guest-modules-an-organization-may-host-another-organizations-module-in-its-workspace), [F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)) |
+| Shared Module (formerly guest Module) | `organizations/<host>/workspace/<HomeOrganization>_GEN3/<repository>/`, in a GEN4 host root `<HomeOrganization>_GEN4` | the home Organization's; the host keeps it current and never runs it (decision [0221](decision-register.md#0221--guest-modules-an-organization-may-host-another-organizations-module-in-its-workspace), [F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)) |
 
 An Organization's Modules sit side by side in one flat `workspace/` (decision
 [0041](decision-register.md#0041--flat-workspace-teams-as-declarations-and-productionspace)).
@@ -132,9 +132,8 @@ and manifests (`guests`, `home_organization`, `repository_db_mount`) keep their 
 | `app/v<N>/bun.lock` | the App's lockfile, committed | each App that declares dependencies |
 | `app/v<N>/tsconfig.json` | `strict: true`, or `extends` a framework's strict preset | each TypeScript App |
 | `biome.json` | lint and format, in the App or at the Module root | each App |
-| `README.md`, `AGENTS.md` | what the Module does and how to develop it; the rules for agents | always |
+| `README.md`, `AGENTS.md` | what the Module does and how to develop it; the rules for agents. A Module has no skills: a procedure for agents is a skill in the Organization's root repository (decision 0249, point 11) | always |
 | `.github/workflows/` | the Module's CI | always |
-| `.agents/skills/` | the Module's own procedures for agents, those that relate to this Module; a person who has only the Application gets them through its MCP server (decision 0249, addendum of 2026-11-22) | when the Module has such procedures |
 | `db/` | the Module's repository-db data, a checkout of its own, ignored by the Module's Git | a Module with data |
 
 An App never lives at the Module root. A Module without an App has
@@ -190,7 +189,7 @@ new mapping there and shows the App starting on the new port after the merge.
   "name": "notes-app-v1",
   "private": true,
   "type": "module",
-  "packageManager": "bun@1.4.4",
+  "packageManager": "bun@1.5.0",
   "scripts": {
     "dev": "bun --no-env-file run src/server.ts",
     "check": "bun run typecheck && bun run lint && bun run test",
@@ -212,29 +211,25 @@ an App that still declares the legacy `companyascode.app` is refused
 
 ### Bun is the App's runtime
 
-`packageManager` pins an exact, released Bun, `bun@x.y.z`. That version is the
-App's runtime: its preparation, its start, its build and its own server all run
-with exactly that Bun, never with another
-([F62](decisions.md#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch),
-decision 0171, addendum of 2026-10-24). The Platform takes the user's Bun at
-`~/.local/bin/bun` when it reports that version, otherwise the version from its
-runtime cache under `~/.local/share/lazurio/runtimes/bun/`, otherwise it fetches
-that version from Bun's npm distribution with its integrity checked. What it
-cannot have refuses the run with a reason named by the App's `package.json`:
-`runtime-unavailable`, `runtime-integrity-failed`, `runtime-version-unknown`,
-`runtime-disk-full` or `runtime-unsupported-platform` (`src/modules/bun-runtime.ts`).
-A `packageManager` that is not an exact Bun version is
-`preparation-package-manager-unsupported`.
+**In an Environment** every App is prepared, built and started with the
+Environment's one Bun, `~/.local/bin/bun`, whatever version its package names
+(decision 0267; [F62](decisions.md#f62--the-bun-an-app-pins-is-its-runtime-the-users-bun-when-it-is-that-version-else-the-runtime-cache-else-a-verified-fetch), addendum of 2026-12-29). `lazurio update` keeps that Bun
+at least at the version Lazurio carries, and the running Apps then move to it as
+they do after a new commit ([Builds](#builds)). What
+stops working is repaired in the Module.
 
-A new Module pins the Bun of its [stack profile](stack-profiles.md), the same
-for every profile (`scaffoldBunVersion`, `src/modules/scaffold.ts`), not the Bun
-this repository builds with. Another released version is
-the Module author's deliberate choice in an ordinary pull request of the Module;
-every Environment that runs it fetches that version once. In an Organization with
-a Henry, Henry may converge the pins up to Lazurio's default version (decision
-0171). A package that pins no Bun runs with the user's Bun, whichever version it
-is ([F25](decisions.md#f25--a-module-without-a-preparation-declaration-starts-by-a-default-preparation));
-a conformant App always pins one.
+`packageManager` names an exact, released Bun, `bun@x.y.z`: the one the
+production version is meant to run on. A change of the App sets it to the Bun of
+the Environment it was made and tried in, with `@types/bun` at the same version.
+`lazurio module readiness` warns when the two differ and says what to set. Nobody
+moves it only because a new Bun came out. A `packageManager` that is not an exact
+Bun version is `preparation-package-manager-unsupported`.
+
+A new Module names the Bun the Lazurio that created it carries.
+
+The Application host does not follow `packageManager` yet: building and starting a
+production version with the Bun it names is decided, not yet deployed
+([0267](decision-register.md#0267--one-current-bun-in-every-environment-a-production-version-keeps-the-bun-it-was-released-with)).
 
 ### The run declaration: `lazurio.runtime`
 
@@ -318,9 +313,8 @@ same step without a start. A preparation that cannot run names its reason and
 file, among them `preparation-lockfile-missing`, `preparation-lockfile-ambiguous`,
 `preparation-lockfile-unused`, `preparation-script-missing`,
 `preparation-install-failed`, `preparation-script-failed`,
-`preparation-dependency-outside-owner`, `preparation-dependency-missing` and
-`preparation-toolchain-mismatch` (`src/modules/preparation-refusal.ts`); a check
-that still fails after `prepare_script` is `prerequisites-not-ready`.
+`preparation-dependency-outside-owner` and `preparation-dependency-missing`
+(`src/modules/preparation-refusal.ts`); a check that still fails after `prepare_script` is `prerequisites-not-ready`.
 
 An App without `lazurio.preparation` gets the default preparation, the frozen
 install alone ([F25](decisions.md#f25--a-module-without-a-preparation-declaration-starts-by-a-default-preparation)).
@@ -357,7 +351,7 @@ that one process (for example Vite's middleware inside a Bun server).
 ```
 
 The Platform starts the script as `bun --no-env-file run <script>` in the App's
-package directory with the App's pinned Bun
+package directory with the Environment's Bun
 (`src/modules/local-application-adapters.ts`). Bun otherwise loads `.env`,
 `.env.local` and `.env.<NODE_ENV>` from that directory by itself, and a second
 `bun` that the script starts loads them again. Every `bun` call on the start path
@@ -365,11 +359,8 @@ therefore carries `--no-env-file` before its entry (between `bun` and the file,
 or between `bun run` and the script name) and never `--env-file`. A framework
 command without another `bun` (`astro dev`) needs nothing.
 
-The script works with only Bun on `PATH`. On Linux the App's `PATH` is
-`~/.local/bin:/usr/local/bin:/usr/bin:/bin`; on macOS it is `~/.local/bin`
-followed by the Launchpad session's `PATH`. The pinned Bun's directory comes first
-when that Bun comes from the runtime cache (`src/modules/module-operations.ts`,
-`src/modules/bun-runtime.ts`). `node`, `npx`, `bunx`, `nvm` and global tools are
+The script works with only Bun on `PATH`. The App's `PATH` is
+`~/.local/bin:/usr/local/bin:/usr/bin:/bin`. `node`, `npx`, `bunx`, `nvm` and global tools are
 not used on the start path; a local binary runs as `bun <path>` or as a package
 script.
 
@@ -450,15 +441,15 @@ manages.
   importing, migrating or generating data, which is Preparation's. How long a
   start may take is the application host's limit, not the Module's.
 - **Stop.** On `SIGTERM` the App ends cleanly with exit code 0. The Platform
-  stops the App's whole process group: on Linux the service manager kills what
+  stops the App's whole process group: the service manager kills what
   still runs after 5 seconds (`TimeoutStopSec=5s`,
-  `src/modules/systemd-user-runner.ts`), on macOS the session runner after
+  `src/modules/systemd-user-runner.ts`), without one the session runner after
   1 second (`src/modules/guarded-process.ts`). A fatal state is a non-zero exit;
   the App never restarts itself, and the Platform does not restart it either:
   its state becomes `ended` and the next Open or start starts it again.
-- **Logs.** The App logs to stdout and stderr only. On Linux each App is a
+- **Logs.** The App logs to stdout and stderr only. Each App is a
   transient systemd user service (`UMask=0077`) whose output goes to the user
-  journal, read by `lazurio module logs`; on macOS an App is a child of the
+  journal, read by `lazurio module logs`; without a user service manager an App is a child of the
   Launchpad session and its output is not kept ([F8](decisions.md#f8--the-os-service-manager-owns-long-running-applications)).
 - **Writes.** The App writes nothing outside its Module, `XDG_STATE_HOME` and
   `XDG_CACHE_HOME`.
@@ -814,24 +805,24 @@ from its own output in a development run:
   `src/modules/built/output-boundary.ts`). The build is kept outside the checkout,
   under `${XDG_CACHE_HOME:-~/.cache}/lazurio/builds/`, with the current, the
   previous and the served build.
-- **Key.** A static App's build is keyed by the Module's commit and the commits
-  of the data mounts and required slots it reads; a server App's by the Module's
-  commit alone, because a server reads its data at run time. A checkout with
+- **Key.** A build is keyed by the version of the Environment's Bun and the
+  Module's commit; a static App's also by the commits of the data mounts and
+  required slots it reads, a server App's not, because a server reads its data at run time. A checkout with
   uncommitted changes is built under its `HEAD` key and marked `dirty`.
-- **After a change of `main`.** The Platform watches the checkouts of every
+- **After a change of `main` or of the Environment's Bun.** The Platform watches the checkouts of every
   built App, sweeps every 5 minutes and fast-forwards clean primary checkouts
   hourly; a new key builds in the background. A static App is swapped onto the new
   build without a restart; a server App is restarted onto it, with a gap of a few
   seconds. A failed build (`build-script-failed`, `build-timed-out`,
   `build-output-missing`, `build-output-unservable`) keeps the previous version
-  running and is not retried by itself, unless the pinned Bun could not be
-  fetched (`runtime-unavailable`, `runtime-disk-full`); a person's start or
+  running and is not retried by itself; a person's start or
   `lazurio module build` retries it. A server commit that builds but does not start leaves the App
   ended, because the previous server code lived in the checkout: the Module's CI
   guards `main`.
 - **The development server of a built App** runs from `main` only on explicit
   request (`lazurio module start --dev`, or "Spustit vývojovou verzi" in the
-  Launchpad), until it is stopped; a swap never replaces it. A worktree preview is
+  Launchpad), until it is stopped; a swap never replaces it. Once the
+  Environment's Bun was replaced, it is restarted on the new one. A worktree preview is
   the development server, run by an agent in its worktree.
 
 ### Sleep
@@ -1437,6 +1428,9 @@ Application (decided, decision 0249, addendum of 2026-11-22); see
 - **The App's version.** `serverInfo.version` is the App's released version,
   never a fixed number. The server's `instructions` carry the domain's rules
   the agent should know, in the Organization's language.
+- **No skills.** The server hands over no skills: they are in the
+  Organization's root repository (decision 0249, point 11, amended
+  2026-12-29).
 - **Lists page.** A list takes an opaque cursor and a limit, so the data layer
   under it can change.
 - **Audit.** Every call writes one line: channel, tool, entry, subject, role,
@@ -1803,20 +1797,13 @@ Module's synthetic data.
 
 ## CI
 
-A Module's CI saves GitHub Actions minutes (decision 0171, addendum of
-2026-10-28):
+Lazurio requires Linux checks for Modules and their templates (0171,
+amended 2026-12-29). A project that targets a person's computer or phone
+chooses and maintains any additional checks for those systems.
 
-- One Linux workflow runs every gate on every pull request and every push to
-  `main`, with `concurrency` (a newer push cancels the older head's run) and
-  `timeout-minutes`.
-- Windows and macOS run in a separate workflow only for pull requests that change
-  the App's code, its migrations, the toolchain or the workflows
-  (`pull_request.paths`), and on request (`workflow_dispatch`): never after a merge
-  to `main`, on a schedule, in a merge queue or for every pull request.
-- A content repository (knowledge base, website) checks on Linux that every path
-  can be checked out on Windows, reading the real names
-  (`git -c core.quotePath=false ls-files`).
-- Steps, action pins and the Bun version are the same on every system.
+- Run all standard gates on Linux on every pull request and every push to
+  `main`. Set `timeout-minutes` and use `concurrency` to cancel superseded
+  runs of the same pull request.
 - A root `package.json` that delegates to the App runs `bun run --cwd app/vN check`,
   never `bun --cwd app/vN run check`: with the global flag first, Bun (1.4.2 to
   1.4.4) prints the usage of `bun run` and exits 0, so CI passes without running a
@@ -1940,7 +1927,7 @@ of the Platform is an issue in this repository, without Organization content.
 | ID | Requirement | Enforced in this repository |
 | --- | --- | --- |
 | `MS-01` | `lazurio.module.json` is valid; `id` is the slot's and `company` the Organization's; every lease lies in the Organization's pool; pools are disjoint | The manifest's shape: `src/modules/manifest.ts` (`tests/module-manifest.test.ts`). Identity against the slot: `src/organizations/read-applications.ts`. The pool only when a Module is created (`port_outside_pool`, `port_taken`, `pool_exhausted`, `organization-pool-invalid`: `src/modules/scaffold.ts`, `src/modules/module-create-organization.ts`). An existing lease outside the pool and overlapping pools: rule only |
-| `MS-02` | Every App pins an exact, released Bun in `packageManager`; its lockfile is committed and current | A non-exact pin (`preparation-package-manager-unsupported`, `src/modules/install-authority.ts`) and an unknown or unavailable version (`runtime-*`, `src/modules/bun-runtime.ts`, `tests/module-bun-runtime.test.ts`). A missing or stale lockfile fails the frozen install (`preparation-lockfile-missing`, `preparation-install-failed`: `src/modules/frozen-install-process.ts`). A missing pin (the user's Bun runs) and whether the lockfile is committed: rule only |
+| `MS-02` | Every App pins an exact, released Bun in `packageManager`; its lockfile is committed and current | A non-exact pin (`preparation-package-manager-unsupported`, `src/modules/install-authority.ts`) is refused; a pin other than the Environment's Bun is a warning of `lazurio module readiness`. A missing or stale lockfile fails the frozen install (`preparation-lockfile-missing`, `preparation-install-failed`: `src/modules/frozen-install-process.ts`). A missing pin and whether the lockfile is committed: rule only |
 | `MS-03` | `lazurio.runtime` declares listeners and health; `dev_script` and a declared `start_script` exist; required secrets are available | `src/modules/runtime.ts` (`tests/module-runtime.test.ts`); secrets: `src/modules/runtime-secrets.ts` (`tests/module-runtime-secrets.test.ts`) |
 | `MS-04` | `lazurio.preparation` is declared; `check_script` exists; a Bun App writes no `runtime`; script names are not npm lifecycle names | When declared: `src/modules/preparation-declaration.ts` (`tests/preparation-declaration.test.ts`), scripts exist: `src/modules/frozen-install-process.ts`. Whether it is declared (absent means the default preparation) and lifecycle names: rule only |
 | `MS-05` | `dev_script` and `start_script` start one process: no `&&`, `concurrently`, `build`, `npx`, `node`, `bunx`, `nvm` or inline `VAR=…`; `start_script` is no development server | Rule only |
@@ -1952,7 +1939,7 @@ of the Platform is an issue in this repository, without Organization content.
 | `MS-11` | No absolute paths of a computer, no symlinks created at start, no `modules/` layout | A Module, its App directories and its required slots are never read through a symlink: `src/folder/owned-directory.ts`. The rest: rule only |
 | `MS-12` | `apps[]` matches the directories; at most two App generations | Only declared Apps start and a Module without `apps` does not (`explicit-apps-required`, `src/modules/manifest.ts`); overlapping App directories under the default preparation are refused (`preparation-applications-overlap`, `src/modules/preparation-binding.ts`). Undeclared packages and the number of generations: rule only |
 | `MS-13` | The `check` and `test` scripts exist; `check` runs the tests, in an App with data `validate:data` as well, and the Module's CI runs `check` | Rule only. `lazurio module create` writes them, with `--data` the validation of the data too (`tests/module-scaffold.test.ts`) |
-| `MS-14` | CI saves minutes: a workflow with a Windows or macOS job runs only for `pull_request` with non-empty `paths` and on `workflow_dispatch` | Rule only |
+| `MS-14` | Modules and their templates run the [standard gates](#ci) on Linux for every pull request and push to `main`. Other platforms are up to the project. | Repository workflow and review. No CLI check |
 | `MS-15` | An App with an interface for people registers its tools as WebMCP tools through `registerAgentTools`, from the same server registry as `/mcp`; view tools of the page never change data; each tool is a read, a preparation, a draft or a publication, and every publication is a tool of its own with `destructiveHint` that records who published and by which path ([Tools for agents](#tools-for-agents-mcp-and-webmcp), [Effects and publication](#effects-and-publication)) | Rule only |
 | `MS-16` | An App's tools are defined once on its server and offered through `/mcp` and the page over the same handler; both read who came only through `appAccess`, list only what the role and the writer mode allow, and a publication is a tool of its own with `destructiveHint` that an agent calls on the person's "Publikuj" (LZD-0037, D1) ([One registry, two transports](#one-registry-two-transports), [Effects and publication](#effects-and-publication)) | Rule only |
 | `MS-17` | Every tool registry answers `get_app_context` and refuses with the common reasons (`identity_unavailable`, `forbidden`, `unknown_tool`, `invalid_input`, `not_found`, `record_changed` with `current_revision`, `data_read_only`, `unavailable`, `internal_error`) ([What every App answers](#what-every-app-answers)) | Rule only |

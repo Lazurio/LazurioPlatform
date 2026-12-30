@@ -1,5 +1,5 @@
 import { constants } from "node:fs";
-import { access, open } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { homedir, userInfo } from "node:os";
 import type { MachineBinding } from "../folder/machine-binding";
 import type { ToolsEnvironment } from "../tools/overview";
@@ -37,7 +37,7 @@ export type HostKey = Readonly<{ type: "ssh-ed25519"; key: string }>;
  * a host key file of their own and a tailnet answer. */
 export type SshAccessHost = KeysLocation &
   Readonly<{
-    /** The platform: Windows has no `authorized_keys` handled here. */
+    /** The platform: `authorized_keys` is handled only on Linux. */
     platform: string;
     /** The OS account a device signs in as. */
     user: string;
@@ -80,19 +80,12 @@ export function tailnetOfStatus(stdout: string): TailnetName {
   return { state: "known", dnsName: name };
 }
 
-const tailscaleApp = "/Applications/Tailscale.app/Contents/MacOS/Tailscale";
-
 /** Asks this account's Tailscale for the node's name: the `tailscale` on
- * the PATH, on macOS also the app's own command. */
+ * the PATH. */
 export async function readTailnet(
   tools: ToolsEnvironment,
 ): Promise<TailnetName> {
-  let command = await resolveOnPath("tailscale", tools.path, tools.platform);
-  if (command === undefined && tools.platform === "darwin")
-    command = await access(tailscaleApp, constants.X_OK).then(
-      () => tailscaleApp,
-      () => undefined,
-    );
+  const command = await resolveOnPath("tailscale", tools.path);
   if (command === undefined)
     return { state: "unavailable", reason: "tailscale-missing" };
   const env: Record<string, string> = {};

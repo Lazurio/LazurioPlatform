@@ -15,13 +15,12 @@ import {
 } from "../organization-settings/governance";
 import { executorToolName } from "../tools/catalog";
 import { type CodexAppsInput, observeCodexApps } from "../tools/codex-apps";
-import {
-  type ToolOverview,
-  type ToolsEnvironment,
-  type ToolsOverview,
-  toolsOverview,
+import type {
+  ToolOverview,
+  ToolsEnvironment,
+  ToolsOverview,
 } from "../tools/overview";
-import { pinnedUpdateOffered } from "../tools/pin";
+import { toolsReadAtOnce } from "../tools/status";
 import { integrationsCatalog } from "./catalog";
 import type { IntegrationsCatalog } from "./catalog-schema";
 import { codexKeptHere } from "./chatgpt-apps";
@@ -35,6 +34,7 @@ import {
   type ComposioNames,
   composioRemovesWithoutPrompt,
   createComposioNames,
+  limit,
   nameComposioAccounts,
   readComposioAccounts,
 } from "./composio-source";
@@ -50,12 +50,16 @@ import {
 } from "./model";
 import { type AppTool, appTools, type Rules } from "./path";
 import type { ComposioPolicySource } from "./policy";
+import { readIntegrationTools } from "./tools-source";
 
 // One reading of the Integrace of an Environment (decision F42), the same
 // for `GET /api/integrations` and `lazurio integrations list`: the Folder's
 // preset and language, the tools with their sign-ins, the Environment's
 // Executor and the person's Composio account, each read on its own so that
-// one source down never hides the others. The sign-in probes and Composio
+// one source down never hides the others. Each starts once what it needs is
+// known: Composio once its own sign-in and its policy are, whatever the other
+// tools still do. The processes of one reading, the tools' and Composio's
+// together, are at most `toolsReadAtOnce` at a time. The sign-in probes and Composio
 // reach the network, so the Launchpad keeps the last reading for a while and
 // reads again on an explicit refresh. Composio's accounts are named in the
 // reading: by the list itself where it is Lazurio's build's, which prints
@@ -117,7 +121,7 @@ export function scopeOf(preset: PresetName): Rules["scope"] {
  * that row says it is installed. Where the tools could not be read, Executor
  * counts as there and its own reading tells why it does not answer. */
 export function executorHere(
-  overview: ToolsOverview | null,
+  overview: Pick<ToolsOverview, "tools"> | null,
   context: ExecutorContext | null = null,
 ): boolean {
   if (overview === null) return true;
@@ -166,7 +170,7 @@ export function unknownTools(tools: readonly ToolOverview[]): AppTool[] {
  * person's own Environment (addendum of 2026-10-26), made current first. */
 async function readComposioSource(
   host: IntegrationsHost,
-  tool: ToolOverview | undefined,
+  tool: ToolOverview,
   allowed: boolean,
   machine: MachineBinding | null,
 ): Promise<
@@ -177,7 +181,7 @@ async function readComposioSource(
     target: IntegrationsOverview["composio"]["organization"];
   }>
 > {
-  const signedIn = tool?.signIn?.organization ?? null;
+  const signedIn = tool.signIn?.organization ?? null;
   const only = (composio: ComposioReadingState) =>
     ({
       composio,
@@ -185,8 +189,7 @@ async function readComposioSource(
       organization: signedIn,
       target: null,
     }) as const;
-  if (tool === undefined || !tool.installed)
-    return only({ state: "unavailable" });
+  if (!tool.installed) return only({ state: "unavailable" });
   const signIn = tool.signIn?.state;
   if (signIn !== "signed-in" && signIn !== "unknown")
     return only({ state: "signed-out" });
@@ -318,14 +321,51 @@ export async function readIntegrations(
           () => ({ state: "unreadable" }) as const,
         )
       : null;
-  const [overview, reading, policy, context] = await Promise.all([
-    toolsOverview(host.folder, host.tools, { signIn: true }).catch(() => null),
-    readExecutor(host.executor, catalog),
+  // One bound for every process of this reading (`toolsReadAtOnce`): a
+  // command waits for a free place, and its own time starts there.
+  const place = limit(toolsReadAtOnce);
+  const environment: ToolsEnvironment = {
+    ...host.tools,
+    run: (...command) => place(() => host.tools.run(...command)),
+  };
+  const asked = readIntegrationTools(host.folder, environment);
+  const policed = Promise.resolve(
     host.policy === undefined ? recorded : host.policy(),
+  );
+  const [
+    listed,
+    composioTool,
+    composioUpdate,
+    source,
+    reading,
+    policy,
+    context,
+  ] = await Promise.all([
+    asked.all,
+    asked.composio,
+    asked.composioUpdate,
+    Promise.all([asked.composio, policed]).then(([tool, { allowed }]) =>
+      tool === null
+        ? ({
+            composio: { state: "unreadable" },
+            disconnect: false,
+            organization: null,
+            target: null,
+          } as const)
+        : readComposioSource(
+            { ...host, tools: environment },
+            tool,
+            allowed,
+            preferences.machine,
+          ),
+    ),
+    readExecutor(host.executor, catalog),
+    policed,
     host.executorPresent !== undefined || host.executorContext === undefined
       ? null
       : host.executorContext().catch(() => null),
   ]);
+  const overview = listed === null ? null : { tools: listed };
   // Executor's reading counts only where Executor is part of the
   // Environment; elsewhere nothing connects directly (decision F44).
   const executor =
@@ -340,27 +380,12 @@ export async function readIntegrations(
           connected: connectedTools(overview.tools),
           unknown: unknownTools(overview.tools),
         };
-  const composioTool = overview?.tools.find((tool) => tool.name === "composio");
   // On for agents here: switched on, and allowed (decision F45).
   const composioReady =
     policy.allowed &&
     composioTool?.enabled === true &&
     composioTool.installed &&
     composioTool.signIn?.state === "signed-in";
-  const source =
-    overview === null
-      ? ({
-          composio: { state: "unreadable" },
-          disconnect: false,
-          organization: null,
-          target: null,
-        } as const)
-      : await readComposioSource(
-          host,
-          composioTool,
-          policy.allowed,
-          preferences.machine,
-        );
   return mergeIntegrations({
     catalog,
     locale,
@@ -378,8 +403,7 @@ export async function readIntegrations(
     // Not the build Lazurio pins, and its update can work: the row of
     // Settings → Tools says so too (decision F42, addendum (b) of
     // 2026-10-14).
-    composioUpdate:
-      composioTool !== undefined && pinnedUpdateOffered(composioTool),
+    composioUpdate,
     // The Organization's Microsoft 365 company app, as the Folder records
     // it (decision F42 addendum (c) of 2026-10-14).
     microsoft365: microsoft365Here(preferences.preset.name, settings),

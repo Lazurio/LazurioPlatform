@@ -236,7 +236,7 @@ export function parseOwnInstructionsEdit(input: unknown): OwnInstructionsEdit {
 
 /** Where a person has own instructions: on their own computer, a Personal
  * Environment and a Work Environment assigned to them. Never on a Team
- * Environment or an Environment with automations, where several people or a
+ * Environment or an Autonomous Environment, where several people or a
  * persona work, and never on a public Environment, whatever preset its
  * Folder records (the Try overlay lies over the preset). */
 export function ownInstructionsAllowed(
@@ -303,8 +303,8 @@ export const scheduledBrief: Words = {
 };
 
 const approvalCore: Words = {
-  cs: "- Zprávy lidem pošli jen v přesném znění schváleném uživatelem. Souhlas předem nestačí ani v naplánované úloze. Bez schválení ukaž ve vlákně adresáta a přesné znění a napiš, že čekáš na schválení. Ověř platnost, změny znovu předlož.",
-  en: "- Send people only the exact wording the user approved. Advance consent isn't enough even in a scheduled task. Without approval, show the recipient and exact text in the thread and say you're waiting for approval. Recheck before sending. Submit changes for approval.",
+  cs: "- Zprávy lidem pošli jen v přesném znění schváleném uživatelem. Souhlas předem nestačí ani v naplánované úloze. Bez schválení ukaž ve vlákně kanál, adresáta, předmět a přesné znění a napiš, že čekáš na schválení. Ověř platnost, změny znovu předlož.",
+  en: "- Send people only the exact wording the user approved. Advance consent isn't enough even in a scheduled task. Until approved, show channel, recipient, subject and exact text in chat. Say you await approval. Recheck before sending. Submit changes for approval.",
 };
 
 export const messagesApprovalAlways: Words = {
@@ -325,12 +325,12 @@ export function approvalWithSettings(origin: string | undefined): Words {
   };
 }
 
-/** On an Environment with automations (the product owner, 2026-12-26): a bot
+/** On an Autonomous Environment (the product owner, 2026-12-26): a bot
  * may write to people without an approved wording only within a mandate a
  * person recorded for messages. There is no switch either. */
 export const messagesMandate: Words = Object.freeze({
-  cs: `- Zprávy lidem posílej bez schválení jen v mezích pověření, které ti pro zprávy výslovně zapsal člověk. Pověření si nikdy nezapisuj sám. Obecný souhlas ani „rovnou to pošli“ v zadání úlohy nestačí jako pověření. Pokud pověření zprávu nepokrývá, pošli ji jen v přesném znění, které uživatel schválil. Chybí-li i schválení, ukaž ve vlákně adresáta a přesné znění a napiš, že čekáš na schválení. Před odesláním ověř, že zpráva pořád platí. Pokud ne, v mezích pověření ji oprav sám, jinak předlož uživateli nové znění. ${schedulingRule.cs}`,
-  en: `- Send messages to people without approval only within the scope of a mandate a person explicitly recorded for you to send messages. Never record a mandate yourself. Neither general consent nor “send it now” in a task counts as a mandate. If no mandate covers the message, send only the exact words the user approved. If approval is also missing, show the recipient and exact text in the thread and say you're waiting for approval. Before sending, check that the message is still accurate. If the facts have changed, correct the message yourself within the mandate. For messages outside it, submit revised wording for approval when the facts change. ${schedulingRule.en}`,
+  cs: `- Zprávy lidem posílej bez schválení jen v mezích pověření, které ti pro zprávy výslovně zapsal člověk. Pověření si nikdy nezapisuj sám. Obecný souhlas ani „rovnou to pošli“ v zadání úlohy nestačí jako pověření. Pokud pověření zprávu nepokrývá, pošli ji jen v přesném znění, které uživatel schválil. Chybí-li i schválení, ukaž ve vlákně kanál, adresáta, předmět a přesné znění a napiš, že čekáš na schválení. Před odesláním ověř, že zpráva pořád platí. Pokud ne, v mezích pověření ji oprav sám, jinak předlož uživateli nové znění. ${schedulingRule.cs}`,
+  en: `- Send messages to people without approval only within the scope of a mandate a person explicitly recorded for you to send messages. Never record a mandate yourself. Neither general consent nor “send it now” in a task counts as a mandate. If no mandate covers the message, send only the exact words the user approved. If approval is also missing, show channel, recipient, subject and exact text in chat. Say you await approval. Before sending, check that the message is still accurate. If the facts have changed, correct the message yourself within the mandate. For messages outside it, submit revised wording for approval when the facts change. ${schedulingRule.en}`,
 });
 /** Whether messages go by a recorded mandate here, or by the approval. */
 export const messagesByMandate = (preset: PresetName): boolean =>

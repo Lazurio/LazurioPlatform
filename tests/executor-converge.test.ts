@@ -18,7 +18,6 @@ const running: ExecutorStatus = {
   installed: "1.6.10",
   address: "127.0.0.1:4789",
   entry: "lazurio",
-  mcp: "bridge",
   service: "running",
   settings: "current",
   answering: true,
@@ -37,11 +36,6 @@ test("the Launchpad's start sets up each state Lazurio's setup moves on, and not
   for (const state of startStates)
     expect([state, setUpAtStart({ ...running, state })]).toEqual([state, true]);
   expect(setUpAtStart(running)).toBe(false);
-  // It runs, with the entry of a release before the launcher: once more.
-  const earlier = { ...running, mcp: "program" } as const;
-  expect(setUpAtStart(earlier)).toBe(true);
-  expect(setUpAtStart({ ...earlier, installed: "1.7.0" })).toBe(false);
-  expect(reportOf(earlier)).toEqual({ state: "running" });
   expect(setUpAtStart({ ...running, state: "conflict" })).toBe(false);
   for (const reason of [
     "workstation",

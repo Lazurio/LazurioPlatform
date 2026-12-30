@@ -8,16 +8,10 @@ import {
   microsoftSignInOrigins,
 } from "../src/browser/people/microsoft-sign-in";
 import { forgetMicrosoftSignInOf } from "../src/launchpad/server";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 import { bindings } from "./fixtures/machine-bindings";
 
-const chrome =
-  process.env.LAZURIO_TEST_CHROME ||
-  Bun.which("google-chrome") ||
-  Bun.which("google-chrome-stable") ||
-  Bun.which("chromium") ||
-  Bun.which("chromium-browser") ||
-  Bun.which("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+const chrome = testChrome();
 
 // Real Chromium rejects Storage.clearDataForOrigin on the browser target.
 // Even on a page it can leave domain cookies behind (#1653).
@@ -35,7 +29,7 @@ test.skipIf(!chrome)(
         "--disable-background-networking",
         "--host-resolver-rules=MAP * ~NOTFOUND",
         "--disable-gpu",
-        ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+        "--no-sandbox",
         "about:blank",
       ],
       { stdout: "ignore", stderr: "ignore" },

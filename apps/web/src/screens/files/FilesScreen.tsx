@@ -5,16 +5,17 @@ import { Page } from "~/components/Page";
 import { Stale } from "~/components/Stale";
 import { Skeleton } from "~/components/ui/skeleton";
 import { placeAtom } from "~/host/host";
-import { FilesNotice } from "./FilesNotice";
-import { FilesPath } from "./FilesPath";
+import { FilesNotice, OldList } from "./FilesNotice";
+import { FilesPath, Roots } from "./FilesPath";
 import { FileView } from "./FileView";
 import { FolderView } from "./FolderView";
 import { shownFolderAtom } from "./filesAtoms";
+import { keepReading } from "./readingAgain";
 import { DropTarget, Uploads } from "./Uploads";
 
-/** Files: the Environment's Documents (decision F35), over the Launchpad's
- * `/api/files/*`. The place is a path in them: a folder's shows what it
- * holds, a file's the file. */
+/** Files: the Environment's Documents and Downloads (decision F35), over the
+ * Launchpad's `/api/files/*`. The place is a path in them (`spotOf`): a
+ * folder's shows what it holds, a file's the file. */
 export default function FilesScreen() {
   const gt = useGT();
   const place = useAtomValue(placeAtom);
@@ -34,19 +35,27 @@ export default function FilesScreen() {
     before.current = at;
   }, [at]);
 
-  const root = shown === null || shown.folder.length === 0;
+  const failed = shown?.failed === true;
+  useEffect(
+    () => (failed && at !== undefined ? keepReading(at) : undefined),
+    [failed, at],
+  );
+
+  const root = shown === null || shown.spot.path.length === 0;
   return (
     <>
       <DropTarget
-        folder={!stale && shown?.state.kind === "loaded" ? shown.folder : null}
+        folder={!stale && shown?.state.kind === "loaded" ? shown.spot : null}
       />
       {shown?.state.kind === "file" ? (
-        <FileView path={shown.folder} nameRef={current} stale={stale} />
+        <FileView spot={shown.spot} nameRef={current} stale={stale} />
       ) : (
         <Page title={gt`Files`} titleRef={root ? current : undefined}>
-          {root ? null : (
+          {root ? (
+            <Roots root={shown?.spot.root ?? "documents"} />
+          ) : (
             <FilesPath
-              path={shown.folder}
+              spot={shown.spot}
               currentRef={current}
               className="mt-5"
             />
@@ -56,13 +65,20 @@ export default function FilesScreen() {
             {shown === null ? (
               <Skeleton className="h-8.5 animate-late rounded-lg" />
             ) : shown.state.kind === "loaded" ? (
-              <FolderView
-                key={at}
-                folder={shown.folder}
-                entries={shown.state.listing.entries}
-              />
+              <>
+                {failed ? <OldList at={shown.at} /> : null}
+                <FolderView
+                  key={at}
+                  folder={shown.spot}
+                  entries={shown.state.listing.entries}
+                />
+              </>
             ) : (
-              <FilesNotice at={shown.at} kind={shown.state.kind} />
+              <FilesNotice
+                at={shown.at}
+                root={shown.spot.root}
+                kind={shown.state.kind}
+              />
             )}
           </Stale>
         </Page>

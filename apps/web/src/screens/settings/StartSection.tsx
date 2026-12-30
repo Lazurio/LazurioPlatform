@@ -1,7 +1,6 @@
 import { demoOnboarding } from "@lazurio/platform/launchpad/first-run";
-import { settingsPath, vaultPath } from "@lazurio/platform/launchpad/routes";
 import { useGT } from "gt-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { OwnTab } from "~/components/OwnTab";
 import {
   SettingsRow,
@@ -9,21 +8,26 @@ import {
 } from "~/components/settings/settingsLayout";
 import { Unfinished } from "~/components/Unfinished";
 import { Button } from "~/components/ui/button";
-import { PlaceLink } from "~/host/PlaceLink";
+import { navigate } from "~/host/host";
+import { useCopy } from "../connections/step/copy";
+import { stepHref as connectionHref } from "../connections/step/stepView";
 import { vaultAtom } from "../vault/vaultAtoms";
+import { BuddyNames } from "./BuddyNames";
+import { ContentRows } from "./ContentRows";
 import { keysAtom, phonesAtom } from "./devicesAtoms";
 import { type Here, useHere } from "./environmentAtoms";
+import {
+  answerOf,
+  type BasicStep,
+  basicSteps,
+  type StepState,
+} from "./firstSteps";
 import { profileAtom } from "./profileAtoms";
 import { ReadingRow } from "./ReadingRow";
 import { type Reading, together, useReading } from "./readings";
-import {
-  type Basic,
-  basicSteps,
-  devicesStep,
-  onboarding,
-  type StepState,
-  vaultStep,
-} from "./startView";
+import { devicesStep, onboarding, vaultStep } from "./startView";
+import { stepHref } from "./step/stepView";
+import { useFirstSteps } from "./useFirstSteps";
 
 /** What the Environment still lacks before the person can work in it, from
  * its own state, and what else they may set up. Which of it the Environment
@@ -42,11 +46,6 @@ function Demo() {
       <SettingsRow
         title={gt`Public demonstration`}
         description={gt`There is nothing to set up here. Open the apps in Apps and work with agents in Chat.`}
-        control={
-          <OwnTab size="sm" href={settingsPath("start")}>
-            {gt`Open the tour`}
-          </OwnTab>
-        }
       />
     </SettingsSection>
   );
@@ -79,7 +78,7 @@ function Steps({ here }: Readonly<{ here: Reading<Here> }>) {
     );
   return (
     <>
-      <Required here={here} />
+      <Required />
       <Optional />
     </>
   );
@@ -91,13 +90,17 @@ function Step({
   state,
   optional = false,
   children,
+  below,
 }: Readonly<{
   title: string;
   description: string;
   state: StepState;
   /** Nothing waits for it. */
   optional?: boolean;
+  /** What the person can do about it. */
   children?: ReactNode;
+  /** The step itself, where it is done here. */
+  below?: ReactNode;
 }>) {
   const gt = useGT();
   const words: Readonly<Record<StepState, string>> = {
@@ -105,6 +108,7 @@ function Step({
     missing: optional ? gt`Not set` : gt`Not finished`,
     failed: gt`It stopped`,
     unknown: gt`Could not be checked`,
+    loading: gt`Checking…`,
   };
   return (
     <SettingsRow
@@ -120,71 +124,119 @@ function Step({
           {children}
         </>
       }
-    />
+    >
+      {below}
+    </SettingsRow>
   );
 }
 
 /** The way to another section of this dialog. */
 function ToSection({
   at,
-  page,
   children,
-}: Readonly<{ at: string; page: string; children: ReactNode }>) {
+}: Readonly<{ at: string; children: ReactNode }>) {
   return (
-    <Button
-      size="sm"
-      variant="outline"
-      render={
-        <PlaceLink at={at} page={page}>
-          {children}
-        </PlaceLink>
-      }
-    />
+    <Button size="sm" variant="outline" onClick={() => navigate(at)}>
+      {children}
+    </Button>
   );
 }
 
-function Required({ here }: Readonly<{ here: Reading<Here> }>) {
+function Required() {
   const gt = useGT();
+  const copy = useCopy();
   const vault = useReading(vaultAtom);
-  const names: Readonly<Record<Basic, readonly [string, string]>> = {
-    buddy: [gt`Meet Buddy`, gt`His name and how he addresses you`],
-    ai: [gt`AI`, gt`The account agents work with`],
-    github: [gt`GitHub`, gt`Access to your modules`],
-    content: [gt`Content`, gt`The Organization or your personal space here`],
+  const { facts, readings } = useFirstSteps();
+  const basics = facts === null ? null : basicSteps(facts, readings, copy);
+  const { buddy, content } = readings;
+  const one = ({ basic, state, status }: BasicStep) => {
+    switch (basic) {
+      case "buddy":
+        return (
+          <Buddy
+            key={basic}
+            state={state}
+            reading={buddy.state === "loading" ? null : buddy}
+          />
+        );
+      case "ai":
+        return (
+          <Step
+            key={basic}
+            title={gt`AI`}
+            description={status ?? gt`The account agents work with`}
+            state={state}
+          >
+            {state === "loading" || facts?.ai === "organization" ? null : (
+              <OwnTab size="sm" href={stepHref("ai")}>
+                {state === "done"
+                  ? gt`Change`
+                  : state === "missing"
+                    ? gt`Complete`
+                    : gt`Open`}
+              </OwnTab>
+            )}
+          </Step>
+        );
+      case "github": {
+        const action = basics?.github ?? null;
+        return (
+          <Step
+            key={basic}
+            title={gt`GitHub`}
+            description={[
+              status ?? gt`Access to your modules`,
+              action !== null && !action.enabled
+                ? gt`It comes once AI is connected.`
+                : null,
+            ]
+              .filter((line) => line !== null)
+              .join(" ")}
+            state={state}
+          >
+            {action?.enabled || state === "unknown" ? (
+              <OwnTab
+                size="sm"
+                href={connectionHref({ kind: "tool", tool: "gh" })}
+              >
+                {state === "unknown"
+                  ? gt`Open`
+                  : action?.kind === "switch"
+                    ? copy.startGithubSwitch
+                    : action?.kind === "reconnect"
+                      ? copy.startGithubReconnect
+                      : gt`Complete`}
+              </OwnTab>
+            ) : null}
+          </Step>
+        );
+      }
+      case "content":
+        // One answer lost while it runs does not end the progress, which asks
+        // for the next one.
+        return content.state === "read" &&
+          (!content.stale || content.value.job?.state === "running") &&
+          state !== "done" ? (
+          <ContentRows key={basic} reading={content} facts={facts} />
+        ) : (
+          <Step
+            key={basic}
+            title={gt`Content`}
+            description={
+              status ?? gt`The Organization or your personal space here`
+            }
+            state={state}
+          >
+            {state === "unknown" && content.state !== "loading" ? (
+              <Again retry={content.retry} />
+            ) : null}
+          </Step>
+        );
+    }
   };
   return (
     <SettingsSection title={gt`Required steps`}>
-      <ReadingRow title={gt`Required steps`} reading={here}>
-        {({ shell }) => {
-          const steps = basicSteps(shell.setup);
-          if (steps === null)
-            return (
-              <SettingsRow
-                title={gt`First steps`}
-                description={gt`How far they are could not be checked.`}
-                control={
-                  <OwnTab size="sm" href={settingsPath("start")}>
-                    {gt`Open`}
-                  </OwnTab>
-                }
-              />
-            );
-          return steps.map(({ step, state }) => (
-            <Step
-              key={step}
-              title={names[step][0]}
-              description={names[step][1]}
-              state={state}
-            >
-              {state === "done" ? null : (
-                <OwnTab size="sm" href={settingsPath("start")}>
-                  {gt`Complete`}
-                </OwnTab>
-              )}
-            </Step>
-          ));
-        }}
-      </ReadingRow>
+      {basics?.steps.map(one)}
       <ReadingRow title={gt`Vault`} reading={vault}>
         {({ model, person }) => {
           const state = vaultStep(model, person);
@@ -194,7 +246,7 @@ function Required({ here }: Readonly<{ here: Reading<Here> }>) {
               description={gt`Passwords and keys for agents`}
               state={state}
             >
-              <ToSection at="vault" page={vaultPath}>
+              <ToSection at="vault">
                 {state === "done" ? gt`Open` : gt`Complete`}
               </ToSection>
             </Step>
@@ -205,9 +257,61 @@ function Required({ here }: Readonly<{ here: Reading<Here> }>) {
   );
 }
 
-/** What holds now, as far as it could be read. */
-const answerOf = <A,>(reading: Reading<A>): A | null =>
-  reading.state === "read" && !reading.stale ? reading.value : null;
+const Again = ({ retry }: Readonly<{ retry: () => void }>) => {
+  const gt = useGT();
+  return (
+    <Button size="sm" variant="outline" onClick={retry}>
+      {gt`Try again`}
+    </Button>
+  );
+};
+
+/** His step is the names, taken right here. */
+function Buddy({
+  state,
+  reading,
+}: Readonly<{
+  state: StepState;
+  /** Null while he is being asked. */
+  reading: Exclude<
+    ReturnType<typeof useFirstSteps>["readings"]["buddy"],
+    { state: "loading" }
+  > | null;
+}>) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const read =
+    reading?.state === "read" && reading.value !== null ? reading : null;
+  // Without him nobody would keep the names.
+  const here = read?.value?.signIn === "not-needed";
+  return (
+    <Step
+      title={gt`Meet Buddy`}
+      description={
+        reading !== null && !here && state !== "done"
+          ? gt`Buddy does not answer now, so his name cannot be set.`
+          : gt`His name and how he addresses you`
+      }
+      state={state}
+      below={
+        open && read !== null && here ? <BuddyNames reading={read} /> : null
+      }
+    >
+      {here ? (
+        <Button
+          size="sm"
+          variant="outline"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? gt`Close` : state === "done" ? gt`Change` : gt`Complete`}
+        </Button>
+      ) : reading === null ? null : (
+        <Again retry={reading.retry} />
+      )}
+    </Step>
+  );
+}
 
 function Optional() {
   const gt = useGT();
@@ -225,6 +329,7 @@ function Optional() {
                 state: "read",
                 value: devicesStep(answerOf(phones), answerOf(keys)),
                 stale: false,
+                asking: false,
                 retry: () => {},
               }
         }
@@ -236,21 +341,10 @@ function Optional() {
             state={state}
             optional
           >
-            <ToSection at="devices" page={settingsPath("connections")}>
-              {gt`Set up`}
-            </ToSection>
+            <ToSection at="devices">{gt`Set up`}</ToSection>
           </Step>
         )}
       </ReadingRow>
-      <SettingsRow
-        title={gt`Tour of the app`}
-        description={gt`Apps, Chat and Automation. It starts on the page that opens.`}
-        control={
-          <OwnTab size="sm" href={settingsPath("start")}>
-            {gt`Open`}
-          </OwnTab>
-        }
-      />
       <SettingsRow
         title={gt`First run`}
         description={gt`From the sign-in to the first task, through the eyes of a new colleague`}

@@ -6,15 +6,13 @@ import {
 } from "@lazurio/platform/launchpad/buddy-view";
 import {
   type ContentJob,
-  type ContentList,
   parseContentJob,
   parseContentList,
 } from "@lazurio/platform/launchpad/content-client";
-import { jobStops } from "@lazurio/platform/launchpad/content-view";
 import {
-  type GithubFact,
-  githubFact,
-} from "@lazurio/platform/launchpad/first-run";
+  jobStops,
+  unpreparedCodes,
+} from "@lazurio/platform/launchpad/content-view";
 import { parseToolsOverview } from "@lazurio/platform/launchpad/tools-view";
 import {
   readFrameAccount,
@@ -29,9 +27,11 @@ import {
 import { mergeAccount } from "@lazurio/platform/shell/merge";
 import { shellMessages } from "@lazurio/platform/shell/messages";
 import { environmentIdentity } from "@lazurio/platform/shell/view";
+import { parseAiAnswer } from "@lazurio/platform/tools/ai";
 import { AsyncResult } from "effect/reactivity";
 import { useLocale } from "gt-react";
 import { launchpadAtom } from "~/host/launchpad";
+import type { ContentReading } from "./contentView";
 import { ask, type Reading, taken, useReading } from "./readings";
 
 /** The Environment's own document, the one Chat's panel is drawn from. */
@@ -95,40 +95,71 @@ export const buddyAtom = launchpadAtom(
   },
 );
 
+/** The AI as Codex and Claude answer it. */
+export const aiAtom = launchpadAtom("settings:ai", async (signal) => {
+  const { ok, value } = await ask("/api/ai", { signal });
+  return taken(ok ? parseAiAnswer(value) : null);
+});
+
+/** The tools with who is signed in to them, GitHub's `gh` among them. */
+export const toolsAtom = launchpadAtom("settings:tools", async (signal) => {
+  const { ok, value } = await ask("/api/tools/status", {
+    body: { signIn: true, allowStale: true },
+    signal,
+  });
+  return taken(ok ? parseToolsOverview(value) : null);
+});
+
 export const contentAtom = launchpadAtom(
   "settings:content",
-  async (
-    signal,
-  ): Promise<
-    Readonly<{ list: ContentList; job: ContentJob | null; github: GithubFact }>
-  > => {
+  async (signal): Promise<ContentReading> => {
     const [list, latest] = await Promise.all([
       ask("/api/content", { signal }),
       ask("/api/content/jobs/latest", { signal }),
     ]);
-    const job = latest.ok ? parseContentJob(latest.value) : null;
+    // Only 404 says that nothing was prepared yet. A preparation that cannot
+    // be read may have stopped, and then nothing may start it by itself.
+    const job =
+      latest.status === 404
+        ? null
+        : taken(latest.ok ? parseContentJob(latest.value) : null);
     return {
       list: taken(list.ok ? parseContentList(list.value) : null),
       job,
-      github: await limitOf(job, signal),
+      preparers: await preparersOf(job, signal),
     };
   },
 );
 
-/** Whether GitHub's limit still lasts: asked only where it stopped the
- * preparation, for nothing else here needs GitHub's own answer. */
-async function limitOf(
+const mayPrepare = new Map<string, boolean>();
+
+/** The Organizations that stopped because their root is not prepared, and
+ * that the person's GitHub account may prepare. Asked once for each stop. */
+async function preparersOf(
   job: ContentJob | null,
   signal: AbortSignal,
-): Promise<GithubFact> {
-  if (job === null || !jobStops(job).some((stop) => stop.cause !== undefined))
-    return "unknown";
-  const { ok, value } = await ask("/api/tools/status", {
-    body: { signIn: true, allowStale: true },
-    signal,
-  }).catch(() => ({ ok: false, value: null }));
-  const tools = ok ? parseToolsOverview(value) : null;
-  return githubFact(tools, tools?.revision ?? null);
+): Promise<readonly string[]> {
+  if (job === null) return [];
+  const logins = jobStops(job).flatMap(({ item, code }) =>
+    item.kind === "organization" && unpreparedCodes.includes(code)
+      ? [item.login]
+      : [],
+  );
+  const may = await Promise.all(
+    logins.map(async (login) => {
+      const key = `${job.id}:${login}`;
+      const known = mayPrepare.get(key);
+      if (known !== undefined) return known;
+      const { ok, value } = await ask(
+        `/api/content/root-access?org=${encodeURIComponent(login)}`,
+        { signal },
+      ).catch(() => ({ ok: false, value: null }));
+      const write = ok && (value as { write?: unknown } | null)?.write === true;
+      if (ok) mayPrepare.set(key, write);
+      return write;
+    }),
+  );
+  return logins.filter((_, index) => may[index]);
 }
 
 export const agentEntryAtom = launchpadAtom(

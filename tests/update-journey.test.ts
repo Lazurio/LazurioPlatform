@@ -63,6 +63,7 @@ test("forward update: check, verify, download, self-check, switch; the switch is
     kind: "updated",
     from: "1.0.0",
     to: "1.1.0",
+    notesUrl: "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
     restartRequired: true,
     folderRefresh: null,
   });
@@ -534,6 +535,7 @@ test("supervised: self-check and Launchpad probe, switch, restart, health at the
     kind: "updated",
     from: "1.0.0",
     to: "1.1.0",
+    notesUrl: "https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0",
     restartRequired: false,
     folderRefresh: null,
   });

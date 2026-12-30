@@ -33,6 +33,7 @@ import {
 } from "../organizations/personalspace";
 import { observeModuleDirectory } from "../organizations/read-applications";
 import { checkoutRefusal } from "../providers/checkout-custody";
+import { formerBunCache } from "../tools/environment-bun";
 import { networkEnvironmentOf } from "../tools/network-environment";
 import { toolsEnvironmentOf } from "../tools/overview";
 import { resolveOnPath, runTool } from "../tools/status";
@@ -73,22 +74,16 @@ import {
   type DirectoryWatch,
   type WatchedApp,
 } from "./built/watcher";
-import {
-  createModuleBunResolver,
-  isRuntimeReason,
-  type ModuleBunResolver,
-  runtimeMayPass,
-} from "./bun-runtime";
+import { observeBunVersion } from "./bun-toolchain";
 import {
   type DataMountHost,
   moduleDataMounts,
   provideDataMounts,
 } from "./data-mounts";
-import { readPinnedBun } from "./install-authority";
 import { createApplicationLifecycle } from "./lifecycle";
 import { observeConnected } from "./listener-ownership";
 import { localApplicationAdapters } from "./local-application-adapters";
-import { PreparationRefused, preparationRefusal } from "./preparation-refusal";
+import { preparationRefusal } from "./preparation-refusal";
 import { readModuleApplication } from "./read-application";
 import {
   type RuntimeSecretFinding,
@@ -126,8 +121,8 @@ import {
 // by its owner directory as an Organization's is by its root. A module is named
 // through the catalog's selection rule and runs its declared app through the
 // existing lifecycle, runners and adapters. There is no state of its own: what
-// runs is what the OS service manager (Linux) or the Launchpad's session
-// (macOS) reports, and every call reads the catalog again. A Personalspace
+// runs is what the OS service manager or, without one, the Launchpad's session
+// reports, and every call reads the catalog again. A Personalspace
 // module runs only from the Personalspace this Environment's GitHub account
 // holds (#186): the holder decision is asked with the catalog, at the
 // selection and again by the lifecycle's own authorization.
@@ -162,9 +157,8 @@ export type ModuleHost = Readonly<{
   path: string;
   tmpdir?: string | undefined;
   /** The proxy and certificate variables of this process
-   * (`networkEnvironmentOf`, #479): a module's preparation and checks and
-   * the fetch of the Bun it pins reach the network the way this process
-   * does. Never the started application (F26 point 3) nor a build, whose
+   * (`networkEnvironmentOf`, #479): a module's preparation and checks
+   * reach the network the way this process does. Never the started application (F26 point 3) nor a build, whose
    * environment `systemd-run` takes on its command line. Empty or absent:
    * nothing of it. */
   network?: Readonly<Record<string, string>> | undefined;
@@ -174,11 +168,6 @@ export type ModuleHost = Readonly<{
   platformExecutable: string;
   /** A development or test override of the standard Bun path. */
   bunExecutable?: string | undefined;
-  /** The Bun an App pins, as its runtime (decision F62): the user's when it
-   * is that version, else the runtime cache under `home`, else a verified
-   * fetch with Bun's own installer. By default the resolver of `home` with
-   * the user's Bun; a test seam. */
-  resolveBun?: ModuleBunResolver | undefined;
   /** Who owns started applications on this Machine. */
   runnerKind: () => Promise<RunnerKind>;
   createRunner: (
@@ -211,9 +200,8 @@ export type ModuleHost = Readonly<{
     | undefined;
 }>;
 
-/** The standard Bun of the operator's account (B2): one rule for the CLI, the
- * Launchpad and every Machine, following the operator's own Bun updates. An
- * App that pins another version runs that version, its runtime (F62). */
+/** The Environment's one Bun (B2): what prepares, builds and runs every App
+ * here, whatever version its package pins (root decision 0267). */
 export const standardBun = "~/.local/bin/bun";
 
 /** The host of this process: its account, the standard toolchain path and
@@ -227,16 +215,9 @@ export function processModuleHost(
   const home = env.HOME?.startsWith("/") ? env.HOME : undefined;
   const runtimeDirectory = env.XDG_RUNTIME_DIR;
   const local = home === undefined ? [] : [`${home}/.local/bin`];
-  // Linux: the installed unit's PATH line (B2), so the CLI and the Launchpad
-  // start identical units. macOS: the session keeps its own PATH after it.
-  const path = [
-    ...local,
-    ...(platform === "linux"
-      ? ["/usr/local/bin", "/usr/bin", "/bin"]
-      : (env.PATH ?? "/usr/bin:/bin").split(":").filter((entry) => entry)),
-  ]
-    .filter((entry, index, all) => all.indexOf(entry) === index)
-    .join(":");
+  // The installed unit's PATH line (B2), so the CLI and the Launchpad start
+  // identical units.
+  const path = [...local, "/usr/local/bin", "/usr/bin", "/bin"].join(":");
   let kind: Promise<RunnerKind> | undefined;
   // The same gh, git and per-user install base as content installation
   // (`processContentHost`), so a data mount a start clones and one an install
@@ -294,7 +275,7 @@ export function processModuleHost(
             cacheRoot: buildCacheRoot(home, env),
             lockFile: buildLockFile(home, env),
             readCheckout: gitCheckoutReader(() =>
-              resolveOnPath("git", tools.path, platform),
+              resolveOnPath("git", tools.path),
             ),
           }),
         }),
@@ -476,10 +457,6 @@ export type ModuleLogs = Readonly<{
 
 export type ModuleResult = ModuleAnswer | ModuleLogs | ModuleBlocked;
 
-/** The result of an operation that completed as asked. */
-export const moduleSucceeded = (result: ModuleResult) =>
-  result.kind !== "blocked";
-
 export type ModuleOptions = Readonly<{
   /** A declared app other than the module's default (`--app`). */
   app?: string | undefined;
@@ -505,6 +482,11 @@ export const ensureWaitMsDefault = 20_000;
 /** How often `ensure` reads the status while it waits (the resident's
  * `openHealthyPollMs`, `R:lazurio/runtime/runtime-lib.mjs:45`). */
 export const ensurePollMsDefault = 250;
+
+/** One more look this soon after the look a start ends with: a built app
+ * listens within milliseconds of its start, often just after that look. The
+ * regular looks keep their times. */
+const ensureEarlyLookMs = 50;
 
 /** How long the Launchpad's module routes wait for a start or a preparation
  * before they answer that it is still running: below the routes' 660-second
@@ -1045,20 +1027,9 @@ export function createModuleOperations(input: {
     });
   }
 
-  // The Bun each App pins (decision F62), one resolver for this host: its
-  // fetches under way are shared by every lifecycle and build here.
-  let resolver: ModuleBunResolver | undefined = host.resolveBun;
-  const resolveBun: ModuleBunResolver = (pinned) => {
-    resolver ??= createModuleBunResolver({
-      home: host.home as string,
-      userBun:
-        host.bunExecutable ?? join(host.home as string, ".local/bin/bun"),
-      path: host.path,
-      tmpdir: host.tmpdir,
-      network: host.network,
-    });
-    return resolver(pinned);
-  };
+  // The Environment's one Bun (root decision 0267).
+  const environmentBun = () =>
+    host.bunExecutable ?? join(host.home as string, ".local/bin/bun");
 
   // The closed environment every process of a module starts from: the
   // operator's HOME, the started apps' PATH and TMPDIR (decision F26).
@@ -1079,9 +1050,7 @@ export function createModuleOperations(input: {
     return createApplicationLifecycle(
       localApplicationAdapters({
         organizationDirectory,
-        bunExecutable:
-          host.bunExecutable ?? join(host.home as string, ".local/bin/bun"),
-        resolveBun,
+        bunExecutable: environmentBun(),
         platformExecutable: host.platformExecutable,
         environment,
         network: host.network,
@@ -1188,10 +1157,7 @@ export function createModuleOperations(input: {
   // Platform's static server; one that declares `start_script` runs that
   // server of its own in production mode, handed its client's build when it
   // has one. Nothing is built where this host keeps no builds: such an app
-  // runs its development script, as before. The build script runs with the
-  // Bun the App pins (each job's `runtime`, decision F62); the static
-  // server's check of an output, like the static server itself, is the
-  // Platform's own process on the user's Bun.
+  // runs its development script, as before.
   const builder =
     host.builds === undefined || host.home === undefined
       ? undefined
@@ -1201,9 +1167,7 @@ export function createModuleOperations(input: {
           runtimeDirectory: host.runtimeDirectory,
           servable: async (root, path, fallback) =>
             staticServerServes({
-              executable:
-                host.bunExecutable ??
-                join(host.home as string, ".local/bin/bun"),
+              executable: environmentBun(),
               files: await staticServerFiles(
                 (host.builds as NonNullable<ModuleHost["builds"]>).cacheRoot,
               ),
@@ -1300,6 +1264,17 @@ export function createModuleOperations(input: {
     const inputs = await buildInputs(target, plan);
     if (inputs === null)
       return Object.freeze({ refused: "organization-manifest-unreadable" });
+    // Its version is part of the key (root decision 0267): a newer Bun of the
+    // Environment builds and swaps every app as a pulled commit does, and an
+    // app that does not build with it keeps running as it was built before.
+    const bun = environmentBun();
+    const version = await observeBunVersion({
+      executable: bun,
+      cwd: target.organizationDirectory,
+      env: operatorEnvironment(),
+    });
+    if (version === null)
+      return Object.freeze({ refused: "toolchain-missing" });
     const cwd = dirname(join(target.moduleDirectory, target.app));
     const entrypoint = plan.listeners.find(
       (listener) => listener.role === "entrypoint",
@@ -1307,7 +1282,8 @@ export function createModuleOperations(input: {
     return Object.freeze({
       head,
       inputs: Object.freeze(inputs),
-      key: buildKeyOf(head.commit, inputs),
+      key: buildKeyOf(head.commit, inputs, version),
+      bun,
       cwd,
       script: built?.build_script ?? null,
       output: built?.output ?? null,
@@ -1334,9 +1310,7 @@ export function createModuleOperations(input: {
         app: target.app,
       }),
       read: () => buildContext(target),
-      // The app's start-time step, as its start would run it: it resolves
-      // the Bun the app pins first (decision F62), so a version that cannot
-      // be had is the build's reason.
+      // The app's start-time step, as its start would run it.
       prepare: async () => {
         const prepared = await operate("start", kind, target, (lifecycle) =>
           lifecycle.prepareBuild(selection),
@@ -1345,15 +1319,6 @@ export function createModuleOperations(input: {
         return "reason" in prepared && typeof prepared.reason === "string"
           ? prepared.reason
           : prepared.kind;
-      },
-      // The Bun its build script runs with: the one its package pins, as
-      // its start-time step just resolved it (decision F62).
-      runtime: async () => {
-        const owner = dirname(join(target.moduleDirectory, target.app));
-        return resolveBun({
-          packageManager: await readPinnedBun(owner),
-          owner,
-        });
       },
       explicit,
     });
@@ -1438,9 +1403,6 @@ export function createModuleOperations(input: {
       organization: target.organization,
       module: target.module,
       app: target.app,
-      // The Bun the app pins could not be had (decision F62): named by the
-      // app's own package.json, which pins it, as at a start.
-      ...(isRuntimeReason(reason) ? { file: target.app } : {}),
       build: await buildInfo(target, plan, false),
     });
   }
@@ -1491,8 +1453,9 @@ export function createModuleOperations(input: {
   // A restart only where the process itself must change: an app that runs
   // its development script from before builds existed (moved onto its
   // build), a static server whose serving declaration changed (its
-  // address, health path or fallback), or one whose record has no
-  // `previous` (written by a release whose server does not read it). An
+  // address, health path or fallback), one whose record has no `previous`
+  // (written by a release whose server does not read it), or any process on a
+  // Bun the Environment no longer has (`onFormerBun`). An
   // app's own server runs the commit it was started from, so it is
   // restarted onto every other key (the addendum of 2026-10-21: a gap of a
   // few seconds, no second process). Never an app started explicitly as its
@@ -1509,7 +1472,11 @@ export function createModuleOperations(input: {
       if (status.kind !== "status" || status.state !== "running") return;
       const served = await store.served();
       if (served?.mode === "dev") return;
-      if (served?.mode === "built" && !("declarationChanged" in status)) {
+      if (
+        served?.mode === "built" &&
+        !("declarationChanged" in status) &&
+        !onFormerBun(status)
+      ) {
         if (plan.runtime.server !== null) {
           if (served.key === built.record.key) return;
         } else if (served.previous !== undefined) {
@@ -1669,13 +1636,12 @@ export function createModuleOperations(input: {
   async function sleepUnused(
     at: number,
     connected: (port: number) => Promise<boolean | null>,
-    running: (() => Promise<readonly RunningApp[] | null>) | undefined,
+    listed: readonly RunningApp[] | null,
     readSiblings: (
       organizationDirectory: string,
     ) => Promise<ReadonlySet<string>>,
   ) {
-    const listed = await running?.().catch(() => null);
-    if (listed != null) {
+    if (listed !== null) {
       const keys = new Set(
         listed.map((app) => `${app.org}/${app.module}\0${app.app}`),
       );
@@ -1755,6 +1721,63 @@ export function createModuleOperations(input: {
             by: "launchpad-sweep",
             result: stopped.kind,
           });
+      });
+    }
+  }
+
+  // Whether a running app's process is on a Bun the Environment no longer has:
+  // its program was replaced beneath it, or it is one of the versions Lazurio
+  // kept for Apps before root decision 0267. A process started now is on
+  // neither, so a restart happens once.
+  const formerBuns = `${formerBunCache(host.home ?? "/")}/`;
+  const onFormerBun = (status: Readonly<{ executable?: string | null }>) =>
+    status.executable?.endsWith(" (deleted)") === true ||
+    status.executable?.startsWith(formerBuns) === true;
+
+  // After the Environment's Bun moved (root decision 0267), the apps that run
+  // a development script start again on it, as they were started. An app that
+  // runs its build moves in `swap`, once it is built with the new Bun.
+  async function restartOnBun(running: readonly RunningApp[]) {
+    const read = readCatalogOnce();
+    for (const { org, module, app } of running) {
+      const prepared = await prepare(
+        "start",
+        `${org}/${module}`,
+        { app },
+        read,
+      );
+      if ("kind" in prepared) continue;
+      const { target, runner: kind, selection } = prepared;
+      const plan = await builtPlan(target);
+      if (
+        plan !== null &&
+        (await storeOf(target, plan).served())?.mode === "built"
+      )
+        continue;
+      const stopped = await operate("stop", kind, target, async (lifecycle) => {
+        const status = await lifecycle.status(selection);
+        return (
+          status.kind === "status" &&
+          status.state === "running" &&
+          onFormerBun(status) &&
+          // Never stop what the Environment's Bun could not start again.
+          (await observeBunVersion({
+            executable: environmentBun(),
+            cwd: target.organizationDirectory,
+            env: operatorEnvironment(),
+          })) !== null &&
+          (await lifecycle.stop(selection)).kind === "group-stopped"
+        );
+      });
+      if (stopped !== true) continue;
+      const started = await startOwned(prepared, { dev: true });
+      journal({
+        scope: "module-restart",
+        organization: target.organization,
+        module: target.module,
+        app: target.app,
+        reason: "bun-moved",
+        result: started.kind === "blocked" ? started.reason : "started",
       });
     }
   }
@@ -1852,7 +1875,7 @@ export function createModuleOperations(input: {
       app: target.app,
     };
     // Session apps are children of the Launchpad that started them: nothing
-    // else can see them, and their output is not kept (macOS line, P14).
+    // else can see them, and their output is not kept (P14).
     if (kind === "session" && operation === "logs")
       return blocked(operation, "logs-unavailable", where);
     // A build needs no runner: the CLI builds also beside a session's apps
@@ -1874,8 +1897,10 @@ export function createModuleOperations(input: {
     lifecycle: Lifecycle,
     target: Target,
     selection: Selection,
+    // The healthy status being answered: its address comes from the same look.
+    seen: object,
   ): Promise<Pick<ModuleAnswer, "runtime" | "runtimeReason">> {
-    const observed = await lifecycle.entrypoint(selection);
+    const observed = await lifecycle.entrypoint(selection, seen);
     if (observed.kind !== "local-entrypoint")
       return { runtime: null, runtimeReason: observed.kind };
     // Hosted: never the loopback address.
@@ -1958,7 +1983,7 @@ export function createModuleOperations(input: {
       healthy,
       service,
       ...(healthy
-        ? await link(lifecycle, target, selection)
+        ? await link(lifecycle, target, selection, status)
         : { runtime: null }),
     });
   }
@@ -1985,33 +2010,12 @@ export function createModuleOperations(input: {
       : null;
   }
 
-  // Whether the Bun a target's app pins could come only from the network:
-  // neither the user's Bun nor in the runtime cache, by a local lookup
-  // (decision F62 point 9). A pin that cannot be read is its build's to name.
-  async function pinOnlyFromNetwork(target: Target): Promise<boolean> {
-    const owner = dirname(join(target.moduleDirectory, target.app));
-    try {
-      await resolveBun({
-        packageManager: await readPinnedBun(owner),
-        owner,
-        fetch: false,
-      });
-      return false;
-    } catch (error) {
-      return (
-        error instanceof PreparationRefused &&
-        error.reason === "runtime-unavailable"
-      );
-    }
-  }
-
   // The toolchain from the standard path, checked before any effect.
   async function toolchainMissing(
     operation: "start" | "prepare" | "build",
     target: Target,
   ): Promise<ModuleBlocked | null> {
-    const bun =
-      host.bunExecutable ?? join(host.home as string, ".local/bin/bun");
+    const bun = environmentBun();
     const present = await stat(bun)
       .then(async (entry) => {
         if (!entry.isFile()) return false;
@@ -2424,88 +2428,19 @@ export function createModuleOperations(input: {
         ? Object.freeze({ mode: "built", commit: served.commit })
         : Object.freeze({ mode: "dev", commit: null });
     },
-    /** The resolver of the Bun each App pins (decision F62), the one every
-     * lifecycle and build of this host shares with its fetches under way:
-     * what the tools part of `lazurio update` makes those versions available
-     * with before any build. */
-    resolveBun,
-    /** The Bun the apps of these module checkouts pin (decision F62), for the
-     * tools part of `lazurio update` (root decision 0212 point 3): the
-     * checkouts the content part just fast-forwarded, as the synchronization
-     * names them (the Organization's GitHub login, its root and the module's
-     * path). Read from the catalog and the packages as the checkouts are now,
-     * so as the commits the content brought declare them: every app the
-     * module declares, in order, each pin once. Only a package that was read
-     * and pins none adds nothing. A pin that cannot be read (a package.json
-     * missing, unreadable or pinning something other than an exact Bun) and
-     * a moved module the catalog does not declare are counted as
-     * `unreadable`, so the update reports them instead of looking clean.
-     * Nothing is resolved or fetched here. */
-    async runtimePins(
-      moved: readonly Readonly<{
-        organization: string;
-        root: string;
-        path: string;
-      }>[],
-    ): Promise<Readonly<{ pins: readonly string[]; unreadable: number }>> {
-      if (moved.length === 0)
-        return Object.freeze({ pins: Object.freeze([]), unreadable: 0 });
-      const catalog = await readCatalog(folder, false);
-      const pins = new Set<string>();
-      let unreadable = 0;
-      for (const checkout of moved) {
-        const group = catalog.organizations.find(
-          (entry) =>
-            entry.forgeLogin?.toLowerCase() ===
-              checkout.organization.toLowerCase() &&
-            `organizations/${entry.directory}` === checkout.root,
-        );
-        const module = group?.modules.find(
-          (entry) => entry.path === checkout.path,
-        );
-        if (module === undefined) {
-          unreadable += 1;
-          continue;
-        }
-        for (const app of module.apps) {
-          const owner = dirname(
-            join(folder, checkout.root, module.path, app.package),
-          );
-          try {
-            const pin = await readPinnedBun(owner);
-            if (pin !== null) pins.add(pin);
-          } catch {
-            unreadable += 1;
-          }
-        }
-      }
-      return Object.freeze({ pins: Object.freeze([...pins]), unreadable });
-    },
     /** Build what changed, now (root decision 0212 point 3, the builds of
      * `lazurio update`): every built app with a build state (someone opened
      * it once) whose checkout moved past its build is built in the
      * foreground, one after the other, as the sweep's refresh builds it in
      * the background, and a running build is swapped onto it. A checkout
-     * whose last build failed is not built again here, unless what failed
-     * may pass by itself (the App's pinned Bun could not be fetched,
-     * decision F62 point 7), and an app nobody opened is not built
-     * for the first time: its first Open builds it. The answer per app;
+     * whose last build failed is not built again here, and an app nobody
+     * opened is not built for the first time: its first Open builds it. The answer per app;
      * nothing where this host keeps no builds, and nothing for the CLI
      * beside a session's apps: their Launchpad owns their dependency trees
      * until it ends (the lifecycle's retained lock), so it builds what moved
-     * itself, within seconds of the pull or at its next start.
-     *
-     * One run, one answer about the network (decision F62 point 9): told
-     * that this same `lazurio update` run's pre-warm found the registry not
-     * answering, an app whose pinned Bun is neither the user's nor in the
-     * runtime cache is not built now. It answers `failed` with
-     * `runtime-unavailable` at once, after a local lookup only, and the next
-     * run builds it. A pin there builds as always. Builds outside the run (a
-     * person's start, Open or build, the sweep) are never told and ask the
-     * registry themselves. */
+     * itself, within seconds of the pull or at its next start. */
     async refreshBuilt(
       onProgress?: (progress: BuiltProgress) => void,
-      network?: Readonly<{ registryUnavailable: boolean }>,
     ): Promise<readonly BuiltRefresh[]> {
       if (builder === undefined || host.builds === undefined) return [];
       if (owner === "cli" && (await host.runnerKind()) === "session") return [];
@@ -2549,32 +2484,11 @@ export function createModuleOperations(input: {
             answer("current", { commit: recorded.current.commit });
             continue;
           }
-          // A failed checkout waits for an explicit build, unless what failed
-          // may pass by itself (decision F62 point 7), as for the builder.
-          if (
-            recorded?.failure?.key === read.key &&
-            !runtimeMayPass(recorded.failure.reason)
-          ) {
+          // A failed checkout waits for an explicit build, as for the builder.
+          if (recorded?.failure?.key === read.key) {
             answer("failed", {
               commit: recorded.failure.commit,
               reason: recorded.failure.reason,
-            });
-            continue;
-          }
-          if ((await toolchainMissing("build", prepared.target)) !== null) {
-            answer("failed", {
-              commit: read.head.commit,
-              reason: "toolchain-missing",
-            });
-            continue;
-          }
-          if (
-            network?.registryUnavailable === true &&
-            (await pinOnlyFromNetwork(prepared.target))
-          ) {
-            answer("failed", {
-              commit: read.head.commit,
-              reason: "runtime-unavailable",
             });
             continue;
           }
@@ -2620,7 +2534,8 @@ export function createModuleOperations(input: {
      * keeps the primary checkouts on their published branch when `sync` is
      * due (at the first sweep, then hourly; decision F9's amendment of
      * 2026-10-24), then lets the apps nobody uses sleep (root decision 0195
-     * point 23). The Launchpad's own process, no daemon (F8); nothing where
+     * point 23) and restarts the development runs still on a Bun the
+     * Environment no longer has (root decision 0267). The Launchpad's own process, no daemon (F8); nothing where
      * this host keeps no builds. */
     keepBuilt(
       options: Readonly<{
@@ -2674,9 +2589,11 @@ export function createModuleOperations(input: {
             synced = now();
             await sync().catch(() => undefined);
           }
-          await sleepUnused(now(), connected, running, siblings).catch(
+          const listed = (await running?.().catch(() => null)) ?? null;
+          await sleepUnused(now(), connected, listed, siblings).catch(
             () => undefined,
           );
+          await restartOnBun(listed ?? []).catch(() => undefined);
           return watchedApps();
         },
         refresh: async (app) => {
@@ -2765,14 +2682,21 @@ export function createModuleOperations(input: {
         ...started,
         operation: "ensure" as const,
       });
+      const waitFrom = Date.now();
+      let pauseMs = Math.min(ensureEarlyLookMs, pollMs);
+      let early = pauseMs < pollMs;
       while (
         latest.kind === "module" &&
         !latest.healthy &&
         !closing &&
-        Date.now() + pollMs <= deadline
+        Date.now() + pauseMs <= deadline
       ) {
-        await Bun.sleep(pollMs);
+        await Bun.sleep(pauseMs);
         latest = await read(started.outcome);
+        pauseMs = early
+          ? Math.max(0, pollMs - (Date.now() - waitFrom))
+          : pollMs;
+        early = false;
       }
       return latest;
     },

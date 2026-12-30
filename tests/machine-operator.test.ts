@@ -31,7 +31,7 @@ test("operator binds exact effective UID to one system record", () => {
     parseOperatorRecord("root:x:0:0::/home/root:/bin/bash", 0),
   ).toThrow();
 });
-test.skipIf(process.platform !== "linux" || process.getuid?.() === 0)(
+test.skipIf(process.getuid?.() === 0)(
   "native Linux operator lookup is independent of environment names",
   async () => {
     const original = {

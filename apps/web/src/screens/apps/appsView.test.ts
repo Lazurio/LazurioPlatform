@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { Account } from "@lazurio/platform/launchpad/account";
-import { messages } from "@lazurio/platform/launchpad/messages";
+import { appMessages } from "@lazurio/platform/launchpad/app-words";
 import type {
   Catalog,
   CatalogModule,
@@ -17,7 +17,7 @@ import {
   withFavorite,
 } from "./appsView";
 
-const copy = messages("cs");
+const copy = appMessages("cs");
 
 const module = (
   id: string,
@@ -209,9 +209,15 @@ describe("the Apps screen", () => {
         ["handbook", copy.appsGuestApp],
       ],
     });
-    expect(group?.sections[0]?.cards[0]?.href).toBe(
-      "https://stock.vm-03.example.lazurio.io/",
-    );
+    expect(group?.sections[0]?.cards[0]).toMatchObject({
+      opens: { href: "https://stock.vm-03.example.lazurio.io/" },
+    });
+    // What does not open says more on its page here.
+    expect(group?.unavailable.map((row) => row.at)).toEqual([
+      "app/example/prices",
+      "app/example/notes",
+      "app/example/guest/Home/handbook",
+    ]);
     expect(group?.note).toBeNull();
   });
 
@@ -241,12 +247,12 @@ describe("the Apps screen", () => {
   test("the account's Application takes the place of the module's app; what colleagues share stands apart", () => {
     const [group] = shown([example], { account });
     const cards = group?.sections.flatMap((section) => section.cards) ?? [];
-    expect(cards.find((card) => card.name === "deals")?.href).toBe(
-      "https://deals.example.lazurio.app/",
-    );
+    expect(cards.find((card) => card.name === "deals")?.opens).toEqual({
+      href: "https://deals.example.lazurio.app/",
+    });
     const shared = cards.find((card) => card.name === "Plánovač");
     expect(shared).toMatchObject({
-      href: "https://planner.vm-09.example.lazurio.io/",
+      opens: { href: "https://planner.vm-09.example.lazurio.io/" },
       star: null,
       tile: null,
     });
@@ -266,16 +272,14 @@ describe("the Apps screen", () => {
       applications: [...account.applications, elsewhere],
     };
     const groups = shown([], { account: known, shell: shellOf("work") });
-    expect(groups.map((group) => [group.name, group.dashboard])).toEqual([
-      ["Example Works", "https://dashboard.lazurio.ai/orgs/example"],
-    ]);
+    expect(groups.map((group) => group.name)).toEqual(["Example Works"]);
     expect(names(groups[0])).toEqual({
       favorites: [],
       sections: [[null, ["Deals"]]],
       unavailable: [],
     });
     expect(groups[0]?.sections[0]?.cards[0]).toMatchObject({
-      href: "https://deals.example.lazurio.app/",
+      opens: { href: "https://deals.example.lazurio.app/" },
       star: null,
       tile: null,
     });
@@ -315,7 +319,9 @@ describe("the Apps screen", () => {
 
   test("on a workstation, where the app is started first, a card leads to the page that starts it", () => {
     const [group] = shown([example], { hosted: false });
-    expect(group?.sections[0]?.cards[0]?.href).toBe("/o/example/stock");
+    expect(group?.sections[0]?.cards[0]?.opens).toEqual({
+      at: "app/example/stock",
+    });
   });
 
   test("an empty Organization says so, and only who may gets the new application", () => {
@@ -343,11 +349,7 @@ describe("the Apps screen", () => {
         state: null,
       }),
     });
-    expect(groups.map((group) => group.page)).toEqual([
-      "/",
-      "/o/second",
-      "/o/personalspace",
-    ]);
+    expect(groups).toHaveLength(3);
     expect(names(groups[2])).toMatchObject({
       favorites: [],
       sections: [[null, ["deals"]]],

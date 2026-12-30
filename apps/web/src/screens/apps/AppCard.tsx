@@ -1,16 +1,14 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { NewModuleOffer } from "@lazurio/platform/launchpad/apps-view";
 import { useGT } from "gt-react";
 import { useLayoutEffect, useRef } from "react";
 import { Button } from "~/components/ui/button";
-import { composeAtom } from "~/host/host";
-import { PlaceLink } from "~/host/PlaceLink";
 import { Icon } from "~/icons/Icon";
 import { cn } from "~/lib/utils";
 import { AppMenu } from "./AppMenu";
+import { AppsLink } from "./AppsLink";
 import { setStar, starsPending } from "./appsAtoms";
 import type { AppCard, AppsGroup, AppsSources, Copy } from "./appsView";
-import { cardLook, focusRing } from "./look";
+import { appRow, cardLook, focusRing, stoneSize } from "./look";
 import { newAppAt, targetOf } from "./newAppPlace";
 
 /** An application's stone, or a folder where it has none. */
@@ -64,14 +62,16 @@ function useFocusKept(id: string) {
   return ref;
 }
 
-const stoneSize = "size-11 @min-[46rem]:size-13.5";
 const cardName =
-  "wrap-anywhere line-clamp-2 font-semibold text-base leading-5.5 @min-[46rem]:text-lg @min-[46rem]:leading-6";
+  "wrap-anywhere line-clamp-2 font-semibold text-base leading-5.5 panel:mt-0 panel:block panel:truncate panel:text-[14px] panel:font-[560] panel:leading-[19px] @min-[46rem]:text-lg @min-[46rem]:leading-6";
 const cardText =
-  "mt-1 line-clamp-3 text-[0.8125rem] text-muted-foreground leading-4.5 @min-[46rem]:text-sm @min-[46rem]:leading-5";
+  "mt-1 line-clamp-3 text-[0.8125rem] text-muted-foreground leading-4.5 panel:col-start-2 panel:mt-0 panel:block panel:truncate panel:text-[12.5px] panel:leading-[17px] @min-[46rem]:text-sm @min-[46rem]:leading-5";
 
-/** One application: the whole card opens it in a tab of its own. A stopped
- * one is started by the Environment as it opens. */
+const opener = "outline-none after:absolute after:inset-0 after:rounded-2xl";
+
+/** One application: the whole card opens it, in a tab of its own. A stopped
+ * one is started by the Environment as it opens, on a workstation on its
+ * page here. */
 export function AppCardItem({
   card,
   group,
@@ -91,24 +91,31 @@ export function AppCardItem({
     <li
       className={cn(
         cardLook,
+        appRow,
         "group shadow-xs/5 transition-colors has-[[data-app]:focus-visible]:ring-2 has-[[data-app]:focus-visible]:ring-ring hover:border-foreground/20 hover:bg-accent/40",
       )}
     >
       <Stone src={card.stone} className={stoneSize} />
       <h4 className={cn(cardName, "mt-3.5")} title={card.name}>
-        <a
-          data-app
-          href={card.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="outline-none after:absolute after:inset-0 after:rounded-2xl"
-        >
-          {card.name}
-          <span className="sr-only">{gt`(opens in a new tab)`}</span>
-        </a>
+        {"at" in card.opens ? (
+          <AppsLink data-app at={card.opens.at} className={opener}>
+            {card.name}
+          </AppsLink>
+        ) : (
+          <a
+            data-app
+            href={card.opens.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={opener}
+          >
+            {card.name}
+            <span className="sr-only">{gt`(opens in a new tab)`}</span>
+          </a>
+        )}
       </h4>
       <p className={cardText}>{card.description}</p>
-      <div className="absolute end-2 top-2 flex @min-[46rem]:end-3 @min-[46rem]:top-3">
+      <div className="absolute end-2 top-2 flex panel:relative panel:inset-auto panel:col-start-3 panel:row-span-2 panel:row-start-1 @min-[46rem]:end-3 @min-[46rem]:top-3">
         {star === null || own === null ? null : (
           <Button
             ref={starRef}
@@ -127,7 +134,7 @@ export function AppCardItem({
               "aria-disabled:transition-opacity aria-disabled:delay-300",
               card.favorite
                 ? "text-amber-600! dark:text-amber-400!"
-                : "pointer-fine:not-group-hover:not-group-focus-within:opacity-0",
+                : "pointer-fine:not-group-hover:not-group-focus-within:opacity-0 panel:opacity-100!",
             )}
           >
             <Icon name="star" fill={card.favorite ? "currentColor" : "none"} />
@@ -141,56 +148,25 @@ export function AppCardItem({
   );
 }
 
-/** Where a new application begins: here, where Chat takes the brief, else on
- * the Launchpad's page, whose dialog hands the person's words to an agent. */
-export function NewAppCard({
-  offer,
-  page,
-}: Readonly<{ offer: NewModuleOffer; page: string }>) {
+/** Where a new application begins. Who builds it is said there. */
+export function NewAppCard({ offer }: Readonly<{ offer: NewModuleOffer }>) {
   const gt = useGT();
-  const composes = useAtomValue(composeAtom);
-  const look = cn(
-    cardLook,
-    "items-center justify-center border-foreground/20 border-dashed bg-muted/40 text-center transition-colors hover:border-foreground/40 hover:bg-accent/40",
-    focusRing,
-  );
-  const inside = (
-    <>
-      <span
-        className={cn(
-          "grid shrink-0 place-items-center rounded-full border bg-background text-muted-foreground",
-          stoneSize,
-        )}
-      >
-        <Icon name="plus" size={22} />
-      </span>
-      <span className={cn(cardName, "mt-3.5")}>{gt`New app`}</span>
-      <span className={cardText}>
-        {offer.variant === "member"
-          ? gt`Describe it to an agent, who prepares a request for an Organization Admin.`
-          : gt`Describe it and an agent builds it with you.`}
-      </span>
-    </>
-  );
-  if (composes)
-    return (
-      <li>
-        <PlaceLink at={newAppAt(targetOf(offer))} page={page} className={look}>
-          {inside}
-        </PlaceLink>
-      </li>
-    );
   return (
     <li>
-      <a href={page} target="_blank" rel="noopener" className={look}>
-        {inside}
-        <Icon
-          name="external"
-          size={15}
-          className="absolute end-4 top-4 text-muted-foreground"
-        />
-        <span className="sr-only">{gt`(opens in a new tab)`}</span>
-      </a>
+      <AppsLink
+        at={newAppAt(targetOf(offer))}
+        className={cn(
+          cardLook,
+          appRow,
+          "items-center justify-center gap-3 border-foreground/20 border-dashed bg-muted/40 text-center font-medium text-[0.9375rem] text-muted-foreground leading-5 transition-colors hover:border-primary hover:text-primary panel:text-[14px]",
+          focusRing,
+        )}
+      >
+        <span className="grid size-11 shrink-0 place-items-center rounded-full border bg-card panel:row-span-2 panel:size-[34px]">
+          <Icon name="plus" size={22} />
+        </span>
+        <span className="panel:row-span-2">{gt`New app`}</span>
+      </AppsLink>
     </li>
   );
 }

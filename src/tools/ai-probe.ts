@@ -52,11 +52,10 @@ export const converse: Converse = (command, env, input, until, timeoutMs) =>
       resolve("failed");
       return;
     }
-    const group = process.platform !== "win32";
     const child = spawn(executable, args, {
       env: { ...env },
       stdio: ["pipe", "pipe", "ignore"],
-      detached: group,
+      detached: true,
       windowsHide: true,
     });
     const lines: string[] = [];
@@ -65,7 +64,7 @@ export const converse: Converse = (command, env, input, until, timeoutMs) =>
     let done = false;
     const stop = () => {
       try {
-        if (group && child.pid) process.kill(-child.pid, "SIGKILL");
+        if (child.pid) process.kill(-child.pid, "SIGKILL");
         else child.kill("SIGKILL");
       } catch {}
     };
@@ -131,8 +130,7 @@ function answerOf(line: string): unknown {
 }
 
 /** The tool's environment: PATH, home and XDG as Settings → Nástroje give
- * them, and the account's name, by which Claude Code finds its sign-in in
- * the macOS keychain (without it, it answers signed out). */
+ * them, with USER and LOGNAME from the OS account as in the login session. */
 function toolEnv(environment: ToolsEnvironment): Record<string, string> {
   const env: Record<string, string> = { HOME: environment.home ?? "" };
   try {
@@ -162,11 +160,7 @@ export async function askCodex(
   | "not-installed"
   | "no-answer"
 > {
-  const codex = await resolveOnPath(
-    "codex",
-    environment.path,
-    environment.platform,
-  );
+  const codex = await resolveOnPath("codex", environment.path);
   if (codex === undefined) return "not-installed";
   if (!environment.home) return "no-answer";
   const lines = await talk(
@@ -203,11 +197,7 @@ export async function readClaude(
   environment: ToolsEnvironment,
   timeoutMs: number,
 ): Promise<AiProviderReading> {
-  const claude = await resolveOnPath(
-    "claude",
-    environment.path,
-    environment.platform,
-  );
+  const claude = await resolveOnPath("claude", environment.path);
   if (claude === undefined)
     return { provider: "claude", state: "not-installed" };
   if (!environment.home) return { provider: "claude", state: "unknown" };

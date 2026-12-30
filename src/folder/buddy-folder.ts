@@ -1,11 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { constants } from "node:fs";
 import { lstat, mkdir, open, realpath, rename, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join } from "node:path";
 import { readPersona } from "../buddy/persona";
 import {
   type BuddyFolderPath,
-  type BuddyProfile,
   buddyFolderPaths,
   renderBuddyFolder,
 } from "./buddy-gen4";
@@ -21,6 +19,7 @@ import { checkoutDirectoryRefusal } from "./owned-directory";
 import { readFolderState } from "./read-state";
 import { instructionSource } from "./render";
 import type { FolderPreferences } from "./state";
+import { syncDirectory } from "./sync-directory";
 
 /** Buddy GEN4's folder cannot take his instructions, found before anything
  * changed: `buddy-folder-mismatch` (not exactly `Buddy` of the Folder's
@@ -69,8 +68,7 @@ export async function writeBuddyLocked(
   const { preferences } = await readFolderState(join(folder, ".lazurio"));
   const entry = preferences.machine?.entry;
   await removeBuddyLayerLocked(folder, assertHeld);
-  if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined)
-    return undefined;
+  if (entry?.buddyFolder === undefined) return undefined;
   // After the change everything about Buddy's folder is reported, never
   // thrown: the same check as before it (a CLAUDE.md that appeared since, a
   // caller outside a change such as the persona's), then the write.
@@ -82,7 +80,6 @@ export async function writeBuddyLocked(
       home,
       target,
       instructionSource(preferences),
-      entry.buddyProfile,
       assertHeld,
     );
     return undefined;
@@ -107,14 +104,12 @@ export async function buddyFolderBehind(
   preferences: FolderPreferences,
 ): Promise<boolean> {
   const entry = preferences.machine?.entry;
-  if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined)
-    return false;
+  if (entry?.buddyFolder === undefined) return false;
   try {
     const home = dirname(folder);
     const persona = await readPersona(home);
     const files = renderBuddyFolder(
       instructionSource(preferences),
-      entry.buddyProfile,
       persona.state === "valid" ? persona.persona : undefined,
     );
     for (const [path, content] of Object.entries(files) as [
@@ -146,8 +141,7 @@ export async function checkBuddyLocked(
   machine: MachineBinding | null | undefined,
 ): Promise<void> {
   const entry = machine?.entry;
-  if (entry?.buddyFolder === undefined || entry.buddyProfile === undefined)
-    return;
+  if (entry?.buddyFolder === undefined) return;
   const target = await buddyFolderTarget(dirname(folder), entry.buddyFolder);
   const uid = process.getuid?.();
   const stat = await lstat(target).catch((error: NodeJS.ErrnoException) => {
@@ -207,13 +201,12 @@ export async function buddyFolderTarget(
   return declared;
 }
 
-/** Buddy GEN4's folder of `home` written for `profile`, with the persona of
- * Nastavení → Buddy read from that home. */
+/** Buddy GEN4's folder of `home`, with the persona of Nastavení → Buddy read
+ * from that home. */
 export async function writeBuddyGen4Locked(
   home: string,
   target: string,
   source: unknown,
-  profile: BuddyProfile,
   assertHeld: () => Promise<void>,
 ): Promise<readonly BuddyFolderPath[]> {
   const persona = await readPersona(home);
@@ -221,7 +214,6 @@ export async function writeBuddyGen4Locked(
     target,
     renderBuddyFolder(
       source,
-      profile,
       persona.state === "valid" ? persona.persona : undefined,
     ),
     assertHeld,
@@ -331,17 +323,5 @@ async function refuseClaudeInstructions(buddyFolder: string) {
         "buddy-folder-claude-md",
         `Buddy folder has ${path}: Claude Code would load it instead of AGENTS.md; move it away, nothing was written`,
       );
-  }
-}
-
-async function syncDirectory(directory: string) {
-  const handle = await open(
-    directory,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
   }
 }

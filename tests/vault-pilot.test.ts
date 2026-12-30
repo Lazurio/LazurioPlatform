@@ -68,7 +68,6 @@ import {
 // the handover names its own vault the pilot's directory is left untouched
 // for the move of task 649. The pilot is seeded as F43 left it.
 
-const posix = process.platform !== "win32";
 const host = "vaultwarden.example.lazurio.io";
 const value = "fake-pilot-secret-value-5d1c";
 
@@ -208,231 +207,215 @@ async function snapshot(directory: string): Promise<Record<string, string>> {
   return files;
 }
 
-test.skipIf(!posix)(
-  "a 0197 pilot without a vault in its handover stays connected, read only: status, refresh and the shared session, and no setup the old way",
-  async () => {
-    const w = await world();
-    try {
-      await w.seed();
-      const facts = {
-        vault: vaultOrigin,
-        account: "vaultwarden@example.lazurio.io",
-        name: null,
-        team: false,
-        origin: "pilot-0197",
-      } as const;
-      const connected: VaultStatus = {
-        kind: "vault-status",
-        state: "connected",
-        ...facts,
-        organizationId,
-        collectionId,
-        organization: "Example Organization",
-        items: 2,
-      };
-      expect(await vaultStatus(w.host)).toEqual(connected);
-      expect(await vaultRefresh(w.host)).toEqual(connected);
-      expect(setUpAtStart(await vaultStatus(w.host))).toBe(false);
-      // Agents get the pilot's session and its recorded ids.
-      const env = await vaultEnv(w.host);
-      expect(env).toEqual({
-        kind: "vault-env",
-        env: {
-          BITWARDENCLI_APPDATA_DIR: w.paths.data,
-          BW_SESSION: (await readSession(w.paths)) ?? "?",
-          LAZURIO_VAULT_ORGANIZATION_ID: organizationId,
-          LAZURIO_VAULT_COLLECTION_ID: collectionId,
-        },
-      });
-      // A session ended by another unlock is replaced, as before.
-      await rm(join(w.paths.data, "fake", "session"));
-      expect(await vaultStatus(w.host)).toMatchObject({
-        state: "connected",
-        locked: true,
-      });
-      const again = await vaultEnv(w.host);
-      expect(again.kind).toBe("vault-env");
-      expect(again.kind === "vault-env" ? again.env.BW_SESSION : null).toBe(
-        await readSession(w.paths),
-      );
-      // No connection the old way: a setup only reads, and asks nothing.
-      const requests = w.vault.requests.length;
-      const downloads = w.release.requests.length;
-      expect(await vaultSetup(w.host)).toEqual(connected);
-      expect(w.vault.requests).toHaveLength(requests);
-      expect(w.release.requests).toHaveLength(downloads);
-      // The collection is no longer shared: revoked.
-      await w.vault.remove();
-      expect(await vaultRefresh(w.host)).toEqual({
-        kind: "vault-status",
-        state: "revoked",
-        ...facts,
-      });
-    } finally {
-      await w.close();
-    }
-  },
-  60_000,
-);
+test("a 0197 pilot without a vault in its handover stays connected, read only: status, refresh and the shared session, and no setup the old way", async () => {
+  const w = await world();
+  try {
+    await w.seed();
+    const facts = {
+      vault: vaultOrigin,
+      account: "vaultwarden@example.lazurio.io",
+      name: null,
+      team: false,
+      origin: "pilot-0197",
+    } as const;
+    const connected: VaultStatus = {
+      kind: "vault-status",
+      state: "connected",
+      ...facts,
+      organizationId,
+      collectionId,
+      organization: "Example Organization",
+      items: 2,
+    };
+    expect(await vaultStatus(w.host)).toEqual(connected);
+    expect(await vaultRefresh(w.host)).toEqual(connected);
+    expect(setUpAtStart(await vaultStatus(w.host))).toBe(false);
+    // Agents get the pilot's session and its recorded ids.
+    const env = await vaultEnv(w.host);
+    expect(env).toEqual({
+      kind: "vault-env",
+      env: {
+        BITWARDENCLI_APPDATA_DIR: w.paths.data,
+        BW_SESSION: (await readSession(w.paths)) ?? "?",
+        LAZURIO_VAULT_ORGANIZATION_ID: organizationId,
+        LAZURIO_VAULT_COLLECTION_ID: collectionId,
+      },
+    });
+    // A session ended by another unlock is replaced, as before.
+    await rm(join(w.paths.data, "fake", "session"));
+    expect(await vaultStatus(w.host)).toMatchObject({
+      state: "connected",
+      locked: true,
+    });
+    const again = await vaultEnv(w.host);
+    expect(again.kind).toBe("vault-env");
+    expect(again.kind === "vault-env" ? again.env.BW_SESSION : null).toBe(
+      await readSession(w.paths),
+    );
+    // No connection the old way: a setup only reads, and asks nothing.
+    const requests = w.vault.requests.length;
+    const downloads = w.release.requests.length;
+    expect(await vaultSetup(w.host)).toEqual(connected);
+    expect(w.vault.requests).toHaveLength(requests);
+    expect(w.release.requests).toHaveLength(downloads);
+    // The collection is no longer shared: revoked.
+    await w.vault.remove();
+    expect(await vaultRefresh(w.host)).toEqual({
+      kind: "vault-status",
+      state: "revoked",
+      ...facts,
+    });
+  } finally {
+    await w.close();
+  }
+}, 60_000);
 
-test.skipIf(!posix)(
-  "a pilot's runtime secrets come from its recorded collection under the 0197 rule",
-  async () => {
+test("a pilot's runtime secrets come from its recorded collection under the 0197 rule", async () => {
+  const w = await world("work");
+  try {
+    await w.seed();
+    await w.vault.items([
+      ...[
+        { name: "EXAMPLE_TOKEN", collectionIds: [collectionId] },
+        // The same name in another collection is not the pilot's.
+        { name: "OTHER_TOKEN", collectionIds: [otherCollectionId] },
+      ].map((item) => ({
+        object: "item",
+        id: randomUUID(),
+        type: 1,
+        name: item.name,
+        organizationId,
+        collectionIds: item.collectionIds,
+        login: { username: "example", password: value },
+      })),
+      // A Secure note is read only from an own vault (decision F54): the
+      // frozen pilot reads login passwords, as before.
+      {
+        object: "item",
+        id: randomUUID(),
+        type: 2,
+        name: "NOTE_TOKEN",
+        organizationId,
+        collectionIds: [collectionId],
+        secureNote: { type: 0 },
+        login: null,
+        fields: [{ name: "Token", value, type: 1 }],
+      },
+    ]);
+    const names = ["EXAMPLE_TOKEN", "OTHER_TOKEN", "NOTE_TOKEN"];
+    const result = await vaultSecrets(w.host, {
+      company: "Example",
+      personalspace: false,
+      names,
+    });
+    expect(result.kind).toBe("vault-secrets");
+    if (result.kind !== "vault-secrets") return;
+    expect(result.secrets.get("EXAMPLE_TOKEN")).toEqual({
+      kind: "value",
+      value,
+    });
+    expect(result.secrets.get("OTHER_TOKEN")).toEqual({
+      kind: "absent",
+      reason: "missing",
+    });
+    expect(result.secrets.get("NOTE_TOKEN")).toEqual({
+      kind: "absent",
+      reason: "empty",
+    });
+    // F46's rule of 0197: never a Personalspace module, never another
+    // Organization.
+    for (const [application, reason] of [
+      [{ company: "example", personalspace: true }, "personalspace"],
+      [{ company: "other", personalspace: false }, "other-organization"],
+    ] as const) {
+      expect(await vaultSecretsAdmission(w.host, application)).toBe(reason);
+      expect(await vaultSecrets(w.host, { ...application, names })).toEqual({
+        kind: "vault-secrets-refused",
+        reason,
+      });
+    }
+    expect(
+      await vaultSecretsAdmission(w.host, {
+        company: "example",
+        personalspace: false,
+      }),
+    ).toBeNull();
+    // The value is in the result only.
+    expect(await w.vault.calls()).not.toContain(value);
+    expect(JSON.stringify(w.journal)).not.toContain(value);
+  } finally {
+    await w.close();
+  }
+}, 60_000);
+
+test("an Environment never connected the 0197 way, or disconnected, has no vault yet: nothing is read or created", async () => {
+  for (const seeded of [false, true]) {
     const w = await world("work");
     try {
-      await w.seed();
-      await w.vault.items([
-        ...[
-          { name: "EXAMPLE_TOKEN", collectionIds: [collectionId] },
-          // The same name in another collection is not the pilot's.
-          { name: "OTHER_TOKEN", collectionIds: [otherCollectionId] },
-        ].map((item) => ({
-          object: "item",
-          id: randomUUID(),
-          type: 1,
-          name: item.name,
-          organizationId,
-          collectionIds: item.collectionIds,
-          login: { username: "example", password: value },
-        })),
-        // A Secure note is read only from an own vault (decision F54): the
-        // frozen pilot reads login passwords, as before.
-        {
-          object: "item",
-          id: randomUUID(),
-          type: 2,
-          name: "NOTE_TOKEN",
-          organizationId,
-          collectionIds: [collectionId],
-          secureNote: { type: 0 },
-          login: null,
-          fields: [{ name: "Token", value, type: 1 }],
-        },
+      if (seeded) await w.seed({ record: false });
+      const requests = w.vault.requests.length;
+      const noVault: VaultStatus = {
+        kind: "vault-status",
+        state: "unsupported",
+        reason: "no-vault",
+      };
+      expect([seeded, await vaultStatus(w.host)]).toEqual([seeded, noVault]);
+      expect([seeded, await vaultRefresh(w.host)]).toEqual([seeded, noVault]);
+      expect([seeded, await vaultSetup(w.host)]).toEqual([seeded, noVault]);
+      expect([seeded, await vaultEnv(w.host)]).toEqual([
+        seeded,
+        { kind: "vault-env-refused", reason: "no-vault" },
       ]);
-      const names = ["EXAMPLE_TOKEN", "OTHER_TOKEN", "NOTE_TOKEN"];
-      const result = await vaultSecrets(w.host, {
-        company: "Example",
-        personalspace: false,
-        names,
-      });
-      expect(result.kind).toBe("vault-secrets");
-      if (result.kind !== "vault-secrets") return;
-      expect(result.secrets.get("EXAMPLE_TOKEN")).toEqual({
-        kind: "value",
-        value,
-      });
-      expect(result.secrets.get("OTHER_TOKEN")).toEqual({
-        kind: "absent",
-        reason: "missing",
-      });
-      expect(result.secrets.get("NOTE_TOKEN")).toEqual({
-        kind: "absent",
-        reason: "empty",
-      });
-      // F46's rule of 0197: never a Personalspace module, never another
-      // Organization.
-      for (const [application, reason] of [
-        [{ company: "example", personalspace: true }, "personalspace"],
-        [{ company: "other", personalspace: false }, "other-organization"],
-      ] as const) {
-        expect(await vaultSecretsAdmission(w.host, application)).toBe(reason);
-        expect(await vaultSecrets(w.host, { ...application, names })).toEqual({
-          kind: "vault-secrets-refused",
-          reason,
-        });
-      }
+      const application = { company: "example", personalspace: false };
+      expect(await vaultSecretsAdmission(w.host, application)).toBe(
+        "no-vault-identity",
+      );
       expect(
-        await vaultSecretsAdmission(w.host, {
-          company: "example",
-          personalspace: false,
-        }),
-      ).toBeNull();
-      // The value is in the result only.
-      expect(await w.vault.calls()).not.toContain(value);
-      expect(JSON.stringify(w.journal)).not.toContain(value);
+        await vaultSecrets(w.host, { ...application, names: ["TOKEN"] }),
+      ).toEqual({
+        kind: "vault-secrets-refused",
+        reason: "no-vault-identity",
+      });
+      expect(w.vault.requests).toHaveLength(requests);
     } finally {
       await w.close();
     }
-  },
-  60_000,
-);
+  }
+}, 60_000);
 
-test.skipIf(!posix)(
-  "an Environment never connected the 0197 way, or disconnected, has no vault yet: nothing is read or created",
-  async () => {
-    for (const seeded of [false, true]) {
-      const w = await world("work");
-      try {
-        if (seeded) await w.seed({ record: false });
-        const requests = w.vault.requests.length;
-        const noVault: VaultStatus = {
-          kind: "vault-status",
-          state: "unsupported",
-          reason: "no-vault",
-        };
-        expect([seeded, await vaultStatus(w.host)]).toEqual([seeded, noVault]);
-        expect([seeded, await vaultRefresh(w.host)]).toEqual([seeded, noVault]);
-        expect([seeded, await vaultSetup(w.host)]).toEqual([seeded, noVault]);
-        expect([seeded, await vaultEnv(w.host)]).toEqual([
-          seeded,
-          { kind: "vault-env-refused", reason: "no-vault" },
-        ]);
-        const application = { company: "example", personalspace: false };
-        expect(await vaultSecretsAdmission(w.host, application)).toBe(
-          "no-vault-identity",
-        );
-        expect(
-          await vaultSecrets(w.host, { ...application, names: ["TOKEN"] }),
-        ).toEqual({
-          kind: "vault-secrets-refused",
-          reason: "no-vault-identity",
-        });
-        expect(w.vault.requests).toHaveLength(requests);
-      } finally {
-        await w.close();
-      }
-    }
-  },
-  60_000,
-);
-
-test.skipIf(!posix)(
-  "once the handover names the Environment's own vault, the new account sets it up in its own directory and the pilot's directory stays untouched",
-  async () => {
-    const w = await world();
-    try {
-      await w.seed();
-      const before = await snapshot(w.paths.directory);
-      expect(Object.keys(before).length).toBeGreaterThan(3);
-      // Machines writes `vault` for this Environment.
-      w.contextIs(ownContext(personalHandover));
-      expect(await vaultStatus(w.host)).toMatchObject({
-        state: "not-set-up",
-        origin: "own",
-        account: ownAccount,
-      });
-      w.vault.allow(ownAccount);
-      expect(await vaultSetup(w.host)).toMatchObject({
-        state: "connected",
-        origin: "own",
-      });
-      const own = vaultPaths(stateDirectory(w.home, host, ownAccount));
-      const env = await vaultEnv(w.host);
-      expect(
-        env.kind === "vault-env" ? env.env.BITWARDENCLI_APPDATA_DIR : null,
-      ).toBe(own.data);
-      // The agents' `bw` now defaults to the own account's data.
-      expect(
-        await readFile(join(w.home, ".local", "bin", "bw"), "utf8"),
-      ).toContain(`BITWARDENCLI_APPDATA_DIR='${own.data}'`);
-      // The pilot's directory is byte for byte what it was.
-      expect(await snapshot(w.paths.directory)).toEqual(before);
-    } finally {
-      await w.close();
-    }
-  },
-  60_000,
-);
+test("once the handover names the Environment's own vault, the new account sets it up in its own directory and the pilot's directory stays untouched", async () => {
+  const w = await world();
+  try {
+    await w.seed();
+    const before = await snapshot(w.paths.directory);
+    expect(Object.keys(before).length).toBeGreaterThan(3);
+    // Machines writes `vault` for this Environment.
+    w.contextIs(ownContext(personalHandover));
+    expect(await vaultStatus(w.host)).toMatchObject({
+      state: "not-set-up",
+      origin: "own",
+      account: ownAccount,
+    });
+    w.vault.allow(ownAccount);
+    expect(await vaultSetup(w.host)).toMatchObject({
+      state: "connected",
+      origin: "own",
+    });
+    const own = vaultPaths(stateDirectory(w.home, host, ownAccount));
+    const env = await vaultEnv(w.host);
+    expect(
+      env.kind === "vault-env" ? env.env.BITWARDENCLI_APPDATA_DIR : null,
+    ).toBe(own.data);
+    // The agents' `bw` now defaults to the own account's data.
+    expect(
+      await readFile(join(w.home, ".local", "bin", "bw"), "utf8"),
+    ).toContain(`BITWARDENCLI_APPDATA_DIR='${own.data}'`);
+    // The pilot's directory is byte for byte what it was.
+    expect(await snapshot(w.paths.directory)).toEqual(before);
+  } finally {
+    await w.close();
+  }
+}, 60_000);
 
 test("the pilot's account is derived as F43 derived it, and only from a handover that names no vault", () => {
   expect(pilotContext()).toMatchObject({
@@ -449,22 +432,17 @@ test("the pilot's account is derived as F43 derived it, and only from a handover
   });
 });
 
-test.skipIf(!posix)(
-  "the pilot's directory is keyed by its address, beside the own account's",
-  async () => {
-    const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-dir-")));
-    try {
-      const pilot = stateDirectory(parent, host, "example.lazurio.io");
-      const own = stateDirectory(parent, host, ownAccount);
-      await mkdir(pilot, { recursive: true });
-      await mkdir(own, { recursive: true });
-      expect(
-        (
-          await readdir(join(parent, ".local/state/lazurio/vault", host))
-        ).sort(),
-      ).toEqual(["example.lazurio.io", ownAccount].sort());
-    } finally {
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+test("the pilot's directory is keyed by its address, beside the own account's", async () => {
+  const parent = await realpath(await mkdtemp(join(tmpdir(), "vault-dir-")));
+  try {
+    const pilot = stateDirectory(parent, host, "example.lazurio.io");
+    const own = stateDirectory(parent, host, ownAccount);
+    await mkdir(pilot, { recursive: true });
+    await mkdir(own, { recursive: true });
+    expect(
+      (await readdir(join(parent, ".local/state/lazurio/vault", host))).sort(),
+    ).toEqual(["example.lazurio.io", ownAccount].sort());
+  } finally {
+    await rm(parent, { recursive: true, force: true });
+  }
+});

@@ -271,19 +271,14 @@ export const buddyGuide = (copy: Copy): PageGuideInput => ({
   ],
 });
 
-/** Settings → Obecné: the language, how agents explain and coordinate,
- * and the preview before a change. */
+/** Settings → Obecné: the language, how agents explain, and the
+ * preview before a change. */
 export const generalGuide = (copy: Copy): PageGuideInput => ({
   id: "settings-general",
   title: copy.settingsGeneral,
   steps: [
     { text: copy.guideGeneralLanguage, at: "general-language" },
     { text: copy.guideGeneralDetail, at: "general-detail" },
-    {
-      text: copy.guideGeneralCoordination,
-      sub: copy.guideGeneralCoordinationSub,
-      at: "general-coordination",
-    },
     { text: copy.guideGeneralApply, at: "general-apply" },
   ],
 });
@@ -515,7 +510,7 @@ export const drawnMarks = Object.freeze([
 /** What the page knows that a variant may be chosen by. */
 export type PageGuideFacts = Readonly<{
   /** The current Environment's kind in the shell's document; null while it
-   * is not known. An automated Environment is a work one. */
+   * is not known. The shell still groups Autonomous under Work. */
   kind: ShellEnvironmentKind | null;
   locale: "cs" | "en";
   /** Whether Composio is allowed here, as Integrace last read it; null

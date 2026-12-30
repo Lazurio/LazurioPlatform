@@ -101,7 +101,7 @@ if [ "$PHASE" = before-reboot ]; then
 
   step "1. install --service systemd-user: the downloaded executable installs ITSELF and the one Launchpad unit"
   start_fixture v1.0.0
-  "$BUNDLE/lazurio-1.0.0" folder-init --folder "$FOLDER" --access local --purpose human --locale en --detail concise --coordination direct >/dev/null || fail "folder-init"
+  "$BUNDLE/lazurio-1.0.0" folder-init --folder "$FOLDER" --access local --purpose human --locale en --detail concise >/dev/null || fail "folder-init"
   # Ubuntu's default umask: the layout must be owner-only regardless.
   (umask 002; "$BUNDLE/lazurio-1.0.0" install --service systemd-user --folder "$FOLDER" --json >"$OUT"; echo "exit=$?" >>"$OUT")
   sed 's/^/   > /' "$OUT"

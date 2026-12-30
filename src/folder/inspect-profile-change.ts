@@ -3,7 +3,6 @@ import { planProfileChange } from "./change-profile";
 import { inspectOutput } from "./inventory";
 import { withFolderOperationLock } from "./lock";
 import { inspectOwnedDirectory } from "./owned-directory";
-import { executionOs } from "./platform";
 import { readFolderState } from "./read-state";
 
 // One folder-relative state location for every caller. Existing directory custody
@@ -19,8 +18,6 @@ export async function inspectProfileChange(
   const stateDirectory = join(folder, ".lazurio");
   return withFolderOperationLock(stateDirectory, async (assertHeld) => {
     const state = await readFolderState(stateDirectory);
-    if (state.preferences.profile.os !== executionOs(process.platform))
-      throw new Error("Stored profile does not match execution Machine");
     const result = await planProfileChange(
       state.preferences,
       state.manifest,

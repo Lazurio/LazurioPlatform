@@ -19,6 +19,7 @@ import {
   environmentIdOf,
   isEnvironmentId,
   isShellSlug,
+  isShellVersion,
   parseShell,
   type Shell,
   type ShellEnvironmentKind,
@@ -89,10 +90,9 @@ export const presetKinds: Readonly<Record<PresetName, ShellEnvironmentKind>> = {
 /** The kind people are shown for this Environment: its preset's, except two
  * that take it from the binding. A public Environment is the Try overlay's
  * `shownKind`, a Team one, whatever preset its Folder recorded (decision
- * F55's addendum of 2026-10-20). The services Environment of a server,
- * Služby serveru (root decision 0209 point 3), has the Team preset because it
- * acts on GitHub as a Team Environment does, but to people it is a work
- * Environment. Root decision 0207: no fourth kind. */
+ * F55's addendum of 2026-10-20). Server services use the Team preset
+ * for GitHub. The shell still shows Work for this binding, though Server
+ * services belong to the server and have no Environment kind (0207, 0209). */
 export function environmentKind(
   preset: PresetName,
   machine: MachineBinding | null,
@@ -251,8 +251,8 @@ export function teamLabel(
 }
 
 /** The person a work Environment is assigned to, for its "who" line: only
- * an operator's. The services Environment of a server is a work one that
- * nobody is assigned to. */
+ * an operator's. The shell shows Server services as Work, but the
+ * binding names no assignee. */
 export function assigneeLogin(
   machine: MachineBinding | null,
   kind: ShellEnvironmentKind,
@@ -371,7 +371,10 @@ export function ownedOrganizationSlug(
  * addendum of 2026-11-09, `buddyOpen` in buddy-gate.ts): his bubble only
  * then, and never where the caller does not say so. `chatPanel` whether the
  * handover read just now permits Chat's own left panel (`permitsChatPanel`);
- * never where the caller does not say so. */
+ * never where the caller does not say so. `updateTo` the version Lazurio of
+ * this Environment can be updated to now (`UpdatePill.offered`); it joins
+ * only that panel, only as the document takes it, and never a public
+ * Environment, whose visitors do not own it. */
 export function shellDocument(
   input: Readonly<{
     preset: PresetName;
@@ -386,6 +389,7 @@ export function shellDocument(
     /** Buddy GEN4's sign as the Launchpad follows it (signal.ts). */
     buddySignal?: BuddySignal;
     chatPanel?: boolean;
+    updateTo?: string | null;
   }>,
 ): Shell {
   const { machine } = input;
@@ -488,6 +492,9 @@ export function shellDocument(
     ...(visitors ? { audience: "public" as const } : {}),
     // Chat's own left panel (F36's addendum of 2026-12-23), off unless said.
     ...(input.chatPanel === true ? { chatPanel: true as const } : {}),
+    ...(input.chatPanel === true && !visitors && isShellVersion(input.updateTo)
+      ? { updateTo: input.updateTo }
+      : {}),
     ...(input.theme === undefined ? {} : { theme: input.theme }),
     // Buddy's bubble on the person's own Osobní Prostředí, where the gateway
     // routes his frame (decision F60), only once he runs and the person has
