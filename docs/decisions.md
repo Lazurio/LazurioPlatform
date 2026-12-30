@@ -26404,3 +26404,59 @@ so this says little about the space to gain.
 | A full clone for each task | Independent of the primary checkout. Every task would hold the whole history; rejected |
 
 Verified by `tests/workshop.test.ts` and `tests/workshop-clean.test.ts` on real Git repositories and by `tests/t3-links-rpc.test.ts`.
+
+## F78 — What has to keep running: installed from a repository, listed by the service manager itself
+
+**Proposed 2026-12-29 by the implementing agent for root decision 0242** (its amendment of the
+same day: helper scripts). Scripts that run regularly had their only copy in somebody's Documents
+or in a worktree, and stopped with the first clean-up of that folder. The rules agents read do not
+name the command yet, and nothing is moved to it by this decision.
+
+1. **The original is a folder of a repository** in the Folder, with `lazurio.service.json`: its
+   name, one line of description, the program with its arguments and, for a regular run, a systemd
+   calendar expression. Without one the program keeps running. The file is taken whole or not at
+   all: a key this version does not know may be a condition it would not keep.
+2. **`lazurio service install <folder>`** installs what is published on the repository's default
+   branch, asked of GitHub at that moment. Local changes, another branch and a worktree are never a
+   source. The committed bytes are compared after they are written. A link, a submodule, over 500
+   files or over 50 MB is refused.
+3. **The copy is `<Folder>/services/<name>`**, read-only, so a program that keeps its data beside
+   itself fails on its first run instead of losing them later. Its data belong in the directory
+   named by `LAZURIO_SERVICE_DATA`, under `~/.local/state/lazurio/services`, which no command of
+   this group deletes.
+4. **The list is the units.** Each service is a systemd user unit `lazurio-service-<name>`, with a
+   timer when it has a schedule, and the unit records the Folder, checkout, folder, branch and
+   commit it came from. There is no second list that could disagree with what runs, and it outlives
+   the copies: `lazurio service restore` brings a deleted copy back at the commit it had. A unit
+   without Lazurio's first line is somebody else's.
+5. **Nothing updates on its own.** `install` again brings the newest published version and `list`
+   says when the checkout knows one. The person who installs a service decides what runs here; a
+   merge in a repository must not become a command in every Environment (the reason F73 keeps
+   commands out of the Organization's settings).
+6. **A copy changed by hand is never overwritten or deleted.** `install` and `restore` name it and
+   `remove` leaves it.
+7. **An installation is recorded before its first change** and the record goes only after systemd
+   runs the result. A run that stopped in between, or that systemd refused, is therefore known:
+   `list` says so, `install` and `restore` finish it, with a reload and a restart, even when the
+   source moved on in the meantime. The record also names the two temporary folders the
+   installation may use beside the copies. Only those are ever cleared.
+8. **It runs as the person**, with their rights, as an agent does in the Environment (0172). The
+   limits of a declaration protect the machine from a program that grew; they are not a sandbox.
+
+| Alternative | Trade-off / disposition |
+| --- | --- |
+| Plain systemd units written by each agent | What there was: nobody knows where the original is, and the unit points at a folder that somebody deletes |
+| `systemctl --user link` to the file in the checkout | Follows whatever branch and local change the checkout has; rejected |
+| The Chat's scheduled tasks | They start an agent and cost a turn; a script every minute is not one |
+| Declared in the Organization's settings and installed everywhere | Every write to the Organization's repository becomes a command in all its Environments; rejected as in F73 |
+| A registry file of installed services | A second authority beside systemd; rejected |
+
+**Verification.** `tests/service.test.ts` with real Git repositories and a stand-in for systemd:
+installed bytes and rights, nothing local installed, a newer version only when asked, restored
+after the whole folder was deleted, at the version it had, a hand-made change kept through
+install, restore and remove, data kept, a timer turned into a running program and back, somebody
+else's unit and folder left alone, an update stopped between the copy and the units and one refused
+by systemd at each step finished by the next command, other people's files with similar names kept,
+GitHub not answering. On a real systemd user manager (Linux x64, 2026-12-29): a timed, a running and a failing
+service installed, listed, their copies deleted and restored, and removed; `%` and `$` in arguments
+arrived as written. Not verified: a service in an installed release, and another architecture.

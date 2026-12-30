@@ -609,8 +609,10 @@ async function freeToDelete(
   paths: readonly [string, ...string[]],
   proc?: string,
 ): Promise<Walked | null> {
-  const [walked, { held }, mounts] = await Promise.all([
-    walk(paths[0]),
+  // One after the other: while it walks, this very process holds the folders,
+  // and would be taken for somebody who uses them.
+  const walked = await walk(paths[0]);
+  const [{ held }, mounts] = await Promise.all([
     heldPaths(proc),
     mountPoints(proc),
   ]);

@@ -131,6 +131,7 @@ import {
   skillsHelp,
 } from "./organizations/skills-cli";
 import { recoverHelp, recoverySource, runRecoverCommand } from "./recover/cli";
+import { runServiceCommand, serviceHelp } from "./service/cli";
 import { runThemeCommand, themeHelp } from "./theme/cli";
 import { runToolsCommand, ToolsUsageError, toolsHelp } from "./tools/cli";
 import { openedView } from "./tools/sign-in-page";
@@ -516,6 +517,15 @@ async function runOtherCommand(args: string[]): Promise<number> {
         cwd: process.cwd(),
       }),
     );
+  // Scripts and programs that have to keep running here (decision 0242),
+  // installed from a repository.
+  if (args[0] === "service")
+    return emit(
+      await runServiceCommand(args.slice(1), {
+        ...processContext(),
+        cwd: process.cwd(),
+      }),
+    );
   // The person's own instructions for agents (root decision 0233): the
   // answer on stdout, a wrong invocation with the help on stderr. Without
   // --folder it speaks about the Environment's own Folder, found as
@@ -838,6 +848,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(appsHelp);
     console.log(filesHelp);
     console.log(workshopHelp);
+    console.log(serviceHelp);
     console.log(folderInstructionsHelp);
     console.log(integrationsHelp);
     console.log(vaultHelp);
