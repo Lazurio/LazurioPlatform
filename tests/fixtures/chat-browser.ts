@@ -15,7 +15,7 @@ import { toolsEnvironmentOf } from "../../src/tools/overview";
 import type { VaultHost } from "../../src/vault/flow";
 import { accountDocument } from "./account-document";
 import { writeOrganization } from "./catalog-folder";
-import { chromeDevToolsSocket } from "./chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./chrome-devtools";
 import { fakeAiClis } from "./fake-ai-clis";
 import { fakeLoginTools } from "./fake-login-tools";
 import {
@@ -37,20 +37,7 @@ import { freePort } from "./ports";
 // `<lazurio-screen>`, and stand-ins for the services a person signs in at,
 // all HTTPS behind one local gateway, in one real browser with its tabs.
 
-export const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+export const chrome = testChrome();
 /** Whether these tests can run here: a Chrome and `openssl`. */
 export const chatBrowserRuns = chrome !== null && Bun.which("openssl") !== null;
 

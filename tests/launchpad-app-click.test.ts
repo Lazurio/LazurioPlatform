@@ -9,7 +9,7 @@ import { presetProfile } from "../src/folder/presets";
 import { bootElementId } from "../src/launchpad/boot";
 import type { AuthFetcher } from "../src/launchpad/hosted-trust";
 import { startLaunchpad } from "../src/launchpad/server";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 import { binding, handoverEntry } from "./fixtures/machine-bindings";
 import organization from "./fixtures/machine-context.json";
 import { freePort } from "./fixtures/ports";
@@ -26,20 +26,7 @@ import { freePort } from "./fixtures/ports";
 // as tests/public-vault.test.ts does; skipped where no Chrome is installed.
 // `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 const uid = process.getuid?.() ?? -1;
 
 const host = "workspace.example.lazurio.io";

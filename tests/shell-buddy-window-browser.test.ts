@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
 import { accountDocument } from "./fixtures/account-document";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // F60's addendum of 2026-12-27 in a real browser: a host page reads and sets
 // `open` of the real `<lazurio-buddy>` of the built shell and hears
@@ -15,20 +15,7 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // that keeps its text. Skipped where no Chrome is installed;
 // `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 const skipped = chrome === null || process.getuid?.() === 0;
 
 const buddyOrigin = "https://buddy.ada.lazurio.io";

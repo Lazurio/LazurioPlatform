@@ -15,7 +15,7 @@ import {
   type ViewService,
 } from "../src/browser/people/service";
 import { words } from "../src/browser/people/words";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 import { freePort } from "./fixtures/ports";
 
 // The view's own page while the running Lazurio Chat (Beta) controls the tab
@@ -25,20 +25,7 @@ import { freePort } from "./fixtures/ports";
 // input again (tests/environment-browser-view.test.ts). Skipped where no
 // Chrome is installed; `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 
 const id = (n: number) => n.toString(16).toUpperCase().padStart(32, "0");
 const page = id(1);

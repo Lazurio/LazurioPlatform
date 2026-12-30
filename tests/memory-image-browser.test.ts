@@ -3,7 +3,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // The picture of the memory map as a real browser makes and saves it (plan
 // LZD-0090, task 896; tests/fixtures/memory-panel-page.ts). The proof that it
@@ -11,20 +11,7 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // addresses and texts differ give the same file, byte for byte.
 // Skipped where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 
 // A new page over the panel; then what a test does in it, step by step.
 let visit: () => Promise<void>;

@@ -2,6 +2,24 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { browserSocketUrl } from "../../src/browser/people/cdp";
 
+/** Honour an explicit path verbatim. Each suite decides what else it needs. */
+export function testChrome(
+  named = process.env.LAZURIO_TEST_CHROME ?? "",
+  which = Bun.which,
+): string | null {
+  if (named !== "") return named;
+  for (const name of [
+    "google-chrome",
+    "google-chrome-stable",
+    "chromium",
+    "chromium-browser",
+  ]) {
+    const found = which(name);
+    if (found !== null) return found;
+  }
+  return null;
+}
+
 /**
  * The DevTools socket of a Chrome a test started with
  * `--remote-debugging-port=0 --user-data-dir=<profile>`, once Chrome answers
