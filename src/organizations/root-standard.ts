@@ -1,9 +1,11 @@
 import { join } from "node:path";
 import { type SkillFault, skillFaults, skillsMax } from "../folder/read-skills";
 import { CheckoutRefused } from "../providers/checkout-custody";
+import { githubRemoteCoordinate } from "../providers/git-checkout";
 import { readCheckoutFileBytes } from "../providers/owned-json";
 import { inspectCanonicalInventory } from "./canonical-inventory";
 import { parseCanonicalOrganization } from "./canonical-manifest";
+import { defaultTeam } from "./catalog";
 import { organizationSettings } from "./organization-settings";
 import {
   organizationDocumentFiles,
@@ -66,6 +68,10 @@ const error = (
   path,
   ...(pointer === undefined ? {} : { pointer }),
   message,
+});
+const warning = (...finding: Parameters<typeof error>): RootFinding => ({
+  ...error(...finding),
+  severity: "warning",
 });
 const reasonOf = (cause: unknown) =>
   cause instanceof Error ? cause.message : String(cause);
@@ -164,7 +170,7 @@ function manifestFindings(
   // Whatever keeps the root from running is an error, also what no finding
   // above names.
   if (
-    findings.length === 0 &&
+    findings.every((finding) => finding.severity === "warning") &&
     (resolved.state !== "current" ||
       !isExecutableOrganizationState(resolved.state))
   )
@@ -213,7 +219,8 @@ function inventoryIssue(issue: string): RootFinding | null {
 }
 
 /** What the inventory reader reports: each one leaves a declared repository
- * out of the Organization without a word elsewhere. */
+ * out of the Organization without a word elsewhere. Then what is unfinished
+ * in the slots it takes. */
 function slotFindings(
   canonical: unknown,
   modules: unknown,
@@ -235,7 +242,7 @@ function slotFindings(
     residue.some(
       (finding) => finding.pointer === `/module_slots/${index}/path`,
     );
-  return observed.inventory.issues.flatMap(({ code, indices }) => {
+  const left = observed.inventory.issues.flatMap(({ code, indices }) => {
     // The GEN3 path is the finding; that it is no GEN4 path says the same.
     if (
       (code === "guest-path-invalid" || code === "unsupported-path") &&
@@ -252,6 +259,66 @@ function slotFindings(
         `/module_slots/${last}`,
       ),
     ];
+  });
+  const reported = new Set(
+    observed.inventory.issues.flatMap(({ indices }) => indices),
+  );
+  return [
+    ...left,
+    ...unfinishedSlotFindings(
+      observed.canonical.teams,
+      observed.modules.module_slots,
+      reported,
+    ),
+  ];
+}
+
+/** A slot switched on before its repository or Team was filled in
+ * (LazurioPlatform#1896). Only warnings: every reader takes such a slot, and
+ * `module create` founds a repository into an active slot that has none. */
+function unfinishedSlotFindings(
+  teams: unknown,
+  slots: unknown,
+  reported: ReadonlySet<number>,
+): RootFinding[] {
+  // A manifest without `teams` has the default Team alone (decision 0041).
+  const declared = Array.isArray(teams)
+    ? teams.map((team) => at(team, "slug"))
+    : [defaultTeam];
+  return (Array.isArray(slots) ? slots : []).flatMap((slot: unknown, index) => {
+    if (reported.has(index)) return [];
+    const findings: RootFinding[] = [];
+    const status = at(slot, "status");
+    // The remote as the content installation reads it.
+    const remote =
+      at(slot, "git", "url") ?? at(slot, "repo") ?? at(slot, "repository");
+    if (
+      (status === undefined || status === "active") &&
+      (typeof remote !== "string" ||
+        githubRemoteCoordinate(remote.trim()) === null)
+    )
+      findings.push(
+        warning(
+          "slot_repository_missing",
+          inventory,
+          "The slot is active but names no GitHub repository. Fill in git.url, or keep status planned_slot until the repository exists.",
+          `/module_slots/${index}`,
+        ),
+      );
+    const named = at(slot, "teams");
+    if (Array.isArray(named))
+      named.forEach((team: unknown, place) => {
+        if (!declared.includes(team))
+          findings.push(
+            warning(
+              "slot_team_unknown",
+              inventory,
+              `The Organization manifest declares no Team ${JSON.stringify(team)}. Use a slug from its teams, or declare the Team there.`,
+              `/module_slots/${index}/teams/${place}`,
+            ),
+          );
+      });
+    return findings;
   });
 }
 

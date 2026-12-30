@@ -67,7 +67,8 @@ export const checkHelp = `organization check [<Organization directory>] [--write
   current one. Exit status: 0 runs, 1 does not run, 2 usage.
   A GEN4 root (its root_repository.locator ends in _GEN4) and a template are
   checked against the Organization Root Standard instead, read-only and
-  without --write: both manifests, GEN3 residue, CLAUDE.md, the skills and
+  without --write: both manifests, active slots without a repository, slots of
+  an undeclared Team, GEN3 residue, CLAUDE.md, the skills and
   the size of AGENTS.md, and in GitHub Actions the repository's identity.
   Each finding has a severity, code, path, JSON Pointer where it has one and
   a reason (findings in --json). A valid template passes and never runs. Exit
@@ -335,6 +336,11 @@ function standardText(
     state === null
       ? `${directory}: no Organization documents could be read here.`
       : `${directory}: ${state}${executable ? " (runs)" : state === "current" ? " (a template, never runs)" : " (does not run)"}`,
+    ...(state === "current" && !executable
+      ? [
+          "  Checked as a template (kind: template), which Lazurio never runs. The root of an Organization needs kind: organization.",
+        ]
+      : []),
     ...findings.map(
       ({ severity, code, path, pointer, message }) =>
         `  ${severity} ${code} ${path}${pointer === undefined ? "" : `#${pointer}`}: ${message}`,
