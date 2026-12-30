@@ -173,7 +173,7 @@ export async function planOrganizationModule(
     throw new ModuleCreateRefusal(
       "team-environment",
       "A Team Environment does not create modules: it acts under its Team's identity, which founds no repository of the Organization.",
-      "Stop and prepare an Admin request. Verify the Admin appointment and GitHub ownership before proceeding outside a Team Environment.",
+      "Stop and prepare a request with the skill admin-request: an active Organization Owner creates the module from their own Environment.",
     );
 
   // 2. The Organization: one of this Folder's, resolving cleanly.
@@ -251,7 +251,7 @@ export async function planOrganizationModule(
     throw new ModuleCreateRefusal(
       "organization-owner-required",
       `${viewer.viewer.login}, as whom gh is signed in here, is no active Owner of ${github}: the command requires GitHub ownership.`,
-      `Stop and prepare an Admin request for ${github}. GitHub ownership does not prove an Admin appointment.`,
+      `Stop and prepare a request with the skill admin-request: any active Owner of ${github} can create the module, and lazurio organization role ${github} lists them.`,
     );
 
   // 4. The layout: the task worktree and the documents the slot goes into.

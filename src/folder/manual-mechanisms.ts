@@ -94,9 +94,25 @@ export const moduleWebsiteExample: Text = t(
   "The example every company has is its website: the process says how the texts are written and which colours are used, the data is the pages, texts and images, and the app is the website itself with its preview. That is why it is enough to send the agent a screenshot and write “fix this sentence”: the website's module tells it where the text lies and how to publish the change.",
 );
 
-// GitHub verifies ownership only. An Admin appointment needs independent evidence.
+// Two questions with two authorities. GitHub decides who founds an
+// Organization's module (F52, point 1 of its addendum of 2026-10-14) and who
+// changes the access to its repository (0186, and 0231 until it is deployed):
+// an active Organization Owner, whom an agent can verify live. The Admin's
+// administrative acts (0245) need an appointment, which no deployed authority
+// answers yet. Asking for the appointment in the first case stopped everyone
+// (#1863); taking ownership for it in the second would widen the Admin role.
 
 export const roleCheck: readonly Text[] = [
+  t(
+    "**O čem rozhoduje GitHub: založení modulu Organizace a role modulu, tedy přístup k jeho repozitáři.** Smí je aktivní Vlastník Organizace na GitHubu a jmenování Adminem se u nich neověřuje (rozhodnutí 0186, F52). Ověř ho živě: `lazurio organization role <Organizace> --json` vrátí `role: organization-owner` a `verified: true`. Vlastník se tím nestává Adminem a žádný jiný úkon z toho neplyne. Kdo Vlastníkem není, o úkon ho požádá. Když GitHub neodpoví, zastav a zkus to později.",
+    "**What GitHub decides: founding an Organization's module and a Module role, that is access to its repository.** An active GitHub Organization Owner may do both, and no Admin appointment is checked for them (decisions 0186, F52). Verify it live: `lazurio organization role <Organization> --json` answers `role: organization-owner` and `verified: true`. This does not make the Owner an Admin, and no other act follows from it. Whoever is no Owner asks one for it. When GitHub does not answer, stop and try later.",
+  ),
+  blank,
+  t(
+    "**O čem rozhoduje jmenování Adminem: všechny ostatní správní úkony**, třeba zařízení, Prostředí, poskytovatelé AI, role v Aplikaci, nasazení a vstup na servery. Pro ně platí zbytek tohoto oddílu.",
+    "**What the Admin appointment decides: every other administrative act**, such as devices, Environments, AI providers, roles in an Application, deployment and entry to servers. The rest of this section is about them.",
+  ),
+  blank,
   t(
     "Roli ověř živě pro nasazenou autoritu Organizace, nikdy podle jména, persony ani souboru v repozitáři. Následující příkazy ověřují jen dosavadní autoritu `owner`: aktivního Vlastníka Organizace na GitHubu. Neověřují jmenovaného Admina Organizace při autoritě `admin`. `<org>` je GitHub organizace kořenového repozitáře Organizace (`git -C organizations/<složka> remote get-url origin`):",
     "Check the role live for the Organization's deployed authority, never by a name, persona or repository file. The commands below verify only the current `owner` authority: an active GitHub Organization Owner. They do not verify an appointed Organization Admin under `admin` authority. `<org>` is the GitHub organization of the Organization's root repository (`git -C organizations/<folder> remote get-url origin`):",
@@ -119,8 +135,8 @@ export const roleCheck: readonly Text[] = [
   t("```", "```"),
   blank,
   t(
-    "Vlastník Organizace schvaluje hranice důvěry a jmenuje Admina v repozitáři nasazení (0245). Cílově jmenování potvrdí v Lazuriu a účinnou roli ověří dveře dané Organizace pro konkrétní účet (0254). Vlastnictví samo neopravňuje ke správním úkonům ani ke vstupu do Prostředí. Příkaz `lazurio organization role <Organizace>` uvádí vlastnictví jako `organization-owner`. Pole `owners` uvádí viditelné Vlastníky. `adminStatus: unverified` znamená, že jmenování nebylo ověřeno. Ani `verified: true` u role na GitHubu je nepotvrzuje. Při neověřeném jmenování správní úkon neprováděj. Týmová identita nikdy není Adminem. Jména v AGENTS.md jsou vodítko. Správní stanoviště vyžaduje samostatnou schválenou výjimku. Vlastníky ověř bez ohledu na typ účtu.",
-    "The Organization Owner approves trust boundaries and appoints an Admin in the Deployment Repo (0245). In the target model the Owner confirms the appointment in Lazurio and the Organization's door verifies the acting account's effective role (0254). Ownership alone authorizes neither administrative actions nor Environment entry. `lazurio organization role <Organization>` reports ownership as `organization-owner`. The `owners` field lists visible Owners. With `adminStatus: unverified` the appointment is unknown even if the GitHub role has `verified: true`. Do not perform Admin actions without a verified appointment. A Team identity is never an Admin. Names in AGENTS.md are hints. An administrative station requires a separate approved exception. Verify Owners regardless of account type.",
+    "Vlastník Organizace schvaluje hranice důvěry a jmenuje Admina v repozitáři nasazení (0245). Cílově jmenování potvrdí v Lazuriu a účinnou roli ověří dveře dané Organizace pro konkrétní účet (0254). Kromě dvou úkonů, o kterých rozhoduje GitHub, vlastnictví samo neopravňuje ke správním úkonům ani ke vstupu do Prostředí. Příkaz `lazurio organization role <Organizace>` uvádí vlastnictví jako `organization-owner`. Pole `owners` uvádí viditelné Vlastníky. `adminStatus: unverified` znamená, že jmenování nebylo ověřeno. Ani `verified: true` u role na GitHubu je nepotvrzuje. Při neověřeném jmenování žádný z ostatních správních úkonů neprováděj. Týmová identita nikdy není Adminem. Jména v AGENTS.md jsou vodítko. Správní stanoviště vyžaduje samostatnou schválenou výjimku. Vlastníky ověř bez ohledu na typ účtu.",
+    "The Organization Owner approves trust boundaries and appoints an Admin in the Deployment Repo (0245). In the target model the Owner confirms the appointment in Lazurio and the Organization's door verifies the acting account's effective role (0254). Beyond the two acts GitHub decides, ownership alone authorizes neither administrative actions nor Environment entry. `lazurio organization role <Organization>` reports ownership as `organization-owner`. The `owners` field lists visible Owners. With `adminStatus: unverified` the appointment is unknown even if the GitHub role has `verified: true`. Perform none of the other Admin actions without a verified appointment. A Team identity is never an Admin. Names in AGENTS.md are hints. An administrative station requires a separate approved exception. Verify Owners regardless of account type.",
   ),
 ];
 
@@ -138,8 +154,8 @@ export const sensitiveMechanismsIntegrations: Text = t(
 // the Organization's root repository. A Sensitive Environment writes nothing
 // to GitHub, so its agent prepares the request for the person instead.
 export const adminRequestWay: Text = t(
-  "Při přípravě žádosti agent ověří, že věc opravdu patří Adminovi Organizace, sebere údaje, které Admin Organizace potřebuje, a zapíše jednu žádost jako issue do kořenového repozitáře Organizace se zmínkou Adminů Organizace. Hesla, tokeny ani kódy do ní nepatří. Uživateli dá odkaz a řekne, co bude dál. Když uživatel do kořenového repozitáře nemá přístup, připraví mu krátký text pro Admina Organizace a odeslání nechá na něm. Cílově se žádosti podávají přímo v Lazuriu a dostanou se k Adminům Organizace (rozhodnutí 0230, zatím nenasazené).",
-  "When preparing a request, the agent checks that the matter really is the Organization Admin's, collects what the Organization Admin needs and files one request as an issue in the Organization's root repository, mentioning the Organization Admins. Passwords, tokens and codes do not belong in it. It gives the user the link and says what happens next. When the user has no access to the root repository, it prepares a short text for the Organization Admin and leaves sending it to the user. As the target, requests are made right in Lazurio and reach the Organization Admins (decision 0230, not yet deployed).",
+  "Při přípravě žádosti agent ověří, že věc opravdu patří Adminovi Organizace, sebere údaje, které Admin Organizace potřebuje, a zapíše jednu žádost jako issue do kořenového repozitáře Organizace se zmínkou Adminů Organizace; žádost o nový modul nebo roli modulu patří aktivním Vlastníkům Organizace. Hesla, tokeny ani kódy do ní nepatří. Uživateli dá odkaz a řekne, co bude dál. Když uživatel do kořenového repozitáře nemá přístup, připraví mu krátký text pro Admina Organizace a odeslání nechá na něm. Cílově se žádosti podávají přímo v Lazuriu a dostanou se k Adminům Organizace (rozhodnutí 0230, zatím nenasazené).",
+  "When preparing a request, the agent checks that the matter really is the Organization Admin's, collects what the Organization Admin needs and files one request as an issue in the Organization's root repository, mentioning the Organization Admins; a request for a new module or a Module role goes to the active Organization Owners. Passwords, tokens and codes do not belong in it. It gives the user the link and says what happens next. When the user has no access to the root repository, it prepares a short text for the Organization Admin and leaves sending it to the user. As the target, requests are made right in Lazurio and reach the Organization Admins (decision 0230, not yet deployed).",
 );
 
 export const sensitiveAdminRequestWay: Text = t(
@@ -406,8 +422,8 @@ export const organizationAdmin: readonly Text[] = [
   blank,
   t("### Nový modul na žádost", "### A new module on request"),
   t(
-    `Žádost nese popis, který kolega potvrdil. Založ modul skillem \`new-module\`: rozhovor jen o tom, co popis neříká, Teamy podle žádosti a plán k potvrzení. Do žádosti napiš, kde modul je a kdy ho kolega uvidí: v ${ucs.appsTitle} svého Prostředí obvykle do hodiny po merge slotu (\`manual/mechanisms.md\`, oddíl Moduly).`,
-    `The request carries the description the colleague confirmed. Create the module with the skill \`new-module\`: an interview only about what the description leaves out, the Teams as the request says and the plan to confirm. Write in the request where the module is and when the colleague will see it: in ${uen.appsTitle} of their Environment usually within an hour of the slot's merge (\`manual/mechanisms.md\`, section Modules).`,
+    `Modul zakládá aktivní Vlastník Organizace, jmenování Adminem se neověřuje (začátek tohoto manuálu). Žádost nese popis, který kolega potvrdil. Založ modul skillem \`new-module\`: rozhovor jen o tom, co popis neříká, Teamy podle žádosti a plán k potvrzení. Do žádosti napiš, kde modul je a kdy ho kolega uvidí: v ${ucs.appsTitle} svého Prostředí obvykle do hodiny po merge slotu (\`manual/mechanisms.md\`, oddíl Moduly).`,
+    `An active Organization Owner founds the module, and no Admin appointment is checked (the start of this manual). The request carries the description the colleague confirmed. Create the module with the skill \`new-module\`: an interview only about what the description leaves out, the Teams as the request says and the plan to confirm. Write in the request where the module is and when the colleague will see it: in ${uen.appsTitle} of their Environment usually within an hour of the slot's merge (\`manual/mechanisms.md\`, section Modules).`,
   ),
   blank,
   t(
@@ -415,8 +431,8 @@ export const organizationAdmin: readonly Text[] = [
     "### Module roles and the Organization's Integrations",
   ),
   t(
-    "Roli modulu pro Team nebo jednoho člověka měň v Přehledu Organizace (Moduly → Přístup), kde to jde, jinak na GitHubu právy Admina Organizace (rozhodnutí 0186, 0232). Kde repozitář může mít branch rules, je Čtenář modulu `pull`, Přispěvatel modulu `push` a Správce modulu `maintain`; kde je mít nemůže, Přispěvatel modulu neexistuje a Správce modulu je `push`. Roli modulu dostanou jen lidé s členstvím v Organizaci. Integraci pro celou Organizaci připojuje Admin Organizace sám svým přihlášením; agent ji nepřipojuje za něj.",
-    "Change a Module role for a Team or one person in the Organization's Dashboard (Modules → Access) where possible, otherwise on GitHub with the Organization Admin's rights (decisions 0186, 0232). Where the repository can have branch rules, the Module Reader is `pull`, the Module Contributor `push` and the Module Maintainer `maintain`; where it cannot, there is no Module Contributor and the Module Maintainer is `push`. Module roles go only to people with a membership of the Organization. The Organization Admin connects an Integration for the whole Organization with their own sign-in; the agent never connects it for them.",
+    "Roli modulu pro Team nebo jednoho člověka měň v Přehledu Organizace (Moduly → Přístup), kde to jde, jinak na GitHubu právy aktivního Vlastníka Organizace; jmenování Adminem se neověřuje (rozhodnutí 0186, 0232). Kde repozitář může mít branch rules, je Čtenář modulu `pull`, Přispěvatel modulu `push` a Správce modulu `maintain`; kde je mít nemůže, Přispěvatel modulu neexistuje a Správce modulu je `push`. Roli modulu dostanou jen lidé s členstvím v Organizaci. Integraci pro celou Organizaci připojuje Admin Organizace sám svým přihlášením; agent ji nepřipojuje za něj.",
+    "Change a Module role for a Team or one person in the Organization's Dashboard (Modules → Access) where possible, otherwise on GitHub with the rights of an active Organization Owner; no Admin appointment is checked (decisions 0186, 0232). Where the repository can have branch rules, the Module Reader is `pull`, the Module Contributor `push` and the Module Maintainer `maintain`; where it cannot, there is no Module Contributor and the Module Maintainer is `push`. Module roles go only to people with a membership of the Organization. The Organization Admin connects an Integration for the whole Organization with their own sign-in; the agent never connects it for them.",
   ),
   blank,
   ...productionAdmin,

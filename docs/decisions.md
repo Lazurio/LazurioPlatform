@@ -18489,6 +18489,15 @@ stack templates here are the only ones that change.
    Environment never (`team-environment`): it acts under its Team's brokered identity.
    A member whom the Organization lets create repositories is not admitted; widening
    it changes the tile and the command together.
+   *Clarified 2026-12-30 by an Organization Owner
+   ([decision](https://github.com/Lazurio/LazurioPlatform/issues/1863#issuecomment-8237517062)):*
+   an Organization Owner whom GitHub confirms live may found a module and change access
+   to modules without a check of the Organization Admin appointment, and nothing else is
+   allowed by this. The generated instructions follow it, because GitHub decides both
+   until 0231 and 0254 are deployed (root 0186). Ownership still authorizes none of the
+   Admin's administrative acts (root 0245), and no deployed authority answers who is an
+   appointed Admin, so `organization role` keeps `adminStatus: "unverified"`. A member
+   founding a module (0254, point 10) is separate work.
 2. **The command.** `lazurio module create <Organization>/<slug> --stack <stack> --teams
    <team,team> [--name] [--port] (--dry-run | --confirm <plan>) [--folder] [--json]`.
    `<Organization>` selects as the Launchpad does (`selectCatalogOrganization`: the
