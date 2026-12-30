@@ -480,12 +480,12 @@ test("an Organization Owner founds a module and changes a Module role without an
         ]);
       for (const phrase of cs
         ? [
-            "Pro každý jiný správní úkon platí: jen s ověřeným jmenováním",
+            "Každý jiný správní úkon jmenování vyžaduje. Jen s ověřeným jmenováním",
             "příjemce je ověřený polem `owners`",
             "Nepřiřazuj ji automaticky Vlastníkům",
           ]
         : [
-            "For every other administrative act: only a verified Admin appointment",
+            "Every other administrative act requires the appointment. Only a verified Admin appointment",
             "the recipient is verified by the field `owners`",
             "Never default to GitHub Owners",
           ])
