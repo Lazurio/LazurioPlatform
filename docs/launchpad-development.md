@@ -2182,7 +2182,9 @@ hint after admission, never an access decision.
 
 **Timing.** Healthy now: 204 at once. Otherwise the start runs, and `ensure` waits for
 the app to report healthy at most 20 s, reading the status every 250 ms (the resident's
-`openHealthyWaitMs` and `openHealthyPollMs`, `R:lazurio/runtime/runtime-lib.mjs:44-45`);
+`openHealthyWaitMs` and `openHealthyPollMs`, `R:lazurio/runtime/runtime-lib.mjs:44-45`),
+and once in between, 50 ms after the look the start ends with, because a built app often
+listens right after it;
 still not healthy, it answers 503 and the start goes on. Requests that arrive while a
 start of the same app is under way (the page's assets, the reloads of the "starting"
 page) join that start instead of queueing more: a slow declared check runs once and its

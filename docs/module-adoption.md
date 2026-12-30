@@ -693,6 +693,9 @@ the flag ([evidence, round 3](evidence/app-services-linux-arm64-2026-09-19.md)).
   (`/proc/<pid>/cgroup` against the manager's `ControlGroup`), observed before and after
   the probe under the same `InvocationID`. A foreign process answering on the port is
   `ownership-unconfirmed`, exactly as a foreign process group is for a session.
+  The address answered with a healthy status comes from that same observation, not from
+  a second one: it stands once and for a second, and authority, the declaration and the
+  invocation are confirmed again after it.
 - The start-time declaration digest travels in the unit description, so a restarted
   Launchpad still refuses `open` with `declaration-changed` when the files on disk are
   no longer what the running invocation was started from.

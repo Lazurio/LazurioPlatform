@@ -483,6 +483,11 @@ export const ensureWaitMsDefault = 20_000;
  * `openHealthyPollMs`, `R:lazurio/runtime/runtime-lib.mjs:45`). */
 export const ensurePollMsDefault = 250;
 
+/** One more look this soon after the look a start ends with: a built app
+ * listens within milliseconds of its start, often just after that look. The
+ * regular looks keep their times. */
+const ensureEarlyLookMs = 50;
+
 /** How long the Launchpad's module routes wait for a start or a preparation
  * before they answer that it is still running: below the routes' 660-second
  * idle timeout, so the answer always arrives (decision F34). The bound covers
@@ -1892,8 +1897,10 @@ export function createModuleOperations(input: {
     lifecycle: Lifecycle,
     target: Target,
     selection: Selection,
+    // The healthy status being answered: its address comes from the same look.
+    seen: object,
   ): Promise<Pick<ModuleAnswer, "runtime" | "runtimeReason">> {
-    const observed = await lifecycle.entrypoint(selection);
+    const observed = await lifecycle.entrypoint(selection, seen);
     if (observed.kind !== "local-entrypoint")
       return { runtime: null, runtimeReason: observed.kind };
     // Hosted: never the loopback address.
@@ -1976,7 +1983,7 @@ export function createModuleOperations(input: {
       healthy,
       service,
       ...(healthy
-        ? await link(lifecycle, target, selection)
+        ? await link(lifecycle, target, selection, status)
         : { runtime: null }),
     });
   }
@@ -2675,14 +2682,21 @@ export function createModuleOperations(input: {
         ...started,
         operation: "ensure" as const,
       });
+      const waitFrom = Date.now();
+      let pauseMs = Math.min(ensureEarlyLookMs, pollMs);
+      let early = pauseMs < pollMs;
       while (
         latest.kind === "module" &&
         !latest.healthy &&
         !closing &&
-        Date.now() + pollMs <= deadline
+        Date.now() + pauseMs <= deadline
       ) {
-        await Bun.sleep(pollMs);
+        await Bun.sleep(pauseMs);
         latest = await read(started.outcome);
+        pauseMs = early
+          ? Math.max(0, pollMs - (Date.now() - waitFrom))
+          : pollMs;
+        early = false;
       }
       return latest;
     },

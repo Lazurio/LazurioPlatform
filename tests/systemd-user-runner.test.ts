@@ -136,6 +136,7 @@ function launchpad(
   org: Organization,
   options: {
     bindings?: () => Binding[];
+    authorized?: (operation: string) => boolean;
     preflight?: () => void;
     launch?: Partial<{
       executable: string;
@@ -171,8 +172,11 @@ function launchpad(
   };
   const lifecycle = createApplicationLifecycle({
     runner,
-    authorize: async (value) => {
-      if (JSON.stringify(value) !== JSON.stringify(selection))
+    authorize: async (value, operation) => {
+      if (
+        JSON.stringify(value) !== JSON.stringify(selection) ||
+        options.authorized?.(operation) === false
+      )
         throw new Error("denied");
       return { moduleDirectory: org.moduleDirectory };
     },
@@ -1202,5 +1206,108 @@ test("application output goes to the journal and is read back as a bounded tail 
   manager.behaviour.unavailable = true;
   expect(await readApplicationJournal(manager.run, unit, 10)).toEqual({
     kind: "unavailable",
+  });
+});
+
+test("the address of a healthy status needs no second look at the listener, and every final check still refuses it", async () => {
+  const org = await organization("one-look");
+  const manager = createFakeServiceManager();
+  let looks = 0;
+  let opens = true;
+  let pid: number | null = null;
+  const { lifecycle } = launchpad(manager, org, {
+    authorized: (operation) => operation !== "open" || opens,
+    bindings: () => {
+      looks++;
+      const { port } = org;
+      return pid === null
+        ? []
+        : [{ pid, group: pid, uid: 1000, fd: 7, host: "127.0.0.1", port }];
+    },
+  });
+  expect(await lifecycle.start(selection)).toEqual({ kind: "started" });
+  pid = 4242;
+  const link = {
+    kind: "local-entrypoint" as const,
+    url: `http://127.0.0.1:${org.port}/` as const,
+  };
+  const healthy = async () => {
+    const status = await lifecycle.status(selection);
+    expect(status).toMatchObject({ observedHealthy: true });
+    looks = 0;
+    return status;
+  };
+  // Before and after the health probe, as every look; then none for the
+  // address of the same answer.
+  let status = await healthy();
+  expect(await lifecycle.entrypoint(selection, status)).toEqual(link);
+  expect(looks).toBe(0);
+  // It stands for one address only, and nothing a caller composed counts.
+  for (const seen of [status, { ...(await healthy()) }, {}]) {
+    looks = 0;
+    expect(await lifecycle.entrypoint(selection, seen)).toEqual(link);
+    expect(looks).toBe(2);
+  }
+  // Another program that took the port since: a used look, or one that is
+  // too old, is not trusted.
+  status = await healthy();
+  await Bun.sleep(1_050);
+  pid = 777;
+  expect(await lifecycle.entrypoint(selection, status)).toEqual({
+    kind: "not-ready",
+  });
+  expect(looks).toBe(1);
+  // A status that was not healthy carries nothing.
+  const foreign = await lifecycle.status(selection);
+  expect(foreign).toMatchObject({ observedHealthy: false });
+  expect(await lifecycle.entrypoint(selection, foreign)).toEqual({
+    kind: "not-ready",
+  });
+  pid = 4242;
+  // The final checks: authority, the selection, the invocation, its state.
+  status = await healthy();
+  opens = false;
+  expect(await lifecycle.entrypoint(selection, status)).toEqual({
+    kind: "denied",
+  });
+  opens = true;
+  status = await healthy();
+  expect(
+    await lifecycle.entrypoint({ ...selection, module: "other" }, status),
+  ).toEqual({ kind: "denied" });
+  const unit = manager.units.get(applicationUnitName(org.directory, selection));
+  if (!unit) throw new Error("Expected unit");
+  for (const change of [
+    { invocationId: "f".repeat(32) },
+    { active: "deactivating", sub: "stop-sigterm" },
+    { active: "failed", sub: "failed", result: "signal" },
+  ]) {
+    const before = { ...unit };
+    status = await healthy();
+    Object.assign(unit, change);
+    expect(await lifecycle.entrypoint(selection, status)).toEqual({
+      kind: "not-ready",
+    });
+    Object.assign(unit, before);
+  }
+  status = await healthy();
+  manager.behaviour.unavailable = true;
+  expect(await lifecycle.entrypoint(selection, status)).toEqual({
+    kind: "not-ready",
+  });
+  manager.behaviour.unavailable = false;
+  // The declaration as it is now, and the owner's own shutdown.
+  status = await healthy();
+  org.pkg.scripts.dev = "changed";
+  await org.savePackage();
+  expect(await lifecycle.entrypoint(selection, status)).toEqual({
+    kind: "declaration-changed",
+  });
+  org.pkg.scripts.dev = "fixture";
+  await org.savePackage();
+  status = await healthy();
+  await lifecycle.close();
+  expect(await lifecycle.entrypoint(selection, status)).toEqual({
+    kind: "closing",
   });
 });

@@ -18,6 +18,11 @@ import {
   RequiredSlotRefused,
 } from "./sibling-origins";
 
+/** How long a healthy status stands for the address answered with it. What a
+ * caller reads in between (a checkout's commit, its builds) takes a few
+ * milliseconds; when it takes longer, the listeners are looked at again. */
+const lookStandsMs = 1_000;
+
 type Selection = Readonly<{ company: string; module: string; package: string }>;
 type Operation =
   | "start"
@@ -180,6 +185,19 @@ export function createApplicationLifecycle(adapters: {
   const preparations = new Set<
     Awaited<ReturnType<NonNullable<typeof adapters.preflightPreparation>>>
   >();
+  // What a healthy status was observed on, for the one `entrypoint` that may
+  // answer from it. Keyed by the answer itself, so only this owner's own
+  // observation counts, never one a caller composed; gone with the answer.
+  const healthyLooks = new WeakMap<
+    object,
+    Readonly<{
+      at: number;
+      value: Selection;
+      directory: string;
+      run: Running;
+      plan: Plan;
+    }>
+  >();
   const applicationDirectory = (value: Selection, directory: string) =>
     dirname(join(directory, value.package));
   function exclusive<T>(operation: () => Promise<T>): Promise<T> {
@@ -230,6 +248,7 @@ export function createApplicationLifecycle(adapters: {
     Awaited<ReturnType<ApplicationRunner["inspect"]>>,
     { kind: "running" | "ended" }
   >;
+  type Running = Extract<Held, { kind: "running" }>;
   const ownership = () => ({
     runner: runner.kind,
     // The interface may tell people that this application keeps running when
@@ -278,7 +297,7 @@ export function createApplicationLifecycle(adapters: {
         });
         listeners.push(Object.freeze({ id: listener.id, observation }));
       }
-    return Object.freeze({
+    const observation = Object.freeze({
       kind: "status" as const,
       ...ownership(),
       state: state.phase,
@@ -292,6 +311,59 @@ export function createApplicationLifecycle(adapters: {
         state.phase === "running" &&
         listeners.every((item) => item.observation.kind === "observed-healthy"),
       listeners: Object.freeze(listeners),
+    });
+    if (observation.observedHealthy && plan)
+      healthyLooks.set(
+        observation,
+        Object.freeze({
+          at: performance.now(),
+          value,
+          directory,
+          run: state,
+          plan,
+        }),
+      );
+    return observation;
+  }
+  // The browser address of a run observed healthy just now, once authority,
+  // declaration and invocation are confirmed unchanged after that look.
+  async function confirmedEntrypoint(
+    value: Selection,
+    directory: string,
+    run: Running,
+    plan: Plan,
+  ) {
+    const listener = plan.listeners.find((item) => item.role === "entrypoint");
+    if (!listener || !["http", "https"].includes(listener.protocol))
+      return Object.freeze({ kind: "no-browser-entrypoint" as const });
+    if ((await authorized(value, "open")) !== directory)
+      return Object.freeze({ kind: "denied" as const });
+    try {
+      if (JSON.stringify(await read(value, directory)) !== JSON.stringify(plan))
+        return Object.freeze({ kind: "declaration-changed" as const });
+    } catch {
+      return Object.freeze({ kind: "declaration-changed" as const });
+    }
+    // The same invocation must still be running after the observation.
+    const latest = await runner.inspect(value);
+    if (
+      closing ||
+      latest.kind !== "running" ||
+      latest.phase !== "running" ||
+      latest.cwd !== run.cwd ||
+      latest.declarationDigest !== run.declarationDigest ||
+      latest.service?.invocationId !== run.service?.invocationId
+    )
+      return Object.freeze({ kind: "not-ready" as const });
+    const host = listener.host.includes(":")
+      ? `[${listener.host}]`
+      : listener.host;
+    // Execution-Machine loopback only, never production_url or the health path.
+    // The interface owns browser opening / a qualified remote route. This is a
+    // fresh observation, not proof that a browser opened or a function worked.
+    return Object.freeze({
+      kind: "local-entrypoint" as const,
+      url: `${listener.protocol}://${host}:${listener.port}/`,
     });
   }
   // The start-time step (decisions F25, F34) inside a start or a build's
@@ -663,9 +735,24 @@ export function createApplicationLifecycle(adapters: {
         "start",
       );
     },
-    async entrypoint(input: unknown) {
+    /** The browser address of a running app. With `seen`, the healthy
+     * `status` this owner answered a moment ago, it does not look at the
+     * listeners again: it answers from that look, once, for the same app and
+     * within `lookStandsMs`, after the same final checks. With any other
+     * `seen` it looks for itself. */
+    async entrypoint(input: unknown, seen?: object) {
       const value = selection(input);
       if (closing) return Object.freeze({ kind: "closing" as const });
+      const look = seen === undefined ? undefined : healthyLooks.get(seen);
+      if (seen !== undefined) healthyLooks.delete(seen);
+      if (
+        look !== undefined &&
+        performance.now() - look.at < lookStandsMs &&
+        look.value.company === value.company &&
+        look.value.module === value.module &&
+        look.value.package === value.package
+      )
+        return confirmedEntrypoint(value, look.directory, look.run, look.plan);
       const directory = await authorized(value, "open");
       if (!directory) return Object.freeze({ kind: "denied" as const });
       const run = await runner.inspect(value);
@@ -698,37 +785,7 @@ export function createApplicationLifecycle(adapters: {
               ? ("declaration-changed" as const)
               : ("not-ready" as const),
         });
-      if ((await authorized(value, "open")) !== directory)
-        return Object.freeze({ kind: "denied" as const });
-      try {
-        if (
-          JSON.stringify(await read(value, directory)) !== JSON.stringify(plan)
-        )
-          return Object.freeze({ kind: "declaration-changed" as const });
-      } catch {
-        return Object.freeze({ kind: "declaration-changed" as const });
-      }
-      // The same invocation must still be running after the observation.
-      const latest = await runner.inspect(value);
-      if (
-        closing ||
-        latest.kind !== "running" ||
-        latest.phase !== "running" ||
-        latest.cwd !== run.cwd ||
-        latest.declarationDigest !== run.declarationDigest ||
-        latest.service?.invocationId !== run.service?.invocationId
-      )
-        return Object.freeze({ kind: "not-ready" as const });
-      const host = listener.host.includes(":")
-        ? `[${listener.host}]`
-        : listener.host;
-      // Execution-Machine loopback only, never production_url or the health path.
-      // The interface owns browser opening / a qualified remote route. This is a
-      // fresh observation, not proof that a browser opened or a function worked.
-      return Object.freeze({
-        kind: "local-entrypoint" as const,
-        url: `${listener.protocol}://${host}:${listener.port}/`,
-      });
+      return confirmedEntrypoint(value, directory, run, plan);
     },
     async status(input: unknown) {
       const value = selection(input);

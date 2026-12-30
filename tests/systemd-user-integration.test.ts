@@ -224,7 +224,8 @@ managerTest(
         observedHealthy: true,
         service: { invocationId: invocation },
       });
-      expect(await second.entrypoint(selection)).toEqual({
+      // Reuse the real manager's freshly observed health for Open.
+      expect(await second.entrypoint(selection, rediscovered)).toEqual({
         kind: "local-entrypoint",
         url: `http://127.0.0.1:${port}/`,
       });
