@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { TeamPermission, WriteAnswer } from "../../src/content/github";
 import {
   builtInMarketplace,
@@ -8,7 +8,16 @@ import {
 } from "../../src/launchpad/marketplace";
 import type { FoundingApplyHost } from "../../src/organizations/founding-apply";
 import { rootTemplate } from "../../src/organizations/founding-plan";
-import { contentHost, stubGitHub, type World } from "./content-world";
+import {
+  contentHost,
+  remoteRepository,
+  stubGitHub,
+  type World,
+} from "./content-world";
+import {
+  mkdirOwnedFixture as mkdir,
+  writeOwnedFixture as writeFile,
+} from "./owned-files";
 import { runChild } from "./run-child";
 
 // What a founding reads and writes, without a network: the published root
@@ -89,6 +98,7 @@ const offer = (
   module: string,
   generation: string,
   stack: string,
+  commit = commitOf(module),
 ): MarketplaceOffer => {
   const [base] = builtInMarketplace.offers as [MarketplaceOffer];
   const release = {
@@ -97,7 +107,7 @@ const offer = (
     tag: "v1.2.3",
     generation,
     stack,
-    commit: commitOf(module),
+    commit,
   };
   return {
     ...base,
@@ -175,6 +185,80 @@ export function templates(files = template()): Answers {
   };
 }
 
+/** The offered app templates as real repositories, their release one commit
+ * behind `main`, and the registry and GET answers that name it. */
+export async function appTemplates(world: World) {
+  const offers = [];
+  for (const [module, generation, stack] of [
+    ["knowledgebase", "app/v2", "astro-starlight"],
+    ["mission-control", "app/v3", "vite-react"],
+    ["design-system", "app/v1", "astro"],
+  ] as const) {
+    const bare = await remoteRepository(
+      world,
+      `ExampleTemplates/${module}`,
+      async (directory) => {
+        const files: Record<string, string> = {
+          "AGENTS.md": "Fill in REPLACE-WITH-ORG-NAME when adopting.\n",
+          "lazurio.module.json": `${JSON.stringify(
+            {
+              schema_version: "lazurio.module.v1",
+              id: module,
+              company: "REPLACE-WITH-ORG-NAME",
+              tcp_port_policy: { mode: "single" },
+              port_leases: [{ id: "main", host: "127.0.0.1", port: 24_901 }],
+              apps: [`${generation}/package.json`],
+              default_app: `${generation}/package.json`,
+            },
+            null,
+            2,
+          )}\n`,
+          [`${generation}/package.json`]: `{ "lazurio": { "runtime": { "id": "replace-with-org-slug-${module}-${generation.slice(4)}", "company": "REPLACE-WITH-ORG-NAME", "module": "${module}" } } }\n`,
+          ...(module === "mission-control"
+            ? {
+                "templates/data-repo/repository-db.yaml":
+                  "data_repo:\n  remote: git@github.com:REPLACE_WITH_ORGANIZATION/mission-control-data.git\n  branch: v3\n",
+                "templates/data-repo/data/plans/.gitkeep": "",
+              }
+            : {}),
+        };
+        for (const [path, text] of Object.entries(files)) {
+          await mkdir(dirname(join(directory, path)), { recursive: true });
+          await writeFile(join(directory, path), text);
+        }
+      },
+    );
+    const git = (...args: string[]) =>
+      runChild(["git", "--git-dir", bare, ...args], {
+        env: {
+          PATH: Bun.env.PATH ?? "/usr/bin:/bin",
+          GIT_AUTHOR_NAME: "T",
+          GIT_AUTHOR_EMAIL: "t@example.invalid",
+          GIT_COMMITTER_NAME: "T",
+          GIT_COMMITTER_EMAIL: "t@example.invalid",
+        },
+      });
+    const commit = (await git("rev-parse", "main")).stdout.trim();
+    const later = await git(
+      ...["commit-tree", "-p", commit, "-m", "After the release"],
+      `${commit}^{tree}`,
+    );
+    await git("update-ref", "refs/heads/main", later.stdout.trim());
+    offers.push(offer(module, generation, stack, commit));
+  }
+  const catalog: MarketplaceCatalog = { ...registry(), offers };
+  const table: Answers = {
+    ...templates(),
+    ...Object.assign(
+      {},
+      ...offers.map(({ repository, release: { tag, commit } }) =>
+        release(`repos/${repository}`, tag, commit),
+      ),
+    ),
+  };
+  return { catalog, table };
+}
+
 /** What GitHub does with one write instead of doing it: refuses it, does it
  * and loses the answer, or does it while the founding's process dies. */
 export type Mishap = "refused" | "answer-lost" | "killed";
@@ -204,6 +288,7 @@ type FakeRepository = {
  * `stubGitHub`, which `module create` is tested with; git runs for real. */
 export function foundingGitHub(
   world: World,
+  apps: Awaited<ReturnType<typeof appTemplates>>,
   login: string,
   plan: "free" | "team" = "free",
 ) {
@@ -211,7 +296,7 @@ export function foundingGitHub(
   const { github: stub } = stubGitHub(world, {
     viewer: { kind: "signed-in", viewer: ada },
   });
-  const table = templates();
+  const { table, catalog } = apps;
   const teams = new Map<string, FakeTeam>();
   const repositories = new Map<string, FakeRepository>();
   const state = {
@@ -233,13 +318,24 @@ export function foundingGitHub(
       ["git", "--git-dir", join(world.remotes, login, `${name}.git`), ...args],
       { env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin" } },
     );
-  const repositoryOf = (name: string) => {
+  const branchesOf = async (name: string) =>
+    (
+      await git(name, "for-each-ref", "--format=%(refname:short)", "refs/heads")
+    ).stdout
+      .split("\n")
+      .filter((line) => line !== "");
+  const repositoryOf = async (name: string) => {
     const {
       workflow: _,
       rulesets: __,
       ...entry
     } = repositories.get(name) as FakeRepository;
-    return { ...entry, full_name: `${login}/${name}`, default_branch: "main" };
+    return {
+      ...entry,
+      full_name: `${login}/${name}`,
+      // The first branch pushed becomes the default one.
+      default_branch: (await branchesOf(name))[0] ?? "main",
+    };
   };
 
   const repositoryRead = async (
@@ -255,27 +351,39 @@ export function foundingGitHub(
     if (path.startsWith("/rulesets/"))
       return entry.rulesets.find((rules) => path.endsWith(`/${rules.id}`));
     if (path === "/branches")
-      return (
-        await git(
-          name,
-          "for-each-ref",
-          "--format=%(refname:short)",
-          "refs/heads",
-        )
-      ).stdout
-        .split("\n")
-        .filter((line) => line !== "")
-        .map((branch) => ({ name: branch }));
-    if (path === "/git/ref/heads/main") {
-      const { stdout } = await git(name, "rev-parse", "main");
-      return { object: { type: "commit", sha: stdout.trim() } };
+      return (await branchesOf(name)).map((branch) => ({ name: branch }));
+    const [, head] = /^\/git\/ref\/heads\/(.+)$/.exec(path) ?? [];
+    if (head !== undefined) {
+      const sha = (await git(name, "rev-parse", head)).stdout.trim();
+      return { object: { type: "commit", sha } };
     }
-    const [, page] =
-      /^\/commits\?sha=main&per_page=30&page=(\d+)$/.exec(path) ?? [];
+    const [, blob] = /^\/git\/blobs\/(.+)$/.exec(path) ?? [];
+    if (blob !== undefined) {
+      const { stdout } = await git(name, "cat-file", "blob", blob);
+      return {
+        encoding: "base64",
+        content: Buffer.from(stdout).toString("base64"),
+      };
+    }
+    const [, from] = /^\/compare\/([0-9a-f]+)\.\.\.main\?/.exec(path) ?? [];
+    if (from !== undefined) {
+      const known = await git(name, "cat-file", "-e", from);
+      if (known.exitCode !== 0) return undefined;
+      const above = await git(
+        name,
+        "merge-base",
+        "--is-ancestor",
+        from,
+        "main",
+      );
+      return { status: above.exitCode === 0 ? "ahead" : "diverged" };
+    }
+    const [, branch, page] =
+      /^\/commits\?sha=([^&]+)&per_page=30&page=(\d+)$/.exec(path) ?? [];
     if (page !== undefined) {
       const log = await git(
         name,
-        ...["log", "main", "--format=%H %T %P", "--max-count=30"],
+        ...["log", String(branch), "--format=%H %T %P", "--max-count=30"],
         `--skip=${(Number(page) - 1) * 30}`,
       );
       return log.stdout
@@ -304,8 +412,10 @@ export function foundingGitHub(
           }),
       };
     }
-    if (path.startsWith("/contents/")) {
-      const file = await git(name, "show", `main:${path.slice(10)}`);
+    const [, content, ref] =
+      /^\/contents\/([^?]+)(?:\?ref=(.+))?$/.exec(path) ?? [];
+    if (content !== undefined) {
+      const file = await git(name, "show", `${ref ?? "main"}:${content}`);
       return file.exitCode === 0
         ? { content: Buffer.from(file.stdout).toString("base64") }
         : undefined;
@@ -325,7 +435,7 @@ export function foundingGitHub(
         default_repository_permission: state.basePermission,
       };
     if (path === `orgs/${login}/repos?per_page=20&type=all`)
-      return [...repositories.keys()].map(repositoryOf);
+      return Promise.all([...repositories.keys()].map(repositoryOf));
     if (path === `orgs/${login}/teams?per_page=30`)
       return [...teams].map(([slug, { description }]) => ({
         slug,
@@ -410,13 +520,13 @@ export function foundingGitHub(
   const host: FoundingApplyHost = {
     lockDirectory: world.lockDirectory,
     sleep: async () => {},
-    offers: async () => registry(),
+    offers: async () => catalog,
     git: {
       ...real.git,
-      push: (directory, remote) =>
+      push: (directory, remote, branch) =>
         asked(
           `push ${remote.url}`,
-          () => real.git.push(directory, remote),
+          () => real.git.push(directory, remote, branch),
           () => ({ ok: false, detail: "git push failed: rejected" }),
         ),
     },

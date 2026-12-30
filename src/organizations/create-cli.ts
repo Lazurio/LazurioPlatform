@@ -10,8 +10,10 @@ import { type CliContext, installBase, operatorFolder } from "../update/cli";
 import { shown } from "./cli";
 import {
   applyOrganizationFounding,
+  checkOrganizationFounding,
   type FoundingApplied,
   type FoundingApplyHost,
+  type FoundingChecked,
 } from "./founding-apply";
 import {
   type FoundingAnswer,
@@ -21,6 +23,7 @@ import {
 } from "./founding-plan";
 
 export const createHelp = `organization create <GitHub login> --name <name> (--plan | --apply --confirm <digest>) [--team <name>] [--ports <first port>] [--template-version <version>] [--folder <absolute Folder>] [--json]
+organization create <GitHub login> --check [--json]
   Founds a new Organization on GitHub (LZD-0045 Z1,
   docs/organization-founding.md). --plan shows what would be created and
   creates nothing: the root <login>/<login>_GEN4 file by file, the standard
@@ -38,8 +41,11 @@ export const createHelp = `organization create <GitHub login> --name <name> (--p
   (decision 0254). What GitHub does not say or this account may not see is
   reported as unknown, never as absent. The same input and state give the same
   digest.
-  Exit status: 0 planned or founded, 1 unknown or stopped on the way, 2
-  refused with nothing written, or usage.`;
+  --check compares a founded Organization with what a founding makes now, by
+  the reads that end a founding, for the choices its root declares. It reads
+  only and repairs nothing.
+  Exit status: 0 planned, founded or nothing differs, 1 unknown, stopped on
+  the way or something differs, 2 refused with nothing written, or usage.`;
 
 export class CreateUsageError extends Error {}
 
@@ -67,8 +73,14 @@ function parse(args: string[]) {
     !githubLoginPattern.test(login)
   )
     throw usage("Name the Organization by its GitHub login.");
+  const { json, check, ...choices } = values;
+  if (check === true) {
+    if (Object.keys(choices).length > 0)
+      throw usage("--check takes its choices from the Organization's root.");
+    return { check: login, json: json === true };
+  }
   if ((values.plan === true) === (values.apply === true))
-    throw usage("Choose --plan or --apply.");
+    throw usage("Choose --plan, --apply or --check.");
   if ((values.apply === true) !== (values.confirm !== undefined))
     throw usage(
       "--apply takes --confirm with the digest of the plan a person read and confirmed.",
@@ -121,6 +133,7 @@ const parseCreate = (args: string[]) =>
     options: {
       plan: { type: "boolean" },
       apply: { type: "boolean" },
+      check: { type: "boolean" },
       confirm: { type: "string" },
       name: { type: "string" },
       team: { type: "string" },
@@ -208,12 +221,31 @@ export function renderFounding(answer: FoundingAnswer): string {
     .join("\n");
 }
 
+const part = (title: string, entries: readonly string[]) =>
+  entries.length === 0
+    ? []
+    : ["", title, ...entries.map((entry) => `  ${entry}`)];
+
+export function renderChecked(answer: FoundingChecked): string {
+  return [
+    {
+      same: "Nothing differs from what a founding makes.",
+      differs:
+        "Something differs from what a founding makes. Nothing was changed.",
+      unknown:
+        "Not everything could be read, so whether it differs is not known.",
+    }[answer.status],
+    ...part("Differs:", answer.differs),
+    ...part("Not known:", answer.unknown),
+    ...part("This Organization goes without:", answer.without),
+    ...part("The same:", answer.same),
+  ]
+    .map((line) => shown(line))
+    .join("\n");
+}
+
 export function renderApplied(answer: FoundingApplied): string {
   const { stopped } = answer;
-  const part = (title: string, entries: readonly string[]) =>
-    entries.length === 0
-      ? []
-      : ["", title, ...entries.map((entry) => `  ${entry}`)];
   return [
     stopped === undefined
       ? "Founded. Everything was read back from GitHub."
@@ -250,45 +282,53 @@ export async function runOrganizationCreateCommand(
   // Test seam: gh and the Marketplace registry of this process.
   host: FoundingApplyHost = processHost(context),
 ): Promise<Readonly<{ code: number; text: string }>> {
-  const { request, confirm, folder: given, json } = parse(args);
-  let result: FoundingAnswer | FoundingApplied | Stopped;
-  try {
-    const folder = given ?? (await operatorFolder(context));
-    if (folder === undefined)
-      throw new FoundingStop(
-        "unknown",
-        "folder-unknown",
-        "No Folder is known, so neither are the ports its Organizations use: name it with --folder <absolute Folder>.",
-      );
-    result =
-      confirm === undefined
+  const parsed = parse(args);
+  const answer = async (): Promise<
+    FoundingAnswer | FoundingApplied | FoundingChecked | Stopped
+  > => {
+    try {
+      if (parsed.check !== undefined)
+        return await checkOrganizationFounding(parsed.check, host);
+      const { request, confirm, folder: given } = parsed;
+      const folder = given ?? (await operatorFolder(context));
+      if (folder === undefined)
+        throw new FoundingStop(
+          "unknown",
+          "folder-unknown",
+          "No Folder is known, so neither are the ports its Organizations use: name it with --folder <absolute Folder>.",
+        );
+      return confirm === undefined
         ? await planOrganizationFounding({ ...request, folder }, host)
         : await applyOrganizationFounding(
             { ...request, folder },
             confirm,
             host,
           );
-  } catch (error) {
-    if (!(error instanceof FoundingStop)) throw error;
-    const { status, code, message } = error;
-    result = { kind: "organization-create-stopped", status, code, message };
-  }
-  const answered = (code: number, text: string) => ({
-    code,
-    text: json ? JSON.stringify(result) : text,
-  });
+    } catch (error) {
+      if (!(error instanceof FoundingStop)) throw error;
+      const { status, code, message } = error;
+      return { kind: "organization-create-stopped", status, code, message };
+    }
+  };
+  const result = await answer();
+  const [code, text] = rendered(result);
+  return { code, text: parsed.json ? JSON.stringify(result) : text };
+}
+
+function rendered(
+  result: FoundingAnswer | FoundingApplied | FoundingChecked | Stopped,
+): readonly [code: number, text: string] {
   switch (result.kind) {
     case "organization-create-plan":
-      return answered(0, renderFounding(result));
+      return [0, renderFounding(result)];
     case "organization-create-applied":
-      return answered(
-        result.status === "founded" ? 0 : 1,
-        renderApplied(result),
-      );
+      return [result.status === "founded" ? 0 : 1, renderApplied(result)];
+    case "organization-create-checked":
+      return [result.status === "same" ? 0 : 1, renderChecked(result)];
     default:
-      return answered(
+      return [
         result.status === "unknown" ? 1 : 2,
-        `${confirm === undefined ? "No plan" : "Nothing founded"}, ${result.status} (${result.code}): ${shown(result.message)}\nNothing was created.`,
-      );
+        `Nothing done, ${result.status} (${result.code}): ${shown(result.message)}\nNothing was created.`,
+      ];
   }
 }

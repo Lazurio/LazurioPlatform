@@ -97,8 +97,9 @@ module create <Organization>/<module> --stack <stack> --teams <team,team> [--nam
   Teams and the data mount where the slot does not say them yet), never adding
   a second one. A declared slot that names another repository, slug, branch
   or mount is refused (root-slot-mismatch), and one that names Teams takes
-  exactly those in --teams (root-slot-teams-differ). A personal module never
-  takes these names.
+  exactly those in --teams (root-slot-teams-differ). A slot workspace/<module>
+  the root plans (planned_slot) is founded in place the same way. A personal
+  module never takes these names.
   --json prints one JSON line per
   step, then the report (lazurio.module_create.report.v1). Exit status: 0
   planned or created, 1 created with a step left to you (its next step says

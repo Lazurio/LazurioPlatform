@@ -1323,11 +1323,12 @@ function choosePort(
   );
 }
 
+/** An Organization's part of its Apps' runtime ids. */
+export const runtimeOwner = (owner: string): string =>
+  owner.toLowerCase().replace(/-+/g, "-").replace(/^-|-$/g, "");
+
 function runtimeId(owner: string, slug: string, generation: string): string {
-  const id = `${owner
-    .toLowerCase()
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "")}-${slug}-${generation}`;
+  const id = `${runtimeOwner(owner)}-${slug}-${generation}`;
   if (!runtimeIdPattern.test(id))
     throw new ModuleScaffoldError(
       "invalid_owner",

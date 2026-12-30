@@ -63,19 +63,29 @@ founding needs (`admin:org`, `repo`, `workflow`).
 
 Then it goes through these parts in order: the Organization's base permission,
 the Teams, the repositories, the access of the Teams, the content of the root
-with both ids as one first commit, the settings, and the rules of the root's
-`main` where the repository itself says it can have them (0232). Each part is
-read first, written only where it is missing and read back. At the end
-everything is read once more. **The content of the Applications is not written
-yet**: their repositories stay empty, and the command says so and ends with
-exit status 1.
+with both ids as one first commit, the content of the Applications, the
+settings, and the rules of the root's `main` where the repository itself says
+it can have them (0232). Each part is read first, written only where it is
+missing and read back. At the end everything is read once more, and the root on
+GitHub passes `lazurio organization check` without a finding.
+
+**An Application** starts as its release: the template's history up to the
+exact commit, and over it one commit that names the Organization and the port.
+The release stays an ancestor of `main`, so later releases arrive as ordinary
+merges ([0174](decision-register.md#0174--a-repository-created-from-a-template-keeps-its-lineage-through-merge-commits)). That is what an adoption from the
+Marketplace ends with. A release from generation `app/v3` on carries
+`templates/data-repo/`, and the data repository starts from it on `v3`. What a
+person decides, such as the language, the look and the first content, stays as
+the template has it. The command lists it with the adoption guide of that
+release.
 
 **An interrupted run** goes on when the same command runs again. There is no
 record of it anywhere but on GitHub. The command knows its own Teams and
-repositories by the description it gave them, and the root also by its
-manifest, which names the repository by the id GitHub gave it. The first commit
-an earlier run gave the root must hold exactly the files of the confirmed plan,
-whatever people have written over it since. Whatever else
+repositories by the description it gave them, the root also by its manifest,
+which names the repository by the id GitHub gave it, and an Application by its
+identity and the release in its history. The commit an earlier run started a
+repository with must hold exactly the files of the confirmed plan, whatever
+people have written over it since. Whatever else
 it finds under a planned name stops it. It deletes nothing and overwrites
 nothing.
 
@@ -85,3 +95,14 @@ ended between the two steps leaves them in, and the next one names them. And
 when a template has a newer release since, the digest is another one, so the
 person reads and confirms the plan again. `--template-version`, which the
 printed command names, keeps the root's.
+
+## Comparing a founded Organization
+
+`lazurio organization create <GitHub login> --check` reads a founded
+Organization and lists what differs from a founding made now. It uses the reads
+that end a founding and takes the name, the default Team and the ports from the
+Organization's root. That includes the identity and the port of each Application
+and the slots the root declares for them. It repairs nothing. Changed descriptions, other
+repositories and Teams, and any earlier release of a template are no
+difference. What GitHub does not answer is listed as not known. Only an active
+Owner sees enough to run it.

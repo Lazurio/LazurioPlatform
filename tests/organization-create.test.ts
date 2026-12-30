@@ -223,8 +223,13 @@ test("a login nobody has gets the whole plan and waits for an Owner", async () =
   ]);
   // Only a person knows the rest.
   expect(answer.personSteps).toEqual([
-    "AGENTS.md: Co děláme a pro koho.",
-    "AGENTS.md, Hranice práce: Které údaje kam patří.",
+    "Write in AGENTS.md: Co děláme a pro koho.",
+    "Write in AGENTS.md, Hranice práce: Které údaje kam patří.",
+    ...["knowledgebase", "mission-control", "design-system"].map((module) =>
+      expect.stringContaining(
+        `Finish Acme-Example/${module} by docs/adoption.md of ExampleTemplates/${module} v1.2.3`,
+      ),
+    ),
   ]);
 });
 
@@ -710,7 +715,7 @@ test("the command prints the plan or why there is none, and writes nothing", asy
     answers: { "users/Acme-Example": { type: "User" } },
   });
   expect(taken.code).toBe(2);
-  expect(taken.text).toContain("No plan, refused (login-taken)");
+  expect(taken.text).toContain("Nothing done, refused (login-taken)");
 });
 
 test("the command takes only what it understands", async () => {
