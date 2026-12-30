@@ -11,6 +11,19 @@ function propertyName(
   return ts.isStringLiteralLike(key) ? key.text : undefined;
 }
 
+export function isRegExp(
+  value: ts.Expression,
+  isGlobal: (name: ts.Identifier) => boolean,
+) {
+  return (
+    ts.isRegularExpressionLiteral(value) ||
+    (ts.isNewExpression(value) &&
+      ts.isIdentifier(value.expression) &&
+      value.expression.text === "RegExp" &&
+      isGlobal(value.expression))
+  );
+}
+
 function wrapsExpression(node: ts.Node) {
   return (
     ts.isParenthesizedExpression(node) ||
@@ -348,26 +361,37 @@ export function inspectSyntax(
     )
       return decl.initializer;
   }
+  // The isolated checker has no library declarations. A local binding
+  // named RegExp may be a different constructor.
+  function isGlobal(name: ts.Identifier) {
+    bindings ??= localBindings(file);
+    return !bindings.getSymbolAtLocation(name);
+  }
   function isRegExpExec(callee: ts.Expression) {
     if (!ts.isPropertyAccessExpression(callee) || callee.name.text !== "exec")
       return false;
     const receiver = callee.expression;
-    const pattern = ts.isIdentifier(receiver)
-      ? initializer(receiver)
-      : receiver;
-    if (!pattern) return false;
-    if (ts.isRegularExpressionLiteral(pattern)) return true;
-    if (
-      !ts.isNewExpression(pattern) ||
-      !ts.isIdentifier(pattern.expression) ||
-      pattern.expression.text !== "RegExp"
-    )
-      return false;
-    // The isolated checker has no library declarations. A local binding
-    // named RegExp may be a different constructor.
-    bindings ??= localBindings(file);
-    return !bindings.getSymbolAtLocation(pattern.expression);
+    if (!ts.isIdentifier(receiver)) return isRegExp(receiver, isGlobal);
+    const pattern = initializer(receiver);
+    if (pattern && isRegExp(pattern, isGlobal)) return true;
+    // The Module's own type check holds the declared type against its value.
+    const decl = declaration(receiver);
+    const type =
+      decl && (ts.isParameter(decl) || ts.isVariableDeclaration(decl))
+        ? decl.type
+        : undefined;
+    return (
+      type !== undefined &&
+      ts.isTypeReferenceNode(type) &&
+      ts.isIdentifier(type.typeName) &&
+      type.typeName.text === "RegExp" &&
+      // An unresolved type has a symbol here, but no declaration.
+      !bindings?.getSymbolAtLocation(type.typeName)?.declarations?.length
+    );
   }
+  // Whether an imported name is a regular expression is known only once its
+  // own file is read.
+  const importedPatterns: { name: ts.ImportSpecifier; reason: string }[] = [];
   function inspectCommand(callee: ts.Expression, arg: ts.Expression) {
     // RegExp.exec consumes text regardless of how that text was computed.
     if (isRegExpExec(callee)) return;
@@ -378,7 +402,15 @@ export function inspectSyntax(
         ? initializer(executable)
         : executable;
     if (!value || !ts.isStringLiteralLike(value)) {
-      unknown.add(`cannot determine the executable at line ${location}`);
+      const reason = `cannot determine the executable at line ${location}`;
+      const receiver =
+        ts.isPropertyAccessExpression(callee) &&
+        callee.name.text === "exec" &&
+        ts.isIdentifier(callee.expression) &&
+        declaration(callee.expression);
+      if (receiver && ts.isImportSpecifier(receiver))
+        importedPatterns.push({ name: receiver, reason });
+      else unknown.add(reason);
       return;
     }
     if (value !== executable) commandUses.set(value, location);
@@ -539,9 +571,7 @@ export function inspectSyntax(
     referencesTo,
     reads,
     captures,
-    isGlobal(name: ts.Identifier) {
-      bindings ??= localBindings(file);
-      return !bindings.getSymbolAtLocation(name);
-    },
+    importedPatterns,
+    isGlobal,
   };
 }

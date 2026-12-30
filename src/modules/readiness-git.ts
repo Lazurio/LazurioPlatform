@@ -104,11 +104,11 @@ async function blobs(
   return files;
 }
 
-export async function declaration(
+export async function declarationText(
   directory: string,
   files: readonly TreeEntry[],
   path: string,
-): Promise<unknown> {
+): Promise<string> {
   const entry = files.find((e) => e.path === path);
   if (
     !entry?.regular ||
@@ -120,7 +120,15 @@ export async function declaration(
   const text = (await blobs(directory, [entry])).get(path);
   if (text === undefined)
     throw new Error("Git could not read the committed declaration");
-  return parseUniqueJson(text);
+  return text;
+}
+
+export async function declaration(
+  directory: string,
+  files: readonly TreeEntry[],
+  path: string,
+): Promise<unknown> {
+  return parseUniqueJson(await declarationText(directory, files, path));
 }
 
 const MiB = 1024 * 1024;

@@ -17,6 +17,8 @@ export const moduleReadinessHelp = `module readiness <absolute module directory>
   Application cannot run from it (an app that relies on a person's
   Environment among them). ready-for-trial: it can run, but live use
   still needs CI or contract tests. Missing runtime evidence blocks a trial.
+  source-incomplete names the first five places it could not read or decide
+  and their number; --json lists every one of them under places.
   ready-for-live: nothing found. Host conditions (a static build, sibling data, a sibling
   API) are what the application host must support; they are listed apart
   and do not lower the Module's verdict. Portability notes (move) name what

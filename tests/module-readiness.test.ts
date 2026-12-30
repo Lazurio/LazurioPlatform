@@ -2254,3 +2254,277 @@ test("Astro leaves imports inside template content unprocessed", async () => {
       },
     );
 });
+
+const stringified = (value: string) => `\${JSON.stringify(${value})}`;
+const readyWith = (files: Files) =>
+  fixture({ ...staticApp(""), ...files }, (root) => checkStatic(root));
+const refusedWith = (files: Files, ...reasons: string[]) =>
+  fixture({ ...staticApp(""), ...files }, async (root) => {
+    const result = await checkStatic(root, "source-incomplete");
+    const places = result.findings[0]?.places?.join("\n");
+    for (const reason of reasons) expect(places).toContain(reason);
+  });
+
+test("a regular expression is known by its declared type or its imported constant", async () => {
+  const main = "app/v1/main.ts";
+  const patterns = "app/v1/patterns.ts";
+  for (const source of [
+    "const one = (pattern: RegExp, text: string) => pattern.exec(text);",
+    "export function next(ids: string[], pattern: RegExp) {\n  for (const id of ids) pattern.exec(id);\n}",
+    "const pattern: RegExp = choose();\npattern.exec(getText());",
+  ])
+    await readyWith({ [main]: source });
+  for (const [exported, use] of [
+    ["export const WORD = /ok/;", 'import { WORD } from "./patterns";'],
+    [
+      'export const OTHER = new RegExp("ok");',
+      'import { OTHER as WORD } from "./patterns";',
+    ],
+  ] as const)
+    await readyWith({
+      [main]: `${use}\nWORD.exec(getText());`,
+      [patterns]: exported,
+    });
+});
+
+test("an exec of anything else stays an unknown program", async () => {
+  const main = "app/v1/main.ts";
+  const patterns = "app/v1/patterns.ts";
+  const unknown = "main.ts (cannot determine the executable at line 2)";
+  for (const source of [
+    "function run(shell, tool) {\n  shell.exec(tool); }",
+    "function run(shell: Shell, tool: string) {\n  shell.exec(tool); }",
+    "function run<RegExp>(shell: RegExp, tool: string) {\n  shell.exec(tool); }",
+    'import type { RegExp } from "./shell-types"; function run(shell: RegExp) {\n  shell.exec(getTool()); }',
+    "const run = (shell: unknown) =>\n  (shell as RegExp).exec(getTool());",
+  ])
+    await refusedWith(
+      {
+        [main]: source,
+        "app/v1/shell-types.ts": "export type RegExp = Shell;",
+      },
+      unknown,
+    );
+  for (const exported of [
+    "export const WORD = openShell();",
+    "export let WORD = /ok/;",
+    "const WORD = /ok/;",
+    "class RegExp { exec() {} }\nexport const WORD = new RegExp();",
+  ])
+    await refusedWith(
+      {
+        [main]: 'import { WORD } from "./patterns";\nWORD.exec(getTool());',
+        [patterns]: exported,
+      },
+      unknown,
+    );
+  await refusedWith(
+    {
+      [main]: 'import { shell } from "shell-package";\nshell.exec(getTool());',
+    },
+    unknown,
+  );
+});
+
+test("a page script kept in a constant is read where it is written", async () => {
+  const theme = "app/v1/src/lib/theme.ts";
+  const stored = `const KEY = "theme";\nexport const THEME = \`var t = localStorage.getItem(${stringified("KEY")});\`;`;
+  const imported = '---\nimport { THEME } from "../lib/theme";\n---\n';
+  for (const [files, markup] of [
+    [{}, '---\nconst CODE = "document.title = 1";\n---\n'],
+    [
+      {},
+      `---\nconst CODE = \`var here = ${stringified("Astro.url")};\`;\n---\n`,
+    ],
+    [{ [theme]: stored }, imported.replace("{ THEME }", "{ THEME as CODE }")],
+  ] as const)
+    for (const script of [
+      "<script is:inline set:html={CODE} />",
+      "<script is:inline set:html={CODE}/>",
+      "<script set:html={CODE}></script>",
+    ])
+      await readyWith({ ...files, [page]: markup + script });
+  // What follows a self-closing script is still read, at its own line.
+  await refusedWith(
+    {
+      [theme]: stored,
+      [page]: `${imported}<script is:inline set:html={THEME} />\n<script>\nforward("gh api example");\n</script>`,
+    },
+    "index.astro (cannot determine how GitHub sign-in is used at line 6)",
+  );
+  await fixture(
+    {
+      ...staticApp(""),
+      [page]: `${imported}<script is:inline set:html={THEME} />\n<script>\n${call}</script>`,
+      [theme]: stored,
+    },
+    async (root) => {
+      const result = await checkStatic(root, "environment-dependency");
+      expect(result.findings[0]?.message).toContain("index.astro:6");
+    },
+  );
+});
+
+test("a page script whose text is not known, or runs an unknown program, is refused", async () => {
+  const inline = "<script is:inline set:html={CODE} />";
+  const script = "index.astro (cannot determine page script at line";
+  for (const [frontmatter, markup] of [
+    ["const { CODE } = Astro.props;", inline],
+    ['let CODE = "";', inline],
+    ["const CODE = build();", inline],
+    ['const CODE = "var a = 1;" + build();', inline],
+    [`const CODE = \`var a = \${build()};\`;`, inline],
+    [
+      `const JSON = tools; const CODE = \`var a = ${stringified("1")};\`;`,
+      inline,
+    ],
+    [`const CODE = \`var a = '${stringified("tool")}';\`;`, inline],
+    ['const CODE = "</script><script>run()";', inline],
+    ['import { CODE } from "some-package";', inline],
+    // The parameter hides the constant of the same name.
+    ['const CODE = "";', `{codes.map((CODE) => ${inline})}`],
+    [
+      'const CODE = "";',
+      "<script is:inline set:html={CODE} set:html={other} />",
+    ],
+    ['const CODE = "";', "<script is:inline set:html={CODE} {...rest} />"],
+    ['const CODE = "";', "<script is:inline set:html={CODE + other} />"],
+  ] as const)
+    await refusedWith(
+      { [page]: `---\n${frontmatter}\n---\n${markup}` },
+      `${script} 4)`,
+    );
+  await refusedWith(
+    {
+      [page]: `---\nconst CODE = "";\n---\n${inline.replace(" />", ">run()</script>")}`,
+    },
+    "both set:html and script body at line 4",
+  );
+  for (const [code, reason] of [
+    ["exec(getTool());", "cannot determine the executable at line 3"],
+    [
+      `exec(${stringified("tool")});`,
+      "cannot determine the executable at line 3",
+    ],
+    ['import "./tools.js";', "unresolved inline import at line 3"],
+    ["var a = ;", "cannot parse source at line 3"],
+  ] as const)
+    await refusedWith(
+      { [page]: `---\nconst CODE = \`\n${code}\`;\n---\n${inline}` },
+      `index.astro (${reason})`,
+    );
+  await fixture(
+    {
+      ...staticApp(""),
+      [page]: `---\nconst CODE = \`\nexec("gh");\`;\n---\n${inline}`,
+    },
+    async (root) => {
+      const result = await checkStatic(root, "environment-dependency");
+      expect(result.findings[0]?.message).toContain("index.astro:3");
+    },
+  );
+});
+
+test("a frontmatter fence inside a string or a comment does not end it", async () => {
+  const example = "const code = `\n---\nimport A from 'a';\n---\n`;";
+  for (const frontmatter of [
+    example,
+    `const nested = \`\${[\`\n---\n\`].join("")}\`;`,
+    "/*\n---\n*/",
+    `const quote = /\`/;\n${example}`,
+  ])
+    for (const eol of ["\n", "\r\n"]) {
+      const text = `---\n${frontmatter}\n---\n<p>A \` in text</p>\n---\n`;
+      await readyWith({ [page]: text.replaceAll("\n", eol) });
+      const line = text.split("\n").length + 1;
+      await refusedWith(
+        {
+          [page]:
+            `${text}<script>\nforward("gh api example");\n</script>`.replaceAll(
+              "\n",
+              eol,
+            ),
+        },
+        `index.astro (cannot determine how GitHub sign-in is used at line ${line})`,
+      );
+    }
+  await refusedWith(
+    { [page]: `---\n${example}\nexec(getTool());\n---\n<p>Hello</p>` },
+    "index.astro (cannot determine the executable at line 7)",
+  );
+  await refusedWith(
+    { [page]: "---\nconst code = `\n---\n<p>Hello</p>\n---\n" },
+    "index.astro (cannot parse source at line",
+  );
+});
+
+test("a page import by a name of the app's own tsconfig paths is followed", async () => {
+  const config = "app/v1/tsconfig.json";
+  const copy = "app/v1/kit/core/copy.ts";
+  const markup =
+    '<script>\nimport { copy } from "kit/core/copy";\ncopy();\n</script>';
+  const paths = (value: Record<string, unknown>, rest = {}) =>
+    `// The names of the kit.\n${JSON.stringify({ compilerOptions: { ...rest, paths: value } })}`;
+  const plain = {
+    [page]: markup,
+    [copy]: "export function copy() {}",
+    [config]: paths({ "kit/core/*": ["./kit/core/*"], "kit/*": ["./kit/*"] }),
+  };
+  await readyWith(plain);
+  await readyWith({
+    ...plain,
+    [config]: paths({ "kit/core/copy": ["core/copy.ts"] }, { baseUrl: "kit" }),
+  });
+  await fixture(
+    { ...staticApp(""), ...plain, "app/v1/scripts/copy.ts": call },
+    (root) => checkStatic(root),
+  );
+  // A target outside the usual runtime directories is read because of it.
+  await fixture(
+    {
+      ...staticApp(""),
+      ...plain,
+      [config]: paths({ "kit/core/*": ["./scripts/*"] }),
+      "app/v1/scripts/copy.ts": call,
+    },
+    async (root) => {
+      const result = await checkStatic(root, "environment-dependency");
+      expect(result.findings[0]?.message).toContain("scripts/copy.ts:1");
+    },
+  );
+  const unresolved = "index.astro (unresolved page import at line 2)";
+  for (const value of [
+    { "other/*": ["./kit/*"] },
+    { "kit/core/*": ["./missing/*"] },
+    { "kit/core/*": ["./kit/core/*", "./other/*"] },
+    { "kit/core/*": ["./kit/core/*"], "kit/*": ["./other/*"] },
+    { "kit/*": ["../../../kit/*"] },
+    { "kit/*": ["/kit/*"] },
+  ])
+    await refusedWith({ ...plain, [config]: paths(value) }, unresolved);
+  await refusedWith({ ...plain, [config]: "{" }, unresolved);
+  await refusedWith({ [page]: markup, [copy]: plain[copy] }, unresolved);
+});
+
+test("every undecided place is in the JSON, and the text says how many there are", async () => {
+  const lines = (count: number) =>
+    staticApp("exec(getTool());\n".repeat(count));
+  await fixture(lines(7), async (root) => {
+    const result = await checkStatic(root, "source-incomplete");
+    const finding = result.findings[0];
+    expect(finding?.places).toEqual(
+      [1, 2, 3, 4, 5, 6, 7].map(
+        (line) =>
+          `app/v1/main.ts (cannot determine the executable at line ${line})`,
+      ),
+    );
+    expect(finding?.message).toContain("at line 5), … (7 places");
+    expect(finding?.message).toContain("--json");
+    expect(finding?.message).not.toContain("line 6");
+  });
+  await fixture(lines(5), async (root) => {
+    const finding = (await checkStatic(root, "source-incomplete")).findings[0];
+    expect(finding?.places).toHaveLength(5);
+    expect(finding?.message).toEndWith("at line 5).");
+  });
+});
