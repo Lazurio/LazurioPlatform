@@ -576,7 +576,7 @@ function planFounding(
  * same Teams; anything else is refused (`root-slot-mismatch`,
  * `root-slot-teams-differ`), never rewritten.
  */
-function foundSlot(
+export function foundSlot(
   declared: Data,
   generated: SlotDeclaration,
   repository: string,

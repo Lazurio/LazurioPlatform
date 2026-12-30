@@ -528,3 +528,21 @@ test("a thousand-repository scan checks 999 other tips in twenty bounded queries
     49,
   ]);
 });
+
+test("a plain read is one GET, and only GitHub's 404 is missing", async () => {
+  const { github, calls } = await fakeGh(`case "$*" in
+*orgs/Example) echo '{"id":7}' ;;
+*orgs/Nobody) echo '{"message":"Not Found","status":"404"}'; exit 1 ;;
+*orgs/Hidden) echo '{"message":"Forbidden","status":"403"}'; exit 1 ;;
+*) echo 'no JSON' ;;
+esac`);
+  const read = (path: string) => github.read?.(path);
+  expect(await read("orgs/Example")).toEqual({
+    kind: "read",
+    value: { id: 7 },
+  });
+  expect(await read("orgs/Nobody")).toEqual({ kind: "missing" });
+  expect(await read("orgs/Hidden")).toEqual({ kind: "unavailable" });
+  expect(await read("orgs/Odd")).toEqual({ kind: "unavailable" });
+  expect((await calls())[0]).toBe("api --method GET orgs/Example");
+});
