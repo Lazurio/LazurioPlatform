@@ -35,14 +35,20 @@ import { buddyMeetHref } from "./view";
 // (buddy-element.ts draws it, elements.ts wires it to the page).
 //
 // - Only while the page's merged shell document names Buddy's origin
-//   (`buddy.origin`, merge.ts) and Buddy is available from this page: a
-//   launcher at the bottom right with his picture. Available means his
+//   (`buddy.origin`, merge.ts): a launcher at the bottom right with his
+//   picture, in its colours while Buddy is available here. Available means his
 //   picture, which his T3 Code serves behind his Environment's gateway,
 //   loaded here: his T3 Code answers, this browser has a session at his
 //   Osobní Prostředí and its network reaches it (F60's addendum of
-//   2026-12-09). Until it loaded, and whenever a check says it no longer
-//   does, nothing is drawn at all: no grey mark, no card of an error. Without
-//   his origin nothing at all either, and the guide stays as it was.
+//   2026-12-09). Until that is known nothing is drawn. Without his origin
+//   nothing at all either, and the guide stays as it was.
+// - Where he does not reach the page the launcher is greyed and his window
+//   holds an explanation instead of the frame (F60's addendum of
+//   2026-12-30, `outOfReach`): `network`, where the document says he is in
+//   another network, at once and with no check nor frame ever; `silent`,
+//   where a check failed or his frame opened and did not say `ready` within
+//   `buddyReadyMs`. A click there checks again first; a late `ready` brings
+//   his window back.
 // - The first click on the launcher makes the frame (buddy-protocol.ts,
 //   `buddyFrameAttributes`), never earlier: nothing of Buddy's conversation
 //   loads on a page where the person never opens him. The frame stays while
@@ -80,6 +86,13 @@ import { buddyMeetHref } from "./view";
 
 /** The size of the window this tab remembers, in `sessionStorage`. */
 export const buddyLayoutKey = "lazurio.buddy.layout";
+
+/** How long an opened frame may take to say `ready` before the page counts
+ * Buddy as silent: a browser never tells that a frame was refused. */
+export const buddyReadyMs = 8_000;
+
+/** Why Buddy does not reach the page. */
+export type BuddyOutOfReach = "network" | "silent";
 
 /** The window's open sizes. */
 export type BuddyWindowSize = Exclude<BuddyLayout, "closed">;
@@ -144,12 +157,24 @@ export type BuddyMeetingModel = Readonly<{
   close: string;
 }>;
 
+/** His window where he does not reach the page, in the page's language:
+ * `retry` is null where trying again cannot help, `busy` while it tries. */
+export type BuddyOutOfReachModel = Readonly<{
+  title: string;
+  text: string;
+  more: string;
+  detail: string;
+  retry: string | null;
+  busy: boolean;
+  close: string;
+}>;
+
 /** What the view draws. */
 export type BuddyBubbleModel = Readonly<{
   origin: string;
-  /** Whether the bubble is on the page: Buddy is available here (his
-   * picture loaded), or his step before the meeting shows. While false the
-   * view keeps it hidden and only loads his picture, which tells. */
+  /** Whether the bubble is on the page: it is known whether Buddy reaches
+   * it, or his step before the meeting shows. While false the view keeps it
+   * hidden and only loads his picture, which tells. */
   shown: boolean;
   /** Buddy's picture, its name for assistive technology, whether the
    * window shows, whether Buddy is out presenting the guide, the launcher
@@ -160,6 +185,9 @@ export type BuddyBubbleModel = Readonly<{
     label: string;
     expanded: boolean;
     away: boolean;
+    /** Why he is greyed; null while he is available or before the
+     * meeting. */
+    outOfReach: BuddyOutOfReach | null;
     badge: string | null;
     /** The sign by Buddy GEN4's avatar while the launcher shows it (not
      * while his window shows or he is out, never before the meeting);
@@ -171,6 +199,9 @@ export type BuddyBubbleModel = Readonly<{
   frame: BuddyFrameModel | null;
   /** Before the meeting the window shows this instead of the frame. */
   meeting: BuddyMeetingModel | null;
+  /** Where he does not reach the page the window shows this instead of the
+   * frame, always as the panel. */
+  outOfReach: BuddyOutOfReachModel | null;
   layout: BuddyLayout;
 }>;
 
@@ -178,6 +209,9 @@ export type BuddyBubbleSeams = Readonly<{
   /** Buddy's origin in the page's merged document; null where there is
    * none. */
   origin: () => string | null;
+  /** Whether the document says Buddy is in another network than the page's
+   * Environment (`buddy.otherNetwork`). Absent, never. */
+  otherNetwork?: () => boolean;
   /** What the context is built from, but the guide's step; null on a page
    * without a person's document. */
   facts: () => Omit<BuddyContextFacts, "guide"> | null;
@@ -195,6 +229,9 @@ export type BuddyBubbleSeams = Readonly<{
    * (root decision 0210, addendum of 2026-11-25). Absent: never asked, the
    * window opens. */
   probe?: (probe: number) => void;
+  /** Runs `run` after `ms`, unless the returned cancel comes first. Absent,
+   * his frame is waited for without an end. */
+  later?: (run: () => void, ms: number) => () => void;
   /** Draws the bubble; null draws nothing. */
   draw: (model: BuddyBubbleModel | null) => void;
   /** Moves the focus to the launcher or into the frame. */
@@ -243,7 +280,13 @@ const signLabel = (
 
 export function createBuddyBubble(seams: BuddyBubbleSeams) {
   let origin: string | null = null;
+  // Whether the document says he is in another network.
+  let otherNetwork = false;
   let frame: BuddyFrameModel | null = null;
+  // Whether the frame said `ready`, whether it is overdue, and the wait.
+  let ready = false;
+  let overdue = false;
+  let stopWaiting: (() => void) | null = null;
   let layout: BuddyLayout = "closed";
   // Whether the guide's figure is out of the launcher; it stays out across
   // another origin, as the figure does.
@@ -266,9 +309,24 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   // (0: none): its answer shows or keeps hiding the bubble, and opens
   // nothing.
   let checking = 0;
-  // Buddy is available here, or his step before the meeting shows: the
-  // bubble is on the page (F60's addendum of 2026-12-09).
-  const available = () => meeting !== null || reachable === true;
+  // Why he does not reach the page; never before the meeting, whose step
+  // needs no T3 Code of his (F60's addendum of 2026-12-30).
+  const outOfReach = (): BuddyOutOfReach | null =>
+    meeting !== null
+      ? null
+      : otherNetwork
+        ? "network"
+        : reachable === false || overdue
+          ? "silent"
+          : null;
+  // His step before the meeting shows, or his frame may.
+  const available = () =>
+    meeting !== null || (reachable === true && outOfReach() === null);
+  // The bubble is on the page, in colours or greyed.
+  const onPage = () => available() || outOfReach() !== null;
+  // The window shows his frame, not the hello nor the explanation.
+  const frameShown = () =>
+    layout !== "closed" && meeting === null && outOfReach() === null;
   // The explanation the frame asked for while it plays, and the size its
   // window returns to.
   let asked: Readonly<{ explainer: string; restore: BuddyLayout }> | null =
@@ -312,7 +370,9 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     if (origin === null) return null;
     const copy = meeting === null ? null : shellMessages(meeting.lang);
     const shown = layout === "closed" && !away;
-    const signal = meeting === null ? (seams.signal?.() ?? null) : null;
+    const out = outOfReach();
+    const signal =
+      meeting === null && out === null ? (seams.signal?.() ?? null) : null;
     const sign =
       shown && signal !== null && signal.state !== "quiet"
         ? signal.state
@@ -321,17 +381,22 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       copy !== null && shown ? "1" : sign === null ? null : signBadge[sign];
     return Object.freeze({
       origin,
-      shown: available(),
+      shown: onPage(),
       launcher: Object.freeze({
         avatar: buddyAvatarSource(origin) ?? "",
         label:
           badge !== null && copy !== null
             ? copy.buddyNew
-            : sign === null
-              ? buddyName
-              : signLabel(sign, shellMessages(pageLang())),
+            : out !== null
+              ? shellMessages(pageLang())[
+                  out === "network" ? "buddyAwayLabel" : "buddySilentLabel"
+                ]
+              : sign === null
+                ? buddyName
+                : signLabel(sign, shellMessages(pageLang())),
         expanded: layout !== "closed",
         away,
+        outOfReach: out,
         badge,
         sign,
         spot,
@@ -348,8 +413,33 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
               href: meeting.href,
               close: copy.buddyClose,
             }),
+      outOfReach: out === null ? null : explained(out),
       layout,
     });
+  }
+
+  function explained(out: BuddyOutOfReach): BuddyOutOfReachModel {
+    const copy = shellMessages(pageLang());
+    const network = out === "network";
+    const busy = waiting !== 0;
+    return Object.freeze({
+      title: network ? copy.buddyAwayTitle : copy.buddySilentTitle,
+      text: keepTogether(network ? copy.buddyAwayText : copy.buddySilentText),
+      more: copy.buddyMore,
+      detail: keepTogether(network ? copy.buddyAwayMore : copy.buddySilentMore),
+      retry: network ? null : busy ? copy.buddyRetrying : copy.buddyRetry,
+      busy,
+      close: copy.buddyClose,
+    });
+  }
+
+  /** The frame goes, and the wait for its `ready` with it. */
+  function dropFrame(): void {
+    stopWaiting?.();
+    stopWaiting = null;
+    frame = null;
+    ready = false;
+    overdue = false;
   }
 
   /** The page's step before the meeting. A window open when the meeting
@@ -363,23 +453,26 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   }
 
   /** An open the person or the page asked for: before the meeting his hello
-   * at once; otherwise once a fresh probe says whether the page reaches
-   * Buddy (`reachability`). */
+   * and in another network the explanation at once; otherwise once a fresh
+   * probe says whether the page reaches Buddy (`reachability`). */
   function requestOpen(): void {
-    if (meeting === null && seams.probe !== undefined) {
+    if (meeting === null && !otherNetwork && seams.probe !== undefined) {
       probes += 1;
       waiting = probes;
+      // An explanation that shows says it is trying again.
+      if (layout !== "closed") draw();
       seams.probe(waiting);
       return;
     }
     openWindow();
   }
 
-  /** Opens the window: before the meeting his hello in the panel, without
-   * a frame; after it the frame, made the first time, in the remembered
-   * size; where Buddy is not available, nothing. */
+  /** Opens the window: before the meeting his hello and out of his reach
+   * the explanation, in the panel and without a frame; otherwise the frame,
+   * made the first time, in the remembered size; while nothing is known,
+   * nothing. */
   function openWindow(): void {
-    if (meeting !== null) {
+    if (meeting !== null || outOfReach() !== null) {
       show("panel", "frame");
       return;
     }
@@ -387,12 +480,26 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       show("closed", null);
       return;
     }
-    frame ??= Object.freeze({
-      src: buddyFrameSource(origin) ?? "",
-      title: buddyName,
-      ...buddyFrameAttributes,
-    });
+    if (frame === null) {
+      frame = Object.freeze({
+        src: buddyFrameSource(origin) ?? "",
+        title: buddyName,
+        ...buddyFrameAttributes,
+      });
+      stopWaiting = seams.later?.(frameOverdue, buddyReadyMs) ?? null;
+    }
     show(remembered(), "frame");
+  }
+
+  /** The frame did not say `ready` in time: an open window explains, as the
+   * panel; a closed one stays closed. The view keeps the focus in it. */
+  function frameOverdue(): void {
+    stopWaiting = null;
+    if (ready || frame === null) return;
+    overdue = true;
+    if (layout !== "closed" && meeting === null) layout = "panel";
+    draw();
+    tellOpen();
   }
   const draw = () => {
     seams.draw(model());
@@ -418,6 +525,8 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
   }
 
   function show(next: BuddyLayout, focus: "launcher" | "frame" | null): void {
+    // Closed while an explanation tries again: the answer opens nothing.
+    if (next === "closed" && layout !== "closed") waiting = 0;
     layout = next;
     draw();
     if (focus !== null) seams.focus(focus);
@@ -440,7 +549,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     reachable = null;
     waiting = 0;
     checking = 0;
-    frame = null;
+    dropFrame();
     layout = "closed";
     asked = null;
     step = null;
@@ -466,11 +575,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
             // the window holds his hello and the frame stays hidden.
             // And only while the person looks at it: a window behind
             // another one or in a hidden tab shows nothing (#1151).
-            shown: () =>
-              layout !== "closed" &&
-              meeting === null &&
-              reachable !== false &&
-              (seams.viewing?.() ?? true),
+            shown: () => frameShown() && (seams.viewing?.() ?? true),
           });
     layoutSender =
       next === null
@@ -487,7 +592,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
             origin: next,
             frame: seams.frameWindow,
             // Only a frame the person sees asks.
-            known: () => (layout === "closed" ? [] : seams.guide.known()),
+            known: () => (frameShown() ? seams.guide.known() : []),
             playing: seams.guide.playing,
             tour: seams.guide.tour,
             kind: seams.guide.kind,
@@ -500,7 +605,13 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
      * the context with it. */
     update(): void {
       const next = seams.origin();
-      if (next !== origin) reset(next);
+      const other = next !== null && (seams.otherNetwork?.() ?? false);
+      // Whether he is in another network starts it anew as his origin does:
+      // the view asks (or stops asking) his picture for it.
+      if (next !== origin || other !== otherNetwork) {
+        otherNetwork = other;
+        reset(next);
+      }
       readMeeting();
       draw();
       sender?.changed();
@@ -509,7 +620,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     /** The launcher's click: opens the window in the remembered size, the
      * frame made the first time, or closes it. */
     toggle(): void {
-      if (origin === null || !available()) return;
+      if (origin === null || !onPage()) return;
       // The person decides now: an explanation the frame asked for still
       // answers it, but the window no longer returns by itself.
       if (asked !== null)
@@ -529,6 +640,12 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       if (layout === "closed" && waiting === 0) requestOpen();
       return true;
     },
+    /** The explanation's "try again": a fresh check, whose yes opens his
+     * frame in the same window. */
+    retry(): void {
+      if (layout === "closed" || outOfReach() !== "silent") return;
+      if (waiting === 0) requestOpen();
+    },
     /** The page closes his window (F60's addendum of 2026-12-27): as the
      * launcher's click closes it, but the focus is the page's to move. */
     close(): void {
@@ -540,8 +657,9 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     /** Whether his window is in view: it shows and the host does not hide
      * the element. */
     inView,
-    /** Whether his window shows (the panel or full screen). */
-    windowShown: (): boolean => layout !== "closed",
+    /** Whether his window shows (the panel or full screen), and not an
+     * explanation of why he does not reach the page. */
+    windowShown: (): boolean => layout !== "closed" && outOfReach() === null,
     /** The person looked at this page or away (focus, blur, the tab shown
      * or hidden): the frame hears whether it shows. */
     viewingChanged(): void {
@@ -591,6 +709,17 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       );
       if (message === null) return;
       if (message.type === buddyMessage.ready) {
+        ready = true;
+        stopWaiting?.();
+        stopWaiting = null;
+        if (overdue) {
+          // Late, but he answers: an explanation that shows gives way to him.
+          overdue = false;
+          if (layout !== "closed" && meeting === null && available())
+            layout = remembered();
+          draw();
+          tellOpen();
+        }
         // `shown` and `layout` before the context: a frame takes a context
         // without `shown` for an older host's and would count a visit.
         shownSender?.ready();
@@ -600,7 +729,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
         layoutSender?.answered();
         return;
       }
-      if (meeting !== null) return;
+      if (meeting !== null || outOfReach() !== null) return;
       // A window the person opened is resized or closed; none is opened.
       if (layout === "closed" || message.mode === layout) return;
       if (message.mode === "closed") {
@@ -640,7 +769,7 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       if (event.type === "started") return;
       asked = null;
       // Never back into a window Buddy is no longer available in (review
-      // of #1552): the bubble stays away, and comes back closed.
+      // of #1552): he stays greyed, and his window closed.
       if (layout === "closed" && was.restore !== "closed" && available())
         show(was.restore, "frame");
     },
@@ -653,11 +782,10 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       draw();
     },
     /** Whether this page reaches Buddy's origin, as the view learned it
-     * from his picture. Where it does not, the bubble goes from the page,
-     * his window with it, and comes back once it does (F60's addendum of
-     * 2026-12-09). */
+     * from his picture. Where it does not, his window closes and the
+     * launcher is greyed until it does (F60's addendum of 2026-12-30). */
     reachability(ok: boolean, probe?: number): void {
-      if (origin === null) return;
+      if (origin === null || otherNetwork) return;
       // An open waits for its own probe: any other answer (an earlier
       // probe's, another origin's, the picture's load) changes nothing then.
       if (waiting !== 0) {
@@ -665,6 +793,11 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
         waiting = 0;
         checking = 0;
         reachable = ok;
+        // A frame that never answered is made anew, not shown again.
+        if (ok && overdue) {
+          dropFrame();
+          draw();
+        }
         openWindow();
         return;
       }
@@ -674,6 +807,11 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
       }
       if (reachable === ok) return;
       reachable = ok;
+      // The explanation shows, so the person asked for him: here he is.
+      if (ok && layout !== "closed" && available()) {
+        openWindow();
+        return;
+      }
       if (!available()) {
         if (layout !== "closed") layout = "closed";
         // An explanation under way no longer brings his window back.
@@ -685,8 +823,9 @@ export function createBuddyBubble(seams: BuddyBubbleSeams) {
     },
     /** The person came back to this page (its tab shows or it has the focus
      * again), perhaps from Buddy's own page where they signed in: while
-     * Buddy is not available here, it asks afresh, and a yes brings the
-     * bubble back without a reload. It opens nothing. */
+     * Buddy is not available here, it asks afresh, and a yes brings his
+     * colours back without a reload, and his frame only in place of an
+     * explanation that shows. */
     returned(): void {
       if (origin === null || meeting !== null || reachable !== false) return;
       if (waiting !== 0 || checking !== 0 || seams.probe === undefined) return;
