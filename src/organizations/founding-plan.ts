@@ -268,7 +268,7 @@ export async function planOrganizationFounding(
             `Create the GitHub Organization ${login} at https://github.com/organizations/plan (GitHub Free is enough) and run this command again: GitHub then says its id and its plan.`,
           ]
         : []),
-      `Once the repositories exist, install the GitHub App Lazurio for GitHub in ${login} for these repositories.`,
+      `Install the GitHub App Lazurio for GitHub in ${login} for all repositories, so that it also reaches infra and every later one (decision 0150).`,
       `Decide every access no role gives, through the Organization's Deployment Repo: who is a member, who is in the Teams ${team.name} and ${steward.name}, who is Admin, whose Devices.`,
       "Have Lazurio Machines found infra, the Deployment Repo, after this command. Its slot stays planned here.",
     ],

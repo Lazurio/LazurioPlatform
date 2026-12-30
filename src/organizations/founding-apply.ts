@@ -75,7 +75,7 @@ export type FoundingApplied = Readonly<{
   status: "founded" | "stopped";
   digest: string;
   created: readonly string[];
-  /** What was there already, from an earlier run. */
+  /** What was there already: from an earlier run, or as GitHub sets it up. */
   kept: readonly string[];
   /** What this Organization goes without, and why. */
   without: readonly string[];
@@ -453,6 +453,8 @@ function foundingParts(
           const reached = await at(
             `orgs/${login}/teams/${slug}/repos?per_page=100`,
           );
+          // Without the Team there is no access of it either.
+          if (reached === "absent") return missing;
           if (!Array.isArray(reached)) return unknown;
           const found = reached
             .map(record)

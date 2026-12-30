@@ -149,8 +149,12 @@ const steps = (title: string, entries: readonly string[]) =>
     ? []
     : ["", title, ...entries.map((entry, at) => `  ${at + 1}. ${entry}`)];
 
-/** The command that carries the shown plan out, with every choice named. */
-function applyCommand({ digest, plan }: FoundingAnswer): string {
+/** The command that carries the shown plan out, with every choice named, and
+ * the Folder where the person named one. */
+function applyCommand(
+  { digest, plan }: FoundingAnswer,
+  folder: string | undefined,
+): string {
   return [
     "lazurio organization create",
     plan.organization.login,
@@ -164,10 +168,14 @@ function applyCommand({ digest, plan }: FoundingAnswer): string {
     plan.ports.start,
     "--template-version",
     plan.repositories[0]?.template?.version,
+    ...(folder === undefined ? [] : ["--folder", shellWord(folder)]),
   ].join(" ");
 }
 
-export function renderFounding(answer: FoundingAnswer): string {
+export function renderFounding(
+  answer: FoundingAnswer,
+  folder?: string,
+): string {
   const { plan } = answer;
   const { organization, teams, ports, settings, rootRules } = plan;
   return [
@@ -214,7 +222,7 @@ export function renderFounding(answer: FoundingAnswer): string {
       ? []
       : [
           "Only an Owner decides to create this. Once they have read and confirmed it:",
-          `  ${applyCommand(answer)}`,
+          `  ${applyCommand(answer, folder)}`,
         ]),
   ]
     .map((line) => shown(line))
@@ -251,7 +259,7 @@ export function renderApplied(answer: FoundingApplied): string {
       ? "Founded. Everything was read back from GitHub."
       : `Stopped at: ${stopped.part}\n  ${stopped.reason}\nNothing was deleted. Once the reason is gone, run the same command again: it goes on from here.`,
     ...part("Created:", answer.created),
-    ...part("There already from an earlier run:", answer.kept),
+    ...part("There already:", answer.kept),
     ...part("This Organization goes without:", answer.without),
     ...steps("Left for people:", answer.left),
   ]
@@ -311,16 +319,17 @@ export async function runOrganizationCreateCommand(
     }
   };
   const result = await answer();
-  const [code, text] = rendered(result);
+  const [code, text] = rendered(result, parsed.folder);
   return { code, text: parsed.json ? JSON.stringify(result) : text };
 }
 
 function rendered(
   result: FoundingAnswer | FoundingApplied | FoundingChecked | Stopped,
+  folder: string | undefined,
 ): readonly [code: number, text: string] {
   switch (result.kind) {
     case "organization-create-plan":
-      return [0, renderFounding(result)];
+      return [0, renderFounding(result, folder)];
     case "organization-create-applied":
       return [result.status === "founded" ? 0 : 1, renderApplied(result)];
     case "organization-create-checked":
