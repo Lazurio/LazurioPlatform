@@ -7,6 +7,7 @@ import {
   parseScreenHostMessage,
   parseScreenPageMessage,
   type ScreenName,
+  screenChatOrigin,
   screenFrameSource,
   screenHostMessageOf,
   screenHostOrigins,
@@ -251,18 +252,30 @@ describe("the screen protocol", () => {
     expect(heard(chat, true)).toBeNull();
 
     const origins = screenHostOrigins(shellOf(), launchpad);
-    // Neither the Launchpad itself nor Automate, which may place Nová karta.
-    expect(origins).toEqual([chat]);
+    // Chat and Bots of this Environment, not the Launchpad itself.
+    const bots = "https://mausbot.vm-01.example.lazurio.io";
+    expect(origins).toEqual([chat, bots]);
     const hello = { type: "lazurio-screen:hello" };
     const said = (origin: string, fromParent: boolean) =>
       acceptScreenHostMessage({ data: hello, origin, fromParent }, origins);
     expect(said(chat, true)).toBe("hello");
     expect(said(chat, false)).toBeNull();
     expect(said(launchpad, true)).toBeNull();
-    expect(said("https://mausbot.vm-01.example.lazurio.io", true)).toBeNull();
+    expect(said(bots, true)).toBe("hello");
+    expect(said(bots, false)).toBeNull();
+    expect(said("https://mausbot.vm-02.example.lazurio.io", true)).toBeNull();
+    expect(said("https://t3code.vm-02.example.lazurio.io", true)).toBeNull();
     expect(said("null", true)).toBeNull();
     expect(screenHostOrigins(null, launchpad)).toEqual([]);
-    expect(screenHostOrigins(shellOf({ chat: null }), launchpad)).toEqual([]);
+    expect(screenHostOrigins(shellOf({ chat: null }), launchpad)).toEqual([
+      bots,
+    ]);
+    expect(screenHostOrigins(shellOf({ automate: null }), launchpad)).toEqual([
+      chat,
+    ]);
+    // The way back from a page opened by itself is always to Chat.
+    expect(screenChatOrigin(shellOf(), launchpad)).toBe(chat);
+    expect(screenChatOrigin(shellOf({ chat: null }), launchpad)).toBeNull();
     expect(screenHostOrigins(shellOf({}, null), launchpad)).toEqual([]);
   });
 

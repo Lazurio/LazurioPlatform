@@ -2399,7 +2399,7 @@ export async function startLaunchpad(
             `${url.pathname}${url.search}`,
             (page) => (page.ok && absent ? 404 : page.status),
             // Nová karta is framed only by the Environment's own apps (F47
-            // point 1), a screen only by its Chat.
+            // point 1), a screen only by its Chat and Bots.
             entry === null
               ? {}
               : url.pathname === newTabPagePath
