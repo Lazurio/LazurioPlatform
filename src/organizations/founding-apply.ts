@@ -362,10 +362,15 @@ function foundingParts(
     const answer = await github.read(path);
     return answer.kind === "missing" ? "absent" : body(answer);
   };
-  /** A value GitHub keeps: `missing` until it holds `wanted`. */
-  const setting = async (path: string, wanted: unknown): Promise<State> => {
+  /** A value GitHub keeps: `missing` until it holds `wanted`. A member GitHub
+   * leaves out is one this sign-in may not see. */
+  const setting = async (
+    path: string,
+    wanted: Readonly<Record<string, unknown>>,
+  ): Promise<State> => {
     const actual = await at(path);
-    if (actual === undefined || actual === "absent") return unknown;
+    if (Object.keys(wanted).some((key) => record(actual)[key] == null))
+      return unknown;
     return holds(actual, wanted) ? present : missing;
   };
 
@@ -521,7 +526,10 @@ function foundingParts(
         const files = await rootFilesOnGitHub(
           github,
           plan.repositories[0]?.repository as string,
-        ).catch(() => null);
+        ).catch((error) => {
+          if (!(error instanceof FoundingStop)) throw error;
+          return null;
+        });
         if (files === null) return unknown;
         const found = await rootFindings(files);
         return found.length === 0 ? present : other(found.join(", "));
@@ -942,10 +950,9 @@ function rootRules(
         .map(record)
         .find((entry) => entry.name === ruleset.name);
       if (own === undefined) return missing;
-      return holds(await at(`${path}/${own.id}`), {
-        ...ruleset,
-        enforcement: "active",
-      })
+      const rules = await at(`${path}/${own.id}`);
+      if (rules === undefined || rules === "absent") return unknown;
+      return holds(rules, { ...ruleset, enforcement: "active" })
         ? present
         : other(`the rules ${ruleset.name} say something else`);
     },

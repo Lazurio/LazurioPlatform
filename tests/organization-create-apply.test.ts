@@ -617,15 +617,20 @@ test("a founded Organization is compared by the same reads, whatever its people 
   ]);
   expect(state.writes.length).toBe(writes);
 
-  // What GitHub does not answer is not known, never the same.
+  // What GitHub does not answer, or leaves out for this sign-in, is not
+  // known. It is neither the same nor different.
+  state.basePermission = undefined;
   const { read } = host.github;
   Object.assign(host.github, {
     read: async (path: string) =>
-      path.endsWith("/rulesets") ? { kind: "unavailable" } : read(path),
+      /\/rulesets\/\d+$/.test(path) ? { kind: "unavailable" } : read(path),
   });
-  expect((await check()).unknown).toEqual([
+  const unread = await check();
+  expect(unread.unknown).toEqual([
+    expect.stringContaining("membership alone gives access"),
     expect.stringContaining("Rules of main"),
   ]);
+  expect(unread.differs).toHaveLength(2);
 });
 
 test("a root its own check does not pass clean differs", async () => {
