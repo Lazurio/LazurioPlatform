@@ -614,10 +614,11 @@ export function confirmCommand(
 }
 
 // A word as a POSIX shell reads it: bare when it is plain, quoted otherwise.
+// Without a backslash, which the terminal output shows doubled (`shown`).
 export const shellWord = (word: string) =>
   /^[A-Za-z0-9_./:=@%+,-]+$/.test(word)
     ? word
-    : `'${word.replaceAll("'", "'\\''")}'`;
+    : `'${word.replaceAll("'", `'"'"'`)}'`;
 
 /**
  * The module's data repository (`--data`), of either form: `<owner>/<slug>-

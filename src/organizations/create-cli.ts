@@ -58,6 +58,10 @@ type Stopped = Readonly<{
   message: string;
 }>;
 
+/** Whether a terminal may be given `text` as it is, so that the printed command
+ * needs no escapes a shell would read as something else (`shown`). */
+const printable = (text: string) => !/[\p{C}\p{Zl}\p{Zp}]/u.test(text);
+
 function parse(args: string[]) {
   let parsed: ReturnType<typeof parseCreate>;
   try {
@@ -94,7 +98,8 @@ function parse(args: string[]) {
   if (
     name === undefined ||
     name.trim() !== name ||
-    !/^[^\p{C}[\]<>]{1,100}$/u.test(name)
+    !/^[^[\]<>]{1,100}$/u.test(name) ||
+    !printable(name)
   )
     throw usage(
       "--name is the Organization's name: one line of at most 100 characters, without brackets.",
@@ -108,9 +113,11 @@ function parse(args: string[]) {
     throw usage("--template-version is a version such as 1.2.3.");
   if (
     values.folder !== undefined &&
-    (!isAbsolute(values.folder) || resolve(values.folder) !== values.folder)
+    (!isAbsolute(values.folder) ||
+      resolve(values.folder) !== values.folder ||
+      !printable(values.folder))
   )
-    throw usage("--folder is an absolute path.");
+    throw usage("--folder is an absolute path without control characters.");
   return {
     request: {
       login,
@@ -149,8 +156,13 @@ const steps = (title: string, entries: readonly string[]) =>
     ? []
     : ["", title, ...entries.map((entry, at) => `  ${at + 1}. ${entry}`)];
 
-/** The command that carries the shown plan out, with every choice named. */
-function applyCommand({ digest, plan }: FoundingAnswer): string {
+/** The command that carries the shown plan out, with every choice named, and
+ * the Folder where the person named one. For a shell to read, so it is printed
+ * as it is; what goes into it is `printable`. */
+function applyCommand(
+  { digest, plan }: FoundingAnswer,
+  folder: string | undefined,
+): string {
   return [
     "lazurio organization create",
     plan.organization.login,
@@ -164,10 +176,14 @@ function applyCommand({ digest, plan }: FoundingAnswer): string {
     plan.ports.start,
     "--template-version",
     plan.repositories[0]?.template?.version,
+    ...(folder === undefined ? [] : ["--folder", shellWord(folder)]),
   ].join(" ");
 }
 
-export function renderFounding(answer: FoundingAnswer): string {
+export function renderFounding(
+  answer: FoundingAnswer,
+  folder?: string,
+): string {
   const { plan } = answer;
   const { organization, teams, ports, settings, rootRules } = plan;
   return [
@@ -210,14 +226,16 @@ export function renderFounding(answer: FoundingAnswer): string {
     ...steps("A person writes:", answer.personSteps),
     "",
     `Digest: ${answer.digest}`,
-    ...(answer.status === "waiting"
-      ? []
-      : [
-          "Only an Owner decides to create this. Once they have read and confirmed it:",
-          `  ${applyCommand(answer)}`,
-        ]),
   ]
     .map((line) => shown(line))
+    .concat(
+      answer.status === "waiting"
+        ? []
+        : [
+            "Only an Owner decides to create this. Once they have read and confirmed it:",
+            `  ${applyCommand(answer, folder)}`,
+          ],
+    )
     .join("\n");
 }
 
@@ -251,7 +269,7 @@ export function renderApplied(answer: FoundingApplied): string {
       ? "Founded. Everything was read back from GitHub."
       : `Stopped at: ${stopped.part}\n  ${stopped.reason}\nNothing was deleted. Once the reason is gone, run the same command again: it goes on from here.`,
     ...part("Created:", answer.created),
-    ...part("There already from an earlier run:", answer.kept),
+    ...part("There already:", answer.kept),
     ...part("This Organization goes without:", answer.without),
     ...steps("Left for people:", answer.left),
   ]
@@ -311,16 +329,17 @@ export async function runOrganizationCreateCommand(
     }
   };
   const result = await answer();
-  const [code, text] = rendered(result);
+  const [code, text] = rendered(result, parsed.folder);
   return { code, text: parsed.json ? JSON.stringify(result) : text };
 }
 
 function rendered(
   result: FoundingAnswer | FoundingApplied | FoundingChecked | Stopped,
+  folder: string | undefined,
 ): readonly [code: number, text: string] {
   switch (result.kind) {
     case "organization-create-plan":
-      return [0, renderFounding(result)];
+      return [0, renderFounding(result, folder)];
     case "organization-create-applied":
       return [result.status === "founded" ? 0 : 1, renderApplied(result)];
     case "organization-create-checked":

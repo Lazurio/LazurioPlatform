@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type { ReadAnswer } from "../src/content/github";
 import type { MembershipAnswer } from "../src/content/role";
 import type { MarketplaceCatalog } from "../src/launchpad/marketplace";
+import { canonicalJson } from "../src/modules/scaffold";
 import { runOrganizationCheck } from "../src/organizations/check-cli";
 import {
   CreateUsageError,
@@ -275,6 +276,16 @@ test("an empty Organization is ready, in GitHub's own spelling, with what its pl
   const paid = await plan({ answers: empty("team") });
   expect(paid.plan.rootRules.enforced).toBe(true);
   expect(paid.digest).not.toBe(free.digest);
+});
+
+test("the digest is that of the plan alone, not of the steps people take", async () => {
+  const { digest, plan: planned, ...rest } = await plan({ answers: empty() });
+  expect(digest).toBe(
+    `sha256:${new Bun.CryptoHasher("sha256").update(canonicalJson(planned)).digest("hex")}`,
+  );
+  const text = JSON.stringify(planned);
+  for (const step of [...rest.ownerSteps, ...rest.personSteps])
+    expect(text).not.toContain(step);
 });
 
 test("the same input and state give the same digest, a change another", async () => {
@@ -728,6 +739,7 @@ test("the command takes only what it understands", async () => {
     ["Acme-Example", "--plan"],
     ["Acme-Example", "--plan", "--name", "A\nB"],
     ["Acme-Example", "--plan", "--name", "[A]"],
+    ["Acme-Example", "--plan", "--name", "A\u2028B"],
     ["Acme-Example", "--plan", "--name", "A", "--ports", "x"],
     ["Acme-Example", "--plan", "--name", "A", "--template-version", "latest"],
     ["Acme-Example", "--plan", "--name", "A", "--folder", "here"],
