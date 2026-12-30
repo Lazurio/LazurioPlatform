@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import {
   chmod,
   mkdir,
+  mkdtemp,
   readdir,
   readFile,
   rename,
@@ -11,11 +12,18 @@ import {
   symlink,
   writeFile,
 } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type CleanStep, cleaned } from "../src/workshop/clean";
 import { lockClean, lockWorkshop } from "../src/workshop/lock";
-import { mountPoints } from "../src/workshop/scan";
-import { later, removeWorlds, soon, world } from "./fixtures/workshop-world";
+import { isAbandoned, mountPoints } from "../src/workshop/scan";
+import {
+  later,
+  removeLater,
+  removeWorlds,
+  soon,
+  world,
+} from "./fixtures/workshop-world";
 
 // The clean-up of the workshop (decision 0242, F77) on real Git repositories:
 // what goes, that nothing else is touched, and that anything happening
@@ -156,6 +164,22 @@ test("one clean-up at a time, and it leaves a task that somebody is making a cop
   expect(await tasksOf(w.workshop)).toEqual(["a"]);
   await making?.release();
   expect((await waiting).kind).toBe("workshop-copy");
+}, 30_000);
+
+test("the look before a deletion never takes the clean-up itself for somebody in the folder", async () => {
+  const root = await mkdtemp(join(tmpdir(), "workshop-self-"));
+  removeLater(root);
+  // This process alone, so that nothing else on the machine decides.
+  const proc = join(root, "proc");
+  await mkdir(proc);
+  await symlink(`/proc/${process.pid}`, join(proc, String(process.pid)));
+  await symlink("/proc/self", join(proc, "self"));
+  const task = join(root, "task");
+  for (let n = 0; n < 60; n++)
+    await mkdir(join(task, `folder-${n}`), { recursive: true });
+  // It was wrong about once in a hundred looks.
+  for (let n = 0; n < 400; n++)
+    expect(await isAbandoned(task, Number.POSITIVE_INFINITY, proc)).toBe(true);
 }, 30_000);
 
 test("without its record nothing is deleted", async () => {
