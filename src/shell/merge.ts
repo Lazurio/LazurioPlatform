@@ -54,7 +54,7 @@ import {
 //   Osobní Prostředí its document's, else the account's where it names that
 //   same Environment; on a work or Team Environment only the account's,
 //   which the Dashboard gives only where Buddy may show (root decision 0210
-//   point 6); never on your computer or a page that is no Environment's (the
+//   point 6), with its word that he is in another network (`otherNetwork`); never on your computer or a page that is no Environment's (the
 //   Dashboard has no Buddy, 0210's addendum of 2026-10-20 point 1), and
 //   never from another Environment's own document.
 

@@ -1289,6 +1289,12 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   `https://<application>.<organization>.lazurio.app` (`buddyHostApplication`, F60's addendum of
   2026-12-10): there the context names no Environment, only the Application's Organization, and
   Buddy's origin comes from the verified viewer, since the page has no shell document.
+- **Where he does not reach the page** ([F60's addendum of
+  2026-12-30](decisions.md#f60-addendum-of-2026-12-30-buddy-is-greyed-where-he-does-not-reach-the-page))
+  the launcher is greyed with an "i" and his window holds an explanation instead of the
+  frame (`outOfReach` of the bubble's model): `network` where the account's `buddy` says
+  `otherNetwork: true`, at once and without a frame; `silent` where his picture did not
+  load, a check failed, or an opened frame sent no `ready` within `buddyReadyMs`.
 - **Buddy's session from any page** (F60's addendum of 2026-12-10, A10): when his picture
   did not load as the page came up, `buddy-session.ts` checks once that his origin is
   reachable (`no-cors`, no cookies, `/signed-in`) and then sends the page top-level through
@@ -1322,7 +1328,8 @@ the origin nothing changes: the neutral guide stays as F56 draws it.
   stop it; the event says when it opens. The event bubbles, is composed and cannot be
   canceled, and comes after every change of `open`, whoever caused it: the person,
   Escape, the frame, an explanation the frame asked for (the window steps aside and
-  returns), the page, or Buddy lost. Test: `tests/shell-buddy-window-browser.test.ts`.
+  returns), the page, or Buddy lost. The explanation of why he does not reach the page
+  counts as his window. Test: `tests/shell-buddy-window-browser.test.ts`.
 - **No page makes room for it** (F60's addendum of 2026-12-09, #1016): T3 Code's
   composer and every other page keep their own place, and the person moves Buddy off
   what he covers. MausBot's composer still reads `var(--lazurio-buddy-clearance, 0px)`,

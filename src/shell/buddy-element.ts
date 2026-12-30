@@ -15,6 +15,7 @@ import {
 } from "./buddy-place";
 import {
   buddyBubbleCss,
+  buddyExplanationWidth,
   buddyLauncherOffset,
   buddyLauncherSize,
   buddyPanelSize,
@@ -25,13 +26,14 @@ import { icon } from "./icons";
 // shadow root, made only when the page's document first names Buddy's origin
 // (buddy-bubble.ts decides what, this draws it). The launcher is a button
 // (`aria-expanded`, `aria-controls` the window) with Buddy's picture, which
-// his origin serves. The bubble stays hidden until that picture loaded,
-// and goes again where a check says it no longer does (no session at the
-// Osobní Prostředí in this browser, a network that does not reach it, his
-// T3 Code not answering; F60's addendum of 2026-12-09); a hidden picture
-// still loads, and its load is what tells. Only before the meeting, where
-// the bubble shows without him, does the launcher fall back to the neutral
-// guide's mark. The window is one `<dialog>` that holds the
+// his origin serves. The bubble stays hidden until it is known whether that
+// picture loads (no session at the Osobní Prostředí in this browser, a
+// network that does not reach it or his T3 Code not answering, and it does
+// not); a hidden picture still loads, and its load is what tells. Where it
+// does not, and where the document says he is in another network, the
+// launcher is greyed with an "i" and the window holds an explanation
+// (F60's addendum of 2026-12-30). Without his picture the launcher shows
+// the neutral guide's mark. The window is one `<dialog>` that holds the
 // frame from its first open for as long as the origin stays: shown beside
 // the page as the panel (`show`), as a modal over it in full screen
 // (`showModal`, so the page behind is inert and Escape asks to return), and
@@ -152,6 +154,8 @@ export function createBuddyBubbleView(
     /** Escape on the host's page while the bubble has the focus, or the
      * full screen's cancel; whether it was the bubble's. */
     escape: () => boolean;
+    /** The explanation's "try again". Absent, it does nothing. */
+    retry?: () => void;
     /** A click on the action of his window before the meeting, a link to
      * Začínáme: the element announces a link on its own origin and closes
      * the window. */
@@ -172,13 +176,18 @@ export function createBuddyBubbleView(
   let parts: ReturnType<typeof build> | null = null;
   let frame: HTMLIFrameElement | null = null;
   let avatar: string | null = null;
+  // Whether he is drawn as in another network: then his picture is only a
+  // picture and tells nothing.
+  let network = false;
+  // What the window holds.
+  let holds: "frame" | "meeting" | "explanation" = "frame";
   // Whether his picture said the page reaches his origin, told once per
   // answer; the bound of the picture's wait.
   let reachTimer: ReturnType<typeof setTimeout> | undefined;
   let told: boolean | null = null;
   const reached = (ok: boolean): void => {
     clearTimeout(reachTimer);
-    if (told === ok) return;
+    if (network || told === ok) return;
     told = ok;
     options.reachability?.(ok);
   };
@@ -242,6 +251,28 @@ export function createBuddyBubbleView(
     placePanel();
   }
 
+  /** The neutral mark in place of his picture. */
+  function standIn(): void {
+    if (parts === null) return;
+    parts.launcher.dataset.fallback = "";
+    parts.picture.src = logoUrl;
+  }
+
+  /** The neutral mark until his picture is here, loaded aside: an address
+   * the page cannot reach may keep it waiting for long. */
+  function standInUntilLoaded(): void {
+    const url = avatar;
+    standIn();
+    if (url === null || url === "") return;
+    const image = new Image();
+    image.addEventListener("load", () => {
+      if (parts === null || avatar !== url) return;
+      delete parts.launcher.dataset.fallback;
+      parts.picture.src = url;
+    });
+    image.src = url;
+  }
+
   /** The panel beside him away from his corner; in it, and in full screen,
    * the stylesheet's own place. */
   function placePanel(): void {
@@ -259,9 +290,16 @@ export function createBuddyBubbleView(
         dialog.style.removeProperty(side);
       return;
     }
+    let want: Readonly<{ width: number; height: number }> = buddyPanelSize;
+    if (holds === "explanation") {
+      // As tall as its words are at its width.
+      dialog.style.width = `${Math.min(buddyExplanationWidth, view().width - 2 * buddyEdge)}px`;
+      dialog.style.height = "auto";
+      want = { width: buddyExplanationWidth, height: dialog.offsetHeight };
+    }
     const at = buddyBeside(
       boxOf(launcher),
-      buddyPanelSize,
+      want,
       buddyPanelSize.gap,
       view(),
       true,
@@ -417,8 +455,7 @@ export function createBuddyBubbleView(
     picture.addEventListener("error", () => {
       if (picture.src === logoUrl) return;
       reached(false);
-      launcher.dataset.fallback = "";
-      picture.src = logoUrl;
+      standIn();
     });
     picture.addEventListener("load", () => {
       if (picture.src !== logoUrl) reached(true);
@@ -429,8 +466,14 @@ export function createBuddyBubbleView(
     badge.className = "badge";
     badge.setAttribute("aria-hidden", "true");
     badge.hidden = true;
+    // Greyed, he says so without colour too; the label says it in words.
+    const info = document.createElement("span");
+    info.className = "info";
+    info.setAttribute("aria-hidden", "true");
+    info.hidden = true;
+    info.append(icon("info", 16));
     figure.append(picture);
-    launcher.append(figure, badge);
+    launcher.append(figure, badge, info);
     launcher.addEventListener("click", () => {
       if (performance.now() < swallowUntil) return;
       options.toggle();
@@ -559,6 +602,33 @@ export function createBuddyBubbleView(
     );
     meet.append(head, talk, action);
     dialog.append(meet);
+    // His window where he does not reach the page: why, from the model's
+    // words.
+    const explain = document.createElement("section");
+    explain.className = "explain";
+    explain.hidden = true;
+    const title = document.createElement("h2");
+    title.id = "lazurio-buddy-explain";
+    title.tabIndex = -1;
+    const text = document.createElement("p");
+    const more = document.createElement("details");
+    const summary = document.createElement("summary");
+    const detail = document.createElement("p");
+    more.append(summary, detail);
+    // It grows with what it unfolds.
+    more.addEventListener("toggle", () => placePanel());
+    const acts = document.createElement("div");
+    acts.className = "explain-acts";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "explain-retry";
+    retry.addEventListener("click", () => options.retry?.());
+    const shut = document.createElement("button");
+    shut.type = "button";
+    shut.addEventListener("click", () => options.toggle());
+    acts.append(retry, shut);
+    explain.append(title, text, more, acts);
+    dialog.append(explain);
     // His corner, measured where the person moved him away from it.
     const corner = document.createElement("span");
     corner.className = "corner";
@@ -574,7 +644,18 @@ export function createBuddyBubbleView(
       figure,
       picture,
       badge,
+      info,
       meet: { section: meet, close, face, hello, line, action },
+      explain: {
+        section: explain,
+        title,
+        text,
+        more,
+        summary,
+        detail,
+        retry,
+        shut,
+      },
     };
   }
 
@@ -624,6 +705,18 @@ export function createBuddyBubbleView(
     dialog.dataset.layout = next;
   }
 
+  /** Moves the focus into the window, to what it holds. */
+  function focusWindow(): void {
+    if (parts === null) return;
+    const target =
+      holds === "meeting"
+        ? parts.meet.action
+        : holds === "explanation"
+          ? parts.explain.title
+          : frame;
+    target?.focus({ preventScroll: true });
+  }
+
   return Object.freeze({
     /** Checks again whether the page reaches Buddy's origin (review of
      * #1253): a fresh load of his picture, past the browser's cache, within
@@ -670,9 +763,12 @@ export function createBuddyBubbleView(
       }
       parts ??= build();
       const { bubble, dialog, launcher, figure, picture, badge, meet } = parts;
+      const { info, explain } = parts;
       bubble.hidden = !model.shown;
-      if (avatar !== model.launcher.avatar) {
+      const out = model.launcher.outOfReach;
+      if (avatar !== model.launcher.avatar || network !== (out === "network")) {
         avatar = model.launcher.avatar;
+        network = out === "network";
         delete launcher.dataset.fallback;
         picture.src = avatar;
         meet.face.src = avatar;
@@ -680,10 +776,17 @@ export function createBuddyBubbleView(
         // tailnet's address the page cannot reach) counts as unreachable.
         told = null;
         clearTimeout(reachTimer);
-        reachTimer = setTimeout(() => {
-          if (!picture.complete || picture.naturalWidth === 0) reached(false);
-        }, buddyReachMs);
+        if (network) standInUntilLoaded();
+        else
+          reachTimer = setTimeout(() => {
+            if (picture.complete && picture.naturalWidth !== 0) return;
+            reached(false);
+            standInUntilLoaded();
+          }, buddyReachMs);
       }
+      if (out === null) delete launcher.dataset.out;
+      else launcher.dataset.out = out;
+      info.hidden = out === null || model.launcher.away;
       launcher.setAttribute("aria-label", model.launcher.label);
       launcher.setAttribute("aria-expanded", String(model.launcher.expanded));
       if (model.launcher.away) launcher.dataset.away = "";
@@ -705,6 +808,34 @@ export function createBuddyBubbleView(
       }
       lift(launcher, model.launcher.spot);
       dialog.setAttribute("aria-label", buddyWindowName);
+      // What the window holds may change while the person is in it: the
+      // focus follows, and stays where it is when they are elsewhere.
+      const held = holds;
+      const within =
+        dialog.open && dialog.contains(host.shadowRoot?.activeElement ?? null);
+      holds =
+        model.meeting !== null
+          ? "meeting"
+          : model.outOfReach !== null
+            ? "explanation"
+            : "frame";
+      explain.section.hidden = model.outOfReach === null;
+      dialog.dataset.explains = model.outOfReach === null ? "" : "shown";
+      if (model.outOfReach === null) dialog.removeAttribute("aria-labelledby");
+      else {
+        const said = model.outOfReach;
+        dialog.setAttribute("aria-labelledby", explain.title.id);
+        explain.title.textContent = said.title;
+        explain.text.textContent = said.text;
+        explain.summary.textContent = said.more;
+        explain.detail.textContent = said.detail;
+        explain.retry.hidden = said.retry === null;
+        explain.retry.textContent = said.retry ?? "";
+        // Not disabled, which would drop the focus.
+        explain.retry.setAttribute("aria-disabled", String(said.busy));
+        explain.shut.textContent = said.close;
+        if (!dialog.open) explain.more.open = false;
+      }
       // Before the meeting: his hello in place of the frame, which stays
       // hidden where it exists.
       meet.section.hidden = model.meeting === null;
@@ -733,14 +864,13 @@ export function createBuddyBubbleView(
         frame = made;
       }
       layout(dialog, model.layout);
+      if (within && dialog.open && held !== holds) focusWindow();
       if (drag?.moved !== true) applyPlace();
     },
     frameWindow: () => frame?.contentWindow ?? null,
     focus(target: "launcher" | "frame"): void {
       if (target === "launcher") parts?.launcher.focus({ preventScroll: true });
-      else if (parts !== null && !parts.meet.section.hidden)
-        parts.meet.action.focus({ preventScroll: true });
-      else frame?.focus({ preventScroll: true });
+      else focusWindow();
     },
     home() {
       if (parts === null) return null;

@@ -52,13 +52,15 @@ Object.assign(window, {
     returned: () => bubble.returned(),
     state: () => {
       const launcher = root()?.querySelector<HTMLElement>(".launcher") ?? null;
-      const meet = root()?.querySelector<HTMLElement>(".meet") ?? null;
+      const words = root()?.querySelector<HTMLElement>(".explain") ?? null;
       return {
         layout: bubble.model()?.layout ?? null,
         // On the page: drawn and taking room, as a person would see it.
         launcherShown:
           launcher !== null && launcher.getBoundingClientRect().width > 0,
-        card: meet !== null && meet.getBoundingClientRect().width > 0,
+        greyed: launcher?.dataset.out !== undefined,
+        mark: launcher?.dataset.fallback !== undefined,
+        explains: words !== null && words.getBoundingClientRect().width > 0,
         frames: root()?.querySelectorAll("iframe").length ?? 0,
       };
     },
