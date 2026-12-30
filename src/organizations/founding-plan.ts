@@ -25,11 +25,13 @@ import {
 import { moduleTemplates } from "../modules/scaffold-templates";
 import { parseUniqueJson } from "../providers/unique-json";
 import { carriedBun } from "../tools/environment-bun";
+import { parseCanonicalOrganization } from "./canonical-manifest";
 import { runOrganizationCheck } from "./check-cli";
 import {
   organizationDocumentFiles,
   readOrganizationDocuments,
 } from "./read-documents";
+import { legacyManifestIssues } from "./root-resolution";
 
 // The plan of founding an Organization (LZD-0045 Z1, docs/organization-
 // founding.md): what GitHub holds now, by GET only, the published release of
@@ -505,15 +507,30 @@ async function takenPorts(folder: string): Promise<Taken> {
       );
     const documents = await readOrganizationDocuments(join(parent, directory));
     if (documents.kind !== "documents-observed") throw unread();
-    for (const document of [documents.canonical, documents.legacy]) {
-      if (document.kind === "invalid") throw unread();
-      if (document.kind === "missing") continue;
-      const pool = document.value.module_port_pool;
-      if (pool === undefined) continue;
-      const { start, end } = record(pool);
-      if (typeof start !== "number" || typeof end !== "number") throw unread();
-      pools.push({ directory, pool: { start, end } });
-    }
+    const { canonical, legacy } = documents;
+    if (canonical.kind === "invalid" || legacy.kind === "invalid")
+      throw unread();
+    // Each document by its own reader, which also judges the range.
+    if (canonical.kind === "present")
+      try {
+        parseCanonicalOrganization(canonical.value);
+      } catch {
+        throw unread();
+      }
+    if (
+      legacy.kind === "present" &&
+      legacyManifestIssues(legacy.value).length > 0
+    )
+      throw unread();
+    for (const document of [canonical, legacy])
+      if (
+        document.kind === "present" &&
+        document.value.module_port_pool !== undefined
+      )
+        pools.push({
+          directory,
+          pool: document.value.module_port_pool as PortPool,
+        });
   }
   const leases = await folderLeasePorts(folder, null, (path) => {
     throw unknown(

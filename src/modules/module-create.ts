@@ -14,6 +14,7 @@ import {
   readCheckoutJson,
 } from "../providers/owned-json";
 import { carriedBun } from "../tools/environment-bun";
+import { parseModuleManifest } from "./manifest";
 import {
   organizationDryRunSteps,
   type PlannedOrganizationModule,
@@ -853,16 +854,18 @@ export async function folderLeasePorts(
       failed(path, error);
       continue;
     }
-    const leases = (document as { port_leases?: unknown } | null)?.port_leases;
-    // A module without an app declares none.
-    if (!Array.isArray(leases)) {
-      if (leases !== undefined || document === null) unread(path);
-      continue;
+    // Only a manifest its own reader takes says every port; what another one
+    // says is still kept clear of.
+    try {
+      parseModuleManifest(document);
+    } catch {
+      unread(path);
     }
+    const leases = (document as { port_leases?: unknown } | null)?.port_leases;
+    if (!Array.isArray(leases)) continue;
     for (const lease of leases) {
       const port = (lease as { port?: unknown } | null)?.port;
       if (typeof port === "number" && Number.isInteger(port)) ports.add(port);
-      else unread(path);
     }
   }
   return [...ports].sort((left, right) => left - right);

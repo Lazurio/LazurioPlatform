@@ -644,6 +644,14 @@ test("a root with an unfinished slot is refused, though the check only warns", a
   );
 });
 
+const moduleManifest = (port: number) => ({
+  schema_version: "lazurio.module.v1",
+  id: "tool",
+  company: "acme",
+  tcp_port_policy: { mode: "single" },
+  port_leases: [{ id: "main", host: "127.0.0.1", port }],
+});
+
 test("the ports are the first range no Organization of the Folder uses", async () => {
   const folder = await temporary();
   const organization = async (name: string, document: unknown) => {
@@ -655,15 +663,19 @@ test("the ports are the first range no Organization of the Folder uses", async (
     );
     return directory;
   };
+  const { module_port_pool: _, ...manifest } = JSON.parse(
+    file(await plan(), "lazurio.organization.json"),
+  );
   const first = await organization("First_GEN4", {
+    ...manifest,
     module_port_pool: { start: 24_050, end: 24_149 },
   });
-  await organization("Without_GEN4", {});
+  await organization("Without_GEN4", manifest);
   // A Module that leases outside its Organization's range.
   await mkdir(join(first, "workspace", "tool"), { recursive: true });
   await writeFile(
     join(first, "workspace", "tool", "lazurio.module.json"),
-    JSON.stringify({ port_leases: [{ port: 24_210 }] }),
+    JSON.stringify(moduleManifest(24_210)),
   );
   expect((await plan({}, folder)).plan.ports.start).toBe(24_300);
   const chosen = (firstPort: number) =>
@@ -673,26 +685,55 @@ test("the ports are the first range no Organization of the Folder uses", async (
   expect(await chosen(23_999)).toBe("refused ports-outside");
   expect(await chosen(32_669)).toBe("refused ports-outside");
   expect(await chosen(32_668)).toBe("planned");
-  await organization("Broken_GEN4", "{");
+  for (const broken of [
+    "{",
+    "[]",
+    {},
+    { ...manifest, module_port_pool: null },
+    { ...manifest, module_port_pool: { start: 24_400, end: 24_300 } },
+  ]) {
+    await organization("Broken_GEN4", broken);
+    expect(await stop({}, folder)).toBe("unknown ports-unknown");
+  }
+  await rm(join(folder, "organizations", "Broken_GEN4"), { recursive: true });
+  // The document of a GEN3 root is read by its own reader.
+  await mkdir(join(folder, "organizations", "Old_GEN3"));
+  const legacy = (document: unknown) =>
+    writeFile(
+      join(folder, "organizations", "Old_GEN3", "company.gen3.json"),
+      JSON.stringify(document),
+    );
+  await legacy({});
   expect(await stop({}, folder)).toBe("unknown ports-unknown");
+  await legacy({
+    organization_generation: "gen3",
+    company: { slug: "old", display_name: "Old", github_org: "Old" },
+    module_port_pool: { start: 24_300, end: 24_399 },
+  });
+  expect((await plan({}, folder)).plan.ports.start).toBe(24_400);
 });
 
 test("ports that cannot be read are unknown, also for a chosen range", async () => {
   const module = "organizations/Acme_GEN4/workspace/tool/lazurio.module.json";
-  const lease = JSON.stringify({ port_leases: [{ port: 24_010 }] });
+  const manifest = moduleManifest(24_010);
+  const lease = JSON.stringify(manifest);
   const cases: [string, (folder: string) => Promise<unknown>][] = [
-    ["planned", (folder) => writeFile(join(folder, module), "{}")],
-    ["unknown", (folder) => writeFile(join(folder, module), "{")],
-    ["unknown", (folder) => writeFile(join(folder, module), "null")],
-    [
+    ["planned", (folder) => writeFile(join(folder, module), lease)],
+    ...[
+      "{",
+      "null",
+      "[]",
+      "42",
+      '"bad"',
+      "{}",
+      JSON.stringify({ ...manifest, port_leases: undefined }),
+      JSON.stringify({ ...manifest, port_leases: {} }),
+      JSON.stringify({ ...manifest, port_leases: [{ port: "24010" }] }),
+      JSON.stringify({ ...manifest, port_leases: [] }),
+    ].map((text): [string, (folder: string) => Promise<unknown>] => [
       "unknown",
-      (folder) => writeFile(join(folder, module), '{"port_leases":{}}'),
-    ],
-    [
-      "unknown",
-      (folder) =>
-        writeFile(join(folder, module), '{"port_leases":[{"port":"24010"}]}'),
-    ],
+      (folder) => writeFile(join(folder, module), text),
+    ]),
     // A link is not followed, so what is behind it is not known.
     [
       "unknown",
