@@ -21,7 +21,7 @@ import { bootElementId } from "../src/launchpad/boot";
 import { startLaunchpad } from "../src/launchpad/server";
 import { webFilesPath } from "../src/launchpad/web-build";
 import { parseMachineContext } from "../src/machine/context";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 import {
   handoverEntry,
   organizationWithEntry,
@@ -40,20 +40,7 @@ import { readZip } from "./fixtures/zip-reader";
 // Skipped where no Chrome or no `openssl` is installed;
 // `LAZURIO_TEST_CHROME` names a Chrome.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 const runs = chrome !== null && Bun.which("openssl") !== null;
 
 const host = "workspace.example.lazurio.io";

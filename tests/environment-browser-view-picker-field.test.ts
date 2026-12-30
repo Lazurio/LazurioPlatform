@@ -3,7 +3,7 @@ import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CdpConnection, connectCdp } from "../src/browser/people/cdp";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // The view's own field for a page's date (#970, the step base of the review
 // of #972), in a real browser: the view's picker module is built for the
@@ -13,20 +13,7 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // this repository's own client, as tests/launchpad-app-click.test.ts does;
 // skipped where no Chrome is installed. `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 
 type Page = Readonly<{
   evaluate: (expression: string) => Promise<unknown>;

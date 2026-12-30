@@ -46,7 +46,7 @@ import type { ToolRunner } from "../src/tools/status";
 import type { VaultUnsupportedReason } from "../src/vault/context";
 import type { VaultHost } from "../src/vault/flow";
 import { processVaultHost } from "../src/vault/host";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 import { ownContext } from "./fixtures/fake-vault";
 import { binding } from "./fixtures/machine-bindings";
 import services from "./fixtures/machine-context-services.json";
@@ -688,20 +688,7 @@ for (const control of controlVaults)
 // client (src/browser/people/cdp.ts); skipped where no Chrome is installed.
 // `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 
 /** How long the gateway's path holds `GET /api/entry` when it is slow:
  * longer than the page's one second and the stylesheet's two. */

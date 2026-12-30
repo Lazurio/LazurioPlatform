@@ -3,7 +3,7 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { connectCdp } from "../src/browser/people/cdp";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // F60's addendum of 2026-12-10 (A10, variant d) in a real Chrome: the page's
 // `no-cors` request to Buddy's origin resolves whatever the gateway answers,
@@ -13,20 +13,7 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // origin is failed or fulfilled by the test. Skipped where no Chrome is
 // installed; `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 const uid = process.getuid?.() ?? -1;
 const buddyOrigin = "https://buddy.example.lazurio.io";
 

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type CdpConnection, connectCdp } from "../src/browser/people/cdp";
 import { isShellVersion } from "../src/shell/contract";
 import { accountDocument } from "./fixtures/account-document";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // The switch Lazurio Chat · Lazurio Bots in a real browser, on both of its
 // origins (F36's addendum of 2026-12-29): one page places it as Chat does,
@@ -15,20 +15,7 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // the real shape of an Environment's and nothing leaves the test. Skipped
 // where no Chrome is installed; `LAZURIO_TEST_CHROME` names one.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 
 const account = accountDocument();
 const own = account.environments[2];

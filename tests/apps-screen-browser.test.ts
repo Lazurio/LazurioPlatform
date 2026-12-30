@@ -25,7 +25,7 @@ import type { CatalogOrganization } from "../src/organizations/catalog";
 import { parseShell } from "../src/shell/contract";
 import { screenPagePaths } from "../src/shell/screen-protocol";
 import { accountDocument } from "./fixtures/account-document";
-import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
+import { chromeDevToolsSocket, testChrome } from "./fixtures/chrome-devtools";
 
 // The Apps screen, and the skills of Settings, in a real browser: what its pure rules
 // (apps/web/src/screens/apps/appsView.test.ts) cannot see, which is where the
@@ -35,20 +35,7 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 // Launchpad and of the account is this test's own. Skipped where no Chrome or
 // no `openssl` is installed; `LAZURIO_TEST_CHROME` names a Chrome.
 
-const chrome: string | null = (() => {
-  const named = process.env.LAZURIO_TEST_CHROME;
-  if (named !== undefined && named !== "") return named;
-  for (const name of [
-    "google-chrome",
-    "google-chrome-stable",
-    "chromium",
-    "chromium-browser",
-  ]) {
-    const found = Bun.which(name);
-    if (found !== null) return found;
-  }
-  return null;
-})();
+const chrome = testChrome();
 const runs = chrome !== null && Bun.which("openssl") !== null;
 
 const base = "vm-03.example.lazurio.io";
