@@ -98,6 +98,10 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 :host([layout="none"]) { position: absolute; width: 0; height: 0; }
 :host([layout="none"]) .profile { display: none; }
 .avatar { display: grid; width: 32px; height: 32px; flex: none; place-items: center; overflow: hidden; border-radius: 50%; background: var(--shell-mark); box-shadow: inset 0 0 0 1px var(--shell-mark-line); color: var(--shell-mark-ink); font-size: 11px; font-weight: var(--lz-weight-akce); object-fit: cover; }
+/* The Organization's mark on the person's picture, as the Lazurio prototype
+   draws it: half its size, parted from it by a ring in the colour under. */
+.person-badged { position: relative; display: grid; flex: none; }
+.org-badge { position: absolute; right: -4px; bottom: -3px; width: 15px; height: 15px; border-radius: 4px; font-size: 9px; font-weight: 700; letter-spacing: 0; line-height: 1; box-shadow: 0 0 0 2px var(--shell-badge-ring), inset 0 0 0 1px var(--shell-mark-line); }
 .profile { display: flex; width: 100%; min-height: 44px; align-items: center; gap: 10px; padding: 6px 8px; border: 0; border-radius: var(--lz-radius-sm); background: transparent; text-align: left; cursor: pointer; }
 :host(:not([layout="icon"], [layout="none"])) .profile { min-height: 55px; border-radius: 7px; }
 .profile:active, .profile[aria-expanded="true"] { background: var(--shell-hover); }
@@ -152,7 +156,9 @@ dialog { --lazurio-overlay: var(--panel-overlay); --shell-overlay: var(--panel-o
 .profile-menu .switcher-copy { padding-block: 5px; }
 .profile-menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--shell-line); }
 .profile-head { display: flex; min-width: 0; align-items: center; gap: 12px; margin: -6px -6px 6px; padding: 16px 16px 14px; border-bottom: 1px solid var(--shell-line); }
+.profile-head { --shell-badge-ring: var(--shell-overlay); }
 .profile-head .avatar { width: 40px; height: 40px; font-size: 14px; }
+.profile-head .org-badge { width: 18px; height: 18px; border-radius: 5px; font-size: 10px; }
 .profile-head .profile-name { font-size: 15px; font-weight: 500; line-height: 20px; }
 .profile-head .profile-where { font-size: 13px; line-height: 18px; color: var(--shell-ink-muted); }
 .sheet-head { display: none; }

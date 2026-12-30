@@ -9883,7 +9883,11 @@ handover permits it** (point 1), so no page changes without that permission.
    `signOut`, the sign-out as a plain link. `show()` opens its menu and
    `showEnvironments()` that list, for a control of the host such as a button in its
    header. The list is the rail's own (`Switcher`), and ⌘⇧E / Ctrl+Shift+E opens it once,
-   before the app sees the keys.
+   before the app sees the keys. Since 2026-12-30 the line under the person's name says
+   whose the Environment is before what it is called ("Example Works · Work"), and the
+   Organization's mark stands on their picture, on the row and at the head of the menu, as
+   the Lazurio prototype draws them: a Chat with its own panel has no rail that would show
+   the Organization. A personal Environment has only its name.
 5. **Only what is verified now.** Both elements draw the document merged with the account
    the page was just answered, never the account this origin remembers. After every
    return the account is asked again (`refreshFrame`); until it answers, and when it

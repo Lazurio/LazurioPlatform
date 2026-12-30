@@ -148,6 +148,16 @@ export function environmentSpace(environment: ShellEnvironment): string {
     : (environment.organizations[0] ?? personalSpace);
 }
 
+/** The Organization an Environment belongs to by itself; none for a
+ * personal one and your computer. */
+export function environmentOrganization(
+  shell: Shell,
+  environment: ShellEnvironment,
+): ShellOrganization | undefined {
+  const space = environmentSpace(environment);
+  return space === personalSpace ? undefined : organizationOf(shell, space);
+}
+
 /** Where a page is (F36's addendum of 2026-10-05): in an Environment, in
  * the space you are in there; or, on a page that is no Environment's, on an
  * Organization's Dashboard or on the personal Dashboard. */
@@ -493,6 +503,15 @@ export type OrganizationBadge = Readonly<{
   initials: string;
 }>;
 
+export const organizationBadge = (
+  organization: ShellOrganization,
+): OrganizationBadge =>
+  Object.freeze({
+    name: organization.name,
+    avatar: organization.avatar,
+    initials: initialsOf(organization.name),
+  });
+
 /** An Organization's mark: its avatar, its initials and its name. */
 export const organizationGlyph = (
   organization: ShellOrganization,
@@ -606,13 +625,7 @@ const ownerGlyph = (
     initials: initialsOf(owner.name ?? owner.login).slice(0, 2),
     ...(organization === undefined
       ? {}
-      : {
-          organization: Object.freeze({
-            name: organization.name,
-            avatar: organization.avatar,
-            initials: initialsOf(organization.name),
-          }),
-        }),
+      : { organization: organizationBadge(organization) }),
   });
 
 /** The kind under an Environment's name in its head (F36's addendum of

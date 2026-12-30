@@ -57,7 +57,14 @@ export function personMark(
   organization?: OrganizationBadge,
 ): HTMLSpanElement {
   const photo = pictureMark("org-mark person-mark", avatar, initials);
-  if (organization === undefined) return photo;
+  return organization === undefined ? photo : badgedMark(photo, organization);
+}
+
+/** A person's picture with the badge of an Organization on its corner. */
+export function badgedMark(
+  photo: HTMLElement,
+  organization: OrganizationBadge,
+): HTMLSpanElement {
   const holder = span("person-badged");
   // One letter: two do not read at a badge's size; the name is in its
   // label and in the head's tooltip.

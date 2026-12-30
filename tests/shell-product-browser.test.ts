@@ -476,7 +476,7 @@ test.skipIf(chrome === null)(
       ),
     ).toEqual([
       true,
-      `Profil: ${account.operator.login}. Čeká nová verze: Lazurio 1.1.0`,
+      `Profil: ${account.operator.login}, Example Works · Work. Čeká nová verze: Lazurio 1.1.0`,
       "profile",
     ]);
     // The menu leads to the same place.
@@ -500,7 +500,9 @@ test.skipIf(chrome === null)(
     await until(`card?.textContent.includes("1.2.0") && !${dot}`);
     await again({ ...on, locale: "cs" });
     await until(`!card && !${dot}`);
-    expect(await evaluate(described)).toBe(`Profil: ${account.operator.login}`);
+    expect(await evaluate(described)).toBe(
+      `Profil: ${account.operator.login}, Example Works · Work`,
+    );
     await evaluate("localStorage.clear()");
   },
   60_000,
@@ -512,6 +514,39 @@ const width = (value: number) =>
     { width: value, height: 800, deviceScaleFactor: 1, mobile: false },
     session,
   );
+
+test.skipIf(chrome === null)(
+  "the profile says whose the Environment is, on the row and in its menu; a personal one is nobody's",
+  async () => {
+    const seen = `[".profile", ".profile-head"].map(of => profile.querySelector(of)).map(at => [at.querySelector(".profile-where").textContent, at.querySelector(".org-badge")?.textContent ?? null])`;
+    const label = `profile.querySelector(".profile").getAttribute("aria-label")`;
+    await visit(foot);
+    // The picture is refused here, so the badge holds the Organization's letter.
+    await until(`profile.querySelector(".org-badge")?.textContent`);
+    expect(await evaluate(`[${seen}, ${label}]`)).toEqual([
+      [
+        ["Example Works · Work", "E"],
+        ["Example Works · Work", "E"],
+      ],
+      "Profile: ada, Example Works · Work",
+    ]);
+    const personal = account.environments[0];
+    await visit(foot, {
+      ...on,
+      current: personal?.id,
+      environments: [personal],
+    });
+    await until(`profile.querySelector(".profile-where")`);
+    expect(await evaluate(`[${seen}, ${label}]`)).toEqual([
+      [
+        ["Ada personal", null],
+        ["Ada personal", null],
+      ],
+      "Profile: ada, Ada personal",
+    ]);
+  },
+  60_000,
+);
 
 test.skipIf(chrome === null)(
   "the card also takes the room that a host keeps beside the profile",
