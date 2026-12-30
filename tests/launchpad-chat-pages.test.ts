@@ -136,10 +136,43 @@ test("only a navigation of a whole tab with nothing asked of the page opens one"
   expect(opens({ "sec-fetch-dest": "empty" })).toBe(true);
   expect(opens({ "sec-fetch-dest": "iframe" })).toBe(false);
   expect(opens({ "sec-fetch-mode": "cors" })).toBe(false);
-  expect(opens({ "user-agent": "Mozilla/5.0 LazurioApp/1.0.0" })).toBe(false);
   expect(opens({}, "?connected=1")).toBe(false);
   expect(opens({}, "", "HEAD")).toBe(false);
   expect(opensPage({ method: "GET", headers: new Headers() }, "")).toBe(false);
+});
+
+test("only App versions that recognize an Environment in Chat follow the browser", () => {
+  const opens = (token: string) =>
+    opensPage(
+      {
+        method: "GET",
+        headers: new Headers({
+          ...navigation,
+          "user-agent": `Mozilla/5.0 ${token} LazurioImageSave/1`,
+        }),
+      },
+      "",
+    );
+  for (const version of [
+    "0.1.16",
+    "0.1.17",
+    "0.2.0",
+    "1.0.0",
+    "0.1.17-nightly.20261230.1",
+  ])
+    expect(opens(`LazurioApp/${version}`)).toBe(true);
+  for (const token of [
+    "LazurioApp/0.1.15",
+    "LazurioApp/0.1.16-nightly.20261228.285",
+    "LazurioApp/",
+    "LazurioApp",
+    "LazurioApp/unknown",
+    "LazurioApp/1.0",
+    "LazurioApp/1.0.0-extra",
+    "LazurioApp/1.0.0junk",
+    "LazurioApp/1.0.0 LazurioApp/0.1.15",
+  ])
+    expect(opens(token)).toBe(false);
 });
 
 const session = "__Secure-lazurio-workspace=valid";
@@ -220,8 +253,8 @@ test.skipIf(process.platform === "win32")(
     const at = await hosted();
     const { asked, get } = at;
     try {
-      const leads = async (path: string, to: string) => {
-        const answer = await get(path);
+      const leads = async (path: string, to: string, headers = {}) => {
+        const answer = await get(path, headers);
         expect([path, answer.status, answer.headers.get("location")]).toEqual([
           path,
           302,
@@ -235,7 +268,9 @@ test.skipIf(process.platform === "win32")(
         return answer.status;
       };
 
+      const app = { "user-agent": "Mozilla/5.0 LazurioApp/0.1.16" };
       await leads("/", "/lazurio/apps");
+      await leads("/", "/lazurio/apps", app);
       await leads("/files", "/lazurio/files");
       await leads("/downloads", "/lazurio/files?at=%2Fdownloads");
       await leads("/settings/tools", "/lazurio/connections?at=tools");
@@ -259,7 +294,7 @@ test.skipIf(process.platform === "win32")(
       expect(await stays("/settings/recovery")).toBe(200);
       expect(await stays("/settings/tools?launchpad")).toBe(200);
       expect(await stays("/files?launchpad")).toBe(200);
-      expect(await stays("/", { "user-agent": "x LazurioApp/1.0.0" })).toBe(
+      expect(await stays("/", { "user-agent": "x LazurioApp/0.1.15" })).toBe(
         200,
       );
       expect(await stays("/screen/files")).toBe(200);
@@ -284,6 +319,7 @@ test.skipIf(process.platform === "win32")(
         Response.json({ environmentId: "example" });
       asked.length = 0;
       at.state.permitted = false;
+      expect(await stays("/", app)).toBe(200);
       expect(await stays("/")).toBe(200);
       expect(await stays("/files")).toBe(200);
       expect(asked).toEqual([]);

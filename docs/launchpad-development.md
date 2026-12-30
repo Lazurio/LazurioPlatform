@@ -91,6 +91,11 @@ External sites open in the system browser. A browser extension or bridge needs a
 decision. A compact view in another client must withhold protected content
 from unverified hosts and route sensitive steps to a trusted page.
 
+From 0.1.16, Lazurio App follows the same [redirects to Chat](decisions.md#f36-addendum-of-2026-12-29-an-old-address-of-the-launchpad-leads-to-its-place-in-chat)
+as a browser. Earlier versions need the Launchpad page for Agent Desktop.
+The server reads the `LazurioApp/<version>` token only to choose the page.
+An unknown App version keeps the Launchpad page.
+
 The phone app is a later client of the same responsive web Chat, with its
 own connection and no browser extension: two small native apps, in Swift and
 Kotlin (0241, amendment of 2026-12-27). Verify
