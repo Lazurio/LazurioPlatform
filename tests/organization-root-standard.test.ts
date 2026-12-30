@@ -226,8 +226,22 @@ test("the template passes and never runs, in GitHub Actions too, where its place
     {},
   );
   expect(text).toBe(
-    `${directory}: current (a template, never runs)\n  0 errors, 0 warnings`,
+    `${directory}: current (a template, never runs)\n  Checked as a template (kind: template), which Lazurio never runs. The root of an Organization needs kind: organization.\n  0 errors, 0 warnings`,
   );
+});
+
+test("a filled-in root left at kind template passes, and only the text says it was checked as one", async () => {
+  const root = organization();
+  root.manifest.kind = "template";
+  const directory = await written(root);
+  const { code, answer } = await check(directory);
+  expect(answer).toMatchObject({ executable: false, findings: [] });
+  expect(code).toBe(0);
+  const text = async (at: string) =>
+    (await runOrganizationCheckCommand(["organization", "check", at], "/", {}))
+      .text;
+  expect(await text(directory)).toContain("Checked as a template");
+  expect(await text(await written(organization()))).not.toContain("template");
 });
 
 test("an Organization founded from the template passes and runs, with extensions left out, empty or with an empty legacy", async () => {
@@ -368,6 +382,38 @@ const cases: readonly Case[] = [
       pointer: `/module_slots/${own}`,
     },
   ],
+  // A verified binding without its ID (#1896).
+  ...(
+    [
+      ["organization_id", "organization.forge_binding"],
+      ["repository_id", "root_repository"],
+    ] as const
+  ).flatMap(([id, place]) =>
+    (
+      [
+        [undefined, "is missing"],
+        [123, "is not GitHub's numeric ID written as a string"],
+        ["<ID>", "is not GitHub's numeric ID written as a string"],
+      ] as const
+    ).map(
+      ([value, reason]): Case => [
+        `verified with ${id} ${value}`,
+        ({ manifest: { organization, root_repository } }) => {
+          const binding =
+            id === "organization_id"
+              ? organization.forge_binding
+              : root_repository;
+          if (value === undefined) delete binding[id];
+          else binding[id] = value;
+        },
+        {
+          code: "organization_manifest_invalid",
+          path: manifest,
+          message: `The manifest does not follow lazurio.organization.v1: ${place}.binding_state is "verified" but ${place}.${id} ${reason}.`,
+        },
+      ],
+    ),
+  ),
   // The repository GitHub Actions runs in.
   [
     "no repository in GitHub Actions",
@@ -623,6 +669,66 @@ test("every rule fails a root that breaks it alone, with that one finding", asyn
       expect(code, name).toBe(1);
     }),
   );
+});
+
+// LazurioPlatform#1896: slots switched on before they were filled in.
+test("an active slot without a repository and a slot of an undeclared Team are warnings that pass", async () => {
+  const missing = {
+    severity: "warning",
+    code: "slot_repository_missing",
+    path: inventory,
+    pointer: `/module_slots/${own}`,
+  };
+  const unknown = (place: number) => ({
+    severity: "warning",
+    code: "slot_team_unknown",
+    path: inventory,
+    pointer: `/module_slots/${own}/teams/${place}`,
+  });
+  const url = "git@github.com:HostOrg/notes.git";
+  for (const [name, change, expected] of [
+    ["no git", { git: undefined }, [missing]],
+    ["git without url", { git: { branch: "main" } }, [missing]],
+    ["a placeholder", { git: { url: "<VYPLNIT>" } }, [missing]],
+    ["no status", { git: undefined, status: undefined }, [missing]],
+    ["the older repo", { git: undefined, repo: url }, []],
+    ["the older repository", { git: undefined, repository: url }, []],
+    ["planned", { git: undefined, status: "planned_slot" }, []],
+    ["a declared Team", { teams: ["workspace"] }, []],
+    ["no Team", { teams: [] }, []],
+    ["an unknown Team", { teams: ["workspace", "sales"] }, [unknown(1)]],
+    [
+      "a planned slot of an unknown Team",
+      { git: undefined, status: "planned_slot", teams: ["sales"] },
+      [unknown(0)],
+    ],
+    ["both", { git: undefined, teams: ["sales"] }, [missing, unknown(0)]],
+  ] as const) {
+    const root = organization();
+    Object.assign(root.inventory.module_slots[own], change);
+    const { code, answer, findings } = await check(await written(root));
+    expect(findings, name).toHaveLength(expected.length);
+    expect(findings, name).toMatchObject(expected as never);
+    expect([code, answer.executable], name).toEqual([0, true]);
+  }
+  // Without `teams` the Organization has the default Team alone.
+  const root = organization();
+  delete root.manifest.teams;
+  root.inventory.module_slots[own].teams = ["workspace", "sales"];
+  expect((await check(await written(root))).findings).toMatchObject([
+    unknown(1),
+  ]);
+});
+
+test("a slot that is left out gets no second finding for being unfinished", async () => {
+  const root = organization();
+  delete root.inventory.module_slots[own].git;
+  root.inventory.module_slots[own].slug = "knowledgebase";
+  const { code, findings } = await check(await written(root));
+  expect(findings.map((finding) => finding.code)).toEqual([
+    "slot_repository_id_collision",
+  ]);
+  expect(code).toBe(1);
 });
 
 test("a root that breaks several rules has every finding, in text as in JSON", async () => {

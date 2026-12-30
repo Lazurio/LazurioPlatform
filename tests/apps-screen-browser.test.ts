@@ -108,6 +108,8 @@ type Answers = {
   reading: Promise<void> | null;
   /** What the Folder has. */
   organization: CatalogOrganization;
+  /** The other Organizations in the same Folder. */
+  others: CatalogOrganization[];
   /** Whether apps have an address of their own here. */
   hosted: boolean;
   /** How the app of a module is, and what it answers a start. */
@@ -153,6 +155,7 @@ beforeEach(async () => {
     held: null,
     reading: null,
     organization: example,
+    others: [],
     hosted: true,
     app: appAnswer("stopped"),
     start: appAnswer("starting", { outcome: "started" }),
@@ -226,7 +229,7 @@ async function answer(request: Request): Promise<Response> {
     case "/api/catalog":
       return Response.json({
         kind: "catalog",
-        organizations: [answers.organization],
+        organizations: [answers.organization, ...answers.others],
       });
     case "/api/entry":
       return Response.json({
@@ -511,11 +514,6 @@ test.skipIf(!runs)(
         .map((each) => document.getElementById(each.getAttribute("aria-labelledby"))?.textContent)
         .some((name) => !name || name.includes("new tab"))`),
     ).toBe(false);
-    expect(
-      await tab.frame(
-        `document.querySelector("section[aria-labelledby] h2 a .sr-only")?.textContent`,
-      ),
-    ).toBe("(opens in a new tab)");
     await tab.frame(`void ${star("stock")}.focus()`);
     const measure = async (width: number) => {
       await tab.page(
@@ -543,6 +541,39 @@ test.skipIf(!runs)(
     expect(await measure(390)).toEqual(card);
     await tab.touch(false);
     expect(await measure(390)).toEqual(row);
+  },
+);
+
+test.skipIf(!runs)(
+  "the page shows the names of Organizations only where there are more, and none of them leads away",
+  async () => {
+    const names = (tab: Tab) =>
+      tab.frame(`[...document.querySelectorAll("section[aria-labelledby] h2")]
+        .map((each) => [each.textContent, each.offsetWidth > 1, each.closest("a") ?? each.querySelector("a")])`);
+    const alone = await person.tab();
+    await drawn(alone);
+    expect(await names(alone)).toEqual([["Example Works", false, null]]);
+
+    answers.others = [
+      {
+        ...example,
+        directory: "other_GEN3",
+        organization: "other",
+        displayName: "Other Works",
+        forgeLogin: "other",
+        modules: [{ ...module("orders"), organization: "other" }],
+      },
+    ];
+    const both = await person.tab();
+    await drawn(both);
+    expect(await names(both)).toEqual([
+      ["Example Works", true, null],
+      ["Other Works", true, null],
+    ]);
+    // Whose app it is stays readable when the search leaves one of them.
+    await both.frame(`void document.querySelector("input").focus()`);
+    await both.type("orders");
+    await settles(() => names(both), [["Other Works", true, null]]);
   },
 );
 
@@ -1247,19 +1278,34 @@ const said = (tab: Tab) =>
   ) as Promise<string>;
 const says = (tab: Tab, text: string) =>
   settles(async () => (await said(tab)).includes(text), true);
-/** The apps that do not open are listed once asked for. */
-const unfold = (tab: Tab) =>
-  settles(
-    () =>
-      tab.frame(
-        `(() => { const found = document.querySelector("button[aria-expanded]:not([aria-haspopup])"); if (found?.ariaExpanded === "false") found.click(); return found?.ariaExpanded; })()`,
-      ),
-    "true",
-  );
 const stateOf = (tab: Tab) => () =>
   tab.frame(
     "document.querySelector('[data-app-state]')?.getAttribute('data-app-state')",
   );
+
+test.skipIf(!runs)(
+  "the apps that do not open are listed with the others; folded, they stay so but for a search",
+  async () => {
+    answers.organization = whole;
+    const tab = await person.tab();
+    await drawn(tab);
+    const listed = () =>
+      tab.frame(
+        "[...document.querySelectorAll('[data-slot=collapsible-panel] h4')].map((each) => each.textContent)",
+      );
+    const all = ["handbook", "prices"];
+    await settles(async () => ((await listed()) as string[]).sort(), all);
+    await tab.frame(
+      "void document.querySelector('[data-slot=collapsible-trigger]').click()",
+    );
+    await settles(listed, []);
+    await tab.frame("void document.querySelector('input').focus()");
+    await tab.type("prices");
+    await settles(listed, ["prices"]);
+    await tab.key("Escape", 27);
+    await settles(listed, []);
+  },
+);
 
 test.skipIf(!runs)(
   "nothing in Apps leads to an old page of the Launchpad: not a card, a row, a menu or a page inside",
@@ -1294,7 +1340,6 @@ test.skipIf(!runs)(
             ),
           true,
         );
-        if (at === "") await unfold(tab);
         const menus = Number(
           await tab.frame(
             "document.querySelectorAll('[aria-haspopup=menu]').length",
@@ -1420,7 +1465,6 @@ test.skipIf(!runs)(
     answers.organization = whole;
     const tab = await person.tab("/composing");
     await drawn(tab);
-    await unfold(tab);
     await press(tab, "prices");
     await settles(title(tab), "prices");
     await says(tab, "default-app-invalid");
@@ -1428,7 +1472,6 @@ test.skipIf(!runs)(
     await press(tab, "Fix it with an agent");
     await settles(async () => (await prepared(tab)).length, 1);
     await tab.page("history.back()");
-    await unfold(tab);
     await press(tab, "handbook");
     await settles(title(tab), "handbook");
     await says(tab, "Open it in its home Organization");

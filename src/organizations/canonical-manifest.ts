@@ -40,6 +40,7 @@ function exactText(value: unknown) {
   return result;
 }
 function binding(input: unknown, repository: boolean) {
+  const place = repository ? "root_repository" : "organization.forge_binding";
   const id = repository ? "repository_id" : "organization_id";
   const value = object(
     input,
@@ -60,8 +61,16 @@ function binding(input: unknown, repository: boolean) {
     value.locator,
     repository ? /^(?!.*\.git$)[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/ : login,
   );
-  if (value.binding_state === "verified") text(value[id], positiveId);
-  else if (value.binding_state !== "unverified" || Object.hasOwn(value, id))
+  if (value.binding_state === "verified") {
+    if (!Object.hasOwn(value, id))
+      throw new Error(
+        `${place}.binding_state is "verified" but ${place}.${id} is missing`,
+      );
+    if (typeof value[id] !== "string" || !positiveId.test(value[id]))
+      throw new Error(
+        `${place}.binding_state is "verified" but ${place}.${id} is not GitHub's numeric ID written as a string`,
+      );
+  } else if (value.binding_state !== "unverified" || Object.hasOwn(value, id))
     throw new Error("Invalid Organization binding state");
   return value;
 }
