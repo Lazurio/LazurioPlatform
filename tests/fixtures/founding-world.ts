@@ -213,7 +213,7 @@ export async function appTemplates(world: World) {
             null,
             2,
           )}\n`,
-          [`${generation}/package.json`]: `{ "lazurio": { "runtime": { "id": "replace-with-org-slug-${module}-${generation.slice(4)}", "company": "REPLACE-WITH-ORG-NAME" } } }\n`,
+          [`${generation}/package.json`]: `{ "lazurio": { "runtime": { "id": "replace-with-org-slug-${module}-${generation.slice(4)}", "company": "REPLACE-WITH-ORG-NAME", "module": "${module}" } } }\n`,
           ...(module === "mission-control"
             ? {
                 "templates/data-repo/repository-db.yaml":

@@ -394,10 +394,32 @@ test("what no founding created is never taken over", async () => {
     line.startsWith("push") ? "refused" : undefined;
   await module.apply();
   module.state.mishap = () => undefined;
+  // Even its identity is right, only its history is not the release's.
+  const { plan } = await planOrganizationFounding(module.request, module.host);
+  const port = plan.repositories.find(
+    ({ path }) => path === "design-system",
+  )?.port;
   const work = await mkdtemp(join(world.root, "foreign-"));
   await writeFile(
     join(work, "lazurio.module.json"),
-    JSON.stringify({ id: "design-system", company: module.login }),
+    JSON.stringify({
+      id: "design-system",
+      company: module.login,
+      port_leases: [{ port }],
+      default_app: "package.json",
+    }),
+  );
+  await writeFile(
+    join(work, "package.json"),
+    JSON.stringify({
+      lazurio: {
+        runtime: {
+          id: `${module.login.toLowerCase()}-design-system-v1`,
+          company: module.login,
+          module: "design-system",
+        },
+      },
+    }),
   );
   await pushAs(work, `${module.login}/design-system`);
   const stopped = await module.apply();
@@ -633,6 +655,68 @@ test("a founded Organization is compared by the same reads, whatever its people 
   expect(unread.differs).toHaveLength(2);
 });
 
+test("an Application of another identity or port differs, whatever release it holds", async () => {
+  const { login, host, apply } = await begin();
+  await apply();
+  const work = await mkdtemp(join(world.root, "people-"));
+  const git = (...args: string[]) =>
+    runChild(
+      [
+        "git",
+        "-c",
+        "user.name=P",
+        "-c",
+        "user.email=p@example.invalid",
+        ...args,
+      ],
+      { cwd: work, env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin", HOME: work } },
+    );
+  await git(
+    "clone",
+    "-q",
+    join(world.remotes, login, "knowledgebase.git"),
+    ".",
+  );
+  const change = async (file: string, from: RegExp, to: string) => {
+    const path = join(work, file);
+    const before = await Bun.file(path).text();
+    expect(before).toMatch(from);
+    await writeFile(path, before.replace(from, to));
+    await git("commit", "-qam", "Change");
+    await git("push", "-q", "origin", "main");
+    const { differs } = await checkOrganizationFounding(login, host);
+    await git("revert", "--no-edit", "HEAD");
+    await git("push", "-q", "origin", "main");
+    return differs;
+  };
+  const manifest = "lazurio.module.json";
+  const app = "app/v2/package.json";
+  for (const [file, from, to, found] of [
+    [
+      manifest,
+      /"company": "[^"]+"/,
+      '"company": "Other"',
+      "company in lazurio",
+    ],
+    [
+      manifest,
+      /"port": \d+/,
+      '"port": 24999',
+      "port in lazurio.module.json is 24999",
+    ],
+    [manifest, /"id": "knowledgebase"/, '"id": "notes"', "id in lazurio"],
+    [app, /"company": "[^"]+"/, '"company": "Other"', "company in app/v2"],
+    [app, /"id": "[^"]+"/, '"id": "other-knowledgebase-v2"', "id in app/v2"],
+    [app, /"module": "[^"]+"/, '"module": "notes"', "module in app/v2"],
+  ] as const)
+    expect(await change(file, from, to), found).toEqual([
+      expect.stringContaining(found),
+    ]);
+  // Reverted, it is the same again. A later App generation is no difference.
+  expect((await checkOrganizationFounding(login, host)).differs).toEqual([]);
+  expect(await change(app, /-v2"/, '-v3"')).toEqual([]);
+});
+
 test("a root its own check does not pass clean differs", async () => {
   const { login, host, apply } = await begin();
   await apply();
@@ -655,11 +739,21 @@ test("a root its own check does not pass clean differs", async () => {
     join(world.remotes, login, `${login}_GEN4.git`),
     ".",
   );
+  const inventory = join(work, "modules.manifest.json");
+  await writeFile(
+    inventory,
+    (await Bun.file(inventory).text()).replace(
+      `git@github.com:${login}/knowledgebase.git`,
+      `git@github.com:${login}/notes.git`,
+    ),
+  );
   await writeFile(join(work, "CLAUDE.md"), "Something else\n");
   await git("commit", "-qam", "Change the guide");
   await git("push", "-q", "origin", "main");
   const { differs } = await checkOrganizationFounding(login, host);
   expect(differs).toEqual([
-    expect.stringContaining("claude_guide_content CLAUDE.md"),
+    expect.stringContaining(
+      `claude_guide_content CLAUDE.md, the slot workspace/knowledgebase does not declare ${login}/knowledgebase as active`,
+    ),
   ]);
 });

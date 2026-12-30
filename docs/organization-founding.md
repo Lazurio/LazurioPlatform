@@ -101,7 +101,8 @@ printed command names, keeps the root's.
 `lazurio organization create <GitHub login> --check` reads a founded
 Organization and lists what differs from a founding made now. It uses the reads
 that end a founding and takes the name, the default Team and the ports from the
-Organization's root. It repairs nothing. Changed descriptions, other
+Organization's root. That includes the identity and the port of each Application
+and the slots the root declares for them. It repairs nothing. Changed descriptions, other
 repositories and Teams, and any earlier release of a template are no
 difference. What GitHub does not answer is listed as not known. Only an active
 Owner sees enough to run it.

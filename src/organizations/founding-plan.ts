@@ -377,6 +377,8 @@ export async function planFoundedOrganization(
 ): Promise<
   Readonly<{
     plan: FoundingPlan;
+    /** How its Modules name it: the slug of its root's manifest. */
+    company: string;
     /** Every released commit of a template, by its repository. */
     releases: ReadonlyMap<string, readonly string[]>;
   }>
@@ -434,6 +436,7 @@ export async function planFoundedOrganization(
       [],
       host,
     ),
+    company: String(record(manifest.organization).slug),
     releases: new Map(
       catalog.offers.map(({ repository, releases }) => [
         repository,

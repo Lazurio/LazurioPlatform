@@ -16,8 +16,10 @@ import type {
   WriteAnswer,
 } from "../content/github";
 import { tryContentLock } from "../content/lock";
+import { sameRepository } from "../content/model";
 import { parseModuleManifest } from "../modules/manifest";
 import { runtimeOwner } from "../modules/scaffold";
+import { githubRemoteCoordinate } from "../providers/git-checkout";
 import { parseUniqueJson } from "../providers/unique-json";
 import {
   body,
@@ -240,12 +242,12 @@ export async function checkOrganizationFounding(
   login: string,
   host: FoundingApplyHost,
 ): Promise<FoundingChecked> {
-  const { plan, releases } = await planFoundedOrganization(login, host);
+  const { plan, ...founded } = await planFoundedOrganization(login, host);
   const same: string[] = [];
   const differs: string[] = [];
   const unread: string[] = [];
   const without: string[] = [];
-  for (const part of foundingParts(plan, host, null, releases)) {
+  for (const part of foundingParts(plan, host, null, founded)) {
     const state = await part.read();
     if (state.kind === "present") same.push(part.name);
     else
@@ -344,14 +346,20 @@ function holds(actual: unknown, wanted: unknown): boolean {
   return actual === wanted;
 }
 
-/** Every part of `plan`, in the order they are written. With `releases`, a
+/** What a founded Organization may have otherwise than one founded now. */
+type Founded = Omit<
+  Awaited<ReturnType<typeof planFoundedOrganization>>,
+  "plan"
+>;
+
+/** Every part of `plan`, in the order they are written. With `founded`, a
  * founded Organization is compared: its people may have changed descriptions
  * and taken another release of a template since. */
 function foundingParts(
   plan: FoundingPlan,
   host: FoundingApplyHost,
   viewer: GitHubViewer | null,
-  releases?: ReadonlyMap<string, readonly string[]>,
+  founded?: Founded,
 ): Part[] {
   const { github } = host;
   const { login, id } = plan.organization;
@@ -394,7 +402,7 @@ function foundingParts(
         const team = await at(path);
         if (team === "absent") return missing;
         if (team === undefined) return unknown;
-        return releases !== undefined ||
+        return founded !== undefined ||
           record(team).description === foundingMark
           ? present
           : other(`${login} has a Team ${slug} no founding created`);
@@ -423,7 +431,7 @@ function foundingParts(
         if (found === "absent") return missing;
         if (found === undefined) return unknown;
         const { description, archived, private: hidden } = record(found);
-        if (releases === undefined && description !== foundingMark)
+        if (founded === undefined && description !== foundingMark)
           return other(`${repository} exists and no founding created it`);
         return hidden === true && archived === false
           ? present
@@ -515,13 +523,13 @@ function foundingParts(
             host,
             viewer,
             at,
-            releases,
+            founded,
           ),
     ),
     ...settings,
     rootRules(plan, github, at),
     {
-      name: `lazurio organization check of ${plan.repositories[0]?.repository}`,
+      name: `lazurio organization check and the slots of ${plan.repositories[0]?.repository}`,
       read: async () => {
         const files = await rootFilesOnGitHub(
           github,
@@ -531,7 +539,10 @@ function foundingParts(
           return null;
         });
         if (files === null) return unknown;
-        const found = await rootFindings(files);
+        const found = [
+          ...(await rootFindings(files)),
+          ...slotFaults(plan, files.get(organizationDocumentFiles.modules)),
+        ];
         return found.length === 0 ? present : other(found.join(", "));
       },
     },
@@ -592,6 +603,22 @@ function rootContent(
     },
     ...starting(start, host, viewer, at),
   };
+}
+
+/** The planned repositories a root does not declare as active slots of their
+ * places. */
+function slotFaults(plan: FoundingPlan, inventory: string | undefined) {
+  const slots = list(record(jsonOf(inventory)).module_slots).map(record);
+  return plan.repositories.slice(1).flatMap(({ path, repository }) => {
+    const slot = slots.find((each) => each.path === path);
+    const { url } = record(slot?.git);
+    const remote = githubRemoteCoordinate(String(url));
+    return slot?.status === "active" &&
+      remote !== null &&
+      sameRepository(remote, repository)
+      ? []
+      : [`the slot ${path} does not declare ${repository} as active`];
+  });
 }
 
 /** What a repository starts with: one commit of its own. */
@@ -752,7 +779,7 @@ function moduleContent(
   host: FoundingApplyHost,
   viewer: GitHubViewer | null,
   at: (path: string) => Promise<unknown>,
-  releases: ReadonlyMap<string, readonly string[]> | undefined,
+  founded: Founded | undefined,
 ): Part {
   const slug = path.split("/").at(-1);
   const manifest = "lazurio.module.json";
@@ -764,12 +791,41 @@ function moduleContent(
       if (branches.length === 0) return missing;
       const file = await at(`repos/${repository}/contents/${manifest}`);
       if (file === undefined) return unknown;
-      const { id, company } = record(contentOf(file));
-      if (id !== slug || (releases === undefined && company !== login))
-        return other(
-          `${repository} holds another Module than ${slug} of ${login}`,
-        );
-      for (const commit of releases?.get(template.repository) ?? [
+      const module = record(contentOf(file));
+      const app = String(module.default_app);
+      const declared = await at(`repos/${repository}/contents/${app}`);
+      if (declared === undefined) return unknown;
+      const runtime = record(
+        record(record(contentOf(declared)).lazurio).runtime,
+      );
+      const company = founded?.company ?? login;
+      const [lease, ...leases] = list(module.port_leases).map(record);
+      const faults = (
+        [
+          [`id in ${manifest}`, module.id, slug],
+          [`company in ${manifest}`, module.company, company],
+          [
+            `port in ${manifest}`,
+            leases.length === 0 ? lease?.port : "several",
+            port,
+          ],
+          [`company in ${app}`, runtime.company, company],
+          [`module in ${app}`, runtime.module, slug],
+          [
+            `id in ${app}`,
+            String(runtime.id).replace(/-v\d+$/, ""),
+            `${runtimeOwner(company)}-${slug}`,
+          ],
+        ] as const
+      ).flatMap(([what, actual, wanted]) =>
+        actual === wanted
+          ? []
+          : [
+              `${what} is ${JSON.stringify(actual)}, not ${JSON.stringify(wanted)}`,
+            ],
+      );
+      if (faults.length > 0) return other(faults.join(", "));
+      for (const commit of founded?.releases.get(template.repository) ?? [
         template.commit,
       ]) {
         // Its second page has the relation without the changed files.
@@ -781,7 +837,7 @@ function moduleContent(
           return present;
       }
       return other(
-        `no ${releases === undefined ? template.tag : "release"} of ${template.repository} is in its history, so later releases would not merge`,
+        `no ${founded === undefined ? template.tag : "release"} of ${template.repository} is in its history, so later releases would not merge`,
       );
     },
     ...starting(
@@ -877,13 +933,14 @@ const textOf = (file: unknown): string | null => {
     ? Buffer.from(content, "base64").toString("utf8")
     : null;
 };
-const contentOf = (file: unknown): unknown => {
+const jsonOf = (text: string | null | undefined): unknown => {
   try {
-    return parseUniqueJson(textOf(file) ?? "");
+    return parseUniqueJson(text ?? "");
   } catch {
     return null;
   }
 };
+const contentOf = (file: unknown): unknown => jsonOf(textOf(file));
 
 /** Whether a root's manifest, as GitHub's contents API gives the file, names
  * the Organization and the repository by these ids. */
