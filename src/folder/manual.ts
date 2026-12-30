@@ -861,8 +861,8 @@ const roles: readonly Text[] = [
   ),
   blank,
   t(
-    "Ověř nasazenou autoritu podle `manual/admin.md`. Přístup do Aplikace, k repozitáři a do Prostředí jsou samostatná oprávnění. Přístup neodvozuj z názvu role ani z toho, že Aplikaci vidíš.",
-    "Check the deployed authority in `manual/admin.md`. Application, repository and Environment access are separate grants. Never infer access from a title or a visible Application.",
+    "Ověř nasazenou autoritu podle `manual/admin.md`. Admin Organizace odpovídá i za opravu Aplikací v PROD a má k ní plný vstup na server s Aplikacemi. Přístup do Aplikace, k repozitáři a do Prostředí jsou samostatná oprávnění. Přístup neodvozuj z názvu role ani z toho, že Aplikaci vidíš.",
+    "Check the deployed authority in `manual/admin.md`. The Organization Admin also answers for repairing Applications in PROD and has full entry to the application host for it. Application, repository and Environment access are separate grants. Never infer access from a title or a visible Application.",
   ),
   t("## Owner Environmentu", "## Owner of an Environment"),
   t(

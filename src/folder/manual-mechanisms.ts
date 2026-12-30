@@ -5,6 +5,7 @@ import {
   productionAdmin,
   productionApplicationRoles,
   productionMechanisms,
+  productionRepair,
 } from "./production-applications";
 import type { Text } from "./render";
 
@@ -287,8 +288,8 @@ export const mechanisms: readonly Text[] = [
 
   t("## Změny serverů a Prostředí", "## Changes to servers and Environments"),
   t(
-    "Změny serverů a Prostředí vyžadují PR v soukromém repozitáři nasazení. Člen použije žádost pro Admina. Ověř plán CI, nezávislý posudek, sloučení oprávněným člověkem a jeho zvláštní souhlas v GitHub Environment. Změnu provádí runner, nikdy ručně. Potvrzení v Lazuriu ani samotný commit nestačí. Změny hranic důvěry schvaluje Vlastník Organizace. Ověř nasazené brány a rozsah případného stálého souhlasu pro verze (0205, 0245).",
-    "Server and Environment changes require a private Deployment Repo PR. Members use an Admin request. Verify the CI plan, independent review, merge by an authorized human and separate GitHub Environment approval. The runner applies changes. Never edit manually. Neither a Lazurio confirmation nor a commit suffices. Trust boundaries require Organization Owner approval. Verify deployed gates and any standing release consent (0205, 0245).",
+    "Změny serverů a Prostředí vyžadují PR v soukromém repozitáři nasazení. Člen použije žádost pro Admina. Ověř plán CI, nezávislý posudek, sloučení oprávněným člověkem a jeho zvláštní souhlas v GitHub Environment. Změnu provádí runner, nikdy ručně. Výjimkou je oprava Aplikace v PROD Adminem Organizace (`manual/admin.md`). Potvrzení v Lazuriu ani samotný commit nestačí. Změny hranic důvěry schvaluje Vlastník Organizace. Ověř nasazené brány a rozsah případného stálého souhlasu pro verze (0205, 0245).",
+    "Server and Environment changes require a private Deployment Repo PR. Members use an Admin request. Verify the CI plan, independent review, merge by an authorized human and separate GitHub Environment approval. The runner applies changes. Never edit manually. The exception is the Organization Admin's repair of an Application in PROD (`manual/admin.md`). Neither a Lazurio confirmation nor a commit suffices. Trust boundaries require Organization Owner approval. Verify deployed gates and any standing release consent (0205, 0245).",
   ),
   t(
     "Členství, role, Teamy a zařízení v `infra` mění PR Vlastníka. Jeho agent pod jeho účtem jedná za něj. Henry smí nezávisle posoudit a po sloučení nasadit v mezích bran, případně ho zastupuje Henry integrátora. Ostatní agenti přístup jen navrhují. Ověř pravidla i tam, kde je GitHub nevynucuje (0250).",
@@ -420,13 +421,14 @@ export const organizationAdmin: readonly Text[] = [
   blank,
   ...productionAdmin,
   ...productionApplicationRoles,
+  ...productionRepair,
   blank,
   t(
     "## Co Admin Organizace nedělá",
     "## What the Organization Admin does not do",
   ),
   t(
-    "Nepublikuje za kolegu, nečte Personalspace, nevstupuje do Osobního Prostředí, nemá nouzový vstup, nespravuje Conglomerate Host ani servery pod Prostředími (ty patří jen jejich držiteli; rozhodnutí 0245 a 0247), nepíše hesla do chatu, issue, pull requestu ani logu, neobchází review a branch rules, nemění servery ručně a nepřihlašuje vlastní účty v Prostředí kolegy. Role Admina Organizace je schopnost, ne souhlas s Publikací.",
-    "Does not publish for a colleague, does not read Personalspace, does not enter a Personal Environment, has no break-glass entry, does not administer the Conglomerate Host or the servers under the Environments (those are their holder's alone; decisions 0245 and 0247), writes no password into a chat, issue, pull request or log, does not bypass review and branch rules, does not change servers by hand and does not sign in their own accounts in a colleague's Environment. The Organization Admin role is a capability, not consent to Publication.",
+    "Nepublikuje za kolegu, nečte Personalspace, nevstupuje do Osobního Prostředí, nemá nouzový vstup, nespravuje Conglomerate Host ani servery pod Prostředími (ty patří jen jejich držiteli; rozhodnutí 0245 a 0247), nepíše hesla do chatu, issue, pull requestu ani logu, neobchází review a branch rules, nemění servery ručně mimo opravu Aplikace v PROD a nepřihlašuje vlastní účty v Prostředí kolegy. Role Admina Organizace je schopnost, ne souhlas s Publikací.",
+    "Does not publish for a colleague, does not read Personalspace, does not enter a Personal Environment, has no break-glass entry, does not administer the Conglomerate Host or the servers under the Environments (those are their holder's alone; decisions 0245 and 0247), writes no password into a chat, issue, pull request or log, does not bypass review and branch rules, does not change servers by hand except to repair an Application in PROD and does not sign in their own accounts in a colleague's Environment. The Organization Admin role is a capability, not consent to Publication.",
   ),
 ];

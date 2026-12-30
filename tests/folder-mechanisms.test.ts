@@ -265,3 +265,81 @@ test("AGENTS.md sends what only the Admin does to admin-request and mechanisms.m
     }
   }
 });
+
+// Decision 0239, amendment of 2026-12-27: the Organization Admin repairs the
+// Organization's Applications in PROD over their own full entry. The chapter
+// gives the agent the way in and its limits, every general ban on changes by
+// hand names this exception, and everyone else learns whom to ask.
+test("the Organization Admin's agent learns how to repair an Application in PROD, and no other rule forbids it", () => {
+  const expected = {
+    cs: {
+      section: "## Oprava Aplikace v PROD",
+      turningOn: "### Zapnutí vstupu",
+      noOtherWay: "jinou cestu nehledej",
+      ask: "Zeptej se, než smažeš data nebo uděláš jiný krok, který nejde vrátit.",
+      readingOnly: "„Zjisti proč“ znamená jen číst.",
+      ownerMerges: "Sloučí ho Vlastník Organizace.",
+      roleEnds: "Když člověku skončí role Admina Organizace",
+      runner:
+        "nikdy ručně. Výjimkou je oprava Aplikace v PROD Adminem Organizace",
+      never: "nemění servery ručně mimo opravu Aplikace v PROD",
+      user: "Když Aplikace v PROD nejede, opravu má na starosti Admin Organizace",
+      request: "**Opravit Aplikaci, která nejede:**",
+    },
+    en: {
+      section: "## Repairing an Application in PROD",
+      turningOn: "### Turning the entry on",
+      noOtherWay: "look for no other way",
+      ask: "Ask before you delete data or take any other step that cannot be undone.",
+      readingOnly: "“Find out why” means reading only.",
+      ownerMerges: "The Organization Owner merges it.",
+      roleEnds: "When the person's Organization Admin role ends",
+      runner:
+        "Never edit manually. The exception is the Organization Admin's repair of an Application in PROD",
+      never:
+        "does not change servers by hand except to repair an Application in PROD",
+      user: "When an Application in PROD does not work, the repair is the Organization Admin's",
+      request: "**Repair an Application that does not work:**",
+    },
+  } as const;
+  for (const environment of environments)
+    for (const locale of ["cs", "en"] as const) {
+      const outputs = rendered(environment, locale);
+      const text = expected[locale];
+      const admin = outputs["manual/admin.md"] ?? "";
+      const start = admin.indexOf(`\n${text.section}\n`);
+      expect(start).toBeGreaterThan(-1);
+      const section = admin.slice(
+        start,
+        admin.indexOf("\n## ", start + text.section.length),
+      );
+      for (const phrase of [
+        text.turningOn,
+        text.noOtherWay,
+        text.ask,
+        text.readingOnly,
+        text.ownerMerges,
+        text.roleEnds,
+        "`admin_stations`",
+        "`dns01_provider`",
+        "`firewall_transition`",
+        "  StrictHostKeyChecking yes",
+        "sudo journalctl -u lazurio-app-<slug>.service",
+      ])
+        expect([locale, phrase, section.includes(phrase)]).toEqual([
+          locale,
+          phrase,
+          true,
+        ]);
+      expect(admin).toContain(text.never);
+      const mechanisms = outputs["manual/mechanisms.md"];
+      expect(mechanisms).toContain(text.runner);
+      expect(mechanisms).toContain(text.user);
+      // Only an Environment with an Organization carries the request skill.
+      const skill = outputs[".agents/skills/admin-request/SKILL.md"];
+      if (skill !== undefined) expect(skill).toContain(text.request);
+    }
+  expect(
+    rendered(environments[2], "cs")[".agents/skills/admin-request/SKILL.md"],
+  ).toContain(expected.cs.request);
+});

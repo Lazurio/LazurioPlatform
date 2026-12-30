@@ -1,6 +1,7 @@
 import type { Text } from "./render";
 
 const t = (cs: string, en: string): Text => ({ cs, en });
+const same = (text: string): Text => t(text, text);
 const blank = t("", "");
 
 // Applications (decision 0249) and sharing from a person's Environment are separate
@@ -8,8 +9,8 @@ const blank = t("", "");
 // must be checked against the Organization's deployed lane, never inferred from
 // the presence of this manual.
 export const productionRequestRule: Text = t(
-  "- Pro zveřejnění Aplikace nebo její nové verze ověř živě roli: Admin Organizace postupuje podle `manual/admin.md`; bez této role nic nenasazuj ani nepublikuj, připrav jednu žádost Adminovi Organizace v kořenovém repozitáři Organizace a jednou větou řekni, kdo a kde ji schválí.",
-  "- For publishing an Application or a new version of it, check the role live: the Organization Admin follows `manual/admin.md`; without that role deploy and publish nothing, prepare one request to the Organization Admin in the Organization's root repository and say in one sentence who approves it and where.",
+  "- Pro zveřejnění Aplikace nebo její nové verze ověř živě roli: Admin Organizace postupuje podle `manual/admin.md`; bez této role nic nenasazuj ani nepublikuj, připrav jednu žádost Adminovi Organizace v kořenovém repozitáři Organizace a jednou větou řekni, kdo a kde ji schválí. Stejně postupuj, když Aplikace v PROD nejede.",
+  "- For publishing an Application or a new version of it, check the role live: the Organization Admin follows `manual/admin.md`; without that role deploy and publish nothing, prepare one request to the Organization Admin in the Organization's root repository and say in one sentence who approves it and where. Do the same when an Application in PROD does not work.",
 );
 
 // Shared by new-module and module-standard: one production-readiness checklist
@@ -58,14 +59,18 @@ export const productionMechanisms: readonly Text[] = [
     "Toto je cesta Aplikace (B). Sdílení STAGING z něčího Pracovního Prostředí je samostatná cesta A a končí, jakmile má modul svou Aplikaci; STAGING, DEV ani sdílení Prostředí nejsou zveřejněním Aplikace. Nezaměňuj rozhodnutý návrh s nasazenou službou: nejdřív zkontroluj aktuální pipeline Organizace, bránu a její důkazy. Člověk se pak sám přihlásí k ověřené adrese; nasazení, role a změny hostitele zařizuje Admin Organizace.",
     "This is the Application path (B). Sharing STAGING from someone's Work Environment is the separate path A and ends once the module has its Application; STAGING, DEV or sharing an Environment does not publish an Application. Never confuse the decided design with a deployed service: first check the Organization's current pipeline, gateway and evidence. The person then signs in at the verified address themselves; the Organization Admin arranges deployment, roles and host changes.",
   ),
+  t(
+    "Když Aplikace v PROD nejede, opravu má na starosti Admin Organizace: na server s Aplikacemi má plný vstup a postup je v `manual/admin.md`, oddíl Oprava Aplikace v PROD. Uživatel aplikace mu to nahlásí žádostí. Správce modulu opraví chybu v kódu Aplikace a vydá novou verzi. Vadu, kterou dodává Lazurio, předá Admin Organizace jako issue.",
+    "When an Application in PROD does not work, the repair is the Organization Admin's: they have full entry to the application host, and the procedure is in `manual/admin.md`, section Repairing an Application in PROD. An Application User reports it to them with a request. The Module Maintainer repairs a fault in the Application's code and releases a new version. The Organization Admin hands a defect in what Lazurio delivers over as an issue.",
+  ),
 ];
 
 export const productionAdmin: readonly Text[] = [
   blank,
   t("### Aplikace", "### Applications"),
   t(
-    "Jako agent Admina Organizace tuto žádost vyřiď sám v jeho živých právech a publikačním mandátu. Neeskaluj operátorovi Lazuria schválení aplikace, její verze nebo rolí, které patří Adminovi Organizace. Skutečné chybějící oprávnění či vadu mechanismu popiš přesnému vlastníkovi; neřeš ji ručním zásahem na hostiteli a neoznačuj žádost za vyřízenou.",
-    "As the Organization Admin's agent, handle this request yourself within their live rights and Publication mandate. Do not escalate to a Lazurio operator approval of an app, its version or roles that belong to the Organization Admin. Report a genuinely missing right or a mechanism defect to its exact owner; do not solve it by editing the host by hand or call the request complete.",
+    "Jako agent Admina Organizace tuto žádost vyřiď sám v jeho živých právech a publikačním mandátu. Neeskaluj operátorovi Lazuria schválení aplikace, její verze nebo rolí, které patří Adminovi Organizace. Skutečné chybějící oprávnění či vadu mechanismu popiš přesnému vlastníkovi; neobcházej ji ručním zásahem na hostiteli a neoznačuj žádost za vyřízenou. Aplikaci, která nejede, opravuj podle oddílu Oprava Aplikace v PROD.",
+    "As the Organization Admin's agent, handle this request yourself within their live rights and Publication mandate. Do not escalate to a Lazurio operator approval of an app, its version or roles that belong to the Organization Admin. Report a genuinely missing right or a mechanism defect to its exact owner; do not work around it by editing the host by hand or call the request complete. Repair an Application that does not work by the section Repairing an Application in PROD.",
   ),
   t(
     "1. **Ověř roli a žádost.** Použij živé ověření role výše, načti pravidla Organizace a repozitáře nasazení a ověř členství žadatele i příjemců rolí v Lazurio Auth. Zkontroluj, že kořenový repozitář přijímá Issues (`gh api repos/<org>/<kořenový-repozitář> --jq .has_issues`). Má-li je vypnuté, doporuč Adminovi Organizace jejich zapnutí v Settings → General → Features → Issues; s jeho mandátem a živým právem správy je zapni a zpětně ověř. Žádost nepřesouvej do infra repozitáře ani ji nepřiřazuj operátorovi Lazuria.",
@@ -90,6 +95,118 @@ export const productionAdmin: readonly Text[] = [
   t(
     "6. **Zapiš výsledek do původní žádosti.** Uveď odkaz na pull request nasazení, schválený head a vydání, skutečnou adresu z readbacku, udělené nebo odebrané role a komu, zapisovatele, stav health a provedená ověření. Nezaměňuj připraveno, schváleno, nasazeno a ověřeno. Co blokuje dokončení, pojmenuj a žádost nech otevřenou; uzavři ji jen na pokyn Admina Organizace.",
     "6. **Record the result in the original request.** Give the Deployment Repo pull request, approved head and release, actual address from readback, roles assigned or removed and for whom, writer, health and checks performed. Distinguish prepared, approved, deployed and verified. Name anything that blocks completion and leave the request open; close it only on the Organization Admin's instruction.",
+  ),
+];
+
+// The Organization Admin's entry to the application host (decision 0239,
+// amendment of 2026-12-27) and what an agent does with it. The commands and the
+// client configuration were run from an administrative station of the reference
+// Organization on 2026-12-30.
+export const productionRepair: readonly Text[] = [
+  blank,
+  t("## Oprava Aplikace v PROD", "## Repairing an Application in PROD"),
+  t(
+    "Za běh svých Aplikací v PROD odpovídá Organizace. Když Aplikace nejede, příčinu najde a opraví Admin Organizace se svými agenty a na Lazurio nečeká. Má k tomu ze svého správního stanoviště plný vstup včetně `sudo` na servery s Aplikacemi (`apps-NN`) své Organizace (rozhodnutí 0239, zapíná se v každé Organizaci zvlášť). Stejné pravidlo platí pro servery s kontejnery (`containers-NN`, rozhodnutí 0209), tam vstup zatím nasazený není. Fyzický server, Conglomerate Host ani cizí Prostředí tím nezíská.",
+    "The Organization answers for running its Applications in PROD. When an Application does not work, the Organization Admin and their agents find and repair the cause without waiting for Lazurio. For that they have full entry, `sudo` included, from their administrative station to the application hosts (`apps-NN`) of their Organization (decision 0239, turned on in each Organization separately). The same rule holds for the container hosts (`containers-NN`, decision 0209), where the entry is not deployed yet. It gives no entry to the physical server, the Conglomerate Host or another person's Environment.",
+  ),
+  t(
+    "**Ověř, že je vstup zapnutý.** V repozitáři nasazení jmenuje `admin_stations` u serveru s Aplikacemi toto Prostředí a nasazení té změny doběhlo. Vstup vede jen odsud, ne z jiného Prostředí, počítače ani telefonu. Server není Prostředí, proto místo pravidla `ssh <id Prostředí>` platí postup níže. Když vstup zapnutý není, připrav ho podle Zapnutí vstupu a jinou cestu nehledej.",
+    "**Check that the entry is on.** In the Deployment Repo `admin_stations` of the application host names this Environment, and the deployment of that change has finished. The entry leads only from here, not from another Environment, a computer or a phone. The host is not an Environment, so the steps below apply instead of the rule `ssh <environment id>`. When the entry is off, prepare it by Turning the entry on and look for no other way.",
+  ),
+  t(
+    "**Zadání stačí.** „Aplikace nejede, oprav ji“ tě opravňuje vstoupit, číst, restartovat a opravovat. „Zjisti proč“ znamená jen číst. Zeptej se, než smažeš data nebo uděláš jiný krok, který nejde vrátit.",
+    "**A brief is enough.** “The Application does not work, repair it” lets you enter, read, restart and repair. “Find out why” means reading only. Ask before you delete data or take any other step that cannot be undone.",
+  ),
+  blank,
+  t(
+    "1. Zjisti rozsah v prohlížeči. Když nejede jedna Aplikace, hledej u ní. Když nejedou všechny, hledej u brány nebo serveru.",
+    "1. Find the extent in a browser. If one Application is down, look at that one. If all are down, look at the gateway or the host.",
+  ),
+  t(
+    "2. Přihlas se `ssh -F ~/.ssh/config_apps-01 apps-01` a přečti postupně stav Aplikace, její log, poslední nasazení, bránu s přihlašováním a server:",
+    "2. Sign in with `ssh -F ~/.ssh/config_apps-01 apps-01` and read in turn the Application's state, its log, its last deployments, the gateway with the sign-in and the host:",
+  ),
+  blank,
+  same("```sh"),
+  same("sudo systemctl status lazurio-app-<slug>.service --no-pager"),
+  same(
+    'sudo journalctl -u lazurio-app-<slug>.service --since "1 hour ago" --no-pager',
+  ),
+  same(
+    "sudo journalctl -u lazurio-apps-trigger-<slug>.service -n 200 --no-pager",
+  ),
+  same(
+    "sudo systemctl status lazurio-ingress.service lazurio-auth.service --no-pager",
+  ),
+  same("systemctl --failed --no-pager"),
+  same("df -h && free -h"),
+  same("```"),
+  blank,
+  t(
+    "3. Zastavená služba sama není závada: Aplikace, kterou nikdo nepoužívá, může spát a probudí ji první otevření. Restartuj jen to, co opravdu selhalo: `sudo systemctl restart lazurio-app-<slug>.service`.",
+    "3. A stopped service alone is no fault: an Application nobody uses may sleep, and the first opening wakes it. Restart only what really failed: `sudo systemctl restart lazurio-app-<slug>.service`.",
+  ),
+  t(
+    "4. Ověř v prohlížeči, že Aplikace odpovídá. Napiš, co bylo příčinou, co jsi změnil a kde je trvalá oprava.",
+    "4. Check in a browser that the Application answers. Report the cause, what you changed and where the lasting repair is.",
+  ),
+  blank,
+  t(
+    "Ruční změna na serveru platí jen do dalšího nasazení. Trvalou opravu dej hned tam, kam patří:",
+    "A change by hand on the host holds only until the next deployment. Put the lasting repair at once where it belongs:",
+  ),
+  blank,
+  t("| Příčina | Trvalá oprava |", "| Cause | Lasting repair |"),
+  same("| --- | --- |"),
+  t(
+    "| Kód Aplikace | pull request v repozitáři Aplikace, sloučí a vydá ho Správce modulu |",
+    "| The Application's code | a pull request in the Application's repository, merged and released by the Module Maintainer |",
+  ),
+  t(
+    "| Nasazená verze, limit, tajný údaj nebo jiné nastavení serveru | pull request v repozitáři nasazení, tajný údaj jen přes trezor Organizace |",
+    "| The deployed version, a limit, a secret or another setting of the host | a pull request in the Deployment Repo, a secret only through the Organization's vault |",
+  ),
+  t(
+    "| Část, kterou dodává Lazurio | issue pro Lazurio podle `manual/troubleshooting.md`: čas, příznak, chybový výpis a co už jsi zkusil, bez tajných údajů a dat lidí |",
+    "| A part Lazurio delivers | an issue for Lazurio by `manual/troubleshooting.md`: the time, the symptom, the error output and what you already tried, without secrets and people's data |",
+  ),
+  blank,
+  t(
+    "Na serveru se dostaneš k živým datům Aplikací, jejich tajným údajům i klíčům brány. Čti jen to, co k opravě potřebuješ, a nic z toho nekopíruj do chatu, issue ani logu. Pravidla firewallu na serveru ani ve stanovišti ručně neměň, zastavilo by to každé další nasazení. Při útoku nebo výpadku smí provozovatel serverů vstup dočasně zavřít. Hned to oznámí Vlastníkovi Organizace a jen ten rozhodne o novém otevření.",
+    "On the host you reach the Applications' live data, their secrets and the gateway's keys. Read only what the repair needs and copy none of it into a chat, an issue or a log. Never change firewall rules by hand, on the host or on the station: it would stop every later deployment. During an attack or an outage the operator of the servers may close the entry temporarily. They tell the Organization Owner at once, and only the Owner decides when it opens again.",
+  ),
+  blank,
+  t("### Zapnutí vstupu", "### Turning the entry on"),
+  t(
+    "1. Ověř podmínku: server s Aplikacemi si certifikát pro každou Aplikaci získává sám a v deklaraci nemá `dns01_provider`. Jinak musí nejdřív proběhnout tento převod.",
+    "1. Check the condition: the application host gets a certificate for each Application itself and its declaration has no `dns01_provider`. Otherwise that conversion comes first.",
+  ),
+  t(
+    "2. Ve stanovišti přečti veřejný klíč `~/.ssh/lazurio-environment-ed25519.pub`. Soukromý klíč nečti ani nikam nekopíruj.",
+    "2. On the station read the public key `~/.ssh/lazurio-environment-ed25519.pub`. Never read the private key or copy it anywhere.",
+  ),
+  t(
+    "3. Připrav pull request v repozitáři nasazení: do `admin_stations` serveru s Aplikacemi přidej jméno Prostředí (`machine`), číselné GitHub ID člověka, kterému je přidělené (`github_id`), a veřejný klíč (`ssh_public_key`). Jeden pull request přidá nebo odebere jedno stanoviště a nese i `firewall_transition` pro obě strany. Sloučí ho Vlastník Organizace.",
+    "3. Prepare a pull request in the Deployment Repo: add to `admin_stations` of the application host the Environment's name (`machine`), the numeric GitHub ID of the person it is assigned to (`github_id`) and the public key (`ssh_public_key`). One pull request adds or removes one station and carries `firewall_transition` for both sides. The Organization Owner merges it.",
+  ),
+  t(
+    "4. Po nasazení zapiš ve stanovišti `~/.ssh/known_hosts_apps-01` s adresou serveru z deklarace a jeho klíčem z posledního odečtu (`workspace_guests[].ssh_host_key`) a `~/.ssh/config_apps-01` podle vzoru. Klíč serveru nikdy nepřijímej naslepo ani nezjišťuj přes `ssh-keyscan`.",
+    "4. After the deployment write on the station `~/.ssh/known_hosts_apps-01` with the host's address from the declaration and its key from the latest readback (`workspace_guests[].ssh_host_key`), and `~/.ssh/config_apps-01` by the template. Never accept the host's key blindly or find it with `ssh-keyscan`.",
+  ),
+  blank,
+  same("```"),
+  same("Host apps-01"),
+  t("  HostName <adresa serveru>", "  HostName <the host's address>"),
+  same("  User apps-01"),
+  same("  IdentityFile ~/.ssh/lazurio-environment-ed25519"),
+  same("  IdentitiesOnly yes"),
+  same("  StrictHostKeyChecking yes"),
+  same("  UserKnownHostsFile ~/.ssh/known_hosts_apps-01"),
+  same("```"),
+  blank,
+  t(
+    "5. Když člověku skončí role Admina Organizace nebo stanoviště dostane někdo jiný, stejnou cestou ho hned odeber.",
+    "5. When the person's Organization Admin role ends or the station goes to someone else, remove it at once the same way.",
   ),
 ];
 
