@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { FolderAdoptionError } from "./handover-layout";
@@ -12,6 +11,7 @@ import { outputFile, outputPaths } from "./outputs";
 import { inspectOwnedDirectory } from "./owned-directory";
 import { readOwnedStateFile } from "./read-state";
 import { stateFields } from "./state-fields";
+import { syncDirectory } from "./sync-directory";
 
 // The proof that this initialization created `manual/`. A dev/ino pair alone
 // is not one: ext4 hands a recreated directory the same inode number, so a
@@ -26,18 +26,6 @@ const markerHeader = "lazurio-generated-manual-v1";
 
 function markerContent(nonce: string) {
   return `${markerHeader}\n${nonce}\n`;
-}
-
-async function syncDirectory(path: string) {
-  const handle = await open(
-    path,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
 }
 
 // Create the owned manual directory exclusively (an existing one is foreign),

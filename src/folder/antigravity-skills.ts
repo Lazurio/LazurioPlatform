@@ -16,6 +16,7 @@ import { readFolderState } from "./read-state";
 import { instructionSource } from "./render";
 import { renderSkills } from "./skills";
 import type { FolderPreferences } from "./state";
+import { syncDirectory } from "./sync-directory";
 
 // Shared Folder skills projected for Antigravity (root decision 0201,
 // amendment of 2026-12-06): Antigravity ignores `~/.agents/skills` (it treats
@@ -603,16 +604,4 @@ async function writeAtomicFile(
     if (!renamed) await rm(temporary, { force: true });
   }
   await syncDirectory(directory);
-}
-
-async function syncDirectory(directory: string) {
-  const handle = await open(
-    directory,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
-  }
 }

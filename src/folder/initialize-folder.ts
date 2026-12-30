@@ -1,4 +1,3 @@
-import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, rename } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { writeAntigravitySkillsLocked } from "./antigravity-skills";
@@ -52,6 +51,7 @@ import {
   parseFolderPreferences,
   parseInstructionManifest,
 } from "./state";
+import { syncDirectory } from "./sync-directory";
 
 export type InitializationStep =
   | "folder"
@@ -366,18 +366,6 @@ async function createFile(path: string, content: string) {
     return { dev: String(stat.dev), ino: String(stat.ino) };
   } finally {
     await file.close();
-  }
-}
-
-async function syncDirectory(directory: string) {
-  const handle = await open(
-    directory,
-    constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
-  );
-  try {
-    await handle.sync();
-  } finally {
-    await handle.close();
   }
 }
 
