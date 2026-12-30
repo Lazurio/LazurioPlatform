@@ -38,6 +38,8 @@ bindings, `kind: template` and five `planned_slot` paths:
 `design-system` and `infra`. It ships no skills or glossary. At creation,
 fill in both manifests, the two guides and review ownership. Activate slots
 in place when their repositories exist. Use the same check after conversion.
+[`lazurio organization create --plan`](organization-founding.md) shows a new
+Organization's root filled in, with everything founded around it.
 
 ## CLI contract
 

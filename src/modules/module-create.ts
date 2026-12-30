@@ -14,6 +14,7 @@ import {
   readCheckoutJson,
 } from "../providers/owned-json";
 import { carriedBun } from "../tools/environment-bun";
+import { parseModuleManifest } from "./manifest";
 import {
   organizationDryRunSteps,
   type PlannedOrganizationModule,
@@ -807,16 +808,31 @@ const realpathOrNull = (path: string) => realpath(path).catch(() => null);
  * Every port a module of the Folder leases, as far as it can be read: the
  * modules of every Organization (`workspace/*`, `mission-control`,
  * `design-system`), the gateway's globs, and of the held Personalspace. A
- * declaration that cannot be read holds no port this plan could see.
+ * declaration that cannot be read holds no port this plan could see;
+ * `unread` hears of each one that is there, for a caller that must not take
+ * its ports for free.
  */
 export async function folderLeasePorts(
   folder: string,
   space: string | null,
+  unread: (path: string) => void = () => {},
 ): Promise<number[]> {
   const manifests: string[] = [];
+  const failed = (path: string, error: unknown) => {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") unread(path);
+  };
   const visible = async (directory: string) =>
-    (await readdir(directory, { withFileTypes: true }).catch(() => []))
-      .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    (
+      await readdir(directory, { withFileTypes: true }).catch((error) => {
+        failed(directory, error);
+        return [];
+      })
+    )
+      .filter((entry) => {
+        if (entry.name.startsWith(".")) return false;
+        if (entry.isSymbolicLink()) unread(join(directory, entry.name));
+        return entry.isDirectory();
+      })
       .map((entry) => join(directory, entry.name));
   for (const root of await visible(join(folder, "organizations"))) {
     for (const module of await visible(join(root, "workspace")))
@@ -831,7 +847,20 @@ export async function folderLeasePorts(
       manifests.push(join(module, "lazurio.module.json"));
   const ports = new Set<number>();
   for (const path of manifests) {
-    const document = await readCheckoutJson(path).catch(() => null);
+    let document: unknown;
+    try {
+      document = await readCheckoutJson(path);
+    } catch (error) {
+      failed(path, error);
+      continue;
+    }
+    // Only a manifest its own reader takes says every port; what another one
+    // says is still kept clear of.
+    try {
+      parseModuleManifest(document);
+    } catch {
+      unread(path);
+    }
     const leases = (document as { port_leases?: unknown } | null)?.port_leases;
     if (!Array.isArray(leases)) continue;
     for (const lease of leases) {

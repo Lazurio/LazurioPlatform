@@ -118,6 +118,11 @@ import {
   catalogHelp,
   runCatalogCommand,
 } from "./organizations/cli";
+import {
+  CreateUsageError,
+  createHelp,
+  runOrganizationCreateCommand,
+} from "./organizations/create-cli";
 import { readOrganizationApplications } from "./organizations/read-applications";
 import {
   RoleUsageError,
@@ -669,6 +674,20 @@ async function runOtherCommand(args: string[]): Promise<number> {
       return 2;
     }
   }
+  if (args[0] === "organization" && args[1] === "create") {
+    try {
+      const { code, text } = await runOrganizationCreateCommand(
+        args.slice(2),
+        processContext(),
+      );
+      console.log(text);
+      return code;
+    } catch (error) {
+      if (!(error instanceof CreateUsageError)) throw error;
+      console.error(`${error.message}\n${createHelp}`);
+      return 2;
+    }
+  }
   if (args[0] === "organization" && args[1] === "role") {
     try {
       const { code, text } = await runOrganizationRoleCommand(
@@ -834,6 +853,7 @@ Per-module conflicts remain explicit even when other modules are observed.`);
     console.log(skillsHelp);
     console.log(routeHelp);
     console.log(checkHelp);
+    console.log(createHelp);
     console.log(contentHelp);
     console.log(moduleHelp);
     console.log(moduleReadinessHelp);

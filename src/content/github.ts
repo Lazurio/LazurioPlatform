@@ -84,6 +84,13 @@ export type DeclarationAnswer =
   | Readonly<{ kind: "missing" }>
   | Readonly<{ kind: "unavailable" }>;
 
+/** The parsed answer of one GET, and nothing inferred from it: `missing` is
+ * GitHub's 404, which it also gives for what this identity may not see. */
+export type ReadAnswer =
+  | Readonly<{ kind: "read"; value: unknown }>
+  | Readonly<{ kind: "missing" }>
+  | Readonly<{ kind: "unavailable" }>;
+
 export type ContentGitHub = Readonly<{
   /** Who gh works as on this Environment. */
   viewer(): Promise<ViewerAnswer>;
@@ -97,6 +104,8 @@ export type ContentGitHub = Readonly<{
   rateLimit?(): Promise<GithubLimit | undefined>;
   /** The OAuth scopes of this sign-in's token (`parseTokenScopes`). */
   tokenScopes(): Promise<readonly string[] | null>;
+  /** One GET of a REST path. Only `lazurio organization create` uses it. */
+  read?(path: string): Promise<ReadAnswer>;
   repository(owner: string, name: string): Promise<RepositoryAnswer>;
   /** Whether the repository can have branch rules, by its own answer (root
    * decision 0232): its rulesets answer at all (`available`), or GitHub
@@ -582,6 +591,17 @@ export function ghContentGitHub(
     async tokenScopes() {
       const answer = await run(["api", "--include", "user"]);
       return answer.kind === "ok" ? parseTokenScopes(answer.stdout) : null;
+    },
+    async read(path): Promise<ReadAnswer> {
+      const answer = await run(["api", "--method", "GET", path]);
+      if (answer.kind === "error" && answer.status === "404")
+        return { kind: "missing" };
+      if (answer.kind !== "ok") return { kind: "unavailable" };
+      try {
+        return { kind: "read", value: parseUniqueJson(answer.stdout) };
+      } catch {
+        return { kind: "unavailable" };
+      }
     },
     async repository(owner, name): Promise<RepositoryAnswer> {
       // The repository named to gh, as the brokered gh needs it (a person's
