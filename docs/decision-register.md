@@ -1912,8 +1912,9 @@ root (0249, point 11). Lazurio ships its checks in the CLI and one shared
 Linux workflow. The Organization may keep scripts and workflows for its own
 processes on any system. Lazurio neither manages nor checks them.
 The `doctor:task` and `pr:preflight` scripts retire without replacement. Git rejects
-non-fast-forward pushes by default, branch rules restrict force pushes,
-and GitHub and CI show whether the base is current. The checks are in
+non-fast-forward pushes by default, branch rules restrict force pushes
+where the GitHub plan has them, and GitHub and CI show whether the base is
+current. The checks are in
 Lazurio from v0.1.43-rc.2, which the shared workflow installs. No
 Organization calls that workflow yet; each root does from its conversion on.
 
