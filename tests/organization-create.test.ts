@@ -445,6 +445,15 @@ test("an Organization that holds anything is refused, whoever asks", async () =>
           ...(membership === undefined ? {} : { membership }),
         }),
       ).toBe("refused organization-not-empty");
+  // A repository GitHub lists without a readable name is still one.
+  expect(
+    await stop({
+      answers: {
+        ...organization,
+        "orgs/Acme-Example/repos?per_page=30&type=all": [{}],
+      },
+    }),
+  ).toBe("refused organization-not-empty");
   // GitHub counts repositories this account does not see.
   expect(
     await stop({
@@ -598,6 +607,8 @@ test("a root template this Lazurio cannot fill in whole is refused", async () =>
     { ".github/CODEOWNERS": "* @someone\n" },
     { "docs/new.md": "Nahraďte vyplnit-github-login.\n" },
     { "CLAUDE.md": "Other\n" },
+    { "lazurio.organization.json": "{" },
+    { "modules.manifest.json": "[" },
   ])
     expect(await stop({ files: { ...files, ...change } })).toBe(
       "refused template-unsupported",

@@ -23,6 +23,7 @@ import {
   type SlotDeclaration,
 } from "../modules/scaffold";
 import { moduleTemplates } from "../modules/scaffold-templates";
+import { parseUniqueJson } from "../providers/unique-json";
 import { carriedBun } from "../tools/environment-bun";
 import { runOrganizationCheck } from "./check-cli";
 import {
@@ -326,19 +327,21 @@ async function observeOrganization(
   const repositories = await github.read(
     `orgs/${login}/repos?per_page=30&type=all`,
   );
-  const names = list(body(repositories)).flatMap((entry) => {
-    const { name } = record(entry);
-    return typeof name === "string" ? [name] : [];
-  });
-  const totals = [value.public_repos, value.total_private_repos];
-  const counted = totals.reduce<number>(
-    (sum, total) => sum + (typeof total === "number" ? total : 0),
-    0,
+  const seen = list(body(repositories)).map((entry) =>
+    String(record(entry).name),
   );
-  if (names.length > 0 || counted > 0)
+  const totals = [value.public_repos, value.total_private_repos];
+  const count = Math.max(
+    seen.length,
+    totals.reduce<number>(
+      (sum, total) => sum + (typeof total === "number" ? total : 0),
+      0,
+    ),
+  );
+  if (count > 0)
     throw refused(
       "organization-not-empty",
-      `${spelled} already has ${Math.max(names.length, counted)} repositories${names.length === 0 ? " this account cannot see" : ` (${names.slice(0, 5).join(", ")}${Math.max(names.length, counted) > 5 ? ", …" : ""})`}. An Organization is founded only in a new, empty GitHub Organization and an existing one is never taken over (decision 0254, point 11).`,
+      `${spelled} already has ${count} ${count === 1 ? "repository" : "repositories"}${seen.length === 0 ? " this account cannot see" : ` (${seen.slice(0, 5).join(", ")}${count > 5 ? ", …" : ""})`}. An Organization is founded only in a new, empty GitHub Organization and an existing one is never taken over (decision 0254, point 11).`,
     );
   const membership = await github.membership(login);
   if (membership.kind === "unavailable") throw unread("the membership");
@@ -583,8 +586,12 @@ function fillRoot(
   };
   const json = (path: string, change: (value: Data) => Data | null) =>
     edit(path, (text) => {
-      const next = change(record(JSON.parse(text)));
-      return next === null ? null : `${JSON.stringify(next, null, 2)}\n`;
+      try {
+        const next = change(record(parseUniqueJson(text)));
+        return next === null ? null : `${JSON.stringify(next, null, 2)}\n`;
+      } catch {
+        return null;
+      }
     });
   const heading = "# [Název Organizace]\n";
   const headed = (text: string) =>
