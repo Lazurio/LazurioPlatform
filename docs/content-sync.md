@@ -33,9 +33,9 @@ their separation from product update. See
 
 *Amended on 2026-10-24 ([F9's second amendment](decisions.md#second-amendment-of-2026-10-24-one-lazurio-update-composes-content-builds-and-lazurio-itself), root decision 0212 point 3).*
 One `lazurio update` (and Nová karta's Aktualizovat, which runs the same composition)
-runs both: the content first, then the Bun the moved modules pin, the builds of what
+runs both: the content first, then the builds of what
 changed, then Lazurio itself
-([product update, One `lazurio update`](update.md#one-lazurio-update-content-tools-builds-and-lazurio-itself)).
+([product update, One `lazurio update`](update.md#one-lazurio-update-content-builds-and-lazurio-itself)).
 The two cores stay separate: each keeps its own lock and outcome, neither core starts the
 other, and a failure of one never blocks or implies the other; the command reports each
 part's items. Product update must never clone a repository, create a stash, switch a
@@ -300,7 +300,7 @@ contract ([module adoption](module-adoption.md)); it is the module's declared
 preparation, invoked explicitly, not a hidden step of synchronization. Changing
 dependencies beneath a running application is unsafe: synchronization and preparation
 share the dependency owner's coordination boundary with
-[OS-owned applications](module-adoption.md#application-lifetime--implemented-for-linux-session-scoped-on-macos),
+[OS-owned applications](module-adoption.md#application-lifetime),
 and a running application blocks preparation of its own tree rather than being
 stopped implicitly.
 
@@ -349,10 +349,11 @@ Organization's login, on `main`) first; a root that does not end current or
 fast-forwarded stops its Organization. Then, from the root's declaration as it is after
 that, its workspace modules and root-level applications (`mission-control`,
 `design-system`) on `main` and their declared data mounts on their declared branch,
-those with a GitHub remote, four at a time. A child's answer never stops its siblings.
+those with a GitHub remote, four at a time, or eight over the run's one SSH connection
+(below). A child's answer never stops its siblings.
 *Amended on 2026-10-31 ([F67](decisions.md#f67--guest-modules-another-organizations-module-in-the-hosts-workspace-kept-current-never-run)):*
-a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`) and its data
-mount are workspace children like any other, through the same identity and rules.
+a shared Module of another Organization (`workspace/<Home>_GEN3/<module>`, in a GEN4 root `workspace/<Home>_GEN4/<module>`)
+and its data mount are workspace children like any other, through the same identity and rules.
 
 **Per repository** (`syncCheckout`), never interactive (`GIT_TERMINAL_PROMPT=0`, no
 askpass, SSH with `BatchMode=yes` added to the person's own SSH command) and bounded to
@@ -379,6 +380,41 @@ about a minute:
    and background maintenance off) to exactly the fetched commit: `fast-forwarded` with
    `from` and `to`. A fetch that shows divergence leaves only the remote-tracking ref
    moved.
+
+**One connection.** A run that reads with the person's own SSH and asks about more than one
+repository can use the first eligible connection to `git@github.com` as an OpenSSH master
+(`src/content/ssh-connection.ts`). Before opening it and before each later `ls-remote` or
+`fetch` that could use it, the run asks `ssh -G -o BatchMode=yes git@github.com` in that
+checkout. A `Match exec` rule can select a different key or destination by directory.
+Only an exact match of the entire effective configuration permits another session.
+The comparison stays in memory. An unreadable or different configuration sends that
+command over its own connection and leaves the master available to other checkouts.
+
+The socket is in a directory of this run alone
+(`/tmp/lazurio-ssh-*`, mode 0700). The
+master stays in the foreground below a small shell that holds a pipe from the run's
+process: when that process ends, also when it is killed, the shell removes the directory
+and ends its own process group.
+
+Opening the master is the first repository's own sign-in: refused or unanswered, that is
+its answer. After that the connection is a shortcut and never an answer: a command that
+fails over it is asked again over a connection of its own, at most four at once, and only
+that answer counts, so a broken connection is never `repository-denied` or any other
+answer about a repository. Only the checkout that opened it takes a failure from it: GitHub's own
+`Repository not found`, and the loss of the connection (`remote-unavailable`). So a key that asks for a touch or a confirmation
+is asked for at most as often as with a connection per repository, normally once.
+
+Nothing is shared with an explicit `GIT_SSH_COMMAND`, `GIT_SSH` or
+`core.sshCommand` (even `git config --global core.sshCommand ssh` turns it off), for an
+origin that does not lead exactly to `git@github.com`, or when the master cannot be made.
+The person's own `ControlPath`, `ControlMaster` and `ForkAfterAuthentication` take precedence.
+Some settings can depend on the directory even when their text is identical. Relative
+key, agent or host file paths and helpers such as `ProxyCommand`, `ProxyJump` and
+`KnownHostsCommand` therefore keep their own connections. An external security key
+provider also keeps connections separate. Some OpenSSH builds report the default
+`$SSH_SK_PROVIDER` before expanding it. When that variable is absent from the SSH
+process environment, OpenSSH disables the provider and sharing remains possible.
+F70's routes between Environments keep refusing shared connections.
 
 **An absent repository** (*amended on 2026-11-01*, [F9's addendum](decisions.md#addendum-of-2026-11-01-a-synchronization-clones-a-declared-module-once-it-is-readable)):
 nothing at the place (for a data mount, nothing or an empty directory) is cloned by
@@ -407,7 +443,7 @@ remote, the root's `root_repository.locator`, which is read from its checkout be
 is synchronized) and where it belongs, from the slots: a data mount its Module (`parent`), a
 shared Module and its data mount their home Organization (`home`) and slot slug
 (`module`), as `lazurio update --json` carries them
-([update](update.md#one-lazurio-update-content-tools-builds-and-lazurio-itself), F67's
+([update](update.md#one-lazurio-update-content-builds-and-lazurio-itself), F67's
 addendum of 2026-11-21). A run for one Organization replaces
 only that Organization's entries. The doctor's `content-sync` check reads it: a warning
 per blocked checkout (`sync-dirty`, `sync-wrong-branch`, …) and per one denied,
@@ -668,7 +704,7 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    lookup below; a commit that does not declare itself the root is never published,
    `root-declaration-mismatch`), then published
    to the absent `organizations/<repository name>` with a no-replace rename
-   (`renamex_np(RENAME_EXCL)` on macOS, `renameat2(RENAME_NOREPLACE)` on Linux). An
+   (`renameat2(RENAME_NOREPLACE)`). An
    occupied destination is never touched (`destination-occupied`).
 3. **modules** — the children are re-read from the root as it now is: the workspace
    modules, the root-level applications (`mission-control`, `design-system`) and the
@@ -679,7 +715,8 @@ Steps, in this fixed order: `access`, `root`, `modules`, `preparation`, `check`.
    (often `v3`) by the same function as the modules when the module is materialized or
    present in this install, `excluded` when it is not; an empty directory at its place
    counts as absent. A shared Module of another Organization
-   (`workspace/<Home>_GEN3/<module>` with `home_organization`, decision F67) and its data
+   (`workspace/<Home>_GEN3/<module>`, in a GEN4 root `workspace/<Home>_GEN4/<module>`,
+   with `home_organization`, decision F67) and its data
    mount (`…/<module>/db`) are children like a workspace module and its mount, cloned
    with this Environment's identity; a repository it cannot read is `denied` for that
    slot alone. A shared Module is never prepared. A present checkout is reported as for any child (`present`, or

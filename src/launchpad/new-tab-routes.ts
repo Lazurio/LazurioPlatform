@@ -21,6 +21,7 @@ import {
   createServiceManagerProcess,
   type ServiceManagerProcess,
 } from "../modules/service-manager-process";
+import type { Catalog } from "../organizations/catalog";
 import { BodyTooLarge, readJsonBody } from "./json-body";
 import {
   HolderFull,
@@ -163,8 +164,8 @@ export type NewTabOverview = Readonly<{
  * Launchpad itself, also `'self'`), `chat` and `automate`, from the recorded
  * entry, as present, and Buddy GEN4's window, whose shared T3 Code places
  * Nová karta in its right panel there (Lazurio/LazurioPlatform#1128); and
- * its type is not sniffed. No other page of the Launchpad changes its
- * headers. */
+ * its type is not sniffed. A screen's page names Chat alone
+ * (`screenPageHeaders`), and every other page only the Launchpad itself. */
 export function newTabPageHeaders(
   entry: Pick<
     MachineEntry,
@@ -230,12 +231,18 @@ export function createNewTabRoutes(
     /** The Launchpad's holder file; null without a runtime directory. */
     holder: LaunchpadHolder | null;
     host: NewTabHost;
+    /** The Folder's catalog as the Launchpad keeps it: read once for each
+     * overview, which names all its Modules by that one reading. */
+    catalog: () => Promise<Catalog>;
     /** The running Modules (`runningModules`); null when not known. */
-    modules: () => Promise<readonly ModuleUnit[] | null>;
+    modules: (catalog: Catalog) => Promise<readonly ModuleUnit[] | null>;
     /** What a running Module was started as (decision F58): its build, or
      * its development script. None: every Module is shown as `dev`. */
     served?:
-      | ((module: ModuleUnit) => Promise<Readonly<{
+      | ((
+          module: ModuleUnit,
+          catalog: Catalog,
+        ) => Promise<Readonly<{
           mode: "built" | "dev";
           commit: string | null;
         }> | null>)
@@ -300,12 +307,16 @@ export function createNewTabRoutes(
     const [listed, measured, disk, cpu] = await Promise.all([
       listTabs(browser, { heap: true }),
       (async () => {
-        const running = await input.modules().catch(() => null);
+        const catalog = await input.catalog().catch(() => null);
+        const running =
+          catalog === null
+            ? null
+            : await input.modules(catalog).catch(() => null);
         const reading = await readEnvironmentMemory(
           input.host,
           running?.map((module) => module.unit) ?? null,
         );
-        return { running, reading };
+        return { catalog, running, reading };
       })(),
       readEnvironmentDisk(system).catch(() => null),
       readEnvironmentCpu(input.host.readFile, system).catch(() => null),
@@ -358,7 +369,7 @@ export function createNewTabRoutes(
         who: nameOpener(tab.opener, (session) => titles.get(session) ?? null),
       }));
     }
-    const { running, reading } = measured;
+    const { catalog, running, reading } = measured;
     return {
       hub: listed.kind === "tabs" ? "connected" : "unreachable",
       tabs,
@@ -366,7 +377,7 @@ export function createNewTabRoutes(
       disk,
       cpu,
       modules:
-        running === null
+        catalog === null || running === null
           ? null
           : await Promise.all(
               running.map(async (module) => {
@@ -374,7 +385,9 @@ export function createNewTabRoutes(
                 // every other Module its development script. Every Module
                 // runs from its own checkout (`main`): a worktree's run comes
                 // later (DEV-6656 task 918).
-                const served = await input.served?.(module).catch(() => null);
+                const served = await input
+                  .served?.(module, catalog)
+                  .catch(() => null);
                 return {
                   ...module,
                   memory: reading.units.get(module.unit) ?? null,

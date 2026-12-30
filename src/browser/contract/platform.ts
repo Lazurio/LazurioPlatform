@@ -137,7 +137,7 @@ export function hubTime(value: unknown): string | null {
     : null;
 }
 
-function openerOf(value: unknown): TabOpener {
+export function openerOf(value: unknown): TabOpener {
   const unknown = { kind: "unknown" } as const;
   if (!isRecord(value)) return unknown;
   switch (value.kind) {

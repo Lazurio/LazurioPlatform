@@ -99,8 +99,15 @@ test("the four exit statuses and one stable code in --json", async () => {
   );
   expect(await run([])).toEqual({
     code: 0,
-    stdout:
+    stdout: [
       "Updated from 1.0.0 to 1.1.0. A running Launchpad finishes the update when it restarts.",
+      "Release notes: https://github.com/Lazurio/LazurioPlatform/releases/tag/v1.1.0 Read them, and those of any release skipped since 1.0.0. Tell the user briefly what changed for them and what the notes ask them to check.",
+    ].join("\n"),
+  });
+  // Only a real change of version points to the notes.
+  expect(await run([], "1.1.0")).toEqual({
+    code: 0,
+    stdout: "Lazurio 1.1.0 is up to date.",
   });
   expect(await run(["--check"], "1.1.0")).toEqual({
     code: 0,
@@ -227,6 +234,7 @@ test("install and self-check through the command surface", async () => {
   expect(JSON.parse(report.stdout ?? "")).toEqual({
     schemaVersion: 1,
     identity: { version: "1.0.0", commit: commitOf("1.0.0"), target },
+    bun: Bun.version,
     fixture: false,
     templateRevision: instructionTemplateRevision,
     base: { active: "1.0.0", highWater: null },
@@ -263,140 +271,128 @@ test("install and self-check through the command surface", async () => {
   ).toBe(1);
 });
 
-test.skipIf(process.platform === "win32")(
-  "the candidate's Launchpad probe starts read-only against the real Folder and names what refuses it",
-  async () => {
-    world = await createWorld();
-    const folder = join(world.root, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "en",
-      detail: "concise",
-      coordination: "direct",
-    });
-    const state = join(folder, ".lazurio");
-    const listing = async () => (await readdir(state)).sort();
-    const before = await listing();
-    const probe = await selfCheckCommand(
+test("the candidate's Launchpad probe starts read-only against the real Folder and names what refuses it", async () => {
+  world = await createWorld();
+  const folder = join(world.root, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "en",
+    detail: "concise",
+  });
+  const state = join(folder, ".lazurio");
+  const listing = async () => (await readdir(state)).sort();
+  const before = await listing();
+  const probe = await selfCheckCommand(
+    ["--json", "--base", world.base, "--folder", folder, "--launchpad"],
+    context(),
+  );
+  expect(probe.code).toBe(0);
+  expect(JSON.parse(probe.stdout ?? "")).toMatchObject({
+    folder: { preferences: 2 },
+    launchpad: { probe: "ok" },
+  });
+  // Nothing was written: no lock taken, no health socket under the base.
+  expect(await listing()).toEqual(before);
+  expect(await launchpadHealth(world.base)).toBeNull();
+  // An interrupted Folder change refuses the start by name, and only that.
+  await mkdir(join(state, "transaction"));
+  expect(
+    await selfCheckCommand(
       ["--json", "--base", world.base, "--folder", folder, "--launchpad"],
       context(),
-    );
-    expect(probe.code).toBe(0);
-    expect(JSON.parse(probe.stdout ?? "")).toMatchObject({
-      folder: { preferences: 2 },
-      launchpad: { probe: "ok" },
-    });
-    // Nothing was written: no lock taken, no health socket under the base.
-    expect(await listing()).toEqual(before);
-    expect(await launchpadHealth(world.base)).toBeNull();
-    // An interrupted Folder change refuses the start by name, and only that.
-    await mkdir(join(state, "transaction"));
-    expect(
-      await selfCheckCommand(
-        ["--json", "--base", world.base, "--folder", folder, "--launchpad"],
-        context(),
-      ),
-    ).toEqual({
-      code: 1,
-      stdout: JSON.stringify({
-        launchpadRefused: "folder-transaction-pending",
-      }),
-      stderr: "Self-check failed",
-    });
-  },
-);
+    ),
+  ).toEqual({
+    code: 1,
+    stdout: JSON.stringify({
+      launchpadRefused: "folder-transaction-pending",
+    }),
+    stderr: "Self-check failed",
+  });
+});
 
-test.skipIf(process.platform === "win32")(
-  "a Folder rendered by a newer template with an output this version does not render fails the self-check by name (#782)",
-  async () => {
-    world = await createWorld();
-    const folder = join(world.root, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "en",
-      detail: "concise",
-      coordination: "direct",
-    });
-    // What a branch's build left in a live Folder: its template revision and
-    // an output no release renders.
-    const instructions = join(folder, ".lazurio", "instructions.json");
-    const recorded = JSON.parse(await readFile(instructions, "utf8"));
-    await writeFile(
-      instructions,
-      JSON.stringify({
-        ...recorded,
-        templateRevision: "base-instructions-999999",
-        outputs: {
-          ...recorded.outputs,
-          ".agents/skills/from-a-branch/SKILL.md": "c".repeat(64),
-        },
-      }),
-      { mode: 0o600 },
-    );
-    expect(
-      await selfCheckCommand(
-        ["--json", "--base", world.base, "--folder", folder],
-        context(),
-      ),
-    ).toEqual({
-      code: 1,
-      stdout: JSON.stringify({
-        folderStateRefused: {
-          condition: "unknown-output",
-          file: "instructions.json",
-          area: "agents-skills",
-          recorded: "base-instructions-999999",
-          product: instructionTemplateRevision,
-          newer: true,
-        },
-      }),
-      stderr: `Self-check failed: the Folder's state cannot be read by this version: unknown-output (instructions.json, an output in .agents/skills/); the Folder was rendered by base-instructions-999999, this version renders ${instructionTemplateRevision}, an older one`,
-    });
-  },
-);
+test("a Folder rendered by a newer template with an output this version does not render fails the self-check by name (#782)", async () => {
+  world = await createWorld();
+  const folder = join(world.root, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "en",
+    detail: "concise",
+  });
+  // What a branch's build left in a live Folder: its template revision and
+  // an output no release renders.
+  const instructions = join(folder, ".lazurio", "instructions.json");
+  const recorded = JSON.parse(await readFile(instructions, "utf8"));
+  await writeFile(
+    instructions,
+    JSON.stringify({
+      ...recorded,
+      templateRevision: "base-instructions-999999",
+      outputs: {
+        ...recorded.outputs,
+        ".agents/skills/from-a-branch/SKILL.md": "c".repeat(64),
+      },
+    }),
+    { mode: 0o600 },
+  );
+  expect(
+    await selfCheckCommand(
+      ["--json", "--base", world.base, "--folder", folder],
+      context(),
+    ),
+  ).toEqual({
+    code: 1,
+    stdout: JSON.stringify({
+      folderStateRefused: {
+        condition: "unknown-output",
+        file: "instructions.json",
+        area: "agents-skills",
+        recorded: "base-instructions-999999",
+        product: instructionTemplateRevision,
+        newer: true,
+      },
+    }),
+    stderr: `Self-check failed: the Folder's state cannot be read by this version: unknown-output (instructions.json, an output in .agents/skills/); the Folder was rendered by base-instructions-999999, this version renders ${instructionTemplateRevision}, an older one`,
+  });
+});
 
-test.skipIf(process.platform === "win32")(
-  "the installed Launchpad reports its version on the health socket; there is nothing to commit",
-  async () => {
-    world = await createWorld();
-    const folder = join(world.root, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "en",
-      detail: "concise",
-      coordination: "direct",
-    });
-    expect(await launchpadHealth(world.base)).toBeNull();
-    const before = (await readdir(layout(world.base).update)).sort();
-    const app = await startLaunchpad(folder, undefined, undefined, {
-      base: world.base,
-      version: "1.0.0",
-    });
-    try {
-      expect(await launchpadHealth(world.base)).toBe("1.0.0");
-      // Only one Launchpad serves an install base.
-      await expect(
-        startLaunchpad(folder, undefined, undefined, {
-          base: world.base,
-          version: "1.0.0",
-        }),
-      ).rejects.toThrow();
-      // It writes no update state of its own: only its socket appears.
-      expect((await readdir(layout(world.base).update)).sort()).toEqual(
-        [...before, "launchpad.sock"].sort(),
-      );
-    } finally {
-      await app.close();
-    }
-    expect(await launchpadHealth(world.base)).toBeNull();
-  },
-);
+test("the installed Launchpad reports its version on the health socket; there is nothing to commit", async () => {
+  world = await createWorld();
+  const folder = join(world.root, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "en",
+    detail: "concise",
+  });
+  expect(await launchpadHealth(world.base)).toBeNull();
+  const before = (await readdir(layout(world.base).update)).sort();
+  const app = await startLaunchpad(folder, undefined, undefined, {
+    base: world.base,
+    version: "1.0.0",
+  });
+  try {
+    expect(await launchpadHealth(world.base)).toBe("1.0.0");
+    // Only one Launchpad serves an install base.
+    await expect(
+      startLaunchpad(folder, undefined, undefined, {
+        base: world.base,
+        version: "1.0.0",
+      }),
+    ).rejects.toThrow();
+    // It writes no update state of its own: only its socket appears.
+    expect((await readdir(layout(world.base).update)).sort()).toEqual(
+      [...before, "launchpad.sock"].sort(),
+    );
+  } finally {
+    await app.close();
+  }
+  expect(await launchpadHealth(world.base)).toBeNull();
+});
 
 // Decision F29: `lazurio update` converges the Codex app-server unit of a
 // supervised base in a Remote Environment, so an Environment switched before

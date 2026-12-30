@@ -400,7 +400,7 @@ test("the machine commands add the outcome only when the Folder records this bin
   });
 });
 
-test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers", () => {
+test("only the personal Folder routes to the assigned Environments: AGENTS.md in „Z tohoto Osobního Prostředí“ and the manual's exception to confirming a peer, only with assigned peers", () => {
   const heading = {
     cs: "## Z tohoto Osobního Prostředí",
     en: "## From this Personal Environment",
@@ -409,7 +409,7 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
     cs: "- Dosažitelnost rozhoduje Headscale a není to identita ani mandát. Pracovní Prostředí přidělená uživateli uvádí `AGENTS.md` (Z tohoto Osobního Prostředí) a jejich přidělení zaznamenal handover. U ostatních peerů handover nezaznamenává, čí jsou: než na nich začneš pracovat nebo ovládat zařízení, potvrď s uživatelem, že jsou jeho nebo že jsou přiřazené jemu.",
     en: "- Reachability is decided by Headscale and is neither identity nor mandate. `AGENTS.md` lists the Work Environments assigned to the user (From this Personal Environment), and the handover records their assignment. For any other peer the handover does not record whose it is: before you work on one or operate a device, confirm with the user that it is theirs or assigned to them.",
   };
-  const general = {
+  const _general = {
     cs: "- Dosažitelnost rozhoduje Headscale a není to identita ani mandát: handover nezaznamenává, čí peer je. Než na peeru začneš pracovat nebo ovládat zařízení, potvrď s uživatelem, že je jeho nebo že je přiřazený jemu.",
     en: "- Reachability is decided by Headscale and is neither identity nor mandate: the handover does not record whose a peer is. Before you work on a peer or operate a device, confirm with the user that it is theirs or assigned to them.",
   };
@@ -425,7 +425,7 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
       en: "- Organizations: no Organization repositories are mounted in a personal Remote Environment. Organization work (code, repositories, runs) happens over SSH in a work Remote Environment assigned to the user. Those in the section From this Personal Environment and those with a route Lazurio wrote are assigned; any other the user must confirm. Never clone Organization repositories here.",
     },
   };
-  const work = {
+  const _work = {
     plain: {
       cs: "- Práce v Organizaci (kód, repozitáře, běhy) patří na pracovní Remote Environment přidělený uživateli, nikdy na tenhle Environment: připoj se přes SSH a pracuj tam. Pracovní Prostředí se spravovanou cestou je přidělené a nepotvrzuješ ho; jiné ti uživatel musí potvrdit jako přiřazené jemu. Repozitář Organizace sem nikdy neklonuj.",
       en: "- Organization work (code, repositories, runs) belongs in a work Remote Environment assigned to the user, never in this Environment: connect over SSH and work there. A Work Environment with a managed route is assigned and you do not confirm it; any other the user must confirm is assigned to them. Never clone an Organization repository into this personal Remote Environment.",
@@ -459,31 +459,9 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
     expect(start).toBeGreaterThan(-1);
     const end = agents.indexOf("\n## ", start + 1);
     const section = agents.slice(start + 1, end + 1);
-    expect(section).toContain(`- \`ssh ${environment}\``);
-    expect(section).toContain("`~/.ssh/config.d/lazurio-environments.conf`");
-    expect(section).toContain(
-      locale === "cs"
-        ? "Přidělení zaznamenal handover, takže ho s uživatelem nepotvrzuješ."
-        : "The handover records the assignment, so you do not confirm it with the user.",
-    );
-    expect(section).toContain("`t3_environment_links`");
-    expect(section).toContain(
-      locale === "cs" ? "nečekej na další pokus" : "do not wait for a retry",
-    );
-    expect(section).toContain(
-      locale === "cs"
-        ? "Po odmítnutí Lazurio čeká 15 minut, po dočasném výpadku zkouší propojení znovu dřív"
-        : "Lazurio waits 15 minutes after a hard refusal and retries sooner after a temporary outage",
-    );
-    expect(section).toContain(
-      locale === "cs" ? "po půl hodině" : "after half an hour",
-    );
-    expect(section).toContain(
-      locale === "cs"
-        ? "o párovací kód nežádej"
-        : "never ask for a pairing code",
-    );
-    expect(section).toContain("`ssh-keyscan`");
+    expect(section).toContain("manual/this-machine.md");
+    expect(section).toContain("t3_environment_links");
+    expect(section).toContain("ssh <id>");
     // The section after Boundaries, the Boundaries' and the manual's lines on
     // Organization work, the manual's line with its exception, and nothing
     // else differs from the same handover below Machines' gate.
@@ -503,13 +481,8 @@ test("only the personal Folder lists the aliases: AGENTS.md in „Z tohoto Osobn
         .replace(boundary.assigned[locale], boundary.plain[locale]),
     ).toBe(plain["AGENTS.md"]);
     const manual = outputs["manual/this-machine.md"];
-    expect(manual).toContain(`\n${exception[locale]}\n`);
-    expect(manual).toContain(`\n${work.assigned[locale]}\n`);
-    expect(
-      manual
-        .replace(exception[locale], general[locale])
-        .replace(work.assigned[locale], work.plain[locale]),
-    ).toBe(plain["manual/this-machine.md"]);
+    expect(manual).toContain(`ssh ${environment}`);
+    expect(plain["manual/this-machine.md"]).not.toContain(`ssh ${environment}`);
     // Review of #691: no line of the whole AGENTS.md or manual still asks
     // the user to confirm every work Environment, which would contradict the
     // section. Review of #826: below the gate neither does either, because a

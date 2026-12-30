@@ -9,9 +9,9 @@ import {
   sha256Hex,
 } from "../src/update/manifest";
 
-/** Writes `manifest.json` of one release over the executables of EVERY target
- * in a directory (docs/update.md "Publishing"). The client parses exactly what
- * this writes: both sides share `src/update/manifest.ts`.
+/** Writes `manifest.json` of one release over the executables of EVERY
+ * supported target in a directory (docs/update.md "Publishing"). The client parses exactly what this writes: both sides share
+ * `src/update/manifest.ts`.
  *
  *   bun run scripts/release-manifest.ts --version <X.Y.Z> --commit <sha> --directory <absolute directory>
  */

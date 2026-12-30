@@ -2,7 +2,7 @@ import {
   type CheckoutReason,
   checkoutRefusal,
 } from "../providers/checkout-custody";
-import { inspectBunToolchain, requireBunToolchain } from "./bun-toolchain";
+import { observeBunVersion } from "./bun-toolchain";
 import { cleanDerivedDependencies } from "./clean-dependencies";
 import {
   modulePreparationArgs,
@@ -109,13 +109,8 @@ export async function preflightBunPreparation(input: {
     throw new Error("Explicit clean-install mode required");
   const cleanInstall = input.cleanInstall === true;
   const verifyPrepared = input.verifyPrepared;
-  requireBunToolchain(
-    await inspectBunToolchain({
-      ...launch,
-      packageManager: authority.packageManager,
-    }),
-    authority.owner,
-  );
+  if ((await observeBunVersion(launch)) === null)
+    throw new Error("Required Bun toolchain unavailable");
   if (!(await verifyInstallAuthority(authority)))
     throw new Error("Preparation authority changed");
   const abort = new AbortController();

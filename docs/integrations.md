@@ -229,7 +229,7 @@ facts below were read from the source of tag `v1.6.10` on 2026-10-09
 
 | Call | Shape |
 | --- | --- |
-| `GET /api/integrations` | `[{slug, name, description, kind, canRemove, canRefresh, authMethods, displayUrl?}]`; `kind` is the plugin (`mcp`, `openapi`, `graphql`); static namespaces (Executor's own tools) are left out |
+| `GET /api/integrations` | `[{slug, name, description, kind, canRemove, canRefresh, authMethods, displayUrl?}]`; `kind` is the plugin (`mcp`, `openapi`, `graphql`); static namespaces (Executor's own tools) are left out, and so is an integration whose slug Lazurio cannot carry in an address (Executor keeps one it is given), with its connections |
 | `GET /api/integrations/<slug>` | one of them; `authMethods: [{id, label, kind: oauth\|apikey\|header\|none, template, oauth?: {discoveryUrl?, scopes?, …}}]` |
 | `POST /api/executions` | Application cards call only `get_app_context` on the selected connection. No automatic approval. A paused or unverified result gives no positive connection status. |
 | `GET /api/connections` | `[{owner: org\|user, name, integration, template, identityLabel, lastHealth: null\|{status, identity?, …}, …}]`; no id: a connection is `(owner, integration, name)`; `status` is `healthy`, `expired`, `misconfigured`, `degraded` or `unknown` |
@@ -570,9 +570,7 @@ the organizations' dates not yet).
   check widened to accept `X.Y.Z-lazurio.N`, a source of `Lazurio/composio` strict
   (no `checksums.txt`, no entry or no SHA-256 tool is an error) and
   `COMPOSIO_INSTALL_SHA256`; everything else is Composio's installer. The Launchpad
-  passes the SHA-256 of the archive the installer downloads (`composioBuild.archives`;
-  on macOS an x64 process that Rosetta 2 translates gets the arm64 one, as the
-  installer's `detect_target` chooses), so the
+  passes the SHA-256 of the archive the installer downloads (`composioBuild.archives`), so the
   installer refuses any other archive before it extracts or replaces anything: a
   refused installation or update changes nothing. The installation is done only when
   `composio --version` then prints exactly `0.4.3-lazurio.3`. Were another version to

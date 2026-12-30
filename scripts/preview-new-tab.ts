@@ -426,6 +426,7 @@ const routes = createNewTabRoutes({
   browser: { origin: viewOrigin, listenPort: hub.port ?? 0 },
   holder,
   host,
+  catalog: async () => ({ kind: "catalog", organizations: [] }),
   modules: async () => running,
   headers,
 });
@@ -525,17 +526,6 @@ const updates = createUpdateJobs({
             ],
           };
         },
-        tools: {
-          pins: async () => ({ pins: ["bun@1.4.3"], unreadable: 1 }),
-          resolve: async () => {
-            await Bun.sleep(2_000);
-            return {
-              executable: process.execPath,
-              binDir: null,
-              source: "fetched" as const,
-            };
-          },
-        },
         builds: async (progress) => {
           const deals = {
             organization: "example",
@@ -554,7 +544,12 @@ const updates = createUpdateJobs({
         },
         product: async () => {
           await step();
-          return { part: "product", result: "current", version: "0.1.12" };
+          return {
+            part: "product",
+            result: "current",
+            version: "0.1.12",
+            bun: { result: "updated", from: "1.4.5", version: "1.5.0" },
+          };
         },
       },
       onChange,
@@ -566,6 +561,7 @@ const withoutBrowser = createNewTabRoutes({
   browser: undefined,
   holder: null,
   host,
+  catalog: async () => ({ kind: "catalog", organizations: [] }),
   modules: async () => running,
   headers,
 });

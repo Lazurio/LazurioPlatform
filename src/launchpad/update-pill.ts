@@ -5,8 +5,8 @@ import type { Activation, Activator } from "../update/launchpad-activation";
 import {
   type CheckResult,
   checkForUpdate,
+  convergeCurrent,
   readStatus,
-  refreshCurrentFolder,
   type UpdateEnvironment,
   type UpdateStatus,
 } from "../update/update";
@@ -255,6 +255,9 @@ export type UpdatePill = Readonly<{
   start(): void;
   stop(): void;
   status(): Promise<PillStatus>;
+  /** The version an update can be started to now, for the shell's document;
+   * null while there is none. A check under way does not hide it. */
+  offered(): Promise<string | null>;
   apply(version: string): Promise<ApplyResult>;
   /** The product part of one `lazurio update` from the Launchpad (root
    * decision 0212 point 3): a check now, and when it verifies a newer
@@ -306,17 +309,21 @@ export function createUpdatePill(input: {
     }
     return Object.freeze({ kind: "started" as const, version });
   };
+  const derived = async (checking: boolean) =>
+    derivePillStatus({
+      status: await readStatus(environment),
+      checking,
+      checkError: poller.error,
+      activation: await activator.observe(),
+      now: now(),
+    });
   return Object.freeze({
     start: poller.start,
     stop: poller.stop,
-    async status() {
-      return derivePillStatus({
-        status: await readStatus(environment),
-        checking: poller.checking,
-        checkError: poller.error,
-        activation: await activator.observe(),
-        now: now(),
-      });
+    status: () => derived(poller.checking),
+    async offered() {
+      const { action, latest } = await derived(false);
+      return action === "update" || action === "retry" ? latest : null;
     },
     apply,
     async updateNow() {
@@ -327,12 +334,16 @@ export function createUpdatePill(input: {
       if (checked.kind === "up-to-date") {
         // As `lazurio update` that finds nothing newer: a Folder an older
         // template revision rendered is refreshed, and its outcome stays
-        // with agents (`lazurio update status`, `lazurio doctor`).
-        await refreshCurrentFolder(environment);
+        // with agents (`lazurio update status`, `lazurio doctor`); a Bun
+        // older than the release's is moved.
+        const converged = await convergeCurrent(environment);
         return Object.freeze({
           part: "product",
           result: "current",
           version: checked.running,
+          ...("environmentBun" in converged && converged.environmentBun
+            ? { bun: converged.environmentBun }
+            : {}),
         });
       }
       let applied = await apply(checked.latest);

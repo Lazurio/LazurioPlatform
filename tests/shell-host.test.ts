@@ -10,6 +10,7 @@ import {
 import { createLastReport, keptVisit, lastVisit } from "../src/shell/last";
 import { accountLastBySpace, mergeAccount } from "../src/shell/merge";
 import { shellMessages } from "../src/shell/messages";
+import { parseHostScreens } from "../src/shell/screen-protocol";
 import { accountSourceOf } from "../src/shell/state";
 import {
   columnHead,
@@ -450,6 +451,22 @@ test("the Settings beside a picker: an Organization's under its page, an Environ
       apps: { apps: "/", chat: null, automate: null },
     }),
   ).toBe("/settings");
+  // A host that draws them itself, with the checks of every host's screen.
+  const own = (screens: string | null) =>
+    environmentSettingsHref(hosted, parseHostScreens(screens));
+  expect(own('{"settings":"/settings/lazurio/environment"}')).toBe(
+    "/settings/lazurio/environment",
+  );
+  for (const none of [
+    null,
+    "{",
+    '{"files":"/lazurio/files"}',
+    '{"settings":"https://elsewhere.example/settings"}',
+    '{"settings":"//elsewhere.example"}',
+  ])
+    expect(own(none)).toBe(
+      "https://launchpad.vm-01.example.lazurio.io/settings",
+    );
 });
 
 test("the picker's list on an Organization's Dashboard lists its Environments, none current and no head; the jump marks the Organization's head as where you are", () => {

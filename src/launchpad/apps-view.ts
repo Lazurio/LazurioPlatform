@@ -147,7 +147,7 @@ export function tileTarget(
       return { kind: "overview", href: overview };
     }
   }
-  const base = `/api/modules/${encodeURIComponent(key)}/${encodeURIComponent(module.module)}`;
+  const base = moduleOperations(key, module.module);
   return {
     kind: "start",
     start: `${base}/start`,
@@ -155,6 +155,15 @@ export function tileTarget(
     overview,
   };
 }
+
+/** Where the Launchpad answers for a module's app: `/start`, `/stop` and
+ * `/status` under it. `organization` is the Organization's key
+ * (`catalogOrganizationKey`). */
+export const moduleOperations = (
+  organization: string,
+  module: string,
+): string =>
+  `/api/modules/${encodeURIComponent(organization)}/${encodeURIComponent(module)}`;
 
 /** The name a module is shown under: its default app's title without a
  * trailing version (the root Launchpad's `appBaseTitle`), otherwise its id. */
@@ -203,6 +212,10 @@ const descriptionKeys: Readonly<Record<StoneKey, MessageKey>> = {
   website: "appsDescriptionWebsite",
   examples: "appsDescriptionExamples",
   database: "appsDescriptionDatabase",
+  calendar: "appsDescriptionCalendar",
+  time: "appsDescriptionTime",
+  project: "appsDescriptionProject",
+  cash: "appsDescriptionCash",
   app: "appsDescriptionApp",
   system: "appsDescriptionSystem",
 };
@@ -467,6 +480,32 @@ export function applicationSection(
         tiles: standalone,
         tabs: null,
       };
+}
+
+/** What Apps offers before the first checkout, when the Folder has no
+ * Organization yet: the production Applications of the one this Environment
+ * belongs to, which the shell document names first (`here`). Never one
+ * chosen from the person's account list. Null where there is none to offer. */
+export function ownerApplications(
+  here: Pick<ShellEnvironment, "kind" | "organizations"> | null,
+  applications: readonly AccountApplication[] | null,
+  dashboard: (slug: string) => string | null,
+  copy: Copy,
+): Readonly<{ organization: string; section: AppsSection }> | null {
+  const organization =
+    here?.kind === "work" || here?.kind === "team"
+      ? here.organizations[0]
+      : undefined;
+  if (!organization || applications === null) return null;
+  const section = applicationSection(
+    {
+      slug: applicationOrganization(organization, dashboard),
+      list: applications,
+    },
+    [],
+    copy,
+  );
+  return section === null ? null : { organization, section };
 }
 
 /** Every tile of one group, in the catalog's order: its modules, then its

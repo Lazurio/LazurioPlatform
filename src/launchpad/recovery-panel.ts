@@ -1,4 +1,5 @@
 import type { RecoveryResult } from "../recover/recover";
+import { element } from "./elements";
 import type { MessageKey } from "./messages";
 import {
   parseRecovery,
@@ -41,16 +42,6 @@ export function createRecoveryPanel(
   let journal = false;
   let sequence = 0;
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    text?: string,
-  ) => {
-    const created = document.createElement(tag);
-    if (className) created.className = className;
-    if (text !== undefined) created.textContent = text;
-    return created;
-  };
   const group = (title: string, note: string | null, ...content: Node[]) => {
     const section = element("section", "group");
     const head = element("div", "group-head");

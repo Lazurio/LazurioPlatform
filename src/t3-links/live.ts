@@ -10,13 +10,12 @@ import {
 } from "../machine/context";
 import { resolveOnPath, runTool } from "../tools/status";
 import {
-  createT3LinkLeaseTickerState,
   enforceT3LinkLeasesBounded,
   issueLinkPairing,
   type PairingAnswer,
-  probeSourceT3LinkRecovery,
   readT3LinksState,
   settleLinkPairing,
+  shouldSyncT3LinkSource,
   syncT3Links,
   type T3LinkLeaseEnforceReport,
   type T3LinkLeaseTickerState,
@@ -28,7 +27,7 @@ import {
   withT3LinksSourceLock,
   withT3LinksTargetOperationLock,
 } from "./links";
-import { type OpenT3Rpc, openChatT3Rpc } from "./rpc";
+import { openChatT3Rpc } from "./rpc";
 
 // What the links of `links.ts` take from this Environment outside tests: its
 // live handover, the user's `t3` and its running Chat's RPC.
@@ -39,7 +38,7 @@ export async function userT3(
   home: string,
   path: string | undefined,
 ): Promise<string | undefined> {
-  const found = await resolveOnPath("t3", path, process.platform);
+  const found = await resolveOnPath("t3", path);
   if (found !== undefined) return found;
   const linked = join(home, ".local", "bin", "t3");
   try {
@@ -55,8 +54,6 @@ async function liveSeams(
   uid: number | undefined,
   machine: MachineBinding | null,
   options?: Readonly<{
-    now?: () => number;
-    includeStateLock?: boolean;
     boundedRpc?: boolean;
   }>,
 ): Promise<T3LinkSeams | undefined> {
@@ -74,7 +71,7 @@ async function liveSeams(
       : {};
   return {
     run: runTool,
-    now: options?.now ?? Date.now,
+    now: Date.now,
     home,
     uid,
     path,
@@ -88,12 +85,6 @@ async function liveSeams(
       env,
       ...rpcTimeoutOptions,
     }),
-    ...(options?.includeStateLock === true
-      ? {
-          withStateLock: <T>(work: () => Promise<T>) =>
-            withT3LinksLock(home, work),
-        }
-      : {}),
   };
 }
 
@@ -102,17 +93,11 @@ const liveMachine = async (source: MachineContextSource) => {
   return machineBinding(observed.context, observed.digest);
 };
 
-const sourceHealthTickerByHome = new Map<string, T3LinkLeaseTickerState>();
-const backgroundSourceRecoveryByHome = new Map<string, Promise<void>>();
-
-function tickerStateForHome(home: string): T3LinkLeaseTickerState {
-  let state = sourceHealthTickerByHome.get(home);
-  if (state === undefined) {
-    state = createT3LinkLeaseTickerState();
-    sourceHealthTickerByHome.set(home, state);
-  }
-  return state;
-}
+const live = {
+  machine: liveMachine,
+  seams: liveSeams,
+  tickers: new Map<string, T3LinkLeaseTickerState>(),
+};
 
 /** One look at this Environment's links serialized by `t3-links-source.lock`,
  * from the live handover; `t3-missing` without the user's `t3`. Slow outbound
@@ -122,13 +107,20 @@ export async function syncLiveT3Links(
   home: string,
   uid: number | undefined,
   source: MachineContextSource = productionMachineContextSource,
+  runtime = live,
 ): Promise<T3LinksReport | Readonly<{ result: "busy" | "t3-missing" }>> {
-  const machine = await liveMachine(source);
-  const seams = await liveSeams(home, uid, machine, { includeStateLock: true });
+  const machine = await runtime.machine(source);
+  const seams = await runtime.seams(home, uid, machine);
   if (seams === undefined) return { result: "t3-missing" };
   return withT3LinksSourceLock(home, async () => {
     try {
-      return await syncT3Links(seams, machine);
+      return await syncT3Links(
+        {
+          ...seams,
+          withStateLock: (work) => withT3LinksLock(home, work),
+        },
+        machine,
+      );
     } catch (error) {
       if (error instanceof T3LinksLockBusyError) return { result: "busy" };
       throw error;
@@ -188,6 +180,7 @@ export async function enforceLiveT3LinkLeases(
   home: string,
   uid: number | undefined,
   source: MachineContextSource = productionMachineContextSource,
+  runtime = live,
 ): Promise<
   T3LinkLeaseEnforceReport | Readonly<{ result: "busy" | "t3-missing" }>
 > {
@@ -204,30 +197,10 @@ export async function enforceLiveT3LinkLeases(
       pendingRetries: 0,
     };
   }
-  const machine = await liveMachine(source).catch(() => null);
-  const seams = await liveSeams(home, uid, machine, { boundedRpc: true });
+  const machine = await runtime.machine(source).catch(() => null);
+  const seams = await runtime.seams(home, uid, machine, { boundedRpc: true });
   if (seams === undefined) return { result: "t3-missing" };
   return enforceT3LinkLeasesBounded(seams, machine);
-}
-
-async function boundedLoopbackRpc(
-  home: string,
-  uid: number | undefined,
-): Promise<OpenT3Rpc | undefined> {
-  const path = process.env.PATH;
-  const t3 = await userT3(home, path);
-  if (t3 === undefined) return undefined;
-  const env = { HOME: home, ...(path ? { PATH: path } : {}) };
-  return openChatT3Rpc({
-    home,
-    uid,
-    t3,
-    run: runTool,
-    env,
-    cliTimeoutMs: t3LinkRevokeCliTimeoutMs,
-    openTimeoutMs: t3LinkRevokeCliTimeoutMs,
-    requestTimeoutMs: t3LinkRevokeCliTimeoutMs,
-  });
 }
 
 /** One bounded 15-second tick for Launchpad: enforces target inbound leases
@@ -242,43 +215,50 @@ export async function tickLiveT3LinkLeases(
   now: () => number = Date.now,
   options?: Readonly<{
     backgroundSourceRecovery?: boolean;
-    tickerState?: T3LinkLeaseTickerState;
+    runtime?: typeof live;
   }>,
 ): Promise<void> {
+  const runtime = options?.runtime ?? live;
   const recorded = await readT3LinksState(home, uid);
   if (recorded.kind === "missing") return;
   if (
     recorded.kind === "damaged" ||
     Object.keys(recorded.state.inbound).length > 0
   ) {
-    await enforceLiveT3LinkLeases(home, uid, source);
+    await enforceLiveT3LinkLeases(home, uid, source, runtime);
   }
   if (recorded.kind !== "recorded") return;
 
-  const tickerState = options?.tickerState ?? tickerStateForHome(home);
+  // One clock and one outstanding source recovery per home. Never suppress
+  // inbound enforcement above while a slow outbound recovery is still running.
+  let tickerState = runtime.tickers.get(home);
+  if (!tickerState) {
+    tickerState = { lastSourceHealthCheckAt: null };
+    runtime.tickers.set(home, tickerState);
+  }
   const runSourceRecovery = async () => {
     const fresh = await readT3LinksState(home, uid);
     if (fresh.kind !== "recorded") return;
-    const probe = await probeSourceT3LinkRecovery(
+    const due = await shouldSyncT3LinkSource(
       fresh.state,
       now(),
       tickerState,
-      () => boundedLoopbackRpc(home, uid),
+      async () =>
+        (await runtime.seams(home, uid, null, { boundedRpc: true }))?.rpc,
     );
-    if (probe.syncReason !== null) {
+    if (due) {
       tickerState.lastSourceHealthCheckAt = now();
-      await syncLiveT3Links(home, uid, source);
+      await syncLiveT3Links(home, uid, source, runtime);
     }
   };
 
   if (options?.backgroundSourceRecovery === true) {
-    if (backgroundSourceRecoveryByHome.has(home)) return;
-    const task = runSourceRecovery()
+    if (tickerState.backgroundSourceRecovery) return;
+    tickerState.backgroundSourceRecovery = runSourceRecovery()
       .catch(() => undefined)
       .finally(() => {
-        backgroundSourceRecoveryByHome.delete(home);
+        delete tickerState.backgroundSourceRecovery;
       });
-    backgroundSourceRecoveryByHome.set(home, task);
     return;
   }
   await runSourceRecovery();

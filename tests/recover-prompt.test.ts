@@ -3,6 +3,7 @@ import { healthSocketChecks } from "../src/launchpad/start-check";
 import { failed, ok, recoveryCheckIds, skipped } from "../src/recover/checks";
 import {
   fingerprint,
+  isReleaseVersion,
   type RecoveryEvidence,
   readableJson,
   tierOneContext,
@@ -232,7 +233,7 @@ test("the prepared issue is tier 1: no journal line, even when the evidence has 
 test("the largest tier-1 body stays within its bound, untrimmed", () => {
   // Every check failed with its widest context, the last failed update run,
   // the Folder, the active executable and a long list of installed versions.
-  const version = "10.20.30-rc.40";
+  const version = "10.20.30-preview.40";
   const word = "x".repeat(64);
   const checks = [
     failed("update-state-invalid", "state-invalid", {
@@ -258,7 +259,7 @@ test("the largest tier-1 body stays within its bound, untrimmed", () => {
   const executable = {
     version,
     commit: "a".repeat(40),
-    target: "darwin-arm64",
+    target: "linux-arm64",
     fixture: false,
   };
   const widest: RecoveryEvidence = {
@@ -304,6 +305,13 @@ test("the largest tier-1 body stays within its bound, untrimmed", () => {
   if (issue.kind !== "prepared") throw new Error("expected a prepared issue");
   expect(Buffer.byteLength(issue.body)).toBeLessThanOrEqual(maxBodyBytes);
   expect(issue.body).not.toContain("yyyy");
+});
+
+test("a version is kept in the release forms alone: final, candidate, Ring 0 preview", () => {
+  for (const version of ["1.2.3", "1.2.3-rc.4", "1.2.3-preview.4"])
+    expect(isReleaseVersion(version)).toBe(true);
+  for (const version of ["1.2.3-orchid.4", "1.2.3-preview", "1.2.3-preview.x"])
+    expect(isReleaseVersion(version)).toBe(false);
 });
 
 test("a context keeps its allowlisted keys with valid values only", () => {

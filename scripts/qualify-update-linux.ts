@@ -60,8 +60,7 @@ if (git.exitCode !== 0 || !/^[0-9a-f]{40}$/.test(commit))
 
 // Exclusive: an existing directory is never adopted.
 await mkdir(out, { mode: 0o700 });
-// 1.0.0 stands for an installation from before the product shipped bytecode.
-const withoutBytecode = ["1.0.0"];
+// The first installation represents a build from before bytecode.
 const compile = (
   entry: string,
   outfile: string,
@@ -99,7 +98,7 @@ try {
           trustedRoot: join(bundlePath, trustedRootName),
         },
       ),
-      !withoutBytecode.includes(version),
+      version !== "1.0.0",
     );
     await writeFixtureRelease(tree, sigstore, {
       version,

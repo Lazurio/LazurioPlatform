@@ -33,7 +33,6 @@ import { freePort } from "./fixtures/ports";
 // a hosted Osobní Prostředí whose entry names Buddy. The POST passes only the
 // hosted same-origin rule; elsewhere every route is absent.
 
-const posix = test.skipIf(process.platform === "win32");
 type Json = Record<string, unknown>;
 
 async function hosted(
@@ -141,226 +140,207 @@ async function hosted(
   };
 }
 
-posix(
-  "GET /api/buddy: not running while the shared T3 Code's unit is not, in the Folder's locale",
-  async () => {
-    const app = await hosted();
+test("GET /api/buddy: not running while the shared T3 Code's unit is not, in the Folder's locale", async () => {
+  const app = await hosted();
+  try {
+    expect(await app.get(buddyRoutePaths.read)).toEqual({
+      status: 200,
+      body: {
+        kind: "buddy",
+        state: "unknown",
+        reason: "not-running",
+        signIn: { state: "not-needed" },
+        locale: "cs",
+        // No persona here (F65): the page offers an empty introduction.
+        persona: null,
+      },
+    });
+  } finally {
+    await app.close();
+  }
+});
+
+test("admission: the POST only same-origin from the Launchpad's own origin; Buddy's frame and other sites are refused, and a read needs the session", async () => {
+  const app = await hosted();
+  try {
+    const body = {
+      buddyName: "Rex",
+      address: "ty",
+      user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
+      revision: null,
+    };
+    const { origin: _origin, ...withoutOrigin } = app.sameOrigin;
+    const { "sec-fetch-site": _site, ...withoutSite } = app.sameOrigin;
+    for (const headers of [
+      withoutOrigin,
+      withoutSite,
+      { ...app.sameOrigin, "sec-fetch-site": "cross-site" },
+      { ...app.sameOrigin, "sec-fetch-site": "same-site" },
+      { ...app.sameOrigin, origin: "https://buddy.example.lazurio.io" },
+      { ...app.sameOrigin, origin: "https://evil.example" },
+      { ...app.sameOrigin, cookie: "__Secure-lazurio-workspace=forged" },
+    ]) {
+      const response = await app.send(buddyRoutePaths.persona, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+      expect(response.status).toBe(401);
+      await response.body?.cancel();
+    }
+    const { cookie: _cookie, ...anonymous } = app.valid;
+    const unadmitted = await app.send(buddyRoutePaths.read, {
+      headers: anonymous,
+    });
+    expect(unadmitted.status).toBe(401);
+    await unadmitted.body?.cancel();
+    // Nothing was written by any refused attempt.
+    await expect(lstat(personaPath(app.fake.userHome))).rejects.toThrow();
+  } finally {
+    await app.close();
+  }
+});
+
+test("each route takes its method, JSON of its exact fields and no query", async () => {
+  const app = await hosted();
+  try {
+    const status = async (
+      path: string,
+      init: {
+        method?: string;
+        headers?: Record<string, string>;
+        body?: string;
+      },
+    ) => {
+      const response = await app.send(path, init);
+      return { status: response.status, body: await response.json() };
+    };
+    expect(await status(buddyRoutePaths.persona, {})).toEqual({
+      status: 405,
+      body: { error: "method-not-allowed" },
+    });
+    expect(
+      await status(buddyRoutePaths.read, {
+        method: "POST",
+        headers: app.sameOrigin,
+        body: "{}",
+      }),
+    ).toEqual({ status: 405, body: { error: "method-not-allowed" } });
+    expect(
+      await status(buddyRoutePaths.persona, {
+        method: "POST",
+        headers: { ...app.sameOrigin, "content-type": "text/plain" },
+        body: "{}",
+      }),
+    ).toEqual({ status: 415, body: { error: "invalid-content-type" } });
+    expect(
+      await status(buddyRoutePaths.persona, {
+        method: "POST",
+        headers: app.sameOrigin,
+        body: JSON.stringify({ padding: "x".repeat(20 * 1024) }),
+      }),
+    ).toEqual({ status: 413, body: { error: "body-too-large" } });
+    expect(
+      await status(buddyRoutePaths.persona, {
+        method: "POST",
+        headers: app.sameOrigin,
+        body: "[]",
+      }),
+    ).toEqual({ status: 400, body: { error: "invalid-request" } });
+    expect(await status(`${buddyRoutePaths.read}?fresh=1`, {})).toEqual({
+      status: 400,
+      body: { error: "invalid-query" },
+    });
+  } finally {
+    await app.close();
+  }
+});
+
+test("without Buddy's recorded origin every route answers 404 buddy-absent", async () => {
+  for (const kind of ["no-origin", "personal", "organization"] as const) {
+    const app = await hosted(kind);
     try {
       expect(await app.get(buddyRoutePaths.read)).toEqual({
-        status: 200,
-        body: {
-          kind: "buddy",
-          state: "unknown",
-          reason: "not-running",
-          signIn: { state: "not-needed" },
-          locale: "cs",
-          // No persona here (F65): the page offers an empty introduction.
-          persona: null,
-        },
+        status: 404,
+        body: { error: "buddy-absent" },
       });
-    } finally {
-      await app.close();
-    }
-  },
-);
-
-posix(
-  "admission: the POST only same-origin from the Launchpad's own origin; Buddy's frame and other sites are refused, and a read needs the session",
-  async () => {
-    const app = await hosted();
-    try {
-      const body = {
-        buddyName: "Rex",
-        address: "ty",
-        user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
-        revision: null,
-      };
-      const { origin: _origin, ...withoutOrigin } = app.sameOrigin;
-      const { "sec-fetch-site": _site, ...withoutSite } = app.sameOrigin;
-      for (const headers of [
-        withoutOrigin,
-        withoutSite,
-        { ...app.sameOrigin, "sec-fetch-site": "cross-site" },
-        { ...app.sameOrigin, "sec-fetch-site": "same-site" },
-        { ...app.sameOrigin, origin: "https://buddy.example.lazurio.io" },
-        { ...app.sameOrigin, origin: "https://evil.example" },
-        { ...app.sameOrigin, cookie: "__Secure-lazurio-workspace=forged" },
-      ]) {
-        const response = await app.send(buddyRoutePaths.persona, {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-        });
-        expect(response.status).toBe(401);
-        await response.body?.cancel();
-      }
-      const { cookie: _cookie, ...anonymous } = app.valid;
-      const unadmitted = await app.send(buddyRoutePaths.read, {
-        headers: anonymous,
-      });
-      expect(unadmitted.status).toBe(401);
-      await unadmitted.body?.cancel();
-      // Nothing was written by any refused attempt.
-      await expect(lstat(personaPath(app.fake.userHome))).rejects.toThrow();
-    } finally {
-      await app.close();
-    }
-  },
-);
-
-posix(
-  "each route takes its method, JSON of its exact fields and no query",
-  async () => {
-    const app = await hosted();
-    try {
-      const status = async (
-        path: string,
-        init: {
-          method?: string;
-          headers?: Record<string, string>;
-          body?: string;
-        },
-      ) => {
-        const response = await app.send(path, init);
-        return { status: response.status, body: await response.json() };
-      };
-      expect(await status(buddyRoutePaths.persona, {})).toEqual({
-        status: 405,
-        body: { error: "method-not-allowed" },
-      });
-      expect(
-        await status(buddyRoutePaths.read, {
-          method: "POST",
-          headers: app.sameOrigin,
-          body: "{}",
-        }),
-      ).toEqual({ status: 405, body: { error: "method-not-allowed" } });
-      expect(
-        await status(buddyRoutePaths.persona, {
-          method: "POST",
-          headers: { ...app.sameOrigin, "content-type": "text/plain" },
-          body: "{}",
-        }),
-      ).toEqual({ status: 415, body: { error: "invalid-content-type" } });
-      expect(
-        await status(buddyRoutePaths.persona, {
-          method: "POST",
-          headers: app.sameOrigin,
-          body: JSON.stringify({ padding: "x".repeat(20 * 1024) }),
-        }),
-      ).toEqual({ status: 413, body: { error: "body-too-large" } });
-      expect(
-        await status(buddyRoutePaths.persona, {
-          method: "POST",
-          headers: app.sameOrigin,
-          body: "[]",
-        }),
-      ).toEqual({ status: 400, body: { error: "invalid-request" } });
-      expect(await status(`${buddyRoutePaths.read}?fresh=1`, {})).toEqual({
-        status: 400,
-        body: { error: "invalid-query" },
-      });
-    } finally {
-      await app.close();
-    }
-  },
-);
-
-posix(
-  "without Buddy's recorded origin every route answers 404 buddy-absent",
-  async () => {
-    for (const kind of ["no-origin", "personal", "organization"] as const) {
-      const app = await hosted(kind);
-      try {
-        expect(await app.get(buddyRoutePaths.read)).toEqual({
-          status: 404,
-          body: { error: "buddy-absent" },
-        });
-        expect(await app.post(buddyRoutePaths.persona, {})).toEqual({
-          status: 404,
-          body: { error: "buddy-absent" },
-        });
-      } finally {
-        await app.close();
-      }
-    }
-  },
-);
-
-posix(
-  "a handover with Buddy's folder and no origin of his window: the page hears of no window, and the gate answers 404",
-  async () => {
-    const app = await hosted("no-origin");
-    try {
-      const read = await app.get("/api/entry");
-      expect(read.status).toBe(200);
-      expect(Object.hasOwn(read.body.entry as Json, "buddyOrigin")).toBe(false);
-      expect(await app.get(buddyGatePath)).toEqual({
+      expect(await app.post(buddyRoutePaths.persona, {})).toEqual({
         status: 404,
         body: { error: "buddy-absent" },
       });
     } finally {
       await app.close();
     }
-  },
-);
+  }
+});
 
-posix(
-  "a workstation has no recorded entry: every Buddy route is absent there",
-  async () => {
-    const parent = await realpath(
-      await mkdtemp(join(tmpdir(), "launchpad-buddy-local-")),
-    );
-    const home = join(parent, "home");
-    await mkdir(home, { mode: 0o700 });
-    const folder = join(parent, "Lazurio");
-    await initializeFolder(folder, {
-      os: executionOs(process.platform),
-      access: "local",
-      purpose: "human",
-      locale: "en",
-      detail: "concise",
-      coordination: "direct",
+test("a handover with Buddy's folder and no origin of his window: the page hears of no window, and the gate answers 404", async () => {
+  const app = await hosted("no-origin");
+  try {
+    const read = await app.get("/api/entry");
+    expect(read.status).toBe(200);
+    expect(Object.hasOwn(read.body.entry as Json, "buddyOrigin")).toBe(false);
+    expect(await app.get(buddyGatePath)).toEqual({
+      status: 404,
+      body: { error: "buddy-absent" },
     });
-    const app = await startLaunchpad(
-      folder,
-      undefined,
-      undefined,
-      undefined,
-      {},
-      {
-        path: "/usr/bin:/bin",
-        home,
-        xdg: {},
-        platform: process.platform,
-        run: async () => ({ exitCode: 1, stdout: "", stderr: "" }),
+  } finally {
+    await app.close();
+  }
+});
+
+test("a workstation has no recorded entry: every Buddy route is absent there", async () => {
+  const parent = await realpath(
+    await mkdtemp(join(tmpdir(), "launchpad-buddy-local-")),
+  );
+  const home = join(parent, "home");
+  await mkdir(home, { mode: 0o700 });
+  const folder = join(parent, "Lazurio");
+  await initializeFolder(folder, {
+    os: executionOs(process.platform),
+    access: "local",
+    purpose: "human",
+    locale: "en",
+    detail: "concise",
+  });
+  const app = await startLaunchpad(
+    folder,
+    undefined,
+    undefined,
+    undefined,
+    {},
+    {
+      path: "/usr/bin:/bin",
+      home,
+      xdg: {},
+      platform: process.platform,
+      run: async () => ({ exitCode: 1, stdout: "", stderr: "" }),
+    },
+  );
+  try {
+    const url = new URL(app.url);
+    const token = url.hash.slice(1);
+    const read = await fetch(new URL(buddyRoutePaths.read, url.origin), {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(read.status).toBe(404);
+    expect(await read.json()).toEqual({ error: "buddy-absent" });
+    const save = await fetch(new URL(buddyRoutePaths.persona, url.origin), {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Origin: url.origin,
+        "Content-Type": "application/json",
       },
-    );
-    try {
-      const url = new URL(app.url);
-      const token = url.hash.slice(1);
-      const read = await fetch(new URL(buddyRoutePaths.read, url.origin), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      expect(read.status).toBe(404);
-      expect(await read.json()).toEqual({ error: "buddy-absent" });
-      const save = await fetch(new URL(buddyRoutePaths.persona, url.origin), {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Origin: url.origin,
-          "Content-Type": "application/json",
-        },
-        body: "{}",
-      });
-      expect(save.status).toBe(404);
-      expect(await save.json()).toEqual({ error: "buddy-absent" });
-    } finally {
-      await app.close();
-      await rm(parent, { recursive: true, force: true });
-    }
-  },
-);
+      body: "{}",
+    });
+    expect(save.status).toBe(404);
+    expect(await save.json()).toEqual({ error: "buddy-absent" });
+  } finally {
+    await app.close();
+    await rm(parent, { recursive: true, force: true });
+  }
+});
 
 /** The journal lines this process writes, for the persona's tests. */
 function journal() {
@@ -393,162 +373,154 @@ async function withPersona(home: string) {
   return fileRevision(personaPath(home));
 }
 
-posix(
-  "POST /api/buddy/persona: the change written over the revision the page read and confirmed, then applied; GET /api/buddy shows it; the journal names no name, value or revision",
-  async () => {
-    const lines = journal();
-    const app = await hosted();
-    try {
-      const revision = await withPersona(app.fake.userHome);
-      expect((await app.get(buddyRoutePaths.read)).body.persona).toEqual({
-        ...persona,
-        confirmed: false,
-        revision,
-        pending: false,
-      });
-      const saved = await app.post(buddyRoutePaths.persona, {
-        buddyName: "Mattyčus",
-        address: "vy",
-        user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
-        confirm: true,
-        revision,
-      });
-      const written = await fileRevision(personaPath(app.fake.userHome));
-      const shown = {
-        buddyName: "Mattyčus",
-        address: "vy",
-        user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
-        confirmed: true,
-        revision: written,
-        pending: false,
-      };
-      expect(saved).toEqual({
-        status: 200,
-        body: {
-          kind: "persona",
-          outcome: "written",
-          persona: shown,
-          applied: { state: "applied" },
-        },
-      });
-      expect((await app.get(buddyRoutePaths.read)).body.persona).toEqual(shown);
-      const personaLines = lines.lines
-        .filter((line) => line.includes('"buddy-persona"'))
-        .map((line) => JSON.parse(line) as Json);
-      expect(personaLines).toEqual([
-        {
-          scope: "buddy-persona",
-          operation: "apply",
-          outcome: "applied",
-        },
-        {
-          scope: "buddy-persona",
-          operation: "save",
-          outcome: "written",
-          applied: "applied",
-        },
-      ]);
-      const everything = lines.lines.join("\n");
-      for (const secret of [
-        "Mattyčus",
-        "Rex",
-        "Ada",
-        "Adu",
-        "Adě",
-        revision,
-        written,
-      ])
-        expect(everything).not.toContain(secret);
-    } finally {
-      lines.restore();
-      await app.close();
-    }
-  },
-);
+test("POST /api/buddy/persona: the change written over the revision the page read and confirmed, then applied; GET /api/buddy shows it; the journal names no name, value or revision", async () => {
+  const lines = journal();
+  const app = await hosted();
+  try {
+    const revision = await withPersona(app.fake.userHome);
+    expect((await app.get(buddyRoutePaths.read)).body.persona).toEqual({
+      ...persona,
+      confirmed: false,
+      revision,
+      pending: false,
+    });
+    const saved = await app.post(buddyRoutePaths.persona, {
+      buddyName: "Mattyčus",
+      address: "vy",
+      user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
+      confirm: true,
+      revision,
+    });
+    const written = await fileRevision(personaPath(app.fake.userHome));
+    const shown = {
+      buddyName: "Mattyčus",
+      address: "vy",
+      user: { nominative: "Ada", accusative: "Adu", dative: "Adě" },
+      confirmed: true,
+      revision: written,
+      pending: false,
+    };
+    expect(saved).toEqual({
+      status: 200,
+      body: {
+        kind: "persona",
+        outcome: "written",
+        persona: shown,
+        applied: { state: "applied" },
+      },
+    });
+    expect((await app.get(buddyRoutePaths.read)).body.persona).toEqual(shown);
+    const personaLines = lines.lines
+      .filter((line) => line.includes('"buddy-persona"'))
+      .map((line) => JSON.parse(line) as Json);
+    expect(personaLines).toEqual([
+      {
+        scope: "buddy-persona",
+        operation: "apply",
+        outcome: "applied",
+      },
+      {
+        scope: "buddy-persona",
+        operation: "save",
+        outcome: "written",
+        applied: "applied",
+      },
+    ]);
+    const everything = lines.lines.join("\n");
+    for (const secret of [
+      "Mattyčus",
+      "Rex",
+      "Ada",
+      "Adu",
+      "Adě",
+      revision,
+      written,
+    ])
+      expect(everything).not.toContain(secret);
+  } finally {
+    lines.restore();
+    await app.close();
+  }
+});
 
-posix(
-  "a change over another revision is 409 persona-changed with the persona as it is now; a member the installer refuses is 400 invalid-<member>; exact fields; nothing written",
-  async () => {
-    const app = await hosted();
-    try {
-      const revision = await withPersona(app.fake.userHome);
-      const before = await readFile(personaPath(app.fake.userHome), "utf8");
-      const change = (overrides: Record<string, unknown>) => ({
-        ...persona,
-        user: { ...persona.user },
-        revision,
-        ...overrides,
+test("a change over another revision is 409 persona-changed with the persona as it is now; a member the installer refuses is 400 invalid-<member>; exact fields; nothing written", async () => {
+  const app = await hosted();
+  try {
+    const revision = await withPersona(app.fake.userHome);
+    const before = await readFile(personaPath(app.fake.userHome), "utf8");
+    const change = (overrides: Record<string, unknown>) => ({
+      ...persona,
+      user: { ...persona.user },
+      revision,
+      ...overrides,
+    });
+    expect(
+      await app.post(
+        buddyRoutePaths.persona,
+        change({ buddyName: "Bob", revision: "0".repeat(64) }),
+      ),
+    ).toEqual({
+      status: 409,
+      body: {
+        kind: "blocked",
+        reason: "persona-changed",
+        current: { ...persona, confirmed: false, revision, pending: false },
+      },
+    });
+    // A page that read no persona where there is one.
+    expect(
+      (await app.post(buddyRoutePaths.persona, change({ revision: null })))
+        .status,
+    ).toBe(409);
+    // An old revision and a refused member at once: the member is named
+    // (F65 point 6).
+    expect(
+      await app.post(
+        buddyRoutePaths.persona,
+        change({ address: "oni", revision: "0".repeat(64) }),
+      ),
+    ).toEqual({ status: 400, body: { error: "invalid-address" } });
+    const refusals: [Record<string, unknown>, string][] = [
+      [{ buddyName: "" }, "invalid-buddy-name"],
+      [{ buddyName: "Rex<script>" }, "invalid-buddy-name"],
+      [{ buddyName: 7 }, "invalid-buddy-name"],
+      [{ address: "oni" }, "invalid-address"],
+      [{ address: null }, "invalid-address"],
+      [
+        { user: { ...persona.user, nominative: "" } },
+        "invalid-user-nominative",
+      ],
+      [
+        { user: { ...persona.user, accusative: "A{d}u" } },
+        "invalid-user-accusative",
+      ],
+      [{ user: { ...persona.user, dative: 3 } }, "invalid-user-dative"],
+      [{ user: "Ada" }, "invalid-user"],
+      [{ user: { nominative: "Ada" } }, "invalid-user"],
+      [{ revision: "abc" }, "invalid-revision"],
+      [{ revision: "A".repeat(64) }, "invalid-revision"],
+      [{ confirm: "yes" }, "invalid-confirm"],
+    ];
+    for (const [overrides, error] of refusals)
+      expect({
+        overrides,
+        answer: await app.post(buddyRoutePaths.persona, change(overrides)),
+      }).toEqual({ overrides, answer: { status: 400, body: { error } } });
+    // Exactly its fields: none missing, none more.
+    const { revision: _revision, ...withoutRevision } = change({});
+    for (const body of [withoutRevision, change({ tone: "Mluv krátce." })])
+      expect(await app.post(buddyRoutePaths.persona, body)).toEqual({
+        status: 400,
+        body: { error: "invalid-request" },
       });
-      expect(
-        await app.post(
-          buddyRoutePaths.persona,
-          change({ buddyName: "Bob", revision: "0".repeat(64) }),
-        ),
-      ).toEqual({
-        status: 409,
-        body: {
-          kind: "blocked",
-          reason: "persona-changed",
-          current: { ...persona, confirmed: false, revision, pending: false },
-        },
-      });
-      // A page that read no persona where there is one.
-      expect(
-        (await app.post(buddyRoutePaths.persona, change({ revision: null })))
-          .status,
-      ).toBe(409);
-      // An old revision and a refused member at once: the member is named
-      // (F65 point 6).
-      expect(
-        await app.post(
-          buddyRoutePaths.persona,
-          change({ address: "oni", revision: "0".repeat(64) }),
-        ),
-      ).toEqual({ status: 400, body: { error: "invalid-address" } });
-      const refusals: [Record<string, unknown>, string][] = [
-        [{ buddyName: "" }, "invalid-buddy-name"],
-        [{ buddyName: "Rex<script>" }, "invalid-buddy-name"],
-        [{ buddyName: 7 }, "invalid-buddy-name"],
-        [{ address: "oni" }, "invalid-address"],
-        [{ address: null }, "invalid-address"],
-        [
-          { user: { ...persona.user, nominative: "" } },
-          "invalid-user-nominative",
-        ],
-        [
-          { user: { ...persona.user, accusative: "A{d}u" } },
-          "invalid-user-accusative",
-        ],
-        [{ user: { ...persona.user, dative: 3 } }, "invalid-user-dative"],
-        [{ user: "Ada" }, "invalid-user"],
-        [{ user: { nominative: "Ada" } }, "invalid-user"],
-        [{ revision: "abc" }, "invalid-revision"],
-        [{ revision: "A".repeat(64) }, "invalid-revision"],
-        [{ confirm: "yes" }, "invalid-confirm"],
-      ];
-      for (const [overrides, error] of refusals)
-        expect({
-          overrides,
-          answer: await app.post(buddyRoutePaths.persona, change(overrides)),
-        }).toEqual({ overrides, answer: { status: 400, body: { error } } });
-      // Exactly its fields: none missing, none more.
-      const { revision: _revision, ...withoutRevision } = change({});
-      for (const body of [withoutRevision, change({ tone: "Mluv krátce." })])
-        expect(await app.post(buddyRoutePaths.persona, body)).toEqual({
-          status: 400,
-          body: { error: "invalid-request" },
-        });
-      expect(await readFile(personaPath(app.fake.userHome), "utf8")).toBe(
-        before,
-      );
-      // A read only: GET on the change is 405.
-      const read = await app.send(buddyRoutePaths.persona, {});
-      expect(read.status).toBe(405);
-      await read.body?.cancel();
-    } finally {
-      await app.close();
-    }
-  },
-);
+    expect(await readFile(personaPath(app.fake.userHome), "utf8")).toBe(before);
+    // A read only: GET on the change is 405.
+    const read = await app.send(buddyRoutePaths.persona, {});
+    expect(read.status).toBe(405);
+    await read.body?.cancel();
+  } finally {
+    await app.close();
+  }
+});
 
 // ---- His stored prompts after a release (F64's addendum of 2026-10-25) ----

@@ -1,13 +1,8 @@
 import { randomBytes } from "node:crypto";
 import type { SyncEntry, SyncProgress, SyncRun } from "../content/sync";
-import {
-  type ModuleBunResolver,
-  prewarmModuleRuntimes,
-  type RuntimePrewarm,
-  type RuntimeReason,
-} from "../modules/bun-runtime";
 import type { BuiltProgress, BuiltRefresh } from "../modules/module-operations";
 import type { OrganizationToolsNotRun } from "../organization-settings/tools";
+import type { BunMove } from "../tools/environment-bun";
 import type {
   OrganizationToolItem,
   OrganizationToolsInput,
@@ -26,19 +21,16 @@ import type {
 //      a root left anywhere else gives none), installed or raised to their
 //      minimum by their official path, without asking, because the
 //      Organization Admin's approval of the declaration is the consent;
-//   2. tools: the Bun each app of the module checkouts the content just
-//      fast-forwarded pins (decision F62), made available with the resolver
-//      a start uses (`prewarmModuleRuntimes`), before any build, so a build
-//      never waits for its module's Bun (DEV-6682); its one answer about the
-//      network holds for the builds of the same run;
-//   3. builds: every built app someone opened whose checkout moved past its
+//   2. builds: every built app someone opened whose checkout moved past its
 //      build, built and swapped in (`refreshBuilt`, decision F58);
-//   4. product: Lazurio itself to the newest public release, last, because
-//      its activation restarts the Launchpad (docs/update.md).
+//   3. product: Lazurio itself to the newest public release, last, because
+//      its activation restarts the Launchpad (docs/update.md), and with it the
+//      Environment's Bun (root decision 0267). The Launchpad's next sweep then
+//      builds and restarts the Apps on that Bun, as after a pull.
 //
 // A part that fails, or cannot run, is one item of the answer and never
 // stops the next: content never waits for the product, nor the product for
-// content. The answer is a list of items, one per repository, pinned Bun,
+// content. The answer is a list of items, one per repository,
 // built app and product, and while it runs each item's step. The CLI prints
 // it, and the Launchpad runs the same composition as a job
 // (`createUpdateJobs`) for the Aktualizovat button of Nová karta.
@@ -64,7 +56,13 @@ export const productNotInstalled = "not-installed";
 
 /** The product part's answer. */
 export type ProductItem =
-  | Readonly<{ part: "product"; result: "current"; version: string }>
+  | Readonly<{
+      part: "product";
+      result: "current";
+      version: string;
+      /** The Environment's Bun, where this run looked after it. */
+      bun?: BunMove;
+    }>
   /** The CLI switched the version itself. */
   | Readonly<{
       part: "product";
@@ -82,38 +80,6 @@ export type ProductItem =
       reason: typeof productNotInstalled;
     }>;
 
-/** A module checkout the content part fast-forwarded in this run, as the
- * synchronization names it: the Organization's GitHub login, its root
- * relative to the Folder and the module's path relative to the root. */
-export type MovedModule = Readonly<{
-  organization: string;
-  root: string;
-  path: string;
-}>;
-
-/** The registry did not answer (decision F62): the first such refusal ends
- * the pre-warm of the run. */
-export const runtimeUnavailable = "runtime-unavailable" satisfies RuntimeReason;
-/** A download that did not verify, or a program that reports another
- * version (decision F62): tampered or broken, so a warning. */
-export const runtimeIntegrityFailed =
-  "runtime-integrity-failed" satisfies RuntimeReason;
-
-/** The tools part's answer for one Bun an app pins (decision F62), by its
- * pin (`bun@x.y.z`). `cached`: there already (the user's Bun is that
- * version, or the runtime cache holds it), nothing fetched; `fetched`: now
- * in the runtime cache; `refused`: it could not be had, with the reason a
- * start would give (a `runtime-*` reason, or `operation-failed`), and
- * `warning` for a download that did not verify; `not-fetched`: neither the
- * user's Bun nor the cache has it, and it was not fetched because the
- * registry did not answer for an earlier pin of this run. */
-export type ToolsItem = Readonly<{ part: "tools"; packageManager: string }> &
-  (
-    | Readonly<{ result: "cached" | "fetched" }>
-    | Readonly<{ result: "refused"; reason: string; warning?: true }>
-    | Readonly<{ result: "not-fetched"; reason: typeof runtimeUnavailable }>
-  );
-
 /** The Organization's tools part's answer (decision F73): one item per
  * declared tool, or why it did not run. Where no Organization governs the
  * Environment (a personal Environment, the person's computer) the part
@@ -129,22 +95,15 @@ export type UpdateItem =
   | (Readonly<{ part: "content" }> & SyncEntry)
   | Readonly<{ part: "content"; result: "not-run"; reason: ContentNotRun }>
   | OrganizationToolsLine
-  | ToolsItem
   | (Readonly<{ part: "build" }> & BuiltRefresh)
   | ProductItem
   | Readonly<{
-      part: "content" | "organization-tools" | "build" | "tools" | "product";
+      part: "content" | "organization-tools" | "build" | "product";
       result: "failed";
       reason: typeof partFailed;
     }>;
 
-/** What the builds of one run know about the network: its pre-warm found
- * the registry not answering (`runtime-unavailable`, and nothing else).
- * Memory of that run only, never kept for the next. */
-export type UpdateNetwork = Readonly<{ registryUnavailable: boolean }>;
-
-/** An item while it is under way. A pin's `fetching` lasts while its Bun is
- * made available: a fetch, or only the moment it takes to find it there. */
+/** An item while it is under way. */
 export type UpdateStep =
   | (Readonly<{ part: "content" }> &
       Omit<SyncProgress, "entry" | "step"> &
@@ -157,7 +116,6 @@ export type UpdateStep =
       minimum: string;
       step: "installing" | "updating";
     }>
-  | Readonly<{ part: "tools"; packageManager: string; step: "fetching" }>
   | (Readonly<{ part: "build" }> & BuiltProgress)
   | Readonly<{ part: "product"; step: "checking" }>;
 
@@ -182,22 +140,9 @@ export type UpdateParts = Readonly<{
     | Readonly<{ kind: "provisioned"; items: readonly OrganizationToolItem[] }>
     | Readonly<{ kind: "not-run"; reason: OrganizationToolsNotRun }>
   >;
-  /** The Bun the apps of the module checkouts this run fast-forwarded pin
-   * (decision F62): their pins as the checkouts now declare them, with how
-   * many could not be read (`runtimePins` of the module core), and the
-   * resolver a start uses (the module core's `resolveBun`). Absent: no tools
-   * part. */
-  tools?: Readonly<{
-    pins: (
-      moved: readonly MovedModule[],
-    ) => Promise<Readonly<{ pins: readonly string[]; unreadable: number }>>;
-    resolve: ModuleBunResolver;
-  }>;
-  /** Build what changed (`refreshBuilt`), told what the run's pre-warm
-   * found about the network. */
+  /** Build what changed (`refreshBuilt`). */
   builds: (
     onProgress: (progress: BuiltProgress) => void,
-    network: UpdateNetwork,
   ) => Promise<readonly BuiltRefresh[]>;
   /** Lazurio itself, last. */
   product: () => Promise<ProductItem>;
@@ -218,33 +163,12 @@ const keyOf = (line: UpdateLine): string => {
     return "app" in line
       ? `build\0${line.organization}\0${line.module}\0${line.app}`
       : "build";
-  if (line.part === "tools")
-    return "packageManager" in line ? `tools\0${line.packageManager}` : "tools";
   if (line.part === "organization-tools")
     return "tool" in line
       ? `organization-tools\0${line.tool}`
       : "organization-tools";
   return line.part;
 };
-
-/** One pin's pre-warm as an item. */
-function toolsItem(result: RuntimePrewarm): ToolsItem {
-  if (result.kind !== "refused")
-    return Object.freeze({
-      part: "tools" as const,
-      packageManager: result.packageManager,
-      result: result.kind,
-    });
-  return Object.freeze({
-    part: "tools" as const,
-    packageManager: result.packageManager,
-    result: "refused" as const,
-    reason: result.reason,
-    ...(result.reason === runtimeIntegrityFailed
-      ? { warning: true as const }
-      : {}),
-  });
-}
 
 /** Runs the parts in order; `onChange` hears every line as it stands after
  * each change. The answer: every item, in the order the parts gave them. */
@@ -269,7 +193,6 @@ export async function updateEverything(
   const sleep = options.sleep ?? ((ms: number) => Bun.sleep(ms));
 
   // 1. Content, waiting a while for another content operation.
-  const moved: MovedModule[] = [];
   const published = new Map<string, string>();
   try {
     const onProgress = (progress: SyncProgress) => {
@@ -303,17 +226,6 @@ export async function updateEverything(
           entry.to !== undefined
         )
           published.set(entry.root, entry.to);
-        if (
-          entry.kind === "module" &&
-          (entry.result === "fast-forwarded" || entry.result === "materialized")
-        )
-          moved.push(
-            Object.freeze({
-              organization: entry.organization,
-              root: entry.root,
-              path: entry.path,
-            }),
-          );
       }
   } catch {
     failed("content");
@@ -346,64 +258,17 @@ export async function updateEverything(
       failed("organization-tools");
     }
 
-  // 2. Tools (DEV-6682): the Bun each app of the checkouts the content just
-  // moved pins (decision F62), before any build, so that a build never waits
-  // for it. A pin can change only with a commit, and this run's commits are
-  // those the content brought; nothing moved, nothing to read. One pin at a
-  // time, each a line as soon as it is known. The first time the registry
-  // does not answer ends the fetches: each pin after that one is only looked
-  // up without the network, `cached` when the user's Bun or the cache has
-  // it, otherwise `not-fetched`. That one answer about the network holds for
-  // the builds of this run, and for nothing after it. A pin that cannot be
-  // had is an item, never a failed update. Pins that could not be read are
-  // one failed item of the part, after the others are pre-warmed.
-  let registryUnavailable = false;
-  const tools = parts.tools;
-  if (tools !== undefined && moved.length > 0)
-    try {
-      const local: ModuleBunResolver = (input) =>
-        tools.resolve({ ...input, fetch: false });
-      const { pins, unreadable } = await tools.pins(moved);
-      for (const packageManager of new Set(pins)) {
-        if (!registryUnavailable)
-          set({ part: "tools", packageManager, step: "fetching" });
-        for (const result of await prewarmModuleRuntimes(
-          registryUnavailable ? local : tools.resolve,
-          [packageManager],
-        )) {
-          const unanswered =
-            result.kind === "refused" && result.reason === runtimeUnavailable;
-          set(
-            registryUnavailable && unanswered
-              ? {
-                  part: "tools",
-                  packageManager,
-                  result: "not-fetched",
-                  reason: runtimeUnavailable,
-                }
-              : toolsItem(result),
-          );
-          if (unanswered) registryUnavailable = true;
-        }
-      }
-      if (unreadable > 0) failed("tools");
-    } catch {
-      failed("tools");
-    }
-
-  // 3. Builds of what changed, the content's new commits among them, told
-  // what the pre-warm found about the network.
+  // 2. Builds of what changed, the content's new commits among them.
   try {
-    const built = await parts.builds(
-      (progress) => set({ part: "build", ...progress }),
-      Object.freeze({ registryUnavailable }),
+    const built = await parts.builds((progress) =>
+      set({ part: "build", ...progress }),
     );
     for (const answer of built) set({ part: "build", ...answer });
   } catch {
     failed("build");
   }
 
-  // 4. Lazurio itself, last: its activation restarts the Launchpad.
+  // 3. Lazurio itself, last: its activation restarts the Launchpad.
   try {
     set({ part: "product", step: "checking" });
     set(await parts.product());
@@ -494,17 +359,10 @@ const short = (commit: string | undefined) => commit?.slice(0, 12) ?? "";
 const where = (entry: SyncEntry) =>
   entry.path === "." ? entry.root : `${entry.root}/${entry.path}`;
 
-/** A pin in words: `bun@1.4.3` is Bun 1.4.3. */
-const bunOf = (packageManager: string) =>
-  packageManager.startsWith("bun@")
-    ? `Bun ${packageManager.slice("bun@".length)}`
-    : packageManager;
-
 /** What `lazurio update` prints of content, tools and builds, before the
  * product's own lines: a repository that moved or is left as it is, and a
- * summary; a pinned Bun fetched or not; a built app that was built or could
- * not be. Nothing where the part had nothing to do here (an Environment that
- * keeps no Organization, a Bun that was there already). */
+ * summary; a built app that was built or could not be. Nothing where the
+ * part had nothing to do here (an Environment that keeps no Organization). */
 export function everythingText(items: readonly UpdateItem[]): string[] {
   const lines: string[] = [];
   const entries: SyncEntry[] = [];
@@ -553,30 +411,6 @@ export function everythingText(items: readonly UpdateItem[]): string[] {
     );
   }
   lines.push(...organizationToolsText(items));
-  for (const item of items) {
-    if (item.part !== "tools") continue;
-    if (!("packageManager" in item)) {
-      lines.push(
-        "The Bun the moved modules pin could not all be read (operation-failed); a start or build of their apps names why.",
-      );
-      continue;
-    }
-    const bun = bunOf(item.packageManager);
-    if (item.result === "fetched")
-      lines.push(`Fetched ${bun} for the apps that pin it.`);
-    else if (item.result === "not-fetched")
-      lines.push(
-        `${bun} was not tried: the registry did not answer this run (${item.reason}).`,
-      );
-    else if (item.result === "refused")
-      lines.push(
-        item.warning
-          ? `Warning: ${bun} did not verify and was discarded (${item.reason}).`
-          : item.reason === runtimeUnavailable
-            ? `${bun} was not fetched: the registry did not answer (${item.reason}).`
-            : `${bun} was not fetched (${item.reason}).`,
-      );
-  }
   for (const item of items) {
     if (item.part !== "build") continue;
     if (!("app" in item)) {

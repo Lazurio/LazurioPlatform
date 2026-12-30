@@ -1,4 +1,11 @@
 import {
+  drawArrow,
+  drawMemoryScene,
+  memoryImageSize,
+  memoryScene,
+  pictureOnly,
+} from "./memory-image";
+import {
   findNodes,
   fitView,
   forcesOf,
@@ -77,6 +84,8 @@ export function createMemoryPanel(
   const zoomIn = $<HTMLButtonElement>("memory-zoom-in");
   const zoomOut = $<HTMLButtonElement>("memory-zoom-out");
   const zoomFit = $<HTMLButtonElement>("memory-zoom-fit");
+  const saveImage = $<HTMLButtonElement>("memory-image");
+  const imageNote = $<HTMLElement>("memory-image-note");
   const gear = $<HTMLButtonElement>("memory-gear");
   const settingsBox = $<HTMLElement>("memory-settings");
   const localBar = $<HTMLElement>("memory-local");
@@ -202,6 +211,7 @@ export function createMemoryPanel(
       neighbours.get(link.target.id)?.add(link.source.id);
     }
     if (nothingShown !== null) nothingShown.hidden = nodes.length > 0;
+    if (saveImage !== null) saveImage.disabled = nodes.length === 0;
     // The canvas names what it shows now, after a filter or a local graph.
     canvas?.setAttribute(
       "aria-label",
@@ -278,6 +288,7 @@ export function createMemoryPanel(
       [zoomIn, copy.memoryZoomIn],
       [zoomOut, copy.memoryZoomOut],
       [zoomFit, copy.memoryZoomFit],
+      [saveImage, copy.memoryImage],
     ] as const) {
       button?.setAttribute("aria-label", label);
       if (button !== null) button.title = label;
@@ -312,15 +323,9 @@ export function createMemoryPanel(
   const token = (style: CSSStyleDeclaration, name: string, fallback: string) =>
     style.getPropertyValue(name).trim() || fallback;
 
-  function draw() {
-    const context = canvas?.getContext("2d");
-    if (canvas === null || !context || size.w === 0) return;
-    const style = getComputedStyle(canvas);
-    const ink = token(style, "--lz-ink", "#16161d");
-    const paper = token(style, "--memory-paper", "#fff");
-    const line = token(style, "--lz-gray-300", "#cfcfd4");
+  /** The map's paper, lines and the colour of each memory's group. */
+  function palette(style: CSSStyleDeclaration) {
     const dot = token(style, "--lz-gray-500", "#8a8a93");
-    const accent = token(style, "--lz-accent", "#2f6bff");
     const swatchColor = new Map(
       swatches.map((swatch) => [swatch.id, token(style, swatch.token, dot)]),
     );
@@ -329,6 +334,20 @@ export function createMemoryPanel(
       const group = index < 0 ? undefined : settings.groups[index];
       return group === undefined ? dot : (swatchColor.get(group.color) ?? dot);
     };
+    return {
+      paper: token(style, "--memory-paper", "#fff"),
+      line: token(style, "--lz-gray-300", "#cfcfd4"),
+      groupColor,
+    };
+  }
+
+  function draw() {
+    const context = canvas?.getContext("2d");
+    if (canvas === null || !context || size.w === 0) return;
+    const style = getComputedStyle(canvas);
+    const ink = token(style, "--lz-ink", "#16161d");
+    const accent = token(style, "--lz-accent", "#2f6bff");
+    const { paper, line, groupColor } = palette(style);
     const show = settings.display;
     const font = token(style, "--lz-font-sans", "sans-serif");
     const ratio = window.devicePixelRatio || 1;
@@ -359,28 +378,14 @@ export function createMemoryPanel(
       context.lineTo(link.target.x, link.target.y);
       context.stroke();
       if (show.arrows) {
-        // Šipky: a head at the target's edge, as the wireframe draws it.
-        const angle = Math.atan2(
-          link.target.y - link.source.y,
-          link.target.x - link.source.x,
-        );
-        const r = radiusOf(link.target, show.nodeSize) + 1;
-        const tipX = link.target.x - Math.cos(angle) * r;
-        const tipY = link.target.y - Math.sin(angle) * r;
-        const head = 3 + 2.5 * show.linkThickness;
         context.fillStyle = context.strokeStyle;
-        context.beginPath();
-        context.moveTo(tipX, tipY);
-        context.lineTo(
-          tipX - Math.cos(angle - 0.45) * head,
-          tipY - Math.sin(angle - 0.45) * head,
+        drawArrow(
+          context,
+          link.source,
+          link.target,
+          radiusOf(link.target, show.nodeSize),
+          show.linkThickness,
         );
-        context.lineTo(
-          tipX - Math.cos(angle + 0.45) * head,
-          tipY - Math.sin(angle + 0.45) * head,
-        );
-        context.closePath();
-        context.fill();
       }
     }
     // Dots.
@@ -446,6 +451,52 @@ export function createMemoryPanel(
     frame = 0;
     alpha = 0;
   }
+
+  // ---- "Uložit obrázek bez textů" ------------------------------------------
+
+  /** Saves a picture of what the map shows, whole and without any text
+   * (memory-image.ts). It is made here and goes nowhere but to the
+   * viewer's own downloads. */
+  async function savePicture() {
+    if (canvas === null) return;
+    if (imageNote !== null) imageNote.textContent = "";
+    const copy = input.copy();
+    try {
+      const { paper, line, groupColor } = palette(getComputedStyle(canvas));
+      const picture = document.createElement("canvas");
+      picture.width = memoryImageSize.w * memoryImageSize.scale;
+      picture.height = memoryImageSize.h * memoryImageSize.scale;
+      const context = picture.getContext("2d");
+      if (context === null) throw new Error("No canvas");
+      drawMemoryScene(
+        context,
+        memoryScene(nodes, links, {
+          paper,
+          line,
+          thickness: settings.display.linkThickness,
+          arrows: settings.display.arrows,
+          nodeSize: settings.display.nodeSize,
+          colorOf: groupColor,
+        }),
+      );
+      const png = await new Promise<Blob | null>((done) =>
+        picture.toBlob(done, "image/png"),
+      );
+      if (png === null) throw new Error("No picture");
+      const file = pictureOnly(new Uint8Array(await png.arrayBuffer()));
+      const url = URL.createObjectURL(new Blob([file], { type: "image/png" }));
+      const link = element("a");
+      link.href = url;
+      link.download = copy.memoryImageFile;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch {
+      if (imageNote !== null) imageNote.textContent = copy.memoryImageFailed;
+    }
+  }
+  saveImage?.addEventListener("click", () => void savePicture());
 
   // ---- the camera ----------------------------------------------------------
 

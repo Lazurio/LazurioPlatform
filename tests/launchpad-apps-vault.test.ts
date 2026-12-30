@@ -363,7 +363,6 @@ test("the page draws what the server decided; a page that carries no decision fo
   expect(vaultInApps(null, null)).toBe(true);
 });
 
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
 const workHost = "workspace.example.lazurio.io";
 const personalHost = "example.lazurio.io";
@@ -650,7 +649,7 @@ async function served(environment: Environment) {
     {},
     undefined,
     undefined,
-    { home, platform: process.platform, folder },
+    { home, folder },
     undefined,
     undefined,
     undefined,
@@ -709,7 +708,7 @@ const vaultPaths = [
 ];
 
 for (const environment of environments)
-  test.skipIf(!posix || uid === 0)(
+  test.skipIf(uid === 0)(
     `hosted: ${environment.name} ${environment.listed ? "lists" : "does not list"} Trezor from its first paint, as its vault core answers`,
     async () => {
       const app = await served(environment);
@@ -749,32 +748,28 @@ for (const environment of environments)
     30_000,
   );
 
-test.skipIf(!posix)(
-  "a workstation's page carries no decision and has Trezor hidden as written, as its preset keeps it; its addresses still answer",
-  async () => {
-    await folderFixture(async (folder) => {
-      const app = await startLaunchpad(folder);
-      try {
-        const session = new URL(app.url);
-        for (const path of ["/", ...vaultPaths]) {
-          const answer = await fetch(new URL(path, session));
-          const html = await answer.text();
-          expect([path, answer.status]).toEqual([path, 200]);
-          expect(html).not.toContain(bootElementId);
-          expect(await trezorOf(html)).toEqual({
-            listed: false,
-            carried: null,
-          });
-        }
-      } finally {
-        await app.close();
+test("a workstation's page carries no decision and has Trezor hidden as written, as its preset keeps it; its addresses still answer", async () => {
+  await folderFixture(async (folder) => {
+    const app = await startLaunchpad(folder);
+    try {
+      const session = new URL(app.url);
+      for (const path of ["/", ...vaultPaths]) {
+        const answer = await fetch(new URL(path, session));
+        const html = await answer.text();
+        expect([path, answer.status]).toEqual([path, 200]);
+        expect(html).not.toContain(bootElementId);
+        expect(await trezorOf(html)).toEqual({
+          listed: false,
+          carried: null,
+        });
       }
-    });
-    // The page's script, with nothing carried, hides it there.
-    expect(vaultInApps(null, "local")).toBe(false);
-  },
-  30_000,
-);
+    } finally {
+      await app.close();
+    }
+  });
+  // The page's script, with nothing carried, hides it there.
+  expect(vaultInApps(null, "local")).toBe(false);
+}, 30_000);
 
 test("where the vault core cannot be read at all, the Apps column lists Trezor", async () => {
   const host = processVaultHost({

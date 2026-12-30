@@ -19,13 +19,14 @@ import { toolsEnvironmentOf } from "../src/tools/overview";
 import { accountDocument } from "./fixtures/account-document";
 import { integrationsWorld } from "./fixtures/integrations-world";
 
+// Dashboard omits `mcp` when Auth returns null. Keep this entry in the
+// exact emitted shape; adding `mcp: true` would hide the activation bug.
 const orders = {
   organization: "example",
   module: "orders",
   name: "Orders",
   url: "https://orders.example.lazurio.app",
   role: "user",
-  mcp: true,
 };
 const other = {
   ...orders,
@@ -89,7 +90,7 @@ test("a connection requires a live answer for this Application, role and connect
   expect(verifiedContext("orders", answer({ reason: "forbidden" }))).toBeNull();
 });
 
-function fixture() {
+function fixture(options: { probe?: boolean | null; context?: boolean } = {}) {
   let connections: ExecutorConnection[] = [];
   let readable = true;
   let starts = 0;
@@ -110,8 +111,11 @@ function fixture() {
       readable
         ? { state: "ok", integrations: [manual], connections }
         : { state: "unavailable" },
-    probe: async () => true,
-    context: async () => ({ subject: context.person.subject, username: who }),
+    probe: async () => (options.probe === undefined ? true : options.probe),
+    context: async () =>
+      options.context === false
+        ? null
+        : { subject: context.person.subject, username: who },
     writing,
     matches: async () => true,
     pending: () => (pending ? {} : null),
@@ -166,6 +170,47 @@ function required<T>(value: T | null | undefined): T {
   return value;
 }
 const offer = required(applicationOffers("example", account([orders]))?.[0]);
+test("the account document without mcp uses the gateway probe, then requires Application context", async () => {
+  expect(Object.hasOwn(orders, "mcp")).toBe(false);
+  expect(Object.hasOwn(offer, "mcp")).toBe(false);
+  for (const [probe, state] of [
+    [false, "unsupported"],
+    [null, "unknown"],
+    [true, "off"],
+  ] as const) {
+    const f = fixture({ probe, context: false });
+    expect((await f.service.list([offer]))[0]?.state).toBe(state);
+    expect((await f.service.start(offer)).kind).toBe(
+      probe === true ? "authorize" : "blocked",
+    );
+    f.stop();
+    // The gateway admits sign-in even for an Application without MCP.
+    // An Executor connection alone must never make that card active.
+    f.add("no-mcp");
+    const [card] = await f.service.list([offer]);
+    expect(card?.state).toBe("unknown");
+    expect(card?.accounts[0]?.state).toBe("unknown");
+  }
+});
+
+test("explicit mcp false stays unsupported and true still permits activation", async () => {
+  for (const mcp of [false, true]) {
+    const f = fixture();
+    const stated = { ...offer, mcp };
+    expect((await f.service.list([stated]))[0]?.state).toBe(
+      mcp ? "off" : "unsupported",
+    );
+    expect((await f.service.start(stated)).kind).toBe(
+      mcp ? "authorize" : "blocked",
+    );
+    f.stop();
+    f.add("one");
+    expect((await f.service.list([stated]))[0]?.state).toBe(
+      mcp ? "active" : "unsupported",
+    );
+  }
+});
+
 test("guidance selects by Organization and Module and rechecks the viewer after reading", async () => {
   const f = fixture();
   const document = account([other, orders]);
@@ -450,6 +495,7 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
     expect(initial.state).toBe("off");
     const begin = { action: "start", id: initial.id };
     expect((await post({ ...begin, url: other.url })).status).toBe(400);
+    expect((await post({ ...begin, return: "page" })).status).toBe(400);
     const manual = {
       slug: "manual",
       name: "Manual",
@@ -484,8 +530,10 @@ test("hosted OAuth, cancellation, refusal, changed viewer, restart, expiry and l
       expect.stringMatching(/^app_[0-9a-f]{20}$/),
     ]);
     world.executor.integrations.splice(0, 2);
-    const first = await (await post(begin)).json();
+    // A step page learns under which app its sign-in returns.
+    const first = await (await post({ ...begin, return: "step" })).json();
     expect(first.kind).toBe("authorize");
+    expect(first.app).toBe(world.executor.integrations[0]?.slug);
     expect((await list())[0]).toMatchObject({
       state: "pending",
       session: first.session,

@@ -201,16 +201,11 @@ const en = {
   updateLazurioUpdated: "Updated to version {version}",
   updateLazurioBusy: "Lazurio is already being updated",
   updateLazurioFailed: "Lazurio could not be updated",
-  updateBunFetching: "Fetching version {version}",
-  updateBunFetched: "Version {version} fetched",
-  updateBunOffline:
-    "Version {version} could not be fetched now; try again in a moment",
-  updateBunTampered:
-    "The downloaded version {version} failed its check, so it is not used",
-  updateBunDiskFull: "There is no room on the disk for version {version}",
-  updateBunFailed: "Version {version} could not be prepared",
-  updateBunUnknown:
-    "For some apps, the version they need could not be determined",
+  updateBunMoved: "Updated to version {version}; apps move to it shortly",
+  updateBunFailed:
+    "Could not be updated to version {version}; apps keep running on the one that is here",
+  updateBunMissing:
+    "Version {version} could not be installed, so apps cannot start",
   updateToolsName: "The Organization's tools",
   updateToolInstalling: "Installing, minimum {minimum}",
   updateToolUpdating: "Raising to minimum {minimum}",
@@ -409,16 +404,12 @@ const cs: Words = {
   updateLazurioUpdated: "Aktualizováno na verzi {version}",
   updateLazurioBusy: "Lazurio se už aktualizuje",
   updateLazurioFailed: "Lazurio se nepodařilo aktualizovat",
-  updateBunFetching: "Stahuje se verze {version}",
-  updateBunFetched: "Stažena verze {version}",
-  updateBunOffline:
-    "Verzi {version} se teď nepodařilo stáhnout; zkuste to za chvíli znovu",
-  updateBunTampered:
-    "Stažená verze {version} neprošla kontrolou, a tak se nepoužije",
-  updateBunDiskFull: "Na disku není místo pro verzi {version}",
-  updateBunFailed: "Verzi {version} se nepodařilo připravit",
-  updateBunUnknown:
-    "U některých aplikací se nepodařilo zjistit, jakou verzi potřebují",
+  updateBunMoved:
+    "Aktualizováno na verzi {version}, aplikace na ni brzy přejdou",
+  updateBunFailed:
+    "Na verzi {version} se nepodařilo přejít; aplikace dál běží na té, která tu je",
+  updateBunMissing:
+    "Verzi {version} se nepodařilo nainstalovat, a tak se aplikace nespustí",
   updateToolsName: "Nástroje Organizace",
   updateToolInstalling: "Instaluje se, minimum {minimum}",
   updateToolUpdating: "Zvedá se na minimum {minimum}",
@@ -1553,17 +1544,6 @@ export type UpdateJobLine =
       to?: string;
     }>
   | Readonly<{
-      part: "tools";
-      /** The pin, `bun@x.y.z`; absent for the part as a whole, which is read
-       * only when it failed (pins that could not be read). */
-      packageManager?: string;
-      step?: "fetching";
-      result?: string;
-      reason?: string;
-      /** A download that did not verify. */
-      warning?: true;
-    }>
-  | Readonly<{
       part: "build";
       organization?: string;
       module?: string;
@@ -1578,6 +1558,13 @@ export type UpdateJobLine =
       version?: string;
       to?: string;
       code?: string;
+      /** What became of the Environment's Bun (root decision 0267); its
+       * `version` is null when none runs. */
+      bun?: Readonly<{
+        result: string;
+        version: string | null;
+        wanted?: string;
+      }>;
     }>
   | Readonly<{
       /** A tool the Environment's Organization declares (decision F73);
@@ -1739,7 +1726,7 @@ function parseUpdateLine(value: unknown): UpdateJobLine | null {
       : undefined;
   const result = word(value.result, 40);
   if (step === undefined && result === undefined) return null;
-  const own = (fields: Record<string, string | undefined>) =>
+  const own = (fields: Record<string, unknown>) =>
     Object.fromEntries(
       Object.entries(fields).filter(([, field]) => field !== undefined),
     );
@@ -1763,23 +1750,6 @@ function parseUpdateLine(value: unknown): UpdateJobLine | null {
         to: word(value.to, 64),
       }),
     ) as UpdateJobLine;
-  if (value.part === "tools") {
-    const packageManager = word(value.packageManager, 60);
-    if (packageManager === undefined)
-      return result === "failed"
-        ? (Object.freeze({ part: "tools", result }) as UpdateJobLine)
-        : null;
-    return Object.freeze({
-      ...own({
-        part: "tools",
-        packageManager,
-        step: step === "fetching" ? step : undefined,
-        result,
-        reason: word(value.reason, 60),
-      }),
-      ...(value.warning === true ? { warning: true } : {}),
-    }) as UpdateJobLine;
-  }
   if (value.part === "build")
     return Object.freeze(
       own({
@@ -1808,7 +1778,9 @@ function parseUpdateLine(value: unknown): UpdateJobLine | null {
       }),
       ...(value.onPath === false ? { onPath: false } : {}),
     }) as UpdateJobLine;
-  if (value.part === "product")
+  if (value.part === "product") {
+    const bun = isRecord(value.bun) ? value.bun : undefined;
+    const moved = word(bun?.result, 40);
     return Object.freeze(
       own({
         part: "product",
@@ -1817,8 +1789,17 @@ function parseUpdateLine(value: unknown): UpdateJobLine | null {
         version: word(value.version, 64),
         to: word(value.to, 64),
         code: word(value.code, 60),
+        bun:
+          moved === undefined
+            ? undefined
+            : own({
+                result: moved,
+                version: word(bun?.version, 40) ?? null,
+                wanted: word(bun?.wanted, 40),
+              }),
       }),
     ) as UpdateJobLine;
+  }
   return null;
 }
 
@@ -1901,17 +1882,6 @@ function contentFinding(
   if (line.result === "denied") return copy.updateDenied;
   if (line.result === "unavailable") return copy.updateUnreachable;
   return copy.updateFailed;
-}
-
-/** A Bun that could not be had (decision F62) in words. */
-function bunFinding(
-  line: Extract<UpdateJobLine, { part: "tools" }>,
-  copy: NewTabCopy,
-): string {
-  if (line.reason === "runtime-unavailable") return copy.updateBunOffline;
-  if (line.warning === true) return copy.updateBunTampered;
-  if (line.reason === "runtime-disk-full") return copy.updateBunDiskFull;
-  return copy.updateBunFailed;
 }
 
 /** Why a step of an Organization tool did not end well, in words: a known
@@ -2122,13 +2092,11 @@ export function updateView(
     return module;
   };
   const roots: UpdateRow[] = [];
-  const bun: Extract<UpdateJobLine, { part: "tools" }>[] = [];
   const organizationTools: UpdateRow[] = [];
   let note: string | null = null;
   let product: Extract<UpdateJobLine, { part: "product" }> | null = null;
   for (const line of job.lines) {
     if (line.part === "product") product = line;
-    else if (line.part === "tools") bun.push(line);
     else if (line.part === "organization-tools") {
       const row = toolRow(line, copy);
       if (row !== null) organizationTools.push(row);
@@ -2275,41 +2243,21 @@ export function updateView(
   // the modules: each one installed, raised or not had, with its step while
   // it runs.
   rows.push(...organizationTools);
-  // A Bun that was there already (the user's own, or the runtime cache's)
-  // needed nothing and says nothing. The part as a whole failed when the
-  // pins of the moved modules could not all be read: one finding after the
-  // pins' rows, naming no pin it does not have.
-  let unknown = false;
-  for (const line of bun) {
-    if (line.packageManager === undefined) {
-      unknown = true;
-      continue;
-    }
-    if (line.step === undefined && line.result === "cached") continue;
-    const version = line.packageManager.startsWith("bun@")
-      ? line.packageManager.slice("bun@".length)
-      : line.packageManager;
-    const [state, words]: [UpdateRow["state"], string] =
-      line.step === "fetching"
-        ? ["fetching", copy.updateBunFetching]
-        : line.result === "fetched"
-          ? ["done", copy.updateBunFetched]
-          : ["finding", bunFinding(line, copy)];
+  const bun = product?.bun;
+  if (bun !== undefined && bun.result !== "current")
     rows.push({
-      key: `tools\0${line.packageManager}`,
+      key: "bun",
       name: "Bun",
       stone: null,
-      state,
-      text: fill(words, { version }),
-    });
-  }
-  if (unknown)
-    rows.push({
-      key: "tools\0",
-      name: "Bun",
-      stone: null,
-      state: "finding",
-      text: copy.updateBunUnknown,
+      state: bun.result === "failed" ? "finding" : "done",
+      text: fill(
+        bun.result !== "failed"
+          ? copy.updateBunMoved
+          : bun.version === null
+            ? copy.updateBunMissing
+            : copy.updateBunFailed,
+        { version: bun.wanted ?? bun.version ?? "" },
+      ),
     });
   if (product !== null && product.result !== "not-run") {
     const version = product.to ?? product.version ?? "";

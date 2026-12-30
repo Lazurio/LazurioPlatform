@@ -159,6 +159,21 @@ export type ClientMessage =
   /** Close this remote tab (a pop-up's close button). */
   | Readonly<{ t: "close" }>;
 
+const watching: ReadonlySet<ClientMessage["t"]> = new Set([
+  "hello",
+  "size",
+  "picture",
+  "visible",
+  "ack",
+]);
+
+/** Whether a message only serves the picture of the tab: all a page sends
+ * while it only shows a tab (`control`), and all the service takes from it
+ * then. Every other message acts in the tab, one added later too. */
+export function onlyWatches(message: ClientMessage): boolean {
+  return watching.has(message.t);
+}
+
 /** From the service to the page (text messages; frames are binary). */
 export type ServerMessage =
   /** Where the tab is: its address, title, icon and history. */
@@ -171,6 +186,13 @@ export type ServerMessage =
       canGoForward: boolean;
       loading: boolean;
     }>
+  /** Who controls the tab instead of the people who view it (F39's addendum
+   * of 2026-12-29): `chat` while the running Lazurio Chat (Beta) does, so
+   * the page only shows it, null once people may work in it here again. Sent
+   * when the page opens such a tab, before anything else, and at every
+   * change; a page never told may work in its tab. A page from before
+   * ignores it, and the service refuses its input all the same. */
+  | Readonly<{ t: "control"; by: "chat" | null }>
   /** The remote selection, for the person's copy and cut. */
   | Readonly<{ t: "selection"; text: string }>
   /** The tab opened a pop-up (it can reach its opener): show it over the

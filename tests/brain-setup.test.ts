@@ -239,6 +239,24 @@ async function host(
 }
 
 describe("brain setup", () => {
+  test("a coordinator's vault read with the context is the one setup connects", async () => {
+    const { setupHost, paths } = await host();
+    // No Personalspace declares one, so the brain is local.
+    expect((await brainSetup(setupHost)).vault).toBe("local");
+    const declaration = {
+      state: "declared",
+      directory: join(paths.home, "Koordinator"),
+      repo: "Example/example-coordinator-gbrain",
+    } as const;
+    const vault = {
+      folder: join(paths.home, "Lazurio"),
+      gh: undefined,
+      declaration,
+    };
+    // Declared, and it waits for the account's sign-in to GitHub.
+    expect((await brainSetup({ ...setupHost, vault })).vault).toBe("waits");
+  });
+
   test("a Personal Environment without a brain gets the pinned release, a brain, Lazurio's units and the keys", async () => {
     const { setupHost, paths, calls } = await host();
     const result = await brainSetup(setupHost);
@@ -852,55 +870,51 @@ describe("what a dead run left, before the brain starts", () => {
   // The person's brain runs only on a Remote Environment on Linux (`lazurio
   // brain` is `unsupported` elsewhere), and stray writers are found in
   // /proc: the test runs where that is.
-  test.skipIf(process.platform !== "linux")(
-    "a gbrain command a dead run left still writing is ended before setup goes on",
-    async () => {
-      const { setupHost, paths } = await host();
-      await brainSetup(setupHost);
-      // An embedding of Lazurio's release, in its own process group, as a
-      // killed setup leaves it.
-      const command = releaseCommand(paths, brainPin.commit);
-      const writer = spawn(
-        process.execPath,
-        ["-e", "setInterval(() => {}, 1000)", command, "embed", "--stale"],
-        { detached: true, stdio: "ignore" },
-      );
-      const ended = new Promise((resolve) => writer.once("exit", resolve));
-      const gone = () => writer.exitCode !== null || writer.signalCode !== null;
-      // Every wait is bounded well inside the test's own limit (Bun's limit
-      // does not cancel the test nor run its `finally`), so a hang fails
-      // here and the writer is still killed and reaped.
-      const within = <T>(ms: number, what: string, promise: Promise<T>) =>
-        Promise.race([
-          promise,
-          new Promise<never>((_, reject) =>
-            setTimeout(
-              () => reject(new Error(`${what}: no end in ${ms} ms`)),
-              ms,
-            ),
+  test("a gbrain command a dead run left still writing is ended before setup goes on", async () => {
+    const { setupHost, paths } = await host();
+    await brainSetup(setupHost);
+    // An embedding of Lazurio's release, in its own process group, as a
+    // killed setup leaves it.
+    const command = releaseCommand(paths, brainPin.commit);
+    const writer = spawn(
+      process.execPath,
+      ["-e", "setInterval(() => {}, 1000)", command, "embed", "--stale"],
+      { detached: true, stdio: "ignore" },
+    );
+    const ended = new Promise((resolve) => writer.once("exit", resolve));
+    const gone = () => writer.exitCode !== null || writer.signalCode !== null;
+    // Every wait is bounded well inside the test's own limit (Bun's limit
+    // does not cancel the test nor run its `finally`), so a hang fails
+    // here and the writer is still killed and reaped.
+    const within = <T>(ms: number, what: string, promise: Promise<T>) =>
+      Promise.race([
+        promise,
+        new Promise<never>((_, reject) =>
+          setTimeout(
+            () => reject(new Error(`${what}: no end in ${ms} ms`)),
+            ms,
           ),
-        ]);
-      try {
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        const result = await within(8_000, "setup", brainSetup(setupHost));
-        expect(result.server).toBe("running");
-        await within(2_000, "the writer's end", ended);
-        expect(gone()).toBe(true);
-      } finally {
-        if (!gone()) {
-          try {
-            process.kill(-(writer.pid as number), "SIGKILL");
-          } catch {
-            writer.kill("SIGKILL");
-          }
-          await within(2_000, "the writer's reaping", ended).catch(
-            () => undefined,
-          );
+        ),
+      ]);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const result = await within(8_000, "setup", brainSetup(setupHost));
+      expect(result.server).toBe("running");
+      await within(2_000, "the writer's end", ended);
+      expect(gone()).toBe(true);
+    } finally {
+      if (!gone()) {
+        try {
+          process.kill(-(writer.pid as number), "SIGKILL");
+        } catch {
+          writer.kill("SIGKILL");
         }
+        await within(2_000, "the writer's reaping", ended).catch(
+          () => undefined,
+        );
       }
-    },
-    20_000,
-  );
+    }
+  }, 20_000);
 
   test("where there is no /proc to read, no writer is found and nothing waits", async () => {
     const paths = brainPaths(await mkdtemp(join(tmpdir(), "brain-writers-")));

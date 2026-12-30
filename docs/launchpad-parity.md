@@ -1,11 +1,9 @@
 # Launchpad parity: the Platform Launchpad replaces the resident Launchpad
 
-> **Chat scope.** B8, the recovery table and M6 record a historical switch.
-> The token URL, pairing over SSH and long session lifetimes below are not
-> current admission or recovery instructions. See [Chat entry](launchpad-development.md#chat-entry),
-> [native pairing](native-chat-pairing.md) and [server links](t3-links.md).
-> One hosted OS distribution here says nothing about the choice of
-> [Chat distribution or return to Alpha](update.md#chat-distributions).
+> **Chat scope.** For browser access see [Chat entry](launchpad-development.md#chat-entry).
+> [Native pairing](native-chat-pairing.md) and [server links](t3-links.md)
+> have separate requirements. The choice of [Chat distribution](update.md#chat-distributions)
+> is independent of the hosted OS distribution.
 
 > **Preview direction changed 2026-10-20.** [Stable applications and development previews](development-previews.md) supersedes B14, P9, H3 and their temporary-hostname/lease references throughout this historical parity report. Normal module URLs stay on `main`; worktree previews use a separate loopback port through the Environment browser. The implementation observations below remain dated evidence, not current preview instructions.
 
@@ -120,7 +118,7 @@ the gap blocks the switch of one hosted Work Environment (`hosted-organization-p
 
 | # | Capability | Resident | Platform today | Gap | Switch |
 |---|---|---|---|---|---|
-| 22 | Chat into T3 Code | `POST /api/chat/pair` runs `LAZURIO_T3CODE_PAIRING_COMMAND --ttl 60s --label launchpad-chat --json` and returns `<t3>/pair#token=…` (`R:launchpad/src/t3-chat-lib.mjs:17-25`, `:71-90`; `R:launchpad/public/app.js:2260-2281`); URL and command come from the unit's environment (`M:workloads/workspace-vm/resident-services.mjs:77-78`) | None; prompts are pasted into T3 by hand (`src/launchpad/messages.ts:333`) | Chat entry | yes |
+| 22 | Chat into T3 Code | Sidebar button (`R:launchpad/public/app.js:2260-2281`) | [Recorded origin and browser self-pairing](launchpad-development.md#chat-entry) | None | yes |
 | 23 | GitHub sign-in | Device flow, SSH key created and added, `ssh -T` and `git ls-remote <login>/<login>_GEN3` proof; logout removes the key (`R:launchpad/src/setup-github-lib.mjs:502-567`, `:685-773`); reads `company.gen3.json` through `gh api` (`:777-788`) | Present and stronger: host keys, proof, key title, sign-out removes only its own key (F19, `docs/decisions.md:1303`; `src/tools/ssh-key.ts:581`, `:659`) | None on Work; server refusal on Team (`docs/decisions.md:837-838`) | Team |
 | 24 | SSH authorized keys | Hosted Settings → SSH: list, add, remove keys marked `lazurio-launchpad`, audited (`R:launchpad/src/ssh-access-lib.mjs:17`, `:230`; `R:launchpad/src/server.mjs:1556-1575`) | None | Access section | after switch |
 | 25 | Machine connections (laptop) | Local profile: Headscale join files a GitHub issue; per-peer SSH config and pinned `known_hosts` (`R:launchpad/src/laptop-network-lib.mjs:9-26`); a documented temporary bridge (root issue #416) | None | Not carried; F16 owns it (F) | no |
@@ -478,19 +476,9 @@ Organizations cloned by the agent in T3 Code from the manual until P10 (H4, deci
 
 ### B8. Chat into T3 Code
 
-**Accidental.** Pairing URL and command live in the resident unit's environment
-(`M:workloads/workspace-vm/resident-services.mjs:77-78`); a local profile with Chat
-configured refuses to start (`R:launchpad/src/server.mjs:167-171`).
-
-**Design.** `lazurio chat link [--json]`: runs the T3 launcher from the standard path
-(`~/.local/bin/t3 … pairing create --ttl 60s --label launchpad-chat --json`; the
-launcher's path is Machines' DEV-6624 work, **unverified** as merged) and prints
-`<entry.t3code.external_origin>/pair#token=…`. The Launchpad sidebar header gets
-"Chat" as its primary action (T3's "New thread" place); it opens the link in a new tab.
-Without `entry.t3code` the button is absent (workstation). No state; the token is
-single-use, 60 s, never logged. Recovery mode uses the same link for "Start a repair
-agent" ([recovery mode](recovery-mode.md), C.3). Tests: a fake launcher; exact-form
-acceptance of its output; the token never appears in logs or errors.
+The switch, `lazurio chat link` and the [Recovery page](recovery.md) use the
+[recorded Chat origin](launchpad-development.md#chat-entry). None issues a
+credential. Recovery mode cannot pair a new browser.
 
 ### B9. Doctor
 
@@ -649,16 +637,15 @@ from the user's computer (17). Every item has one expected answer.
 9. `systemctl --user restart lazurio-launchpad.service`, then `lazurio module status`
    → the same module running with the same invocation.
 10. `lazurio chat link --json` → the plain T3 origin, `pairing: false`, reason
-    `t3-pairs-itself` (until the [addendum of 2026-10-31](decisions.md#f36-addendum-of-2026-10-31-the-click-into-chat-and-automate-no-longer-pairs):
-    a `…/pair#token=` URL on the T3 origin).
+    `t3-pairs-itself`.
 11. `https://launchpad.<vm>.<org>.lazurio.io/` after sign-in → the catalog with every
     Organization, each module once and no Team group (F32), in the two sections
     Workspace and Productionspace, no `infra` (F32 final addendum of 2026-10-03).
 12. Open a module from the catalog → it opens healthy on its own hostname.
 13. `lazurio module stop …`, then open the module's hostname cold → the starting page,
     then the module (`ensure`); a reload of a background tab does not start it.
-14. "Chat" → T3 Code opens paired (since 2026-10-31 by its own self-pairing, the click
-    asks the Launchpad nothing); a new thread runs `lazurio --version`.
+14. Open Chat through its plain link. The web client pairs the admitted browser
+    if necessary. Run `lazurio --version` in a new thread.
 15. The update pill takes the next patch; modules keep running; item 3 again.
 16. A repeated Machines apply changes nothing; modules keep running.
 17. A pull-request preview runs on a separate free loopback port and opens in the
@@ -725,7 +712,7 @@ The evidence file goes into Machines' evidence ledger and this repository's
 | A product update after the switch is bad | F21's pre-switch probe, then Recovery mode | F21 slice 4 |
 | The switch release has a gateway defect | The deny reason names it (`host-mismatch`, `cookie-missing`); fixed in a Machines patch release that re-enters at the first ring ([recovery mode](recovery-mode.md), G.5); the static page answers | M2 tests, C.5 |
 | The apply fails before the point of no return | The apply stops with the resident untouched and returns complete evidence to the agent that drives the rollout, which repairs forward by a new Plan or files an issue for a fix release; nothing is undone | [Recovery mode](recovery-mode.md), G.4 |
-| Historical failure case only — the user loses the Launchpad and T3 needs a new pairing | T3's existing sessions (365-day TTL, `M:workloads/workspace-vm/tool-services.mjs:10-30`) keep working; a new device pairs through `t3 … pairing create` over SSH | T3 baseline (F17); Recovery mode's T3 link |
+| The Launchpad is in Recovery mode | The [Recovery page](recovery.md) can link to Chat. A browser without a Chat session cannot pair through the Launchpad until normal service resumes. | [Chat entry](launchpad-development.md#chat-entry) |
 
 Nothing in this program restores the resident Launchpad, a previous Platform version or
 an earlier Folder. Machines follows the same rule (Matěj, 2026-09-28; a separate
@@ -842,7 +829,7 @@ all four pass on the rebuilt Machine:
 | Machine identity | VM id, MAC, tailnet and pool address, hostname; the operating system disk is replaced inside the same VM, not a new VM | the pool's VM record and the guest's own view equal the values before |
 | Tailnet node | The Tailscale state directory, restored before `tailscaled` first starts, so the node is not re-enrolled | the same node id, node key and address; no new node under the owner's Headscale user |
 | SSH host keys | The host key pairs, restored before `sshd` first starts | criterion 3 |
-| T3 Code pairing state | T3 Code's base directory (`--base-dir ~/.t3`, `M:workloads/workspace-vm/tool-services.mjs:21`) and whatever T3 keeps for paired clients (client sessions live 365 days, `:20`) | criterion 1 |
+| T3 Code pairing state | The [Chat service directory](../src/chat/service-home.ts) and the paired-client records | criterion 1 |
 | The operator's home | `authorized_keys`, the `gh` sign-in, the Personalspace clone, the Buddy's runtime and memory, with owner, modes and ownership | digest and mode of `authorized_keys` equal; the Personalspace has the same `HEAD` and a clean status; criteria 2, 3 and 4 |
 
 The inventory of carried state is part of the slice and is written from the running

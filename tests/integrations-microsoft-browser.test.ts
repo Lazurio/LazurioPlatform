@@ -16,8 +16,7 @@ const chrome =
   Bun.which("google-chrome") ||
   Bun.which("google-chrome-stable") ||
   Bun.which("chromium") ||
-  Bun.which("chromium-browser") ||
-  Bun.which("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+  Bun.which("chromium-browser");
 
 // Real Chromium rejects Storage.clearDataForOrigin on the browser target.
 // Even on a page it can leave domain cookies behind (#1653).
@@ -35,7 +34,7 @@ test.skipIf(!chrome)(
         "--disable-background-networking",
         "--host-resolver-rules=MAP * ~NOTFOUND",
         "--disable-gpu",
-        ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+        "--no-sandbox",
         "about:blank",
       ],
       { stdout: "ignore", stderr: "ignore" },

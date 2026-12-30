@@ -5,10 +5,12 @@ import {
   deviceName,
   offersRestart,
   offersSignIn,
+  pairingRefusal,
   parseConnectionsOverview,
   remaining,
   stateMessage,
 } from "./connections-view";
+import { element } from "./elements";
 import type { MessageKey } from "./messages";
 import { pollWhileVisible } from "./visible-poll";
 
@@ -85,16 +87,6 @@ export function createConnectionsPanel(
     show: (view) => showPairing(view),
   });
 
-  const element = <K extends keyof HTMLElementTagNameMap>(
-    tag: K,
-    className = "",
-    content?: string,
-  ) => {
-    const created = document.createElement(tag);
-    if (className) created.className = className;
-    if (content !== undefined) created.textContent = content;
-    return created;
-  };
   const button = (label: string, className: string, action: () => void) => {
     const node = element("button", className, label);
     node.type = "button";
@@ -286,17 +278,7 @@ export function createConnectionsPanel(
         clearCode();
         pairing.hidden = true;
         newCode.hidden = false;
-        dialogStatus.textContent =
-          view.until !== null
-            ? copy.phoneOutstanding.replace(
-                "{time}",
-                new Intl.DateTimeFormat(options.locale(), {
-                  timeStyle: "short",
-                }).format(new Date(view.until)),
-              )
-            : view.tooMany
-              ? copy.phoneTooMany
-              : copy.phoneFailed;
+        dialogStatus.textContent = pairingRefusal(view, copy, options.locale());
         if (view.overview !== null) overview = view.overview;
         break;
     }

@@ -1,5 +1,4 @@
 import { expect, test } from "bun:test";
-import { existsSync } from "node:fs";
 import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,8 +17,6 @@ import { chromeDevToolsSocket } from "./fixtures/chrome-devtools";
 const chrome: string | null = (() => {
   const named = process.env.LAZURIO_TEST_CHROME;
   if (named !== undefined && named !== "") return named;
-  const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  if (process.platform === "darwin" && existsSync(mac)) return mac;
   for (const name of [
     "google-chrome",
     "google-chrome-stable",
@@ -31,7 +28,6 @@ const chrome: string | null = (() => {
   }
   return null;
 })();
-const posix = process.platform !== "win32";
 const uid = process.getuid?.() ?? -1;
 const buddyOrigin = "https://buddy.example.lazurio.io";
 // A one-pixel PNG for his picture.
@@ -78,7 +74,7 @@ async function headlessChrome(executable: string, reaches: () => boolean) {
       "--disable-gpu",
       "--disable-site-isolation-trials",
       "--disable-features=IsolateOrigins,site-per-process",
-      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--no-sandbox",
       "about:blank",
     ],
     { stdout: "ignore", stderr: "ignore" },
@@ -179,7 +175,7 @@ async function until(
   }
 }
 
-test.skipIf(chrome === null || !posix || uid === 0)(
+test.skipIf(chrome === null || uid === 0)(
   "unreached, nothing of Buddy is on the page; reached and back on the page, his launcher appears and opens his frame; lost again, the next click takes the bubble away",
   async () => {
     if (chrome === null) return;

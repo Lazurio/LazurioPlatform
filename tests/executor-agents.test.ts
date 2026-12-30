@@ -21,7 +21,6 @@ const inputOf = (
 ): AgentsInput => ({
   home: world.home,
   path: world.path,
-  platform: "linux",
   env: { ...world.host.env, ...env },
   run: runTool,
   entry: join(world.host.bin, "executor"),

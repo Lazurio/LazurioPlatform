@@ -5,7 +5,7 @@
   "description": "The authored Organization manifest of docs/organization-contract.md, written in LazurioPlatform from that contract and its readers in src/organizations/ (decision 0225). The readers also enforce what a schema cannot state; the contract lists those rules.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "kind", "organization", "manifests", "extensions"],
+  "required": ["schema_version", "kind", "organization", "manifests"],
   "properties": {
     "schema_version": { "const": "lazurio.organization.v1" },
     "kind": { "description": "A template is a valid declaration for inspection and conversion preview and never runs.", "enum": ["organization", "template"] },
@@ -35,9 +35,9 @@
       "properties": { "modules": { "description": "The repository inventory beside this file.", "const": "modules.manifest.json" } }
     },
     "extensions": {
+      "description": "Only for the GEN3 projection: required with its legacy member in a GEN3 root, left out of a GEN4 root and a template, where lazurio organization check refuses a legacy member that is not empty.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["legacy"],
       "properties": {
         "legacy": {
           "description": "Fields of the legacy projection without a canonical home, kept as authored; they never shadow the fields the projection writes itself.",
@@ -83,6 +83,24 @@
     "settings": { "$ref": "#/$defs/organizationSettings" }
   },
   "allOf": [
+    {
+      "description": "A GEN3 root declares extensions.legacy; a GEN4 root (its root repository's name ends in _GEN4) and a template need not. The distinction goes with the last GEN3 root.",
+      "if": {
+        "anyOf": [
+          { "required": ["kind"], "properties": { "kind": { "const": "template" } } },
+          {
+            "required": ["root_repository"],
+            "properties": {
+              "root_repository": { "type": "object", "required": ["locator"], "properties": { "locator": { "type": "string", "pattern": "_GEN4$" } } }
+            }
+          }
+        ]
+      },
+      "else": {
+        "required": ["extensions"],
+        "properties": { "extensions": { "type": "object", "required": ["legacy"], "properties": { "legacy": true } } }
+      }
+    },
     {
       "description": "Owner and root share one binding state: a verified Organization declares a verified root repository; an unverified one declares none, null or an unverified root.",
       "if": {
@@ -191,6 +209,23 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "workshop": {
+          "description": "The clean-up of the workshop in the Organization's work Environments (decision 0242, F77). An absent value leaves Lazurio's own: on, after 7 days.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "clean_up": {
+              "description": "Whether Lazurio cleans the workshop on its own.",
+              "type": "boolean"
+            },
+            "idle_days": {
+              "description": "After how many days without a change work that is not merged is deleted.",
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 365
+            }
+          }
+        },
         "workspace": {
           "type": "object",
           "additionalProperties": false,

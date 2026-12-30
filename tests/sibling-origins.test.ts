@@ -20,7 +20,6 @@ import {
 // Organization with an HTTP default app get their lease's loopback origin.
 // The consumer shape is a budgeting module that prices through a price-list
 // module beside it. Synthetic names only.
-const posixTest = test.skipIf(!["darwin", "linux"].includes(process.platform));
 let folder = "";
 let gamma = "";
 beforeAll(async () => {
@@ -100,131 +99,116 @@ async function refusal(slots: string[]) {
   return null;
 }
 
-posixTest(
-  "a declared sibling module of the same Organization: its default app's entrypoint, at its lease",
-  async () => {
-    const prices = await lease("prices");
-    const delta = join(folder, "organizations", "delta");
-    expect((await lease("prices", delta)).port).not.toBe(prices.port);
-    expect(await of(["workspace/prices"])).toEqual({
-      prices: `http://127.0.0.1:${prices.port}`,
-    });
-  },
-);
+test("a declared sibling module of the same Organization: its default app's entrypoint, at its lease", async () => {
+  const prices = await lease("prices");
+  const delta = join(folder, "organizations", "delta");
+  expect((await lease("prices", delta)).port).not.toBe(prices.port);
+  expect(await of(["workspace/prices"])).toEqual({
+    prices: `http://127.0.0.1:${prices.port}`,
+  });
+});
 
-posixTest(
-  "required slots that are there but give no address: a data mount, an app-less or broken module, the application itself and a root-level application; an undeclared module gets nothing",
-  async () => {
-    const prices = await lease("prices");
-    expect(
-      await of([
-        "workspace/prices",
-        "workspace/stock/db",
-        "workspace/empty",
-        "workspace/broken",
-        "workspace/budgets",
-        "mission-control",
-      ]),
-    ).toEqual({ prices: `http://127.0.0.1:${prices.port}` });
-    for (const slot of [
+test("required slots that are there but give no address: a data mount, an app-less or broken module, the application itself and a root-level application; an undeclared module gets nothing", async () => {
+  const prices = await lease("prices");
+  expect(
+    await of([
+      "workspace/prices",
       "workspace/stock/db",
       "workspace/empty",
       "workspace/broken",
       "workspace/budgets",
       "mission-control",
-    ])
-      expect(await of([slot]), slot).toEqual({});
-    expect(await of([])).toEqual({});
-    // The application identity decides: a caller of another company is not
-    // this Organization's application.
-    await expect(
-      requiredSlotOrigins({
-        organizationDirectory: gamma,
-        company: "delta",
-        module: "budgets",
-        slots: ["workspace/prices"],
-      }),
-    ).rejects.toThrow();
-  },
-);
+    ]),
+  ).toEqual({ prices: `http://127.0.0.1:${prices.port}` });
+  for (const slot of [
+    "workspace/stock/db",
+    "workspace/empty",
+    "workspace/broken",
+    "workspace/budgets",
+    "mission-control",
+  ])
+    expect(await of([slot]), slot).toEqual({});
+  expect(await of([])).toEqual({});
+  // The application identity decides: a caller of another company is not
+  // this Organization's application.
+  await expect(
+    requiredSlotOrigins({
+      organizationDirectory: gamma,
+      company: "delta",
+      module: "budgets",
+      slots: ["workspace/prices"],
+    }),
+  ).rejects.toThrow();
+});
 
-posixTest(
-  "a required slot that is not there refuses the start (root decision 0176 point 4): undeclared, planned or not checked out, also beside a sibling that is there",
-  async () => {
-    expect(await refusal(["workspace/ghost"])).toEqual({
-      reason: "required-slot-undeclared",
-      slot: "workspace/ghost",
-    });
-    // Another Organization's module is never this one's slot.
-    expect(await refusal(["workspace/remote"])).toEqual({
-      reason: "required-slot-undeclared",
-      slot: "workspace/remote",
-    });
-    expect(await refusal(["organizations/delta/workspace/remote"])).toEqual({
-      reason: "required-slot-undeclared",
-      slot: "organizations/delta/workspace/remote",
-    });
-    expect(await refusal(["workspace/later"])).toEqual({
-      reason: "required-slot-planned",
-      slot: "workspace/later",
-    });
-    expect(await refusal(["workspace/prices", "workspace/absent"])).toEqual({
+test("a required slot that is not there refuses the start (root decision 0176 point 4): undeclared, planned or not checked out, also beside a sibling that is there", async () => {
+  expect(await refusal(["workspace/ghost"])).toEqual({
+    reason: "required-slot-undeclared",
+    slot: "workspace/ghost",
+  });
+  // Another Organization's module is never this one's slot.
+  expect(await refusal(["workspace/remote"])).toEqual({
+    reason: "required-slot-undeclared",
+    slot: "workspace/remote",
+  });
+  expect(await refusal(["organizations/delta/workspace/remote"])).toEqual({
+    reason: "required-slot-undeclared",
+    slot: "organizations/delta/workspace/remote",
+  });
+  expect(await refusal(["workspace/later"])).toEqual({
+    reason: "required-slot-planned",
+    slot: "workspace/later",
+  });
+  expect(await refusal(["workspace/prices", "workspace/absent"])).toEqual({
+    reason: "required-slot-missing",
+    slot: "workspace/absent",
+  });
+  // A declared data mount that is not checked out.
+  await rm(join(gamma, "workspace", "stock", "db"), { recursive: true });
+  try {
+    expect(await refusal(["workspace/stock/db"])).toEqual({
       reason: "required-slot-missing",
-      slot: "workspace/absent",
+      slot: "workspace/stock/db",
     });
-    // A declared data mount that is not checked out.
-    await rm(join(gamma, "workspace", "stock", "db"), { recursive: true });
-    try {
-      expect(await refusal(["workspace/stock/db"])).toEqual({
-        reason: "required-slot-missing",
-        slot: "workspace/stock/db",
-      });
-    } finally {
-      await mkdir(join(gamma, "workspace", "stock", "db"));
-    }
-  },
-);
+  } finally {
+    await mkdir(join(gamma, "workspace", "stock", "db"));
+  }
+});
 
-posixTest(
-  "read at every call: a moved lease is the next start's address; a loopback IPv6 lease is bracketed",
-  async () => {
-    const before = await lease("prices");
-    try {
-      await moveLease("prices", { host: "127.0.0.1", port: before.port + 50 });
-      expect(await of(["workspace/prices"])).toEqual({
-        prices: `http://127.0.0.1:${before.port + 50}`,
-      });
-      await moveLease("prices", { host: "::1", port: before.port + 51 });
-      expect(await of(["workspace/prices"])).toEqual({
-        prices: `http://[::1]:${before.port + 51}`,
-      });
-    } finally {
-      await moveLease("prices", before);
-    }
+test("read at every call: a moved lease is the next start's address; a loopback IPv6 lease is bracketed", async () => {
+  const before = await lease("prices");
+  try {
+    await moveLease("prices", { host: "127.0.0.1", port: before.port + 50 });
     expect(await of(["workspace/prices"])).toEqual({
-      prices: `http://127.0.0.1:${before.port}`,
+      prices: `http://127.0.0.1:${before.port + 50}`,
     });
-  },
-);
+    await moveLease("prices", { host: "::1", port: before.port + 51 });
+    expect(await of(["workspace/prices"])).toEqual({
+      prices: `http://[::1]:${before.port + 51}`,
+    });
+  } finally {
+    await moveLease("prices", before);
+  }
+  expect(await of(["workspace/prices"])).toEqual({
+    prices: `http://127.0.0.1:${before.port}`,
+  });
+});
 
-posixTest(
-  "a sibling that is there but whose declaration cannot be read now has no address and does not refuse the start",
-  async () => {
-    const prices = await lease("prices");
-    const stockApp = join(gamma, "workspace", "stock", "app", "package.json");
-    const recorded = await readFile(stockApp, "utf8");
-    await writeFile(stockApp, "{ not json");
-    try {
-      expect(await of(["workspace/prices", "workspace/stock"])).toEqual({
-        prices: `http://127.0.0.1:${prices.port}`,
-      });
-    } finally {
-      await writeFile(stockApp, recorded);
-    }
-    const stock = await lease("stock");
+test("a sibling that is there but whose declaration cannot be read now has no address and does not refuse the start", async () => {
+  const prices = await lease("prices");
+  const stockApp = join(gamma, "workspace", "stock", "app", "package.json");
+  const recorded = await readFile(stockApp, "utf8");
+  await writeFile(stockApp, "{ not json");
+  try {
     expect(await of(["workspace/prices", "workspace/stock"])).toEqual({
       prices: `http://127.0.0.1:${prices.port}`,
-      stock: `http://127.0.0.1:${stock.port}`,
     });
-  },
-);
+  } finally {
+    await writeFile(stockApp, recorded);
+  }
+  const stock = await lease("stock");
+  expect(await of(["workspace/prices", "workspace/stock"])).toEqual({
+    prices: `http://127.0.0.1:${prices.port}`,
+    stock: `http://127.0.0.1:${stock.port}`,
+  });
+});

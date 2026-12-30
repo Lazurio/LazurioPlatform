@@ -26,6 +26,7 @@ import {
   organizationTools,
   tenantId,
   toolsRefusals,
+  workshopRefusals,
   workspaceTabs,
   workspaceTabsRefusals,
 } from "./fixtures/organization-manifests";
@@ -48,6 +49,8 @@ const ungoverned: OrganizationSettingsEntry[] = [
     value: null,
   },
   { key: "tools", governed: false, value: null },
+  { key: "workshop.clean_up", governed: false, value: null },
+  { key: "workshop.idle_days", governed: false, value: null },
   { key: "workspace.tabs", governed: false, value: null },
 ];
 const issue = (
@@ -66,6 +69,8 @@ test("the settings vocabulary is the upstream one", () => {
     "integrations.microsoft365.send_mail",
     "integrations.microsoft365.write_sites",
     "tools",
+    "workshop.clean_up",
+    "workshop.idle_days",
     "workspace.tabs",
   ]);
   expect(organizationSettingsIssueCodes).toEqual([
@@ -295,6 +300,8 @@ test("the Microsoft 365 company app is identifiers beside Composio, and never re
         value: null,
       },
       { key: "tools", governed: false, value: null },
+      { key: "workshop.clean_up", governed: false, value: null },
+      { key: "workshop.idle_days", governed: false, value: null },
       { key: "workspace.tabs", governed: false, value: null },
     ],
     issues: [],
@@ -508,6 +515,8 @@ test("access requests are accepted and ignored: the other settings beside them s
         value: null,
       },
       { key: "tools", governed: false, value: null },
+      { key: "workshop.clean_up", governed: false, value: null },
+      { key: "workshop.idle_days", governed: false, value: null },
       { key: "workspace.tabs", governed: true, value: tabs },
     ],
     issues: [],
@@ -563,12 +572,42 @@ test("the Organization's tools are one setting: catalog tools with a minimum, ea
   );
   expect(verdict.status).toBe("valid");
   expect(verdict.values).toEqual({ tools: organizationTools });
-  expect(verdict.effective?.at(-2)).toEqual({
+  expect(verdict.effective?.at(-4)).toEqual({
     key: "tools",
     governed: true,
     value: organizationTools,
   });
   for (const [name, settings, issues] of toolsRefusals)
+    expect(
+      organizationSettings(parseCanonicalOrganization(manifest(settings))),
+      name,
+    ).toEqual({ status: "invalid", values: null, effective: null, issues });
+});
+
+// Root decision 0242, F77: the Admin turns the workshop's clean-up off or
+// changes its period; what is absent stays Lazurio's own.
+test("the workshop's clean-up is a switch and a number of days, each optional", () => {
+  for (const [workshop, governed] of [
+    [{ clean_up: false }, { clean_up: false }],
+    [{ idle_days: 30 }, { idle_days: 30 }],
+    [
+      { clean_up: true, idle_days: 1 },
+      { clean_up: true, idle_days: 1 },
+    ],
+  ] as const) {
+    const verdict = organizationSettings(
+      parseCanonicalOrganization(manifest({ workshop })),
+    );
+    expect(verdict.values).toEqual({ workshop });
+    expect(
+      Object.fromEntries(
+        (verdict.effective ?? [])
+          .filter((entry) => entry.governed)
+          .map((entry) => [entry.key.replace("workshop.", ""), entry.value]),
+      ),
+    ).toEqual(governed);
+  }
+  for (const [name, settings, issues] of workshopRefusals)
     expect(
       organizationSettings(parseCanonicalOrganization(manifest(settings))),
       name,

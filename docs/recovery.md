@@ -104,8 +104,8 @@ splits the bundle in two:
   product's form (`base-instructions-<n>`), else the literal `invalid`, never the
   recorded value; its revision and schema versions are numbers. A version the
   Machine recorded (active, high-water mark, installed, the active executable's,
-  the last check's latest) is kept in the release form `X.Y.Z` or `X.Y.Z-rc.N`
-  (`docs/release-cycle.md`), digits only, else `invalid`. The unit's states are
+  the last check's latest) is kept in the release form `X.Y.Z`, `X.Y.Z-rc.N`
+  or `X.Y.Z-preview.N` (`docs/release-cycle.md`), digits only, else `invalid`. The unit's states are
   systemd's own values or `unknown`. The kernel release keeps only its numbers
   (`6.8.0` of `6.8.0-45-generic`); the last check's time is re-written as ISO 8601.
   This body is what the repair agent files without asking.

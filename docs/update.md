@@ -20,14 +20,18 @@ compatibility with installed clients.
 
 ## Chat distributions
 
-The no-rollback rule above applies to the Platform executable. It does not
-remove the return to Chat Alpha required by
-[0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand).
-The current [Chat release channel](environment-browser.md#updating-the-forks)
-belongs to `Lazurio/t3code`. The planned `Lazurio/lazurio-chat` distribution
-will start from stable upstream with its history. No Platform update selects it.
+The no-rollback rule above is about the Platform executable. Chat has its own:
+the move of an Environment from Lazurio Chat (Alpha) to (Beta) is one-way
+([0200](decision-register.md#0200--chat-is-lazurio-t3-code-a-modified-distribution-that-keeps-the-t3-code-brand),
+point 4). It is an ordinary update of Chat over the Environment's own data, so
+its Chats stay. Only an update whose new version does not start returns by
+itself, to the version and the data from before it.
+[Alpha's release channel](environment-browser.md#updating-the-forks) belongs to
+`Lazurio/t3code`, Beta's to `Lazurio/lazurio-chat`. No Platform update selects
+either of them or moves an Environment between them; Machines does, by the
+version it pins for that Environment.
 
-- For installation, update and return, select the distribution first. Check
+- For installation and update, select the distribution first. Check
   its repository, release workflow and signer, tag, package, channel and
   effective mirror, including any managed override. Compare
   versions only within that distribution. Verify the digest and attestation
@@ -35,14 +39,15 @@ will start from stable upstream with its history. No Platform update selects it.
   stays on Alpha. Test equal version numbers and reject swapped artifacts or
   signers. A shared version threshold or wildcard signer cannot distinguish them.
 - Qualify each consumer separately. Deliver required shell tokens before the
-  consuming Chat release (F36). Verify [entry and return](launchpad-development.md#chat-and-shared-views),
+  consuming Chat release (F36). Verify [entry](launchpad-development.md#chat-and-shared-views),
   [one-way links](t3-links.md) and [pairing](native-chat-pairing.md) before
-  and after each switch. Demonstrate the next update and a return with work and data intact.
+  and after the move. Demonstrate the next update, and an update that does not
+  start and returns with work and data intact.
 - Keep the installed Lazurio App and its own update channel (0241, 0248).
-  The `Lazurio/lazurio-app-v2` installer is no longer the target. Neither
-  trying Beta nor returning authorizes a profile import or device key transfer. Keep Alpha maintained through the transition.
-  Archiving requires separate approval after the last verified move and
-  resolution of the return path.
+  The `Lazurio/lazurio-app-v2` installer is no longer the target. The move to
+  Beta authorizes no profile import or device key transfer. Keep Alpha
+  maintained through the transition. Archiving it requires separate approval
+  after the last verified move.
 
 ## What Matěj asked for
 
@@ -75,7 +80,7 @@ release that publishes every platform at once.
   There is no second updater, no worker entrypoint and no installer logic
   outside the product. Since root decision 0212 point 3 the plain command also
   brings the content and the builds up to date before it updates Lazurio itself
-  ([One `lazurio update`](#one-lazurio-update-content-tools-builds-and-lazurio-itself)); each
+  ([One `lazurio update`](#one-lazurio-update-content-builds-and-lazurio-itself)); each
   part keeps its own core, lock and outcome.
 - **The user owns the version.** The user of the Environment runs
   `lazurio update`, on a hosted Machine as on their own computer. A provider's pin
@@ -276,7 +281,9 @@ is refused; a version equal to the high-water mark but not active is allowed,
 because an installation rolled back by a release before the change of 2026-09-28
 sits below its mark and must be able to return to it. Nothing goes below the
 floor. GitHub prereleases are invisible to `latest`, so a release
-candidate reaches only the Machines that ask for it. This is the whole canary
+candidate or a [Ring 0 preview](release-cycle.md#the-ring-0-preview) reaches only the
+Machines that ask for it. A release whose manifest has no entry for the installation's
+target is refused with `target-unsupported` before an executable is requested. This is the whole canary
 mechanism; there are no channels. A Machine that activated a release candidate
 follows that line: it takes the next version at or above it, and returning to an
 older line is a new installation.
@@ -295,7 +302,6 @@ never fails because of its entry, and shell profiles are never edited.
 
 **First installation** is the one step the installed product cannot authenticate
 for itself; what it proves is spelled out in [First installation](#first-installation).
-OS publisher signing stays a gate before public release ([decisions](decisions.md)).
 
 **Knowingly not covered.** An attacker who controls both the network and a valid
 TLS certificate for `github.com` can hold a client on its current version; they
@@ -321,13 +327,14 @@ curl --proto '=https' --tlsv1.2 -fsSL https://lazurio.ai/install | sh
 Until the website route is deployed, and until a release carries `install.sh` as an
 asset, the script is served from this repository:
 `https://raw.githubusercontent.com/Lazurio/LazurioPlatform/main/install.sh`.
-Arguments after `sh -s --` go to `lazurio install` (on Linux, `--service systemd-user
+Arguments after `sh -s --` go to `lazurio install` (`--service systemd-user
 --folder <absolute Folder>` installs the supervised Launchpad); `LAZURIO_VERSION=vX.Y.Z`
 installs one exact tag, which must be a release that already carries this mechanism
-(an older executable does not know `--verify-release` and refuses the call). Linux
-x64 and arm64 and macOS on Apple silicon are supported; Windows and Intel Macs are
-not yet, and the script says so in one sentence. It needs only `curl` and
-`sha256sum` or `shasum`, runs as the user who will use Lazurio (root is refused),
+(an older executable does not know `--verify-release` and refuses the call). Only Linux
+on x64 and arm64 is supported
+([0266](decision-register.md#0266--an-environment-is-a-linux-virtual-machine-a-persons-computer-runs-an-app-never-lazurio));
+anywhere else the script says so in one sentence and installs nothing. It needs only
+`curl` and `sha256sum`, runs as the user who will use Lazurio (root is refused),
 never uses `sudo` and never edits a shell profile. The script installs the latest
 release, so it works from the first release built with `--verify-release` on; until
 that release is published an older executable refuses the call and nothing is
@@ -347,7 +354,7 @@ wget has no `--max-redirect` at all. Following redirects by hand
 (`--max-redirect=0`, reading `Location`) would have to be right for all three
 families without a way to prove it here, so there is no `wget` fallback: a smaller
 script that is certainly safe beats a wider one that is probably safe. The cost,
-plainly: macOS ships curl, and so do most Linux desktops, but some ship only wget
+plainly: most Linux systems ship curl, but some ship only wget
 (some Ubuntu Desktop releases, for example); there the script names the package to install
 (`sudo apt install curl`, `sudo dnf install curl`) and stops before any request. The
 one command itself is a `curl` command, so such a computer needs curl first anyway.
@@ -423,9 +430,9 @@ Lazurio 1.4.0 is installed.
 The command is /home/ana/.local/bin/lazurio.
 /home/ana/.local/bin is on your PATH.
 Next, create your Lazurio Folder and start the Launchpad:
-  lazurio folder-init --folder /home/ana/Lazurio --access local --purpose human --locale en --detail concise --coordination direct
+  lazurio folder-init --folder /home/ana/Lazurio --access local --locale en --detail concise
   lazurio launchpad --folder /home/ana/Lazurio
-The Folder's language and style are your choice: --locale cs, --detail technical and --coordination coordinator are the alternatives.
+The Folder's language and style are your choice: --locale cs and --detail technical are the alternatives.
 ```
 
 With a signed-in `gh` the third line is `Checked by the GitHub CLI: attested by the
@@ -443,11 +450,11 @@ Refusals, on stderr, exit 1, each saying what happened to the computer:
 
 | Situation | Message |
 | --- | --- |
-| Unsupported platform | `install.sh: Lazurio supports Linux on x64 and arm64, and macOS on Apple silicon (arm64). This computer is <uname -s> <uname -m>. Windows and Intel Macs are not supported yet; nothing was installed.` |
+| Unsupported platform | `install.sh: Lazurio supports only Linux on x64 and arm64. This computer is <uname -s> <uname -m>; nothing was installed.` |
 | Run as root | `install.sh: Lazurio installs for one user and never needs sudo. Run this again as the user who will use Lazurio, without sudo.` |
 | No curl (also when only `wget` is present) | `install.sh: Lazurio needs curl to download itself over HTTPS, and curl is not installed. Install it with your system's package manager (for example: sudo apt install curl on Ubuntu or Debian, sudo dnf install curl on Fedora), then run this again.` |
 | A redirect leaves HTTPS | curl's own line (`curl: (1) Protocol "http" disabled (in redirect)`), then `install.sh: could not download <asset> of <tag> from GitHub; nothing was installed.` |
-| No digest tool | `install.sh: Lazurio needs sha256sum or shasum to check the download, and neither is installed. Install one of them and run this again.` |
+| No digest tool | `install.sh: Lazurio needs sha256sum to check the download, and it is not installed. Install it and run this again.` |
 | GitHub unreachable | `install.sh: cannot reach https://github.com/Lazurio/LazurioPlatform; nothing was installed.` |
 | `latest` redirects elsewhere | `install.sh: the latest release did not redirect to a release of Lazurio/LazurioPlatform; nothing was installed.` |
 | No usable tag | `install.sh: could not find out which release is the latest one; nothing was installed.` |
@@ -519,8 +526,7 @@ The website lives in another repository; this is its contract.
 ## State on disk
 
 Everything lives under the per-user install base
-(`${XDG_DATA_HOME:-~/.local/share}/lazurio` on Linux,
-`~/Library/Application Support/Lazurio` on macOS). Unknown entries are tolerated.
+(`${XDG_DATA_HOME:-~/.local/share}/lazurio`). Unknown entries are tolerated.
 
 | Path | Meaning |
 | --- | --- |
@@ -652,8 +658,9 @@ Codex unit:
   `exec`'d by `/bin/sh` so Chrome is the unit's main process, headed on `DISPLAY=:1`,
   profile `~/.local/share/lazurio-browser/profile`, DevTools on loopback port 9222,
   `--deny-permission-prompts`, WebMCP
-  (`--enable-features=WebMCPTesting,DevToolsWebMCPSupport`: pages register tools
-  that agents list and call with `agent-browser webmcp`) and the Lazurio extension
+  (`--enable-features=WebMCP,WebMCPTesting,DevToolsWebMCPSupport`: pages register
+  tools that agents list and call with `agent-browser webmcp`; Chrome 157 renamed
+  the page's part from `WebMCPTesting` to `WebMCP`) and the Lazurio extension
   (`--load-extension=~/.local/share/lazurio-browser/extension`, [F39](decisions.md#f39--the-peoples-view-of-the-environment-browser-one-tab-of-a-person-is-one-remote-tab)
   point 7) with `LAZURIO_BROWSER_EXTENSION=<its digest>` in the unit's environment;
   `BindsTo=`/`After=` the display, `Restart=always`, and `RestartPreventExitStatus=78`
@@ -664,8 +671,22 @@ Codex unit:
   that is more (`systemctl --user set-property --runtime %n MemoryMax=<bytes>`, held
   in the user manager's runtime directory until the guest restarts, never in the unit
   file), `MemorySwapMax=20%`, `OOMPolicy=continue` and `OOMScoreAdjust=250`.
+  Chrome asks the user manager for a scope of its own, which this budget does not
+  reach, so the drop-in `app-org.chromium.Chromium-.scope.d/50-lazurio.conf` beside the
+  units (`RefuseManualStart=yes`) makes the manager refuse it
+  ([F38 addendum 2026-12-29](decisions.md#f38--the-environment-browser-of-a-remote-environment-one-chromium-a-window-per-thread-a-view-behind-the-gateway)).
+  A changed drop-in brings a `daemon-reload` and no restart; it holds from the
+  browser's next start.
   Before each start, `ExecStartPre=-/bin/rm -rf` removes the profile's
   `Default/Sessions`, so a restarted browser opens none of the old tabs.
+  Where the unit's first line names the ordinary Chrome of Google's Ubuntu package,
+  `install` and `update` keep that build
+  ([which Chrome it is](environment-browser.md#which-chrome-it-is)). That unit runs
+  `/opt/google/chrome/chrome` over the same profile and has an `ExecStop` that waits until
+  Chrome has written everything. The extension is packed into
+  `~/.local/share/lazurio-browser/extension-package` instead, where a policy that Machines
+  writes finds it, and the second drop-in, `app-com.google.Chrome-.scope.d/50-lazurio.conf`,
+  is the one for that build's scope. Only `lazurio browser build` changes the build.
 - `lazurio-browser-view.service`: the users' view (F39), this base's `<selector>
   browser serve --port <entry.browser.listen_port> --origin
   <entry.browser.external_origin>`, a long-running service with `Restart=always`.
@@ -684,7 +705,10 @@ still runs another installation ([F47](decisions.md#f47--nová-karta-one-shell-e
 `environmentBrowser`: `{"state":"enabled"}`, `{"state":"skipped-not-hosted"}`,
 `{"state":"skipped-not-declared"}` (no `entry.browser`; nothing is written or stopped),
 `{"state":"foreign-unit","unit","next"}` or `{"state":"failed","step","next"}`; never a
-reason to fail. The hosted context is asked once for both convergences. `lazurio
+reason to fail. The step `lock` means that `lazurio browser build` is changing the
+browser's build: after 30 s of waiting, nothing is written or started, because that
+command does both itself. The same run removes a copy of the profile that such a change
+left more than 7 days ago. The hosted context is asked once for both convergences. `lazurio
 doctor` reports it as `environment-browser`.
 
 **Computer Use ([F59](decisions.md#f59--computer-use-on-a-remote-environment-the-cua-drivers-daemon-on-the-screen-one-mcp-server-computer-for-every-agent)).** On the same supervised hosted base, with the same
@@ -798,7 +822,7 @@ downloaded way in and is neither needed nor used here.
    commit. Then raise the high-water mark; a crash in between leaves the mark
    below the active version, which the floor already covers.
 4. Prune every version except the active one.
-5. **Unsupervised (macOS, no service):** done; a running Launchpad reports that a
+5. **Unsupervised (no service):** done; a running Launchpad reports that a
    restart finishes the update (`restartRequired`).
    **Supervised:** restart `lazurio-launchpad.service` and poll its health socket
    until it reports the new version, for at most 30 seconds. Healthy: `updated`.
@@ -886,7 +910,7 @@ if the new release is unhealthy, which its Recovery mode (`503` on the health
 socket) makes the correct decision. From the first mutating command the new
 release runs, the migration removes all of it.
 
-## One `lazurio update`: content, tools, builds and Lazurio itself
+## One `lazurio update`: content, builds and Lazurio itself
 
 Root decision 0212 point 3 (Matěj, 2026-10-24; [F9's second amendment of
 2026-10-24](decisions.md#second-amendment-of-2026-10-24-one-lazurio-update-composes-content-builds-and-lazurio-itself)).
@@ -901,60 +925,18 @@ Aktualizovat button runs it by hand. One composition (`updateEverything` in
    When another content operation holds the Folder's lock (the hourly round, an
    installation) it asks again every 2 seconds for up to 2 minutes, then answers
    `content-busy`.
-2. **Tools**: the Bun each app pins (`packageManager: bun@x.y.z`, decision F62, root
-   decision 0171 addendum of 2026-10-24; plan DEV-6682), before any build, so a build
-   never waits for it. The pins are those of every app the module checkouts the content
-   part fast-forwarded in this run declare, read from the commits it brought, each pin
-   once (`runtimePins` in the module core). Each is made available with the resolver a
-   start uses (`prewarmModuleRuntimes` with the module core's `resolveBun`): the user's
-   Bun when it is that version, the runtime cache, or a verified fetch into it. One pin
-   at a time:
-   - a pin there already, the user's own Bun included, is `cached`, and nothing is
-     fetched; a fetched one is `fetched`;
-   - **offline**: the first `runtime-unavailable` (the registry did not answer) ends the
-     fetches for the run. That pin is `refused` with that reason. Every pin after it is
-     only looked up without the network: `cached` when the user's Bun or the cache has it,
-     otherwise `not-fetched` with the same reason, never tried. That one answer about the
-     network, and no other refusal, holds for the builds of the same run (below), in
-     memory and never for the next run;
-   - every other refusal is `refused` with the reason a start would give
-     (`runtime-version-unknown`, `runtime-disk-full`, `runtime-unsupported-platform`,
-     `operation-failed`), and the pre-warm goes on. `runtime-integrity-failed`, a
-     download that did not verify or a program that reports another version, is also
-     `warning: true`: it was discarded, never used;
-   - the pre-warm never fails the update: its items are findings, and the exit status
-     stays the product's. A pin that cannot be read (a moved app's package.json missing,
-     unreadable or pinning something other than an exact Bun, or a moved module the
-     catalog does not declare) makes the part one `failed` item, after the pins that were
-     read are pre-warmed; only a package that pins nothing adds nothing.
-
-   When nothing moved, nothing is read. Apps whose checkout this run did not move are not
-   pre-warmed, even those with a build state whose pin is not cached: a pin changes only
-   with a commit, and this run's commits are those the content brought; the build of any
-   other app resolves its own pin first through the same resolver (F62 point 6), and an
-   app whose build is current needs no Bun of its own until it starts its own server.
-   Pre-warming every opened app's pin would fetch about 70 MB per version nothing in this
-   run asked for.
-3. **Builds.** Every built app with a build state (someone opened it once) whose checkout
+2. **Builds.** Every built app with a build state (someone opened it once) whose checkout
    moved past its build is built in the foreground and swapped in where it runs (decision
    F58's refresh, `refreshBuilt` in the module core). A commit whose last build failed is
-   not built again here (an explicit `lazurio module build` does that), unless what failed
-   may pass by itself: its pinned Bun could not be fetched (`runtime-unavailable`,
-   `runtime-disk-full`, F62 point 7). An app nobody opened gets no first build: its first
-   Open builds it. After the tools part found the registry not answering, a build whose
-   pinned Bun is neither the user's nor in the cache refuses at once with
-   `runtime-unavailable` (a local lookup, no second attempt at the registry) and the next
-   run builds it; a person's start, Open or build outside the run still asks the
-   registry. On a computer whose Launchpad runs its apps in its own session
-   (macOS), that Launchpad owns their dependency trees until it ends, so the CLI leaves
+   not built again here (an explicit `lazurio module build` does that). An app nobody
+   opened gets no first build: its first Open builds it. Where the Launchpad runs its apps in its own session
+   (no user service manager), that Launchpad owns their dependency trees until it ends, so the CLI leaves
    their builds to it: its build watcher builds and swaps what the content brought within
-   seconds, or at its next start, and finds the Bun the CLI's tools part fetched in the
-   runtime cache they share (a build that starts while that fetch is under way waits for
-   it under the version's exclusion, F62 point 3).
-4. **Lazurio itself**, as the rest of this document describes, last.
+   seconds, or at its next start.
+3. **Lazurio itself**, as the rest of this document describes, last, then
+   [the Environment's Bun](#the-environments-bun).
 
-**Why this order.** Content, tools and builds change nothing that runs until a build swaps
-(a fetched Bun is a new directory of the runtime cache), and a swap refuses no connection
+**Why this order.** Content and builds change nothing that runs until a build swaps, and a swap refuses no connection
 (F58); the product's activation restarts the Launchpad. Run
 last, a restart never interrupts the other parts, and in the Launchpad the job has done
 everything else before it goes down with the restart. A new Lazurio that would build
@@ -967,7 +949,7 @@ is updated when GitHub refuses a repository.
 
 **The answer.** With `--json`, the product's own answer as before (`updated`,
 `up-to-date` or `error`, with every key this document names) gains `items`, one per
-repository, pinned Bun, built app and the product, in the order the parts gave them:
+repository, built app and the product, in the order the parts gave them:
 
 ```json
 {"kind":"up-to-date","running":"0.1.12","latest":"0.1.12","folderRefresh":null,
@@ -976,7 +958,6 @@ repository, pinned Bun, built app and the product, in the order the parts gave t
   {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"workspace/site","kind":"module","branch":"main","repository":"Alpha/site","result":"fast-forwarded","from":"…","to":"…","at":"…"},
   {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"mission-control/db","kind":"data","branch":"v3","repository":"Alpha/mission-control-data","parent":"mission-control","result":"current","to":"…","at":"…"},
   {"part":"content","organization":"Alpha","root":"organizations/alpha","path":"workspace/Beta_GEN3/notes","kind":"module","branch":"main","repository":"Beta/notes","home":"Beta","module":"notes","result":"current","to":"…","at":"…"},
-  {"part":"tools","packageManager":"bun@1.4.3","result":"fetched"},
   {"part":"build","organization":"alpha","module":"site","app":"app/package.json","result":"built","commit":"…"},
   {"part":"product","result":"current","version":"0.1.12"}]}
 ```
@@ -1001,19 +982,14 @@ item of the Organization's own Module has neither `home` nor `module`, and a rea
 does not know them reads the item as before. Nová karta's update view shows a row's
 repositories as its name's tooltip, never as its name. Each step of a repository under way carries
 the same fields. The part as a whole: `{"part":"content","result":"not-run","reason"}` with `folder-unreadable`,
-`not-for-this-environment`, `content-busy` or `not-installed`. A tools item is a pinned
-Bun by its pin (`packageManager`): `cached`, `fetched`, `refused` with its reason (and
-`warning: true` for `runtime-integrity-failed`) or `not-fetched` with
-`runtime-unavailable`. A
+`not-for-this-environment`, `content-busy` or `not-installed`. A
 build item is `built`, `current` or `failed` with the build's own reason; what runs stays
 as it was. The product item is `current`, `updated` (`from`, `to`), `started` (the
 Launchpad's run, below), `failed` with its code, or `not-run`. A part that threw is
 `{"part","result":"failed","reason":"operation-failed"}`. Without `--json` the lines of a
-repository that moved or is left as it is, a summary of the content, a line per pinned
-Bun fetched or not (a warning first for one that did not verify; nothing for one that was
-there already), a line per app built or not built, then the product's own lines as before. The exit status is the product's,
-as before: a blocked checkout, a pinned Bun that could not be had or a failed build is a
-finding in its item, never a failed command. Content, tools and builds need the Folder (`--folder`, the supervised unit's, or in a
+repository that moved or is left as it is, a summary of the content, a line per app built or not built, then the product's own lines as before. The exit status is the product's,
+as before: a blocked checkout, a Bun that could not be moved or a failed build is a
+finding in its item, never a failed command. Content and builds need the Folder (`--folder`, the supervised unit's, or in a
 Remote Environment the declared operator's); without one only Lazurio is updated and its
 answer is exactly as before, without `items`. `lazurio update --version <tag>` and `--check` name Lazurio only,
 as does the Launchpad's pill.
@@ -1025,10 +1001,9 @@ local token, or the gateway's session and the same origin for a write), and answ
 with `joined: true`, so a second click joins it. `GET /api/update/everything` answers the
 newest run, `{kind, job: {id, state: "running" | "succeeded", lines} | null}`, where each
 line is an item's step while under way (`checking`, `fetching` and `fast-forwarding` with
-the commit it moves to, a pin's `fetching` while its Bun is made available, `building`
+the commit it moves to, `building`
 with its commit, Lazurio's `checking`) and then its answer. Its content part is the
-Launchpad's own synchronization, its tools part pre-warms with the Launchpad's own
-resolver, whose fetches its builds share, its builds are swapped in by the Launchpad at
+Launchpad's own synchronization, its builds are swapped in by the Launchpad at
 once, and Lazurio is updated through the pill's own action, which
 starts `lazurio update --version` in the unit that outlives the restart it causes
 (`result: "started"`), and which refreshes the Folder after the switch. When the check
@@ -1047,6 +1022,36 @@ hour and at the Open of one module ([content synchronization](content-sync.md#wh
 never check, download or activate a product version: that stays this explicit command.
 The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 2026-09-28);
 `lazurio update` takes Lazurio above it (root decision 0212 point 5).
+
+### The Environment's Bun
+
+After a successful run, also one that found nothing newer, and still under the update
+lock, `lazurio update` brings the Environment's one Bun to the version the active release
+carries, without asking (root decision 0267; `src/tools/environment-bun.ts`). An executable
+carries the Bun it was compiled with; a new one says which in its self-check (`bun`), and
+the version that ran the update installs it. The Launchpad's update does the same. On Linux
+only, and never by a qualification build.
+
+- **How.** Bun's official installer (`https://bun.sh/install`) for exactly that version,
+  with a private directory beside the target as its home. The program must report the
+  version before it is renamed over `~/.local/bin/bun` in one step, or over
+  `~/.bun/bin/bun` when the standard path leads there.
+- **Never down.** The same or a newer Bun stays. A missing one and one that does not run are
+  installed; one that does not answer in 30 seconds is left alone.
+- **A failure is a finding.** The update stays successful, the Bun that was there stays and
+  the next run tries again. `--json` carries it in `environmentBun`: `current`, `updated`
+  (`from`), `installed`, or `failed` with `wanted`, the `version` that runs (or null) and
+  the reason `not-answering`, `install-failed` or `not-placed`. The product item carries
+  the same in `bun`; Nová karta shows a line only when it moved or failed.
+- **The Apps move by themselves**, at the Launchpad's next sweep (at its start and every
+  5 minutes) or their next start. The version is part of a build's key, so an app that runs
+  its build is built and swapped as after a new commit, and one that does not build keeps
+  the previous build and says so. An app that runs its development script is restarted once
+  its process is on a Bun that was replaced.
+- **The first time.** The update that brings the first release with this step is run by the
+  release before it, so Bun moves at the next `lazurio update`.
+- **The former cache.** `~/.local/share/lazurio/runtimes/bun` and `bun.locks`, where Lazurio
+  kept a version per App (F62), are removed once no process runs from them. Nothing else is.
 
 ## Surfaces
 
@@ -1081,6 +1086,14 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   is shown as a failure without Retry. What the browser remembers (Later, Close,
   the update it started) stays in this browser on this Environment's origin;
   without storage the card is shown in full and done is never claimed.
+  In Lazurio Chat the same card is the section "Lazurio" of Settings → Environment
+  (`apps/web/src/screens/settings/LazurioVersion.tsx`), by the same rules, words and
+  memory. There it also says what the card keeps silent: the running version, whether it is
+  the newest and when that was last checked. While the update restarts the Launchpad, its
+  silence is not said to be a failure for two minutes, neither there nor in the rows around,
+  whichever of them meets it first. Once the update is over, all of them are read again.
+  Chat's left panel announces the version and leads there (`updateTo` of the shell's document,
+  [F36](decisions.md#f36-addendum-of-2026-12-29-chats-panel-announces-a-newer-lazurio)).
   A run in flight is "downloading" only while
   the version it fetches is newer than the Launchpad. That version is read from the
   run's unit, which systemd-run describes by its command line
@@ -1091,7 +1104,7 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   when a newer release is already known. A run whose version is unknown counts as
   downloading while a newer release is known. Nothing about the Folder's refresh is ever shown
   ([below](#the-folders-refresh)).
-- **CLI.** `lazurio update` (everything, [above](#one-lazurio-update-content-tools-builds-and-lazurio-itself)), `--check`, `--version <tag>`, `update status
+- **CLI.** `lazurio update` (everything, [above](#one-lazurio-update-content-builds-and-lazurio-itself)), `--check`, `--version <tag>`, `update status
   [--json]`, `--folder <Folder>` on `update` and `update status`,
   `lazurio install [--verify-release <directory>] [--service
   systemd-user]` (from a newer executable over an existing installation: the offline
@@ -1100,6 +1113,12 @@ The pipeline owns the minimum version (a pin is a minimum, F17's addendum of 202
   ([hosted entry](hosted-entry.md)); the pill and `POST /api/update/apply` pass the
   gateway's admission like every other request there. Other commands print a one-line notice from
   `last-check.json` and never touch the network for it.
+  After a real change of version `lazurio update` prints the new release's notes
+  (`notesUrl` in `--json`, from the verified manifest) and tells the agent to read
+  them, with those of any release skipped, and to tell the user what changed for them
+  and what to check: once an agent has updated, the pill with that link is gone. The
+  version that ran the update prints the line, so a release's own change to it is seen
+  only from the next update on.
 - <a id="the-folders-refresh"></a>**The Folder's refresh** ([F17's addendum of
   2026-10-30](decisions.md#f17--operator-tools-belong-to-the-operator-the-rollout-pins-the-baseline-and-repairs)).
   When the Folder records an older template revision than the active version renders,
@@ -1184,10 +1203,10 @@ out. Login never becomes local authority and analytics can never block an update
 
 ## Deliberately narrow
 
-`linux-x64`, `linux-arm64` and `darwin-arm64` are supported (`linux-arm64` was first
+`linux-x64` and `linux-arm64` are supported (`linux-arm64` was first
 built for the qualification VM; the one-command installation offers it as well,
 F20). Installation is per-user. Supervision exists only as a systemd
-user service. There is no Windows, no automatic activation, no channel, no
+user service. There is no other operating system, no automatic activation, no channel, no
 resumable download, no delta update, no OS-scheduled check, no watchdog and no
 rollback.
 

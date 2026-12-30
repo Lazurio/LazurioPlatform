@@ -41,8 +41,7 @@ import { runChild } from "./fixtures/run-child";
 // Environment keeps none of it. Synthetic names only: the responsible user
 // is the fake gh's `octocat` or the fixtures' `example`.
 
-const posixTest = test.skipIf(process.platform === "win32");
-const sshTest = test.skipIf(process.platform === "win32" || !realSshKeygen);
+const sshTest = test.skipIf(!realSshKeygen);
 
 const host = "workspace.example.lazurio.io";
 
@@ -200,152 +199,144 @@ const failedAnswer = {
   },
 };
 
-posixTest(
-  "hosted: the Automated Environment's shell document carries the onboarding's setup, as a work Environment's does; a Team Environment's none",
-  async () => {
-    const port = freePort();
-    const automated = await hosted(
-      "hosted-organization-steward",
-      port,
-      machine(port, "automation"),
-    );
-    try {
-      expect(await knownSetup(automated)).toEqual({
-        ai: "missing",
-        github: "missing",
-        content: "missing",
-        item: { kind: "organization", name: "example", login: "example" },
-      });
-    } finally {
-      await automated.close();
+test("hosted: the Automated Environment's shell document carries the onboarding's setup, as a work Environment's does; a Team Environment's none", async () => {
+  const port = freePort();
+  const automated = await hosted(
+    "hosted-organization-steward",
+    port,
+    machine(port, "automation"),
+  );
+  try {
+    expect(await knownSetup(automated)).toEqual({
+      ai: "missing",
+      github: "missing",
+      content: "missing",
+      item: { kind: "organization", name: "example", login: "example" },
+    });
+  } finally {
+    await automated.close();
+  }
+  const teamPort = freePort();
+  const team = await hosted(
+    "hosted-organization-team",
+    teamPort,
+    machine(teamPort, "team"),
+  );
+  try {
+    // Read again and again: the document never gains a `setup` there.
+    for (let attempt = 0; attempt < 10; attempt++) {
+      expect((await shell(team))?.setup).toBeUndefined();
+      await Bun.sleep(30);
     }
-    const teamPort = freePort();
-    const team = await hosted(
-      "hosted-organization-team",
-      teamPort,
-      machine(teamPort, "team"),
-    );
-    try {
-      // Read again and again: the document never gains a `setup` there.
-      for (let attempt = 0; attempt < 10; attempt++) {
-        expect((await shell(team))?.setup).toBeUndefined();
-        await Bun.sleep(30);
-      }
-    } finally {
-      await team.close();
-    }
-  },
-  60_000,
-);
+  } finally {
+    await team.close();
+  }
+}, 60_000);
 
-posixTest(
-  "hosted: Vyřešit v Chatu serves the Automated Environment's responsible user behind its admission; a Team Environment's the same 404",
-  async () => {
-    const port = freePort();
-    const automated = await hosted(
-      "hosted-organization-steward",
-      port,
-      machine(port, "automation"),
-      { content: stub(listAnswer, failedAnswer) },
+test("hosted: Vyřešit v Chatu serves the Automated Environment's responsible user behind its admission; a Team Environment's the same 404", async () => {
+  const port = freePort();
+  const automated = await hosted(
+    "hosted-organization-steward",
+    port,
+    machine(port, "automation"),
+    { content: stub(listAnswer, failedAnswer) },
+  );
+  try {
+    const path = `${automated.base}/.lazurio/prompts/prepare-content?org=example-org`;
+    // Outside the admission: nothing.
+    expect(
+      (await fetch(path, { headers: { host: automated.host } })).status,
+    ).toBe(401);
+    const answer = await fetch(path, { headers: automated.valid });
+    expect(answer.status).toBe(200);
+    const document = (await answer.json()) as Record<string, string>;
+    expect(document.schema).toBe("lazurio.prompt.v1");
+    expect(document.id).toBe("prepare-content");
+    expect(document.cwd).toBe(automated.folder);
+    // To people the Automated Environment is a work Environment (0207).
+    expect(document.text?.split("\n")[0]).toBe(
+      "Příprava Organizace Example (GitHub example-org) v tomto Pracovním Prostředí se zastavila u kroku „Stahuji Organizaci“:",
     );
-    try {
-      const path = `${automated.base}/.lazurio/prompts/prepare-content?org=example-org`;
-      // Outside the admission: nothing.
-      expect(
-        (await fetch(path, { headers: { host: automated.host } })).status,
-      ).toBe(401);
-      const answer = await fetch(path, { headers: automated.valid });
-      expect(answer.status).toBe(200);
-      const document = (await answer.json()) as Record<string, string>;
-      expect(document.schema).toBe("lazurio.prompt.v1");
-      expect(document.id).toBe("prepare-content");
-      expect(document.cwd).toBe(automated.folder);
-      // To people the Automated Environment is a work Environment (0207).
-      expect(document.text?.split("\n")[0]).toBe(
-        "Příprava Organizace Example (GitHub example-org) v tomto Pracovním Prostředí se zastavila u kroku „Stahuji Organizaci“:",
-      );
-      expect(document.text).toContain(
-        "`lazurio organization install example-org`",
-      );
-      // Only for the content that stopped.
-      const other = await fetch(
-        `${automated.base}/.lazurio/prompts/prepare-content?org=someone-else`,
-        { headers: automated.valid },
-      );
-      expect(other.status).toBe(404);
-    } finally {
-      await automated.close();
-    }
-    // An Organization here whose root resolves conflict, with the old stop
-    // that sent people to Začínáme before (#1094): the prompt is about the
-    // root, as Apps' line is, never the old stop (Pablo's review of #1098).
-    const conflictPort = freePort();
-    const conflicted = await hosted(
-      "hosted-organization-steward",
-      conflictPort,
-      machine(conflictPort, "automation"),
-      {
-        content: stub(
-          {
-            allowed: true,
-            items: [
-              {
-                kind: "organization",
-                login: "example-org",
-                name: "Example",
-                state: "present",
-                reason: "organization-conflict",
-              },
-            ],
-          },
-          {
-            ...failedAnswer,
-            failure: {
-              ...failedAnswer.failure,
-              code: "destination-occupied",
-              detail:
-                "organizations/example-org_GEN3 exists and was left untouched",
+    expect(document.text).toContain(
+      "`lazurio organization install example-org`",
+    );
+    // Only for the content that stopped.
+    const other = await fetch(
+      `${automated.base}/.lazurio/prompts/prepare-content?org=someone-else`,
+      { headers: automated.valid },
+    );
+    expect(other.status).toBe(404);
+  } finally {
+    await automated.close();
+  }
+  // An Organization here whose root resolves conflict, with the old stop
+  // that sent people to Začínáme before (#1094): the prompt is about the
+  // root, as Apps' line is, never the old stop (Pablo's review of #1098).
+  const conflictPort = freePort();
+  const conflicted = await hosted(
+    "hosted-organization-steward",
+    conflictPort,
+    machine(conflictPort, "automation"),
+    {
+      content: stub(
+        {
+          allowed: true,
+          items: [
+            {
+              kind: "organization",
+              login: "example-org",
+              name: "Example",
+              state: "present",
+              reason: "organization-conflict",
             },
+          ],
+        },
+        {
+          ...failedAnswer,
+          failure: {
+            ...failedAnswer.failure,
+            code: "destination-occupied",
+            detail:
+              "organizations/example-org_GEN3 exists and was left untouched",
           },
-        ),
-      },
+        },
+      ),
+    },
+  );
+  try {
+    const answer = await fetch(
+      `${conflicted.base}/.lazurio/prompts/prepare-content?org=example-org`,
+      { headers: conflicted.valid },
     );
-    try {
-      const answer = await fetch(
-        `${conflicted.base}/.lazurio/prompts/prepare-content?org=example-org`,
-        { headers: conflicted.valid },
-      );
-      expect(answer.status).toBe(200);
-      const text = ((await answer.json()) as Record<string, string>).text;
-      expect(text?.split("\n")[0]).toBe(
-        "Organizace Example (GitHub example-org) je v tomto Pracovním Prostředí stažená, ale Lazurio ji nespouští: její kořen v `organizations/` se rozliší jako `conflict` (dokumenty Organizace si odporují), takže se její moduly nespustí.",
-      );
-      expect(text).not.toContain("exists and was left untouched");
-    } finally {
-      await conflicted.close();
-    }
-    const teamPort = freePort();
-    const team = await hosted(
-      "hosted-organization-team",
-      teamPort,
-      machine(teamPort, "team"),
-      { content: stub(listAnswer, failedAnswer) },
+    expect(answer.status).toBe(200);
+    const text = ((await answer.json()) as Record<string, string>).text;
+    expect(text?.split("\n")[0]).toBe(
+      "Organizace Example (GitHub example-org) je v tomto Pracovním Prostředí stažená, ale Lazurio ji nespouští: její kořen v `organizations/` se rozliší jako `conflict` (dokumenty Organizace si odporují), takže se její moduly nespustí.",
     );
-    try {
-      const refused = await fetch(
-        `${team.base}/.lazurio/prompts/prepare-content?org=example-org`,
-        { headers: team.valid },
-      );
-      expect([refused.status, await refused.json()]).toEqual([
-        404,
-        { error: "not-found" },
-      ]);
-    } finally {
-      await team.close();
-    }
-  },
-  60_000,
-);
+    expect(text).not.toContain("exists and was left untouched");
+  } finally {
+    await conflicted.close();
+  }
+  const teamPort = freePort();
+  const team = await hosted(
+    "hosted-organization-team",
+    teamPort,
+    machine(teamPort, "team"),
+    { content: stub(listAnswer, failedAnswer) },
+  );
+  try {
+    const refused = await fetch(
+      `${team.base}/.lazurio/prompts/prepare-content?org=example-org`,
+      { headers: team.valid },
+    );
+    expect([refused.status, await refused.json()]).toEqual([
+      404,
+      { error: "not-found" },
+    ]);
+  } finally {
+    await team.close();
+  }
+}, 60_000);
 
 /** A home whose fake gh is signed in as `account` with this Machine's SSH
  * key registered to it, so that the fake ssh greets it: GitHub connected,

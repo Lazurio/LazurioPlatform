@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { type FSWatcher, watch } from "node:fs";
+import { type FSWatcher, readFileSync, watch } from "node:fs";
 import {
   access,
   mkdir,
@@ -24,6 +24,7 @@ import {
   parseHolderRecords,
   parseLiveTabs,
   type RecordedTab,
+  type ServerProcess,
   targetIdOf,
 } from "./pure";
 
@@ -42,8 +43,10 @@ import {
 // and 5), read by the view's hub, which alone ends a tab:
 // - the places that hold it: one file per strip that the app's server writes,
 //   `$XDG_RUNTIME_DIR/lazurio-browser/holders/<strip>.json` =
-//   `{"strip", "label", "tabs": [<target id>…]}` (a T3 Code thread, the
-//   Launchpad), with the writer's own `recordedAt`, which the hub ignores;
+//   `{"strip", "label", "tabs": [<target id>…]}` (a T3 Code thread, Lazurio
+//   Chat (Beta), the Launchpad), with the writer's own `recordedAt`, which
+//   the hub ignores. An app whose panel controls its tabs names its `server`
+//   there, and in `free` the tabs that server has not taken over yet;
 // - the agents that work in it: an agent-browser session bound to it
 //   (`<socket dir>/<session>.target`) whose daemon runs (`<session>.pid`
 //   names a live process). The binding alone does not count: agent-browser
@@ -313,7 +316,15 @@ export async function changeHolderFile(
 
 // ---- The holds ----------------------------------------------------------------
 
-export type Hold = Readonly<{ strip: string; label: string }>;
+/** One app's hold of one tab. */
+export type Hold = Readonly<{
+  strip: string;
+  label: string;
+  /** The app's server, as its file names it (`HolderReading`). */
+  server?: ServerProcess;
+  /** That server has not taken the tab over yet. */
+  free?: true;
+}>;
 
 export type Holds = Readonly<{
   /** The strips that hold each target. */
@@ -368,6 +379,37 @@ export function processAlive(pid: number): boolean {
   } catch (error) {
     return (error as NodeJS.ErrnoException).code === "EPERM";
   }
+}
+
+/** When a process started, in the kernel's clock ticks since the boot (field
+ * 22 of `/proc/<pid>/stat`), so a process is told from a later one with the
+ * same id. Null when none with this id runs, for one that has ended and is
+ * only not collected yet, and when it cannot be read, as off Linux.
+ * Synchronous, so what is read holds when it is acted on. */
+export function processStart(pid: number, proc = "/proc"): number | null {
+  if (!Number.isSafeInteger(pid) || pid < 2) return null;
+  let stat: string;
+  try {
+    stat = readFileSync(join(proc, String(pid), "stat"), "utf8");
+  } catch {
+    return null;
+  }
+  // The second field is the command's name in parentheses, which may hold
+  // spaces and parentheses itself: the rest begins after the last one.
+  const [state, ...fields] = stat
+    .slice(stat.lastIndexOf(")") + 1)
+    .trim()
+    .split(" ");
+  const start = fields[18] ?? "";
+  return state === "Z" || state === "X" || !/^[0-9]{1,16}$/.test(start)
+    ? null
+    : Number(start);
+}
+
+/** Whether the server a holder file names (`HolderReading`) still runs: the
+ * process with its id is the one that started when the file says. */
+export function serverRuns(server: ServerProcess, proc = "/proc"): boolean {
+  return processStart(server.pid, proc) === server.start;
 }
 
 const add = (map: Map<string, string[]>, key: string, value: string) => {
@@ -452,9 +494,15 @@ export async function readHolds(
         if (hold === null) continue;
       }
       remembered.holders.set(name, hold);
+      const free = new Set(hold.free);
       for (const id of hold.tabs) {
         const list = holders.get(id);
-        const entry = { strip: hold.strip, label: hold.label };
+        const entry: Hold = {
+          strip: hold.strip,
+          label: hold.label,
+          ...(hold.server === undefined ? {} : { server: hold.server }),
+          ...(free.has(id) ? { free: true } : {}),
+        };
         if (list === undefined) holders.set(id, [entry]);
         else list.push(entry);
       }
@@ -650,7 +698,7 @@ const daemonAnswerMs = 5_000;
 const maxDaemonReplyBytes = 64 * 1024;
 
 /** Connection errors that prove nothing listens on a socket path: no file,
- * a socket nobody listens on (Linux), a file that is no socket (macOS).
+ * a socket nobody listens on, a file that is no socket.
  * Anything else, a permission above all, proves nothing. */
 const absentSocketCodes = new Set(["ENOENT", "ECONNREFUSED", "ENOTSOCK"]);
 

@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { isProductVersion, versionOfTag } from "../src/update/identity";
+import { isProductVersion, tagOf, versionOfTag } from "../src/update/identity";
 import { compareVersions } from "../src/update/version";
 import {
   isPrereleaseVersion,
@@ -107,6 +107,27 @@ export function previousFinalRelease(
     }
   }
   return bestTag;
+}
+
+/**
+ * Where the generated notes of a prerelease start: the highest published
+ * release candidate below it. GitHub's own choice would be the previous
+ * prerelease of any kind, so a candidate after a Ring 0 preview would list
+ * only what came after that preview.
+ */
+export function previousCandidateRelease(
+  version: string,
+  releases: readonly ListedRelease[],
+): string | undefined {
+  return releases
+    .filter(({ draft }) => !draft)
+    .map(({ tag_name }) => versionOfTag(tag_name))
+    .filter((entry) => entry !== undefined)
+    .filter((entry) => /-rc\.\d+$/.test(entry))
+    .filter((entry) => compareVersions(entry, version) < 0)
+    .sort(compareVersions)
+    .map(tagOf)
+    .at(-1);
 }
 
 /**
@@ -245,6 +266,12 @@ if (import.meta.main) {
       canaryFiles,
     });
     process.stdout.write(`${JSON.stringify(plan)}\n`);
+  } else if (command === "start") {
+    const start = previousCandidateRelease(
+      flags.get("version") ?? "",
+      parseReleaseList(await Bun.stdin.text()),
+    );
+    if (start !== undefined) console.log(start);
   } else if (command === "format") {
     const planFile = flags.get("plan-file") ?? "";
     if (planFile === "") throw new Error("Missing --plan-file");

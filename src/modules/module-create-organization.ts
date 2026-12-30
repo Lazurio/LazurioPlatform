@@ -14,6 +14,7 @@ import { organizationDocumentFiles } from "../organizations/read-documents";
 import { rootApplicationPaths } from "../organizations/repository-slots";
 import { githubRemoteCoordinate } from "../providers/git-checkout";
 import { readCheckoutFileBytes } from "../providers/owned-json";
+import { carriedBun } from "../tools/environment-bun";
 import {
   absent,
   confirmCommand,
@@ -44,7 +45,6 @@ import {
   personalModulePortPool,
   planModuleScaffold,
   type SlotDeclaration,
-  scaffoldBunVersion,
 } from "./scaffold";
 import { moduleTemplates } from "./scaffold-templates";
 
@@ -372,7 +372,7 @@ export async function planOrganizationModule(
       ...environmentPorts,
     ],
     templates: host.templates ?? moduleTemplates,
-    versions: { bun: scaffoldBunVersion, ...defaultScaffoldVersions },
+    versions: { bun: carriedBun, ...defaultScaffoldVersions },
     data: request.data,
     placement,
   });

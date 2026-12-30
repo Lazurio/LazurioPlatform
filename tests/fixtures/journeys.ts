@@ -4,8 +4,7 @@ import { bindings } from "./machine-bindings";
 // file that imported it from another test file would register that file's
 // tests again as its own.
 export const journeys = [
-  { preset: "local", machine: null, os: "windows" },
-  { preset: "local", machine: null, os: "macos" },
+  { preset: "local", machine: null, os: "linux" },
   { preset: "hosted-personal", machine: bindings.personal, os: "linux" },
   {
     preset: "hosted-organization-personal",

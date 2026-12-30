@@ -186,23 +186,12 @@ test("the Folder says whether ChatGPT's apps are a way to an app, and who decide
     );
     // The exact order, and the two working rules, everywhere.
     const { agents } = personal(locale, false);
+    expect(agents).toContain("lazurio integrations list --json");
+    expect(agents).toContain("manual/working-here.md");
     expect(agents).toContain(
       locale === "cs"
-        ? "v tomhle pořadí: nástroj z Nastavení → Nástroje (`gh`, `wacli`, …), potom Executor"
-        : "in this order: the tool from Settings → Tools (`gh`, `wacli`, …), then Executor",
-    );
-    expect(agents).not.toContain(
-      locale === "cs" ? "nástroj aplikace" : "the app's tool",
-    );
-    expect(agents).toContain(
-      locale === "cs"
-        ? "Výsledky technických kontrol (`lazurio doctor`, `doctor:task`, nesoulad URL repozitáře"
-        : "Do not show the user the results of technical checks (`lazurio doctor`, `doctor:task`, a repository URL mismatch",
-    );
-    expect(agents).toContain(
-      locale === "cs"
-        ? "„Zapamatuj si“ nikdy nezapisuj do vygenerovaných souborů Folderu (`AGENTS.md`, `manual/`, skilly)"
-        : "Never write a “remember this” into the Folder's generated files (`AGENTS.md`, `manual/`, the skills)",
+        ? "„Zapamatuj si“ nepiš do generovaných souborů Folderu, zastavíš aktualizace."
+        : "Never edit generated Folder files to remember something. It stops updates.",
     );
     // A Personal Environment has the person's own instructions (root
     // decision 0233), so its rule sends a habit of the person to the command
@@ -261,128 +250,122 @@ const preferencesOf = async (folder: string) =>
 const agentsOf = (folder: string) =>
   readFile(join(folder, "AGENTS.md"), "utf8");
 
-test.skipIf(process.platform === "win32")(
-  "the person's choice is recorded in the Folder, carried by other changes and refused where an Organization governs",
-  async () => {
-    await withFolder("hosted-personal", bindings.personal, async (folder) => {
-      expect((await preferencesOf(folder)).chatgptAppsAllowed).toBeUndefined();
-      expect(await agentsOf(folder)).toContain("ChatGPT apps are off here");
-      expect(await updateChatgptApps(folder, 1, true)).toEqual({
-        kind: "updated",
-        revision: 2,
-      });
-      expect((await preferencesOf(folder)).chatgptAppsAllowed).toBe(true);
-      expect(await agentsOf(folder)).toContain(
-        "The user turned ChatGPT apps on here",
-      );
-      // The same choice changes nothing; a tools change carries it.
-      expect(await updateChatgptApps(folder, 2, true)).toEqual({
-        kind: "unchanged",
-      });
-      expect(await updateTools(folder, 2, ["wacli"])).toEqual({
-        kind: "updated",
-        revision: 3,
-      });
-      expect((await preferencesOf(folder)).chatgptAppsAllowed).toBe(true);
-      // Off again: the key goes.
-      expect(await updateChatgptApps(folder, 3, false)).toEqual({
-        kind: "updated",
-        revision: 4,
-      });
-      const recorded = await preferencesOf(folder);
-      expect(Object.hasOwn(recorded, "chatgptAppsAllowed")).toBe(false);
-      expect(await agentsOf(folder)).toContain("ChatGPT apps are off here");
-      // Without Codex kept here, the status reads only the Folder.
-      expect(await chatgptAppsStatus(folder, null)).toEqual({
-        kind: "chatgpt-apps",
-        policy: { allowed: false, source: "person", set: false },
-        codex: null,
-      });
-      const set = await setChatgptApps(folder, true, null);
-      expect(set.kind).toBe("updated");
+test("the person's choice is recorded in the Folder, carried by other changes and refused where an Organization governs", async () => {
+  await withFolder("hosted-personal", bindings.personal, async (folder) => {
+    expect((await preferencesOf(folder)).chatgptAppsAllowed).toBeUndefined();
+    expect(await agentsOf(folder)).toContain("ChatGPT apps are off here");
+    expect(await updateChatgptApps(folder, 1, true)).toEqual({
+      kind: "updated",
+      revision: 2,
     });
-    await withFolder(
-      "hosted-organization-personal",
-      bindings.organization,
-      async (folder) => {
-        expect(await updateChatgptApps(folder, 1, true)).toEqual({
-          kind: "blocked",
-          reason: "organization-governed",
-          setting: "integrations.chatgpt_apps.allowed",
-        });
-        expect(await setChatgptApps(folder, true, null)).toEqual({
-          kind: "blocked",
-          reason: "organization-governed",
-        });
-        // The Organization allows them: recorded and rendered.
-        await recordOrganizationSettings(folder, {
-          integrations: { chatgpt_apps: { allowed: true } },
-        });
-        expect(await agentsOf(folder)).toContain(
-          "The Organization allows ChatGPT apps here",
-        );
-        const state = await readFolderState(join(folder, ".lazurio"));
-        expect(state.preferences.organizationSettings).toEqual({
-          integrations: { chatgpt_apps: { allowed: true } },
-        });
-      },
+    expect((await preferencesOf(folder)).chatgptAppsAllowed).toBe(true);
+    expect(await agentsOf(folder)).toContain(
+      "The user turned ChatGPT apps on here",
     );
-  },
-);
+    // The same choice changes nothing; a tools change carries it.
+    expect(await updateChatgptApps(folder, 2, true)).toEqual({
+      kind: "unchanged",
+    });
+    expect(await updateTools(folder, 2, ["wacli"])).toEqual({
+      kind: "updated",
+      revision: 3,
+    });
+    expect((await preferencesOf(folder)).chatgptAppsAllowed).toBe(true);
+    // Off again: the key goes.
+    expect(await updateChatgptApps(folder, 3, false)).toEqual({
+      kind: "updated",
+      revision: 4,
+    });
+    const recorded = await preferencesOf(folder);
+    expect(Object.hasOwn(recorded, "chatgptAppsAllowed")).toBe(false);
+    expect(await agentsOf(folder)).toContain("ChatGPT apps are off here");
+    // Without Codex kept here, the status reads only the Folder.
+    expect(await chatgptAppsStatus(folder, null)).toEqual({
+      kind: "chatgpt-apps",
+      policy: { allowed: false, source: "person", set: false },
+      codex: null,
+    });
+    const set = await setChatgptApps(folder, true, null);
+    expect(set.kind).toBe("updated");
+  });
+  await withFolder(
+    "hosted-organization-personal",
+    bindings.organization,
+    async (folder) => {
+      expect(await updateChatgptApps(folder, 1, true)).toEqual({
+        kind: "blocked",
+        reason: "organization-governed",
+        setting: "integrations.chatgpt_apps.allowed",
+      });
+      expect(await setChatgptApps(folder, true, null)).toEqual({
+        kind: "blocked",
+        reason: "organization-governed",
+      });
+      // The Organization allows them: recorded and rendered.
+      await recordOrganizationSettings(folder, {
+        integrations: { chatgpt_apps: { allowed: true } },
+      });
+      expect(await agentsOf(folder)).toContain(
+        "The Organization allows ChatGPT apps here",
+      );
+      const state = await readFolderState(join(folder, ".lazurio"));
+      expect(state.preferences.organizationSettings).toEqual({
+        integrations: { chatgpt_apps: { allowed: true } },
+      });
+    },
+  );
+});
 
-test.skipIf(process.platform === "win32")(
-  "applying the Organization's settings converges Codex and reports how it went",
-  async () => {
-    await withFolder(
-      "hosted-organization-personal",
-      bindings.organization,
-      async (folder) => {
-        const calls: string[] = [];
-        const applied = await applyOrganizationSettings(
-          folder,
-          {
-            values: { integrations: { chatgpt_apps: { allowed: false } } },
-            unsupported: [],
+test("applying the Organization's settings converges Codex and reports how it went", async () => {
+  await withFolder(
+    "hosted-organization-personal",
+    bindings.organization,
+    async (folder) => {
+      const calls: string[] = [];
+      const applied = await applyOrganizationSettings(
+        folder,
+        {
+          values: { integrations: { chatgpt_apps: { allowed: false } } },
+          unsupported: [],
+        },
+        {
+          chatgptApps: async () => {
+            calls.push("converge");
+            return { outcome: "failed", detail: "codex-config-shape" };
           },
-          {
-            chatgptApps: async () => {
-              calls.push("converge");
-              return { outcome: "failed", detail: "codex-config-shape" };
-            },
+        },
+      );
+      expect(calls).toEqual(["converge"]);
+      expect(applied.items).toEqual([
+        {
+          key: "integrations.chatgpt_apps.allowed",
+          outcome: "failed",
+          detail: "codex-config-shape",
+        },
+      ]);
+      // Not governed any more (absent is off): Codex follows all the same,
+      // and the key governed before is said once more.
+      const lifted = await applyOrganizationSettings(
+        folder,
+        { values: {}, unsupported: [] },
+        {
+          chatgptApps: async () => {
+            calls.push("converge");
+            return { outcome: "applied", detail: null };
           },
-        );
-        expect(calls).toEqual(["converge"]);
-        expect(applied.items).toEqual([
-          {
-            key: "integrations.chatgpt_apps.allowed",
-            outcome: "failed",
-            detail: "codex-config-shape",
-          },
-        ]);
-        // Not governed any more (absent is off): Codex follows all the same,
-        // and the key governed before is said once more.
-        const lifted = await applyOrganizationSettings(
-          folder,
-          { values: {}, unsupported: [] },
-          {
-            chatgptApps: async () => {
-              calls.push("converge");
-              return { outcome: "applied", detail: null };
-            },
-          },
-        );
-        expect(calls).toEqual(["converge", "converge"]);
-        expect(lifted.items).toEqual([
-          {
-            key: "integrations.chatgpt_apps.allowed",
-            outcome: "applied",
-            detail: null,
-          },
-        ]);
-      },
-    );
-  },
-);
+        },
+      );
+      expect(calls).toEqual(["converge", "converge"]);
+      expect(lifted.items).toEqual([
+        {
+          key: "integrations.chatgpt_apps.allowed",
+          outcome: "applied",
+          detail: null,
+        },
+      ]);
+    },
+  );
+});
 
 test("doctor says where ChatGPT's apps are not allowed and Codex still has them", () => {
   const work = parseFolderPreferences({
@@ -462,117 +445,109 @@ test("doctor says where ChatGPT's apps are not allowed and Codex still has them"
 
 const chatgptKey = "integrations.chatgpt_apps.allowed";
 
-test.skipIf(process.platform === "win32")(
-  "a Dashboard that never delivered the key never gets it in a report, though Codex still follows",
-  async () => {
-    await withFolder(
-      "hosted-organization-personal",
-      bindings.organization,
-      async (folder) => {
-        let converged = 0;
-        const chatgptApps = async () => {
-          converged += 1;
-          return { outcome: "applied" as const, detail: null };
-        };
-        // An older Dashboard: only Composio, or nothing at all.
-        for (const values of [
-          { integrations: { composio: { allowed: false } } },
-          {},
-        ]) {
-          const applied = await applyOrganizationSettings(
-            folder,
-            { values, unsupported: [] },
-            { chatgptApps },
-          );
-          expect(applied.items.map((item) => item.key)).not.toContain(
-            chatgptKey,
-          );
-        }
-        expect(converged).toBe(2);
-      },
-    );
-  },
-);
-
-test.skipIf(process.platform === "win32")(
-  "after a newer Dashboard delivered the key, an older one that refuses it gets the report without it",
-  async () => {
-    await withFolder(
-      "hosted-organization-personal",
-      bindings.organization,
-      async (folder) => {
-        const v1 = "1".repeat(40);
-        const v2 = "2".repeat(40);
-        const answers = [
-          { integrations: { chatgpt_apps: { allowed: true } } },
-          { integrations: { composio: { allowed: true } } },
-        ];
-        const sent: SettingsReport[] = [];
-        let asked = 0;
-        const settingsPoller = createSettingsPoller({
+test("a Dashboard that never delivered the key never gets it in a report, though Codex still follows", async () => {
+  await withFolder(
+    "hosted-organization-personal",
+    bindings.organization,
+    async (folder) => {
+      let converged = 0;
+      const chatgptApps = async () => {
+        converged += 1;
+        return { outcome: "applied" as const, detail: null };
+      };
+      // An older Dashboard: only Composio, or nothing at all.
+      for (const values of [
+        { integrations: { composio: { allowed: false } } },
+        {},
+      ]) {
+        const applied = await applyOrganizationSettings(
           folder,
-          store: memoryStateStore(),
-          platformVersion: "0.1.15",
-          startupDelayMs: 0,
-          nudgeGapMs: 0,
-          journal: () => {},
-          apply: (target, delivered) =>
-            applyOrganizationSettings(target, delivered, {
-              chatgptApps: async () => ({ outcome: "applied", detail: null }),
-            }),
-          source: {
-            kind: "dashboard",
-            async read() {
-              const index = Math.min(asked, answers.length - 1);
-              asked += 1;
-              return {
-                kind: "settings",
-                settings: {
-                  organization: { githubOrgId: 7, login: "Example" },
-                  version: index === 0 ? v1 : v2,
-                  values: answers[index] ?? {},
-                  unsupported: [],
-                },
-              };
-            },
-            // The second Dashboard does not know the key: a report naming
-            // it is refused whole.
-            async report(report) {
-              sent.push(report);
-              return asked > 1 &&
-                report.items.some((item) => item.key === chatgptKey)
-                ? { kind: "refused", status: 400, detail: "invalid_report" }
-                : { kind: "accepted" };
-            },
+          { values, unsupported: [] },
+          { chatgptApps },
+        );
+        expect(applied.items.map((item) => item.key)).not.toContain(chatgptKey);
+      }
+      expect(converged).toBe(2);
+    },
+  );
+});
+
+test("after a newer Dashboard delivered the key, an older one that refuses it gets the report without it", async () => {
+  await withFolder(
+    "hosted-organization-personal",
+    bindings.organization,
+    async (folder) => {
+      const v1 = "1".repeat(40);
+      const v2 = "2".repeat(40);
+      const answers = [
+        { integrations: { chatgpt_apps: { allowed: true } } },
+        { integrations: { composio: { allowed: true } } },
+      ];
+      const sent: SettingsReport[] = [];
+      let asked = 0;
+      const settingsPoller = createSettingsPoller({
+        folder,
+        store: memoryStateStore(),
+        platformVersion: "0.1.15",
+        startupDelayMs: 0,
+        nudgeGapMs: 0,
+        journal: () => {},
+        apply: (target, delivered) =>
+          applyOrganizationSettings(target, delivered, {
+            chatgptApps: async () => ({ outcome: "applied", detail: null }),
+          }),
+        source: {
+          kind: "dashboard",
+          async read() {
+            const index = Math.min(asked, answers.length - 1);
+            asked += 1;
+            return {
+              kind: "settings",
+              settings: {
+                organization: { githubOrgId: 7, login: "Example" },
+                version: index === 0 ? v1 : v2,
+                values: answers[index] ?? {},
+                unsupported: [],
+              },
+            };
           },
-        });
-        await settingsPoller.nudge(5_000);
-        await settingsPoller.idle();
-        expect(sent.at(-1)?.items).toEqual([
+          // The second Dashboard does not know the key: a report naming
+          // it is refused whole.
+          async report(report) {
+            sent.push(report);
+            return asked > 1 &&
+              report.items.some((item) => item.key === chatgptKey)
+              ? { kind: "refused", status: 400, detail: "invalid_report" }
+              : { kind: "accepted" };
+          },
+        },
+      });
+      await settingsPoller.nudge(5_000);
+      await settingsPoller.idle();
+      expect(sent.at(-1)?.items).toEqual([
+        { key: chatgptKey, outcome: "applied", detail: null },
+      ]);
+      await settingsPoller.nudge(5_000);
+      await settingsPoller.idle();
+      // The lifted key is named once, refused, and sent again without it.
+      expect(sent.slice(1).map((report) => report.items)).toEqual([
+        [
+          {
+            key: "integrations.composio.allowed",
+            outcome: "applied",
+            detail: null,
+          },
           { key: chatgptKey, outcome: "applied", detail: null },
-        ]);
-        await settingsPoller.nudge(5_000);
-        await settingsPoller.idle();
-        // The lifted key is named once, refused, and sent again without it.
-        expect(sent.slice(1).map((report) => report.items)).toEqual([
-          [
-            {
-              key: "integrations.composio.allowed",
-              outcome: "applied",
-              detail: null,
-            },
-            { key: chatgptKey, outcome: "applied", detail: null },
-          ],
-          [
-            {
-              key: "integrations.composio.allowed",
-              outcome: "applied",
-              detail: null,
-            },
-          ],
-        ]);
-        await settingsPoller.stop();
-      },
-    );
-  },
-);
+        ],
+        [
+          {
+            key: "integrations.composio.allowed",
+            outcome: "applied",
+            detail: null,
+          },
+        ],
+      ]);
+      await settingsPoller.stop();
+    },
+  );
+});

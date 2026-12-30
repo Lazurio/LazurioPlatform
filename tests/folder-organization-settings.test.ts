@@ -68,208 +68,191 @@ const preferences = async (folder: string) =>
 const composioLine = "- `composio` (";
 const organizationLine = "The Organization does not allow Composio";
 
-test.skipIf(process.platform === "win32")(
-  "a work Environment records the Organization's settings and renders only the tools they allow",
-  async () => {
-    await withFolder(
-      "hosted-organization-personal",
-      bindings.organization,
-      async (folder) => {
-        expect(await updateTools(folder, 1, ["composio", "wacli"])).toEqual({
-          kind: "updated",
-          revision: 2,
-        });
-        const before = Object.fromEntries(
-          await Promise.all(
-            manifestOutputPaths[9].map(async (path) => [
-              path,
-              await read(folder, path),
-            ]),
-          ),
-        );
-        expect(before["AGENTS.md"]).toContain(composioLine);
+test("a work Environment records the Organization's settings and renders only the tools they allow", async () => {
+  await withFolder(
+    "hosted-organization-personal",
+    bindings.organization,
+    async (folder) => {
+      expect(await updateTools(folder, 1, ["composio", "wacli"])).toEqual({
+        kind: "updated",
+        revision: 2,
+      });
+      const before = Object.fromEntries(
+        await Promise.all(
+          manifestOutputPaths[9].map(async (path) => [
+            path,
+            await read(folder, path),
+          ]),
+        ),
+      );
+      expect(before["AGENTS.md"]).toContain(composioLine);
 
-        expect(await recordOrganizationSettings(folder, forbidden)).toEqual({
-          kind: "updated",
-          revision: 3,
-        });
-        const recorded = await preferences(folder);
-        // The person's own choice stays recorded.
-        expect(recorded.tools).toEqual(["composio", "wacli"]);
-        expect(recorded.organizationSettings).toEqual(forbidden);
-        const agents = await read(folder, "AGENTS.md");
-        expect(agents).not.toContain(composioLine);
-        expect(agents).toContain("- `wacli` (");
-        expect(agents).toContain(organizationLine);
-        const manual = await read(folder, "manual/this-machine.md");
-        expect(manual).not.toContain(composioLine);
-        expect(manual).toContain(organizationLine);
+      expect(await recordOrganizationSettings(folder, forbidden)).toEqual({
+        kind: "updated",
+        revision: 3,
+      });
+      const recorded = await preferences(folder);
+      // The person's own choice stays recorded.
+      expect(recorded.tools).toEqual(["composio", "wacli"]);
+      expect(recorded.organizationSettings).toEqual(forbidden);
+      const agents = await read(folder, "AGENTS.md");
+      expect(agents).not.toContain(composioLine);
+      expect(agents).toContain("- `wacli` (");
+      expect(agents).toContain(organizationLine);
+      const manual = await read(folder, "manual/this-machine.md");
+      expect(manual).not.toContain(composioLine);
+      expect(manual).toContain(organizationLine);
 
-        // The same settings again change nothing.
-        expect(await recordOrganizationSettings(folder, forbidden)).toEqual({
-          kind: "unchanged",
-        });
-        expect((await preferences(folder)).revision).toBe(3);
+      // The same settings again change nothing.
+      expect(await recordOrganizationSettings(folder, forbidden)).toEqual({
+        kind: "unchanged",
+      });
+      expect((await preferences(folder)).revision).toBe(3);
 
-        // Allowed again: the person's choice is back, and nothing says the
-        // Organization decides it.
-        expect(await recordOrganizationSettings(folder, allowed)).toEqual({
-          kind: "updated",
-          revision: 4,
-        });
-        expect((await preferences(folder)).organizationSettings).toEqual(
-          allowed,
-        );
-        const back = await read(folder, "AGENTS.md");
-        expect(back).toContain(composioLine);
-        expect(back).not.toContain(organizationLine);
+      // Allowed again: the person's choice is back, and nothing says the
+      // Organization decides it.
+      expect(await recordOrganizationSettings(folder, allowed)).toEqual({
+        kind: "updated",
+        revision: 4,
+      });
+      expect((await preferences(folder)).organizationSettings).toEqual(allowed);
+      const back = await read(folder, "AGENTS.md");
+      expect(back).toContain(composioLine);
+      expect(back).not.toContain(organizationLine);
 
-        // Not governed any more: the Folder is byte for byte what it was.
-        expect(await recordOrganizationSettings(folder, {})).toEqual({
-          kind: "updated",
-          revision: 5,
-        });
-        const ungoverned = await preferences(folder);
-        expect("organizationSettings" in ungoverned).toBe(false);
-        expect(ungoverned.tools).toEqual(["composio", "wacli"]);
-        for (const path of manifestOutputPaths[9])
-          expect(await read(folder, path)).toBe(before[path] as string);
-      },
-    );
-  },
-);
+      // Not governed any more: the Folder is byte for byte what it was.
+      expect(await recordOrganizationSettings(folder, {})).toEqual({
+        kind: "updated",
+        revision: 5,
+      });
+      const ungoverned = await preferences(folder);
+      expect("organizationSettings" in ungoverned).toBe(false);
+      expect(ungoverned.tools).toEqual(["composio", "wacli"]);
+      for (const path of manifestOutputPaths[9])
+        expect(await read(folder, path)).toBe(before[path] as string);
+    },
+  );
+});
 
-test.skipIf(process.platform === "win32")(
-  "while the Organization does not allow a tool, its choice cannot change; every other tool can",
-  async () => {
-    await withFolder(
-      "hosted-organization-personal",
-      bindings.organization,
-      async (folder) => {
-        expect(await updateTools(folder, 1, ["composio"])).toEqual({
-          kind: "updated",
-          revision: 2,
-        });
-        await recordOrganizationSettings(folder, forbidden);
-        // Turning it off is the Organization's decision now, not a change of
-        // the person's choice.
-        expect(await updateTools(folder, 3, [])).toEqual({
-          kind: "blocked",
-          reason: "organization-governed",
-          tool: "composio",
-        });
-        // Another tool changes; the governed one is carried as it is.
-        expect(await updateTools(folder, 3, ["composio", "neon"])).toEqual({
-          kind: "updated",
-          revision: 4,
-        });
-        const tools = await readFolderTools(folder);
-        expect(tools.enabled).toEqual(["composio", "neon"]);
-        expect(tools.governed).toEqual({ composio: { allowed: false } });
-        expect(await read(folder, "AGENTS.md")).not.toContain(composioLine);
-      },
-    );
-    // A tool the person never chose cannot be turned on either.
-    await withFolder(
-      "hosted-organization-personal",
-      bindings.organization,
-      async (folder) => {
-        await recordOrganizationSettings(folder, forbidden);
-        expect(await updateTools(folder, 2, ["composio"])).toEqual({
-          kind: "blocked",
-          reason: "organization-governed",
-          tool: "composio",
-        });
-      },
-    );
-  },
-);
+test("while the Organization does not allow a tool, its choice cannot change; every other tool can", async () => {
+  await withFolder(
+    "hosted-organization-personal",
+    bindings.organization,
+    async (folder) => {
+      expect(await updateTools(folder, 1, ["composio"])).toEqual({
+        kind: "updated",
+        revision: 2,
+      });
+      await recordOrganizationSettings(folder, forbidden);
+      // Turning it off is the Organization's decision now, not a change of
+      // the person's choice.
+      expect(await updateTools(folder, 3, [])).toEqual({
+        kind: "blocked",
+        reason: "organization-governed",
+        tool: "composio",
+      });
+      // Another tool changes; the governed one is carried as it is.
+      expect(await updateTools(folder, 3, ["composio", "neon"])).toEqual({
+        kind: "updated",
+        revision: 4,
+      });
+      const tools = await readFolderTools(folder);
+      expect(tools.enabled).toEqual(["composio", "neon"]);
+      expect(tools.governed).toEqual({ composio: { allowed: false } });
+      expect(await read(folder, "AGENTS.md")).not.toContain(composioLine);
+    },
+  );
+  // A tool the person never chose cannot be turned on either.
+  await withFolder(
+    "hosted-organization-personal",
+    bindings.organization,
+    async (folder) => {
+      await recordOrganizationSettings(folder, forbidden);
+      expect(await updateTools(folder, 2, ["composio"])).toEqual({
+        kind: "blocked",
+        reason: "organization-governed",
+        tool: "composio",
+      });
+    },
+  );
+});
 
-test.skipIf(process.platform === "win32")(
-  "a profile change and a handover refresh carry the recorded settings forward",
-  async () => {
-    await withFolder(
-      "hosted-organization-personal",
-      bindings.organization,
-      async (folder) => {
-        await updateTools(folder, 1, ["composio"]);
-        await recordOrganizationSettings(folder, forbidden);
-        const profile = presetProfile("hosted-organization-personal", os, {
-          locale: "cs",
-        });
-        expect(await updateProfile(folder, 3, { profile })).toEqual({
-          kind: "updated",
-          revision: 4,
-        });
-        expect((await preferences(folder)).organizationSettings).toEqual(
-          forbidden,
-        );
-        const czech = await read(folder, "AGENTS.md");
-        expect(czech).not.toContain(composioLine);
-        expect(czech).toContain("Composio na tomhle Environmentu Organizace");
-        const { team: _, ...withoutTeam } = organization.owner;
-        // The handover gained the work VM's peers: the Folder renders them.
-        const refreshed = await refreshFolder(
-          folder,
-          binding({
-            ...organization,
-            owner: withoutTeam,
-            relationships: workRelationships,
-          }),
-        );
-        expect(refreshed.kind).toBe("refreshed");
-        expect((await preferences(folder)).organizationSettings).toEqual(
-          forbidden,
-        );
-      },
-    );
-  },
-);
-
-for (const stop of ["prepared", "applied"] as const)
-  test.skipIf(process.platform === "win32")(
-    `a settings change interrupted after ${stop} completes by profile-resume`,
-    async () => {
-      await withFolder(
-        "hosted-organization-team",
-        bindings.team,
-        async (folder) => {
-          await updateTools(folder, 1, ["composio"]);
-          await expect(
-            recordOrganizationSettings(folder, forbidden, async (step) => {
-              if (step === stop) throw new Error("interrupted");
-            }),
-          ).rejects.toThrow("interrupted");
-          expect(await resumeProfileUpdate(folder, 3)).toEqual({
-            kind: "recovered",
-            revision: 3,
-          });
-          expect((await preferences(folder)).organizationSettings).toEqual(
-            forbidden,
-          );
-          expect(await read(folder, "AGENTS.md")).not.toContain(composioLine);
-        },
+test("a profile change and a handover refresh carry the recorded settings forward", async () => {
+  await withFolder(
+    "hosted-organization-personal",
+    bindings.organization,
+    async (folder) => {
+      await updateTools(folder, 1, ["composio"]);
+      await recordOrganizationSettings(folder, forbidden);
+      const profile = presetProfile("hosted-organization-personal", os, {
+        locale: "cs",
+      });
+      expect(await updateProfile(folder, 3, { profile })).toEqual({
+        kind: "updated",
+        revision: 4,
+      });
+      expect((await preferences(folder)).organizationSettings).toEqual(
+        forbidden,
+      );
+      const czech = await read(folder, "AGENTS.md");
+      expect(czech).not.toContain(composioLine);
+      expect(czech).toContain("Composio na tomhle Environmentu Organizace");
+      const { team: _, ...withoutTeam } = organization.owner;
+      // The handover gained the work VM's peers: the Folder renders them.
+      const refreshed = await refreshFolder(
+        folder,
+        binding({
+          ...organization,
+          owner: withoutTeam,
+          relationships: workRelationships,
+        }),
+      );
+      expect(refreshed.kind).toBe("refreshed");
+      expect((await preferences(folder)).organizationSettings).toEqual(
+        forbidden,
       );
     },
   );
+});
 
-test.skipIf(process.platform === "win32")(
-  "a personal Environment never records Organization settings",
-  async () => {
-    await withFolder("hosted-personal", bindings.personal, async (folder) => {
-      await updateTools(folder, 1, ["composio"]);
-      expect(await recordOrganizationSettings(folder, forbidden)).toEqual({
-        kind: "blocked",
-        reason: "organization-settings-not-governed",
-      });
-      expect(await recordOrganizationSettings(folder, {})).toEqual({
-        kind: "unchanged",
-      });
-      expect("organizationSettings" in (await preferences(folder))).toBe(false);
-      expect(await read(folder, "AGENTS.md")).toContain(composioLine);
+for (const stop of ["prepared", "applied"] as const)
+  test(`a settings change interrupted after ${stop} completes by profile-resume`, async () => {
+    await withFolder(
+      "hosted-organization-team",
+      bindings.team,
+      async (folder) => {
+        await updateTools(folder, 1, ["composio"]);
+        await expect(
+          recordOrganizationSettings(folder, forbidden, async (step) => {
+            if (step === stop) throw new Error("interrupted");
+          }),
+        ).rejects.toThrow("interrupted");
+        expect(await resumeProfileUpdate(folder, 3)).toEqual({
+          kind: "recovered",
+          revision: 3,
+        });
+        expect((await preferences(folder)).organizationSettings).toEqual(
+          forbidden,
+        );
+        expect(await read(folder, "AGENTS.md")).not.toContain(composioLine);
+      },
+    );
+  });
+
+test("a personal Environment never records Organization settings", async () => {
+  await withFolder("hosted-personal", bindings.personal, async (folder) => {
+    await updateTools(folder, 1, ["composio"]);
+    expect(await recordOrganizationSettings(folder, forbidden)).toEqual({
+      kind: "blocked",
+      reason: "organization-settings-not-governed",
     });
-  },
-);
+    expect(await recordOrganizationSettings(folder, {})).toEqual({
+      kind: "unchanged",
+    });
+    expect("organizationSettings" in (await preferences(folder))).toBe(false);
+    expect(await read(folder, "AGENTS.md")).toContain(composioLine);
+  });
+});
 
 test("recorded settings are read exactly, only where an Organization governs", () => {
   const stored = {
@@ -359,7 +342,7 @@ test("a personal Environment's composition refuses Organization settings", () =>
       renderOutputs({
         preset,
         machine,
-        profile: presetProfile(preset, preset === "local" ? "macos" : "linux"),
+        profile: presetProfile(preset, "linux"),
         tools: ["composio"],
         organizationSettings: forbidden,
       }),

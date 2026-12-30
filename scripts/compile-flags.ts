@@ -9,6 +9,8 @@
 export const bytecodeFlags = ["--bytecode", "--format=esm"] as const;
 export const productCompileFlags = [
   "--compile",
+  // Leave out the unused Bun command line without changing the product runtime.
+  "--trim",
   ...bytecodeFlags,
   // The product never loads a `.env` or `bunfig.toml` of the directory it runs in.
   "--no-compile-autoload-dotenv",
