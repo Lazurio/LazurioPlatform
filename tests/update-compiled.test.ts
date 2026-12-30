@@ -10,6 +10,7 @@ import {
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { bytecodeFlags, productCompileFlags } from "../scripts/compile-flags";
 import {
   createFixtureSigstore,
   writeFixtureRelease,
@@ -49,15 +50,16 @@ test("a compiled product installs itself, updates to an attested release with no
   const origin = createFixtureOrigin({ tree });
   const trustedRoot = join(home, "FIXTURE-trusted-root.json");
   await writeFile(trustedRoot, sigstore.trustedRoot);
-  const compile = async (version: string) => {
+  const compile = async (version: string, bytecode: boolean) => {
     const outfile = join(home, `lazurio-${version}`);
     const build = await runChild([
       process.execPath,
       "build",
       new URL("../src/cli.ts", import.meta.url).pathname,
-      "--compile",
-      "--no-compile-autoload-dotenv",
-      "--no-compile-autoload-bunfig",
+      ...productCompileFlags.filter(
+        (flag) =>
+          bytecode || !(bytecodeFlags as readonly string[]).includes(flag),
+      ),
       ...identityDefines(
         { version, commit, target },
         { baseUrl: origin.baseUrl, trustedRoot, machineRoot },
@@ -88,7 +90,10 @@ test("a compiled product installs itself, updates to an attested release with no
     };
   };
   try {
-    const [first, second] = [await compile("1.0.0"), await compile("1.1.0")];
+    const [first, second] = [
+      await compile("1.0.0", false),
+      await compile("1.1.0", true),
+    ];
     await writeFixtureRelease(tree, sigstore, {
       version: "1.1.0",
       commit,
@@ -287,6 +292,23 @@ test("a compiled product installs itself, updates to an attested release with no
       launchpad.kill("SIGTERM");
       await launchpad.exited;
     }
+
+    // A newer release without bytecode is the forward recovery path.
+    await writeFixtureRelease(tree, sigstore, {
+      version: "1.2.0",
+      commit,
+      artifacts: { [target]: await readFile(await compile("1.2.0", false)) },
+    });
+    expect(
+      JSON.parse((await run(lazurio, "update", "--json")).stdout),
+    ).toMatchObject({
+      kind: "updated",
+      from: "1.1.0",
+      to: "1.2.0",
+    });
+    expect((await run(lazurio, "--version")).stdout).toContain(
+      "lazurio 1.2.0 ",
+    );
 
     // An interrupted Folder change: the probe refuses by name, and the
     // Launchpad does not exit — it serves Recovery mode and answers the
