@@ -24,7 +24,7 @@ readers. This standard adds requirements for GEN4.
 | OR-14 | In `AGENTS.md` describe the work, who decides, where to find things, who reviews and merges, when to plan, local boundaries and which procedure to use. Put the map in a one-page `README.md`. Use Custom Instructions for personal preferences. | `lazurio organization check` for the size of `AGENTS.md`. Review for the rest. |
 | OR-15 | Keep one caller for [Lazurio CI](#ci). The Organization may add its own workflows on any system. | Review and GitHub Actions |
 | OR-16 | Keep repository defaults in `.gitignore`, `.gitattributes` and `.editorconfig`. Ignore nested checkouts, including `workspace/` and `productionspace/`. Add `docs/decisions/`, `GLOSSARY.md` and skills as needed. | Review, Git and editors |
-| OR-17 | Set review ownership in `.github/CODEOWNERS` and enforce it with branch rules. Instructions and skills grant no access (0234, 0245, 0266). | GitHub permissions and configured rules. Review verifies the setup. |
+| OR-17 | Name the reviewers in `.github/CODEOWNERS`. Enforce their review with branch rules where the GitHub plan has them for private repositories. GitHub Free has neither there: the file only says who reviews, the agreement in `AGENTS.md` holds, and whoever may write can bypass it (0232). Instructions and skills grant no access (0234, 0245, 0266). | GitHub permissions, and branch rules where the plan has them. Otherwise the agreement. Review verifies the setup. |
 
 Applications, their data and the Design System live in separate repositories.
 The Organization's Brain is a separate private `brain` repository (0046,
