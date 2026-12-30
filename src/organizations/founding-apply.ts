@@ -18,7 +18,6 @@ import {
   type FoundingRequest,
   FoundingStop,
   foundingMark,
-  gitBlobId,
   list,
   planOrganizationFounding,
   record,
@@ -46,7 +45,7 @@ export type FoundingApplyHost = FoundingHost &
         | "remote"
       >
     >;
-    git: Pick<ContentGit, "commitAll" | "push">;
+    git: Pick<ContentGit, "commitAll" | "push" | "inspect" | "tree">;
     /** The directory of the per-Folder content locks. */
     lockDirectory: string;
     /** Test seam: the wait before GitHub is asked again for a fresh write. */
@@ -84,6 +83,9 @@ type Part = Readonly<{
   name: string;
   read: () => Promise<State>;
   write: () => Promise<WriteAnswer>;
+  /** Whether what an earlier run left is what this plan writes. A run may
+   * have ended before it could compare that itself. */
+  verify?: () => Promise<State>;
 }>;
 
 const neededScopes = ["admin:org", "repo", "workflow"];
@@ -147,6 +149,12 @@ export async function applyOrganizationFounding(
         continue;
       }
       if (before.kind === "present") {
+        const left = (await part.verify?.()) ?? before;
+        if (left.kind !== "present")
+          return stop(
+            part.name,
+            left.kind === "other" ? left.reason : unanswered,
+          );
         kept.push(part.name);
         onPart(part.name, "kept");
         continue;
@@ -430,13 +438,34 @@ function foundingParts(
 /** The root's files with the ids GitHub gave, as its one first commit. */
 function rootContent(
   plan: FoundingPlan,
-  { github, git }: FoundingApplyHost,
+  host: FoundingApplyHost,
   viewer: GitHubViewer,
   organization: number,
   at: (path: string) => Promise<unknown>,
 ): Part {
   const repository = plan.repositories[0]?.repository as string;
   const manifest = organizationDocumentFiles.canonical;
+  const template = plan.repositories[0]?.template;
+  const start: Start = {
+    repository,
+    message: `Found the Organization from ${template?.repository} ${template?.tag} (${template?.commit})`,
+    prepare: async (directory) => {
+      const { id } = record(await at(`repos/${repository}`));
+      if (typeof id !== "number") return unanswered;
+      const files = new Map(
+        plan.files.map(({ path, content }) => [
+          path,
+          path === manifest ? withIds(content, organization, id) : content,
+        ]),
+      );
+      await checkRoot(files);
+      for (const [path, content] of files) {
+        await mkdir(dirname(join(directory, path)), { recursive: true });
+        await writeFile(join(directory, path), content, { flag: "wx" });
+      }
+      return null;
+    },
+  };
   return {
     name: `Content of ${repository}`,
     read: async () => {
@@ -453,54 +482,108 @@ function rootContent(
         ? present
         : other(`${repository} holds content no founding wrote`);
     },
-    write: async () => {
-      const { id } = record(await at(`repos/${repository}`));
-      if (typeof id !== "number") return { kind: "unavailable" };
-      const files = new Map(
-        plan.files.map(({ path, content }) => [
-          path,
-          path === manifest ? withIds(content, organization, id) : content,
-        ]),
-      );
-      await checkRoot(files);
-      const directory = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
-      try {
-        for (const [path, content] of files) {
-          await mkdir(dirname(join(directory, path)), { recursive: true });
-          await writeFile(join(directory, path), content, { flag: "wx" });
-        }
-        const template = plan.repositories[0]?.template;
-        const committed = await git.commitAll(
-          directory,
-          `Found the Organization from ${template?.repository} ${template?.tag} (${template?.commit})`,
-          githubCommitIdentity(viewer),
-        );
-        const pushed = committed.ok
-          ? await git.push(directory, await github.remote(repository))
-          : committed;
-        if (!pushed.ok) return { kind: "refused", detail: pushed.detail };
-      } finally {
-        await rm(directory, { recursive: true, force: true });
-      }
-      // What was checked is what GitHub has, file by file.
-      const tree = record(
-        await at(`repos/${repository}/git/trees/main?recursive=1`),
-      );
-      const found = list(tree.tree)
-        .map(record)
-        .filter((entry) => entry.type !== "tree");
-      return tree.truncated === false &&
-        found.length === files.size &&
-        found.every(
-          ({ path, sha }) => sha === gitBlobId(files.get(String(path)) ?? "\0"),
-        )
-        ? { kind: "done" }
-        : {
-            kind: "refused",
-            detail: "the content on GitHub is not the one pushed",
-          };
-    },
+    write: () => publishStart(start, host, viewer, at),
+    verify: () => verifyStart(start, host, viewer, at),
   };
+}
+
+/** What a repository starts with: one commit of its own. */
+type Start = Readonly<{
+  repository: string;
+  message: string;
+  /** Puts everything into an empty directory, or says why it cannot. */
+  prepare: (directory: string) => Promise<string | null>;
+}>;
+
+/** Makes the commit of `start` in a directory of its own, gone afterwards. */
+async function withStart<Answer>(
+  start: Start,
+  { git }: FoundingApplyHost,
+  viewer: GitHubViewer,
+  failed: (detail: string) => Answer,
+  use: (directory: string) => Promise<Answer>,
+): Promise<Answer> {
+  const directory = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
+  try {
+    const refusal = await start.prepare(directory);
+    if (refusal !== null) return failed(refusal);
+    const committed = await git.commitAll(
+      directory,
+      start.message,
+      githubCommitIdentity(viewer),
+    );
+    return committed.ok ? await use(directory) : failed(committed.detail);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+/** Pushes `start` as the first `main` of an empty repository and reads that
+ * very commit back, which names every file. Never a forced push. */
+function publishStart(
+  start: Start,
+  host: FoundingApplyHost,
+  viewer: GitHubViewer,
+  at: (path: string) => Promise<unknown>,
+): Promise<WriteAnswer> {
+  const refused = (detail: string): WriteAnswer => ({
+    kind: "refused",
+    detail,
+  });
+  return withStart(start, host, viewer, refused, async (directory) => {
+    const { git, github } = host;
+    const pushed = await git.push(
+      directory,
+      await github.remote(start.repository),
+    );
+    if (!pushed.ok) return refused(pushed.detail);
+    const local = await git.inspect(directory);
+    const remote = record(
+      await at(`repos/${start.repository}/git/ref/heads/main`),
+    );
+    return local.kind === "checkout" &&
+      record(remote.object).sha === local.commit
+      ? { kind: "done" }
+      : refused("GitHub does not show the commit that was pushed");
+  });
+}
+
+/** Compares the commit an earlier run started `main` with, whatever people
+ * have written over it since, with the one this plan makes, file by file. */
+function verifyStart(
+  start: Start,
+  host: FoundingApplyHost,
+  viewer: GitHubViewer,
+  at: (path: string) => Promise<unknown>,
+): Promise<State> {
+  return withStart(start, host, viewer, other, async (directory) => {
+    const wanted = await host.git.tree(directory);
+    const first = await firstCommit(start.repository, at);
+    if (wanted === null || first === undefined) return other(unanswered);
+    return record(record(first.commit).tree).sha === wanted
+      ? present
+      : other(
+          `${start.repository} does not start with the content of this plan`,
+        );
+  });
+}
+
+/** The commit without a parent in the history of `main`. */
+async function firstCommit(
+  repository: string,
+  at: (path: string) => Promise<unknown>,
+): Promise<Readonly<Record<string, unknown>> | undefined> {
+  for (let page = 1; page <= 50; page += 1) {
+    const commits = await at(
+      `repos/${repository}/commits?sha=main&per_page=30&page=${page}`,
+    );
+    if (!Array.isArray(commits) || commits.length === 0) return undefined;
+    const first = commits
+      .map(record)
+      .find((entry) => list(entry.parents).length === 0);
+    if (first !== undefined) return first;
+  }
+  return undefined;
 }
 
 /** Whether a root's manifest, as GitHub's contents API gives the file, names

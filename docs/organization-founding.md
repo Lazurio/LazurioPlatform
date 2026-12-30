@@ -73,7 +73,9 @@ exit status 1.
 **An interrupted run** goes on when the same command runs again. There is no
 record of it anywhere but on GitHub. The command knows its own Teams and
 repositories by the description it gave them, and the root also by its
-manifest, which names the repository by the id GitHub gave it. Whatever else
+manifest, which names the repository by the id GitHub gave it. The first commit
+an earlier run gave the root must hold exactly the files of the confirmed plan,
+whatever people have written over it since. Whatever else
 it finds under a planned name stops it. It deletes nothing and overwrites
 nothing.
 

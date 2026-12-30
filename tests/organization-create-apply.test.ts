@@ -358,6 +358,54 @@ test("what appears under a planned name while the founding runs stops it", async
   }
 });
 
+test("a root an earlier run could not compare is compared before it counts", async () => {
+  // What is pushed lacks a file, and the run learns it or dies before it can.
+  for (const end of ["told", "killed"] as const) {
+    const founding = await begin("team");
+    const { git } = founding.host;
+    const push: typeof git.push = async (directory, remote) => {
+      const run = (...args: string[]) =>
+        runChild(
+          [
+            "git",
+            "-c",
+            "user.name=P",
+            "-c",
+            "user.email=p@example.invalid",
+            ...args,
+          ],
+          {
+            cwd: directory,
+            env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin", HOME: directory },
+          },
+        );
+      const whole = (await run("rev-parse", "HEAD")).stdout.trim();
+      await run("rm", "-q", "README.md");
+      await run("commit", "-q", "--amend", "-m", "Incomplete");
+      const answer = await git.push(directory, remote);
+      await run("reset", "-q", "--hard", whole);
+      if (end === "killed") throw new Killed("before the comparison");
+      return answer;
+    };
+    Object.assign(founding.host, { git: { ...git, push } });
+    if (end === "killed")
+      await expect(founding.apply()).rejects.toBeInstanceOf(Killed);
+    else
+      expect((await founding.apply()).stopped?.reason).toContain(
+        "does not show the commit that was pushed",
+      );
+    Object.assign(founding.host, { git });
+    const writes = founding.state.writes.length;
+    // However often it runs, it does not go on over that content.
+    for (const _ of [1, 2])
+      expect((await founding.apply()).stopped).toEqual({
+        part: `Content of ${founding.login}/${founding.login}_GEN4`,
+        reason: expect.stringContaining("does not start with the content"),
+      });
+    expect(founding.state.writes.length).toBe(writes);
+  }
+});
+
 test("a root people already write in stays theirs when the founding goes on", async () => {
   const founding = await begin("team");
   founding.state.mishap = (line) =>

@@ -266,6 +266,30 @@ export function foundingGitHub(
         .split("\n")
         .filter((line) => line !== "")
         .map((branch) => ({ name: branch }));
+    if (path === "/git/ref/heads/main") {
+      const { stdout } = await git(name, "rev-parse", "main");
+      return { object: { type: "commit", sha: stdout.trim() } };
+    }
+    const [, page] =
+      /^\/commits\?sha=main&per_page=30&page=(\d+)$/.exec(path) ?? [];
+    if (page !== undefined) {
+      const log = await git(
+        name,
+        ...["log", "main", "--format=%H %T %P", "--max-count=30"],
+        `--skip=${(Number(page) - 1) * 30}`,
+      );
+      return log.stdout
+        .split("\n")
+        .filter((line) => line !== "")
+        .map((line) => {
+          const [sha, tree, ...parents] = line.trim().split(" ");
+          return {
+            sha,
+            commit: { tree: { sha: tree } },
+            parents: parents.map((parent) => ({ sha: parent })),
+          };
+        });
+    }
     if (path === "/git/trees/main?recursive=1") {
       const tree = await git(name, "ls-tree", "-r", "main");
       return {
@@ -388,7 +412,7 @@ export function foundingGitHub(
     sleep: async () => {},
     offers: async () => registry(),
     git: {
-      commitAll: real.git.commitAll,
+      ...real.git,
       push: (directory, remote) =>
         asked(
           `push ${remote.url}`,

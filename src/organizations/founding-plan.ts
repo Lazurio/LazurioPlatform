@@ -505,7 +505,7 @@ async function publishedRelease(
 }
 
 /** Git's id of a file's content. */
-export const gitBlobId = (content: string | Uint8Array): string => {
+const gitBlobId = (content: string | Uint8Array): string => {
   const bytes = Buffer.from(content);
   return createHash("sha1")
     .update(`blob ${bytes.length}\0`)
