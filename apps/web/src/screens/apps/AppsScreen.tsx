@@ -23,11 +23,10 @@ export type AppsPage = ComponentType<
 const NewApp = lazy(() => import("./NewAppPage"));
 const App = lazy(() => import("./AppPage"));
 
-/** What each place shows; any other one, the overview. The templates, the
- * skills, the preferences and the vault stand in addresses people kept: the
- * first is a part of New app now, the others are in Settings. */
+/** What each place shows; any other one, the overview. The skills, the
+ * preferences and the vault stand in addresses people kept and are in
+ * Settings now. */
 const pages: Readonly<Record<string, AppsPage>> = {
-  templates: NewApp,
   new: NewApp,
   app: App,
   skills: Skills,

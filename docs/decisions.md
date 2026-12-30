@@ -10160,12 +10160,14 @@ the Launchpad's own pages. Where Chat has the same thing, such an address now op
    1.5 s at most. Anything else than that description leaves the Launchpad's own page, so
    nobody ends at a dead address. Nothing is remembered.
 3. **One pure rule says where** (`src/launchpad/chat-pages.ts`), and only for what Chat has:
-   Apps and an application's page, templates, Files with the Downloads, Connections with one app
-   of them and the Tools, the vault and the sections of Settings. The form of an own MCP server
-   and an agent's request for a secret lead to their step pages. The address of a file (F35)
-   stays its download, which an agent hands over as a result; a folder's leads to Files. What
-   has no place as exact stays: Recovery, being there for when Chat does not run, one offer of
-   the Marketplace, the memory map, a service's page and any address the Launchpad does not know.
+   Apps and an application's page, templates and one of them, Files with the Downloads,
+   Connections with one app of them and the Tools, the vault and the sections of Settings. The
+   address of one template names nobody, so its page is for the first one a new application may
+   belong to, and says for whom. The form of an own MCP server and an agent's request for a
+   secret lead to their step pages. The address of a file (F35) stays its download, which an
+   agent hands over as a result; a folder's leads to Files. What has no place as exact stays:
+   Recovery, being there for when Chat does not run, the memory map, a service's page and any
+   address the Launchpad does not know.
 4. **Only a page of a whole tab with nothing asked of it.** A frame, the API and an address with
    a query stay. A query is also how Chat says that it means the Launchpad's own
    page (`ownPage`): its links to what only that page can do, and a screen that did not load.

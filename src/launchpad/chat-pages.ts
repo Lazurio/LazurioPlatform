@@ -62,8 +62,10 @@ function pageOf(pathname: string): string | null {
     case "guest":
       return screen("apps", `app/${routePath(route).slice("/o/".length)}`);
     case "marketplace":
-      // One offer has a place there only with whom it is for.
-      return route.offer === undefined ? screen("apps", "templates") : null;
+      return screen(
+        "apps",
+        route.offer === undefined ? "templates" : `templates/${route.offer}`,
+      );
     case "integrations":
       if (route.form !== undefined)
         return stepUrl(

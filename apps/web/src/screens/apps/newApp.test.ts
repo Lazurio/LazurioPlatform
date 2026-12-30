@@ -65,9 +65,22 @@ describe("a place of New app", () => {
       "deals",
     );
   });
+  test("names nobody where an address of the Marketplace leads", () => {
+    expect(newAppPlace("templates")).toEqual({
+      target: null,
+      step: "way",
+      template: null,
+    });
+    expect(newAppPlace("templates/deals")).toEqual({
+      target: null,
+      step: "template",
+      template: "deals",
+    });
+  });
   test("is not any other place of Apps", () => {
     for (const at of [
       "",
+      "templates/deals/more",
       "new",
       "new/",
       "newest/example",

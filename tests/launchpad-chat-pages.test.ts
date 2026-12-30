@@ -42,6 +42,7 @@ test("every page of the Launchpad that Chat has too has its address there", () =
     "/o/example/guest/Home/sales":
       "/lazurio/apps?at=app%2Fexample%2Fguest%2FHome%2Fsales",
     "/marketplace": "/lazurio/apps?at=templates",
+    "/marketplace/deals": "/lazurio/apps?at=templates%2Fdeals",
     "/files": "/lazurio/files",
     "/files/": "/lazurio/files",
     "/files/Plans%20100%25/a%26b.pdf":
@@ -99,7 +100,6 @@ test("what Chat has not, and what is no page of the Launchpad's own, stays", () 
   for (const path of [
     "/settings/recovery",
     "/settings/unknown",
-    "/marketplace/any",
     "/memory",
     "/downloads/.hidden",
     "/files/.hidden",

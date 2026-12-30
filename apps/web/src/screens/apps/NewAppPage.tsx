@@ -69,8 +69,7 @@ type Step = Readonly<{
 export default function NewAppPage({ titleRef }: ComponentProps<AppsPage>) {
   const gt = useGT();
   const locale = localeOf(useLocale());
-  // The old place of the templates names nobody: the choice is then for the
-  // first one a new application may belong to.
+  // `new` alone names nobody either (`NewAppPlace`).
   const place = newAppPlace(useAtomValue(placeAtom) ?? "") ?? {
     target: null,
     step: "way",
