@@ -535,7 +535,6 @@ describe("refusals, before anything is written", () => {
   test("the name, the directory and the repository", async () => {
     await refusal({}, "reserved_slug", { selector: "acme/infra" });
     await refusal({}, "directory_exists", { selector: "acme/web" });
-    await refusal({}, "slot_exists", { selector: "acme/later" });
     // GitHub has it already (letter case ignored).
     const taken = await scenario({
       worktree: true,
@@ -1472,6 +1471,49 @@ describe("a declared root-level application slot (#1436)", () => {
     expect(
       merged?.modules.find((entry) => entry.module === "mission-control"),
     ).toMatchObject({ organization: "acme", executable: true });
+  });
+
+  test("a planned workspace slot, the template's workspace/knowledgebase, is founded in place", async () => {
+    const planned = {
+      path: "workspace/knowledgebase",
+      slug: "knowledgebase",
+      category: "knowledge",
+      default_access: "expected",
+      required_roles: ["*"],
+      source_of_truth: "git-native",
+      status: "planned_slot",
+    };
+    const setup = await scenario({ worktree: true, rootSlots: [planned] });
+    const { report } = await created(setup, {
+      selector: "acme/knowledgebase",
+      stack: "astro-starlight",
+    });
+    expect(report).toMatchObject({
+      status: "completed",
+      module_root: join(setup.root, "workspace", "knowledgebase"),
+      slot: { ...planned, status: "active", space: "workspace" },
+    });
+    // Its own slot written over, never a second one.
+    const slots = await slotsAt(setup.worktree);
+    expect(slots.filter((slot) => slot.path === planned.path)).toEqual([
+      report.slot as never,
+    ]);
+    expect(await resolveOrganizationRoot(setup.worktree)).toMatchObject({
+      state: "transition",
+      issues: [],
+    });
+
+    // Active, it is a module that is there: its slug stays taken.
+    const active = await scenario({
+      worktree: true,
+      rootSlots: [{ ...planned, status: "active" }],
+    });
+    expect(
+      await dryRun(active, {
+        selector: "acme/knowledgebase",
+        stack: "astro-starlight",
+      }),
+    ).toMatchObject({ status: "blocked", reason: "slot_exists" });
   });
 
   test("design-system without data: its slot alone, Mission Control's left planned", async () => {

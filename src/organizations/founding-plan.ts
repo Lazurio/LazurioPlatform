@@ -228,34 +228,24 @@ export async function planOrganizationFounding(
   );
   const [files, catalog, taken] = await Promise.all([
     releaseFiles(host.github, template.commit),
-    host.offers(),
+    currentOffers(host),
     takenPorts(request.folder, login),
   ]);
-  if (catalog.source !== "registry")
-    throw unknown(
-      "offers-unknown",
-      "The Marketplace registry did not answer, so the current releases of the app templates are not known. Run the command again in a moment.",
-    );
-  const ports = choosePorts(taken, request.firstPort);
-
-  let founded: Awaited<ReturnType<typeof foundRepositories>>;
-  try {
-    fillRoot(files, login, request.name, team, ports);
-    founded = await foundRepositories(files, host.github, catalog, {
+  const plan = await compose(
+    organization,
+    {
       login,
-      team: team.slug,
-      ports,
-      leases: taken.leases,
-    });
-  } catch (error) {
-    if (
-      error instanceof ModuleScaffoldError ||
-      error instanceof ModuleCreateRefusal
-    )
-      throw refused(error.code, error.message);
-    throw error;
-  }
-  await checkRoot(files);
+      name: request.name,
+      team,
+      ports: choosePorts(taken, request.firstPort),
+    },
+    template,
+    files,
+    catalog,
+    taken.leases,
+    host,
+  );
+  const founded = plan.repositories.slice(1);
 
   const planned = new Set([
     `${login}_GEN4`,
@@ -266,10 +256,86 @@ export async function planOrganizationFounding(
   );
   if (strange !== undefined && strange.length > 0)
     throw notEmpty(login, strange, strange.length);
-  const plan: FoundingPlan = {
+  return {
+    kind: "organization-create-plan",
+    status: organization === null ? "waiting" : "ready",
+    begun: organization?.begun ?? false,
+    digest: `sha256:${createHash("sha256").update(canonicalJson(plan)).digest("hex")}`,
+    plan,
+    ownerSteps: [
+      ...(organization === null
+        ? [
+            `Create the GitHub Organization ${login} at https://github.com/organizations/plan (GitHub Free is enough) and run this command again: GitHub then says its id and its plan.`,
+          ]
+        : []),
+      `Once the repositories exist, install the GitHub App Lazurio for GitHub in ${login} for these repositories.`,
+      `Decide every access no role gives, through the Organization's Deployment Repo: who is a member, who is in the Teams ${team.name} and ${steward.name}, who is Admin, whose Devices.`,
+      "Have Lazurio Machines found infra, the Deployment Repo, after this command. Its slot stays planned here.",
+    ],
+    personSteps: [
+      ...plan.files.flatMap(({ path, content }) =>
+        placeholders(path, content).map((text) => `Write in ${text}`),
+      ),
+      ...founded.flatMap(({ repository, template }) =>
+        template === null
+          ? []
+          : [
+              `Finish ${repository} by docs/adoption.md of ${template.repository} ${template.tag}: it starts as the template is, and its language, look, name and first content are the Organization's.`,
+            ],
+      ),
+    ],
+  };
+}
+
+async function currentOffers(host: FoundingHost): Promise<MarketplaceCatalog> {
+  const catalog = await host.offers();
+  if (catalog.source !== "registry")
+    throw unknown(
+      "offers-unknown",
+      "The Marketplace registry did not answer, so the current releases of the app templates are not known. Run the command again in a moment.",
+    );
+  return catalog;
+}
+
+/** The end state of a founding with these choices. `files` are the root
+ * template's and become the root's. */
+async function compose(
+  organization: Observed | null,
+  chosen: Readonly<{
+    login: string;
+    name: string;
+    team: Readonly<{ slug: string; name: string }>;
+    ports: PortPool;
+  }>,
+  template: Release,
+  files: Files,
+  catalog: MarketplaceCatalog,
+  leases: readonly number[],
+  host: FoundingHost,
+): Promise<FoundingPlan> {
+  const { login, name, team, ports } = chosen;
+  let founded: FoundingRepository[];
+  try {
+    fillRoot(files, login, name, team, ports);
+    founded = await foundRepositories(files, host.github, catalog, {
+      login,
+      team: team.slug,
+      ports,
+      leases,
+    });
+  } catch (error) {
+    if (
+      error instanceof ModuleScaffoldError ||
+      error instanceof ModuleCreateRefusal
+    )
+      throw refused(error.code, error.message);
+    throw error;
+  }
+  await checkRoot(files);
+  return {
     organization: {
       login,
-      name: request.name,
+      name,
       id: organization?.id ?? null,
       githubPlan: organization?.githubPlan ?? null,
       owners: organization?.owners ?? null,
@@ -301,24 +367,78 @@ export async function planOrganizationFounding(
       .map(([path, content]) => ({ path, content }))
       .sort((left, right) => (left.path < right.path ? -1 : 1)),
   };
+}
+
+/** What a founding would have made of an Organization that is there: the
+ * choices are its root's, everything else is what this Lazurio founds now. */
+export async function planFoundedOrganization(
+  login: string,
+  host: FoundingHost,
+): Promise<
+  Readonly<{
+    plan: FoundingPlan;
+    /** Every released commit of a template, by its repository. */
+    releases: ReadonlyMap<string, readonly string[]>;
+  }>
+> {
+  const organization = await observeOrganization(login, host.github, true);
+  if (organization === null)
+    throw refused("organization-missing", `GitHub shows no ${login}.`);
+  const root = `${organization.login}/${organization.login}_GEN4`;
+  const files = await rootFilesOnGitHub(host.github, root);
+  const text = files.get(organizationDocumentFiles.canonical);
+  let manifest: Data;
+  try {
+    manifest = parseCanonicalOrganization(parseUniqueJson(text ?? ""));
+  } catch {
+    throw refused(
+      "root-unreadable",
+      `${root} declares no Organization this Lazurio can read.`,
+    );
+  }
+  const declared = list(manifest.teams).map(record);
+  const team = declared.find((each) => each.default === true) ?? declared[0];
+  const { start, end } = record(manifest.module_port_pool);
+  if (
+    team === undefined ||
+    typeof start !== "number" ||
+    typeof end !== "number"
+  )
+    throw refused(
+      "root-incomplete",
+      `${root} declares no default Team or no module_port_pool.`,
+    );
+  const template = await publishedRelease(
+    host.github,
+    `repositories/${rootTemplate.id}`,
+    rootTemplate.repository,
+    null,
+  );
+  const [planned, catalog] = await Promise.all([
+    releaseFiles(host.github, template.commit),
+    currentOffers(host),
+  ]);
+  const chosen = {
+    login: organization.login,
+    name: String(record(manifest.organization).display_name),
+    team: { slug: String(team.slug), name: String(team.display_name) },
+    ports: { start, end },
+  };
   return {
-    kind: "organization-create-plan",
-    status: organization === null ? "waiting" : "ready",
-    begun: organization?.begun ?? false,
-    digest: `sha256:${createHash("sha256").update(canonicalJson(plan)).digest("hex")}`,
-    plan,
-    ownerSteps: [
-      ...(organization === null
-        ? [
-            `Create the GitHub Organization ${login} at https://github.com/organizations/plan (GitHub Free is enough) and run this command again: GitHub then says its id and its plan.`,
-          ]
-        : []),
-      `Once the repositories exist, install the GitHub App Lazurio for GitHub in ${login} for these repositories.`,
-      `Decide every access no role gives, through the Organization's Deployment Repo: who is a member, who is in the Teams ${team.name} and ${steward.name}, who is Admin, whose Devices.`,
-      "Have Lazurio Machines found infra, the Deployment Repo, after this command. Its slot stays planned here.",
-    ],
-    personSteps: [...files].flatMap(([path, content]) =>
-      placeholders(path, content),
+    plan: await compose(
+      organization,
+      chosen,
+      template,
+      planned,
+      catalog,
+      [],
+      host,
+    ),
+    releases: new Map(
+      catalog.offers.map(({ repository, releases }) => [
+        repository,
+        releases.flatMap(({ commit }) => commit ?? []),
+      ]),
     ),
   };
 }
@@ -348,6 +468,8 @@ const notEmpty = (login: string, seen: readonly string[], count: number) =>
 async function observeOrganization(
   login: string,
   github: FoundingHost["github"],
+  /** Whether it is founded already, so that it may hold anything. */
+  founded = false,
 ): Promise<Observed | null> {
   const viewer = await github.viewer();
   if (viewer.kind !== "signed-in")
@@ -400,7 +522,7 @@ async function observeOrganization(
       entry.private === true &&
       entry.description === foundingMark,
   );
-  if (count > own.length)
+  if (!founded && count > own.length)
     throw notEmpty(
       spelled,
       seen
@@ -429,7 +551,7 @@ async function observeOrganization(
   const others = teams
     .map(record)
     .filter((entry) => entry.description !== foundingMark);
-  if (others.length > 0)
+  if (!founded && others.length > 0)
     throw refused(
       "teams-exist",
       `${spelled} already has Teams no founding created (${others.map((entry) => String(entry.slug)).join(", ")}). Founding creates its Teams itself, because a Team that is there may already hold people. An Owner deletes them first.`,
@@ -519,11 +641,48 @@ async function releaseFiles(
   github: FoundingHost["github"],
   commit: string,
 ): Promise<Files> {
-  const base = `repositories/${rootTemplate.id}/git`;
+  return filesAt(
+    github,
+    `repositories/${rootTemplate.id}/git`,
+    rootTemplate.repository,
+    commit,
+    ["100644"],
+  );
+}
+
+/** The files the check of a root looks at, as they are on its `main`. */
+export async function rootFilesOnGitHub(
+  github: FoundingHost["github"],
+  repository: string,
+): Promise<Files> {
+  return filesAt(
+    github,
+    `repos/${repository}/git`,
+    repository,
+    "main",
+    ["100644", "100755"],
+    (path) =>
+      path.startsWith(".agents/skills/") ||
+      [
+        "AGENTS.md",
+        "CLAUDE.md",
+        ...Object.values(organizationDocumentFiles),
+      ].includes(path),
+  );
+}
+
+async function filesAt(
+  github: FoundingHost["github"],
+  base: string,
+  repository: string,
+  commit: string,
+  modes: readonly string[],
+  wanted: (path: string) => boolean = () => true,
+): Promise<Files> {
   const unread = () =>
     unknown(
       "template-unknown",
-      `The files of ${rootTemplate.repository} at ${commit} could not be read whole.`,
+      `The files of ${repository} at ${commit} could not be read whole.`,
     );
   const tree = record(
     body(await github.read(`${base}/trees/${commit}?recursive=1`)),
@@ -531,12 +690,12 @@ async function releaseFiles(
   if (tree.truncated !== false || !Array.isArray(tree.tree)) throw unread();
   const entries = tree.tree
     .map(record)
-    .filter((entry) => entry.type !== "tree");
+    .filter((entry) => entry.type !== "tree" && wanted(String(entry.path)));
   const files = await Promise.all(
     entries.map(async ({ path, mode, sha }) => {
       if (
         typeof path !== "string" ||
-        mode !== "100644" ||
+        !modes.includes(String(mode)) ||
         path.split("/").some((part) => ["", ".", "..", ".git"].includes(part))
       )
         throw unsupported(`${String(path)} is no plain file`);
@@ -879,12 +1038,22 @@ async function foundRepositories(
   return repositories;
 }
 
-/** `lazurio organization check` on the planned root, in a directory of its
- * own that is gone afterwards. Stricter than for a root people already work
- * in: a new one must run and leaves no finding, not even a warning. */
-export async function checkRoot(
+/** Refuses a root `lazurio organization check` does not pass clean. Stricter
+ * than for a root people already work in: a new one must run and leaves no
+ * finding, not even a warning. */
+export async function checkRoot(files: ReadonlyMap<string, string>) {
+  const found = await rootFindings(files);
+  if (found.length > 0)
+    throw unsupported(
+      `the root would not pass lazurio organization check clean (${found.join(", ")})`,
+    );
+}
+
+/** What `lazurio organization check` finds in a root of these files, in a
+ * directory of its own that is gone afterwards; empty for a clean one. */
+export async function rootFindings(
   files: ReadonlyMap<string, string>,
-): Promise<void> {
+): Promise<string[]> {
   const directory = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
   try {
     for (const [path, content] of files) {
@@ -899,10 +1068,12 @@ export async function checkRoot(
       false,
       {},
     );
-    if (!executable || findings === undefined || findings.length > 0)
-      throw unsupported(
-        `the root would not pass lazurio organization check clean (${(findings ?? []).map(({ code, path, pointer = "" }) => `${code} ${path}${pointer}`).join(", ") || "it does not run"})`,
-      );
+    const found = (findings ?? []).map(
+      ({ code, path, pointer = "" }) => `${code} ${path}${pointer}`,
+    );
+    return found.length === 0 && (!executable || findings === undefined)
+      ? ["it does not run"]
+      : found;
   } finally {
     await rm(directory, { recursive: true, force: true });
   }

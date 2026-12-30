@@ -1,4 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  writeFile,
+} from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { githubCommitIdentity } from "../content/commit-identity";
@@ -9,20 +16,24 @@ import type {
   WriteAnswer,
 } from "../content/github";
 import { tryContentLock } from "../content/lock";
+import { parseModuleManifest } from "../modules/manifest";
+import { runtimeOwner } from "../modules/scaffold";
 import { parseUniqueJson } from "../providers/unique-json";
 import {
   body,
   checkRoot,
   type FoundingHost,
   type FoundingPlan,
+  type FoundingRepository,
   type FoundingRequest,
   FoundingStop,
   foundingMark,
-  gitBlobId,
-  list,
+  planFoundedOrganization,
   planOrganizationFounding,
   record,
   repositorySettings,
+  rootFilesOnGitHub,
+  rootFindings,
 } from "./founding-plan";
 import { organizationDocumentFiles } from "./read-documents";
 
@@ -46,7 +57,10 @@ export type FoundingApplyHost = FoundingHost &
         | "remote"
       >
     >;
-    git: Pick<ContentGit, "commitAll" | "push">;
+    git: Pick<
+      ContentGit,
+      "clone" | "startAt" | "commitAll" | "push" | "inspect"
+    >;
     /** The directory of the per-Folder content locks. */
     lockDirectory: string;
     /** Test seam: the wait before GitHub is asked again for a fresh write. */
@@ -68,26 +82,48 @@ export type FoundingApplied = Readonly<{
   left: readonly string[];
 }>;
 
+/** A founded Organization compared with what a founding makes. */
+export type FoundingChecked = Readonly<{
+  kind: "organization-create-checked";
+  /** `unknown`: nothing differs, but not everything could be read. */
+  status: "same" | "differs" | "unknown";
+  same: readonly string[];
+  differs: readonly string[];
+  unknown: readonly string[];
+  without: readonly string[];
+}>;
+
 type State =
+  /** Not there, or a setting that says something else. */
   | Readonly<{ kind: "missing" }>
   | Readonly<{ kind: "present" }>
   /** GitHub does not offer it to this Organization. */
   | Readonly<{ kind: "unoffered"; reason: string }>
   /** There, and not what this founding makes. */
-  | Readonly<{ kind: "other"; reason: string }>;
+  | Readonly<{ kind: "other"; reason: string }>
+  | Readonly<{ kind: "unknown" }>;
 const missing: State = { kind: "missing" };
 const present: State = { kind: "present" };
+const unknown: State = { kind: "unknown" };
 const other = (reason: string): State => ({ kind: "other", reason });
 
 /** One thing a founding makes, in the order they depend on each other. */
 type Part = Readonly<{
   name: string;
   read: () => Promise<State>;
-  write: () => Promise<WriteAnswer>;
+  /** Absent for what only follows from the other parts. */
+  write?: () => Promise<WriteAnswer>;
 }>;
 
 const neededScopes = ["admin:org", "repo", "workflow"];
-const unanswered = "GitHub did not answer whether it is there";
+
+/** Why a part that is not as it should be is not. */
+const reasonOf = (state: State): string =>
+  state.kind === "other"
+    ? state.reason
+    : state.kind === "unknown"
+      ? "GitHub did not say what is there"
+      : "it is not there, or it is set otherwise";
 
 /** Founds the plan whose digest the person confirmed. Throws `FoundingStop`
  * where nothing was written; after the first write every end is an answer. */
@@ -125,10 +161,7 @@ export async function applyOrganizationFounding(
     const created: string[] = [];
     const kept: string[] = [];
     const without: string[] = [];
-    const left = [
-      ...ownerSteps,
-      ...personSteps.map((step) => `Write in ${step}`),
-    ];
+    const left = [...ownerSteps, ...personSteps];
     const stop = (part: string, reason: string): FoundingApplied => ({
       kind: "organization-create-applied",
       status: "stopped",
@@ -141,9 +174,14 @@ export async function applyOrganizationFounding(
     });
     for (const part of parts) {
       const before = await part.read();
-      if (before.kind === "other") return stop(part.name, before.reason);
+      if (before.kind === "other" || before.kind === "unknown")
+        return stop(part.name, reasonOf(before));
       if (before.kind === "unoffered") {
         without.push(`${part.name}: ${before.reason}`);
+        continue;
+      }
+      if (part.write === undefined) {
+        if (before.kind === "missing") return stop(part.name, reasonOf(before));
         continue;
       }
       if (before.kind === "present") {
@@ -169,7 +207,7 @@ export async function applyOrganizationFounding(
           part.name,
           after.kind === "missing"
             ? "GitHub does not show it after the write"
-            : after.reason,
+            : reasonOf(after),
         );
       created.push(part.name);
       onPart(part.name, "created");
@@ -177,18 +215,10 @@ export async function applyOrganizationFounding(
     // Everything once more: a later write may have changed an earlier part.
     for (const part of parts) {
       const state = await part.read();
-      if (state.kind === "missing" || state.kind === "other")
-        return stop(
-          part.name,
-          state.kind === "other" ? state.reason : "it is no longer there",
-        );
+      if (state.kind !== "present" && state.kind !== "unoffered")
+        return stop(part.name, reasonOf(state));
     }
     left.unshift(...(await strangers(plan, host.github)));
-    if (plan.repositories.length > 1)
-      return stop(
-        "Content of the Applications",
-        "this Lazurio does not fill their repositories in yet; they are empty",
-      );
     return {
       kind: "organization-create-applied",
       status: "founded",
@@ -201,6 +231,41 @@ export async function applyOrganizationFounding(
   } finally {
     await lock.release();
   }
+}
+
+/** Compares an Organization with what a founding makes, by the very reads the
+ * end of a founding uses. Reads only, repairs nothing. */
+export async function checkOrganizationFounding(
+  login: string,
+  host: FoundingApplyHost,
+): Promise<FoundingChecked> {
+  const { plan, releases } = await planFoundedOrganization(login, host);
+  const same: string[] = [];
+  const differs: string[] = [];
+  const unread: string[] = [];
+  const without: string[] = [];
+  for (const part of foundingParts(plan, host, null, releases)) {
+    const state = await part.read();
+    if (state.kind === "present") same.push(part.name);
+    else
+      (state.kind === "unoffered"
+        ? without
+        : state.kind === "unknown"
+          ? unread
+          : differs
+      ).push(
+        `${part.name}: ${state.kind === "unoffered" ? state.reason : reasonOf(state)}`,
+      );
+  }
+  return {
+    kind: "organization-create-checked",
+    status:
+      differs.length > 0 ? "differs" : unread.length > 0 ? "unknown" : "same",
+    same,
+    differs,
+    unknown: unread,
+    without,
+  };
 }
 
 /** Who writes: an active Owner now, with a sign-in GitHub lets write all of
@@ -278,10 +343,14 @@ function holds(actual: unknown, wanted: unknown): boolean {
   return actual === wanted;
 }
 
+/** Every part of `plan`, in the order they are written. With `releases`, a
+ * founded Organization is compared: its people may have changed descriptions
+ * and taken another release of a template since. */
 function foundingParts(
   plan: FoundingPlan,
   host: FoundingApplyHost,
-  viewer: GitHubViewer,
+  viewer: GitHubViewer | null,
+  releases?: ReadonlyMap<string, readonly string[]>,
 ): Part[] {
   const { github } = host;
   const { login, id } = plan.organization;
@@ -295,7 +364,7 @@ function foundingParts(
   /** A value GitHub keeps: `missing` until it holds `wanted`. */
   const setting = async (path: string, wanted: unknown): Promise<State> => {
     const actual = await at(path);
-    if (actual === undefined || actual === "absent") return other(unanswered);
+    if (actual === undefined || actual === "absent") return unknown;
     return holds(actual, wanted) ? present : missing;
   };
 
@@ -318,8 +387,9 @@ function foundingParts(
       read: async () => {
         const team = await at(path);
         if (team === "absent") return missing;
-        if (team === undefined) return other(unanswered);
-        return record(team).description === foundingMark
+        if (team === undefined) return unknown;
+        return releases !== undefined ||
+          record(team).description === foundingMark
           ? present
           : other(`${login} has a Team ${slug} no founding created`);
       },
@@ -332,7 +402,7 @@ function foundingParts(
         // GitHub makes whoever creates a Team its member. Who belongs in it
         // is the Owner's to decide.
         return made.kind === "done"
-          ? github.write("DELETE", `${path}/memberships/${viewer.login}`)
+          ? github.write("DELETE", `${path}/memberships/${viewer?.login}`)
           : made;
       },
     };
@@ -345,9 +415,9 @@ function foundingParts(
       read: async () => {
         const found = await at(`repos/${repository}`);
         if (found === "absent") return missing;
-        if (found === undefined) return other(unanswered);
+        if (found === undefined) return unknown;
         const { description, archived, private: hidden } = record(found);
-        if (description !== foundingMark)
+        if (releases === undefined && description !== foundingMark)
           return other(`${repository} exists and no founding created it`);
         return hidden === true && archived === false
           ? present
@@ -369,7 +439,7 @@ function foundingParts(
           const reached = await at(
             `orgs/${login}/teams/${slug}/repos?per_page=100`,
           );
-          if (!Array.isArray(reached)) return other(unanswered);
+          if (!Array.isArray(reached)) return unknown;
           const found = reached
             .map(record)
             .find((entry) => entry.full_name === repository);
@@ -422,16 +492,48 @@ function foundingParts(
     ...repositories,
     ...grants,
     rootContent(plan, host, viewer, id, at),
+    ...plan.repositories.slice(1).map((entry, index, all) =>
+      entry.template === null
+        ? // A data repository follows its Module.
+          dataContent(
+            entry,
+            all[index - 1] as FoundingRepository,
+            host,
+            viewer,
+            at,
+          )
+        : moduleContent(
+            entry,
+            entry.template,
+            login,
+            host,
+            viewer,
+            at,
+            releases,
+          ),
+    ),
     ...settings,
     rootRules(plan, github, at),
+    {
+      name: `lazurio organization check of ${plan.repositories[0]?.repository}`,
+      read: async () => {
+        const files = await rootFilesOnGitHub(
+          github,
+          plan.repositories[0]?.repository as string,
+        ).catch(() => null);
+        if (files === null) return unknown;
+        const found = await rootFindings(files);
+        return found.length === 0 ? present : other(found.join(", "));
+      },
+    },
   ];
 }
 
 /** The root's files with the ids GitHub gave, as its one first commit. */
 function rootContent(
   plan: FoundingPlan,
-  { github, git }: FoundingApplyHost,
-  viewer: GitHubViewer,
+  host: FoundingApplyHost,
+  viewer: GitHubViewer | null,
   organization: number,
   at: (path: string) => Promise<unknown>,
 ): Part {
@@ -441,17 +543,18 @@ function rootContent(
     name: `Content of ${repository}`,
     read: async () => {
       const branches = await at(`repos/${repository}/branches`);
-      if (!Array.isArray(branches)) return other(unanswered);
+      if (!Array.isArray(branches)) return unknown;
       if (branches.length === 0) return missing;
       const { id, default_branch } = record(await at(`repos/${repository}`));
       const file = await at(`repos/${repository}/contents/${manifest}`);
-      if (typeof id !== "number" || file === undefined)
-        return other(unanswered);
+      if (typeof id !== "number" || file === undefined) return unknown;
       // People go on writing in a founded root. It is this founding's while
       // its manifest names this repository by the id GitHub gave it.
       return default_branch === "main" && names(file, organization, id)
         ? present
-        : other(`${repository} holds content no founding wrote`);
+        : other(
+            `${repository} holds a root that does not name this Organization and repository by GitHub's ids`,
+          );
     },
     write: async () => {
       const { id } = record(await at(`repos/${repository}`));
@@ -463,63 +566,274 @@ function rootContent(
         ]),
       );
       await checkRoot(files);
-      const directory = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
-      try {
+      const template = plan.repositories[0]?.template;
+      return inTemporary(async (directory) => {
         for (const [path, content] of files) {
           await mkdir(dirname(join(directory, path)), { recursive: true });
           await writeFile(join(directory, path), content, { flag: "wx" });
         }
-        const template = plan.repositories[0]?.template;
-        const committed = await git.commitAll(
+        return publish(
           directory,
+          repository,
+          "main",
           `Found the Organization from ${template?.repository} ${template?.tag} (${template?.commit})`,
-          githubCommitIdentity(viewer),
+          host,
+          viewer,
+          at,
         );
-        const pushed = committed.ok
-          ? await git.push(directory, await github.remote(repository))
-          : committed;
-        if (!pushed.ok) return { kind: "refused", detail: pushed.detail };
-      } finally {
-        await rm(directory, { recursive: true, force: true });
-      }
-      // What was checked is what GitHub has, file by file.
-      const tree = record(
-        await at(`repos/${repository}/git/trees/main?recursive=1`),
-      );
-      const found = list(tree.tree)
-        .map(record)
-        .filter((entry) => entry.type !== "tree");
-      return tree.truncated === false &&
-        found.length === files.size &&
-        found.every(
-          ({ path, sha }) => sha === gitBlobId(files.get(String(path)) ?? "\0"),
-        )
-        ? { kind: "done" }
-        : {
-            kind: "refused",
-            detail: "the content on GitHub is not the one pushed",
-          };
+      });
     },
   };
 }
 
+async function inTemporary(
+  work: (directory: string) => Promise<WriteAnswer>,
+): Promise<WriteAnswer> {
+  const directory = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
+  try {
+    return await work(directory);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+/** Commits everything in `directory` as the Owner, pushes it as the first
+ * `branch` of an empty repository and reads that very commit back, which
+ * names every file and the whole history. Never a forced push. */
+async function publish(
+  directory: string,
+  repository: string,
+  branch: string,
+  message: string,
+  { github, git }: FoundingApplyHost,
+  viewer: GitHubViewer | null,
+  at: (path: string) => Promise<unknown>,
+): Promise<WriteAnswer> {
+  const committed = await git.commitAll(
+    directory,
+    message,
+    viewer === null ? undefined : githubCommitIdentity(viewer),
+    branch,
+  );
+  const pushed = committed.ok
+    ? await git.push(directory, await github.remote(repository), branch)
+    : committed;
+  if (!pushed.ok) return { kind: "refused", detail: pushed.detail };
+  const [local, remote] = await Promise.all([
+    git.inspect(directory),
+    at(`repos/${repository}/git/ref/heads/${branch}`),
+  ]);
+  return local.kind === "checkout" &&
+    record(record(remote).object).sha === local.commit
+    ? { kind: "done" }
+    : { kind: "refused", detail: "GitHub does not have the commit pushed" };
+}
+
+/** A clone of a template at the exact commit of its release, on `main` and
+ * without its origin. */
+async function releaseClone(
+  directory: string,
+  template: NonNullable<FoundingRepository["template"]>,
+  { github, git }: FoundingApplyHost,
+): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>> {
+  const cloned = await git.clone({
+    ...(await github.remote(template.repository)),
+    directory,
+    branch: "main",
+  });
+  return cloned === "cloned"
+    ? git.startAt(directory, template.commit)
+    : { ok: false, detail: `${template.repository} could not be cloned` };
+}
+
+/** What an app template names in place of the Organization that takes it. */
+const placeholders = (
+  login: string,
+): readonly (readonly [RegExp, string])[] => [
+  [/REPLACE-WITH-ORG-NAME|REPLACE_WITH_ORGANIZATION/g, login],
+  [/replace-with-org-slug/g, runtimeOwner(login)],
+];
+
+/** Fills in the Organization in the declarations below `directory`; prose
+ * that only tells of a placeholder stays. */
+async function nameOrganization(directory: string, login: string) {
+  const files = new Bun.Glob("**/*.{json,yaml}").scan({
+    cwd: directory,
+    dot: true,
+    followSymlinks: false,
+  });
+  for await (const path of files) {
+    if (path.startsWith(".git/")) continue;
+    const file = join(directory, path);
+    const text = await readFile(file, "utf8");
+    const named = placeholders(login).reduce(
+      (each, [placeholder, name]) => each.replace(placeholder, name),
+      text,
+    );
+    if (named !== text) await writeFile(file, named);
+  }
+}
+
+/** A Module as "Přidat do Organizace" leaves it: the release's own history
+ * with the Organization's identity in one commit over it, so that the release
+ * stays an ancestor and later ones arrive as ordinary merges (0174). The
+ * scaffold `module create` starts from has nothing the release lacks. */
+function moduleContent(
+  { repository, path, port }: FoundingRepository,
+  template: NonNullable<FoundingRepository["template"]>,
+  login: string,
+  host: FoundingApplyHost,
+  viewer: GitHubViewer | null,
+  at: (path: string) => Promise<unknown>,
+  releases: ReadonlyMap<string, readonly string[]> | undefined,
+): Part {
+  const slug = path.split("/").at(-1);
+  const manifest = "lazurio.module.json";
+  return {
+    name: `Content of ${repository} (${template.repository} ${template.tag})`,
+    read: async () => {
+      const branches = await at(`repos/${repository}/branches`);
+      if (!Array.isArray(branches)) return unknown;
+      if (branches.length === 0) return missing;
+      const file = await at(`repos/${repository}/contents/${manifest}`);
+      if (file === undefined) return unknown;
+      const { id, company } = record(contentOf(file));
+      if (id !== slug || (releases === undefined && company !== login))
+        return other(
+          `${repository} holds another Module than ${slug} of ${login}`,
+        );
+      for (const commit of releases?.get(template.repository) ?? [
+        template.commit,
+      ]) {
+        // Its second page has the relation without the changed files.
+        const relation = await at(
+          `repos/${repository}/compare/${commit}...main?per_page=1&page=2`,
+        );
+        if (relation === undefined) return unknown;
+        if (["ahead", "identical"].includes(String(record(relation).status)))
+          return present;
+      }
+      return other(
+        `no ${releases === undefined ? template.tag : "release"} of ${template.repository} is in its history, so later releases would not merge`,
+      );
+    },
+    write: () =>
+      inTemporary(async (parent) => {
+        const directory = join(parent, "module");
+        const cloned = await releaseClone(directory, template, host);
+        if (!cloned.ok) return { kind: "refused", detail: cloned.detail };
+        await nameOrganization(directory, login);
+        // The port of the plan in place of the template's own.
+        const file = join(directory, manifest);
+        const text = await readFile(file, "utf8");
+        const next = text.replace(/("port"\s*:\s*)\d+/, `$1${port}`);
+        await writeFile(file, next);
+        const module = parseModuleManifest(parseUniqueJson(next));
+        if (
+          module.id !== slug ||
+          module.company !== login ||
+          module.port_leases.length !== 1 ||
+          module.port_leases[0]?.port !== port
+        )
+          return {
+            kind: "refused",
+            detail: `${template.repository} ${template.tag} does not take the identity of an Organization the way this Lazurio gives it`,
+          };
+        return publish(
+          directory,
+          repository,
+          "main",
+          `Adopt ${template.repository} ${template.tag} for ${login}`,
+          host,
+          viewer,
+          at,
+        );
+      }),
+  };
+}
+
+/** A Module's data repository, from what its release carries for one. */
+function dataContent(
+  { repository, branch }: FoundingRepository,
+  module: FoundingRepository,
+  host: FoundingApplyHost,
+  viewer: GitHubViewer | null,
+  at: (path: string) => Promise<unknown>,
+): Part {
+  const login = repository.split("/")[0] as string;
+  const config = "repository-db.yaml";
+  return {
+    name: `Content of ${repository} on ${branch}`,
+    read: async () => {
+      const branches = await at(`repos/${repository}/branches`);
+      if (!Array.isArray(branches)) return unknown;
+      if (branches.length === 0) return missing;
+      const [found, file] = await Promise.all([
+        at(`repos/${repository}`),
+        at(`repos/${repository}/contents/${config}?ref=${branch}`),
+      ]);
+      if (found === undefined || file === undefined) return unknown;
+      return record(found).default_branch === branch &&
+        textOf(file)
+          ?.toLowerCase()
+          .includes(`${repository}.git`.toLowerCase()) === true
+        ? present
+        : other(`${repository} holds other data than ${module.repository}'s`);
+    },
+    write: () =>
+      inTemporary(async (parent) => {
+        const { template } = module;
+        if (template === null) return { kind: "unavailable" };
+        const directory = join(parent, "module");
+        const cloned = await releaseClone(directory, template, host);
+        if (!cloned.ok) return { kind: "refused", detail: cloned.detail };
+        const data = join(directory, "templates", "data-repo");
+        if (!(await Bun.file(join(data, config)).exists()))
+          return {
+            kind: "refused",
+            detail: `${template.repository} ${template.tag} carries no templates/data-repo to start its data from`,
+          };
+        await nameOrganization(data, login);
+        // A repository of its own, not a directory of the clone.
+        const own = join(parent, "data");
+        await rename(data, own);
+        return publish(
+          own,
+          repository,
+          branch,
+          `Start the data of ${module.repository} from ${template.repository} ${template.tag}`,
+          host,
+          viewer,
+          at,
+        );
+      }),
+  };
+}
+
+/** The text of a file as GitHub's contents API gives it. */
+const textOf = (file: unknown): string | null => {
+  const { content } = record(file);
+  return typeof content === "string"
+    ? Buffer.from(content, "base64").toString("utf8")
+    : null;
+};
+const contentOf = (file: unknown): unknown => {
+  try {
+    return parseUniqueJson(textOf(file) ?? "");
+  } catch {
+    return null;
+  }
+};
+
 /** Whether a root's manifest, as GitHub's contents API gives the file, names
  * the Organization and the repository by these ids. */
 function names(file: unknown, organization: number, root: number): boolean {
-  try {
-    const value = record(
-      parseUniqueJson(
-        Buffer.from(String(record(file).content), "base64").toString("utf8"),
-      ),
-    );
-    return (
-      record(record(value.organization).forge_binding).organization_id ===
-        String(organization) &&
-      record(value.root_repository).repository_id === String(root)
-    );
-  } catch {
-    return false;
-  }
+  const value = record(contentOf(file));
+  return (
+    record(record(value.organization).forge_binding).organization_id ===
+      String(organization) &&
+    record(value.root_repository).repository_id === String(root)
+  );
 }
 
 /** `lazurio.organization.json` bound to the Organization and the root by the
@@ -571,7 +885,7 @@ function rootRules(
             "GitHub has no branch rules for a private repository on this plan, so the agreement in AGENTS.md holds (decision 0232)",
         };
       const found = allowed === "available" ? await at(path) : undefined;
-      if (!Array.isArray(found)) return other(unanswered);
+      if (!Array.isArray(found)) return unknown;
       const own = found
         .map(record)
         .find((entry) => entry.name === ruleset.name);

@@ -285,14 +285,16 @@ export async function planOrganizationModule(
   const declaredTeams = (
     Array.isArray(canonical.teams) ? canonical.teams : []
   ).filter(isRecord);
-  const declaredRoot = rootSlot
-    ? declaredRootSlots(texts.modules, slug, request.data === true)
-    : null;
-  const placement: ModulePlacement =
-    declaredRoot === null ? "workspace" : "root";
+  // A workspace slot the root declares as planned is founded in place too
+  // (the Organization template plans `workspace/knowledgebase`).
+  const placement: ModulePlacement = rootSlot ? "root" : "workspace";
+  const slotPath = rootSlot ? slug : `workspace/${slug}`;
+  const declaredRoot =
+    rootSlot || plannedSlot(texts.modules, slotPath)
+      ? declaredSlots(texts.modules, slotPath, request.data === true)
+      : null;
   const workspace = join(root, "workspace");
   const parent = placement === "root" ? root : workspace;
-  const relativeRoot = placement === "root" ? slug : `workspace/${slug}`;
   const moduleRoot = join(parent, slug);
   report.module_root = moduleRoot;
   if (placement === "workspace" && !(await absent(workspace)))
@@ -308,7 +310,7 @@ export async function planOrganizationModule(
   // As a directory (`workspace/<slug>/`, `mission-control/`): roots ignore
   // `/workspace/*/` and `/mission-control/`, which Git applies only to a
   // directory, and this one does not exist yet.
-  const ignored = await host.git.ignored(root, `${relativeRoot}/`);
+  const ignored = await host.git.ignored(root, `${slotPath}/`);
   if (ignored === null)
     throw new ModuleCreateRefusal(
       "organization-workspace-unavailable",
@@ -339,9 +341,9 @@ export async function planOrganizationModule(
   // 5. The plan (the generator, F52): slug, Teams of the roster, slot, lease.
   // The declared root slots it founds are its own, not another's.
   const founded = (item: unknown) =>
-    placement === "root" &&
+    declaredRoot !== null &&
     isRecord(item) &&
-    (item.path === slug || item.path === `${slug}/db`);
+    (item.path === slotPath || item.path === `${slotPath}/db`);
   const primarySlots = (await primaryModuleSlots(root)).filter(
     (item) => !founded(item),
   );
@@ -507,18 +509,30 @@ const foundable = (status: unknown) =>
 
 type DeclaredRoot = Readonly<{ slot: Data; data: Data | null }>;
 
-/** The root's declared slot `<slug>` (and `<slug>/db` with `--data`), or the
- * refusal: `reserved_slug` where the root does not declare the slot,
+const slotAt = (modulesText: string) => {
+  const slots = (JSON.parse(modulesText) as { module_slots?: unknown })
+    .module_slots;
+  const declared = (Array.isArray(slots) ? slots : []).filter(isRecord);
+  return (path: string) => declared.find((item) => item.path === path);
+};
+
+/** Whether the root declares `path` as a place kept for a module. An active
+ * slot is a module that is there, whose slug stays taken. */
+const plannedSlot = (modulesText: string, path: string): boolean =>
+  ["planned_slot", "planned"].includes(
+    String(slotAt(modulesText)(path)?.status),
+  );
+
+/** The root's declared slot at `slug`, a root-level application's name or
+ * `workspace/<slug>` (and its `/db` with `--data`), or the refusal:
+ * `reserved_slug` where the root does not declare the slot,
  * `root-slot-data-undeclared` where it declares no data slot below it. */
-function declaredRootSlots(
+function declaredSlots(
   modulesText: string,
   slug: string,
   data: boolean,
 ): DeclaredRoot {
-  const slots = (JSON.parse(modulesText) as { module_slots?: unknown })
-    .module_slots;
-  const declared = (Array.isArray(slots) ? slots : []).filter(isRecord);
-  const at = (path: string) => declared.find((item) => item.path === path);
+  const at = slotAt(modulesText);
   const slot = at(slug);
   if (slot === undefined || !foundable(slot.status))
     throw new ModuleCreateRefusal(

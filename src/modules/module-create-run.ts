@@ -347,11 +347,11 @@ function targetOf(module: PlannedModule): Target {
     return {
       owner: module.organization.github,
       parent: module.organization.root,
-      segments: module.founding === null ? ["workspace"] : [],
+      segments: module.plan.slot.space === "root" ? [] : ["workspace"],
       organization: module.organization.github,
       description: organizationModuleDescription,
       unavailable:
-        module.founding === null
+        module.plan.slot.space === "workspace"
           ? new ModuleCreateRefusal(
               "organization-workspace-unavailable",
               "The Organization root's workspace/ is not a real directory of your own account.",

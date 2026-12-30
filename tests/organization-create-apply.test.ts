@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { runOrganizationCreateCommand } from "../src/organizations/create-cli";
 import {
   applyOrganizationFounding,
+  checkOrganizationFounding,
   type FoundingApplied,
 } from "../src/organizations/founding-apply";
 import {
@@ -18,7 +19,11 @@ import {
   remoteRepository,
   type World,
 } from "./fixtures/content-world";
-import { foundingGitHub, Killed } from "./fixtures/founding-world";
+import {
+  appTemplates,
+  foundingGitHub,
+  Killed,
+} from "./fixtures/founding-world";
 import {
   mkdirOwnedFixture as mkdir,
   writeOwnedFixture as writeFile,
@@ -32,8 +37,10 @@ import { runChild } from "./fixtures/run-child";
 
 let world: World;
 let folder = "";
+let apps: Awaited<ReturnType<typeof appTemplates>>;
 beforeAll(async () => {
   world = await createWorld();
+  apps = await appTemplates(world);
   folder = await mkdtemp(join(world.root, "folder-"));
   await mkdir(join(folder, "organizations"));
 });
@@ -45,7 +52,7 @@ let organizations = 0;
 /** A new empty Organization, its confirmed plan and how to found it. */
 async function begin(githubPlan: "free" | "team" = "free") {
   const login = `Acme-${++organizations}`;
-  const { host, state } = foundingGitHub(world, login, githubPlan);
+  const { host, state } = foundingGitHub(world, apps, login, githubPlan);
   const request: FoundingRequest = {
     login,
     name: "Acme Example",
@@ -73,8 +80,35 @@ const names = [
   "mission-control-data",
   "design-system",
 ];
-/** The Applications' content is the next part of the command. */
-const applications = "Content of the Applications";
+const show = async (login: string, name: string, ...args: string[]) =>
+  (
+    await runChild(
+      ["git", "--git-dir", join(world.remotes, login, `${name}.git`), ...args],
+      { env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin" } },
+    )
+  ).stdout.trim();
+
+/** Pushes what is in `work` as somebody else's first `main`. */
+async function pushAs(work: string, fullName: string) {
+  const bare = join(world.remotes, `${fullName}.git`);
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["add", "-A"],
+    ["commit", "-qm", "Theirs"],
+    ["push", "-q", bare, "main"],
+  ])
+    await runChild(
+      [
+        "git",
+        "-c",
+        "user.name=E",
+        "-c",
+        "user.email=e@example.invalid",
+        ...args,
+      ],
+      { cwd: work, env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin", HOME: work } },
+    );
+}
 
 /** GitHub holds exactly the founded Organization. */
 async function expectFounded(
@@ -82,7 +116,7 @@ async function expectFounded(
   answer: FoundingApplied,
   ruled = false,
 ) {
-  expect(answer.stopped?.part).toBe(applications);
+  expect(answer).toMatchObject({ status: "founded" });
   expect(state.basePermission).toBe("none");
   expect([...state.teams.keys()]).toEqual(["workspace", "steward"]);
   const all = [`${login}_GEN4`, ...names];
@@ -109,21 +143,12 @@ async function expectFounded(
       ruled && name === `${login}_GEN4` ? 1 : 0,
     );
   }
-  const show = async (...args: string[]) =>
-    (
-      await runChild(
-        [
-          "git",
-          "--git-dir",
-          join(world.remotes, login, `${login}_GEN4.git`),
-          ...args,
-        ],
-        { env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin" } },
-      )
-    ).stdout;
-  expect((await show("rev-list", "main")).trim().split("\n")).toHaveLength(1);
+  const root = `${login}_GEN4`;
+  expect(await show(login, root, "rev-list", "--count", "main")).toBe("1");
   expect(
-    JSON.parse(await show("show", "main:lazurio.organization.json")),
+    JSON.parse(
+      await show(login, root, "show", "main:lazurio.organization.json"),
+    ),
   ).toMatchObject({
     kind: "organization",
     organization: {
@@ -131,9 +156,45 @@ async function expectFounded(
     },
     root_repository: {
       binding_state: "verified",
-      repository_id: String(state.repositories.get(`${login}_GEN4`)?.id),
+      repository_id: String(state.repositories.get(root)?.id),
     },
   });
+  for (const { module, release } of apps.catalog.offers) {
+    // One commit of the Organization over the release's own history.
+    expect(await show(login, module, "rev-parse", "main^")).toBe(
+      release.commit,
+    );
+    const manifest = JSON.parse(
+      await show(login, module, "show", "main:lazurio.module.json"),
+    );
+    expect(manifest).toMatchObject({ id: module, company: login });
+    expect(manifest.port_leases[0].port).toBeLessThan(24_100);
+    const app = await show(
+      login,
+      module,
+      "show",
+      `main:${manifest.default_app}`,
+    );
+    expect(app).toContain(`"id": "${login.toLowerCase()}-${module}-`);
+    expect(app).toContain(`"company": "${login}"`);
+    // Prose that tells of the placeholder stays as the template has it.
+    expect(await show(login, module, "show", "main:AGENTS.md")).toContain(
+      "REPLACE-WITH-ORG-NAME",
+    );
+  }
+  expect(
+    await show(
+      login,
+      "mission-control-data",
+      "ls-tree",
+      "-r",
+      "--name-only",
+      "v3",
+    ),
+  ).toBe("data/plans/.gitkeep\nrepository-db.yaml");
+  expect(
+    await show(login, "mission-control-data", "show", "v3:repository-db.yaml"),
+  ).toContain(`git@github.com:${login}/mission-control-data.git`);
 }
 
 test("a confirmed plan is founded whole, and a second run writes nothing", async () => {
@@ -180,21 +241,21 @@ test("a GitHub plan with branch rules gets those of the root's main, after its c
   });
   const { writes } = founding.state;
   expect(writes.at(-1)).toBe(`POST repos/${founding.login}/${root}/rulesets`);
-  expect(writes.filter((line) => line.startsWith("push"))).toHaveLength(1);
+  expect(writes.filter((line) => line.startsWith("push"))).toHaveLength(5);
 });
 
 test("a run that dies after any write is finished by the next one", async () => {
   const whole = await begin("team");
   await whole.apply();
   const { writes } = whole.state;
-  // One death after the first write of each kind and one after the last.
+  // One death after the first write of each kind and one after the last push.
   const kind = (line: string) =>
-    line.replaceAll(whole.login, "").split(/[ /]/).slice(0, 2).join(" ");
+    line.startsWith("push") ? "push" : line.split(/[ /]/).slice(0, 2).join(" ");
   const kinds = writes.map(kind);
   const deaths = kinds.flatMap((each, at) =>
-    kinds.indexOf(each) === at || kinds.lastIndexOf(each) === at ? [at] : [],
+    kinds.indexOf(each) === at || at === kinds.lastIndexOf("push") ? [at] : [],
   );
-  expect(deaths.length).toBeGreaterThan(12);
+  expect(deaths.length).toBeGreaterThan(8);
   for (const at of deaths) {
     const founding = await begin("team");
     let count = 0;
@@ -231,7 +292,6 @@ test("a refused or unanswered write stops the run or is told by reading", async 
       write.startsWith(line) ? "refused" : undefined;
     const answer = await founding.apply();
     expect(answer.status).toBe("stopped");
-    expect(answer.stopped?.part).not.toBe(applications);
     // Nothing went on past it.
     expect(founding.state.writes.at(-1)).toStartWith(line);
     founding.state.mishap = () => undefined;
@@ -312,9 +372,30 @@ test("what no founding created is never taken over", async () => {
   const answer = await root.apply();
   expect(answer.stopped).toEqual({
     part: `Content of ${root.login}/${root.login}_GEN4`,
-    reason: expect.stringContaining("no founding wrote"),
+    reason: expect.stringContaining("does not name this Organization"),
   });
   expect(root.state.writes.some((line) => line.startsWith("push"))).toBe(false);
+
+  // Another Module under a planned name, with that description.
+  const module = await begin();
+  module.state.mishap = (line) =>
+    line.startsWith("push") ? "refused" : undefined;
+  await module.apply();
+  module.state.mishap = () => undefined;
+  const work = await mkdtemp(join(world.root, "foreign-"));
+  await writeFile(
+    join(work, "lazurio.module.json"),
+    JSON.stringify({ id: "design-system", company: module.login }),
+  );
+  await pushAs(work, `${module.login}/design-system`);
+  const stopped = await module.apply();
+  expect(stopped.stopped).toEqual({
+    part: expect.stringContaining(`Content of ${module.login}/design-system`),
+    reason: expect.stringContaining("is in its history"),
+  });
+  expect(
+    await show(module.login, "design-system", "rev-list", "--count", "main"),
+  ).toBe("1");
 });
 
 test("what appears under a planned name while the founding runs stops it", async () => {
@@ -391,6 +472,7 @@ test("a root people already write in stays theirs when the founding goes on", as
   founding.state.mishap = () => undefined;
   const answer = await founding.apply();
   expect(answer.created).toEqual([`Rules of main in ${name}`]);
+  expect(answer.status).toBe("founded");
   expect((await git("ls-remote", "origin", "main")).stdout.slice(0, 40)).toBe(
     (await git("rev-parse", "HEAD")).stdout.trim(),
   );
@@ -412,17 +494,100 @@ test("the command confirms by the digest the plan printed", async () => {
   );
   const wrong = await run("--apply", "--confirm", `sha256:${"0".repeat(64)}`);
   expect(wrong.code).toBe(2);
-  expect(wrong.text).toContain("Nothing founded, refused (plan-changed)");
+  expect(wrong.text).toContain("Nothing done, refused (plan-changed)");
   expect(state.writes).toEqual([]);
   const applied = await run(
     ...["--apply", "--confirm", digest, "--team", "Workspace"],
     ...["--ports", "24000", "--template-version", "0.9.0"],
   );
-  expect(applied.code).toBe(1);
-  expect(applied.text).toContain(`Stopped at: ${applications}`);
+  expect(applied.code).toBe(0);
+  expect(applied.text).toContain("Founded. Everything was read back");
+  expect(applied.text).toContain("docs/adoption.md of ExampleTemplates");
   expect(applied.text).toContain(`Repository ${login}/${login}_GEN4`);
   // A founding under way is the same plan.
   const again = await run("--plan");
   expect(again.text).toContain("with a founding under way");
   expect(again.text).toContain(digest);
+});
+
+test("a founded Organization is compared by the same reads, whatever its people did since", async () => {
+  const founding = await begin("team");
+  const { login, host, state } = founding;
+  await founding.apply();
+  const check = async () => {
+    const { code, text } = await runOrganizationCreateCommand(
+      [login, "--check", "--json"],
+      {} as CliContext,
+      host,
+    );
+    return { code, ...JSON.parse(text) };
+  };
+  const writes = state.writes.length;
+  expect(await check()).toMatchObject({
+    code: 0,
+    status: "same",
+    differs: [],
+    unknown: [],
+  });
+  // Descriptions, further repositories and Teams are the Organization's own.
+  for (const repository of state.repositories.values())
+    repository.description = "Ours";
+  for (const team of state.teams.values()) team.description = "Ours";
+  const add = state.repositories.get("knowledgebase");
+  if (add === undefined) throw new Error("Not founded");
+  state.repositories.set("infra", { ...add, id: 1, name: "infra" });
+  expect(await check()).toMatchObject({ code: 0, status: "same" });
+
+  add.delete_branch_on_merge = false;
+  state.teams.get("steward")?.grants.set(`${login}/design-system`, "pull");
+  state.basePermission = "read";
+  const changed = await check();
+  expect(changed).toMatchObject({ code: 1, status: "differs" });
+  expect(changed.differs).toEqual([
+    expect.stringContaining("membership alone gives access"),
+    expect.stringContaining("Team steward: maintain on"),
+    expect.stringContaining(`Settings of merges in ${login}/knowledgebase`),
+  ]);
+  expect(state.writes.length).toBe(writes);
+
+  // What GitHub does not answer is not known, never the same.
+  const { read } = host.github;
+  Object.assign(host.github, {
+    read: async (path: string) =>
+      path.endsWith("/rulesets") ? { kind: "unavailable" } : read(path),
+  });
+  expect((await check()).unknown).toEqual([
+    expect.stringContaining("Rules of main"),
+  ]);
+});
+
+test("a root its own check does not pass clean differs", async () => {
+  const { login, host, apply } = await begin();
+  await apply();
+  const work = await mkdtemp(join(world.root, "people-"));
+  const git = (...args: string[]) =>
+    runChild(
+      [
+        "git",
+        "-c",
+        "user.name=P",
+        "-c",
+        "user.email=p@example.invalid",
+        ...args,
+      ],
+      { cwd: work, env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin", HOME: work } },
+    );
+  await git(
+    "clone",
+    "-q",
+    join(world.remotes, login, `${login}_GEN4.git`),
+    ".",
+  );
+  await writeFile(join(work, "CLAUDE.md"), "Something else\n");
+  await git("commit", "-qam", "Change the guide");
+  await git("push", "-q", "origin", "main");
+  const { differs } = await checkOrganizationFounding(login, host);
+  expect(differs).toEqual([
+    expect.stringContaining("claude_guide_content CLAUDE.md"),
+  ]);
 });
