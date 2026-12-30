@@ -67,6 +67,7 @@ import {
 import { createGuideLayer } from "./guide-layer";
 import { icon, type ShellIcon, tileIcon, tilePaints } from "./icons";
 import {
+  badgedMark,
   drawIdentity,
   environmentElement,
   organizationMark,
@@ -102,11 +103,13 @@ import {
   columnHead,
   elementIdentity,
   environmentName,
+  environmentOrganization,
   environmentSettingsHref,
   hereOf,
   identityOrganization,
   identityText,
   initialsOf,
+  organizationBadge,
   type Product,
   panelTools,
   personalSpace,
@@ -1562,13 +1565,35 @@ export class LazurioProfile extends PanelElement {
     const copy = this.copy(shell);
     const environment = currentEnvironment(shell);
     const person = shell.operator.login ?? copy.account;
+    // Whose Environment it is comes first: people have several, often of the
+    // same name.
+    const organization =
+      environment === null
+        ? undefined
+        : environmentOrganization(shell, environment);
+    const where =
+      environment === null
+        ? null
+        : [organization?.name, environmentName(environment, copy)]
+            .filter((part) => part !== undefined)
+            .join(" · ");
+    const photo = () => {
+      const picture = accountPhoto(shell);
+      if (organization === undefined) return picture;
+      const mark = badgedMark(picture, organizationBadge(organization));
+      // The words beside it name the Organization.
+      mark.setAttribute("aria-hidden", "true");
+      return mark;
+    };
     const words = () => {
       const text = element("span", "profile-words");
       text.append(element("span", "profile-name", person));
-      if (environment !== null)
-        text.append(
-          element("span", "profile-where", environmentName(environment, copy)),
-        );
+      if (where !== null) {
+        const place = element("span", "profile-where", where);
+        // A narrow panel cuts it at the end.
+        place.title = where;
+        text.append(place);
+      }
       return text;
     };
     // A newer Lazurio stands on its card; where there is none, or it was put
@@ -1580,10 +1605,10 @@ export class LazurioProfile extends PanelElement {
         : copy.updateWaits.replace("{version}", version);
     this.button.setAttribute(
       "aria-label",
-      `${copy.profile}: ${person}${dot === null ? "" : `. ${dot}`}`,
+      `${copy.profile}: ${[person, where].filter((part) => part !== null).join(", ")}${dot === null ? "" : `. ${dot}`}`,
     );
     this.button.title = dot ?? "";
-    this.button.replaceChildren(accountPhoto(shell), words());
+    this.button.replaceChildren(photo(), words());
     if (dot !== null) this.button.append(element("span", "update-dot"));
     this.announce(
       carded && environment !== null ? version : null,
@@ -1643,7 +1668,7 @@ export class LazurioProfile extends PanelElement {
           ];
     const own = theirs.map((entry) => accountRow(this, entry, "user", close));
     const head = element("div", "profile-head");
-    head.append(accountPhoto(shell), words());
+    head.append(photo(), words());
     const list = element("div", "switcher-list");
     list.append(head, ...rows, element("hr"), ...own);
     // The account may answer while the menu or the list is open.
