@@ -21,13 +21,13 @@ import { runtimeOwner } from "../modules/scaffold";
 import { parseUniqueJson } from "../providers/unique-json";
 import {
   body,
-  checkRoot,
   type FoundingHost,
   type FoundingPlan,
   type FoundingRepository,
   type FoundingRequest,
   FoundingStop,
   foundingMark,
+  list,
   planFoundedOrganization,
   planOrganizationFounding,
   record,
@@ -59,7 +59,7 @@ export type FoundingApplyHost = FoundingHost &
     >;
     git: Pick<
       ContentGit,
-      "clone" | "startAt" | "commitAll" | "push" | "inspect"
+      "clone" | "startAt" | "commitAll" | "push" | "inspect" | "tree"
     >;
     /** The directory of the per-Folder content locks. */
     lockDirectory: string;
@@ -113,6 +113,9 @@ type Part = Readonly<{
   read: () => Promise<State>;
   /** Absent for what only follows from the other parts. */
   write?: () => Promise<WriteAnswer>;
+  /** Whether what an earlier run left is what this plan writes. A run may
+   * have ended before it could compare that itself. */
+  verify?: () => Promise<State>;
 }>;
 
 const neededScopes = ["admin:org", "repo", "workflow"];
@@ -185,15 +188,13 @@ export async function applyOrganizationFounding(
         continue;
       }
       if (before.kind === "present") {
+        const left = (await part.verify?.()) ?? before;
+        if (left.kind !== "present") return stop(part.name, reasonOf(left));
         kept.push(part.name);
         onPart(part.name, "kept");
         continue;
       }
-      const written = await part.write().catch((error): WriteAnswer => {
-        // Never "nothing was written": earlier parts are there.
-        if (!(error instanceof FoundingStop)) throw error;
-        return { kind: "refused", detail: error.message };
-      });
+      const written = await part.write();
       if (written.kind === "refused") return stop(part.name, written.detail);
       // An unanswered write may have happened, and GitHub may show a fresh
       // one only after a while. Only reading tells.
@@ -539,6 +540,31 @@ function rootContent(
 ): Part {
   const repository = plan.repositories[0]?.repository as string;
   const manifest = organizationDocumentFiles.canonical;
+  const template = plan.repositories[0]?.template;
+  const start: Start = {
+    repository,
+    branch: "main",
+    base: null,
+    message: `Found the Organization from ${template?.repository} ${template?.tag} (${template?.commit})`,
+    prepare: async (directory) => {
+      const { id } = record(await at(`repos/${repository}`));
+      if (typeof id !== "number") return reasonOf(unknown);
+      const files = new Map(
+        plan.files.map(({ path, content }) => [
+          path,
+          path === manifest ? withIds(content, organization, id) : content,
+        ]),
+      );
+      const found = await rootFindings(files);
+      if (found.length > 0)
+        return `the root would not pass lazurio organization check clean (${found.join(", ")})`;
+      for (const [path, content] of files) {
+        await mkdir(dirname(join(directory, path)), { recursive: true });
+        await writeFile(join(directory, path), content, { flag: "wx" });
+      }
+      return null;
+    },
+  };
   return {
     name: `Content of ${repository}`,
     read: async () => {
@@ -556,77 +582,109 @@ function rootContent(
             `${repository} holds a root that does not name this Organization and repository by GitHub's ids`,
           );
     },
-    write: async () => {
-      const { id } = record(await at(`repos/${repository}`));
-      if (typeof id !== "number") return { kind: "unavailable" };
-      const files = new Map(
-        plan.files.map(({ path, content }) => [
-          path,
-          path === manifest ? withIds(content, organization, id) : content,
-        ]),
-      );
-      await checkRoot(files);
-      const template = plan.repositories[0]?.template;
-      return inTemporary(async (directory) => {
-        for (const [path, content] of files) {
-          await mkdir(dirname(join(directory, path)), { recursive: true });
-          await writeFile(join(directory, path), content, { flag: "wx" });
-        }
-        return publish(
-          directory,
-          repository,
-          "main",
-          `Found the Organization from ${template?.repository} ${template?.tag} (${template?.commit})`,
-          host,
-          viewer,
-          at,
-        );
-      });
-    },
+    ...starting(start, host, viewer, at),
   };
 }
 
-async function inTemporary(
-  work: (directory: string) => Promise<WriteAnswer>,
-): Promise<WriteAnswer> {
-  const directory = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
-  try {
-    return await work(directory);
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-}
+/** What a repository starts with: one commit of its own. */
+type Start = Readonly<{
+  repository: string;
+  branch: string;
+  /** The commit it stands on, a template's release, or null. */
+  base: string | null;
+  message: string;
+  /** Puts everything into the empty `directory`, or says why it cannot.
+   * `aside` is a path of its own for what it needs on the way. */
+  prepare: (directory: string, aside: string) => Promise<string | null>;
+}>;
 
-/** Commits everything in `directory` as the Owner, pushes it as the first
- * `branch` of an empty repository and reads that very commit back, which
- * names every file and the whole history. Never a forced push. */
-async function publish(
-  directory: string,
-  repository: string,
-  branch: string,
-  message: string,
-  { github, git }: FoundingApplyHost,
+/** Writes `start` as the first branch of an empty repository, or compares it
+ * with the commit an earlier run started the branch with. */
+function starting(
+  start: Start,
+  host: FoundingApplyHost,
   viewer: GitHubViewer | null,
   at: (path: string) => Promise<unknown>,
-): Promise<WriteAnswer> {
-  const committed = await git.commitAll(
-    directory,
-    message,
-    viewer === null ? undefined : githubCommitIdentity(viewer),
-    branch,
-  );
-  const pushed = committed.ok
-    ? await git.push(directory, await github.remote(repository), branch)
-    : committed;
-  if (!pushed.ok) return { kind: "refused", detail: pushed.detail };
-  const [local, remote] = await Promise.all([
-    git.inspect(directory),
-    at(`repos/${repository}/git/ref/heads/${branch}`),
-  ]);
-  return local.kind === "checkout" &&
-    record(record(remote).object).sha === local.commit
-    ? { kind: "done" }
-    : { kind: "refused", detail: "GitHub does not have the commit pushed" };
+): Required<Pick<Part, "write" | "verify">> {
+  const { git, github } = host;
+  const { repository, branch } = start;
+  const refused = (detail: string): WriteAnswer => ({
+    kind: "refused",
+    detail,
+  });
+  /** The commit of `start`, in a directory that is gone afterwards. */
+  const commit = async <Answer>(
+    failed: (detail: string) => Answer,
+    use: (directory: string) => Promise<Answer>,
+  ): Promise<Answer> => {
+    const parent = await mkdtemp(join(tmpdir(), "lazurio-founding-"));
+    try {
+      const directory = join(parent, "content");
+      await mkdir(directory);
+      const refusal = await start.prepare(directory, join(parent, "aside"));
+      if (refusal !== null) return failed(refusal);
+      const committed = await git.commitAll(
+        directory,
+        start.message,
+        viewer === null ? undefined : githubCommitIdentity(viewer),
+        branch,
+      );
+      return committed.ok ? await use(directory) : failed(committed.detail);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
+  };
+  return {
+    // Never a forced push. That very commit is read back, which names every
+    // file and the whole history.
+    write: () =>
+      commit(refused, async (directory) => {
+        const remote = await github.remote(repository);
+        const pushed = await git.push(directory, remote, branch);
+        if (!pushed.ok) return refused(pushed.detail);
+        const local = await git.inspect(directory);
+        const head = record(
+          await at(`repos/${repository}/git/ref/heads/${branch}`),
+        );
+        return local.kind === "checkout" &&
+          record(head.object).sha === local.commit
+          ? { kind: "done" }
+          : refused("GitHub does not show the commit that was pushed");
+      }),
+    // Whatever people have written over it since.
+    verify: () =>
+      commit(other, async (directory) => {
+        const wanted = await git.tree(directory);
+        const started = await startedWith(start, at);
+        if (wanted === null || started === undefined) return unknown;
+        return started.includes(wanted)
+          ? present
+          : other(`${repository} does not start with the content of this plan`);
+      }),
+  };
+}
+
+/** The trees of the commits that stand right on the base of `start`: the one
+ * a founding made, and any a person branched there. */
+async function startedWith(
+  { repository, branch, base }: Start,
+  at: (path: string) => Promise<unknown>,
+): Promise<unknown[] | undefined> {
+  const trees: unknown[] = [];
+  for (let page = 1; page <= 50; page += 1) {
+    const commits = await at(
+      `repos/${repository}/commits?sha=${branch}&per_page=30&page=${page}`,
+    );
+    if (!Array.isArray(commits)) return undefined;
+    for (const commit of commits.map(record)) {
+      if (commit.sha === base) return trees;
+      const parents = list(commit.parents).map((parent) => record(parent).sha);
+      if (base === null ? parents.length === 0 : parents.includes(base))
+        trees.push(record(record(commit.commit).tree).sha);
+    }
+    if (commits.length === 0) return base === null ? trees : undefined;
+  }
+  return undefined;
 }
 
 /** A clone of a template at the exact commit of its release, on `main` and
@@ -635,15 +693,15 @@ async function releaseClone(
   directory: string,
   template: NonNullable<FoundingRepository["template"]>,
   { github, git }: FoundingApplyHost,
-): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>> {
+): Promise<string | null> {
   const cloned = await git.clone({
     ...(await github.remote(template.repository)),
     directory,
     branch: "main",
   });
-  return cloned === "cloned"
-    ? git.startAt(directory, template.commit)
-    : { ok: false, detail: `${template.repository} could not be cloned` };
+  if (cloned !== "cloned") return `${template.repository} could not be cloned`;
+  const started = await git.startAt(directory, template.commit);
+  return started.ok ? null : started.detail;
 }
 
 /** What an app template names in place of the Organization that takes it. */
@@ -718,38 +776,34 @@ function moduleContent(
         `no ${releases === undefined ? template.tag : "release"} of ${template.repository} is in its history, so later releases would not merge`,
       );
     },
-    write: () =>
-      inTemporary(async (parent) => {
-        const directory = join(parent, "module");
-        const cloned = await releaseClone(directory, template, host);
-        if (!cloned.ok) return { kind: "refused", detail: cloned.detail };
-        await nameOrganization(directory, login);
-        // The port of the plan in place of the template's own.
-        const file = join(directory, manifest);
-        const text = await readFile(file, "utf8");
-        const next = text.replace(/("port"\s*:\s*)\d+/, `$1${port}`);
-        await writeFile(file, next);
-        const module = parseModuleManifest(parseUniqueJson(next));
-        if (
-          module.id !== slug ||
-          module.company !== login ||
-          module.port_leases.length !== 1 ||
-          module.port_leases[0]?.port !== port
-        )
-          return {
-            kind: "refused",
-            detail: `${template.repository} ${template.tag} does not take the identity of an Organization the way this Lazurio gives it`,
-          };
-        return publish(
-          directory,
-          repository,
-          "main",
-          `Adopt ${template.repository} ${template.tag} for ${login}`,
-          host,
-          viewer,
-          at,
-        );
-      }),
+    ...starting(
+      {
+        repository,
+        branch: "main",
+        base: template.commit,
+        message: `Adopt ${template.repository} ${template.tag} for ${login}`,
+        prepare: async (directory) => {
+          const refusal = await releaseClone(directory, template, host);
+          if (refusal !== null) return refusal;
+          await nameOrganization(directory, login);
+          // The port of the plan in place of the template's own.
+          const file = join(directory, manifest);
+          const text = await readFile(file, "utf8");
+          const next = text.replace(/("port"\s*:\s*)\d+/, `$1${port}`);
+          await writeFile(file, next);
+          const module = parseModuleManifest(parseUniqueJson(next));
+          return module.id === slug &&
+            module.company === login &&
+            module.port_leases.length === 1 &&
+            module.port_leases[0]?.port === port
+            ? null
+            : `${template.repository} ${template.tag} does not take the identity of an Organization the way this Lazurio gives it`;
+        },
+      },
+      host,
+      viewer,
+      at,
+    ),
   };
 }
 
@@ -762,6 +816,7 @@ function dataContent(
   at: (path: string) => Promise<unknown>,
 ): Part {
   const login = repository.split("/")[0] as string;
+  const { template } = module;
   const config = "repository-db.yaml";
   return {
     name: `Content of ${repository} on ${branch}`,
@@ -781,33 +836,29 @@ function dataContent(
         ? present
         : other(`${repository} holds other data than ${module.repository}'s`);
     },
-    write: () =>
-      inTemporary(async (parent) => {
-        const { template } = module;
-        if (template === null) return { kind: "unavailable" };
-        const directory = join(parent, "module");
-        const cloned = await releaseClone(directory, template, host);
-        if (!cloned.ok) return { kind: "refused", detail: cloned.detail };
-        const data = join(directory, "templates", "data-repo");
-        if (!(await Bun.file(join(data, config)).exists()))
-          return {
-            kind: "refused",
-            detail: `${template.repository} ${template.tag} carries no templates/data-repo to start its data from`,
-          };
-        await nameOrganization(data, login);
-        // A repository of its own, not a directory of the clone.
-        const own = join(parent, "data");
-        await rename(data, own);
-        return publish(
-          own,
-          repository,
-          branch,
-          `Start the data of ${module.repository} from ${template.repository} ${template.tag}`,
-          host,
-          viewer,
-          at,
-        );
-      }),
+    ...starting(
+      {
+        repository,
+        branch,
+        base: null,
+        message: `Start the data of ${module.repository} from ${template?.repository} ${template?.tag}`,
+        prepare: async (directory, aside) => {
+          if (template === null) return `${module.repository} has no template`;
+          const refusal = await releaseClone(aside, template, host);
+          if (refusal !== null) return refusal;
+          const data = join(aside, "templates", "data-repo");
+          if (!(await Bun.file(join(data, config)).exists()))
+            return `${template.repository} ${template.tag} carries no templates/data-repo to start its data from`;
+          // A repository of its own, not a directory of the clone.
+          await rename(data, directory);
+          await nameOrganization(directory, login);
+          return null;
+        },
+      },
+      host,
+      viewer,
+      at,
+    ),
   };
 }
 

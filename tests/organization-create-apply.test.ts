@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from "bun:test";
+import { afterAll, beforeAll, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdtemp, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { runOrganizationCreateCommand } from "../src/organizations/create-cli";
@@ -34,6 +34,9 @@ import { runChild } from "./fixtures/run-child";
 // confirmed plan against a GitHub that keeps what is written to it, with real
 // git and bare repositories, and what becomes of a run that ends on the way.
 // Fictional Organizations and people only.
+
+// A founding here runs some hundred git processes.
+setDefaultTimeout(60_000);
 
 let world: World;
 let folder = "";
@@ -284,7 +287,7 @@ test("a run that dies after any write is finished by the next one", async () => 
     // Nothing was written twice but what the death left undone.
     expect(founding.state.writes.length).toBeLessThanOrEqual(writes.length);
   }
-}, 60_000);
+});
 
 test("a refused or unanswered write stops the run or is told by reading", async () => {
   for (const line of [
@@ -310,7 +313,7 @@ test("a refused or unanswered write stops the run or is told by reading", async 
   lost.state.mishap = (write) =>
     write.startsWith("push") ? undefined : "answer-lost";
   await expectFounded(lost, await lost.apply(), true);
-}, 60_000);
+});
 
 test("nothing is written without the confirmed plan, the Owner's role and the sign-in's scopes", async () => {
   const founding = await begin();
@@ -445,6 +448,61 @@ test("what appears under a planned name while the founding runs stops it", async
     expect(status).toBe("stopped");
     expect(stopped?.part).toStartWith(what);
     expect(stopped?.reason).toContain("no founding created");
+  }
+});
+
+test("content an earlier run could not compare is compared before it counts", async () => {
+  // What is pushed lacks a file, and the run learns it or dies before it can.
+  for (const [end, name, lost] of [
+    ["told", "_GEN4", "AGENTS.md"],
+    ["killed", "_GEN4", "AGENTS.md"],
+    ["killed", "/knowledgebase", "AGENTS.md"],
+    ["killed", "/mission-control-data", "data/plans/.gitkeep"],
+  ] as const) {
+    const founding = await begin("team");
+    const { git } = founding.host;
+    const push: typeof git.push = async (directory, remote, branch) => {
+      if (!remote.url.endsWith(`${name}.git`))
+        return git.push(directory, remote, branch);
+      const run = (...args: string[]) =>
+        runChild(
+          [
+            "git",
+            "-c",
+            "user.name=P",
+            "-c",
+            "user.email=p@example.invalid",
+            ...args,
+          ],
+          {
+            cwd: directory,
+            env: { PATH: Bun.env.PATH ?? "/usr/bin:/bin", HOME: directory },
+          },
+        );
+      const whole = (await run("rev-parse", "HEAD")).stdout.trim();
+      await run("rm", "-q", lost);
+      await run("commit", "-q", "--amend", "-m", "Incomplete");
+      const answer = await git.push(directory, remote, branch);
+      await run("reset", "-q", "--hard", whole);
+      if (end === "killed") throw new Killed("before the comparison");
+      return answer;
+    };
+    Object.assign(founding.host, { git: { ...git, push } });
+    if (end === "killed")
+      await expect(founding.apply()).rejects.toBeInstanceOf(Killed);
+    else
+      expect((await founding.apply()).stopped?.reason).toContain(
+        "does not show the commit that was pushed",
+      );
+    Object.assign(founding.host, { git });
+    const writes = founding.state.writes.length;
+    // However often it runs, it does not go on over that content.
+    for (const _ of [1, 2])
+      expect((await founding.apply()).stopped).toEqual({
+        part: expect.stringMatching(new RegExp(`^Content of .*${name}\\b`)),
+        reason: expect.stringContaining("does not start with the content"),
+      });
+    expect(founding.state.writes.length).toBe(writes);
   }
 });
 

@@ -627,7 +627,7 @@ async function publishedRelease(
 }
 
 /** Git's id of a file's content. */
-export const gitBlobId = (content: string | Uint8Array): string => {
+const gitBlobId = (content: string | Uint8Array): string => {
   const bytes = Buffer.from(content);
   return createHash("sha1")
     .update(`blob ${bytes.length}\0`)
@@ -1041,7 +1041,7 @@ async function foundRepositories(
 /** Refuses a root `lazurio organization check` does not pass clean. Stricter
  * than for a root people already work in: a new one must run and leaves no
  * finding, not even a warning. */
-export async function checkRoot(files: ReadonlyMap<string, string>) {
+async function checkRoot(files: ReadonlyMap<string, string>) {
   const found = await rootFindings(files);
   if (found.length > 0)
     throw unsupported(

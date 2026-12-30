@@ -83,7 +83,9 @@ release.
 record of it anywhere but on GitHub. The command knows its own Teams and
 repositories by the description it gave them, the root also by its manifest,
 which names the repository by the id GitHub gave it, and an Application by its
-identity and the release in its history. Whatever else
+identity and the release in its history. The commit an earlier run started a
+repository with must hold exactly the files of the confirmed plan, whatever
+people have written over it since. Whatever else
 it finds under a planned name stops it. It deletes nothing and overwrites
 nothing.
 

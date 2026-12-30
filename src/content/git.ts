@@ -84,6 +84,8 @@ export type ContentGit = Readonly<{
     directory: string,
     commit: string,
   ): Promise<Readonly<{ ok: true }> | Readonly<{ ok: false; detail: string }>>;
+  /** Git's id of everything the commit checked out in `directory` holds. */
+  tree(directory: string): Promise<string | null>;
   /** Points the `origin` of the repository `directory` at `url` and pushes
    * its `main` there, with gh as the credential helper of an HTTPS remote as
    * the clone has it. */
@@ -1016,6 +1018,8 @@ export function processContentGit(environment: GitEnvironment): ContentGit {
         ? write(directory, ["remote", "remove", "origin"])
         : moved;
     },
+    tree: (directory) =>
+      read(directory, ["rev-parse", "--verify", "HEAD^{tree}"]),
     async push(directory, remote, branch = "main") {
       const added = await write(directory, [
         "remote",
