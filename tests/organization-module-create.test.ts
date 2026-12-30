@@ -495,10 +495,15 @@ describe("refusals, before anything is written", () => {
       { kind: "member", state: "pending", role: "admin" },
       { kind: "none" },
     ] as const) {
-      const { setup } = await refusal(
+      const { report, setup } = await refusal(
         { membership },
         "organization-owner-required",
       );
+      // A person without the role gets a way on that can be taken: whom to
+      // ask, never an appointment nobody can verify (#1863).
+      const next = report.next_steps.join("\n");
+      expect(next).toContain("lazurio organization role Acme lists them");
+      expect(next).not.toContain("appointment");
       expect(setup.calls.map((call) => call.kind)).toEqual([
         "viewer",
         "membership",

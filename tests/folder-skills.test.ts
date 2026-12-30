@@ -414,7 +414,8 @@ test("the skill new-module explains a module in the shared words on every preset
             "decisions 0186, 0232",
             "`admin-request`",
             "Vlastnictví nedokládá jmenování Adminem",
-            "Pokud jmenování nelze ověřit nebo některá podmínka chybí, modul nezakládej",
+            "Zakládá ho aktivní Vlastník Organizace na GitHubu, jmenování Adminem se neověřuje",
+            "Není-li uživatel Vlastníkem nebo jsi v Týmovém Prostředí, modul nezakládej",
             "obvykle do hodiny po merge slotu",
             "agent ho nepřečte; jméno z manifestu Organizace vidět může",
           ]
@@ -424,7 +425,8 @@ test("the skill new-module explains a module in the shared words on every preset
             "decisions 0186, 0232",
             "`admin-request`",
             "Ownership does not prove an Admin appointment",
-            "If the appointment cannot be verified or any condition is unmet, do not create the module",
+            "An active GitHub Organization Owner founds it, and no Admin appointment is checked",
+            "If the user is no Owner or this is a Team Environment, do not create the module",
             "within an hour of the slot's merge",
             "the agent cannot read it; its name may still show in the Organization's manifest",
           ])
@@ -442,6 +444,56 @@ test("the skill new-module explains a module in the shared words on every preset
       );
       // The check-access button comes with the Launchpad's own change.
       expect(text).not.toContain(cs ? "Zkontrolovat přístupy" : "Check access");
+    }
+});
+
+// #1863: every administrative act waited for an appointment that no deployed
+// authority answers, so nobody could found a module or change a Module role.
+// GitHub decides those two (F52, 0186); the other acts keep their check.
+test("an Organization Owner founds a module and changes a Module role without an Admin appointment, and nothing else", () => {
+  for (const journey of journeys)
+    for (const locale of ["cs", "en"] as const) {
+      const cs = locale === "cs";
+      const outputs = rendered(journey, locale);
+      const manual = outputs["manual/admin.md"];
+      const request = outputs[".agents/skills/admin-request/SKILL.md"];
+      if (manual === undefined || request === undefined) continue;
+      for (const phrase of cs
+        ? [
+            "Smí je aktivní Vlastník Organizace na GitHubu a jmenování Adminem se u nich neověřuje",
+            "Vlastník se tím nestává Adminem a žádný jiný úkon z toho neplyne",
+            "**O čem rozhoduje jmenování Adminem: všechny ostatní správní úkony**",
+            "**Autorita `admin`: zatím blokovaná cesta.**",
+            "Při neověřeném jmenování žádný z ostatních správních úkonů neprováděj",
+          ]
+        : [
+            "An active GitHub Organization Owner may do both, and no Admin appointment is checked for them",
+            "This does not make the Owner an Admin, and no other act follows from it",
+            "**What the Admin appointment decides: every other administrative act**",
+            "**Authority `admin`: currently blocked.**",
+            "Perform none of the other Admin actions without a verified appointment",
+          ])
+        expect([journey, phrase, manual.includes(phrase)]).toEqual([
+          journey,
+          phrase,
+          true,
+        ]);
+      for (const phrase of cs
+        ? [
+            "Pro každý jiný správní úkon platí: jen s ověřeným jmenováním",
+            "příjemce je ověřený polem `owners`",
+            "Nepřiřazuj ji automaticky Vlastníkům",
+          ]
+        : [
+            "For every other administrative act: only a verified Admin appointment",
+            "the recipient is verified by the field `owners`",
+            "Never default to GitHub Owners",
+          ])
+        expect([journey, phrase, request.includes(phrase)]).toEqual([
+          journey,
+          phrase,
+          true,
+        ]);
     }
 });
 
