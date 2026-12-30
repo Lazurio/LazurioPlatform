@@ -367,15 +367,23 @@ async function clearPending(
     await removeCopy(aside);
 }
 
+const unitToRun = ({ name, schedule }: Pick<Service, "name" | "schedule">) =>
+  schedule === undefined ? serviceUnit(name) : timerUnit(name);
+
+/** Whether it runs now and will after the Environment starts again. */
+async function isRunning(host: ServiceHost, service: Service) {
+  for (const verb of ["is-active", "is-enabled"])
+    if (!(await manager(host, verb, "--quiet", unitToRun(service))).ok)
+      return false;
+  return true;
+}
+
 /** Runs the installed service from now on: its timer, or itself. */
 async function start(
   host: ServiceHost,
   service: Pick<Service, "name" | "schedule">,
 ): Promise<string | null> {
-  const unit =
-    service.schedule === undefined
-      ? serviceUnit(service.name)
-      : timerUnit(service.name);
+  const unit = unitToRun(service);
   for (const args of [
     ["enable", "--quiet", unit],
     ["restart", unit],
@@ -544,7 +552,8 @@ async function apply(
     pending === null &&
     wanted === "same" &&
     known === text &&
-    timerBefore === timerText
+    timerBefore === timerText &&
+    (await isRunning(host, service))
   )
     return { kind: "applied", copy, kept: true, changed: false };
 

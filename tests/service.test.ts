@@ -41,6 +41,7 @@ async function services() {
   const data = join(w.home, ".local", "state", "lazurio", "services");
   const calls: string[] = [];
   const active = new Set<string>();
+  const enabled = new Set<string>();
   let refuses: string | undefined;
   const run: ToolRunner = async (command, timeoutMs, env, options) => {
     const [program, ...rest] = command;
@@ -57,10 +58,16 @@ async function services() {
     }
     if (verb === "is-active")
       return { ...done, exitCode: active.has(unit) ? 0 : 3 };
+    if (verb === "is-enabled")
+      return { ...done, exitCode: enabled.has(unit) ? 0 : 1 };
     calls.push([verb, unit].filter((one) => one !== "").join(" "));
     if (verb === refuses) return { ...done, exitCode: 1, stderr: "refused" };
     if (verb === "restart") active.add(unit);
-    if (verb === "disable") active.delete(unit);
+    if (verb === "enable") enabled.add(unit);
+    if (verb === "disable") {
+      active.delete(unit);
+      enabled.delete(unit);
+    }
     return done;
   };
   const command = async (...args: string[]) => {
@@ -112,6 +119,7 @@ async function services() {
     source,
     calls,
     active,
+    enabled,
     copy: join(w.folder, "services", "disk-report"),
     command,
     publish,
@@ -400,6 +408,32 @@ test("whatever systemd refused is asked again, though the files are written and 
       "restart lazurio-service-disk-report.timer",
     ]);
     expect((await s.command("list")).services[0].unfinished).toBe(false);
+  }
+});
+
+test("install starts a timer or a program that was stopped or disabled, though no file changed", async () => {
+  const { schedule: _, ...always } = declaration;
+  for (const [declared, unit] of [
+    [declaration, "lazurio-service-disk-report.timer"],
+    [always, "lazurio-service-disk-report.service"],
+  ] as const) {
+    const s = await services();
+    await s.publish(declared);
+    await s.install();
+    for (const state of [s.active, s.enabled]) {
+      state.delete(unit);
+      s.calls.length = 0;
+      expect((await s.install()).state).toBe("current");
+      expect(s.calls).toEqual([
+        "daemon-reload",
+        `enable ${unit}`,
+        `restart ${unit}`,
+      ]);
+      expect([...s.active, ...s.enabled]).toEqual([unit, unit]);
+    }
+    s.calls.length = 0;
+    await s.install();
+    expect(s.calls).toEqual([]);
   }
 });
 

@@ -42,13 +42,14 @@ export const serviceHelp = `service install <folder in a repository> [--folder <
   It installs what is published on the repository's default branch, never
   local changes, into services/<name> of the Folder, read-only. The program
   starts in that folder and keeps its data in $LAZURIO_SERVICE_DATA. Run it
-  again to install a newer version; nothing updates on its own.
+  again to install a newer version or to start one that was stopped; nothing
+  updates on its own.
 service list [--folder <absolute Folder>] [--json]
   What is installed, where it came from, whether it runs, how its last run
   ended and whether its copy still matches the repository. Read only.
 service restore [--folder <absolute Folder>] [--json]
-  Brings back installed copies that are gone, at the version they had, and
-  finishes an installation that stopped half way.
+  Brings back installed copies that are gone, at the version they had, starts
+  them and finishes an installation that stopped half way.
 service remove <name> [--folder <absolute Folder>] [--json]
   Stops it and removes it. Its data stay, and so does a copy changed by hand.
   Exit status: 0 done, 2 refused or usage, 1 failure.`;
