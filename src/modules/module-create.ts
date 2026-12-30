@@ -810,12 +810,14 @@ const realpathOrNull = (path: string) => realpath(path).catch(() => null);
  * `design-system`), the gateway's globs, and of the held Personalspace. A
  * declaration that cannot be read holds no port this plan could see;
  * `unread` hears of each one that is there, for a caller that must not take
- * its ports for free.
+ * its ports for free. `except` leaves out one directory of
+ * `organizations/`.
  */
 export async function folderLeasePorts(
   folder: string,
   space: string | null,
   unread: (path: string) => void = () => {},
+  except?: string,
 ): Promise<number[]> {
   const manifests: string[] = [];
   const failed = (path: string, error: unknown) => {
@@ -834,7 +836,9 @@ export async function folderLeasePorts(
         return entry.isDirectory();
       })
       .map((entry) => join(directory, entry.name));
-  for (const root of await visible(join(folder, "organizations"))) {
+  const organizations = join(folder, "organizations");
+  for (const root of await visible(organizations)) {
+    if (except !== undefined && root === join(organizations, except)) continue;
     for (const module of await visible(join(root, "workspace")))
       manifests.push(join(module, "lazurio.module.json"));
     manifests.push(

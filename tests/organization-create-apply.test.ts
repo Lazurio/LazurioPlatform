@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtemp, readdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runOrganizationCreateCommand } from "../src/organizations/create-cli";
 import {
@@ -139,7 +138,18 @@ async function expectFounded(
 
 test("a confirmed plan is founded whole, and a second run writes nothing", async () => {
   const founding = await begin();
-  const answer = await founding.apply();
+  const { TMPDIR } = process.env;
+  const own = await mkdtemp(join(world.root, "tmp-"));
+  let answer: FoundingApplied;
+  try {
+    process.env.TMPDIR = own;
+    answer = await founding.apply();
+    // The root was prepared there and is gone.
+    expect(await readdir(own)).toEqual([]);
+  } finally {
+    if (TMPDIR === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = TMPDIR;
+  }
   await expectFounded(founding, answer);
   expect(answer.kept).toEqual([]);
   // The creator GitHub puts into a Team is out of it again.
@@ -411,11 +421,6 @@ test("the command confirms by the digest the plan printed", async () => {
   expect(applied.code).toBe(1);
   expect(applied.text).toContain(`Stopped at: ${applications}`);
   expect(applied.text).toContain(`Repository ${login}/${login}_GEN4`);
-  expect(
-    (await readdir(tmpdir())).filter((name) =>
-      name.startsWith("lazurio-founding-"),
-    ),
-  ).toEqual([]);
   // A founding under way is the same plan.
   const again = await run("--plan");
   expect(again.text).toContain("with a founding under way");

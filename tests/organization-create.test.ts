@@ -515,7 +515,10 @@ test("the ports are the first range no Organization of the Folder uses", async (
     return directory;
   };
   const { module_port_pool: _, ...manifest } = JSON.parse(
-    file(await plan(), "lazurio.organization.json"),
+    file(await plan(), "lazurio.organization.json").replaceAll(
+      "Acme-Example",
+      "Other-Example",
+    ),
   );
   const first = await organization("First_GEN4", {
     ...manifest,
@@ -562,6 +565,31 @@ test("the ports are the first range no Organization of the Folder uses", async (
     module_port_pool: { start: 24_300, end: 24_399 },
   });
   expect((await plan({}, folder)).plan.ports.start).toBe(24_400);
+});
+
+test("the founded Organization's own root here does not take its ports", async () => {
+  const folder = await emptyFolder();
+  const first = await plan({}, folder);
+  const directory = join(folder, "organizations", "Acme-Example_GEN4");
+  await mkdir(join(directory, "mission-control"), { recursive: true });
+  await writeFile(
+    join(directory, "lazurio.organization.json"),
+    file(first, "lazurio.organization.json"),
+  );
+  const { port } = first.plan.repositories.find(
+    (entry) => entry.path === "mission-control",
+  ) ?? { port: null };
+  await writeFile(
+    join(directory, "mission-control", "lazurio.module.json"),
+    JSON.stringify(moduleManifest(port as number)),
+  );
+  expect((await plan({}, folder)).digest).toBe(first.digest);
+  expect(
+    await stop(
+      { request: { login: "Other-Example", firstPort: 24_000 } },
+      folder,
+    ),
+  ).toBe("refused ports-taken");
 });
 
 test("ports that cannot be read are unknown, also for a chosen range", async () => {
@@ -639,10 +667,21 @@ const run = async (args: string[], scenario: Scenario = {}) =>
     host(scenario) as FoundingApplyHost,
   );
 
+test("the root is checked in a directory that is gone afterwards", async () => {
+  const folder = await emptyFolder();
+  const { TMPDIR } = process.env;
+  const own = await temporary();
+  try {
+    process.env.TMPDIR = own;
+    await plan({}, folder);
+    expect(await readdir(own)).toEqual([]);
+  } finally {
+    if (TMPDIR === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = TMPDIR;
+  }
+});
+
 test("the command prints the plan or why there is none, and writes nothing", async () => {
-  const before = (await readdir(tmpdir())).filter((name) =>
-    name.startsWith("lazurio-founding-"),
-  );
   const args = ["Acme-Example", "--plan", "--name", "Acme Example"];
   const planned = await run(args, { answers: empty() });
   expect(planned.code).toBe(0);
@@ -659,11 +698,6 @@ test("the command prints the plan or why there is none, and writes nothing", asy
     (await run([...args, "--json"], { answers: empty() })).text,
   );
   expect(planned.text).toContain(json.digest);
-  expect(
-    (await readdir(tmpdir())).filter((name) =>
-      name.startsWith("lazurio-founding-"),
-    ),
-  ).toEqual(before);
 
   const unread = await run([...args, "--json"], { viewer: "unavailable" });
   expect(unread.code).toBe(1);

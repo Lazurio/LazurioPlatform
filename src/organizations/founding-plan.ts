@@ -229,7 +229,7 @@ export async function planOrganizationFounding(
   const [files, catalog, taken] = await Promise.all([
     releaseFiles(host.github, template.commit),
     host.offers(),
-    takenPorts(request.folder),
+    takenPorts(request.folder, login),
   ]);
   if (catalog.source !== "registry")
     throw unknown(
@@ -559,8 +559,9 @@ type Taken = Readonly<{
 
 /** The ranges the Organizations of this Folder declare and the ports their
  * Modules lease. A Folder, an Organization or a Module that cannot be read
- * stops the plan: its ports are not known to be free. */
-async function takenPorts(folder: string): Promise<Taken> {
+ * stops the plan: its ports are not known to be free. The Organization being
+ * founded, once a person has its root here, does not stand in its own way. */
+async function takenPorts(folder: string, login: string): Promise<Taken> {
   const parent = join(folder, "organizations");
   const directories = await readdir(parent, { withFileTypes: true }).catch(
     () => {
@@ -571,6 +572,7 @@ async function takenPorts(folder: string): Promise<Taken> {
     },
   );
   const pools: { directory: string; pool: PortPool }[] = [];
+  let own: string | undefined;
   for (const { name: directory } of directories.filter(
     (entry) => entry.isDirectory() && !entry.name.startsWith("."),
   )) {
@@ -587,7 +589,12 @@ async function takenPorts(folder: string): Promise<Taken> {
     // Each document by its own reader, which also judges the range.
     if (canonical.kind === "present")
       try {
-        parseCanonicalOrganization(canonical.value);
+        const { organization } = parseCanonicalOrganization(canonical.value);
+        const { locator } = record(record(organization).forge_binding);
+        if (String(locator).toLowerCase() === login.toLowerCase()) {
+          own = directory;
+          continue;
+        }
       } catch {
         throw unread();
       }
@@ -606,12 +613,17 @@ async function takenPorts(folder: string): Promise<Taken> {
           pool: document.value.module_port_pool as PortPool,
         });
   }
-  const leases = await folderLeasePorts(folder, null, (path) => {
-    throw unknown(
-      "ports-unknown",
-      `The ports ${path} leases cannot be read, so it is not known which ranges are free.`,
-    );
-  });
+  const leases = await folderLeasePorts(
+    folder,
+    null,
+    (path) => {
+      throw unknown(
+        "ports-unknown",
+        `The ports ${path} leases cannot be read, so it is not known which ranges are free.`,
+      );
+    },
+    own,
+  );
   return { pools, leases };
 }
 
