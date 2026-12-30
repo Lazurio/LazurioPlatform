@@ -512,8 +512,7 @@ export function createLoginSessions(environment: LoginEnvironment) {
   const cleanups = new Set<Promise<void>>();
   let closed = false;
 
-  // The AI CLIs also get the account's name: Claude Code finds its sign-in
-  // in the macOS keychain by it (without it, it answers signed out).
+  // Give AI CLIs the same OS account name as the sign-in probe.
   const processEnv = (tool?: string): Record<string, string> => {
     const env: Record<string, string> = { NO_COLOR: "1" };
     if (environment.path) env.PATH = environment.path;

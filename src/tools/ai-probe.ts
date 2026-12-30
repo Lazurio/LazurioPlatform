@@ -130,8 +130,7 @@ function answerOf(line: string): unknown {
 }
 
 /** The tool's environment: PATH, home and XDG as Settings → Nástroje give
- * them, and the account's name, by which Claude Code finds its sign-in in
- * the macOS keychain (without it, it answers signed out). */
+ * them, with USER and LOGNAME from the OS account as in the login session. */
 function toolEnv(environment: ToolsEnvironment): Record<string, string> {
   const env: Record<string, string> = { HOME: environment.home ?? "" };
   try {

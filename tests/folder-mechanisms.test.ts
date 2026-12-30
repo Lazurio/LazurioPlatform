@@ -106,6 +106,36 @@ test("each Environment renders its applicable chapters and skill in both languag
   }
 });
 
+test("file an Admin request even when the appointment is unverified (0163)", () => {
+  for (const locale of ["cs", "en"] as const) {
+    const outputs = rendered(environments[2], locale);
+    const skill = outputs[".agents/skills/admin-request/SKILL.md"] ?? "";
+    const cs = locale === "cs";
+    expect(skill).toContain("gh issue create");
+    expect(skill).toContain("adminStatus: unverified");
+    expect(skill).toMatch(
+      cs ? /bez dalšího ptaní.*neověřeném/ : /without asking again.*unverified/,
+    );
+    expect(skill).toMatch(
+      cs
+        ? /nikoho nepřiřazuj.*AGENTS\.md.*zmínku vynech/
+        : /leave .*unassigned.*AGENTS\.md.*omit the mention/,
+    );
+    expect(skill).toMatch(
+      cs
+        ? /uživateli.*jmenování.*ověř.*odkaz.*Adminovi/
+        : /user.*appointment.*unverified.*link.*Admin/,
+    );
+    expect(skill).not.toMatch(/Před odesláním zastav|stop before sending/);
+    expect(skill).toMatch(
+      cs ? /Jen s ověřeným jmenováním/ : /Only a verified Admin appointment/,
+    );
+    expect(outputs[".agents/skills/new-module/SKILL.md"]).not.toMatch(
+      /bez adresáta|unaddressed/,
+    );
+  }
+});
+
 test("the chapters quote the Launchpad's labels from its own catalog and leak no placeholder", () => {
   const environment = environments[2];
   for (const locale of ["cs", "en"] as const) {

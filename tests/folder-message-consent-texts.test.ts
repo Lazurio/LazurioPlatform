@@ -628,12 +628,12 @@ test("each rule that asks for an approval says on its own that a consent given i
     cs: [
       /nestačí/,
       /(?:zadání|naplánované) (?:naplánované )?úlo(?:hy|ze)/,
-      /ukaž ve vlákně adresáta a přesné znění.*napiš, že čekáš na schválení/,
+      /ukaž ve vlákně kanál, adresáta, předmět a přesné znění.*napiš, že čekáš na schválení/,
     ],
     en: [
       /(?:isn't enough|counts as a mandate)/,
       /in a (?:scheduled )?task|a scheduled task says/,
-      /show the recipient and exact (?:text|wording) in the thread(?:,| and) say you're waiting for approval/,
+      /show channel, recipient, subject and exact (?:text|wording) in chat\. Say you await approval/,
     ],
   };
   for (const rule of [

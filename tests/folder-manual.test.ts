@@ -951,6 +951,33 @@ test("a Remote Environment's troubleshooting manual replaces an outdated Codex a
     }
 });
 
+test("desktop programs route to the manual and user-enabled control only on a person's Work Environment", () => {
+  for (const source of compositions()) {
+    const files = renderOutputs(source);
+    const cs = source.profile.locale === "cs";
+    const line =
+      files["AGENTS.md"]
+        .split("\n")
+        .find((s) =>
+          s.includes(
+            cs ? "programu na počítači" : "program on the user’s computer",
+          ),
+        ) ?? "";
+    const work =
+      source.preset === "hosted-organization-personal" &&
+      githubIdentity(source.preset, source.machine) !== "none";
+    expect(line.includes("Lazurio App")).toBe(work);
+    if (work) expect(line).toMatch(cs ? /uživatel zap/ : /user turns on/);
+    if (work || source.preset === "hosted-personal") {
+      const section = cs ? "Počítače lidí" : "People's computers";
+      expect(line).toContain(section);
+      expect(files["manual/this-machine.md"]).toContain(`## ${section}`);
+      expect(line).toMatch(/Integrac|Integration/);
+      expect(line).toContain("export");
+    }
+  }
+});
+
 test("only writable Team Environments attribute commits and PRs to the Team (0148)", () => {
   for (const [preset, machine, team] of [
     ["hosted-organization-team", bindings.team, true],

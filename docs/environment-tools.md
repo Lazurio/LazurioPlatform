@@ -987,9 +987,8 @@ Environment, the MCP gateway of its direct Integrations and custom MCP servers.
 Lazurio installs it, runs it as the Environment user's service on localhost only and
 connects Codex and Claude Code to it. The catalog tool is `executor`; it has Lazurio's
 own setup instead of F19's install and sign-in, which refuse it as `setup-executor`.
-Remote Environments on Linux only; on this computer it is the second wave
-(`unsupported`, `workstation`) until a pilot on macOS verifies the launchd service
-`executor install` writes there. The facts and every reason are in
+Executor runs only in Remote Environments on Linux. On a workstation it reports
+`unsupported` with the reason `workstation`. The facts and every reason are in
 [F44](decisions.md#f44--executor-in-every-remote-environment-installed-run-and-connected-to-the-agents-by-lazurio).
 
 - **The pin** (`src/executor/pin.ts`): Executor 1.6.10, `dist.integrity` (sha512) of
